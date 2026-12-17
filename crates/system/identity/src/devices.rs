@@ -1,5 +1,5 @@
 //! Device records: each signing key's entries, one per program that keeps device keys on it, and
-//! the removal log of every record or entry that went, which programs sweep their groups by.
+//! the removal log of every record or entry that went (`Removals`).
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized};
 use store::{Item, Map, Set};
 
@@ -74,6 +74,7 @@ pub(crate) fn publish(
     let replaced = device.entries.iter().any(|entry| entry.program == program);
     if replaced {
         log(ctx, &key, number, Some(program.clone()))?;
+        crate::groups::departed(ctx, number, &key, [program.clone()])?;
     }
     device.kind = kind;
     device.entries.retain(|entry| entry.program != program);
@@ -101,7 +102,8 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
         )));
     }
     device.entries.retain(|entry| entry.program != program);
-    log(ctx, &key, number, Some(program))?;
+    log(ctx, &key, number, Some(program.clone()))?;
+    crate::groups::departed(ctx, number, &key, [program])?;
     if device.entries.is_empty() {
         DEVICES.remove(ctx, &key);
         DEVICES_OF.remove(ctx, &(number, key));
@@ -111,14 +113,16 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn forget(ctx: &ExecCtx, key: &[u8]) -> Result<(), Error> {
+pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {
     let key = key.to_vec();
     let Some(device) = DEVICES.get(ctx, &key)? else {
-        return Ok(());
+        return crate::groups::departed(ctx, account, &key, []);
     };
     DEVICES.remove(ctx, &key);
     DEVICES_OF.remove(ctx, &(device.account, key.clone()));
-    log(ctx, &key, device.account, None)
+    log(ctx, &key, device.account, None)?;
+    let programs = device.entries.into_iter().map(|entry| entry.program);
+    crate::groups::departed(ctx, account, &key, programs)
 }
 
 fn log(
@@ -141,6 +145,11 @@ fn log(
 
 pub(crate) fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {
     DEVICES.get(ctx, &key.to_vec())
+}
+
+pub(crate) fn keys_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
+    let held = DEVICES_OF.scan(ctx, DEVICES_OF.prefix_of(&account))?;
+    Ok(held.into_iter().map(|(_, key)| key).collect())
 }
 
 pub(crate) fn devices_of(

@@ -27,6 +27,7 @@ pub use hearing::{Hearer, Hearing, Hears, Level};
 pub mod frame;
 mod index;
 mod leases;
+mod legacy;
 pub mod link;
 mod listen;
 mod live;
@@ -226,9 +227,9 @@ pub enum Op {
         message: Vec<u8>,
         in_timeline: bool,
     } = 21,
-    #[tool_op(description = "Ask to be added again to a sealed conversation's group, from a device that fell out of it.", example = examples::rejoin)]
+    #[tool_op(description = "Ask to be added again to a sealed conversation's group, from a device holding a leaf of its own there that fell out of it. A leaf an account holds takes none: each of its devices opens the group from the archive rows the others write.", example = examples::rejoin)]
     Rejoin { resource: Resource } = 22,
-    #[tool_op(description = "Let go of up to limit sealed bodies every reader has fetched. Anyone may.", example = examples::sweep)]
+    #[tool_op(description = "Does nothing and returns false. A sealed conversation's group keeps identity's Departed counts of its accounts from its last commit and reads them again at each post, so no removal is swept. Kept for clients that still send it.", example = examples::sweep)]
     Sweep { limit: u32 } = 23,
     #[tool_op(description = "Open the live session a conversation's typing rides on.", example = examples::prepare_live)]
     PrepareLive { resource: Resource } = 24,
@@ -258,9 +259,9 @@ pub enum Op {
     WatchPosts { deliver: Vec<u8> } = 32,
     #[tool_op(description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,
-    #[tool_op(description = "Start generation of your device group for program's sealed conversations, an MLS group of your own devices, from a device of yours, which becomes its first leaf: generation 0 first, and the next one only once no leaf of the current one is a live device of yours.", example = examples::seal_devices)]
+    #[tool_op(description = "Refused: an account's device group is identity's, founded with identity's FoundDeviceGroup. Kept so earlier clients read why.", example = examples::seal_devices)]
     SealDevices { program: String, generation: u64 } = 35,
-    #[tool_op(description = "Commit an MLS change to your device group for program, with its welcome for added devices of yours and chain: the archive key of the epoch it leaves, sealed under the archive key of the epoch it makes.", example = examples::commit_devices)]
+    #[tool_op(description = "Refused: an account's device group is identity's, committed with identity's CommitDeviceGroup. Kept so earlier clients read why.", example = examples::commit_devices)]
     CommitDevices {
         program: String,
         commit: Vec<u8>,
@@ -275,7 +276,7 @@ pub enum Op {
         devices_epoch: u64,
         sealed: Vec<u8>,
     } = 37,
-    #[tool_op(description = "Set your account leaf's MLS signature key for program's sealed conversations, from a device holding a leaf of generation of your device group at its current epoch, with sealed: its signing key sealed under that epoch's archive key, for every device of yours to sign your account leaf with; it replaces the one before and drops the KeyPackages held under it.", example = examples::account_key)]
+    #[tool_op(description = "Refused: an account's MLS key is identity's, set with identity's SetAccountMlsKey. Kept so earlier clients read why.", example = examples::account_key)]
     AccountKey {
         program: String,
         generation: u64,
@@ -283,7 +284,7 @@ pub enum Op {
         mls_signature_key: [u8; 32],
         sealed: Vec<u8>,
     } = 38,
-    #[tool_op(description = "Publish a batch of KeyPackages of your account leaf for program's sealed conversations, signed under its account key, from a device holding a leaf of your current device group, with upload: the batch's KeyPackageUpload sealed under the device group's archive key of its current epoch, for your other devices to open their Welcomes; last_resort replaces the one held before.", example = examples::publish_account_key_packages)]
+    #[tool_op(description = "Publish a batch of KeyPackages of your account leaf for program's sealed conversations, signed under the account MLS key identity keeps for it, from a device holding a live leaf of your device group in identity, with upload: the batch's KeyPackageUpload sealed under that group's archive key of its current epoch, for your other devices to open their Welcomes. The batch replaces every package your account leaf offered before, and AccountPool names the device group's generation and epoch it was made under.", example = examples::publish_account_key_packages)]
     PublishAccountKeyPackages {
         program: String,
         key_packages: Vec<Vec<u8>>,
@@ -613,7 +614,7 @@ pub enum Query {
         limit: u32,
     } = 41,
     #[ask(Reply::Swept { swept: u64, head: u64 })]
-    #[tool_query(description = "How many sealed bodies Sweep let go, and its head.", example = examples::swept)]
+    #[tool_query(description = "Answers 0 of 0: nothing is swept (see Sweep). Kept for clients that still ask.", example = examples::swept)]
     Swept = 42,
     #[ask(Reply::Heads(Vec<(Resource, u64)>))]
     #[reads(state::HEADS)]
@@ -809,6 +810,32 @@ pub enum Query {
     #[reads(state::NAMES)]
     #[tool_query(description = "The name a program's conversations are kept under: the first name it had once conversations followed its renames, else the name asked. A client that keys conversations' places itself keys them by this name, so a key it wrote before a rename is the key it reads after one.", example = examples::kept_as)]
     KeptAs { program: ::program::ProgramId } = 72,
+    #[ask(Reply::AccountPool(Option<AccountPool>))]
+    #[reads(state::ACCOUNT_POOLS)]
+    #[tool_query(description = "The KeyPackages an account offers for its account leaf in program's sealed conversations: the generation and epoch its device group in identity was at when one of its devices last published them, and how many batches it has published; null before any. A device of the account publishes a new batch, which replaces the one offered, when these are not its device group's.", example = examples::account_pool)]
+    #[reads(state::NAMES)]
+    AccountPool {
+        program: String,
+        account: AccountNumber,
+    } = 73,
+    #[ask(Reply::PoolUploads(Vec<(u64, PoolUpload)>))]
+    #[reads(state::POOL_UPLOADS)]
+    #[tool_query(description = "The uploads of an account's account leaf KeyPackage batches for program from number from, at most limit: each one's number, the generation and epoch of the account's device group in identity whose archive key seals it, and the sealed upload its other devices open their Welcomes by.", example = examples::pool_uploads)]
+    #[reads(state::NAMES)]
+    PoolUploads {
+        program: String,
+        account: AccountNumber,
+        from: u64,
+        limit: u32,
+    } = 74,
+    #[ask(Reply::LeafKeys(Vec<Option<[u8; 32]>>))]
+    #[reads(state::ACCOUNT_KEYS, state::DEVICE_GENERATIONS)]
+    #[tool_query(description = "For each of accounts, in their order, the MLS key its account leaf in program's sealed conversations stands on: identity's live account MLS key once the account founded its device group there, else the key kept here before identity owned it while identity counts no departure for the account; null where none stands. What a device seats each account's leaf under when it plans a commit.", example = examples::leaf_keys)]
+    #[reads(state::NAMES)]
+    LeafKeys {
+        program: String,
+        accounts: Vec<AccountNumber>,
+    } = 75,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -881,6 +908,9 @@ pub enum Reply {
     Hearers(PageResponse<Hearer>) = 62,
     HasPosted(bool) = 64,
     KeptAs(::program::ProgramId) = 65,
+    AccountPool(Option<AccountPool>) = 66,
+    PoolUploads(Vec<(u64, PoolUpload)>) = 67,
+    LeafKeys(Vec<Option<[u8; 32]>>) = 68,
 }
 
 #[derive(
@@ -1105,7 +1135,8 @@ pub enum PlaceEvent {
     },
 }
 
-pub use mls_groups::{AccountKey, Group, Leaf};
+pub use legacy::AccountKey;
+pub use mls_groups::{AccountPool, Group, Leaf, PoolUpload};
 
 #[derive(
     BorshSerialize,

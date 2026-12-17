@@ -17,7 +17,7 @@ use crate::{
     Reference, RemovalAgreement, Reply, Script, Status,
 };
 
-pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, HOMES};
+pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, DEPARTED, HOMES};
 pub(crate) const OF_KEY: Map<Vec<u8>, AccountNumber> = Map::new("k/");
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
@@ -143,10 +143,14 @@ fn admit_key(ctx: &ExecCtx, key: &Vec<u8>, number: AccountNumber) -> Result<(), 
     Ok(())
 }
 
-fn drop_keys_preserving_generations(ctx: &ExecCtx, keys: &[Key]) -> Result<(), Error> {
+fn drop_keys_preserving_generations(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    keys: &[Key],
+) -> Result<(), Error> {
     for key in keys {
         OF_KEY.remove(ctx, &key.key);
-        crate::devices::forget(ctx, &key.key)?;
+        crate::devices::forget(ctx, account, &key.key)?;
     }
     Ok(())
 }
@@ -961,7 +965,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
     }
     keys.retain(|held| &held.key != key);
     OF_KEY.remove(ctx, key);
-    crate::devices::forget(ctx, key)?;
+    crate::devices::forget(ctx, number, key)?;
     drop_reader_keys_added_by(ctx, key)?;
     forget_removal_agreements(ctx, number, |removed, agreeing| {
         removed == key.as_slice() || agreeing == key.as_slice()
@@ -1008,6 +1012,11 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::ForeignCard { .. }
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }
+        | Op::FoundDeviceGroup { .. }
+        | Op::CommitDeviceGroup { .. }
+        | Op::PublishDeviceKeyPackages { .. }
+        | Op::SetAccountMlsKey { .. }
+        | Op::ShareSecret { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }
@@ -1179,7 +1188,7 @@ pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result
         .map(|number| revocation(ctx, number))
         .collect::<Result<Vec<_>, Error>>()?;
     for (account, keys) in revocations {
-        drop_keys_preserving_generations(ctx, &keys)?;
+        drop_keys_preserving_generations(ctx, account.number, &keys)?;
         for key in &keys {
             drop_reader_keys_added_by(ctx, &key.key)?;
         }

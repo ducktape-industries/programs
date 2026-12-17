@@ -180,7 +180,7 @@ impl Program for Conversations {
                 program,
                 key_packages,
                 last_resort,
-            } => crate::sealed::publish_key_packages(
+            } => crate::sealed::publish_key_packages::<crate::legacy::Legacy>(
                 ctx,
                 &program,
                 key_packages,
@@ -193,16 +193,8 @@ impl Program for Conversations {
                 commit,
                 welcome,
             } => crate::sealed::commit(ctx, &sender, &key(&resource)?, commit, welcome),
-            Op::SealDevices {
-                program,
-                generation,
-            } => crate::sealed::seal_devices(ctx, &program, generation),
-            Op::CommitDevices {
-                program,
-                commit,
-                welcome,
-                chain,
-            } => crate::sealed::commit_devices(ctx, &program, commit, welcome, chain),
+            Op::SealDevices { .. } => Err(crate::legacy::moved("FoundDeviceGroup")),
+            Op::CommitDevices { .. } => Err(crate::legacy::moved("CommitDeviceGroup")),
             Op::Archive {
                 resource,
                 epoch,
@@ -217,20 +209,7 @@ impl Program for Conversations {
                 devices_epoch,
                 sealed,
             ),
-            Op::AccountKey {
-                program,
-                generation,
-                epoch,
-                mls_signature_key,
-                sealed,
-            } => crate::sealed::account_key(
-                ctx,
-                &program,
-                generation,
-                epoch,
-                mls_signature_key,
-                sealed,
-            ),
+            Op::AccountKey { .. } => Err(crate::legacy::moved("SetAccountMlsKey")),
             Op::PublishAccountKeyPackages {
                 program,
                 key_packages,
@@ -273,7 +252,7 @@ impl Program for Conversations {
                 Some(generation_id),
             ),
             Op::Rejoin { resource } => crate::sealed::rejoin(ctx, &key(&resource)?),
-            Op::Sweep { limit } => crate::sealed::sweep(ctx, limit, crate::sealed::swept_program),
+            Op::Sweep { .. } => crate::sealed::sweep(ctx),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
@@ -701,7 +680,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             )
         }
         Query::DeviceGroup { program, account } => (
-            Reply::DeviceGroup(crate::sealed::device_group(ctx, &program, account)?),
+            Reply::DeviceGroup(crate::legacy::device_group(ctx, &program, account)?),
             vec![],
         ),
         Query::DeviceCommits {
@@ -711,7 +690,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             from,
             limit,
         } => {
-            let devices = crate::sealed::devices_key(&program, account, generation);
+            let devices = crate::legacy::devices_key(&program, account, generation);
             (
                 Reply::Commits(crate::sealed::commits(ctx, &devices, from, limit)?),
                 vec![],
@@ -723,7 +702,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             generation,
             epoch,
         } => {
-            let devices = crate::sealed::devices_key(&program, account, generation);
+            let devices = crate::legacy::devices_key(&program, account, generation);
             (
                 Reply::Welcome(crate::sealed::welcome(ctx, &devices, epoch)?),
                 vec![],
@@ -736,9 +715,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             from,
             limit,
         } => {
-            let devices = crate::sealed::devices_key(&program, account, generation);
+            let devices = crate::legacy::devices_key(&program, account, generation);
             (
-                Reply::ArchiveChain(crate::sealed::archive_chain(ctx, devices, from, limit)?),
+                Reply::ArchiveChain(crate::legacy::archive_chain(ctx, devices, from, limit)?),
                 vec![],
             )
         }
@@ -758,7 +737,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             )
         }
         Query::AccountKey { program, account } => (
-            Reply::AccountKey(crate::sealed::account_key_of(ctx, &program, account)?),
+            Reply::AccountKey(crate::legacy::account_key(ctx, &program, account)?),
             vec![],
         ),
         Query::AccountUploads {
@@ -767,13 +746,32 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             from,
             limit,
         } => (
-            Reply::AccountUploads(crate::sealed::account_uploads(
+            Reply::AccountUploads(crate::legacy::account_uploads(
+                ctx, &program, account, from, limit,
+            )?),
+            vec![],
+        ),
+        Query::AccountPool { program, account } => (
+            Reply::AccountPool(crate::sealed::account_pool(ctx, &program, account)?),
+            vec![],
+        ),
+        Query::LeafKeys { program, accounts } => (
+            Reply::LeafKeys(crate::sealed::leaf_keys(ctx, &program, &accounts)?),
+            vec![],
+        ),
+        Query::PoolUploads {
+            program,
+            account,
+            from,
+            limit,
+        } => (
+            Reply::PoolUploads(crate::sealed::pool_uploads(
                 ctx, &program, account, from, limit,
             )?),
             vec![],
         ),
         Query::KeyPackages { program, devices } => (
-            Reply::KeyPackages(crate::sealed::key_packages(
+            Reply::KeyPackages(crate::sealed::key_packages::<crate::legacy::Legacy>(
                 ctx,
                 &program,
                 &devices,
@@ -793,10 +791,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
-        Query::Swept => {
-            let (swept, head) = crate::sealed::swept_to(ctx)?;
-            (Reply::Swept { swept, head }, vec![])
-        }
+        Query::Swept => (Reply::Swept { swept: 0, head: 0 }, vec![]),
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

@@ -1,5 +1,6 @@
-//! Test devices for programs that keep MLS groups: an identity registry answering Device, Devices
-//! and Removals, and an openmls handset per device that publishes, commits, joins and speaks.
+//! Test devices for programs that keep MLS groups: an identity registry answering Device, Devices,
+//! Departures and AccountLeaves, and an openmls handset per device that publishes, commits, joins
+//! and speaks.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -24,6 +25,15 @@ pub const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256
 pub struct Registry {
     pub devices: BTreeMap<Vec<u8>, ::identity::Device>,
     pub removed: Vec<::identity::Removed>,
+    pub groups: BTreeMap<(::program::ProgramId, u64), DeviceGroup>,
+}
+
+pub struct DeviceGroup {
+    pub generation: u64,
+    pub epoch: u64,
+    pub behind: bool,
+    pub mls_signature_key: Option<[u8; 32]>,
+    pub devices: Vec<Vec<u8>>,
 }
 
 pub type Shared = Rc<RefCell<Registry>>;
@@ -59,14 +69,30 @@ pub fn identity_answer(registry: &Registry, request: &[u8]) -> Option<Vec<u8>> {
                 next: None,
             })
         }
-        ::identity::Query::Removals { after, limit } => ::identity::Reply::Removals {
-            removed: (registry.removed.iter())
-                .filter(|removed| removed.seq > after)
-                .take(limit as usize)
-                .cloned()
-                .collect(),
-            head: registry.removed.len() as u64,
-        },
+        ::identity::Query::Departures { accounts } => {
+            let departed = |account: &u64| {
+                let gone = (registry.removed.iter()).filter(|removed| removed.account == *account);
+                gone.count() as u64
+            };
+            ::identity::Reply::Departures(accounts.iter().map(departed).collect())
+        }
+        ::identity::Query::AccountLeaves {
+            program,
+            accounts,
+            device,
+        } => {
+            let leaf = |account: &u64| {
+                let kept = registry.groups.get(&(program.clone(), *account))?;
+                Some(::identity::AccountLeaf {
+                    generation: kept.generation,
+                    epoch: kept.epoch,
+                    behind: kept.behind,
+                    mls_signature_key: kept.mls_signature_key,
+                    acts: kept.devices.contains(&device),
+                })
+            };
+            ::identity::Reply::AccountLeaves(accounts.iter().map(leaf).collect())
+        }
         _ => return None,
     };
     Some(abi::encode(&reply))

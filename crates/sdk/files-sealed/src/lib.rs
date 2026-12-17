@@ -14,7 +14,7 @@ use std::marker::PhantomData;
 use error::Error;
 use files::{BlobId, EntryInfo, Node, Op, SealedState, ask};
 use mls_view::mls_keys::{self, KeptAt, Keys, Names};
-use mls_view::{Device, Program};
+use mls_view::{Device, Group, Program};
 
 use crypt::Folder;
 pub use crypt::{NONCE, SEGMENT, Secret};
@@ -99,9 +99,17 @@ impl<H: FilesHost> Program for Folders<H> {
             .collect())
     }
 
-    async fn rejoin(host: &H, place: &str) -> Result<(), Error> {
+    async fn recover(
+        host: &H,
+        held: &mls_view::Held<Self>,
+        place: &str,
+        _group: &Group,
+    ) -> Result<bool, Error> {
+        if held.keys(host).epoch(place.to_owned()).await?.is_some() {
+            return Ok(false);
+        }
         let op = Op::Rejoin { path: place.into() };
-        host.submit_files(op).await.map(|_| ())
+        host.submit_files(op).await.map(|_| false)
     }
 
     async fn publish_key_packages(

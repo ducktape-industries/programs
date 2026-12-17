@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use error::Error;
 use futures::lock::Mutex;
-use mls_groups::Group;
+pub use mls_groups::Group;
 use mls_keys::{Ending, Heard, Keys};
 use mls_member::Refused;
 
@@ -70,7 +70,14 @@ pub trait Program: 'static {
         host: &Self::Host,
         devices: Vec<Vec<u8>>,
     ) -> impl Future<Output = Result<Vec<Add>, Error>>;
-    fn rejoin(host: &Self::Host, place: &str) -> impl Future<Output = Result<(), Error>>;
+    fn recover(
+        host: &Self::Host,
+        held: &Held<Self>,
+        place: &str,
+        group: &Group,
+    ) -> impl Future<Output = Result<bool, Error>>
+    where
+        Self: Sized;
     fn publish_key_packages(
         host: &Self::Host,
         key_packages: Vec<Vec<u8>>,
@@ -373,8 +380,9 @@ pub async fn join<G: Program>(
     let Some(welcome) = G::welcome(host, place, added).await? else {
         return Ok(false);
     };
-    if keys.join(place.to_owned(), welcome).await.is_err() {
-        G::rejoin(host, place).await?;
+    let joined = keys.join(place.to_owned(), welcome).await.is_ok();
+    let entered = joined || G::recover(host, held, place, group).await?;
+    if !entered {
         return Ok(false);
     }
     let entered = keys.epoch(place.to_owned()).await?;
@@ -404,16 +412,16 @@ pub async fn apply<G: Program>(
                     "{place}'s commit at {epoch} is not the one at {at}"
                 )));
             }
-            let heard = match keys.pending(place.to_owned()).await? {
-                Some(own) => {
-                    let landed = own == commit;
-                    keys.settle(place.to_owned(), landed).await?;
-                    match landed {
-                        true => Heard::Moved,
-                        false => keys.hear(place.to_owned(), commit).await?,
-                    }
+            let heard = match heard(&keys, place, commit).await {
+                Ok(heard) => heard,
+                Err(fault) => {
+                    let Some(resumed) = recovered(host, held, place, at).await? else {
+                        return Err(fault);
+                    };
+                    at = resumed;
+                    G::entered(host, held, place, at).await?;
+                    break;
                 }
-                None => keys.hear(place.to_owned(), commit).await?,
             };
             if matches!(heard, Heard::Removed) {
                 return Ok(false);
@@ -423,6 +431,33 @@ pub async fn apply<G: Program>(
         }
     }
     Ok(true)
+}
+
+async fn heard<K: Keys>(keys: &K, place: &str, commit: Vec<u8>) -> Result<Heard, Error> {
+    if let Some(own) = keys.pending(place.to_owned()).await? {
+        let landed = own == commit;
+        keys.settle(place.to_owned(), landed).await?;
+        if landed {
+            return Ok(Heard::Moved);
+        }
+    }
+    keys.hear(place.to_owned(), commit).await
+}
+
+async fn recovered<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    at: u64,
+) -> Result<Option<u64>, Error> {
+    let Some(group) = G::group(host, place).await? else {
+        return Ok(None);
+    };
+    if !G::recover(host, held, place, &group).await? {
+        return Ok(None);
+    }
+    let resumed = held.keys(host).epoch(place.to_owned()).await?;
+    Ok(resumed.filter(|resumed| *resumed > at))
 }
 
 pub async fn follow<G: Program>(

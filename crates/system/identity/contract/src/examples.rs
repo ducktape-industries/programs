@@ -322,3 +322,117 @@ pub(crate) fn link_previews() -> Query {
         page: PageRequest::first(20),
     })
 }
+
+pub(crate) fn found_device_group() -> Op {
+    Op::FoundDeviceGroup {
+        program: "chat".into(),
+        generation: 0,
+        chain: vec![],
+    }
+}
+
+pub(crate) fn commit_device_group() -> Op {
+    Op::CommitDeviceGroup {
+        program: "chat".into(),
+        commit: vec![0; 4],
+        welcome: None,
+        chain: vec![0; 48],
+    }
+}
+
+pub(crate) fn publish_device_key_packages() -> Op {
+    Op::PublishDeviceKeyPackages {
+        program: "chat".into(),
+        key_packages: vec![vec![0; 4]],
+        last_resort: None,
+    }
+}
+
+pub(crate) fn set_account_mls_key() -> Op {
+    Op::SetAccountMlsKey {
+        program: "chat".into(),
+        generation: 0,
+        epoch: 1,
+        mls_signature_key: [0; 32],
+        sealed: vec![0; 48],
+    }
+}
+
+pub(crate) fn share_secret() -> Op {
+    Op::ShareSecret {
+        program: "chat".into(),
+        name: [0; 32],
+        generation: 0,
+        epoch: 1,
+        sealed: vec![0; 48],
+    }
+}
+
+pub(crate) fn device_group() -> Query {
+    Query::DeviceGroup {
+        program: "chat".into(),
+        account: 21,
+    }
+}
+
+pub(crate) fn account_leaves() -> Query {
+    Query::AccountLeaves {
+        program: "chat".into(),
+        accounts: vec![21],
+        device: key(),
+    }
+}
+
+pub(crate) fn device_group_commits() -> Query {
+    Query::DeviceGroupCommits {
+        program: "chat".into(),
+        account: 21,
+        generation: 0,
+        from: 0,
+        limit: 20,
+    }
+}
+
+pub(crate) fn device_group_welcome() -> Query {
+    Query::DeviceGroupWelcome {
+        program: "chat".into(),
+        account: 21,
+        generation: 0,
+        epoch: 0,
+    }
+}
+
+pub(crate) fn device_key_packages() -> Query {
+    Query::DeviceKeyPackages {
+        program: "chat".into(),
+        devices: vec![key()],
+    }
+}
+
+pub(crate) fn device_group_chain() -> Query {
+    Query::DeviceGroupChain {
+        program: "chat".into(),
+        account: 21,
+        generation: 0,
+        from: 0,
+        limit: 20,
+    }
+}
+
+pub(crate) fn shared_secret() -> Query {
+    Query::SharedSecret {
+        program: "chat".into(),
+        account: 21,
+        name: [0; 32],
+    }
+}
+
+pub(crate) fn departed() -> Query {
+    Query::Departed { account: 21 }
+}
+
+pub(crate) fn departures() -> Query {
+    Query::Departures {
+        accounts: vec![21, 15],
+    }
+}

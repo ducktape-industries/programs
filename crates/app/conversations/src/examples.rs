@@ -812,6 +812,29 @@ pub(crate) fn account_uploads() -> Query {
     }
 }
 
+pub(crate) fn account_pool() -> Query {
+    Query::AccountPool {
+        program: "chat".into(),
+        account: 15,
+    }
+}
+
+pub(crate) fn pool_uploads() -> Query {
+    Query::PoolUploads {
+        program: "chat".into(),
+        account: 15,
+        from: 0,
+        limit: 10,
+    }
+}
+
+pub(crate) fn leaf_keys() -> Query {
+    Query::LeafKeys {
+        program: "chat".into(),
+        accounts: vec![15, 18],
+    }
+}
+
 pub(crate) fn account_key_query() -> Query {
     Query::AccountKey {
         program: "chat".into(),

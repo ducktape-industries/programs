@@ -369,22 +369,28 @@ fn a_read_policy_edit_holds_the_folder_until_a_commit_matches_its_readers() {
 }
 
 #[test]
-fn a_gone_device_holds_the_folder_until_a_sweep_and_a_commit_remove_its_leaf() {
+fn a_gone_device_holds_the_folder_from_the_block_it_left_until_a_commit_removes_its_leaf() {
     let (mut folder, mut ada, bo, _) = joined();
     folder.registry.borrow_mut().remove(&bo.key);
+    assert!(
+        folder.state().behind.is_some(),
+        "a key of a reader left since the folder's commit"
+    );
     let key = ada.key.clone();
     let file = folder.sealed_put(1, ID, Some("00"));
-    let held = folder.run(1, &key, write(1, vec![file.clone()]));
-    assert_eq!(refusal(held), code::WRONG_STATE, "sweep first");
-    folder.run(3, &laptop(3), Op::Sweep { limit: 10 }).unwrap();
-    assert!(folder.state().group.behind, "the sweep marks the folder");
     let held = folder.run(1, &key, write(1, vec![file]));
     assert_eq!(refusal(held), code::WRONG_STATE, "commit first");
+    folder.run(3, &laptop(3), Op::Sweep { limit: 10 }).unwrap();
+    assert!(
+        folder.state().behind.is_some(),
+        "nothing is swept: only a commit clears it"
+    );
     let removed = ada.remove(&[1]);
     folder
         .run(1, &key, commit_folder(removed, None, 9))
         .unwrap();
     ada.merge();
+    assert_eq!(folder.state().behind, None);
     let file = folder.sealed_put(2, ID, Some("00"));
     folder.run(1, &key, write(2, vec![file])).unwrap();
 }

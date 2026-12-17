@@ -6,7 +6,7 @@ use std::ops::Deref;
 
 use files::{BlobId, Change, Content, FileObj, Layout, Node, Op, SealedState};
 use files_sealed::crypt::{SEGMENT, Secret};
-use files_sealed::{FilesHost, Opened, PAGE, crypt_secret, fault, folder_of, nonce, readers};
+use files_sealed::{Opened, crypt_secret, fault, folder_of, nonce, readers};
 use mls_view::mls_keys::{Ending, Keys};
 use mls_view::{Plan, Target, mine_live, plan, targets_of};
 use view::methods::{BlobBody, BlobGet, FileRead, HostRandom, NewBlob, PutBlobs, ReadFile};
@@ -31,19 +31,6 @@ async fn random32(host: &Host) -> Result<Secret, Error> {
     drawn
         .try_into()
         .map_err(|_| fault("host.random answered another length"))
-}
-
-pub(crate) async fn sweep(host: &Host) -> Result<(), Error> {
-    let (swept, head) = host.query(files::ask::Swept).await?;
-    if swept >= head {
-        return Ok(());
-    }
-    loop {
-        let more = host.submit_files(Op::Sweep { limit: PAGE }).await?;
-        if !borsh::from_slice::<bool>(&more).unwrap_or(false) {
-            return Ok(());
-        }
-    }
 }
 
 async fn landed(

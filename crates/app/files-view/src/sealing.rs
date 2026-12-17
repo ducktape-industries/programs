@@ -336,7 +336,6 @@ impl Files {
         self.sealing.pressing = true;
         let host = cx.host();
         let work = async move {
-            sealed::sweep(&host).await?;
             let held = sealed::ready(&host, &device.slot, device.me).await?;
             sealed::commit(&host, &held, &folder).await
         };

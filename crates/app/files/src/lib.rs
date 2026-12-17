@@ -108,7 +108,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
-        Op::Sweep { .. } => ("Sweep identity's removals".to_owned(), Vec::new()),
+        Op::Sweep { .. } => ("Sweep (nothing is swept)".to_owned(), Vec::new()),
         Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),
         Op::IndexExtensions { .. } => ("Index the head's file extensions".to_owned(), Vec::new()),
         Op::SealedCommit {

@@ -144,14 +144,15 @@ A direct room between two people, or a members-only channel of people, can be se
   joined) is answered with a line saying so; a row whose epoch it has not read yet is answered as
   not openable yet. Rows of a room sealed before MLS open from `Sealed` with this device's `Wraps`.
 - **Posting.** conversations-view hands chat each post of a room it posts in (`Given::posts`,
-  `POST`), and refuses an edit in a sealed room itself. chat sweeps identity's removal log while
-  conversations' `Swept` says it is behind, commits when the room is Behind or owes its first
-  commit, and sends `PostMls`: an application message whose plaintext is `Said { message_id,
+  `POST`), and refuses an edit in a sealed room itself. chat commits when the room is Behind (a key
+  or a device entry of one of its readers left in identity, counted there in the block it left)
+  or owes its first commit, and sends `PostMls`: an application message whose plaintext is `Said { message_id,
   blocks }`. A post to a DM with a person is never sent plain: an unsealed room is sealed first.
   When it cannot be sealed yet (the other person has no chat entry, or this device's isn't live)
   the post stays held, the notice says why, and it goes by itself once the room's seal reads
   sealed.
-- **Rejoining.** A Welcome that doesn't open on this device sends `Rejoin` for that room, once per leaf: chat marks the leaf rejoining and the room Behind, and the next commit (any reader's device plans a rejoining leaf as one to remove and its device as one to add) removes it and adds this device again. Until then the header says it waits for a key from another device. This device keeps its key and every other room.
+- **Rejoining.** A Welcome that doesn't open on this device, or a commit it cannot hear, is recovered by the room's leaf (`mls_view::Program::recover`). Under the account's leaf, shared by the account's devices, this device adopts the newest state of the room another device of the account archived and reads on from it; it never marks the shared leaf, so the account's other devices keep reading. Under this device's own leaf it sends `Rejoin` for that room once: chat marks the leaf rejoining and the room Behind, and the next commit removes it and adds this device again. Until then the header says it waits for a key from another device. This device keeps its key and every other room.
+- **Device group.** The account's device group, its MLS key and the secrets its devices share are identity's (`FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`, `ShareSecret`); chat reads them again when identity writes this account's group, a KeyPackage or a departure (`sealing::identity_moved`).
 
 ## Read places
 

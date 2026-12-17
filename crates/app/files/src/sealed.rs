@@ -17,10 +17,8 @@ use crate::state::{CHAIN, GUARDED, HEAD, SEALED};
 use crate::tree::node_at;
 use crate::{Change, Layout, Node, SealedFolder, SealedState};
 
-use mls_groups::Admits;
-pub(crate) use mls_groups::{
-    commits, key_packages, publish_key_packages, sweep, swept_to, welcome,
-};
+use mls_groups::{Admits, Asked};
+pub(crate) use mls_groups::{commits, key_packages, publish_key_packages, welcome};
 
 pub(crate) const ANY_FOLDER: Admits = Admits::PeopleAndNodes;
 
@@ -151,10 +149,9 @@ fn behind(
             "commit first: {folder}'s read or recover policy changed since its last commit"
         )));
     }
-    let (swept, head) = swept_to(ctx)?;
-    if swept < head {
+    if let Some(account) = mls_groups::left::<Asked>(ctx, folder, group)? {
         return Ok(Some(format!(
-            "sweep first: files has swept identity's removal log to {swept} of {head}"
+            "commit first: a key or a device entry of account {account} stopped acting for it since {folder}'s last commit"
         )));
     }
     Ok(None)
@@ -239,11 +236,11 @@ pub(crate) fn seal_folder(
         revision: 0,
     };
     let group_id = crate::group_id(&ctx.env().chain_id, &folder);
-    mls_groups::found(ctx, &folder, &ctx.env().program, group_id, || {
+    mls_groups::found::<Asked>(ctx, &folder, &ctx.env().program, group_id, || {
         let readers = readers(ctx, &sealed)?;
         if admits(&sealed.layout) == Admits::People {
             for account in &readers {
-                mls_groups::person(ctx, *account)?;
+                mls_groups::person::<Asked>(ctx, *account)?;
             }
         }
         Ok(readers.into_iter().collect())
@@ -268,7 +265,7 @@ pub(crate) fn commit_folder(
     }
     let epoch = mls_groups::group_of(ctx, &folder)?.epoch;
     let admitted = admits(&sealed.layout);
-    mls_groups::commit(
+    mls_groups::commit::<Asked>(
         ctx,
         &folder,
         &ctx.env().program,
@@ -359,7 +356,7 @@ pub(crate) fn sealed_commit(
             group.epoch
         )));
     }
-    mls_groups::member(ctx, &folder, &group)?;
+    mls_groups::member::<Asked>(ctx, &folder, &group)?;
     crate::commit::commit(ctx, writer, base, message, changes)
 }
 

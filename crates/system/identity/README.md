@@ -34,8 +34,55 @@ them to anyone.
 
 The removal log numbers, from 1, each record that went with its key (`RemoveKey`, `Revoke`,
 `RevokeMany`; `program` null) and each entry that was replaced or retired (`program` names it).
-`Removals { after, limit }` reads it with its head. Programs whose MLS groups hold device leaves
-(chat, files) sweep it to mark the groups those devices sat in.
+`Removals { after, limit }` reads it with its head. Programs whose MLS groups hold leaves
+(chat, files) do not read it: they compare `Departed` counts (Device groups, below).
+
+## Device groups
+
+identity keeps, for each (account, program), the MLS group (RFC 9420) of that account's devices:
+its leaves are the devices' keys, each under the MLS key of its entry for the program. It is the
+one place that says which devices are an account's for a program, so a program that seats an
+account as one leaf of its own groups (a room, a folder) reads it here and keeps no device group
+of its own. Its rules are `mls-groups`', read from identity's own state.
+
+`FoundDeviceGroup { program, generation, chain }` starts it from a device with a live entry: the
+first group takes the generation the founder names, a later one is the next generation and only
+once the current group holds no live device. `PublishDeviceKeyPackages` offers a device's
+KeyPackages, and `CommitDeviceGroup { program, commit, welcome, chain }` adds, removes or updates
+on the current epoch, framed by the committer's own key. Each commit carries `chain`, the archive
+key of the epoch it leaves sealed under the one it makes, and a founding may carry the archive
+keys of earlier generations the same way (the chain at epoch 0), so a device that joins later
+opens every earlier epoch. `SetAccountMlsKey` sets the key the account sits under as one leaf
+elsewhere, its secret sealed under the current epoch's archive key. `ShareSecret { program, name,
+generation, epoch, sealed }` keeps a secret the account's devices share under a 32-byte name the
+device chooses, sealed under the archive key of the group's current epoch. Both sealed writes are
+taken only on the current generation and epoch while the group is not behind, so no device it
+lost opens them; a device that joins later opens them through the chain. The first secret kept
+under a name stays, across generations, and `SharedSecret { program, account, name }` reads it
+with the generation and epoch that seal it. identity opens none of these.
+
+A view follows these rows by the tables the contract publishes: `DEVICE_GROUP_GENERATIONS` (a
+founding), `DEVICE_GROUP_CHAINS` (a founding's carry and every commit), `ACCOUNT_MLS_KEYS`,
+`DEVICE_OFFERS` (how many times the account's devices offered KeyPackages for a program, raised by
+each `PublishDeviceKeyPackages`, so a live device learns a sibling waits to be added) and
+`DEPARTED`. `DeviceGroup` and `DeviceKeyPackages` declare them as what they read.
+
+Device KeyPackages are kept per program: one offered for a program is never handed out for,
+used up by or replaced through another, even where a device carries one MLS key under both.
+
+A key or a device entry that leaves (`RemoveKey`, `Revoke`, `RevokeMany`, an entry replaced or
+retired) marks the group it held a leaf of behind and retires the account's MLS key in that same
+op, and raises the account's `Departed` count by one, whether or not the key held a device
+record. The devices that stay commit the leaf out and set a new account key.
+
+`AccountLeaves { program, accounts, device }` answers a program in one read for every account it
+seats as a leaf: each one's group generation and epoch, whether it is behind, the account's live
+MLS key and whether the device acts for the account. `DeviceGroup`, `DeviceGroupCommits`, `DeviceGroupWelcome`, `DeviceKeyPackages`,
+`DeviceGroupChain` and `SharedSecret` are what the account's devices follow the group by.
+`Departed { account }` is one number a reader compares with the one it saw, and
+`Departures { accounts }` answers it for several accounts in one read: a program that keeps a
+group of several accounts' devices keeps the numbers at the group's commit and refuses to go on
+while one differs, so a key that left stops counting in the block it left, with no sweep.
 
 ## Accounts of linked networks
 
@@ -64,7 +111,9 @@ The contract's `tables` names the rows `Get`, `List`, `Profile`, `Answers`, `Nar
 and `HomeCard` read (`ACCOUNTS`, `ANSWERS`, `HOMES`), and each declares them in `#[reads]`, so a view hears which identity
 blocks moved them. `written::accounts(keys)` names the accounts whose record a block wrote, each
 read again by `Get`; `written::answers(keys)` names the program accounts whose narrowing it set
-or dropped, each read again by `Answers` (no row answers anyone).
+or dropped, each read again by `Answers` (no row answers anyone). `Departed` and `Departures` read `DEPARTED`, one
+row an account, and declare it the same way: a reader of one account's number names that row by
+`tables::DEPARTED` and reads the number again when a block wrote it.
 
 ## Link previews
 

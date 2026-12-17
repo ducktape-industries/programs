@@ -210,7 +210,10 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::DeviceWelcome { program, .. }
         | Query::ArchiveChain { program, .. }
         | Query::AccountKey { program, .. }
-        | Query::AccountUploads { program, .. } => names.program(program),
+        | Query::AccountUploads { program, .. }
+        | Query::AccountPool { program, .. }
+        | Query::PoolUploads { program, .. }
+        | Query::LeafKeys { program, .. } => names.program(program),
         Query::MessageById { .. }
         | Query::Listening { .. }
         | Query::Notices { .. }
@@ -291,6 +294,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::DeviceGroup(_)
         | Reply::AccountKey(_)
         | Reply::AccountUploads(_)
+        | Reply::AccountPool(_)
+        | Reply::PoolUploads(_)
+        | Reply::LeafKeys(_)
         | Reply::Hearing(_)
         | Reply::HasPosted(_)
         | Reply::Reached(_)

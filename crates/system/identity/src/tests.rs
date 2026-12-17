@@ -4,6 +4,7 @@ mod agreement;
 mod devices;
 mod foreign;
 mod founder;
+mod groups;
 mod labels;
 mod listed;
 mod managers;

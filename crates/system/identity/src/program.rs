@@ -91,6 +91,43 @@ impl Program for Identity {
                 account,
                 card,
             } => crate::rules::foreign_card(ctx, link, account, card),
+            Op::FoundDeviceGroup {
+                program,
+                generation,
+                chain,
+            } => crate::groups::found(ctx, program, generation, chain),
+            Op::CommitDeviceGroup {
+                program,
+                commit,
+                welcome,
+                chain,
+            } => crate::groups::commit(ctx, program, commit, welcome, chain),
+            Op::PublishDeviceKeyPackages {
+                program,
+                key_packages,
+                last_resort,
+            } => crate::groups::publish_key_packages(ctx, program, key_packages, last_resort),
+            Op::SetAccountMlsKey {
+                program,
+                generation,
+                epoch,
+                mls_signature_key,
+                sealed,
+            } => crate::groups::set_account_key(
+                ctx,
+                program,
+                generation,
+                epoch,
+                mls_signature_key,
+                sealed,
+            ),
+            Op::ShareSecret {
+                program,
+                name,
+                generation,
+                epoch,
+                sealed,
+            } => crate::groups::share_secret(ctx, program, name, generation, epoch, sealed),
         }
     }
 
@@ -201,6 +238,56 @@ impl Program for Identity {
             }
             Query::Being { number } => Reply::Being(crate::rules::being(ctx, number)?),
             Query::HomeCard { number } => Reply::HomeCard(crate::rules::home_card(ctx, number)?),
+            Query::DeviceGroup { program, account } => {
+                Reply::DeviceGroup(crate::groups::device_group(ctx, &program, account)?)
+            }
+            Query::AccountLeaves {
+                program,
+                accounts,
+                device,
+            } => Reply::AccountLeaves(crate::groups::account_leaves(
+                ctx, &program, &accounts, &device,
+            )?),
+            Query::DeviceGroupCommits {
+                program,
+                account,
+                generation,
+                from,
+                limit,
+            } => Reply::Sealed(crate::groups::commits(
+                ctx, &program, account, generation, from, limit,
+            )?),
+            Query::DeviceGroupWelcome {
+                program,
+                account,
+                generation,
+                epoch,
+            } => Reply::Welcome(crate::groups::welcome(
+                ctx, &program, account, generation, epoch,
+            )?),
+            Query::DeviceKeyPackages { program, devices } => {
+                Reply::KeyPackages(crate::groups::key_packages(ctx, &program, &devices)?)
+            }
+            Query::DeviceGroupChain {
+                program,
+                account,
+                generation,
+                from,
+                limit,
+            } => Reply::Sealed(crate::groups::chain(
+                ctx, &program, account, generation, from, limit,
+            )?),
+            Query::SharedSecret {
+                program,
+                account,
+                name,
+            } => Reply::SharedSecret(crate::groups::shared_secret(ctx, &program, account, name)?),
+            Query::Departed { account } => {
+                Reply::Departed(crate::groups::departed_of(ctx, account)?)
+            }
+            Query::Departures { accounts } => {
+                Reply::Departures(crate::groups::departures(ctx, &accounts)?)
+            }
         })
     }
 }

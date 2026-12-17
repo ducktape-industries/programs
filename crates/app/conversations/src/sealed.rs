@@ -4,20 +4,19 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use mls_groups::{Admits, GROUPS, group_of, member, person};
+use mls_groups::{AccountPool, Admits, Asked, GROUPS, PoolUpload, Registry, group_of, person};
 
+use crate::legacy::Legacy;
 use crate::state::{
-    ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, FOLLOWING, MESSAGE_IDS, MLS_BODIES, ROOM_EPOCHS,
-    SEALED_BODIES, SEALED_READERS, WRAPS, message,
+    ARCHIVE, FOLLOWING, MESSAGE_IDS, MLS_BODIES, ROOM_EPOCHS, SEALED_BODIES, SEALED_READERS, WRAPS,
+    message,
 };
 use crate::{
     AccountNumber, ArchiveRow, Block, MlsRow, Op, Posting, Principal, Resource, SealedRow, WrapRow,
     rules,
 };
 
-pub(crate) use mls_groups::{
-    commits, group, key_packages, publish_key_packages, rejoin, sweep, swept_to, welcome,
-};
+pub(crate) use mls_groups::{commits, key_packages, publish_key_packages, rejoin, welcome};
 
 pub(crate) const PEOPLE: Admits = Admits::People;
 
@@ -139,7 +138,7 @@ fn people(ctx: &QueryCtx, root_key: &str) -> Result<Vec<AccountNumber>, Error> {
     let accounts = readers(ctx, root_key)?;
     for account in &accounts {
         reader_account(ctx, &Principal::Account(*account))?;
-        person(ctx, *account)?;
+        person::<Asked>(ctx, *account)?;
     }
     Ok(accounts)
 }
@@ -155,7 +154,7 @@ pub(crate) fn seated(ctx: &ExecCtx, root_key: &str, principal: &Principal) -> Re
         return Ok(());
     }
     let account = reader_account(ctx, principal)?;
-    person(ctx, account)?;
+    person::<Asked>(ctx, account)?;
     let key = (account, root_key.to_owned());
     if SEALED_READERS.has(ctx, &key) {
         return Ok(());
@@ -180,7 +179,8 @@ pub(crate) fn seal_group(ctx: &ExecCtx, sender: &Principal, root_key: &str) -> R
         .group
         .unwrap_or_else(|| crate::group_id(&ctx.env().chain_id, root_key));
     let program = owner(root_key)?;
-    let accounts = mls_groups::found(ctx, root_key, &program, group_id, || people(ctx, root_key))?;
+    let accounts =
+        mls_groups::found::<Legacy>(ctx, root_key, &program, group_id, || people(ctx, root_key))?;
     let sealer = ctx.sender_account()?;
     for account in accounts.iter().filter(|account| **account != sealer) {
         mls_groups::seat(ctx, root_key, *account)?;
@@ -202,7 +202,7 @@ pub(crate) fn commit(
 ) -> Result<(), Error> {
     crate::opened::may_post(ctx, root_key, sender)?;
     let readers = || reader_accounts(ctx, root_key);
-    mls_groups::commit(
+    mls_groups::commit::<Legacy>(
         ctx,
         root_key,
         &owner(root_key)?,
@@ -217,15 +217,21 @@ pub(crate) fn program_of(root_key: &str) -> Option<String> {
     Resource::of_key(root_key).map(|resource| resource.program)
 }
 
-pub(crate) fn swept_program(key: &str) -> Option<String> {
-    program_of(key).or_else(|| devices_program(key))
+pub(crate) fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
+    ctx.set_return_data(abi::encode(&false));
+    Ok(())
 }
 
-fn devices_program(key: &str) -> Option<String> {
-    let (rest, generation) = key.strip_prefix("devices/")?.rsplit_once('/')?;
-    let (program, account) = rest.rsplit_once('/')?;
-    let (account, generation) = (account.parse().ok()?, generation.parse().ok()?);
-    (devices_key(program, account, generation) == key).then(|| program.to_owned())
+pub(crate) fn group(ctx: &QueryCtx, root_key: &str) -> Result<Option<mls_groups::Group>, Error> {
+    let Some(mut group) = mls_groups::group(ctx, root_key)? else {
+        return Ok(None);
+    };
+    if !group.behind {
+        let program = owner(root_key)?;
+        let standing = mls_groups::standing::<Legacy>(ctx, &program, root_key, &group, &[])?;
+        group.behind = standing.left.or(standing.stale).is_some();
+    }
+    Ok(Some(group))
 }
 
 fn owner(root_key: &str) -> Result<String, Error> {
@@ -248,25 +254,26 @@ pub(crate) fn post_mls(
             "commit first: {root_key}'s readers or a device of its group moved since its last commit"
         )));
     }
-    if let Some(account) = mls_groups::stale_account(ctx, &group)? {
+    let device = ctx.env().signer()?;
+    let program = owner(&root_key)?;
+    let standing = mls_groups::standing::<Legacy>(ctx, &program, &root_key, &group, &device)?;
+    if let Some(account) = standing.left {
+        return Err(wrong_state(format!(
+            "commit first: a key or a device entry of account {account} stopped acting for it since {root_key}'s last commit"
+        )));
+    }
+    if let Some(account) = standing.stale {
         return Err(wrong_state(format!(
             "commit first: account {account}'s leaf in {root_key} is under an account key its device group retired or replaced"
         )));
     }
-    let device = ctx.env().signer()?;
     let acts = match &generation_id {
         None => mls_groups::holds_leaf(ctx, &device, &root_key),
-        Some(_) => mls_groups::acts_for_account(ctx, &device, &group)?,
+        Some(_) => standing.acts,
     };
     if !acts {
         return Err(unauthorized(format!(
             "this frame's key holds no leaf of {root_key}'s group it posts as: post from a device a commit added, or as an account leaf from a device of its device group"
-        )));
-    }
-    let (swept, head) = swept_to(ctx)?;
-    if swept < head {
-        return Err(wrong_state(format!(
-            "sweep first: chat has swept identity's removal log to {swept} of {head}"
         )));
     }
     let read = mls_check::application(&mls_message)
@@ -390,95 +397,11 @@ pub(crate) fn sealed(
     Ok(rows)
 }
 
-fn devices_base(program: &str, account: AccountNumber) -> String {
-    format!("devices/{program}/{account}")
-}
-
-pub(crate) fn devices_key(program: &str, account: AccountNumber, generation: u64) -> String {
-    format!("devices/{program}/{account}/{generation}")
-}
-
 fn device_program(program: &str) -> Result<String, Error> {
     match ::program::is_id(program) {
         true => Ok(program.to_owned()),
         false => Err(invalid(format!("{program} is not a program id"))),
     }
-}
-
-fn live_leaf(ctx: &QueryCtx, program: &String, group: &mls_groups::Group) -> Result<bool, Error> {
-    for leaf in group.leaves.iter().flatten() {
-        let entry = mls_groups::entry(ctx, &leaf.device, program, PEOPLE)?;
-        let live = entry
-            .is_some_and(|(account, key)| account == leaf.account && key == leaf.mls_signature_key);
-        if live {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-pub(crate) fn seal_devices(ctx: &ExecCtx, program: &str, generation: u64) -> Result<(), Error> {
-    let program = device_program(program)?;
-    let account = ctx.sender_account()?;
-    person(ctx, account)?;
-    let base = devices_base(&program, account);
-    let next = match DEVICE_GENERATIONS.get(ctx, &base)? {
-        None => 0,
-        Some(current) => {
-            let group = group_of(ctx, &devices_key(&program, account, current))?;
-            if live_leaf(ctx, &program, &group)? {
-                return Err(wrong_state(format!(
-                    "{base}/{current} holds a live device of yours: that device adds this one"
-                )));
-            }
-            current + 1
-        }
-    };
-    if generation != next {
-        return Err(wrong_state(format!(
-            "{base}'s next generation is {next}, not {generation}"
-        )));
-    }
-    let key = devices_key(&program, account, generation);
-    let group_id = crate::group_id(&ctx.env().chain_id, &key);
-    mls_groups::found(ctx, &key, &program, group_id, || {
-        Ok::<_, Error>(vec![account])
-    })?;
-    DEVICE_GENERATIONS.put(ctx, &base, &generation);
-    Ok(())
-}
-
-fn current_devices(
-    ctx: &QueryCtx,
-    program: &str,
-    account: AccountNumber,
-) -> Result<(u64, String), Error> {
-    let base = devices_base(program, account);
-    let generation = DEVICE_GENERATIONS.get(ctx, &base)?.ok_or_else(|| {
-        wrong_state(format!(
-            "{base} has no device group yet: SealDevices starts it"
-        ))
-    })?;
-    Ok((generation, devices_key(program, account, generation)))
-}
-
-pub(crate) fn account_key(
-    ctx: &ExecCtx,
-    program: &str,
-    generation: u64,
-    epoch: u64,
-    mls_signature_key: [u8; 32],
-    sealed: Vec<u8>,
-) -> Result<(), Error> {
-    let program = device_program(program)?;
-    let account = ctx.sender_account()?;
-    let (current, key) = current_devices(ctx, &program, account)?;
-    if generation != current {
-        return Err(wrong_state(format!(
-            "your device group for {program} is at generation {current}, not {generation}"
-        )));
-    }
-    mls_groups::set_account_key(ctx, &program, &key, epoch, mls_signature_key, sealed)
 }
 
 pub(crate) fn publish_account_key_packages(
@@ -489,47 +412,44 @@ pub(crate) fn publish_account_key_packages(
     upload: Vec<u8>,
 ) -> Result<(), Error> {
     let program = device_program(program)?;
-    mls_groups::publish_account_key_packages(ctx, &program, key_packages, last_resort, upload)
+    mls_groups::publish_account_key_packages::<Asked>(
+        ctx,
+        &program,
+        key_packages,
+        last_resort,
+        upload,
+    )
 }
 
-pub(crate) fn account_uploads(
+pub(crate) fn account_pool(
+    ctx: &QueryCtx,
+    program: &str,
+    account: AccountNumber,
+) -> Result<Option<AccountPool>, Error> {
+    mls_groups::account_pool(ctx, &program.to_owned(), account)
+}
+
+pub(crate) fn leaf_keys(
+    ctx: &QueryCtx,
+    program: &str,
+    accounts: &[AccountNumber],
+) -> Result<Vec<Option<[u8; 32]>>, Error> {
+    let program = device_program(program)?;
+    let leaves = Legacy::account_leaves(ctx, &program, accounts, &[])?;
+    let keys = leaves
+        .into_iter()
+        .map(|leaf| leaf.and_then(|leaf| leaf.mls_signature_key));
+    Ok(keys.collect())
+}
+
+pub(crate) fn pool_uploads(
     ctx: &QueryCtx,
     program: &str,
     account: AccountNumber,
     from: u64,
     limit: u32,
-) -> Result<Vec<(u64, u64, Vec<u8>)>, Error> {
-    mls_groups::account_uploads(ctx, &program.to_owned(), account, from, limit)
-}
-
-pub(crate) fn account_key_of(
-    ctx: &QueryCtx,
-    program: &str,
-    account: AccountNumber,
-) -> Result<Option<crate::AccountKey>, Error> {
-    mls_groups::account_key(ctx, &program.to_owned(), account)
-}
-
-pub(crate) fn commit_devices(
-    ctx: &ExecCtx,
-    program: &str,
-    commit: Vec<u8>,
-    welcome: Option<Vec<u8>>,
-    chain: Vec<u8>,
-) -> Result<(), Error> {
-    if chain.is_empty() {
-        return Err(invalid(
-            "a device group's commit carries the archive key of the epoch it leaves, sealed under the one it makes",
-        ));
-    }
-    let program = device_program(program)?;
-    let account = ctx.sender_account()?;
-    let (_, key) = current_devices(ctx, &program, account)?;
-    let readers = || Ok::<_, Error>(BTreeSet::from([account]));
-    mls_groups::commit(ctx, &key, &program, readers, PEOPLE, commit, welcome)?;
-    let epoch = group_of(ctx, &key)?.epoch;
-    ARCHIVE_CHAINS.put(ctx, &(key, epoch), &chain);
-    Ok(())
+) -> Result<Vec<(u64, PoolUpload)>, Error> {
+    mls_groups::pool_uploads(ctx, &program.to_owned(), account, from, limit)
 }
 
 pub(crate) fn archive(
@@ -544,24 +464,35 @@ pub(crate) fn archive(
         return Err(invalid("an archive row carries the sealed group state"));
     }
     let room = group_of(ctx, root_key)?;
-    let leaf = member(ctx, root_key, &room)?;
+    let leaf = mls_groups::member::<Legacy>(ctx, root_key, &room)?;
     if epoch > room.epoch {
         return Err(invalid(format!(
             "{root_key} is at epoch {}: archive an epoch it has reached",
             room.epoch
         )));
     }
-    let (current, mine) = current_devices(ctx, &owner(root_key)?, leaf.account)?;
-    if generation != current {
+    let device = ctx.env().signer()?;
+    let account = leaf.account;
+    let Some(devices) = mls_groups::leaf_of::<Legacy>(ctx, &owner(root_key)?, account, &device)?
+    else {
         return Err(wrong_state(format!(
-            "{mine} is the current device group: archive under it"
+            "account {account} has no device group yet: one of its devices founds it in identity"
+        )));
+    };
+    if !devices.acts {
+        return Err(unauthorized(format!(
+            "this frame's key holds no live leaf of account {account}'s device group"
         )));
     }
-    let devices = group_of(ctx, &mine)?;
-    member(ctx, &mine, &devices)?;
+    if generation != devices.generation {
+        return Err(wrong_state(format!(
+            "account {account}'s device group is at generation {}: archive under it",
+            devices.generation
+        )));
+    }
     if devices_epoch > devices.epoch {
         return Err(invalid(format!(
-            "{mine} is at epoch {}: seal under an archive key it has reached",
+            "account {account}'s device group is at epoch {}: seal under an archive key it has reached",
             devices.epoch
         )));
     }
@@ -570,34 +501,6 @@ pub(crate) fn archive(
         ARCHIVE.put(ctx, &row, &(generation, devices_epoch, sealed));
     }
     Ok(())
-}
-
-pub(crate) fn device_group(
-    ctx: &QueryCtx,
-    program: &str,
-    account: AccountNumber,
-) -> Result<Option<(u64, mls_groups::Group)>, Error> {
-    let Some(generation) = DEVICE_GENERATIONS.get(ctx, &devices_base(program, account))? else {
-        return Ok(None);
-    };
-    let key = devices_key(program, account, generation);
-    Ok(group(ctx, &key)?.map(|group| (generation, group)))
-}
-
-pub(crate) fn archive_chain(
-    ctx: &QueryCtx,
-    key: String,
-    from: u64,
-    limit: u32,
-) -> Result<Vec<(u64, Vec<u8>)>, Error> {
-    let mut range = ARCHIVE_CHAINS.prefix_of(&key);
-    range.start = ARCHIVE_CHAINS.key(&(key, from));
-    let range = range.limit(u64::from(limit.max(1)));
-    Ok(ARCHIVE_CHAINS
-        .scan(ctx, range)?
-        .into_iter()
-        .map(|((_, epoch), sealed)| (epoch, sealed))
-        .collect())
 }
 
 pub(crate) fn archived(

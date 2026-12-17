@@ -4270,6 +4270,7 @@ dependencies = [
  "describe",
  "design",
  "identity-contract",
+ "mls-groups",
  "program",
  "programs-contract",
  "store",

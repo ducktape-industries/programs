@@ -1,0 +1,419 @@
+//! Device groups: the MLS group of one account's devices for one program, its archive key chain,
+//! the account's MLS key and the secrets its devices share by name, and how many keys and entries
+//! stopped acting for each account.
+use std::collections::BTreeSet;
+
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, unauthorized, wrong_state};
+use mls_groups::{Admits, Group, Leaf, Offered, Offers, Registry, group_of};
+use store::Map;
+
+use crate::rules::{ACCOUNTS, DEPARTED};
+use crate::{
+    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, Kind, SharedSecret,
+    device_group_id, device_group_key,
+};
+
+use identity_contract::tables::{
+    ACCOUNT_MLS_KEYS as ACCOUNT_KEYS, DEVICE_GROUP_CHAINS as CHAINS,
+    DEVICE_GROUP_GENERATIONS as GENERATIONS, DEVICE_OFFERS,
+};
+const SHARES: Map<(ProgramId, AccountNumber, [u8; 32]), SharedSecret> = Map::new("shared-secret/");
+
+const PEOPLE: Admits = Admits::People;
+
+pub(crate) struct Own;
+
+impl Registry for Own {
+    const OFFERS: Offers = Offers::EveryProgram;
+
+    fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {
+        crate::devices::device(ctx, key)
+    }
+
+    fn acts_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
+        match crate::rules::of_key(ctx, &key.to_vec()) {
+            Ok(account) => Ok(account),
+            Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
+            Err(fault) => Err(fault),
+        }
+    }
+
+    fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+        let kept = ACCOUNTS.get(ctx, &account)?;
+        Ok(kept.is_some_and(|account| account.kind() == Kind::User))
+    }
+
+    fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
+        crate::devices::keys_of(ctx, account)
+    }
+
+    fn account_leaves(
+        ctx: &QueryCtx,
+        program: &ProgramId,
+        accounts: &[AccountNumber],
+        device: &[u8],
+    ) -> Result<Vec<Option<AccountLeaf>>, Error> {
+        account_leaves(ctx, program, accounts, device)
+    }
+
+    fn departures(ctx: &QueryCtx, accounts: &[AccountNumber]) -> Result<Vec<u64>, Error> {
+        departures(ctx, accounts)
+    }
+}
+
+fn current(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+) -> Result<(u64, String), Error> {
+    let generation = GENERATIONS
+        .get(ctx, &(program.clone(), account))?
+        .ok_or_else(|| {
+            wrong_state(format!(
+                "account {account} has no device group for {program} yet: FoundDeviceGroup starts it"
+            ))
+        })?;
+    Ok((generation, device_group_key(program, account, generation)))
+}
+
+fn live(ctx: &QueryCtx, program: &ProgramId, leaf: &Leaf) -> Result<bool, Error> {
+    let entry = mls_groups::entry::<Own>(ctx, &leaf.device, program, PEOPLE)?;
+    Ok(entry == Some((leaf.account, leaf.mls_signature_key)))
+}
+
+fn acts(ctx: &QueryCtx, program: &ProgramId, kept: &Group, device: &[u8]) -> Result<bool, Error> {
+    match kept
+        .leaves
+        .iter()
+        .flatten()
+        .find(|leaf| leaf.device == device)
+    {
+        Some(leaf) => live(ctx, program, leaf),
+        None => Ok(false),
+    }
+}
+
+fn holds(ctx: &ExecCtx, program: &ProgramId, kept: &Group) -> Result<(), Error> {
+    let device = ctx.env().signer()?;
+    match acts(ctx, program, kept, &device)? {
+        true => Ok(()),
+        false => Err(unauthorized(
+            "this frame's key holds no live leaf of your device group for this program: a device of the group adds it with CommitDeviceGroup",
+        )),
+    }
+}
+
+pub(crate) fn found(
+    ctx: &ExecCtx,
+    program: ProgramId,
+    generation: u64,
+    chain: Vec<u8>,
+) -> Result<(), Error> {
+    if generation == u64::MAX {
+        return Err(invalid(format!(
+            "generation {generation} has none after it: found a lower one"
+        )));
+    }
+    let account = ctx.sender_account()?;
+    mls_groups::person::<Own>(ctx, account)?;
+    let at = (program.clone(), account);
+    if let Some(kept) = GENERATIONS.get(ctx, &at)? {
+        let group = group_of(ctx, &device_group_key(&program, account, kept))?;
+        for leaf in group.leaves.iter().flatten() {
+            if live(ctx, &program, leaf)? {
+                return Err(wrong_state(format!(
+                    "generation {kept} of your device group for {program} holds a live device of yours: that device adds this one with CommitDeviceGroup"
+                )));
+            }
+        }
+        if generation != kept + 1 {
+            return Err(wrong_state(format!(
+                "your device group for {program} is at generation {kept}: the next one is {}",
+                kept + 1
+            )));
+        }
+    }
+    let key = device_group_key(&program, account, generation);
+    let group_id = device_group_id(&ctx.env().chain_id, &program, account, generation);
+    mls_groups::found::<Own>(ctx, &key, &program, group_id, || {
+        Ok::<_, Error>(vec![account])
+    })?;
+    GENERATIONS.put(ctx, &at, &generation);
+    if !chain.is_empty() {
+        CHAINS.put(ctx, &(key, 0), &chain);
+    }
+    Ok(())
+}
+
+pub(crate) fn commit(
+    ctx: &ExecCtx,
+    program: ProgramId,
+    commit: Vec<u8>,
+    welcome: Option<Vec<u8>>,
+    chain: Vec<u8>,
+) -> Result<(), Error> {
+    if chain.is_empty() {
+        return Err(invalid(
+            "a device group's commit carries the archive key of the epoch it leaves, sealed under the one it makes",
+        ));
+    }
+    let account = ctx.sender_account()?;
+    let (_, key) = current(ctx, &program, account)?;
+    let readers = || Ok::<_, Error>(BTreeSet::from([account]));
+    mls_groups::commit::<Own>(ctx, &key, &program, readers, PEOPLE, commit, welcome)?;
+    let epoch = group_of(ctx, &key)?.epoch;
+    CHAINS.put(ctx, &(key, epoch), &chain);
+    Ok(())
+}
+
+pub(crate) fn publish_key_packages(
+    ctx: &ExecCtx,
+    program: ProgramId,
+    key_packages: Vec<Vec<u8>>,
+    last_resort: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    mls_groups::publish_key_packages::<Own>(ctx, &program, key_packages, last_resort, PEOPLE)?;
+    let at = (program, ctx.sender_account()?);
+    let offered = DEVICE_OFFERS.get(ctx, &at)?.unwrap_or(0);
+    DEVICE_OFFERS.put(ctx, &at, &(offered + 1));
+    Ok(())
+}
+
+fn seals(
+    ctx: &ExecCtx,
+    program: &ProgramId,
+    generation: u64,
+    epoch: u64,
+    sealed: &str,
+) -> Result<AccountNumber, Error> {
+    let account = ctx.sender_account()?;
+    let (kept_generation, key) = current(ctx, program, account)?;
+    let kept = group_of(ctx, &key)?;
+    let on_the_current_epoch = generation == kept_generation && epoch == kept.epoch;
+    if !on_the_current_epoch {
+        return Err(wrong_state(format!(
+            "your device group for {program} is at generation {kept_generation}, epoch {}: seal {sealed} under that epoch's archive key",
+            kept.epoch
+        )));
+    }
+    if kept.behind {
+        return Err(wrong_state(format!(
+            "your device group for {program} is behind: commit it first, so no device it lost opens {sealed}"
+        )));
+    }
+    holds(ctx, program, &kept)?;
+    Ok(account)
+}
+
+pub(crate) fn set_account_key(
+    ctx: &ExecCtx,
+    program: ProgramId,
+    generation: u64,
+    epoch: u64,
+    mls_signature_key: [u8; 32],
+    sealed: Vec<u8>,
+) -> Result<(), Error> {
+    if sealed.is_empty() {
+        return Err(invalid(
+            "an account's MLS key carries its secret sealed under the device group's archive key of the epoch it is set at",
+        ));
+    }
+    let account = seals(ctx, &program, generation, epoch, "the account's MLS key")?;
+    let row = AccountMlsKey {
+        generation,
+        epoch,
+        mls_signature_key,
+        sealed,
+        retired: false,
+    };
+    ACCOUNT_KEYS.put(ctx, &(program, account), &row);
+    Ok(())
+}
+
+pub(crate) fn share_secret(
+    ctx: &ExecCtx,
+    program: ProgramId,
+    name: [u8; 32],
+    generation: u64,
+    epoch: u64,
+    sealed: Vec<u8>,
+) -> Result<(), Error> {
+    if sealed.is_empty() {
+        return Err(invalid("a shared secret carries its sealed bytes"));
+    }
+    let account = seals(ctx, &program, generation, epoch, "the secret")?;
+    let at = (program, account, name);
+    if !SHARES.has(ctx, &at) {
+        let secret = SharedSecret {
+            generation,
+            epoch,
+            sealed,
+        };
+        SHARES.put(ctx, &at, &secret);
+    }
+    Ok(())
+}
+
+pub(crate) fn departed(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    key: &[u8],
+    programs: impl IntoIterator<Item = ProgramId>,
+) -> Result<(), Error> {
+    let count = DEPARTED.get(ctx, &account)?.unwrap_or(0);
+    DEPARTED.put(ctx, &account, &(count + 1));
+    for program in programs {
+        let at = (program, account);
+        let Some(generation) = GENERATIONS.get(ctx, &at)? else {
+            continue;
+        };
+        let group = device_group_key(&at.0, account, generation);
+        if !mls_groups::holds_leaf(ctx, key, &group) {
+            continue;
+        }
+        mls_groups::mark_behind(ctx, &group)?;
+        let Some(mut row) = ACCOUNT_KEYS.get(ctx, &at)? else {
+            continue;
+        };
+        row.retired = true;
+        ACCOUNT_KEYS.put(ctx, &at, &row);
+    }
+    Ok(())
+}
+
+pub(crate) fn device_group(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+) -> Result<Option<DeviceGroup>, Error> {
+    let at = (program.clone(), account);
+    let Some(generation) = GENERATIONS.get(ctx, &at)? else {
+        return Ok(None);
+    };
+    let kept = group_of(ctx, &device_group_key(program, account, generation))?;
+    let leaves = (kept.leaves.into_iter())
+        .map(|leaf| {
+            leaf.map(|leaf| DeviceLeaf {
+                key: leaf.device,
+                mls_signature_key: leaf.mls_signature_key,
+                added: leaf.added,
+            })
+        })
+        .collect();
+    Ok(Some(DeviceGroup {
+        generation,
+        group_id: kept.group_id,
+        epoch: kept.epoch,
+        leaves,
+        behind: kept.behind,
+        account_key: ACCOUNT_KEYS.get(ctx, &at)?,
+    }))
+}
+
+pub(crate) fn account_leaves(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    accounts: &[AccountNumber],
+    device: &[u8],
+) -> Result<Vec<Option<AccountLeaf>>, Error> {
+    accounts
+        .iter()
+        .map(|account| account_leaf(ctx, program, *account, device))
+        .collect()
+}
+
+fn account_leaf(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+    device: &[u8],
+) -> Result<Option<AccountLeaf>, Error> {
+    let at = (program.clone(), account);
+    let Some(generation) = GENERATIONS.get(ctx, &at)? else {
+        return Ok(None);
+    };
+    let kept = group_of(ctx, &device_group_key(program, account, generation))?;
+    let live_key = ACCOUNT_KEYS.get(ctx, &at)?.filter(|key| !key.retired);
+    Ok(Some(AccountLeaf {
+        generation,
+        epoch: kept.epoch,
+        behind: kept.behind,
+        mls_signature_key: live_key.map(|key| key.mls_signature_key),
+        acts: acts(ctx, program, &kept, device)?,
+    }))
+}
+
+pub(crate) fn commits(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+    generation: u64,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let group = device_group_key(program, account, generation);
+    mls_groups::commits(ctx, &group, from, limit)
+}
+
+pub(crate) fn welcome(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+    generation: u64,
+    epoch: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let group = device_group_key(program, account, generation);
+    mls_groups::welcome(ctx, &group, epoch)
+}
+
+pub(crate) fn key_packages(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    devices: &[Vec<u8>],
+) -> Result<Offered, Error> {
+    mls_groups::key_packages::<Own>(ctx, program, devices, PEOPLE)
+}
+
+fn sealed_from(
+    ctx: &QueryCtx,
+    rows: &Map<(String, u64), Vec<u8>>,
+    group: String,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let mut range = rows.prefix_of(&group);
+    range.start = rows.key(&(group, from));
+    let range = range.limit(u64::from(limit.max(1)));
+    let kept = rows.scan(ctx, range)?.into_iter();
+    Ok(kept.map(|((_, epoch), sealed)| (epoch, sealed)).collect())
+}
+
+pub(crate) fn chain(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+    generation: u64,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let group = device_group_key(program, account, generation);
+    sealed_from(ctx, &CHAINS, group, from, limit)
+}
+
+pub(crate) fn shared_secret(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+    name: [u8; 32],
+) -> Result<Option<SharedSecret>, Error> {
+    SHARES.get(ctx, &(program.clone(), account, name))
+}
+
+pub(crate) fn departed_of(ctx: &QueryCtx, account: AccountNumber) -> Result<u64, Error> {
+    Ok(DEPARTED.get(ctx, &account)?.unwrap_or(0))
+}
+
+pub(crate) fn departures(ctx: &QueryCtx, accounts: &[AccountNumber]) -> Result<Vec<u64>, Error> {
+    let counted = accounts.iter().map(|account| departed_of(ctx, *account));
+    counted.collect()
+}

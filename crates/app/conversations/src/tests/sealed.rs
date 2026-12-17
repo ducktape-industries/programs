@@ -297,16 +297,13 @@ fn a_commit_is_taken_at_the_groups_epoch_from_its_committers_device_adding_publi
 }
 
 #[test]
-fn a_gone_device_holds_the_room_until_a_sweep_marks_it_and_a_commit_removes_its_leaf() {
+fn a_gone_device_holds_the_room_from_the_block_it_left_until_a_commit_removes_its_leaf() {
     let (mut chat, registry) = dm();
     let (mut ada, mut bo) = joined(&mut chat, &registry);
     let key = ada.key.clone();
     registry.borrow_mut().remove(&bo.key);
 
     let first = ada.say("still there?");
-    let unswept = refusal(chat.from(&ADA, &key, post_mls(ROOM, "m1", first.clone())));
-    assert_eq!(unswept, code::WRONG_STATE, "sweep first");
-    chat.ok(&CY, Op::Sweep { limit: 10 });
     assert!(group(&chat, ROOM).unwrap().behind);
     let behind = refusal(chat.from(&ADA, &key, post_mls(ROOM, "m1", first)));
     assert_eq!(behind, code::WRONG_STATE, "commit first");
@@ -474,14 +471,14 @@ fn a_room_sealed_before_mls_keeps_its_history_readable_and_takes_a_group() {
 }
 
 #[test]
-fn swept_answers_how_far_chat_has_read_identitys_removal_log() {
+fn nothing_is_swept_and_only_a_commit_takes_a_gone_device_out() {
     let (mut chat, registry) = dm();
     let (_ada, bo) = joined(&mut chat, &registry);
-    assert_eq!(swept(&chat), (0, 0));
     registry.borrow_mut().remove(&bo.key);
-    assert_eq!(swept(&chat), (0, 1));
+    assert_eq!(swept(&chat), (0, 0));
     chat.ok(&CY, Op::Sweep { limit: 10 });
-    assert_eq!(swept(&chat), (1, 1));
+    assert_eq!(swept(&chat), (0, 0));
+    assert!(group(&chat, ROOM).unwrap().behind);
 }
 
 #[test]
@@ -527,7 +524,6 @@ fn a_device_that_replaces_its_chat_entry_is_removed_and_added_again_in_one_commi
         Some(bytes(&fresh)),
         "none under the old key"
     );
-    chat.ok(&CY, Op::Sweep { limit: 10 });
     assert!(group(&chat, ROOM).unwrap().behind);
 
     let (commit, welcome) = ada.replace(&[1], vec![fresh]);
@@ -609,7 +605,7 @@ fn a_handed_key_package_is_taken_only_under_its_programs_entry() {
         let bytes = package.clone();
         chat.store
             .attempt(|| {
-                mls_groups::adopt_key_package(
+                mls_groups::adopt_key_package::<mls_groups::Asked>(
                     &ctx,
                     &program,
                     device,
@@ -627,201 +623,6 @@ fn a_handed_key_package_is_taken_only_under_its_programs_entry() {
     assert_eq!(usable(&chat, &phone(1)), Some(package));
 }
 
-fn device_handset(registry: &Shared, account: u64, key: Vec<u8>) -> Handset {
-    let devices = |place: &str| crate::group_id(b"net", place);
-    mls_groups::testing::handset(registry, ROOMS, b"net", devices, account, key)
-}
-
-fn devices_of(account: u64) -> String {
-    format!("devices/{ROOMS}/{account}/0")
-}
-
-fn devices_at(chat: &Talk, account: u64) -> Option<(u64, crate::Group)> {
-    let asked = Query::DeviceGroup {
-        program: ROOMS.into(),
-        account,
-    };
-    let Reply::DeviceGroup(group) = chat.ask(asked) else {
-        panic!("DeviceGroup answers DeviceGroup");
-    };
-    group
-}
-
-fn device_group(chat: &Talk, account: u64) -> Option<crate::Group> {
-    devices_at(chat, account).map(|(_, group)| group)
-}
-
-fn seal_devices(generation: u64) -> Op {
-    Op::SealDevices {
-        program: ROOMS.into(),
-        generation,
-    }
-}
-
-fn commit_devices(commit: Vec<u8>, welcome: Option<Vec<u8>>, chain: Vec<u8>) -> Op {
-    Op::CommitDevices {
-        program: ROOMS.into(),
-        commit,
-        welcome,
-        chain,
-    }
-}
-
-fn archive(epoch: u64, devices_epoch: u64, sealed: Vec<u8>) -> Op {
-    Op::Archive {
-        resource: room(ROOM),
-        epoch,
-        generation: 0,
-        devices_epoch,
-        sealed,
-    }
-}
-
-#[test]
-fn a_device_group_takes_its_accounts_devices_and_keeps_the_archive_chain_its_commits_carry() {
-    let (mut chat, registry) = dm();
-    let mut ada = device_handset(&registry, 1, laptop(1));
-    let adas_phone = device_handset(&registry, 1, phone(1));
-    let phone_package = publish(&mut chat, &adas_phone, &ADA);
-    let key = ada.key.clone();
-    let seal = seal_devices(0);
-    chat.from(&ADA, &key, seal.clone()).unwrap();
-    ada.found(&devices_of(1));
-    assert_eq!(accounts_of(&device_group(&chat, 1).unwrap()), [Some(1)]);
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, seal)),
-        code::WRONG_STATE,
-        "one device group an account"
-    );
-
-    let (grow, welcome) = ada.add(&[phone_package]);
-    let unchained = commit_devices(grow.clone(), Some(welcome.clone()), vec![]);
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, unchained)),
-        code::INVALID_INPUT,
-        "a device group commit carries its chain"
-    );
-    chat.from(&ADA, &key, commit_devices(grow, Some(welcome), vec![7; 48]))
-        .unwrap();
-    ada.merge();
-    assert_eq!(
-        accounts_of(&device_group(&chat, 1).unwrap()),
-        [Some(1), Some(1)]
-    );
-    let asked = Query::ArchiveChain {
-        program: ROOMS.into(),
-        account: 1,
-        generation: 0,
-        from: 0,
-        limit: 10,
-    };
-    let Reply::ArchiveChain(chain) = chat.ask(asked) else {
-        panic!("ArchiveChain answers ArchiveChain");
-    };
-    assert_eq!(chain, [(1, vec![7; 48])]);
-    let asked = Query::DeviceWelcome {
-        program: ROOMS.into(),
-        account: 1,
-        generation: 0,
-        epoch: 0,
-    };
-    let Reply::Welcome(welcome) = chat.ask(asked) else {
-        panic!("DeviceWelcome answers Welcome");
-    };
-    assert!(welcome.is_some());
-    assert_eq!(device_group(&chat, 2), None);
-}
-
-#[test]
-fn an_archive_row_comes_from_a_device_of_the_room_and_of_its_device_group_and_the_first_stays() {
-    let (mut chat, registry) = dm();
-    let (ada, _bo) = joined(&mut chat, &registry);
-    let key = ada.key.clone();
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, archive(1, 0, vec![1]))),
-        code::WRONG_STATE,
-        "no device group yet"
-    );
-    let mut devices = device_handset(&registry, 1, laptop(1));
-    chat.from(&ADA, &key, seal_devices(0)).unwrap();
-    devices.found(&devices_of(1));
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, archive(2, 0, vec![1]))),
-        code::INVALID_INPUT,
-        "the room is at epoch 1"
-    );
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, archive(1, 1, vec![1]))),
-        code::INVALID_INPUT,
-        "the device group is at epoch 0"
-    );
-    chat.from(&ADA, &key, archive(1, 0, vec![1])).unwrap();
-    chat.from(&ADA, &key, archive(1, 0, vec![2])).unwrap();
-    let elsewhere = Op::Archive {
-        resource: room(ROOM),
-        epoch: 1,
-        generation: 1,
-        devices_epoch: 0,
-        sealed: vec![4],
-    };
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, elsewhere)),
-        code::WRONG_STATE,
-        "rows go under the current device group"
-    );
-    assert_eq!(
-        refusal(chat.from(&BO, &laptop(2), archive(1, 0, vec![3]))),
-        code::WRONG_STATE,
-        "bo has no device group"
-    );
-    let asked = Query::Archived {
-        resource: room(ROOM),
-        account: 1,
-        from: 0,
-        limit: 10,
-    };
-    let Reply::Archived(rows) = chat.ask(asked) else {
-        panic!("Archived answers Archived");
-    };
-    assert_eq!(
-        rows,
-        [crate::ArchiveRow {
-            epoch: 1,
-            generation: 0,
-            devices_epoch: 0,
-            sealed: vec![1],
-        }]
-    );
-}
-
-#[test]
-fn a_device_group_none_of_whose_leaves_is_live_starts_again_as_the_next_generation() {
-    let (mut chat, registry) = dm();
-    let mut old = device_handset(&registry, 1, laptop(1));
-    chat.from(&ADA, &old.key.clone(), seal_devices(0)).unwrap();
-    old.found(&devices_of(1));
-    let fresh = device_handset(&registry, 1, phone(1));
-    let key = fresh.key.clone();
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, seal_devices(1))),
-        code::WRONG_STATE,
-        "the laptop is live and adds the phone"
-    );
-    let _replaced = device_handset(&registry, 1, laptop(1));
-    assert_eq!(
-        refusal(chat.from(&ADA, &key, seal_devices(2))),
-        code::WRONG_STATE,
-        "the next generation is 1"
-    );
-    chat.from(&ADA, &key, seal_devices(1)).unwrap();
-    let (generation, group) = devices_at(&chat, 1).unwrap();
-    assert_eq!((generation, accounts_of(&group)), (1, vec![Some(1)]));
-    assert_eq!(
-        group.leaves[0].as_ref().map(|leaf| leaf.device.clone()),
-        Some(phone(1))
-    );
-}
-
 fn account_handset(registry: &Shared, account: u64) -> Handset {
     handset(
         registry,
@@ -830,116 +631,125 @@ fn account_handset(registry: &Shared, account: u64) -> Handset {
     )
 }
 
-fn account_key_op(epoch: u64, mls_signature_key: [u8; 32]) -> Op {
-    Op::AccountKey {
-        program: ROOMS.into(),
-        generation: 0,
+fn signature_key(handset: &Handset) -> [u8; 32] {
+    handset.signer.public().try_into().unwrap()
+}
+
+fn found_in_identity(
+    registry: &Shared,
+    account: u64,
+    epoch: u64,
+    key: [u8; 32],
+    devices: &[Vec<u8>],
+) {
+    let group = mls_groups::testing::DeviceGroup {
+        generation: 3,
         epoch,
-        mls_signature_key,
+        behind: false,
+        mls_signature_key: Some(key),
+        devices: devices.to_vec(),
+    };
+    let at = (ROOMS.into(), account);
+    registry.borrow_mut().groups.insert(at, group);
+}
+
+fn kept_before_identity(
+    chat: &mut Talk,
+    account: u64,
+    device: Vec<u8>,
+    key: [u8; 32],
+    package: Vec<u8>,
+) {
+    let devices = format!("devices/{ROOMS}/{account}/0");
+    let leaf = crate::Leaf {
+        device: device.clone(),
+        account,
+        mls_signature_key: [0; 32],
+        added: 0,
+        rejoining: false,
+    };
+    let group = crate::Group {
+        group_id: vec![1],
+        epoch: 1,
+        leaves: vec![Some(leaf)],
+        behind: false,
+        seated: Vec::new(),
+    };
+    let row = crate::AccountKey {
+        devices: devices.clone(),
+        epoch: 1,
+        mls_signature_key: key,
         sealed: vec![9; 88],
+        uploads: 0,
+        retired: false,
+    };
+    chat.height += 1;
+    let ctx = (chat.store).exec(chat.env(Origin::Signed(device), None));
+    let base = format!("devices/{ROOMS}/{account}");
+    crate::state::DEVICE_GENERATIONS.put(&ctx, &base, &0);
+    mls_groups::GROUPS.put(&ctx, &devices, &group);
+    crate::state::ACCOUNT_KEYS.put(&ctx, &(ROOMS.to_owned(), account), &row);
+    let held = mls_groups::account_device(ROOMS, account);
+    let kept = mls_groups::adopt_key_package::<crate::legacy::Legacy>(
+        &ctx,
+        &ROOMS.to_owned(),
+        held,
+        package,
+        true,
+        crate::sealed::PEOPLE,
+    );
+    assert_eq!(kept.map_err(|refused| refused.code), Ok(true));
+}
+
+fn as_account(message_id: &str, message: Vec<u8>, generation: u8) -> Op {
+    Op::PostAccountMls {
+        at: at(ROOM, None),
+        message_id: message_id.into(),
+        message,
+        in_timeline: false,
+        generation_id: vec![generation; 32],
     }
 }
 
-fn account_key_of(chat: &Talk, account: u64) -> Option<crate::AccountKey> {
-    let asked = Query::AccountKey {
+fn archive(epoch: u64, generation: u64, devices_epoch: u64, sealed: Vec<u8>) -> Op {
+    Op::Archive {
+        resource: room(ROOM),
+        epoch,
+        generation,
+        devices_epoch,
+        sealed,
+    }
+}
+
+fn pool(chat: &Talk, account: u64) -> Option<crate::AccountPool> {
+    let asked = Query::AccountPool {
         program: ROOMS.into(),
         account,
     };
-    let Reply::AccountKey(row) = chat.ask(asked) else {
-        panic!("AccountKey answers AccountKey");
+    let Reply::AccountPool(pool) = chat.ask(asked) else {
+        panic!("AccountPool answers AccountPool");
     };
-    row
+    pool
 }
 
-#[test]
-fn an_account_leaf_signs_under_its_device_groups_key_and_each_device_of_that_group_acts_for_it() {
-    let (mut chat, registry) = dm();
-    let mut ada = device_handset(&registry, 1, laptop(1));
-    let adas_phone = device_handset(&registry, 1, phone(1));
-    let phone_package = publish(&mut chat, &adas_phone, &ADA);
-    let laptop_key = ada.key.clone();
-    chat.from(&ADA, &laptop_key, seal_devices(0)).unwrap();
-    ada.found(&devices_of(1));
-    let (grow, welcome) = ada.add(&[phone_package]);
-    chat.from(
-        &ADA,
-        &laptop_key,
-        commit_devices(grow, Some(welcome), vec![7; 48]),
-    )
-    .unwrap();
-    ada.merge();
+fn leaf_keys(chat: &Talk, accounts: Vec<u64>) -> Vec<Option<[u8; 32]>> {
+    let asked = Query::LeafKeys {
+        program: ROOMS.into(),
+        accounts,
+    };
+    let Reply::LeafKeys(keys) = chat.ask(asked) else {
+        panic!("LeafKeys answers LeafKeys");
+    };
+    keys
+}
 
-    let mut account = account_handset(&registry, 1);
-    let signature_key: [u8; 32] = account.signer.public().try_into().unwrap();
-    assert_eq!(
-        refusal(chat.from(&ADA, &laptop_key, account_key_op(0, signature_key))),
-        code::WRONG_STATE,
-        "the account key is set on the device group's current epoch"
-    );
-    assert_eq!(
-        refusal(chat.from(&ADA, &tablet(1), account_key_op(1, signature_key))),
-        code::UNAUTHORIZED,
-        "only a device of the device group sets it"
-    );
-    chat.from(&ADA, &adas_phone.key, account_key_op(1, signature_key))
-        .unwrap();
-    let unsealed = Op::AccountKey {
-        program: ROOMS.into(),
-        generation: 0,
-        epoch: 1,
-        mls_signature_key: signature_key,
-        sealed: vec![],
-    };
-    assert_eq!(
-        refusal(chat.from(&ADA, &adas_phone.key, unsealed)),
-        code::INVALID_INPUT,
-        "the account key travels sealed to the device group"
-    );
-    chat.from(&ADA, &adas_phone.key, account_key_op(1, signature_key))
-        .unwrap();
-    let row = account_key_of(&chat, 1).unwrap();
-    assert_eq!(
-        (row.epoch, row.mls_signature_key, row.sealed),
-        (1, signature_key, vec![9; 88])
-    );
-
-    let package = account.key_package();
-    let unuploaded = Op::PublishAccountKeyPackages {
-        program: ROOMS.into(),
-        key_packages: vec![bytes(&package)],
-        last_resort: None,
-        upload: vec![],
-    };
-    assert_eq!(
-        refusal(chat.from(&ADA, &laptop_key, unuploaded)),
-        code::INVALID_INPUT,
-        "account packages carry their upload for the other devices"
-    );
-    let publish_account = Op::PublishAccountKeyPackages {
-        program: ROOMS.into(),
-        key_packages: vec![bytes(&package)],
-        last_resort: None,
-        upload: vec![5; 40],
-    };
-    assert_eq!(
-        refusal(chat.from(&ADA, &tablet(1), publish_account.clone())),
-        code::UNAUTHORIZED,
-        "only a device of the device group publishes the account leaf's packages"
-    );
-    chat.from(&ADA, &laptop_key, publish_account).unwrap();
-    assert_eq!(usable(&chat, &account.key), Some(bytes(&package)));
-    let asked = Query::AccountUploads {
-        program: ROOMS.into(),
-        account: 1,
-        from: 0,
-        limit: 10,
-    };
-    let Reply::AccountUploads(uploads) = chat.ask(asked) else {
-        panic!("AccountUploads answers AccountUploads");
-    };
-    assert_eq!(uploads, [(0, 1, vec![5; 40])]);
-
-    let mut bo = handset(&registry, 2, laptop(2));
+fn room_with_account_leaf(
+    chat: &mut Talk,
+    registry: &Shared,
+    account: &mut Handset,
+    package: MlsKeyPackage,
+) -> Handset {
+    let mut bo = handset(registry, 2, laptop(2));
     let bo_key = bo.key.clone();
     chat.from(&BO, &bo_key, seal_group(ROOM)).unwrap();
     bo.found(ROOM);
@@ -947,19 +757,158 @@ fn an_account_leaf_signs_under_its_device_groups_key_and_each_device_of_that_gro
     chat.from(&BO, &bo_key, commit_in(ROOM, commit, Some(welcome)))
         .unwrap();
     bo.merge();
-    let leaves = group(&chat, ROOM).unwrap().leaves;
+    let leaves = group(chat, ROOM).unwrap().leaves;
     let account_leaf = leaves[1].as_ref().map(|leaf| leaf.device.clone());
     assert_eq!(account_leaf, Some(account.key.clone()));
-    account.join(&welcome_of(&chat, ROOM, 0).unwrap());
+    account.join(&welcome_of(chat, ROOM, 0).unwrap());
+    bo
+}
 
-    let hello = account.say("from the account leaf");
-    let as_account = |message_id: &str, message: Vec<u8>, generation: u8| Op::PostAccountMls {
-        at: at(ROOM, None),
-        message_id: message_id.into(),
-        message,
-        in_timeline: false,
-        generation_id: vec![generation; 32],
+#[test]
+fn an_account_yet_to_found_its_group_in_identity_stands_on_the_rows_kept_here_until_a_key_departs()
+{
+    let (mut chat, registry) = dm();
+    let mut account = account_handset(&registry, 1);
+    let package = account.key_package();
+    let key = signature_key(&account);
+    kept_before_identity(&mut chat, 1, laptop(1), key, bytes(&package));
+    assert_eq!(usable(&chat, &account.key), Some(bytes(&package)));
+    let asked = Query::DeviceGroup {
+        program: ROOMS.into(),
+        account: 1,
     };
+    let Reply::DeviceGroup(kept) = chat.ask(asked) else {
+        panic!("DeviceGroup answers DeviceGroup");
+    };
+    assert_eq!(
+        kept.map(|(generation, group)| (generation, group.epoch)),
+        Some((0, 1)),
+        "a device that moves the account still reads what was kept"
+    );
+    let mut bo = room_with_account_leaf(&mut chat, &registry, &mut account, package.clone());
+    let bo_key = bo.key.clone();
+
+    let hello = account.say("on the rows kept here");
+    assert_eq!(
+        refusal(chat.from(&ADA, &phone(1), as_account("outside", hello.clone(), 1))),
+        code::UNAUTHORIZED,
+        "a device outside the kept device group does not act for the account leaf"
+    );
+    chat.from(&ADA, &laptop(1), as_account("inside", hello.clone(), 1))
+        .unwrap();
+    assert_eq!(bo.hear(&hello), Ok(Some(b"on the rows kept here".to_vec())));
+    assert_eq!(
+        leaf_keys(&chat, vec![1, 2]),
+        vec![Some(key), None],
+        "the kept key stands for the account that has not moved, and none for one with no leaf key"
+    );
+
+    let identitys_now = [
+        Op::SealDevices {
+            program: ROOMS.into(),
+            generation: 1,
+        },
+        Op::CommitDevices {
+            program: ROOMS.into(),
+            commit: vec![1],
+            welcome: None,
+            chain: vec![7; 48],
+        },
+        Op::AccountKey {
+            program: ROOMS.into(),
+            generation: 0,
+            epoch: 1,
+            mls_signature_key: key,
+            sealed: vec![9; 88],
+        },
+        Op::PublishAccountKeyPackages {
+            program: ROOMS.into(),
+            key_packages: vec![bytes(&package)],
+            last_resort: None,
+            upload: vec![5; 40],
+        },
+    ];
+    for op in identitys_now {
+        assert_eq!(
+            refusal(chat.from(&ADA, &laptop(1), op)),
+            code::WRONG_STATE,
+            "a device group and its account key are founded and kept in identity"
+        );
+    }
+
+    let adas_phone = handset(&registry, 1, phone(1));
+    registry.borrow_mut().remove(&adas_phone.key);
+    assert!(
+        group(&chat, ROOM).unwrap().behind,
+        "a key of an account in the room left, in the block it left"
+    );
+    let after = account.say("after a key left");
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), as_account("after", after, 2))),
+        code::WRONG_STATE,
+        "commit first"
+    );
+    assert_eq!(
+        usable(&chat, &account.key),
+        None,
+        "the kept account key stands no more once a key of its account departed"
+    );
+    assert_eq!(leaf_keys(&chat, vec![1, 2]), vec![None, None]);
+    let keeps_the_leaf = bo.update();
+    assert_eq!(
+        refusal(chat.from(&BO, &bo_key, commit_in(ROOM, keeps_the_leaf, None))),
+        code::WRONG_STATE,
+        "the leaf under the kept account key is removed"
+    );
+    bo.clear();
+    let removal = bo.remove(&[1]);
+    chat.from(&BO, &bo_key, commit_in(ROOM, removal, None))
+        .unwrap();
+    let left = group(&chat, ROOM).unwrap();
+    assert_eq!((left.epoch, left.behind), (2, false));
+}
+
+#[test]
+fn an_account_leaf_stands_on_identitys_key_and_each_device_of_its_group_there_acts_for_it() {
+    let (mut chat, registry) = dm();
+    let mut account = account_handset(&registry, 1);
+    let adas_phone = handset(&registry, 1, phone(1));
+    let key = signature_key(&account);
+    let package = account.key_package();
+    let publish_account = |upload: Vec<u8>| Op::PublishAccountKeyPackages {
+        program: ROOMS.into(),
+        key_packages: vec![bytes(&package)],
+        last_resort: None,
+        upload,
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), publish_account(vec![5; 40]))),
+        code::WRONG_STATE,
+        "the account has no device group in identity yet"
+    );
+    found_in_identity(&registry, 1, 5, key, &[laptop(1), phone(1)]);
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), publish_account(vec![]))),
+        code::INVALID_INPUT,
+        "account packages carry their upload for the other devices"
+    );
+    assert_eq!(
+        refusal(chat.from(&ADA, &tablet(1), publish_account(vec![5; 40]))),
+        code::UNAUTHORIZED,
+        "only a device of the device group publishes the account leaf's packages"
+    );
+    chat.from(&ADA, &laptop(1), publish_account(vec![5; 40]))
+        .unwrap();
+    assert_eq!(usable(&chat, &account.key), Some(bytes(&package)));
+    let tagged = crate::AccountPool {
+        generation: 3,
+        epoch: 5,
+        uploads: 1,
+    };
+    assert_eq!(pool(&chat, 1), Some(tagged));
+
+    let mut bo = room_with_account_leaf(&mut chat, &registry, &mut account, package);
+    let hello = account.say("from the account leaf");
     assert_eq!(
         refusal(chat.from(&ADA, &tablet(1), as_account("outside", hello.clone(), 1))),
         code::UNAUTHORIZED,
@@ -977,7 +926,7 @@ fn an_account_leaf_signs_under_its_device_groups_key_and_each_device_of_that_gro
     )
     .unwrap();
     assert_eq!(
-        refusal(chat.from(&ADA, &laptop_key, as_account("twice", hello, 1))),
+        refusal(chat.from(&ADA, &laptop(1), as_account("twice", hello, 1))),
         code::WRONG_STATE,
         "one post a generation id an epoch"
     );
@@ -988,72 +937,122 @@ fn an_account_leaf_signs_under_its_device_groups_key_and_each_device_of_that_gro
         Ok(Some(b"from the account leaf".to_vec()))
     );
 
-    let bos_phone = handset(&registry, 2, phone(2));
-    let bos_phone_package = publish(&mut chat, &bos_phone, &BO);
-    let (grow, welcome) = account.add(&[bos_phone_package]);
     assert_eq!(
-        refusal(chat.from(
-            &ADA,
-            &tablet(1),
-            commit_in(ROOM, grow.clone(), Some(welcome.clone()))
-        )),
+        refusal(chat.from(&ADA, &tablet(1), archive(1, 3, 5, vec![1]))),
         code::UNAUTHORIZED,
-        "an account leaf's commit is framed by a device of its device group"
+        "an archive row comes from a device of the account's device group"
     );
-    chat.from(&ADA, &laptop_key, commit_in(ROOM, grow, Some(welcome)))
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), archive(2, 3, 5, vec![1]))),
+        code::INVALID_INPUT,
+        "the room is at epoch 1"
+    );
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), archive(1, 0, 5, vec![1]))),
+        code::WRONG_STATE,
+        "rows go under the device group's generation in identity"
+    );
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), archive(1, 3, 6, vec![1]))),
+        code::INVALID_INPUT,
+        "the device group is at epoch 5"
+    );
+    chat.from(&ADA, &laptop(1), archive(1, 3, 5, vec![1]))
         .unwrap();
-    assert_eq!(group(&chat, ROOM).unwrap().epoch, 2);
+    chat.from(&ADA, &adas_phone.key, archive(1, 3, 4, vec![2]))
+        .unwrap();
+    let asked = Query::Archived {
+        resource: room(ROOM),
+        account: 1,
+        from: 0,
+        limit: 10,
+    };
+    let Reply::Archived(rows) = chat.ask(asked) else {
+        panic!("Archived answers Archived");
+    };
+    assert_eq!(
+        rows,
+        [crate::ArchiveRow {
+            epoch: 1,
+            generation: 3,
+            devices_epoch: 5,
+            sealed: vec![1],
+        }],
+        "the first row for an epoch stays"
+    );
 
     let rejoin = Op::Rejoin {
         resource: room(ROOM),
     };
-    chat.from(&ADA, &adas_phone.key, rejoin).unwrap();
-    let marked = group(&chat, ROOM).unwrap();
-    assert!(
-        marked.behind && marked.leaves[1].as_ref().unwrap().rejoining,
-        "a device of the device group asks the account leaf to rejoin"
-    );
-
-    registry.borrow_mut().remove(&adas_phone.key);
-    chat.ok(&CY, Op::Sweep { limit: 10 });
-    assert!(
-        account_key_of(&chat, 1).unwrap().retired,
-        "removing a device of the device group retires the account key"
-    );
     assert_eq!(
-        refusal(chat.from(&ADA, &laptop_key, account_key_op(1, signature_key))),
+        refusal(chat.from(&ADA, &adas_phone.key, rejoin)),
+        code::UNAUTHORIZED,
+        "a leaf an account holds takes no rejoin: one device's trouble is not its account's"
+    );
+    assert!(!group(&chat, ROOM).unwrap().behind);
+
+    let next = account_handset(&registry, 1);
+    let at = (ROOMS.into(), 1);
+    registry
+        .borrow_mut()
+        .groups
+        .get_mut(&at)
+        .unwrap()
+        .mls_signature_key = Some(signature_key(&next));
+    assert!(
+        group(&chat, ROOM).unwrap().behind,
+        "identity keeps another account key than the leaf's"
+    );
+    let late = account.say("under the replaced key");
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), as_account("late", late, 2))),
         code::WRONG_STATE,
-        "a new account key waits until the device group commits the removed device out"
+        "commit first"
     );
 }
 
 #[test]
-fn a_new_account_key_drops_the_packages_held_under_the_old_one() {
+fn a_new_batch_of_account_packages_replaces_the_one_offered_and_names_its_device_groups_epoch() {
     let (mut chat, registry) = dm();
-    let mut ada = device_handset(&registry, 1, laptop(1));
-    let laptop_key = ada.key.clone();
-    chat.from(&ADA, &laptop_key, seal_devices(0)).unwrap();
-    ada.found(&devices_of(1));
-    let first = account_handset(&registry, 1);
-    let first_key: [u8; 32] = first.signer.public().try_into().unwrap();
-    chat.from(&ADA, &laptop_key, account_key_op(0, first_key))
-        .unwrap();
-    let publish_account = Op::PublishAccountKeyPackages {
+    let account = account_handset(&registry, 1);
+    found_in_identity(&registry, 1, 5, signature_key(&account), &[laptop(1)]);
+    let batch = |package: &MlsKeyPackage, upload: u8| Op::PublishAccountKeyPackages {
         program: ROOMS.into(),
-        key_packages: vec![bytes(&first.key_package())],
+        key_packages: vec![bytes(package)],
         last_resort: None,
-        upload: vec![5; 40],
+        upload: vec![upload; 40],
     };
-    chat.from(&ADA, &laptop_key, publish_account).unwrap();
-    assert!(usable(&chat, &first.key).is_some());
+    let first = account.key_package();
+    chat.from(&ADA, &laptop(1), batch(&first, 5)).unwrap();
+    assert_eq!(usable(&chat, &account.key), Some(bytes(&first)));
 
-    let second = account_handset(&registry, 1);
-    let second_key: [u8; 32] = second.signer.public().try_into().unwrap();
-    chat.from(&ADA, &laptop_key, account_key_op(0, second_key))
-        .unwrap();
-    assert_eq!(usable(&chat, &first.key), None);
+    let at = (ROOMS.into(), 1);
+    registry.borrow_mut().groups.get_mut(&at).unwrap().epoch = 6;
+    let second = account.key_package();
+    chat.from(&ADA, &laptop(1), batch(&second, 6)).unwrap();
     assert_eq!(
-        account_key_of(&chat, 1).unwrap().mls_signature_key,
-        second_key
+        usable(&chat, &account.key),
+        Some(bytes(&second)),
+        "the batch made under the earlier epoch is offered no more"
     );
+    let tagged = crate::AccountPool {
+        generation: 3,
+        epoch: 6,
+        uploads: 2,
+    };
+    assert_eq!(pool(&chat, 1), Some(tagged));
+    let asked = Query::PoolUploads {
+        program: ROOMS.into(),
+        account: 1,
+        from: 0,
+        limit: 10,
+    };
+    let Reply::PoolUploads(uploads) = chat.ask(asked) else {
+        panic!("PoolUploads answers PoolUploads");
+    };
+    let made_under: Vec<(u64, u64, u64, Vec<u8>)> = uploads
+        .into_iter()
+        .map(|(n, upload)| (n, upload.generation, upload.epoch, upload.sealed))
+        .collect();
+    assert_eq!(made_under, [(0, 3, 5, vec![5; 40]), (1, 3, 6, vec![6; 40])]);
 }

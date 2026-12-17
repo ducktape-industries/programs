@@ -70,17 +70,6 @@ pub(crate) fn fault(what: impl std::fmt::Display) -> Error {
     Error::new("wrong_state", format!("sealing: {what}"))
 }
 
-pub(crate) async fn submit(host: &Host, op: Op) -> Result<Vec<u8>, Error> {
-    match host
-        .ask::<Submit<::conversations::Conversations>>(op)
-        .await?
-    {
-        Submitted::Applied { output, .. } => Ok(output),
-        Submitted::Refused { refusal, .. } => Err(refusal),
-        Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),
-    }
-}
-
 pub(crate) fn post_key(channel: &str, seq: u64) -> String {
     format!("mls/post/{channel}/{seq}")
 }

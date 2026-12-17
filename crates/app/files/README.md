@@ -132,10 +132,11 @@ by a key acting as a reader of the folder, follows and indexes the folder, and w
 page of hits sealed to the reader's device, or Failed with why when a step fails. Nothing of a
 search lands on the chain.
 
-A folder is Behind, and takes no write, while its group is marked (a reader seated or a
-leaf's device gone, marked by `Sweep` over identity's removal log, or `Rejoin`), while
-its read or recover policy's ownership `Revision` is past the one it last committed at,
-or while files has not swept identity's removal log to its head; a commit whose leaves are
+A folder is Behind, and takes no write, while its group is marked (a reader seated, or
+`Rejoin`), while its read or recover policy's ownership `Revision` is past the one it last
+committed at, or while identity's `Departed` count of an account holding a leaf is not the
+one the group kept at its last commit (a key or a device entry of it left; nothing is
+swept, and `Sweep` does nothing); a commit whose leaves are
 exactly its readers' live devices clears it. Below a sealed folder files never sees a name
 or a byte in clear: `SealedCommit { folder, epoch, …, changes }` is files' commit for it,
 from a device holding a leaf, at the group's current epoch; each name below the folder is
@@ -146,8 +147,9 @@ plain `Commit` touching a sealed folder, or moving or removing a folder above on
 refused, and so are `Unguard` of a sealed folder and sealing one inside or around
 another. `Sealed { path }` answers the sealed folder at or above a path, its group and why
 it is Behind; `Readers { path, after, limit }` answers a page of its readers' accounts in
-order, from after `after`, for the device that adds them; `FolderCommits`, `FolderWelcome`,
-`KeyPackages` and `Swept` answer as chat's do for rooms.
+order, from after `after`, for the device that adds them; `FolderCommits`, `FolderWelcome`
+and `KeyPackages` answer as chat's do for rooms; `Swept` answers 0 of 0, kept for earlier
+clients.
 
 ## Link previews
 

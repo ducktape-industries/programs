@@ -17,6 +17,12 @@ A device's MLS member (`mls-member`) behind one interface, `Keys`, whoever holds
   calls that change the member, which it refuses from a view that does not hold the turn. A call
   it can't decode is refused `unknown_request`.
 
+A device that joins its account's device group late holds no state of the rooms its siblings
+entered: it takes a room's state a sibling archived (`Adopt`), reads which emulation epoch the
+room is bound to and whether it holds that epoch's state (`Binding`), and every device lists the
+emulation epochs it registered (`Emulations`) and gives each one's state (`Share`) for the
+account's other devices to keep.
+
 `group_id` is how a program whose groups a host keeps names them: the chain and the place,
 `abi`-encoded, as chat's and conversations' groups are named.
 

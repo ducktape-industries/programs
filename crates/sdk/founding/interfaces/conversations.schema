@@ -152,6 +152,17 @@
       }
     ],
     [
+      "(u64, PoolUpload)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "PoolUpload"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Vec<MsgRow>)",
       {
         "tuple": {
@@ -279,6 +290,29 @@
               [
                 "retired",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AccountPool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "uploads",
+                "u64"
               ]
             ]
           }
@@ -2821,6 +2855,26 @@
       }
     ],
     [
+      "Option<AccountPool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AccountPool"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Address>",
       {
         "enum": {
@@ -3155,6 +3209,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
             ]
           ]
         }
@@ -3590,6 +3664,29 @@
               [
                 "head",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PoolUpload",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
               ]
             ]
           }
@@ -4134,6 +4231,21 @@
               72,
               "KeptAs",
               "Query__KeptAs"
+            ],
+            [
+              73,
+              "AccountPool",
+              "Query__AccountPool"
+            ],
+            [
+              74,
+              "PoolUploads",
+              "Query__PoolUploads"
+            ],
+            [
+              75,
+              "LeafKeys",
+              "Query__LeafKeys"
             ]
           ]
         }
@@ -4156,6 +4268,25 @@
     ],
     [
       "Query__AccountKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AccountPool",
       {
         "struct": {
           "fields": {
@@ -4750,6 +4881,25 @@
       }
     ],
     [
+      "Query__LeafKeys",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkPreview",
       {
         "struct": {
@@ -5006,6 +5156,33 @@
               [
                 "object",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PoolUploads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -5777,6 +5954,21 @@
               65,
               "KeptAs",
               "Reply__KeptAs"
+            ],
+            [
+              66,
+              "AccountPool",
+              "Reply__AccountPool"
+            ],
+            [
+              67,
+              "PoolUploads",
+              "Reply__PoolUploads"
+            ],
+            [
+              68,
+              "LeafKeys",
+              "Reply__LeafKeys"
             ]
           ]
         }
@@ -5801,6 +5993,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<AccountKey>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AccountPool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<AccountPool>"
             ]
           }
         }
@@ -6114,6 +6318,18 @@
       }
     ],
     [
+      "Reply__LeafKeys",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<[u8; 32]>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkPreview",
       {
         "struct": {
@@ -6240,6 +6456,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Address>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PoolUploads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, PoolUpload)>"
             ]
           }
         }
@@ -7071,6 +7299,14 @@
                 "(u64, Vec<u8>)"
               ],
               [
+                "mls-account-pool/",
+                "AccountPool"
+              ],
+              [
+                "mls-pool-upload/",
+                "PoolUpload"
+              ],
+              [
                 "account-generation/",
                 "()"
               ],
@@ -7101,6 +7337,10 @@
               [
                 "switches/",
                 "bool"
+              ],
+              [
+                "mls-departures/",
+                "Vec<(u64, u64)>"
               ]
             ]
           }
@@ -7261,6 +7501,19 @@
       {
         "sequence": {
           "elements": "(u64, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, PoolUpload)>",
+      {
+        "sequence": {
+          "elements": "(u64, PoolUpload)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7456,6 +7709,19 @@
       {
         "sequence": {
           "elements": "Option<Leaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<[u8; 32]>>",
+      {
+        "sequence": {
+          "elements": "Option<[u8; 32]>",
           "length_range": {
             "end": 4294967295,
             "start": 0

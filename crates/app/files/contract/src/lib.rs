@@ -87,7 +87,7 @@ pub enum Op {
         welcome: Option<Vec<u8>>,
         chain: Vec<u8>,
     },
-    #[tool_op(description = "Read up to limit entries of identity's removal log past files' cursor, and mark Behind each sealed folder a gone device's leaf sits in (at most limit folders of one device a run). Anyone may. Returns whether the log goes on past where this run stopped.", returns = bool, example = examples::sweep)]
+    #[tool_op(description = "Does nothing and returns false. A sealed folder's group keeps identity's Departed counts of its accounts from its last commit and reads them again at each write, so no removal log is swept. Kept for clients that still send it.", returns = bool, example = examples::sweep)]
     Sweep { limit: u32 },
     #[tool_op(description = "Ask to be added to a sealed folder's group again, from a device holding a leaf there that cannot follow it: the folder takes no write until a commit removes that leaf and adds the device again.", example = examples::rejoin)]
     Rejoin { path: String },
@@ -421,7 +421,7 @@ pub enum Query {
     #[tool_query(description = "One KeyPackage an add may take for each of devices, in the order asked: one under the device's current files MLS key, a one-time one while any is left, else the last-resort one, else null.", example = examples::key_packages)]
     KeyPackages { devices: Vec<Vec<u8>> },
     #[ask(Reply::Swept { swept: u64, head: u64 })]
-    #[tool_query(description = "How far files has swept identity's removal log (swept) and where the log ends (head). A sealed write is refused 'sweep first' while swept is below head.", example = examples::swept)]
+    #[tool_query(description = "Answers swept 0 and head 0: nothing is swept (see Sweep). Kept for clients that still ask.", example = examples::swept)]
     Swept,
     #[ask(Reply::Chain(Vec<(u64, Vec<u8>)>))]
     #[reads(tables::CHAIN)]

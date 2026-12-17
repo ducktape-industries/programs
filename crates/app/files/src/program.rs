@@ -69,7 +69,7 @@ impl Program for Files {
             Op::PublishKeyPackages {
                 key_packages,
                 last_resort,
-            } => crate::sealed::publish_key_packages(
+            } => crate::sealed::publish_key_packages::<mls_groups::Asked>(
                 ctx,
                 &ctx.env().program,
                 key_packages,
@@ -82,8 +82,9 @@ impl Program for Files {
                 welcome,
                 chain,
             } => crate::sealed::commit_folder(ctx, path, commit, welcome, chain),
-            Op::Sweep { limit } => {
-                crate::sealed::sweep(ctx, limit, |_| Some(ctx.env().program.clone()))
+            Op::Sweep { .. } => {
+                ctx.set_return_data(abi::encode(&false));
+                Ok(())
             }
             Op::Rejoin { path } => crate::sealed::rejoin(ctx, path),
             Op::SealedCommit {
@@ -211,16 +212,17 @@ impl Program for Files {
                 let folder = crate::sealed::folder_of(&path)?;
                 Ok(Reply::Welcome(crate::sealed::welcome(ctx, &folder, epoch)?))
             }
-            Query::KeyPackages { devices } => Ok(Reply::KeyPackages(crate::sealed::key_packages(
-                ctx,
-                &ctx.env().program,
-                &devices,
-                crate::sealed::ANY_FOLDER,
-            )?)),
-            Query::Swept => {
-                let (swept, head) = crate::sealed::swept_to(ctx)?;
-                Ok(Reply::Swept { swept, head })
+            Query::KeyPackages { devices } => {
+                Ok(Reply::KeyPackages(crate::sealed::key_packages::<
+                    mls_groups::Asked,
+                >(
+                    ctx,
+                    &ctx.env().program,
+                    &devices,
+                    crate::sealed::ANY_FOLDER,
+                )?))
             }
+            Query::Swept => Ok(Reply::Swept { swept: 0, head: 0 }),
             Query::Chain { path, from, limit } => {
                 Ok(Reply::Chain(crate::sealed::chain(ctx, &path, from, limit)?))
             }

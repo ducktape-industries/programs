@@ -7,7 +7,7 @@ use error::Error;
 use futures::lock::{Mutex, MutexGuard};
 use mls_member::{GroupIdOf, Member, Refused};
 
-use crate::{Agreement, Committed, Ending, Heard, Keys, Unconfirmed};
+use crate::{Agreement, Binding, Committed, Ending, Heard, Keys, Unconfirmed};
 
 const NONCE: usize = 24;
 
@@ -433,5 +433,25 @@ impl<S: Store> Keys for KeptAt<'_, S> {
     async fn confirm(&self, place: String, epoch: u64, generation: u32) -> Result<(), Error> {
         self.kept
             .change(|member| member.confirm(&place, epoch, generation))
+    }
+
+    async fn adopt(&self, place: String, snapshot: Vec<u8>) -> Result<(), Error> {
+        self.kept.change(|member| member.adopt(&place, &snapshot))
+    }
+
+    async fn binding(&self, place: String) -> Result<Option<Binding>, Error> {
+        Ok(self
+            .kept
+            .read(|member| member.binding(&place).map(Binding::from)))
+    }
+
+    async fn share(&self, emulation: Vec<u8>) -> Result<Vec<u8>, Error> {
+        self.kept
+            .read(|member| member.share(&emulation))
+            .map_err(refused)
+    }
+
+    async fn emulations(&self) -> Result<Vec<Vec<u8>>, Error> {
+        Ok(self.kept.read(Member::emulations))
     }
 }

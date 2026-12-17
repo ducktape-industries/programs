@@ -282,7 +282,7 @@ fn write(ctx: &ExecCtx, program: &str, row: Moved, taken: &mut Taken) -> Result<
             bytes,
             last_resort,
         } => {
-            mls_groups::adopt_key_package(
+            mls_groups::adopt_key_package::<crate::legacy::Legacy>(
                 ctx,
                 &::program::ProgramId::from(program),
                 device,

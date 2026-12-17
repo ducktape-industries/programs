@@ -11,6 +11,7 @@
 //! `RenameProgram` reach `Program::kernel`. Who may do what, op by op:
 //! `docs/roles.md` at the repository root.
 mod devices;
+mod groups;
 mod program;
 mod rules;
 #[cfg(test)]
@@ -228,6 +229,60 @@ pub fn describe(op: &Op) -> describe::Description {
             "Retire device entry".into(),
             vec![field("program", Value::Program(program.clone()))],
         ),
+        Op::FoundDeviceGroup {
+            program,
+            generation,
+            ..
+        } => (
+            "Found device group".into(),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field("generation", Value::Text(generation.to_string())),
+            ],
+        ),
+        Op::CommitDeviceGroup { program, .. } => (
+            "Commit device group".into(),
+            vec![field("program", Value::Program(program.clone()))],
+        ),
+        Op::PublishDeviceKeyPackages {
+            program,
+            key_packages,
+            ..
+        } => (
+            "Publish device KeyPackages".into(),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field("KeyPackages", Value::Text(key_packages.len().to_string())),
+            ],
+        ),
+        Op::SetAccountMlsKey {
+            program,
+            generation,
+            epoch,
+            mls_signature_key,
+            ..
+        } => (
+            "Set account MLS key".into(),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field("generation", Value::Text(generation.to_string())),
+                field("epoch", Value::Text(epoch.to_string())),
+                field("MLS signature key", Value::Key(mls_signature_key.to_vec())),
+            ],
+        ),
+        Op::ShareSecret {
+            program,
+            generation,
+            epoch,
+            ..
+        } => (
+            "Share secret".into(),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field("generation", Value::Text(generation.to_string())),
+                field("epoch", Value::Text(epoch.to_string())),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -260,6 +315,11 @@ fn op_variants_only_append() {
             "PublishDeviceEntry",
             "RetireDeviceEntry",
             "ForeignCard",
+            "FoundDeviceGroup",
+            "CommitDeviceGroup",
+            "PublishDeviceKeyPackages",
+            "SetAccountMlsKey",
+            "ShareSecret",
         ]
     );
 }
@@ -295,6 +355,15 @@ fn query_and_reply_variants_only_append() {
             "LinkPreviews",
             "Being",
             "HomeCard",
+            "DeviceGroup",
+            "AccountLeaves",
+            "DeviceGroupCommits",
+            "DeviceGroupWelcome",
+            "DeviceKeyPackages",
+            "DeviceGroupChain",
+            "SharedSecret",
+            "Departed",
+            "Departures",
         ]
     );
     assert_eq!(
@@ -320,6 +389,14 @@ fn query_and_reply_variants_only_append() {
             "LinkPreviews",
             "Being",
             "HomeCard",
+            "DeviceGroup",
+            "AccountLeaves",
+            "Sealed",
+            "Welcome",
+            "KeyPackages",
+            "Departed",
+            "SharedSecret",
+            "Departures",
         ]
     );
 }

@@ -19,12 +19,34 @@
       }
     ],
     [
+      "(Vec<u8>, Option<Vec<u8>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<u8>",
+            "Option<Vec<u8>>"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Ownership)",
       {
         "tuple": {
           "elements": [
             "u64",
             "Ownership"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Vec<u8>"
           ]
         }
       }
@@ -46,6 +68,68 @@
               [
                 "control",
                 "Control"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AccountLeaf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "behind",
+                "bool"
+              ],
+              [
+                "mls_signature_key",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "acts",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AccountMlsKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ],
+              [
+                "retired",
+                "bool"
               ]
             ]
           }
@@ -394,6 +478,41 @@
       }
     ],
     [
+      "DeviceGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "group_id",
+                "Vec<u8>"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "leaves",
+                "Vec<Option<DeviceLeaf>>"
+              ],
+              [
+                "behind",
+                "bool"
+              ],
+              [
+                "account_key",
+                "Option<AccountMlsKey>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "DeviceKind",
       {
         "enum": {
@@ -426,6 +545,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DeviceLeaf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "added",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -798,6 +940,31 @@
               22,
               "ForeignCard",
               "Op__ForeignCard"
+            ],
+            [
+              23,
+              "FoundDeviceGroup",
+              "Op__FoundDeviceGroup"
+            ],
+            [
+              24,
+              "CommitDeviceGroup",
+              "Op__CommitDeviceGroup"
+            ],
+            [
+              25,
+              "PublishDeviceKeyPackages",
+              "Op__PublishDeviceKeyPackages"
+            ],
+            [
+              26,
+              "SetAccountMlsKey",
+              "Op__SetAccountMlsKey"
+            ],
+            [
+              27,
+              "ShareSecret",
+              "Op__ShareSecret"
             ]
           ]
         }
@@ -847,6 +1014,33 @@
               [
                 "label",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CommitDeviceGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "commit",
+                "Vec<u8>"
+              ],
+              [
+                "welcome",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "chain",
+                "Vec<u8>"
               ]
             ]
           }
@@ -934,6 +1128,29 @@
       }
     ],
     [
+      "Op__FoundDeviceGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "chain",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Index",
       {
         "struct": {
@@ -996,6 +1213,29 @@
               [
                 "signature",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PublishDeviceKeyPackages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key_packages",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "last_resort",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1075,6 +1315,37 @@
               [
                 "accounts",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetAccountMlsKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1200,6 +1471,37 @@
       }
     ],
     [
+      "Op__ShareSecret",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "name",
+                "[u8; 32]"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Suspend",
       {
         "struct": {
@@ -1229,6 +1531,46 @@
               1,
               "Some",
               "Account"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<AccountLeaf>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AccountLeaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<AccountMlsKey>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AccountMlsKey"
             ]
           ]
         }
@@ -1289,6 +1631,46 @@
               1,
               "Some",
               "Device"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<DeviceGroup>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "DeviceGroup"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<DeviceLeaf>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "DeviceLeaf"
             ]
           ]
         }
@@ -1375,6 +1757,26 @@
       }
     ],
     [
+      "Option<SharedSecret>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "SharedSecret"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Status>",
       {
         "enum": {
@@ -1429,6 +1831,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
             ]
           ]
         }
@@ -1843,8 +2265,76 @@
               25,
               "HomeCard",
               "Query__HomeCard"
+            ],
+            [
+              26,
+              "DeviceGroup",
+              "Query__DeviceGroup"
+            ],
+            [
+              27,
+              "AccountLeaves",
+              "Query__AccountLeaves"
+            ],
+            [
+              28,
+              "DeviceGroupCommits",
+              "Query__DeviceGroupCommits"
+            ],
+            [
+              29,
+              "DeviceGroupWelcome",
+              "Query__DeviceGroupWelcome"
+            ],
+            [
+              30,
+              "DeviceKeyPackages",
+              "Query__DeviceKeyPackages"
+            ],
+            [
+              31,
+              "DeviceGroupChain",
+              "Query__DeviceGroupChain"
+            ],
+            [
+              32,
+              "SharedSecret",
+              "Query__SharedSecret"
+            ],
+            [
+              33,
+              "Departed",
+              "Query__Departed"
+            ],
+            [
+              34,
+              "Departures",
+              "Query__Departures"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__AccountLeaves",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
+              ],
+              [
+                "device",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1879,6 +2369,36 @@
       }
     ],
     [
+      "Query__Departed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Departures",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Device",
       {
         "struct": {
@@ -1887,6 +2407,133 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeviceGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeviceGroupChain",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeviceGroupCommits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeviceGroupWelcome",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeviceKeyPackages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "devices",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -2258,6 +2905,29 @@
       }
     ],
     [
+      "Query__SharedSecret",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "name",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Status",
       {
         "struct": {
@@ -2502,6 +3172,46 @@
               19,
               "HomeCard",
               "Reply__HomeCard"
+            ],
+            [
+              20,
+              "DeviceGroup",
+              "Reply__DeviceGroup"
+            ],
+            [
+              21,
+              "AccountLeaves",
+              "Reply__AccountLeaves"
+            ],
+            [
+              22,
+              "Sealed",
+              "Reply__Sealed"
+            ],
+            [
+              23,
+              "Welcome",
+              "Reply__Welcome"
+            ],
+            [
+              24,
+              "KeyPackages",
+              "Reply__KeyPackages"
+            ],
+            [
+              25,
+              "Departed",
+              "Reply__Departed"
+            ],
+            [
+              26,
+              "SharedSecret",
+              "Reply__SharedSecret"
+            ],
+            [
+              27,
+              "Departures",
+              "Reply__Departures"
             ]
           ]
         }
@@ -2514,6 +3224,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Account>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AccountLeaves",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<AccountLeaf>>"
             ]
           }
         }
@@ -2556,12 +3278,48 @@
       }
     ],
     [
+      "Reply__Departed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Departures",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Device",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<Device>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__DeviceGroup",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<DeviceGroup>"
             ]
           }
         }
@@ -2610,6 +3368,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<HomeCard>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeyPackages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Vec<u8>, Option<Vec<u8>>)>"
             ]
           }
         }
@@ -2757,12 +3527,48 @@
       }
     ],
     [
+      "Reply__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, Vec<u8>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SharedSecret",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<SharedSecret>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Status",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<Status>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Welcome",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
             ]
           }
         }
@@ -2894,6 +3700,29 @@
       }
     ],
     [
+      "SharedSecret",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "enum": {
@@ -2988,10 +3817,36 @@
       }
     ],
     [
+      "Vec<(Vec<u8>, Option<Vec<u8>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<u8>, Option<Vec<u8>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Ownership)>",
       {
         "sequence": {
           "elements": "(u64, Ownership)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Vec<u8>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Vec<u8>)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3044,6 +3899,32 @@
       {
         "sequence": {
           "elements": "Key",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<AccountLeaf>>",
+      {
+        "sequence": {
+          "elements": "Option<AccountLeaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<DeviceLeaf>>",
+      {
+        "sequence": {
+          "elements": "Option<DeviceLeaf>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3161,6 +4042,19 @@
       {
         "sequence": {
           "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

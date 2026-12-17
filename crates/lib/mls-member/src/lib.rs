@@ -10,8 +10,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use borsh::{BorshDeserialize, BorshSerialize};
 use openmls::component::{ComponentId, ComponentType};
 use openmls::components::vc_derivation_info::{
-    EpochId, KeyPackageUpload, VC_COMPONENT_ID, VcEmulationBindings, VirtualClientsError,
-    assemble_vc_key_package_upload, process_vc_key_package_upload,
+    EmulationEpochState, EpochId, KeyPackageUpload, VC_COMPONENT_ID, VcEmulationBindings,
+    VirtualClientsError, assemble_vc_key_package_upload, process_vc_key_package_upload,
 };
 use openmls::credentials::NewSignerBundle;
 use openmls::extensions::{AppDataDictionary, AppDataDictionaryExtension, Extension, Extensions};
@@ -26,7 +26,9 @@ use openmls::prelude::{GroupEpoch, LeafNode, LeafNodeParameters};
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use openmls_traits::OpenMlsProvider;
+use openmls_traits::crypto::OpenMlsCrypto as _;
 use openmls_traits::storage::StorageProvider as _;
+use openmls_traits::types::HashType;
 
 pub const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
 
@@ -120,6 +122,61 @@ fn heard(
     }
 }
 
+fn binding_of(provider: &OpenMlsRustCrypto, group: &MlsGroup) -> Option<EpochId> {
+    let bindings: Result<Option<VcEmulationBindings>, _> =
+        provider.storage().vc_emulation_bindings(group.group_id());
+    bindings.ok()??.get(group.epoch()).cloned()
+}
+
+fn holds_state(provider: &OpenMlsRustCrypto, emulation: &EpochId) -> bool {
+    let state: Result<Option<EmulationEpochState>, _> =
+        provider.storage().vc_emulation_epoch_state(emulation);
+    matches!(state, Ok(Some(_)))
+}
+
+pub fn share_name(emulation: &[u8]) -> Result<[u8; 32], Refused> {
+    let provider = OpenMlsRustCrypto::default();
+    let hashed = (provider.crypto())
+        .hash(HashType::Sha2_256, emulation)
+        .map_err(refused("emulation epoch name"))?;
+    hashed
+        .try_into()
+        .map_err(|_| Refused("a SHA-256 hash is not 32 bytes".to_owned()))
+}
+
+const EMULATIONS: &str = "emulation/";
+const LISTED: &str = "emulations listed";
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    let digits = text.as_bytes();
+    if !digits.len().is_multiple_of(2) {
+        return None;
+    }
+    let digit = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+    (digits.chunks(2))
+        .map(|pair| Some(digit(pair[0])? << 4 | digit(pair[1])?))
+        .collect()
+}
+
+fn emulation_in(provider: &OpenMlsRustCrypto, key: &[u8]) -> Option<Vec<u8>> {
+    (0..key.len()).find_map(|start| {
+        let mut read = serde_json::Deserializer::from_slice(&key[start..]).into_iter::<EpochId>();
+        let emulation = read.next()?.ok()?;
+        holds_state(provider, &emulation).then(|| emulation.as_bytes().to_vec())
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Binding {
+    Unbound,
+    Held,
+    Missing(Vec<u8>),
+}
+
 pub struct Past {
     provider: OpenMlsRustCrypto,
     group: MlsGroup,
@@ -143,6 +200,19 @@ impl Past {
 
     pub fn epoch(&self) -> u64 {
         self.group.epoch().as_u64()
+    }
+
+    pub fn binding(&self) -> Option<Vec<u8>> {
+        binding_of(&self.provider, &self.group).map(|emulation| emulation.as_bytes().to_vec())
+    }
+
+    pub fn hold_share(&mut self, emulation: &[u8], share: &[u8]) -> Result<(), Refused> {
+        let state: EmulationEpochState =
+            serde_json::from_slice(share).map_err(refused("emulation epoch share"))?;
+        self.provider
+            .storage()
+            .write_vc_emulation_epoch_state(&EpochId::new(emulation.to_vec()), &state)
+            .map_err(refused("emulation epoch share"))
     }
 
     pub fn hear(&mut self, sent: &[u8]) -> Result<Heard, Refused> {
@@ -342,6 +412,65 @@ impl Member {
         borsh::to_vec(&snapshot).map_err(refused("snapshot"))
     }
 
+    pub fn adopt(&mut self, place: &str, snapshot: &[u8]) -> Result<(), Refused> {
+        let snapshot: Snapshot = borsh::from_slice(snapshot).map_err(refused("snapshot"))?;
+        if snapshot.group != self.group_id(place).as_slice() {
+            return Err(Refused(
+                "the snapshot is of another place's group".to_owned(),
+            ));
+        }
+        self.forget(place);
+        self.provider
+            .storage()
+            .values
+            .write()
+            .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?
+            .extend(snapshot.values);
+        self.group(place).map(|_| ())
+    }
+
+    pub fn share(&self, emulation: &[u8]) -> Result<Vec<u8>, Refused> {
+        let state: Option<EmulationEpochState> = self
+            .provider
+            .storage()
+            .vc_emulation_epoch_state(&EpochId::new(emulation.to_vec()))
+            .map_err(refused("emulation epoch"))?;
+        let state = state
+            .ok_or_else(|| Refused("this device registered no such emulation epoch".to_owned()))?;
+        serde_json::to_vec(&state).map_err(refused("emulation epoch"))
+    }
+
+    pub fn emulations(&self) -> Vec<Vec<u8>> {
+        let listed = self.cursors.range(EMULATIONS.to_owned()..);
+        let listed = listed.take_while(|(row, _)| row.starts_with(EMULATIONS));
+        (listed.filter_map(|(row, _)| unhex(&row[EMULATIONS.len()..]))).collect()
+    }
+
+    fn listed(&mut self, emulation: &[u8]) {
+        self.cursors
+            .insert(format!("{EMULATIONS}{}", hex(emulation)), 1);
+    }
+
+    fn list_registered_before(&mut self) -> Result<(), Refused> {
+        if self.cursors.contains_key(LISTED) {
+            return Ok(());
+        }
+        let values = (self.provider.storage().values.read())
+            .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?;
+        let keys: Vec<Vec<u8>> = (values.iter())
+            .filter(|(_, value)| serde_json::from_slice::<EmulationEpochState>(value).is_ok())
+            .map(|(key, _)| key.clone())
+            .collect();
+        drop(values);
+        for key in keys {
+            if let Some(emulation) = emulation_in(&self.provider, &key) {
+                self.listed(&emulation);
+            }
+        }
+        self.cursors.insert(LISTED.to_owned(), 1);
+        Ok(())
+    }
+
     pub fn export(&self, place: &str, label: &str, len: usize) -> Result<Vec<u8>, Refused> {
         let group = self.group(place)?;
         group
@@ -515,11 +644,14 @@ impl Member {
     }
 
     pub fn emulate(&mut self, devices: &str) -> Result<Vec<u8>, Refused> {
+        self.list_registered_before()?;
         let mut group = self.group(devices)?;
         let epoch = group
             .register_vc_emulation_epoch(self.provider.crypto(), self.provider.storage())
             .map_err(refused("emulation epoch"))?;
-        Ok(epoch.as_bytes().to_vec())
+        let emulation = epoch.as_bytes().to_vec();
+        self.listed(&emulation);
+        Ok(emulation)
     }
 
     pub fn account_key(&self) -> Result<([u8; 32], Vec<u8>), Refused> {
@@ -602,15 +734,19 @@ impl Member {
         })
     }
 
-    pub fn bound(&self, place: &str) -> bool {
-        let Ok(group) = self.group(place) else {
-            return false;
+    pub fn binding(&self, place: &str) -> Option<Binding> {
+        let group = self.group(place).ok()?;
+        let Some(emulation) = binding_of(&self.provider, &group) else {
+            return Some(Binding::Unbound);
         };
-        let bindings: Result<Option<VcEmulationBindings>, _> = self
-            .provider
-            .storage()
-            .vc_emulation_bindings(group.group_id());
-        matches!(bindings, Ok(Some(bindings)) if bindings.get(group.epoch()).is_some())
+        match holds_state(&self.provider, &emulation) {
+            true => Some(Binding::Held),
+            false => Some(Binding::Missing(emulation.as_bytes().to_vec())),
+        }
+    }
+
+    pub fn bound(&self, place: &str) -> bool {
+        self.binding(place) == Some(Binding::Held)
     }
 
     pub fn advertises(&self, place: &str) -> bool {

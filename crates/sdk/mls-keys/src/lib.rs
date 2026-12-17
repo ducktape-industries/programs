@@ -65,6 +65,23 @@ impl From<mls_member::Unconfirmed> for Unconfirmed {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Binding {
+    Unbound,
+    Held,
+    Missing { emulation: Vec<u8> },
+}
+
+impl From<mls_member::Binding> for Binding {
+    fn from(binding: mls_member::Binding) -> Self {
+        match binding {
+            mls_member::Binding::Unbound => Binding::Unbound,
+            mls_member::Binding::Held => Binding::Held,
+            mls_member::Binding::Missing(emulation) => Binding::Missing { emulation },
+        }
+    }
+}
+
 pub type Committed = (Vec<u8>, Option<Vec<u8>>);
 
 pub fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
@@ -202,4 +219,8 @@ calls! {
     Say => change fn say(place: String, plain: Vec<u8>) -> Vec<u8>;
     SayUnconfirmed => change fn say_unconfirmed(place: String, plain: Vec<u8>) -> Unconfirmed;
     Confirm => change fn confirm(place: String, epoch: u64, generation: u32) -> ();
+    Adopt => change fn adopt(place: String, snapshot: Vec<u8>) -> ();
+    Binding => read fn binding(place: String) -> Option<Binding>;
+    Share => read fn share(emulation: Vec<u8>) -> Vec<u8>;
+    Emulations => read fn emulations() -> Vec<Vec<u8>>;
 }

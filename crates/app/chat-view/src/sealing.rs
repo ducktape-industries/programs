@@ -15,8 +15,8 @@ use view::prelude::*;
 
 use crate::Chat;
 use crate::member::{
-    Held, Mls, PAGE, Rooms, Said, Slot, asked_group, fault, keep_blocks, kept_blocks, post_key,
-    read_on, said_blocks, sent_key, submit,
+    Held, Mls, Rooms, Said, Slot, asked_group, fault, keep_blocks, kept_blocks, post_key, read_on,
+    said_blocks, sent_key,
 };
 use crate::words;
 
@@ -106,6 +106,33 @@ pub(crate) fn device_group_moved(
     let every_generation = first.strip_suffix('0').unwrap_or(&first).to_owned();
     let groups = trimmed(conversations::tables::GROUPS.key(&every_generation), 2);
     devices_moved(heard) || heard.talk_keys().iter().any(|key| key.starts_with(&groups))
+}
+
+pub(crate) fn identity_moved(
+    change: Option<&view::methods::Change>,
+    me: u64,
+    stored: &conversations::view::Stored,
+) -> bool {
+    use identity_contract::tables::{
+        ACCOUNT_MLS_KEYS, DEPARTED, DEVICE_GROUP_CHAINS, DEVICE_GROUP_GENERATIONS, DEVICE_OFFERS,
+    };
+    let Some(change) = change else {
+        return true;
+    };
+    let first = conversations_sealed::devices_place(stored.program(chat::PROGRAM), me, 0);
+    let mine = first.strip_suffix('0').unwrap_or(&first).to_owned();
+    change.keys.iter().any(|key| {
+        let departed = DEPARTED.key_of(key).is_ok();
+        let founded = DEVICE_GROUP_GENERATIONS
+            .key_of(key)
+            .is_ok_and(|(_, at)| at == me);
+        let committed = DEVICE_GROUP_CHAINS
+            .key_of(key)
+            .is_ok_and(|(group, _)| group.starts_with(&mine));
+        let keyed = ACCOUNT_MLS_KEYS.key_of(key).is_ok_and(|(_, at)| at == me);
+        let offered = DEVICE_OFFERS.key_of(key).is_ok_and(|(_, at)| at == me);
+        departed || founded || committed || keyed || offered
+    })
 }
 
 async fn keep_devices(host: &Host, slot: &Slot, me: u64) -> Result<bool, Error> {
@@ -313,19 +340,6 @@ async fn read_room(
     }))
 }
 
-async fn sweep(host: &Host) -> Result<(), Error> {
-    let (swept, head) = host.query(conversations::ask::Swept).await?;
-    if swept >= head {
-        return Ok(());
-    }
-    loop {
-        let more = submit(host, conversations::Op::Sweep { limit: PAGE }).await?;
-        if !borsh::from_slice::<bool>(&more).unwrap_or(false) {
-            return Ok(());
-        }
-    }
-}
-
 async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool, Error> {
     let mut committed = false;
     while commit_once(host, held, channel, me).await? {
@@ -500,7 +514,6 @@ async fn post_mls(
     if sealed_before_mls {
         seal_room(host, &slot, &channel, me).await?;
     }
-    sweep(host).await?;
     let group = host.query(asked_group(&channel)).await?;
     let behind = group.as_ref().is_none_or(|group| group.behind);
     let owed = seal.borrow().owed;

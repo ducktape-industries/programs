@@ -6,8 +6,10 @@ use ::program::Range;
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use mls_groups::{
-    ACCOUNT_KEYS, ACCOUNT_UPLOADS, COMMITS, GROUPS, KEY_PACKAGES, SWEPT, WELCOMES,
+    ACCOUNT_POOLS, COMMITS, DEPARTURES, GROUPS, KEY_PACKAGES, POOL_UPLOADS, WELCOMES,
 };
+
+pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
 use store::{Kind, Map, Owned, Set};
 
 use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
@@ -108,6 +110,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     DEVICE_GENERATIONS.table(),
     ACCOUNT_KEYS.table(),
     ACCOUNT_UPLOADS.table(),
+    ACCOUNT_POOLS.table(),
+    POOL_UPLOADS.table(),
     ACCOUNT_GENERATIONS.table(),
     SWEPT.table(),
     EMOJIS.table(),
@@ -116,6 +120,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PART_HEADS.table(),
     SEQ_PLACES.table(),
     SWITCHES.table(),
+    DEPARTURES.table(),
 ];
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -174,6 +174,64 @@ pub struct Removed {
     pub program: Option<ProgramId>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DeviceLeaf {
+    pub key: Vec<u8>,
+    pub mls_signature_key: [u8; 32],
+    pub added: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AccountMlsKey {
+    pub generation: u64,
+    pub epoch: u64,
+    pub mls_signature_key: [u8; 32],
+    pub sealed: Vec<u8>,
+    pub retired: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DeviceGroup {
+    pub generation: u64,
+    pub group_id: Vec<u8>,
+    pub epoch: u64,
+    pub leaves: Vec<Option<DeviceLeaf>>,
+    pub behind: bool,
+    pub account_key: Option<AccountMlsKey>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AccountLeaf {
+    pub generation: u64,
+    pub epoch: u64,
+    pub behind: bool,
+    pub mls_signature_key: Option<[u8; 32]>,
+    pub acts: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SharedSecret {
+    pub generation: u64,
+    pub epoch: u64,
+    pub sealed: Vec<u8>,
+}
+
+pub fn device_group_key(program: &str, account: AccountNumber, generation: u64) -> String {
+    format!("devices/{program}/{account}/{generation}")
+}
+
+pub fn device_group_id(
+    chain_id: &[u8],
+    program: &str,
+    account: AccountNumber,
+    generation: u64,
+) -> Vec<u8> {
+    abi::encode(&(
+        chain_id.to_vec(),
+        device_group_key(program, account, generation),
+    ))
+}
+
 pub const DEVICE_ENTRY_PURPOSE: &str = "device-entry/v1";
 
 pub fn device_entry_message(
@@ -463,6 +521,41 @@ pub enum Op {
         account: AccountNumber,
         card: HomeCard,
     },
+    #[tool_op(description = "Start the device group of your account for program: the MLS group (RFC 9420) whose leaves are your account's devices, each under the MLS key of its entry for program. The key that signs this frame, which holds a live entry for program, becomes its first leaf at epoch 0; the group's id is device_group_id (borsh of the chain id and devices/<program>/<account>/<generation>). The first group takes the generation you name, so a group kept elsewhere before goes on with its numbering; a later one is the next generation, and only once the current group holds no live device, since a live device adds the others with CommitDeviceGroup. chain is what the founder carries over, sealed under this group's first archive key: the archive keys of earlier generations it still holds, or empty. A person's account only.", example = examples::found_device_group)]
+    FoundDeviceGroup {
+        program: ProgramId,
+        generation: u64,
+        chain: Vec<u8>,
+    },
+    #[tool_op(description = "Commit your account's device group for program on its current epoch: an MLS commit that adds your devices by the KeyPackages they offered (PublishDeviceKeyPackages), removes leaves or updates the committer's, checked against each device's live entry; a commit that adds carries the welcome. Every leaf that stays must be a live device of yours, so the commit after a key or an entry left removes its leaf, which clears behind. chain is the archive key of the epoch it leaves sealed under the one it makes, never empty: a device that joins later opens earlier epochs by it. Framed by the committer's own key.", example = examples::commit_device_group)]
+    CommitDeviceGroup {
+        program: ProgramId,
+        commit: Vec<u8>,
+        welcome: Option<Vec<u8>>,
+        chain: Vec<u8>,
+    },
+    #[tool_op(description = "Offer KeyPackages for the key that signs this frame, under the MLS key of its live entry for program, so another device of your account adds it to the device group: one-time ones, each used by one add, and an optional last-resort one that replaces the one kept and is used only when no one-time one is left.", example = examples::publish_device_key_packages)]
+    PublishDeviceKeyPackages {
+        program: ProgramId,
+        key_packages: Vec<Vec<u8>>,
+        last_resort: Option<Vec<u8>>,
+    },
+    #[tool_op(description = "Set the MLS signature key your account sits under as one leaf in program's groups (a room, a folder): its public key, and its secret sealed under the archive key of the device group's epoch, so every device of the group opens it. On the current generation and epoch, while the group is not behind, from a device that holds a live leaf. It replaces the key kept and is live until a key or an entry of a device in the group leaves, which retires it in that same op; the devices that stay set a new one after their commit.", example = examples::set_account_mls_key)]
+    SetAccountMlsKey {
+        program: ProgramId,
+        generation: u64,
+        epoch: u64,
+        mls_signature_key: [u8; 32],
+        sealed: Vec<u8>,
+    },
+    #[tool_op(description = "Keep a secret a device of your account's device group leaves for the account's other devices, under a 32-byte name the device chooses: bytes sealed under the archive key of the current group's current epoch, which identity never opens (a program's own secret that a device joining later cannot derive, such as what the account leaf's keys of one period come from). The first secret kept under a name stays, across generations; a later one under the same name changes nothing. From a device that holds a live leaf of the current group, naming its generation and current epoch, and only while the group is not behind, so no device it lost opens the secret; a device that joins later opens it through the chain.", example = examples::share_secret)]
+    ShareSecret {
+        program: ProgramId,
+        name: [u8; 32],
+        generation: u64,
+        epoch: u64,
+        sealed: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -599,6 +692,73 @@ pub enum Query {
     #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "The card this network gives linked networks for one of its own accounts: its name, picture, when it changed and what it is; null for no account and for another network's.", example = examples::home_card)]
     HomeCard { number: AccountNumber },
+    #[ask(Reply::DeviceGroup(Option<DeviceGroup>))]
+    #[reads(
+        tables::DEVICE_GROUP_GENERATIONS,
+        tables::DEVICE_GROUP_CHAINS,
+        tables::ACCOUNT_MLS_KEYS,
+        tables::DEPARTED
+    )]
+    #[tool_query(description = "An account's current device group for program: its generation, group id, epoch, leaves (each device's key, MLS key and the epoch it was added at, null where a leaf is blank), whether it is behind (a key or an entry of one of its devices left since its last commit), and the account's MLS key with its sealed secret and whether it is retired; null before the account founds one.", example = examples::device_group)]
+    DeviceGroup {
+        program: ProgramId,
+        account: AccountNumber,
+    },
+    #[ask(Reply::AccountLeaves(Vec<Option<AccountLeaf>>))]
+    #[tool_query(description = "What a program that seats accounts as one leaf each asks, in one read for every account of a group: for each of accounts, in the order given, its current device group for program: its generation and epoch, whether it is behind, the account's live MLS key (null while none is set or it is retired), and whether device holds a live leaf of that group, so acts for the account; null for an account with no device group here. An empty device asks of no device.", example = examples::account_leaves)]
+    AccountLeaves {
+        program: ProgramId,
+        accounts: Vec<AccountNumber>,
+        device: Vec<u8>,
+    },
+    #[ask(Reply::Sealed(Vec<(u64, Vec<u8>)>))]
+    #[tool_query(description = "A device group's commits from epoch from, each with the epoch it was made on, at most limit: what a device applies to follow its account's group.", example = examples::device_group_commits)]
+    DeviceGroupCommits {
+        program: ProgramId,
+        account: AccountNumber,
+        generation: u64,
+        from: u64,
+        limit: u32,
+    },
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[tool_query(description = "The welcome of the commit made on epoch of a device group, or null: what a device that commit added joins by.", example = examples::device_group_welcome)]
+    DeviceGroupWelcome {
+        program: ProgramId,
+        account: AccountNumber,
+        generation: u64,
+        epoch: u64,
+    },
+    #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
+    #[reads(tables::DEVICE_OFFERS)]
+    #[tool_query(description = "For each device key, a KeyPackage it offers under its live entry for program (a one-time one while any is left, else its last-resort one), or null.", example = examples::device_key_packages)]
+    DeviceKeyPackages {
+        program: ProgramId,
+        devices: Vec<Vec<u8>>,
+    },
+    #[ask(Reply::Sealed(Vec<(u64, Vec<u8>)>))]
+    #[tool_query(description = "A device group's archive key chain from epoch from, at most limit: at each epoch the key of the epoch before, sealed under its own; at epoch 0 what the founder carried over from earlier generations, absent when it carried nothing.", example = examples::device_group_chain)]
+    DeviceGroupChain {
+        program: ProgramId,
+        account: AccountNumber,
+        generation: u64,
+        from: u64,
+        limit: u32,
+    },
+    #[ask(Reply::SharedSecret(Option<SharedSecret>))]
+    #[tool_query(description = "The secret an account's devices keep under name for program: the generation and epoch of the device group whose archive key seals it, and its sealed bytes; null while none is kept under that name.", example = examples::shared_secret)]
+    SharedSecret {
+        program: ProgramId,
+        account: AccountNumber,
+        name: [u8; 32],
+    },
+    #[ask(Reply::Departed(u64))]
+    #[reads(tables::DEPARTED)]
+    #[tool_query(description = "How many times a key or a device entry of account stopped acting for it: a key removed or dropped with a revoked account, and a device entry replaced or retired. A reader keeps the number it saw and reads it again: a larger one means something that acted for the account then acts no more.", example = examples::departed)]
+    Departed { account: AccountNumber },
+    #[ask(Reply::Departures(Vec<u64>))]
+    #[reads(tables::DEPARTED)]
+    #[tool_query(description = "Departed for each of accounts, in their order, in one read: what a program that keeps a group of several accounts' devices compares with the numbers it kept at that group's last commit.", example = examples::departures)]
+    Departures { accounts: Vec<AccountNumber> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -634,6 +794,14 @@ pub enum Reply {
     LinkPreviews(::store::labels::Labels),
     Being(Option<Being>),
     HomeCard(Option<HomeCard>),
+    DeviceGroup(Option<DeviceGroup>),
+    AccountLeaves(Vec<Option<AccountLeaf>>),
+    Sealed(Vec<(u64, Vec<u8>)>),
+    Welcome(Option<Vec<u8>>),
+    KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>),
+    Departed(u64),
+    SharedSecret(Option<SharedSecret>),
+    Departures(Vec<u64>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -717,13 +885,21 @@ mod tests {
 }
 
 pub mod tables {
+    use abi::ProgramId;
     use store::Map;
 
-    use crate::{Account, AccountNumber, Home, Ownership};
+    use crate::{Account, AccountMlsKey, AccountNumber, Home, Ownership};
 
     pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
     pub const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
     pub const HOMES: Map<AccountNumber, Home> = Map::new("home/");
+    pub const DEPARTED: Map<AccountNumber, u64> = Map::new("departed/");
+    pub const DEVICE_GROUP_GENERATIONS: Map<(ProgramId, AccountNumber), u64> =
+        Map::new("device-group-generation/");
+    pub const DEVICE_GROUP_CHAINS: Map<(String, u64), Vec<u8>> = Map::new("device-group-chain/");
+    pub const ACCOUNT_MLS_KEYS: Map<(ProgramId, AccountNumber), AccountMlsKey> =
+        Map::new("account-mls-key/");
+    pub const DEVICE_OFFERS: Map<(ProgramId, AccountNumber), u64> = Map::new("device-offers/");
 }
 
 pub mod written {
