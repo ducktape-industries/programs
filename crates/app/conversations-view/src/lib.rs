@@ -127,6 +127,7 @@ impl Render for Conversation {
         self.find_fresh();
         self.retire_indexed();
         self.seat_drafts(cx);
+        self.settle_keyboard(window);
         self.settle_quotes(cx);
         self.settle_previews(cx);
         self.settle_place_names(cx);

@@ -12,6 +12,28 @@ use view::Host;
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
+/// Whether the room's composer takes the keyboard for an embedder that framed it to be written in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Keyboard {
+    /// The embedder asked for nothing.
+    #[default]
+    Unasked,
+    /// The embedder asked, and the composer is not drawn yet.
+    Owed,
+    /// The composer took it, or a touch screen kept its keyboard down.
+    Settled,
+}
+
+impl Keyboard {
+    pub(crate) fn framed(self, compose: bool) -> Self {
+        match (compose, self) {
+            (false, _) => Self::Unasked,
+            (true, Self::Unasked) => Self::Owed,
+            (true, held) => held,
+        }
+    }
+}
+
 fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
     conversations::RoomMention::EVERY
         .into_iter()
@@ -167,6 +189,27 @@ impl Conversation {
             draft.drawn_as = Some(draft.drawn(&key));
             draft.box_focus.get_or_insert_with(|| cx.focus_handle());
         }
+    }
+
+    pub(crate) fn settle_keyboard(&mut self, window: &mut Window) {
+        if self.composer_keyboard != Keyboard::Owed {
+            return;
+        }
+        if window.touch() {
+            self.composer_keyboard = Keyboard::Settled;
+            return;
+        }
+        let Some(room) = self.room.as_ref().filter(|_| self.may_write()) else {
+            return;
+        };
+        let channel = room.id.clone();
+        let key = Target::Post {
+            channel,
+            thread: None,
+        }
+        .key();
+        crate::composer::focus(window, &key);
+        self.composer_keyboard = Keyboard::Settled;
     }
 
     /// The message the open menu edits, as its composer's target.

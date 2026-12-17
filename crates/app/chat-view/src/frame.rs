@@ -95,6 +95,7 @@ impl Chat {
             seal: self.seal_revision(id),
             close_only: false,
             accessories: room.map_or(0, |room| room.notes),
+            compose: false,
         }
     }
 

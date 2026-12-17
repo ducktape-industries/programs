@@ -34,6 +34,7 @@ pub(crate) struct Talk {
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
     pub(crate) stopped: bool,
+    pub(crate) opened_to_write: bool,
     pub(crate) stored: conversations::view::Stored,
 }
 
@@ -489,12 +490,14 @@ impl Pages {
         self.talk.cancel_jump();
         self.talk.stopped = false;
         self.talk.open = (self.talk.open != Some(block)).then_some(block);
+        self.talk.opened_to_write = true;
         cx.notify();
     }
 
     pub(crate) fn show_comments(&mut self, block: BlockId) {
         self.talk.stopped = false;
         self.talk.open = Some(block);
+        self.talk.opened_to_write = false;
     }
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {

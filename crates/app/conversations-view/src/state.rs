@@ -232,6 +232,8 @@ pub struct Conversation {
     #[serde(default)]
     pub(crate) frame_layout: view::methods::FrameLayout,
     #[serde(skip)]
+    pub(crate) composer_keyboard: crate::compose::Keyboard,
+    #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]
     pub(crate) message_policy: policy_view::Editing<Self>,

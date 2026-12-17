@@ -619,6 +619,57 @@ fn a_snapshot_before_close_restores_the_open_conversation() {
     assert_eq!(restored.room.unwrap().id, place());
 }
 
+const BLOCK_BODY: (f32, f32) = (825., 440.);
+
+fn framed_to_write(cx: &mut TestAppContext, layout: FrameLayout) {
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: conversations::frame::encode(&Given {
+            close_only: true,
+            compose: true,
+            ..Given::default()
+        }),
+        hears: true,
+        layout,
+    });
+    cx.run_until_parked();
+}
+
+fn holds_the_keyboard(cx: &TestAppContext) -> Option<String> {
+    cx.focused()
+        .and_then(view::wire::Node::key)
+        .map(str::to_owned)
+}
+
+#[test]
+fn a_frame_opened_to_write_hands_its_composer_the_keyboard_once() {
+    let editor = format!("draft-{}/editor", place());
+    let (mut cx, _view, _) = opened();
+    close_only(&mut cx, FrameLayout::Fit);
+    assert_ne!(
+        holds_the_keyboard(&cx),
+        Some(editor.clone()),
+        "a frame opened to be read leaves the keyboard where it is"
+    );
+    framed_to_write(&mut cx, FrameLayout::Fit);
+    assert_eq!(holds_the_keyboard(&cx), Some(editor));
+    cx.simulate_focus("chat-frame-close");
+    framed_to_write(&mut cx, FrameLayout::Fill);
+    assert_eq!(
+        holds_the_keyboard(&cx).as_deref(),
+        Some("chat-frame-close"),
+        "a frame laid out again asks for nothing new"
+    );
+}
+
+#[test]
+fn a_frame_opened_to_write_on_a_touch_screen_keeps_its_keyboard_down() {
+    let editor = format!("draft-{}/editor", place());
+    let (mut cx, _view, _) = opened();
+    cx.simulate_touch(true);
+    framed_to_write(&mut cx, FrameLayout::Fit);
+    assert_ne!(holds_the_keyboard(&cx), Some(editor));
+}
+
 fn close_only(cx: &mut TestAppContext, layout: FrameLayout) {
     cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&Given {
@@ -750,13 +801,24 @@ fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
     let (mut cx, view, _) = opened();
     fitting(&mut cx);
     assert_eq!(view.read(|chat| chat.frame_layout), FrameLayout::Fit);
-    let mut whole = div().max_h_full();
-    let most = whole.style().max_size.height;
-    let root = &cx.styles()[cx.root().style().unwrap()];
-    assert_eq!(root.size.height, None, "the root stands at what it holds");
+    let most_tall = |cx: &TestAppContext| {
+        let root = &cx.styles()[cx.root().style().unwrap()];
+        assert_eq!(root.size.height, None, "the root stands at what it holds");
+        view::testing::drawn_px(root.max_size.height)
+    };
+    cx.simulate_resize(BLOCK_BODY.0, BLOCK_BODY.1);
+    cx.run_until_parked();
     assert_eq!(
-        root.max_size.height, most,
-        "and never past the frame it is drawn in"
+        most_tall(&cx),
+        Some(BLOCK_BODY.1),
+        "and never past the body its host tells it"
+    );
+    cx.simulate_resize(BLOCK_BODY.0, 300.);
+    cx.run_until_parked();
+    assert_eq!(
+        most_tall(&cx),
+        Some(300.),
+        "which it follows as its embedder moves it"
     );
     let (sizing, capped) = timeline_sizing(&cx);
     assert!(
@@ -781,6 +843,7 @@ fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
 #[test]
 fn a_fitting_block_conversation_is_the_tree_view_wire_keeps_for_the_host() {
     let (mut cx, _view, _) = opened();
+    cx.simulate_resize(BLOCK_BODY.0, BLOCK_BODY.1);
     close_only(&mut cx, FrameLayout::Fit);
     assert!(cx.find("chat-frame-close").is_some());
     view::testing::assert_tree_kept("conversation-fitting", &cx);
@@ -793,6 +856,7 @@ fn a_fitting_block_conversation_longer_than_its_box_is_the_tree_view_wire_keeps_
         .map(|seq| row(seq, 7 + seq % 2, "a comment on the block"))
         .collect();
     let (mut cx, _view, _) = open_on(talk, |_| {});
+    cx.simulate_resize(BLOCK_BODY.0, BLOCK_BODY.1);
     close_only(&mut cx, FrameLayout::Fit);
     assert!(cx.find("chat-frame-close").is_some());
     view::testing::assert_tree_kept("conversation-fitting-long", &cx);

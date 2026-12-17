@@ -60,6 +60,7 @@ pub struct Given {
     pub seal: u64,
     pub close_only: bool,
     pub accessories: u64,
+    pub compose: bool,
 }
 
 impl BorshDeserialize for Given {
@@ -80,6 +81,7 @@ impl BorshDeserialize for Given {
         let seal = u64::deserialize(&mut rest).unwrap_or_default();
         let close_only = bool::deserialize(&mut rest).unwrap_or_default();
         let accessories = u64::deserialize(&mut rest).unwrap_or_default();
+        let compose = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -94,6 +96,7 @@ impl BorshDeserialize for Given {
             seal,
             close_only,
             accessories,
+            compose,
         })
     }
 }
@@ -424,14 +427,21 @@ mod tests {
             seal: 3,
             close_only: true,
             accessories: 5,
+            compose: true,
         };
         let mut previous = encode(&now);
+        previous.pop();
+        let before_compose = Given {
+            compose: false,
+            ..now.clone()
+        };
+        assert_eq!(decode::<Given>(&previous), Some(before_compose.clone()));
         previous.truncate(previous.len() - 8);
         assert_eq!(
             decode::<Given>(&previous),
             Some(Given {
                 accessories: 0,
-                ..now.clone()
+                ..before_compose
             })
         );
         assert_eq!(decode::<Given>(&encode(&now)), Some(now));
@@ -453,6 +463,7 @@ mod tests {
             seal: 0,
             close_only: true,
             accessories: 4,
+            compose: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

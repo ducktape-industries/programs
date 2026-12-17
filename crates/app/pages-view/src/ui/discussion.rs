@@ -32,10 +32,7 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
     let bubble = div()
         .id(id(""))
         .w_full()
-        .map(|bubble| match view.comments_h {
-            Some(dragged) => bubble.h(px(dragged)),
-            None => bubble.max_h(px(COMMENTS_MOST_H)),
-        })
+        .when_some(view.comments_h, |bubble, dragged| bubble.h(px(dragged)))
         .flex()
         .bg(theme.background)
         .border_1()
@@ -46,6 +43,7 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         .role(Role::Group)
         .aria_label(words::COMMENTS);
     let hears = view.host_frames_hear && !view.talk.stopped;
+    let compose = view.talk.opened_to_write;
     let bubble = if hears {
         let notice = cx.listener(move |view: &mut Pages, event: &view::FrameAsked, _, cx| {
             let closes =
@@ -62,6 +60,7 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         });
         let given = frame::encode(&Given {
             close_only: true,
+            compose,
             ..Given::default()
         });
         bubble
@@ -72,7 +71,14 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         bubble
             .flex_row()
             .items_center()
-            .child(frame.given(frame::encode(&Given::default())).min_w_0())
+            .child(
+                frame
+                    .given(frame::encode(&Given {
+                        compose,
+                        ..Given::default()
+                    }))
+                    .min_w_0(),
+            )
             .child(super::close_button(id("-close"), k, close))
     };
     let drawn = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, _| {

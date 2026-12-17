@@ -84,7 +84,7 @@ impl Conversation {
         }
         div()
             .w_full()
-            .max_h_full()
+            .max_h(px(self.room_height()))
             .flex()
             .flex_col()
             .child(screen)

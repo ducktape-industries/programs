@@ -89,3 +89,30 @@ fn a_box_that_cannot_report_a_press_still_closes() {
         assert_eq!(cx.find(CLOSE).is_none(), hears);
     }
 }
+
+fn asks_for_the_keyboard(cx: &TestAppContext) -> bool {
+    let Node::Embed { given, .. } = cx.node(FRAME) else {
+        panic!("the box frames its conversation");
+    };
+    frame::decode::<frame::Given>(given)
+        .expect("the frame is handed a given")
+        .compose
+}
+
+#[test]
+fn a_box_the_reader_opens_at_its_block_asks_for_the_keyboard_and_one_a_link_opens_does_not() {
+    let (mut cx, pages) = opened_on_two_blocks();
+    cx.update(&pages, |view, _, cx| {
+        view.chain = CHAIN.into();
+        view.open_comments(5, cx);
+    });
+    cx.run_until_parked();
+    assert!(asks_for_the_keyboard(&cx));
+    cx.update(&pages, |view, _, cx| {
+        view.close_comments(cx);
+        view.show_comments(5);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(!asks_for_the_keyboard(&cx));
+}

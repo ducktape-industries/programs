@@ -278,6 +278,11 @@ the activity's sequence in Discussion.
 This path needs no live block. The quotation in Discussion still opens the block and its
 comment box through the block's comments link, which names no message.
 
+A comment box the reader opens at its block (the lane's control, the toolbar or the shortcut)
+asks its conversation for the keyboard (`conversations::frame::Given { compose }`), so the
+reader writes at once. One a link opens, a notification's included, is opened to be read and
+asks for nothing.
+
 ## What its view reads again
 
 The pages view (`crates/app/pages-view`) and its sidebar notifier hold each place's pages once

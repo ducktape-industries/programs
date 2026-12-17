@@ -41,9 +41,12 @@ reader scrolls off it. The end a pane opens at and the row it holds as older one
 frame under an earlier host, fills the box its embedder lays out and scrolls inside it.
 
 In a frame that fits what it holds (`FrameLayout::Fit`, from a host at wire level 74), the
-view's root stands at its content's height up to the frame's. The closed overlays and the room
+view's root stands at its content's height up to the body its host tells it
+(`Window::viewport_size`, the frame's most): a frame that stands at what it holds has no height
+of its own to take a share of, so the root names that height itself. The closed overlays and the room
 form a column that can shrink all the way down to the list: the pane's list is as tall as its rows (`ListFit::Shrinks`)
-until the frame is full, then shrinks and scrolls inside it, and the composer stays under it.
+until the body is full, then shrinks and scrolls inside it, and the composer, with the close
+button beside it, stays under it and in sight.
 The list follows its end and pages older rows in as a capped thread box's does.
 
 Framed at a part of a resource (a page's block, or the page's own comments at its title block),
@@ -63,6 +66,9 @@ What the two say to each other is `conversations::frame`, each in borsh:
   empty body). The conversation puts a close button just right of its main composer, not the
   list or a reply. The embedder dismisses the frame and restores focus. As without a listener,
   the conversation handles sends and threads itself and reports reads only to the host.
+- `Given { compose: true, .. }`: the embedder framed the conversation to be written in. On a
+  pointer screen its main composer takes the keyboard once, when it is first drawn; a touch
+  screen keeps its keyboard down. An embedder that opens the frame to be read leaves it false.
 - `THREAD_OPEN` (`ThreadOpen { at, root }`): asked when a reply count is pressed and an embedder
   hears the frame. `ThreadOpened::Opened` means the embedder opened the thread itself; `Below`, a
   refusal or no answer opens it below its message here.

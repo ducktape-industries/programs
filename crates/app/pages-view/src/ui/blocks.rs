@@ -2511,13 +2511,15 @@ mod row_tests {
         cx.find(key)?;
         match cx.node(key).clone() {
             Node::Embed { link, given, .. } => {
-                let given = conversations::frame::decode::<conversations::frame::Given>(&given);
+                let given = conversations::frame::decode::<conversations::frame::Given>(&given)
+                    .expect("the frame is handed a given");
                 assert_eq!(
                     given,
-                    Some(conversations::frame::Given {
+                    conversations::frame::Given {
                         close_only: key.starts_with("pages-bubble-"),
+                        compose: given.compose,
                         ..Default::default()
-                    }),
+                    },
                     "only a block asks for a close button"
                 );
                 Some(link)
@@ -2683,11 +2685,10 @@ mod row_tests {
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
         let bubble = cx.style("pages-bubble-5");
-        assert_eq!(bubble.size.height, None, "the box stands at what it holds");
         assert_eq!(
-            view::testing::drawn_px(bubble.max_size.height),
-            Some(440.),
-            "up to its most, the close button included"
+            (bubble.size.height, bubble.max_size.height),
+            (None, None),
+            "the box stands at what its frame holds"
         );
         let frame = cx.style("pages-bubble-5-frame");
         assert_eq!(
@@ -2842,7 +2843,7 @@ mod row_tests {
             fits(&cx, "pages-bubble-5-frame"),
             "up to the box less its head"
         );
-        let most = cx.style("pages-bubble-5").max_size.height;
+        let most = cx.style("pages-bubble-5-frame").max_size.height;
         assert_eq!(view::testing::drawn_px(most), Some(440.));
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
