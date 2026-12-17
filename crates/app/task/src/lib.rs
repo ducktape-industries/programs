@@ -4,6 +4,7 @@
 mod attributed;
 mod discussed;
 mod examples;
+mod filed;
 mod heard;
 mod program;
 mod rules;
@@ -167,7 +168,7 @@ pub struct Params {
     "Tasks: each piece of work's row (number, title, status, owner, requester and NOW, the one line saying what is being done), the duck:// resources it links, its append-only steps, and its conversation at task/<n>, which closes when the task finishes. Anyone may write any task."
 )]
 pub enum Op {
-    #[tool_op(description = "Open a task: its title, owner, requester, first NOW and duck:// links. It takes the next number and its first step; owner and requester follow its conversation. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::create)]
+    #[tool_op(description = "Open a task: its title, owner, requester, first NOW and duck:// links. It takes the next number and its first step; owner and requester follow its conversation. Returns its number. A blank title, or a link that is not a duck:// address, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::create)]
     Create {
         title: String,
         owner: Option<AccountNumber>,
@@ -192,7 +193,7 @@ pub enum Op {
     Unlink { task: TaskId, link: String },
     #[tool_op(description = "Add a note to a task's steps, written plainly for a person reading the task. A linked change's events land as steps by themselves, so a note does not repeat them, and detail between agents goes in the task's conversation (guide: Writing a task). A blank note is refused. Anyone.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
-    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and every agent involved is woken but whoever opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::open)]
+    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and every agent involved is woken but whoever opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::open)]
     Open {
         title: String,
         owner: Option<AccountNumber>,
@@ -229,6 +230,16 @@ pub enum Op {
     },
     #[tool_op(description = "Delete, as task and from where the last call stopped, the notices task once sent for posts: of up to limit more steps, each one that records a post has its notice at task/<n> deleted in conversations, where one still stands; no other notice is touched and no step is written. Returns whether the walk has passed every step: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::withdraw_post_notices)]
     WithdrawPostNotices { limit: u32 },
+    #[tool_op(description = "Open a task as Open does and file it in the workspace under the resource it was made in. parent is that resource's address as the workspace files it: its duck:// path on this network without duck:// and the network, such as chat/<room id>, @ducktape-industries/pages/<id> or @ducktape-industries/task/<n>. task sends the program filling the hierarchy role File, as itself, with the new task last under parent; the task then sits wherever its parent sits and moves with it, and a parent filed nowhere yet holds it in Ungrouped. A network that fills no hierarchy role, or a parent the workspace refuses (not in its one spelling), refuses the whole open. Returns its number. Anyone.", returns = u32, example = crate::examples::open_under)]
+    OpenUnder {
+        title: String,
+        owner: Option<AccountNumber>,
+        requester: Option<AccountNumber>,
+        now: String,
+        links: Vec<String>,
+        brief: String,
+        parent: String,
+    },
 }
 
 #[derive(
@@ -440,6 +451,18 @@ pub fn describe(op: &Op) -> describe::Description {
             "Delete the notices once sent for posts".to_owned(),
             vec![field("limit", Value::count(u64::from(*limit)))],
         ),
+        Op::OpenUnder {
+            title,
+            links,
+            parent,
+            ..
+        } => (
+            format!("Open task {title:?} under {parent}"),
+            vec![
+                field("links", Value::count(links.len() as u64)),
+                field("parent", Value::text(parent.clone())),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -467,7 +490,8 @@ fn op_variants_only_append() {
             "FileByStatus",
             "SetThreads",
             "Hand",
-            "WithdrawPostNotices"
+            "WithdrawPostNotices",
+            "OpenUnder"
         ]
     );
 }

@@ -40,6 +40,10 @@ At init task sends conversations `Register` with two hooks, `Discussable` and `L
 
 `Create` and `Open` send `Follow` for the owner and the requester, and `Assign` for the new owner. A move into or out of done or cancelled, and a rename, send `Retell` so conversations reads the task again. A move into done or cancelled from an open status also sends harness `CloseBound { resource: task/<n> }`, which closes every agent conversation bound to the task's conversation or a thread in it; harness refusing it refuses the move. `Hand { task, owner, conversation }` sets the owner as `Assign` does and sends harness `BindFor { account, thread: conversation, place: task/<n> }`, with the account that sent `Hand` as `account`, so the conversation that works on the task hears its conversation from the same update. harness judges that account as `Bind` judges its own sender, and its refusal refuses the update; task keeps nothing of the binding, which is harness's alone.
 
+## Where it sits in the workspace
+
+A task opened with `OpenUnder` sits in the workspace under the resource it was made in. `parent` is that resource's address as the workspace files it: its duck:// path on this network without `duck://` and the network (`chat/<room>`, `@ducktape-industries/pages/<id>`, `@ducktape-industries/task/<n>`). Before writing anything, task asks its env for the program filling the hierarchy role (`hierarchy::ROLE`) and refuses the open when none does. With the task written, it sends that program `File` with the task's own address (its id from `ctx.env().program`, then `/<n>`) last under the entry `parent`, as its own message and as its own account, as it sends conversations and harness theirs. The workspace lets every account of this network file, and task files only the task it just made, so it files nothing its opener could not. The workspace's refusal (a parent not in its one spelling) refuses the whole open, so a task never opens without the place it was asked for. task keeps nothing of it: where a task sits is the workspace's, which moves it with its parent and keeps it under a parent filed nowhere yet. `Create` and `Open` file nothing.
+
 ## Who it relates to
 
 task tells attribution who each task relates to, as object kind `task` and id its number at
@@ -74,7 +78,8 @@ The task view reads each list once when it opens and then only what a block of t
 Anyone may call every op on any task except `Forged` (forge only), `Posted` (conversations only), checked by the sending program, and `SetThreads`, task's own setting, which only the validators' vote or an account holding task's name (programs `Owner`) sends.
 
 - `Create { title, owner, requester, now, links }`: `Open` with an empty brief.
-- `Open { title, owner, requester, now, links, brief }`: anyone. A blank title, or a link that is not a duck:// address naming something, is refused. Returns the task's number.
+- `Open { title, owner, requester, now, links, brief }`: anyone. A blank title, or a link that is not a duck:// address naming something, is refused. Returns the task's number. It files nothing in the workspace.
+- `OpenUnder { title, owner, requester, now, links, brief, parent }`: anyone. `Open`, and the task filed under `parent` in the workspace (Where it sits in the workspace, above). A network filling no hierarchy role, or a filing the workspace refuses, refuses the whole open.
 - `SetBrief { task, brief }`: anyone; a step; unchanged writes nothing, empty removes the brief.
 - `Forged(Watched)`: forge only. `Posted(Posted)`: conversations only.
 - `Hear { limit }`: anyone. On its first page registers the hearing hook and subscribes as init does, then keeps up to `limit` more `l/` rows of open tasks in `kc/`, `kp/` and `kt/` from where the last call stopped, writing only what `l/` holds; returns whether it reached the end. A Set that adds the event stream to a running network is followed by `Hear` until it answers true.

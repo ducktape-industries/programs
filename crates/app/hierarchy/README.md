@@ -56,6 +56,14 @@ A `spot` is `first`, `last`, `after` a sibling or `before` one, a folder or an e
 the same parent; a sibling under another parent is refused. `last` is after everything there, so a
 new folder made last goes after the entries already there.
 
+## Its role
+
+The program fills the `hierarchy` role (`hierarchy::ROLE`), which the validators' vote gives it by
+publishing it with that role. A program that files resources of its own reaches it through
+`ctx.env().role(hierarchy::ROLE)`, never by its id, and its messages file as that program's own
+account, as any account's ops do. task files a task opened under a parent this way
+(`crates/app/task/README.md`).
+
 ## Queries
 
 - `level {parent, page}`: a page of what sits under the top, a folder or an entry, in its one

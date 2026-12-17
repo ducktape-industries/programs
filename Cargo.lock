@@ -7753,6 +7753,7 @@ dependencies = [
  "ducklink",
  "forge",
  "harness",
+ "hierarchy",
  "identity-contract",
  "program",
  "programs",

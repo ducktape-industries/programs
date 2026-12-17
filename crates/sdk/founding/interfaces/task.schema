@@ -621,6 +621,11 @@
               18,
               "WithdrawPostNotices",
               "Op__WithdrawPostNotices"
+            ],
+            [
+              19,
+              "OpenUnder",
+              "Op__OpenUnder"
             ]
           ]
         }
@@ -822,6 +827,45 @@
               ],
               [
                 "brief",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenUnder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "requester",
+                "Option<u64>"
+              ],
+              [
+                "now",
+                "String"
+              ],
+              [
+                "links",
+                "Vec<String>"
+              ],
+              [
+                "brief",
+                "String"
+              ],
+              [
+                "parent",
                 "String"
               ]
             ]
@@ -2404,6 +2448,10 @@
               [
                 "WithdrawPostNotices",
                 "bool"
+              ],
+              [
+                "OpenUnder",
+                "u32"
               ]
             ]
           }

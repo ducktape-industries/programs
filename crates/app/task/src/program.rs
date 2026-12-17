@@ -55,6 +55,7 @@ impl Program for Task {
                     now,
                     links,
                     brief: String::new(),
+                    parent: None,
                 };
                 open(ctx, opening).map(|_| ())
             }
@@ -73,6 +74,27 @@ impl Program for Task {
                     now,
                     links,
                     brief,
+                    parent: None,
+                };
+                open(ctx, opening).map(|_| ())
+            }
+            Op::OpenUnder {
+                title,
+                owner,
+                requester,
+                now,
+                links,
+                brief,
+                parent,
+            } => {
+                let opening = Opening {
+                    title,
+                    owner,
+                    requester,
+                    now,
+                    links,
+                    brief,
+                    parent: Some(parent),
                 };
                 open(ctx, opening).map(|_| ())
             }

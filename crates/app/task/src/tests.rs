@@ -12,11 +12,26 @@ const PAGE_TALK: &str = "duck://duckpond-725bcad1/@ducktape-industries/conversat
 const ROOM: &str = "duck://duckpond-725bcad1/chat/general";
 const MESSAGE: &str = "duck://duckpond-725bcad1/chat/general/3";
 
+const WORKSPACE: &str = "workspace-tree";
+const ASKED_IN: &str = "chat/general";
+
+fn roles_filling_no_workspace() -> abi::Roles {
+    MockHost::roles_with(abi::role::CROSSPOND, "crosspond")
+}
+
+fn roles_filling_the_workspace() -> abi::Roles {
+    roles_filling_no_workspace()
+        .iter()
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+        .collect()
+}
+
 fn env() -> Env {
     Env {
         time: 1_800_000_000_000,
         height: 77,
-        roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
+        roles: roles_filling_the_workspace(),
         ..MockHost::env(PROGRAM)
     }
 }
@@ -1965,4 +1980,76 @@ fn kinded_links_of_answers_the_links_asked_that_the_task_holds_in_their_order() 
         (PAGE.to_owned(), None),
     ];
     assert_eq!(links.items, kinded);
+}
+
+fn open_under(parent: &str) -> Op {
+    Op::OpenUnder {
+        title: "file tasks where they were asked".into(),
+        owner: Some(TECH),
+        requester: Some(ORTHORY),
+        now: "reading the workspace's File".into(),
+        links: Vec::new(),
+        brief: "A task made in a room sits under it in the workspace.".into(),
+        parent: parent.into(),
+    }
+}
+
+#[test]
+fn a_task_opened_under_a_parent_is_filed_last_under_it_as_task_through_the_hierarchy_role() {
+    let host = host_numbered_from(1590);
+    send(&host, ORTHORY, open_under(ASKED_IN)).unwrap();
+    let filed: Vec<_> = host
+        .take_emitted()
+        .into_iter()
+        .filter(|emitted| emitted.message.target == WORKSPACE)
+        .collect();
+    assert_eq!(
+        filed.len(),
+        1,
+        "one File, to the program filling the hierarchy role"
+    );
+    assert!(
+        filed[0].as_its_emitter(),
+        "task files as itself, never as its opener"
+    );
+    assert!(
+        !filed[0].message.reply,
+        "the workspace refusing the filing refuses the open"
+    );
+    let op: hierarchy::Op = abi::decode(&filed[0].message.payload).unwrap();
+    let filing = hierarchy::Filing {
+        address: "@ducktape-industries/task/1590".into(),
+        parent: hierarchy::Parent::Entry(ASKED_IN.into()),
+        spot: hierarchy::Spot::Last,
+    };
+    assert_eq!(
+        op,
+        hierarchy::Op::File {
+            filings: vec![filing]
+        }
+    );
+    assert_eq!(task(&host, 1590).title, "file tasks where they were asked");
+}
+
+#[test]
+fn a_task_opened_with_no_parent_is_filed_nowhere() {
+    let host = host_numbered_from(1590);
+    open(&host, "no parent").unwrap();
+    assert!(sent_to(&host, WORKSPACE).is_empty());
+}
+
+#[test]
+fn a_network_filling_no_hierarchy_role_refuses_an_open_under_a_parent_and_writes_nothing() {
+    let host = host_numbered_from(1590);
+    let env = Env {
+        roles: roles_filling_no_workspace(),
+        ..env()
+    }
+    .signed(b"key-15".to_vec(), Some(ORTHORY));
+    let refused = host.refused(|| Task::execute(&host.exec(env), open_under(ASKED_IN)));
+    assert!(format!("{refused:?}").contains("hierarchy"), "{refused:?}");
+    assert!(matches!(
+        ask(&host, Query::Task { task: 1590 }),
+        Reply::Task(None)
+    ));
 }

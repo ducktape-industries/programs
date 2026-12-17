@@ -276,3 +276,17 @@ pub(crate) fn kinded_links_of() -> Query {
         page: first_page(),
     }
 }
+
+pub(crate) fn open_under() -> Op {
+    Op::OpenUnder {
+        title: "File a new task under the room it was asked in".into(),
+        owner: Some(21),
+        requester: Some(15),
+        now: "reading task's Open and the workspace's File".into(),
+        links: vec![
+            "duck://duckpond-725bcad1/chat/channel-18df9127f1a3eef4-1792310773949584/17683".into(),
+        ],
+        brief: "A task made in a work room sits under that room in Workspace.".into(),
+        parent: "chat/channel-18df9127f1a3eef4-1792310773949584".into(),
+    }
+}

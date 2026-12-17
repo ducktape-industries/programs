@@ -18,6 +18,8 @@ identity-contract = { path = "../../system/identity/contract" }
 programs = { path = "../../system/programs" }
 # task hears forge's change events for the changes its tasks link, named by forge's change links
 forge = { path = "../forge" }
+# a task opened under a parent is filed under it by the program filling the hierarchy role
+hierarchy = { path = "../hierarchy" }
 # a link's network, program and tail, to ask the program it names which resource it names
 ducklink = { path = "../../sdk/ducklink" }
 describe = { path = "../../sdk/describe" }

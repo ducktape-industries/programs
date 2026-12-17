@@ -18,6 +18,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/hierarchy";
 
+pub const ROLE: &str = "hierarchy";
+
 pub type FolderId = u64;
 
 /// What a folder or an entry sits under.
