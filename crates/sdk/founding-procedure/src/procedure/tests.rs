@@ -413,6 +413,10 @@ impl Fake {
                 }
                 _ => Vec::new(),
             },
+            "ducktape-industries/conversations" => {
+                chain.welcome.notified(op);
+                Vec::new()
+            }
             _ => Vec::new(),
         }
     }

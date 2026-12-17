@@ -22,12 +22,31 @@ const THREAD: u64 = 7;
 impl Welcome {
     pub(super) fn advance(&mut self) {
         *self = match self {
-            Self::Silent => Self::Retrying,
+            Self::NotDelivered => panic!("harness writes nothing: no notice tagged chief"),
             Self::Retrying => Self::Asking,
-            Self::NotDelivered | Self::Waiting | Self::Booked | Self::Streaming => Self::Asking,
+            Self::Waiting | Self::Booked | Self::Streaming => Self::Asking,
             Self::Asking => Self::Posting,
             Self::Posting => Self::Posted,
             other => panic!("unexpected wait after {other:?}"),
+        };
+    }
+
+    pub(super) fn notified(&mut self, op: &[u8]) {
+        let conversations::Op::Notify { notice, text, .. } = decoded(op) else {
+            panic!("the procedure sends conversations only the founded notice");
+        };
+        let [chief] = notice.concerns.as_slice() else {
+            panic!("the founded notice concerns chief alone");
+        };
+        let tag = format!("<@{chief}>");
+        let tags_chief = text.is_some_and(|text| text.contains(&tag));
+        if !tags_chief {
+            return;
+        }
+        *self = match std::mem::take(self) {
+            Self::NotDelivered => Self::Asking,
+            Self::Silent => Self::Retrying,
+            other => panic!("a founded notice after {other:?}"),
         };
     }
 

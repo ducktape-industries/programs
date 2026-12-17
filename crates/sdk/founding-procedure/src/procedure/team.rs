@@ -425,7 +425,7 @@ async fn notify(port: &impl Port, agent: u64, message_id: String) -> Result<(), 
             concerns: vec![agent],
         },
         by: None,
-        text: None,
+        text: Some(format!("<@{agent}>")),
     };
     once(call::sent(port, CONVERSATIONS, &notify).await)
 }
