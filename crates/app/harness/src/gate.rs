@@ -104,7 +104,9 @@ pub(crate) fn admits(
 }
 
 fn judged(ctx: &QueryCtx, account: AccountNumber, thread: u64) -> Result<(), Error> {
-    let access = ctx.env().role(abi::role::ACCESS)?.clone();
+    let Some(access) = ctx.env().roles.get(abi::role::ACCESS).cloned() else {
+        return Ok(());
+    };
     let asked = access::Query::Judge {
         program: ctx.env().program.clone(),
         actor: vec![Party::Account(account)],

@@ -2118,3 +2118,28 @@ fn an_agents_own_close_quiet_from_a_tool_call_starts_a_sweep_and_closes_its_quie
     );
     assert!(!thread_row(chain, canonical).closed);
 }
+
+#[test]
+fn where_no_program_fills_the_access_role_close_quiet_closes_for_the_manager() {
+    let unbound: ::program::Roles = ::program::MockHost::roles()
+        .iter()
+        .filter(|(role, _)| *role != abi::role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let mut world = world_founded(PROGRAM, unbound);
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    chain.at(6, 0);
+    let quiet = Op::CloseQuiet {
+        agent: world.agent,
+        before: 5,
+        limit: 64,
+    };
+    chain.submit(signed(ADA), PROGRAM, &quiet).unwrap();
+    assert!(
+        thread_row(chain, a).closed,
+        "with no access program, Close's own rule closes it"
+    );
+}

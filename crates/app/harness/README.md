@@ -528,7 +528,7 @@ the task to a conversation), for the account that sent it that op: harness judge
 as `Bind` judges its sender. The agent itself passes, and so does a member of the owners group
 on a program agent's conversation, as for `Bind`; anyone else needs the write of
 `harness::thread_key(thread)`, which harness asks the access role's `Judge` with `account` as
-the actor, and once the agent's conversations are claimed, that row's policy must admit
+the actor where a program fills that role (with none, no list narrows it, as for `Close`), and once the agent's conversations are claimed, that row's policy must admit
 `account` (ownership's `Record`, then `Admits`). Sent by anyone but the place's program it is
 refused. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
