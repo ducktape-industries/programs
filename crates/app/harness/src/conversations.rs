@@ -400,7 +400,7 @@ pub(crate) fn given(
     resource: ::conversations::Resource,
     agent: AccountNumber,
     by: AccountNumber,
-) -> Result<(), Error> {
+) -> Result<Option<u64>, Error> {
     if !crate::gate::from_its_program(ctx, &resource)? {
         return Err(unauthorized(format!(
             "only {} gives an agent the conversation of {}",
@@ -409,14 +409,22 @@ pub(crate) fn given(
         )));
     }
     let Some(agent) = crate::agents::running(ctx, agent)? else {
-        return Ok(());
+        return Ok(None);
     };
     let place = Place::Resource {
-        resource,
+        resource: resource.clone(),
         root: None,
     };
-    given_at(ctx, &agent, place, &Principal::Account(by))?;
-    Ok(())
+    let key = place.key();
+    if heard_at(ctx, agent.number, std::slice::from_ref(&key))?.is_some() {
+        return Ok(None);
+    }
+    let by = Principal::Account(by);
+    let Some((mut row, key, _)) = given_at(ctx, &agent, place, &by)? else {
+        return Ok(None);
+    };
+    crate::agents::start_given(ctx, &mut row, resource, &by, key)?;
+    Ok(Some(row.id))
 }
 
 fn given_at(

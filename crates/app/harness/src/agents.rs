@@ -1082,6 +1082,38 @@ impl Told<'_> {
     }
 }
 
+pub(crate) fn start_given(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    resource: conversations::Resource,
+    by: &Principal,
+    heard_at: String,
+) -> Result<(), Error> {
+    let post = conversations::Address::of(resource.clone());
+    let threads = takes_threads(ctx, &resource.program)?;
+    let envelope = Envelope {
+        author: by.clone(),
+        name: bare_name(ctx, by),
+        client: None,
+        why: HeardWhy::Notice,
+        place: spot(ctx, resource, Some(post)),
+        seq: None,
+        thread: None,
+        threads,
+        text: "given to you: it is yours to work".to_owned(),
+        names: None,
+    };
+    let body = Body::Heard {
+        items: vec![HeardInput {
+            envelope,
+            via: Via::Heard,
+        }],
+    };
+    crate::turns::say_from_activity(ctx, thread, body, Vec::new(), Some(heard_at))?;
+    THREADS.put(ctx, &thread.id, thread);
+    resume::heard(ctx, thread.id)
+}
+
 fn take(
     ctx: &ExecCtx,
     agent: &Agent,

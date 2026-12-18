@@ -853,10 +853,23 @@ fn the_program_a_resource_names_gives_an_agent_one_conversation_there_that_hears
         .unwrap();
     let given = bound(chain, world.agent);
     assert_eq!(given.len(), 1, "{given:?}");
+    let handoff = posts(chain, given[0]);
+    assert!(
+        handoff.len() == 1 && handoff[0].contains("given to you"),
+        "the handoff is its first input: {handoff:?}"
+    );
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    asked_for(chain, given[0]);
     chain
         .submit(its_own, PROGRAM, &give(world.ada))
         .expect("given again, it changes nothing");
     assert_eq!(bound(chain, world.agent), given);
+    assert_eq!(
+        posts(chain, given[0]),
+        handoff,
+        "given again, it is told nothing"
+    );
 
     say_in(&world, "j-a", "a1", "the work");
     assert!(

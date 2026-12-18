@@ -341,7 +341,12 @@ impl Awaiting for Harness {
                 resource,
                 agent,
                 by,
-            } => crate::conversations::given(&ctx, resource, agent, by),
+            } => {
+                if let Some(thread) = crate::conversations::given(&ctx, resource, agent, by)? {
+                    crate::turns::converse(&ctx, thread).await;
+                }
+                Ok(())
+            }
             Op::Attributed(change) => attributed(ctx, *change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
             Op::StreamedBatch { thread, events } => {

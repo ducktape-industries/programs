@@ -536,9 +536,10 @@ access need and no write of their claimed rows; from anyone else each closes und
 `Close`'s own check. A refusal of any refuses them all.
 `Give { resource, agent, by }` is its opening counterpart, sent by the program the resource
 names as itself (task, as it tells a task's owner of a step): it opens a conversation for `agent`
-bound to the resource's conversation, as `OpenThread` (open to any account) would, so the input
-that follows there (task's notice) starts the agent's turn in it rather than in its canonical
-conversation. It changes nothing for an account that is no active agent harness runs, an agent
+bound to the resource's conversation, as `OpenThread` (open to any account) would, and starts
+the agent's turn there with the handoff itself: one input heard from `by` as a notice at the
+resource. The notice the program posts next starts nothing, since a program account's untagged
+post passes no turn (`turn.rs`), so the handoff is the conversation's first input. It changes nothing for an account that is no active agent harness runs, an agent
 that keeps a single conversation or already has a conversation hearing that place (bound there,
 or bound to a resource that covers it), or an agent that does not answer `by` (identity `Hears`),
 the account whose act gave it (an agent always answers its own act, as when it opens a task for
