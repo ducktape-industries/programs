@@ -2668,14 +2668,13 @@ mod row_tests {
     }
 
     #[test]
-    fn a_blocks_open_comments_are_the_tree_view_wire_keeps_for_the_host() {
+    fn a_blocks_open_comments_fit_their_frame() {
         let mut cx = discussed(2000., |view| {
             view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
         assert!(fits(&cx, "pages-bubble-5-frame"));
-        view::testing::assert_tree_kept("pages-comments-open", &cx);
     }
 
     #[test]

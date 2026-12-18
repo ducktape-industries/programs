@@ -1,5 +1,5 @@
 //! The wire's writer: MessagePack with no names in it. Both sides are one
-//! build of this crate (`WIRE_ID`), so a name tells the reader nothing its
+//! build of this crate, so a name tells the reader nothing its
 //! own types do not.
 //!
 //! - A struct is the array of its fields, in declaration order.

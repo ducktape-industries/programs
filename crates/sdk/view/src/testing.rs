@@ -489,10 +489,8 @@ mod relay;
 #[cfg(feature = "scenario")]
 mod replay;
 mod screens;
-mod trees;
 pub use context::{TestAppContext, TickReport, VIEWPORT};
 pub use screens::{Screen, export_screens, screens};
-pub use trees::assert_tree_kept;
 
 /// What a test host answers an `op.submit` it took: [`Submitted::Applied`]
 /// with `output`, under a frame identity no test reads.

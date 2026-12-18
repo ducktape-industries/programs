@@ -1,5 +1,5 @@
 //! Every unit variant of each enum whose unit variants the samples in place
-//! do not spell out: `frame.bin`'s fourth value. A unit variant is its name
+//! do not spell out, written as `units.json` beside `frame.bin`. A unit variant is its name
 //! on the wire, and a serialize-side rename of one no sample writes moves
 //! no byte and no line of `schema.txt` (traced from the `Deserialize`
 //! side). Each field is filled off the registry, so a unit variant is

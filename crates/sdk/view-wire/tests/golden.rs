@@ -1,19 +1,6 @@
-//! The wire, committed: its bytes and its shape. `frame.bin` holds a
-//! `Frame` with every `Node` variant in its tree and every style field in
-//! its table, then every `Event`, every
-//! `WidgetCommand`, and every unit variant those leave out
-//! (`golden/units.rs`); `methods.bin` holds at least one request and reply
-//! through every method in `methods::ALL`; each has a JSON twin beside it
-//! for readable diffs. `tests/golden/schema.txt` (`golden/schema.rs`) holds
-//! the shape of every type that crosses. The bytes fail on any sampled byte
-//! that moves. The shape holds every field and variant, sampled or not, and
-//! `golden/coverage.rs` fails when a sample leaves one out: on the tree side
-//! every variant, and every struct field seen present, that `Frame`,
-//! `Event` or `WidgetCommand` reaches; on the borsh side every variant,
-//! `Option`'s `None` and `Some` included, that a method with no target
-//! reaches. A failure means the wire changed; if that was intended,
-//! regenerate with `WIRE_GOLDEN_WRITE=1`, which moves `WIRE_ID` (`build.rs`
-//! hashes all three files).
+//! The wire's samples: every `Node`, style, `Event`, `WidgetCommand` and unit variant (`frame.bin`)
+//! and a request and reply through every method (`methods.bin`), written under `WIRE_GOLDEN_OUT` and
+//! held to main's under `WIRE_GOLDEN_BASE` (`interfaces.toml#schema`); `golden/schema.rs`: the shape.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::PathBuf;
@@ -43,8 +30,86 @@ mod storage_fixture;
 #[path = "golden/traffic.rs"]
 mod traffic_fixture;
 
-const MESSAGE: &str =
-    "the wire changed: if intended, regenerate with WIRE_GOLDEN_WRITE=1 (this changes WIRE_ID)";
+const MESSAGE: &str = "the wire changed in place: a sample main's view-wire wrote reads otherwise here; append instead (a field with a default, a variant at its enum's end, a new method kind)";
+
+fn written(name: &str, bytes: &[u8]) {
+    if let Some(out) = std::env::var_os("WIRE_GOLDEN_OUT") {
+        let out = PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join(name), bytes).unwrap();
+    }
+}
+
+fn main_wrote(name: &str) -> Option<Vec<u8>> {
+    let path = PathBuf::from(std::env::var_os("WIRE_GOLDEN_BASE")?).join(name);
+    let read = std::fs::read(&path);
+    if read.is_err() {
+        println!(
+            "{}: main wrote no {name}, nothing to compare",
+            path.display()
+        );
+    }
+    read.ok()
+}
+
+fn holds(main: &serde_json::Value, here: &serde_json::Value) -> bool {
+    match (main, here) {
+        (serde_json::Value::Object(main), serde_json::Value::Object(here)) => main
+            .iter()
+            .all(|(key, was)| here.get(key).is_some_and(|now| holds(was, now))),
+        (serde_json::Value::Array(main), serde_json::Value::Array(here)) => {
+            main.len() == here.len() && main.iter().zip(here).all(|(was, now)| holds(was, now))
+        }
+        _ => main == here,
+    }
+}
+
+fn units_gone(main: &serde_json::Value, here: &serde_json::Value) -> Vec<String> {
+    let mut gone = Vec::new();
+    for (of, units) in main.as_object().into_iter().flatten() {
+        let now = here.get(of).and_then(serde_json::Value::as_array);
+        for unit in units.as_array().into_iter().flatten() {
+            let kept = now.is_some_and(|now| now.contains(unit));
+            if !kept {
+                gone.push(format!("{of}::{unit}"));
+            }
+        }
+    }
+    gone
+}
+
+#[test]
+fn a_frame_main_wrote_holds_when_read_here_and_fails_when_moved() {
+    let main = serde_json::json!({ "root": { "a": 1, "b": [1, 2] } });
+    assert!(holds(
+        &main,
+        &serde_json::json!({ "root": { "a": 1, "b": [1, 2], "c": 3 } })
+    ));
+    assert!(!holds(
+        &main,
+        &serde_json::json!({ "root": { "a": 2, "b": [1, 2] } })
+    ));
+    assert!(!holds(
+        &main,
+        &serde_json::json!({ "root": { "b": [1, 2] } })
+    ));
+    assert!(!holds(
+        &main,
+        &serde_json::json!({ "root": { "a": 1, "b": [1] } })
+    ));
+    let units = serde_json::json!({ "Cursor": ["Arrow", "Hand"] });
+    assert!(
+        units_gone(
+            &units,
+            &serde_json::json!({ "Cursor": ["Arrow", "Hand", "Grab"] })
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        units_gone(&units, &serde_json::json!({ "Cursor": ["Arrow"] })),
+        ["Cursor::\"Hand\""]
+    );
+}
 
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
 /// the fixture names the new one, and this count keeps the fixture honest.
@@ -55,30 +120,6 @@ fn golden(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
         .join(name)
-}
-
-fn check(name: &str, actual: &[u8], json: &str) {
-    let bin = golden(&format!("{name}.bin"));
-    if std::env::var_os("WIRE_GOLDEN_WRITE").is_some() {
-        std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-        std::fs::write(&bin, actual).unwrap();
-        std::fs::write(golden(&format!("{name}.json")), json).unwrap();
-        return;
-    }
-    let expected =
-        std::fs::read(&bin).unwrap_or_else(|error| panic!("{}: {error}; {MESSAGE}", bin.display()));
-    if expected != actual {
-        let first = expected
-            .iter()
-            .zip(actual)
-            .position(|(a, b)| a != b)
-            .unwrap_or(expected.len().min(actual.len()));
-        panic!(
-            "{MESSAGE} ({name}.bin: {} bytes expected, {} built, first difference at byte {first})",
-            expected.len(),
-            actual.len()
-        );
-    }
 }
 
 fn id(name: &str) -> ElementIdWire {
@@ -143,8 +184,10 @@ use nodes::{every_node, every_style, node_variant};
 use units_fixture::{Units, every_unit};
 use widget_fixture::every_widget_command;
 
+type Sample = (Frame, Vec<Event>, Vec<WidgetCommand>);
+
 #[test]
-fn frame_and_events_are_the_committed_bytes() {
+fn frame_and_events_main_wrote_read_the_same_here() {
     let frame = every_frame();
     let events = every_event();
     let widget_commands = every_widget_command();
@@ -166,14 +209,40 @@ fn frame_and_events_are_the_committed_bytes() {
         assert_eq!(entry.read(), Ok(style));
     }
 
-    let value = (frame, events, widget_commands, units);
+    let value: Sample = (frame, events, widget_commands);
     let bytes = view_wire::encode(&value);
-    let json = serde_json::to_string_pretty(&value).unwrap();
-    check("frame", &bytes, &json);
-    assert_eq!(
-        view_wire::decode::<(Frame, Vec<Event>, Vec<WidgetCommand>, Units)>(&bytes).unwrap(),
-        value
+    let units_named = serde_json::to_value(&units).unwrap();
+    written("frame.bin", &bytes);
+    written(
+        "frame.json",
+        serde_json::to_string(&value).unwrap().as_bytes(),
     );
+    written("units.json", units_named.to_string().as_bytes());
+    assert_eq!(view_wire::decode::<Sample>(&bytes).unwrap(), value);
+    assert_eq!(
+        view_wire::decode::<Units>(&view_wire::encode(&units)).unwrap(),
+        units
+    );
+
+    if let Some(main) = main_wrote("frame.bin") {
+        let read = view_wire::decode::<Sample>(&main)
+            .unwrap_or_else(|error| panic!("{MESSAGE} (main's frame.bin: {error})"));
+        let wrote: serde_json::Value =
+            serde_json::from_slice(&main_wrote("frame.json").expect("main's frame.json")).unwrap();
+        let reads = serde_json::to_value(&read).unwrap();
+        assert!(
+            holds(&wrote, &reads),
+            "{MESSAGE} (main's frame.bin reads as another frame here)"
+        );
+    }
+    if let Some(main) = main_wrote("units.json") {
+        let wrote: serde_json::Value = serde_json::from_slice(&main).unwrap();
+        assert_eq!(
+            units_gone(&wrote, &units_named),
+            Vec::<String>::new(),
+            "{MESSAGE}"
+        );
+    }
 }
 
 struct Golden;
@@ -2216,47 +2285,47 @@ fn notification() -> methods::Notification {
 type Methods = BTreeMap<String, Vec<(Vec<u8>, Vec<u8>)>>;
 
 #[test]
-fn every_method_carries_the_committed_bytes() {
-    let (exchanges, json): (Vec<_>, Vec<_>) = every_method().into_iter().unzip();
+fn every_method_main_wrote_carries_the_same_bytes() {
     let mut built = Methods::new();
-    for (kind, request, reply) in exchanges {
+    for ((kind, request, reply), _) in every_method() {
         built.entry(kind).or_default().push((request, reply));
     }
     let kinds: BTreeSet<&str> = built.keys().map(String::as_str).collect();
     let all: BTreeSet<&str> = methods::ALL.iter().copied().collect();
     assert_eq!(kinds, all, "an exchange per method in ALL");
-    let bin = golden("methods.bin");
-    if std::env::var_os("WIRE_GOLDEN_WRITE").is_some() {
-        std::fs::write(&bin, methods::encode(&built)).unwrap();
-        std::fs::write(
-            golden("methods.json"),
-            serde_json::to_string_pretty(&json).unwrap(),
-        )
-        .unwrap();
-        return;
+    written("methods.bin", &methods::encode(&built));
+    if let Some(main) = main_wrote("methods.bin") {
+        let main: Methods = methods::decode(&main).unwrap();
+        assert_eq!(moved(&main, &built), Vec::<String>::new(), "{MESSAGE}");
     }
-    let committed: Methods = methods::decode(
-        &std::fs::read(&bin)
-            .unwrap_or_else(|error| panic!("{}: {error}; {MESSAGE}", bin.display())),
-    )
-    .unwrap();
-    assert_eq!(moved(&committed, &built), Vec::<String>::new(), "{MESSAGE}");
 }
 
 fn moved(committed: &Methods, built: &Methods) -> Vec<String> {
     committed
         .iter()
-        .filter(|(kind, bytes)| built.get(*kind) != Some(bytes))
+        .filter(|(kind, samples)| {
+            let here = built.get(*kind).map(Vec::as_slice).unwrap_or_default();
+            !samples.iter().all(|sample| here.contains(sample))
+        })
         .map(|(kind, _)| kind.clone())
         .collect()
 }
 
 #[test]
-fn a_new_method_passes_and_a_moved_or_dropped_one_fails() {
+fn a_new_method_or_sample_passes_and_a_moved_or_dropped_one_fails() {
     let method = |kind: &str, byte: u8| (kind.to_string(), vec![(vec![byte], vec![])]);
     let committed: Methods = [method("a.one", 1), method("a.two", 2)].into();
     let grown: Methods = [method("a.one", 1), method("a.two", 2), method("a.new", 3)].into();
     assert!(moved(&committed, &grown).is_empty());
+    let sampled: Methods = [
+        (
+            "a.one".to_string(),
+            vec![(vec![1], vec![]), (vec![4], vec![])],
+        ),
+        method("a.two", 2),
+    ]
+    .into();
+    assert!(moved(&committed, &sampled).is_empty());
     let changed: Methods = [method("a.one", 9), method("a.two", 2)].into();
     assert_eq!(moved(&committed, &changed), ["a.one"]);
     let dropped: Methods = [method("a.one", 1)].into();

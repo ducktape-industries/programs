@@ -109,9 +109,10 @@ What the two say to each other is `conversations::frame`, each in borsh:
   the first message; `posts` when the embedder sends the place's posts; `whole` when, on showing the last
   main row at the foot, the loaded roots' replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens; the revision of the accessories it draws beside messages
-  (0 offers none). An embedder's frame carries these as bytes, and a tree view-wire keeps of an
-  embedder holds them (`pages-comments-open`): a field appended here rewrites that tree in the
-  same change (`VIEW_TREES_WRITE=1` on the embedder's test).
+  (0 offers none). An embedder's frame carries these as bytes. A field appended here changes no
+  input of the app host's: its render tests draw frames of their own, kept in app under
+  `crates/host/src/render/tests/trees/` (`pages-comments-open` holds these), which an app change
+  replaces when the host's tests need a newer frame.
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
   `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
   scrolls inside it, the reply field at the frame's foot, and its rows rest on the frame's own

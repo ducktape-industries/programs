@@ -853,16 +853,15 @@ fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
 }
 
 #[test]
-fn a_fitting_block_conversation_is_the_tree_view_wire_keeps_for_the_host() {
+fn a_fitting_block_conversation_shows_its_close() {
     let (mut cx, _view, _) = opened();
     cx.simulate_resize(BLOCK_BODY.0, BLOCK_BODY.1);
     close_only(&mut cx, FrameLayout::Fit);
     assert!(cx.find("chat-frame-close").is_some());
-    view::testing::assert_tree_kept("conversation-fitting", &cx);
 }
 
 #[test]
-fn a_fitting_block_conversation_longer_than_its_box_is_the_tree_view_wire_keeps_for_the_host() {
+fn a_fitting_block_conversation_longer_than_its_box_shows_its_close() {
     let talk = Talk::new();
     *talk.rows.borrow_mut() = (1..=30)
         .map(|seq| row(seq, 7 + seq % 2, "a comment on the block"))
@@ -871,7 +870,6 @@ fn a_fitting_block_conversation_longer_than_its_box_is_the_tree_view_wire_keeps_
     cx.simulate_resize(BLOCK_BODY.0, BLOCK_BODY.1);
     close_only(&mut cx, FrameLayout::Fit);
     assert!(cx.find("chat-frame-close").is_some());
-    view::testing::assert_tree_kept("conversation-fitting-long", &cx);
 }
 
 fn assert_shrinking_path(cx: &TestAppContext) {

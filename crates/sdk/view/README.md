@@ -922,7 +922,7 @@ no comma or space each, or the build fails); then `ACTS`, the actions the view t
 items, each followed by a comma, or empty or absent for none (`manifest::acts`, since level 76:
 the app lists them in `slot.actables` and hands the view `slot.act`'s asks; one line with no
 comma each, or the build fails); the line list is
-`manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
+`manifest::LINES`, part of `schema.txt`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or
 `program` writes line 7 empty, and an app host whose `view-wire` predates
@@ -937,9 +937,13 @@ import, `ducktape_view.panicked`, and exactly five function exports,
 view in `VIEWS`, runs `wasm-opt`, checks the ABI and prints the size;
 `make view-wasm-check`
 proves nothing in `VIEW_LINKABLE` reaches `VIEW_FORBIDDEN`. Wire bytes are
-pinned by `view-wire/tests/golden.rs`: a shape change fails it until the
-fixtures are regenerated with `WIRE_GOLDEN_WRITE=1`, which moves `WIRE_ID`
-(`view-wire/build.rs` hashes them).
+held by `view-wire/tests/golden.rs` against main's build on forge's merge line:
+`interfaces.toml#schema` runs it at main with `WIRE_GOLDEN_OUT` set, which writes the
+samples (`frame.bin`, `methods.bin`, `units.json`), then at the change with
+`WIRE_GOLDEN_BASE` naming them, and fails when a method's sampled bytes move or main's
+frame reads otherwise. No sample's bytes are committed. The shape, `schema.txt`, is
+committed, since deploy checks read it at the commit an app pins, and is regenerated with
+`WIRE_GOLDEN_WRITE=1`.
 
 ## The window's history
 
@@ -984,8 +988,9 @@ The app is released apart from the views it runs, so a view meets hosts
 built before and after it. The wire only appends: a field at its struct's
 end, with `#[serde(default)]`; a variant at its enum's end; a method, a
 manifest line. Nothing that crosses is removed, moved or retyped, and the
-tools repo's `interfaces` gate holds `view-wire/tests/golden/schema.txt` to
-it against the change's merge base. A method's request and reply never
+merge line holds every change to it against main's build (above). An append
+sets `WIRE_LEVEL` one past the level of the programs commit app's main pins, so
+two changes appending at once write the same level. A method's request and reply never
 change: a new shape is a new kind (`notify.post.2`). A request enum may
 grow (an older host refuses the new variant `malformed_request`); a reply
 or stream item never does.
@@ -1170,11 +1175,6 @@ else the test does nothing. The app draws a frame with `dev/screens/png.sh`
 export for a view whose screens are states: each `Screen` names a state,
 its size and its ladder, `open` makes the state, and every screen is written
 light and dark with the manifest.
-Kept trees: `testing::assert_tree_kept(name, &cx)` holds the view's whole
-frame to `crates/sdk/view-wire/trees/<name>.json` and fails while they
-differ; `VIEW_TREES_WRITE=1` writes the file from the view instead. The app's
-host draws those files in its own tests (`view_wire::trees`, feature
-`scenario`), so the tree it is tested on is the one the view sends.
 Scenario replay (feature `scenario`): `testing::Replay::new(&cx, &scenario,
 seat)` plays one of view-wire's scenarios (`view_wire::scenario`, the files
 under `crates/sdk/view-wire/scenarios/`) for one of its seats. The fake host

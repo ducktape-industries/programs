@@ -10,7 +10,7 @@ pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
 
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
-/// line added or moved moves [`crate::WIRE_ID`] like any other shape.
+/// line added or moved shows there like any other shape.
 pub const LINES: [&str; 20] = [
     "ducktape.view.manifest",
     "name",
@@ -39,7 +39,7 @@ pub const LINES: [&str; 20] = [
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Manifest {
-    /// the [`crate::WIRE_ID`] the view was built against
+    /// the wire the view was built against
     // since J-085 the [`crate::WIRE_LEVEL`] it was built at, in decimal
     // ([`Manifest::level`])
     pub wire_id: String,
@@ -1108,7 +1108,7 @@ mod tests {
             parse("0123456789abcdef").unwrap().wire_id,
             "0123456789abcdef"
         );
-        assert!(parse(crate::WIRE_ID).is_some());
+        assert!(parse("cbf29ce484222325").is_some());
         for invalid in ["", "ABCDEF", "xyz", " 0a", "0a "] {
             assert!(parse(invalid).is_none(), "accepted {invalid:?}");
         }

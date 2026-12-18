@@ -1,10 +1,10 @@
-//! The wire's shape, committed as `tests/golden/schema.txt` beside the bytes
-//! and hashed into `WIRE_ID` with them. The bytes hold what the fixtures
+//! The wire's shape, committed as `tests/golden/schema.txt`, which deploy
+//! checks read at the commit an app pins. The bytes hold what the fixtures
 //! sample; the shape holds what the types declare, sampled or not: every
 //! field, one `skip_serializing_if` leaves out of the bytes too, every
 //! variant of every enum the wire reaches, and every method kind with its
-//! target, request and reply. A shape change fails here until regenerated,
-//! and regenerating moves `WIRE_ID`.
+//! target, request and reply. A shape change fails here until regenerated
+//! with `WIRE_GOLDEN_WRITE=1`.
 //!
 //! The tree half is serde's, traced from the `Deserialize` side as the host
 //! reads it: `Frame`, `Event`, `WidgetCommand` and the `Call` envelope, and
@@ -12,7 +12,7 @@
 //! fields in the order listed here, a variant its index, and a sparse
 //! struct (`Interactivity`, `Aria`) the fields it sets, each under its
 //! index. So the shape is all that says which field a byte is, and a field
-//! added or moved moves `WIRE_ID` through this file.
+//! added or moved shows in this file.
 //!
 //! A style crosses as a table entry, bytes to the tree (`Frame.styles`).
 //! The style half is what an entry holds: gpui's `StyleRefinement` and
@@ -543,7 +543,7 @@ fn no_bytes_cross_as_an_array_of_integers() {
 }
 
 const MESSAGE: &str = "the wire's shape changed: if intended, regenerate with \
-     WIRE_GOLDEN_WRITE=1 (this changes WIRE_ID)";
+     WIRE_GOLDEN_WRITE=1";
 
 #[test]
 fn the_wire_has_the_committed_shape() {
@@ -569,24 +569,9 @@ fn the_wire_has_the_committed_shape() {
     assert!(committed == built, "{MESSAGE} (schema.txt grew or shrank)");
 }
 
-const HASHED: [&str; 3] = ["frame.bin", "methods.bin", "schema.txt"];
-
 #[test]
-fn wire_id_hashes_every_name_on_the_wire() {
-    let hashed: Vec<u8> = HASHED
-        .iter()
-        .flat_map(|name| std::fs::read(golden(name)).unwrap())
-        .collect();
-    let id = hashed.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
-    assert_eq!(
-        format!("{id:016x}"),
-        view_wire::WIRE_ID,
-        "build.rs hashes {HASHED:?}"
-    );
-
-    let hashed = String::from_utf8_lossy(&hashed);
+fn the_shape_names_every_name_on_the_wire() {
+    let hashed = schema();
     let (tree, style) = tree();
     let mut names: BTreeSet<&str> = methods::ALL.iter().copied().collect();
     for (name, container) in tree.iter().chain(&style) {
@@ -608,5 +593,5 @@ fn wire_id_hashes_every_name_on_the_wire() {
         .into_iter()
         .filter(|name| !hashed.contains(name))
         .collect();
-    assert!(missing.is_empty(), "WIRE_ID does not hash {missing:?}");
+    assert!(missing.is_empty(), "schema.txt does not name {missing:?}");
 }
