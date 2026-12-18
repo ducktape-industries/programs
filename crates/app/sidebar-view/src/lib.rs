@@ -2,6 +2,7 @@
 //! what they were told of; then Workspace, the network's one hierarchy and the reader's direct
 //! rooms, or Resources, every program on the rail with its Ungrouped and list.
 mod desk;
+mod involved;
 mod model;
 mod notifier;
 mod read;
@@ -134,6 +135,8 @@ pub struct Sidebar {
     desk_height: Option<f32>,
     #[serde(skip)]
     desk_drawn: DeskDrawn,
+    #[serde(skip)]
+    involved: involved::Involved,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -414,6 +417,14 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("programs' changes", &refusal),
         })
         .detach();
+        cx.follow::<view::methods::Changes<conversations::Conversations>>(
+            (),
+            |view, change, cx| match change {
+                Ok(change) => view.conversations_moved(change, cx),
+                Err(refusal) => cx.log_refused("conversations' changes", &refusal),
+            },
+        )
+        .detach();
         self.read_renames(cx);
         let hosted = cx.host().hosted();
         cx.land(
@@ -474,6 +485,7 @@ impl View for Sidebar {
             Ok(rail) => {
                 view.rail = rail;
                 view.ask_icons(cx);
+                view.follow_read_places(cx);
                 view.follow_unfolded(cx);
                 cx.notify();
             }
@@ -1182,6 +1194,7 @@ impl Sidebar {
 
     fn walk(&mut self, key: (String, String), cx: &mut Context<Self>) {
         let held = self.rows.unread_held(&key.0, &key.1);
+        let involved = self.rows.involved_held(&key.0, &key.1);
         let Some(pressed) = self.pressed.get_mut(&key) else {
             return;
         };
@@ -1189,14 +1202,15 @@ impl Sidebar {
             pressed.again = true;
             return;
         }
-        if held.is_empty() {
+        let nothing_held = held.is_empty() & involved.is_empty();
+        if nothing_held {
             self.pressed.remove(&key);
             return;
         }
         pressed.walking = true;
         pressed.again = false;
         let host = cx.host();
-        let reading = async move { read::read_through(&host, held).await };
+        let reading = async move { read::read_through(&host, held, involved).await };
         cx.land(reading, move |view, read, cx| view.walked(key, read, cx))
             .detach();
     }

@@ -639,6 +639,20 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             }
             (Reply::Newest(newest), vec![])
         }
+        Query::Unread { places } => {
+            let me = reader.account(ctx)?.and_then(|me| me.account());
+            let mut unread = Vec::new();
+            for (at, position) in places {
+                let (root_key, _) = place(&at)?;
+                let readable = reader.may_read(ctx, &root_key)?;
+                let lit = match (me, readable) {
+                    (Some(me), true) => crate::involved::unread(ctx, me, &root_key, &position)?,
+                    _ => false,
+                };
+                unread.push(lit);
+            }
+            (Reply::Unread(unread), vec![])
+        }
         Query::Renamed { page } => (
             Reply::Renamed(crate::state::NAMES.range(ctx, &page)?),
             vec![],

@@ -1,6 +1,6 @@
 //! The discussion each message is said in and who takes part in it, one fact for every place:
-//! a thread, or the top level of a place that uses no threads. Attribution and the readers of who
-//! follows a thread read it from here.
+//! a thread, or the top level of a place that uses no threads. Attribution, `involved` and the
+//! readers of who follows a thread read it from here.
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
 
 use crate::attributed::mentioned;
@@ -43,7 +43,8 @@ pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     for who in std::iter::once(row.author.clone()).chain(mentions) {
         take_part(ctx, &discussion, who, row.seq)?;
     }
-    Ok(())
+    let taking_part_by_now = participants_before(ctx, &discussion, row.seq.saturating_add(1))?;
+    crate::involved::noted(ctx, &discussion, row, &taking_part_by_now)
 }
 
 pub(crate) fn take_part(

@@ -45,6 +45,7 @@ mod sealed;
 mod search;
 mod switches;
 mod tags;
+mod unread;
 
 const ADA: Principal = Principal::Account(1);
 const BO: Principal = Principal::Account(2);

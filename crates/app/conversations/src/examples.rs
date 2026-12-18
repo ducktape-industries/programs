@@ -694,6 +694,15 @@ pub(crate) fn newest() -> Query {
     }
 }
 
+pub(crate) fn unread() -> Query {
+    Query::Unread {
+        places: vec![
+            (Address::at(room(), vec![]), crate::ReadPosition::at(41)),
+            (thread_of(room(), 4), crate::ReadPosition::at(7)),
+        ],
+    }
+}
+
 pub(crate) fn renamed() -> Query {
     Query::Renamed { page: twenty() }
 }

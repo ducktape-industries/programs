@@ -52,7 +52,7 @@ fn hex(text: &str) -> String {
 
 /// The rows and the last of the person's notices Desk has read, as the store holds them, whether
 /// Desk has read up to the newest since it loaded, what the centre holds unread (`slot.unread`)
-/// with the rows it dots, the item each program's notifier told an address belongs to
+/// and the involved places lit (`involved.rs`) with the rows they dot, the item each program's notifier told an address belongs to
 /// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
 /// `Renames` say, and whether those were heard since Desk last asked for them.
 #[derive(Default)]
@@ -62,6 +62,7 @@ pub(crate) struct Rows {
     pub(crate) noticed: Option<u64>,
     pub(crate) caught_up: bool,
     pub(crate) listed_unread: Vec<SlotUnreadItem>,
+    pub(crate) involved: Vec<Lit>,
     pub(crate) itemed: BTreeSet<String>,
     pub(crate) told: BTreeMap<(String, String), String>,
     pub(crate) names: BTreeMap<String, String>,
@@ -75,6 +76,14 @@ pub(crate) enum Belongs {
     To(String),
     /// To none of the program's items.
     Nowhere,
+}
+
+/// A place the reader is involved in that holds something unread here, and the item it files under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Lit {
+    pub(crate) program: String,
+    pub(crate) item: String,
+    pub(crate) at: conversations::Address,
 }
 
 /// What one update asks the store to keep and to drop; `dropped` names store keys.
@@ -278,17 +287,36 @@ impl Rows {
         self.mark_unread();
     }
 
+    pub(crate) fn heard_involved(&mut self, lit: Vec<Lit>) {
+        self.involved = lit;
+        self.mark_unread();
+    }
+
     fn mark_unread(&mut self) {
-        self.unread = (self.listed_unread.iter())
+        let noticed = (self.listed_unread.iter())
             .filter(|row| row.unread > 0)
-            .filter_map(|row| {
-                let program = self.current(&row.program);
-                match self.belongs(&program, &row.item)? {
-                    Belongs::To(item) => Some(open_key(&program, &item)),
-                    Belongs::Nowhere => None,
-                }
-            })
+            .map(|row| (row.program.as_str(), row.item.as_str()));
+        let involved = (self.involved.iter()).map(|lit| (lit.program.as_str(), lit.item.as_str()));
+        let unread = (noticed.chain(involved))
+            .filter_map(|(program, item)| self.dotted_key(program, item))
             .collect();
+        self.unread = unread;
+    }
+
+    fn dotted_key(&self, program: &str, item: &str) -> Option<String> {
+        let program = self.current(program);
+        match self.belongs(&program, item)? {
+            Belongs::To(item) => Some(open_key(&program, &item)),
+            Belongs::Nowhere => None,
+        }
+    }
+
+    pub(crate) fn involved_held(&self, program: &str, item: &str) -> Vec<conversations::Address> {
+        let key = Some(self.key(program, item));
+        (self.involved.iter())
+            .filter(|lit| self.dotted_key(&lit.program, &lit.item) == key)
+            .map(|lit| lit.at.clone())
+            .collect()
     }
 
     pub(crate) fn belongs(&self, program: &str, address: &str) -> Option<Belongs> {
@@ -307,8 +335,9 @@ impl Rows {
     pub(crate) fn addresses_to_judge(&self) -> BTreeMap<String, BTreeSet<String>> {
         let stored = self.open.values().map(|row| (&row.program, &row.item));
         let listed = (self.listed_unread.iter()).map(|row| (&row.program, &row.item));
+        let involved = (self.involved.iter()).map(|lit| (&lit.program, &lit.item));
         let mut asked: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (program, address) in stored.chain(listed) {
+        for (program, address) in stored.chain(listed).chain(involved) {
             let program = self.current(program);
             if !self.itemed.contains(&program) {
                 continue;

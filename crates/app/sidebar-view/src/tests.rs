@@ -3517,3 +3517,29 @@ fn a_notice_under_a_programs_former_id_raises_its_row_under_the_id_it_runs_under
     let keys: Vec<&String> = raised.open.iter().map(|(key, _)| key).collect();
     assert_eq!(keys, [&open_key("ducktape-industries/chat", "general")]);
 }
+
+#[test]
+fn an_involved_place_dots_its_row_untagged_until_it_is_read_and_a_press_reads_it() {
+    let mut rows = Rows::default();
+    let writes = rows.opened(&opened(1, "chat", "general", "#general"));
+    applied(&mut rows, writes);
+    let room = conversations::Resource::new("chat", "room", "general");
+    let at = conversations::Address::at(room, vec![]);
+    let lit = crate::model::Lit {
+        program: "chat".into(),
+        item: "general".into(),
+        at: at.clone(),
+    };
+    rows.heard_involved(vec![lit]);
+    assert!(
+        rows.is_unread("chat", "general"),
+        "no notice, yet the place the reader sits in lights"
+    );
+    assert_eq!(rows.involved_held("chat", "general"), vec![at]);
+    assert!(rows.involved_held("chat", "other").is_empty());
+    rows.heard_involved(Vec::new());
+    assert!(
+        !rows.is_unread("chat", "general"),
+        "read to its head, the dot goes"
+    );
+}

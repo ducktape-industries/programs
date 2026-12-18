@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(Address, ReadPosition)",
+      {
+        "tuple": {
+          "elements": [
+            "Address",
+            "ReadPosition"
+          ]
+        }
+      }
+    ],
+    [
       "(Resource, Notices)",
       {
         "tuple": {
@@ -393,6 +404,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "BTreeMap<u64, u64>",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -4291,6 +4315,11 @@
               76,
               "Members",
               "Query__Members"
+            ],
+            [
+              77,
+              "Unread",
+              "Query__Unread"
             ]
           ]
         }
@@ -5586,6 +5615,21 @@
       }
     ],
     [
+      "Query__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "places",
+                "Vec<(Address, ReadPosition)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Watching",
       {
         "struct": {
@@ -5682,6 +5726,29 @@
               [
                 "reacted_by_me",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ReadPosition",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "timeline",
+                "u64"
+              ],
+              [
+                "threads",
+                "BTreeMap<u64, u64>"
               ]
             ]
           }
@@ -6038,6 +6105,11 @@
               69,
               "Members",
               "Reply__Members"
+            ],
+            [
+              70,
+              "Unread",
+              "Reply__Unread"
             ]
           ]
         }
@@ -6761,6 +6833,18 @@
       }
     ],
     [
+      "Reply__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<bool>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Watching",
       {
         "struct": {
@@ -7308,6 +7392,14 @@
                 "u64"
               ],
               [
+                "involved/",
+                "u64"
+              ],
+              [
+                "involved-tip/",
+                "()"
+              ],
+              [
                 "notices/",
                 "Notices"
               ],
@@ -7460,6 +7552,19 @@
       {
         "sequence": {
           "elements": "((Resource, u64), Option<MsgRow>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Address, ReadPosition)>",
+      {
+        "sequence": {
+          "elements": "(Address, ReadPosition)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -8006,6 +8111,19 @@
       {
         "sequence": {
           "elements": "[u8; 32]",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<bool>",
+      {
+        "sequence": {
+          "elements": "bool",
           "length_range": {
             "end": 4294967295,
             "start": 0

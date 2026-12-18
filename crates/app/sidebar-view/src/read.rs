@@ -1,5 +1,5 @@
-//! A press on a row reads every notice its item holds: each conversation one of them links into is
-//! told read through its own newest message (`host.shown`), every thread included, oldest first.
+//! A press on a row reads every notice its item holds and every involved place lit under it: each
+//! conversation is told read through its own newest message (`host.shown`), every thread included.
 //! A notice linking elsewhere is the item's pane's to read; the centre's next unread resumes.
 use std::collections::BTreeSet;
 
@@ -22,6 +22,7 @@ pub(crate) enum Walked {
 pub(crate) async fn read_through(
     host: &Host,
     items: Vec<SlotItem>,
+    involved: Vec<Address>,
 ) -> Result<Walked, view::host::Error> {
     let mut told = BTreeSet::new();
     let mut walked = Walked::Read;
@@ -46,6 +47,22 @@ pub(crate) async fn read_through(
             };
             host.ask::<TellShown>(read).await?;
         }
+    }
+    for at in involved {
+        let place = conversations::link::path(&at, None).join("/");
+        if !told.insert(place.clone()) {
+            continue;
+        }
+        let Some(head) = head_of(host, &at).await? else {
+            continue;
+        };
+        let read = ReadPlace {
+            conversation: place,
+            read_to: head,
+            threads: Vec::new(),
+            since: head,
+        };
+        host.ask::<TellShown>(read).await?;
     }
     Ok(walked)
 }

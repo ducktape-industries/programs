@@ -409,11 +409,20 @@ and the accounts its notices concern, each replied thread's root author, mention
 participants, the room's listeners, and for a message that calls the room's people its members. It holds every account `notice::why` could say yes for, so a
 notifier that tells many accounts at once reads each room once and asks `why` only for those.
 
-Conversations counts no reader's unread messages. The host's notice centre keeps each
+Conversations keeps no reader's read position. The host's notice centre keeps each
 conversation's unread notices as they land and are read (view-wire `host.notice_counts`), and
 `Query::Newest` answers each room's newest message and whether the reader wrote it. This is a
 room head, not the head of the timeline or any particular thread. The device's notification
 centre keeps read positions separately for the timeline and each thread (`host.read_parts`).
+
+`Query::Unread { places }` answers, for each place with the `ReadPosition` a device read it to,
+whether it holds a message from someone else past that position where the asking reader is
+involved, tagged or not: the newest top-level post of a place it follows or is a direct peer of,
+or the newest message of a discussion it takes part in. As each message lands, every account taking
+part in its discussion (`discussion.rs`: it wrote there or was mentioned there) keeps that
+discussion's newest message from someone else (`involved.rs`), newest first per place, so the
+answer reads only what lies past the position's `since`. A place the reader may not read answers
+false. Who is told of a message stays `attributed.rs`'s; this is what a reader dots.
 
 ## Who hears a room
 

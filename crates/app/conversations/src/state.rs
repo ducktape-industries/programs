@@ -42,6 +42,9 @@ pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
 pub const POSTED: Map<(RootKey, Principal), Seq> = Map::new("posted/");
 pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
 pub const TAKING_PART: Map<(RootKey, Option<Seq>, Principal), Seq> = Map::new("taking-part/");
+pub const INVOLVED: Map<(AccountNumber, RootKey, Option<Seq>), Seq> = Map::new("involved/");
+pub const INVOLVED_BY_TIP: Set<(AccountNumber, RootKey, u64, Option<Seq>)> =
+    Set::new("involved-tip/");
 
 pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
 pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
@@ -94,6 +97,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::retired::OWED.table(),
     crate::retired::OWED_AT.table(),
     TAKING_PART.table(),
+    INVOLVED.table(),
+    INVOLVED_BY_TIP.table(),
     NOTICES.table(),
     WATCHERS.table(),
     LEASES.table(),

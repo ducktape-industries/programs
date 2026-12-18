@@ -203,6 +203,9 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
             names.resources(resource.iter_mut())
         }
         Query::Quotes { sources, .. } => names.resources(sources.iter_mut().map(|(at, _)| at)),
+        Query::Unread { places } => {
+            names.resources(places.iter_mut().map(|(at, _)| &mut at.resource))
+        }
         Query::Sealing { resources } | Query::Heads { resources } | Query::Newest { resources } => {
             names.resources(resources.iter_mut())
         }
@@ -307,6 +310,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::KeptAs(_)
         | Reply::Hears(_)
         | Reply::Hearers(_)
-        | Reply::Members(_) => Ok(()),
+        | Reply::Members(_)
+        | Reply::Unread(_) => Ok(()),
     }
 }

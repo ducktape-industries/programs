@@ -29,7 +29,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   the place for the next move. A message's change is a notice only when it addresses the reader
   (`conversations::attributed::addressed`: a mention, a direct room, `@channel`, `@here`, or a
   notice that concerns them); a reply in a thread the reader took part in, a listened room's
-  post or a watched one lights nothing. Once per device and account, a notifier that read before
+  post or a watched one is no notice and raises no row; its row's dot is the involved place's
+  (below). Once per device and account, a notifier that read before
   hands the standing unaddressed ones as read, so the rows an earlier notifier filed for them go
   dark: one page of `LiveTo` in each read that has no new change to hand, so a new notice never
   waits behind it, keeping its place in the pages (`stream/<account>/addressed-at`) until the
@@ -37,17 +38,23 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   move and fails nothing else.
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
-  The view dots each row whose item is here: the centre owns read, so a read anywhere on the
-  device takes the dot away. The list raises no row: a row comes from a notice the person was
-  told (below). A host before level 65 refuses it `unknown_request`, and no row is dotted.
-  Pressing a row, in Desk or Workspace, reads every notice its item holds (`read.rs`): for each
+  The view dots each row whose item is here, and each row whose place the reader is involved in
+  holds something new, tagged or not (`involved.rs`): for every place the centre keeps a read
+  position of (`host.read_places`, per rail program), it asks conversations' `Unread` as that
+  position moves or a block of conversations moves the place's head, and files a lit place under
+  the item its `Label` names. The centre owns read, so a read anywhere on the device takes the dot
+  away. Neither raises a row: a row comes from a notice the person was told (below). A host before
+  level 65 refuses `slot.unread` `unknown_request`, and only involved places are dotted.
+  Pressing a row, in Desk or Workspace, reads every notice its item holds and every involved place
+  lit under it (`read.rs`): for each
   unread row the centre files under it, the view asks the oldest unread link (`slot.oldest_unread`),
   and tells that link's conversation read through its own newest message (conversations' `Newest`
   for a resource's conversation, `PartHeads` for a part's, such as a page block's comments;
   `host.shown` with `since` and `read_to` at it), every thread included, until none is left in a
   conversation not yet told. A notice linked to no conversation is read as the pressed item's pane
   comes to the front; that changes the centre's unread, and the press goes on from there until
-  nothing the item holds is unread. The press reads; it does not close or move any pane.
+  nothing the item holds is unread. An involved place is told read through its own newest message the same way. The press reads; it
+  does not close or move any pane.
 - `slot.rail`: the programs the app offers, with their labels, groups and unread badges.
 - `slot.findable`: the view hands the host its rows, which Search shows under Items.
 - `slot.trails` (level 85): the view hands the host, for each item a pane shows that sits within

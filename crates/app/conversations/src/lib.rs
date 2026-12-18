@@ -19,6 +19,7 @@ mod discussion;
 pub mod document;
 mod emoji;
 pub mod foreign;
+mod involved;
 pub use foreign::{foreign_handle, foreign_of, is_foreign};
 mod examples;
 mod gate;
@@ -850,6 +851,20 @@ pub enum Query {
         resource: Resource,
         accounts: Vec<AccountNumber>,
     } = 76,
+    #[ask(Reply::Unread(Vec<bool>))]
+    #[reads(
+        state::INVOLVED_BY_TIP,
+        state::ROOTS,
+        state::MESSAGES,
+        state::SEQ_PLACES,
+        state::FOLLOWING,
+        state::ACCESS
+    )]
+    #[tool_query(description = "For each place, in the order asked, whether it holds a message from someone else past where the asking reader read it to (each place with its ReadPosition): the newest top-level post of a place the reader follows or is a direct peer of, or the newest message of a discussion the reader takes part in (wrote in, or was mentioned in), tagged or not. False where the reader may not read the place or no account asks.", example = examples::unread)]
+    #[reads(state::NAMES)]
+    Unread {
+        places: Vec<(Address, ReadPosition)>,
+    } = 77,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -926,6 +941,7 @@ pub enum Reply {
     PoolUploads(Vec<(u64, PoolUpload)>) = 67,
     LeafKeys(Vec<Option<[u8; 32]>>) = 68,
     Members(Vec<AccountNumber>) = 69,
+    Unread(Vec<bool>) = 70,
 }
 
 #[derive(
