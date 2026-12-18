@@ -35,7 +35,7 @@ fn address(path: &str) -> String {
 fn a_removed_path_is_ended_and_a_moved_one_carried_to_its_new_path_with_the_workspace() {
     let host = host();
     let made = vec![put(&host, "/shared/a", "a"), put(&host, "/shared/b", "b")];
-    commit(&host, beside_a_workspace(), None, made).unwrap();
+    let base = commit(&host, beside_a_workspace(), None, made).unwrap();
     assert_eq!(told_the_workspace(&host), Vec::<hierarchy::Op>::new());
     let gone = vec![
         Change::Remove {
@@ -46,7 +46,7 @@ fn a_removed_path_is_ended_and_a_moved_one_carried_to_its_new_path_with_the_work
             to: "/shared/c".into(),
         },
     ];
-    commit(&host, beside_a_workspace(), None, gone).unwrap();
+    commit(&host, beside_a_workspace(), Some(base), gone).unwrap();
     let moves = vec![(address("shared/b"), address("shared/c"))];
     let addresses = vec![address("shared/a")];
     assert_eq!(
@@ -66,7 +66,7 @@ fn a_commit_tells_the_workspace_its_removals_and_moves_in_step_order() {
         put(&host, "/shared/a/g", "g"),
         put(&host, "/shared/b", "b"),
     ];
-    commit(&host, beside_a_workspace(), None, made).unwrap();
+    let base = commit(&host, beside_a_workspace(), None, made).unwrap();
     assert_eq!(told_the_workspace(&host), Vec::<hierarchy::Op>::new());
     let steps = vec![
         Change::Remove {
@@ -83,7 +83,7 @@ fn a_commit_tells_the_workspace_its_removals_and_moves_in_step_order() {
             path: "/shared/c/g".into(),
         },
     ];
-    commit(&host, beside_a_workspace(), None, steps).unwrap();
+    commit(&host, beside_a_workspace(), Some(base), steps).unwrap();
     assert_eq!(
         told_the_workspace(&host),
         [

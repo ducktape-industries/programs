@@ -326,8 +326,8 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let (held, over) = (drawn.clone(), drawn);
-        let hold = cx.listener(move |view, event: &MouseDownEvent, _, _| {
-            view.hold_row(event.position, &held)
+        let hold = cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+            view.hold_row(event.position, &held, cx)
         });
         let drag =
             cx.listener(

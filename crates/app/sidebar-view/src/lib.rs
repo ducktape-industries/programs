@@ -1430,7 +1430,8 @@ impl Sidebar {
         drawn.iter().find(under).cloned()
     }
 
-    fn hold_row(&mut self, at: Point<Pixels>, drawn: &[String]) {
+    fn hold_row(&mut self, at: Point<Pixels>, drawn: &[String], cx: &mut Context<Self>) {
+        cx.notify();
         let Some(key) = self.row_at(at, drawn) else {
             self.drag = None;
             return;
