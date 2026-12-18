@@ -269,6 +269,8 @@ pub enum Op {
     },
     #[tool_op(description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a node the validators' vote placed forge on sends one (halo's placement of forge on the signer's node was made by the vote). Open starts a collection once a ref was deleted since the last one closed. Let lets go of forge's hold on each object of oids forge holds and drops each stage of unstaged that lapsed, at most push_walk of them a page. Close clears the objects named while the collection was open, push_walk a step, and closes it once none is left. Let and Close name the collection by base, the height it opened at, and are refused when an object was named after read, the height the node read the names at. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
     Unreached { step: UnreachedStep },
+    #[tool_op(description = "Tell the program seated at the notifications role, for every open change with reviewers, the accounts it still asks to review it, where they differ from what that program holds: what forge's events tell from then on, for the changes opened before. limit changes a block from after (the cursor this op answers), sending itself the next page. Anyone may; sending it again tells nothing new. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::tell_reviews)]
+    TellReviews { after: Option<Vec<u8>>, limit: u64 },
 }
 
 impl Op {
@@ -313,7 +315,8 @@ impl Op {
             | Op::Discuss
             | Op::Unwatch { .. }
             | Op::Migrate { .. }
-            | Op::Unreached { .. } => None,
+            | Op::Unreached { .. }
+            | Op::TellReviews { .. } => None,
         }
     }
 }

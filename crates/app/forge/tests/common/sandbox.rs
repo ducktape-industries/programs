@@ -7,7 +7,7 @@
 
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind, Profile, Script, Standing};
-use program::{Env, Error, MockChain, Origin, Principal, Program, Reply};
+use program::{Env, Error, MockChain, Origin, Principal, Program, Reply, Roles};
 use program::{ExecCtx, MockHost, QueryCtx};
 
 pub struct MemorySandbox {
@@ -82,7 +82,14 @@ pub fn program_of(number: u64) -> Option<&'static str> {
 
 impl Default for MemorySandbox {
     fn default() -> Self {
-        let mut chain = MockChain::default();
+        MemorySandbox::with_roles(MockHost::roles())
+    }
+}
+
+impl MemorySandbox {
+    /// The sandbox on a chain founded with `roles`.
+    pub fn with_roles(roles: Roles) -> Self {
+        let mut chain = MockChain::founded(roles);
         identity_contract::mock::answer_identity(&chain);
         let forge = chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
         let watcher = chain.seat::<Watcher>(WATCHER);

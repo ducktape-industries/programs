@@ -75,6 +75,19 @@ answers the rings still ringing for an account, oldest first, a page at a time
 answers the link_previews contract (`store::labels`): a ring's link (`[room, ring]`) reads as its
 reason, and a ring in another room or none as null.
 
+Speech reports each ring to the program seated at the `notifications` role, in the interface
+`crates/app/attribution/contract` holds: the object of kind `ring` whose id is the ring's, the
+account rung, for the reason `ring`, at strength ring, by the agent that rang. As the ring is
+answered, declined or runs out, speech reports the same object with no one, which withdraws the
+notice. A reader rings for it while it stands and words it from `Ring { id }`. On a network that
+seats no program at the role, speech reports nothing.
+
+The reader names the notice by asking conversations, which asks speech `Label { kind, id }`: a
+ring that rings answers its reason and its link path, and one that ended answers null. speech
+registers that hook with conversations in its init, and `Discuss`, which anyone may send,
+registers it on a network where speech ran before the hook. `Discussable` always answers null:
+nothing of speech's is a place people post at.
+
 The crate also holds `words`, a call's transcript as the views share it: each fragment named by
 the accounts speaking at its start and placed on the session's audio timeline, and `lines`, the
 rows a reader sees, made from the fragments alone. speech-view keeps and publishes it; huddle-view

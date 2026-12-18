@@ -265,10 +265,7 @@ pub(crate) struct Moved {
 
 pub(crate) enum ListRead {
     Every(Vec<ChannelInfo>),
-    Rooms(
-        Vec<(String, Option<ChannelInfo>)>,
-        BTreeMap<String, (u64, bool)>,
-    ),
+    Rooms(Vec<(String, Option<ChannelInfo>)>, BTreeMap<String, u64>),
 }
 
 impl Moved {
@@ -336,7 +333,7 @@ pub(crate) async fn read_list(host: Host, moved: Moved) -> Result<ListRead, Erro
 async fn heads_of(
     host: &Host,
     rooms: impl IntoIterator<Item = &String>,
-) -> Result<BTreeMap<String, (u64, bool)>, Error> {
+) -> Result<BTreeMap<String, u64>, Error> {
     let resources: Vec<_> = rooms
         .into_iter()
         .map(|room| crate::place::resource(room))
@@ -344,12 +341,10 @@ async fn heads_of(
     if resources.is_empty() {
         return Ok(BTreeMap::new());
     }
-    Ok(
-        (host.query(conversations::ask::Newest { resources }).await?)
-            .into_iter()
-            .filter_map(|(room, head, mine)| Some((chat::room_of(&room.key())?, (head, mine))))
-            .collect(),
-    )
+    Ok((host.query(conversations::ask::Heads { resources }).await?)
+        .into_iter()
+        .filter_map(|(room, head)| Some((chat::room_of(&room.key())?, head)))
+        .collect())
 }
 
 pub(crate) async fn listed(
@@ -359,8 +354,8 @@ pub(crate) async fn listed(
     let heads = heads_of(host, rooms.iter().map(|info| &info.channel.id)).await?;
     Ok((rooms.into_iter())
         .map(|info| {
-            let (head, mine) = heads.get(&info.channel.id).copied().unwrap_or((0, false));
-            ChannelInfo::of(info, head, mine)
+            let head = heads.get(&info.channel.id).copied().unwrap_or_default();
+            ChannelInfo::of(info, head)
         })
         .collect())
 }
@@ -371,10 +366,9 @@ pub(crate) fn landed(held: Option<Vec<ChannelInfo>>, read: ListRead) -> Vec<Chan
         ListRead::Rooms(rooms, heads) => (rooms, heads),
     };
     let mut list = held.unwrap_or_default();
-    for (room, (head, mine)) in heads {
+    for (room, head) in heads {
         if let Some(held) = list.iter_mut().find(|held| held.channel.id == room) {
             held.head_seq = head;
-            held.head_mine = mine;
         }
     }
     for (room, info) in rooms {

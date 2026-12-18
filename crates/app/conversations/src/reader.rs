@@ -85,11 +85,11 @@ impl Reader {
         if access.moving {
             return Ok(false);
         }
-        let Readers::Peers(peers) = access.readers else {
+        if access.readers == Readers::Anyone {
             return Ok(true);
-        };
+        }
         match self.account(ctx)? {
-            Some(Principal::Account(number)) => Ok(peers.contains(&number)),
+            Some(Principal::Account(number)) => Ok(access.readers.admit(number)),
             Some(Principal::Root) | None => Ok(false),
         }
     }

@@ -38,7 +38,7 @@ wake hears forge (`Watch { deliver: [5] }`) only while a forge wake is open, and
 
 The deliver prefixes are borsh's tags of these ops: `PodEvent` is `[4] ++ id u64 LE`, `Forged` `[5]`, `Filed` `[6]`, `Placed` `[8]`.
 
-A told end is a message wake wants answered: if attribution refuses it, the wake's ended text keeps `; not told: <why>`.
+A told end is a message wake wants answered: if the program at the `notifications` role (attribution, where a founding seats it) refuses it, or no program fills the role, the wake's ended text keeps `; not told: <why>`.
 
 ## Queries
 Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown wake) `Wakes { account, page }` (an account's wakes, open and ended, oldest first) and `Overdue { blocks, page }` (the open height wakes whose block is more than `blocks` before the height it answers at, by id: their `Due` ran, or went elsewhere, without ending them. It reads `scheduled/`, the wakes still booked, so a page looks at `limit` of them and can hold none and still have `next`). A row is `{ id, account, made, event, ended: { height, text } }`.

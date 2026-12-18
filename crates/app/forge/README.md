@@ -311,6 +311,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; empty output |
 | `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
+| `TellReviews { after: None, limit: 128 }` | a page of open changes with reviewers told to the notifications role where it holds other askers than the change, and the next page is sent; the next page's cursor or null |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
 | `Status { repo: r, commit: c, context: "ci/test".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
 | `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); empty output |
@@ -648,6 +649,25 @@ request are posted only when they concern someone besides that account. A change
 its line because it closed or merged is told by that `Closed` or `Merged` notice alone. Every op forge sends
 conversations is `Reply::Wanted`: a refusal never fails forge's write.
 
+
+### Review requests at the notifications role
+
+With each `Opened`, `Edited`, `Reviewed`, `Head`, `Closed` and `Merged` event forge works out the
+accounts the change still asks to review it, as `ReviewRequests` reads them: its reviewers while
+it is open, less each one whose newest review is of its current source head. When that set
+differs from the one that program holds for the change (its `Relations`), forge reports it, at
+the next revision, to the program seated at the `notifications` role, in the interface `crates/app/attribution/contract` holds: the object
+of kind `change` and id `<repo>:<n>`, the change itself, each asked account for the reason
+`review`, by whoever made the event, at the strength of that actor (`Strength::of_act_by(actor, true)`: a review an account asks for alerts, forge's
+own is quiet). So a reviewer's notice stands while the review is owed, is withdrawn as they
+review the head or the change closes or merges, and is raised again by a new head. A reader names
+it and finds where it opens from `Label { kind, id }`, as it does the change's conversation. The
+report is `Reply::Wanted`, so a refusal never fails
+forge's write; the next event compares again with what the role holds, so a refused report, or a
+role that moved to another program, is told again by it. On a network that seats no program at the
+role forge reports nothing. A change opened before forge reported is told by `TellReviews`, which
+walks every open change with reviewers a page a block and is sent once after forge's code that
+reports lands.
 
 ### Watchers
 

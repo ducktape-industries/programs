@@ -1,16 +1,11 @@
-//! What the pane tells the host as it settles: the rooms as they land, so their read places go
-//! with them (`save_reads`), and the place it shows, on screen or not (`host.showing`, and its
-//! visit in the window's history, `history.rs`).
-use crate::ChannelInfo;
-use crate::state::Page;
+//! The pane names the place it shows to the host, on screen or not (`host.showing`, and its visit
+//! in the window's history, `history.rs`). Neither that nor listing a room reads its messages.
+use crate::{ChannelInfo, Chat, state::Page};
 use view::prelude::*;
-
-use crate::Chat;
 
 impl Chat {
     pub(crate) fn channels_landed(&mut self, channels: Vec<ChannelInfo>, cx: &mut Context<Self>) {
         self.channels_arrived(channels, cx);
-        self.save_reads(cx);
         self.settle(crate::settle::Moved::CHANNELS, cx);
     }
 

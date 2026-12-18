@@ -29,6 +29,8 @@ impl Conversation {
             let hosted = hosted.await;
             let _ = this.update(cx, |chat, cx| {
                 let has = |kind| hosted.as_ref().is_some_and(|hosted| hosted.has(kind));
+                chat.reads
+                    .offered(has(<view::methods::WatchReadParts as Method>::KIND));
                 chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
                 chat.host_plays_videos =

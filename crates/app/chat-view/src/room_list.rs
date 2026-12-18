@@ -79,7 +79,7 @@ impl Chat {
             return true;
         };
         let open = (self.room.as_ref()).is_some_and(|room| room.id == info.channel.id);
-        seats.contains(&info.channel.id) || open || self.meant_unread(info)
+        seats.contains(&info.channel.id) || open || self.unread(info)
     }
 
     pub(crate) fn lines<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Line<'a>> {

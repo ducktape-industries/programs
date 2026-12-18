@@ -1,9 +1,9 @@
 //! Each op and query of approvals: who may ask, record a run, decline or withdraw a request,
-//! what each answer tells the asker through attribution, and what a request's link shows and
+//! what each answer tells the asker through the notifications role, and what a request's link shows and
 //! offers.
 use ::program::preview::PreviewBody;
 use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state};
-use attribution::{Actor, Object, Reason, Relation, Update};
+use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
 
 use crate::state::{ANSWERED, APPROVALS, ASKED, NEXT, WAITING};
 use crate::{
@@ -322,21 +322,24 @@ fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {
 
 fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) {
     APPROVALS.put(ctx, &approval.n, approval);
-    let update = Update {
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return;
+    };
+    let actor = Actor::Account(actor);
+    let made = Strength::of_act_by(&actor, true);
+    let told = relations(ctx, approval).into_iter();
+    let report = Report {
         object: Object {
             kind: OBJECT.to_owned(),
             id: approval.n.to_string(),
         },
         revision: revision(approval),
-        actor: Actor::Account(actor),
-        relations: relations(ctx, approval),
+        actor,
+        relations: told.map(|related| related.noted(Some(made))).collect(),
         transfers: Vec::new(),
     };
-    ctx.emit(
-        attribution::PROGRAM,
-        &attribution::Op::Attribute(update),
-        ::program::Reply::None,
-    );
+    let op = notifications_contract::Op::Report(report);
+    ctx.emit(&seat, &op, ::program::Reply::None);
 }
 
 fn revision(approval: &Approval) -> u64 {

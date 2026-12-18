@@ -127,7 +127,9 @@ avatar, bio); the `Control` is who acts as it:
   dropped, final). A `Script { calls, config }` names the program that runs
   the account's actions and hands it `config`, text only that program gives
   a meaning: harness reads it as the path of the agent's configuration file
-  in `files`. While the account is active, `attribution` hands every change
+  in `files`. While the account is active, the program at the `notifications`
+  role (`attribution`; the role's name and interface are
+  `crates/app/attribution/contract`'s) hands every change
   about it to the program `calls` names, once that program registered with
   it (`Register { deliver }`); a change about any other account reaches no
   program. Not every program account is an agent; `Agent` is the one

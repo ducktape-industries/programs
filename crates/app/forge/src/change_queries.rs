@@ -87,7 +87,7 @@ pub fn review_requests(
     })
 }
 
-fn asks_review(
+pub(crate) fn asks_review(
     ctx: &QueryCtx,
     repo: &str,
     change: &Change,

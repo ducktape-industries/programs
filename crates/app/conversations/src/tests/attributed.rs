@@ -4,13 +4,14 @@
 use super::rooms::{dm_on, open_on, seat_on};
 use super::{at, room};
 use crate::{Op, Query};
-use ::program::{MockChain, Origin, code};
+use ::program::{MockChain, MockHost, Origin, code};
 use attribution::{
     Actor, Attribution, Cause, Change, Kind as Changed, Object, PageRequest, Reason, Relation,
     Relations, Source,
 };
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Kind, Profile};
+use notifications_contract::Strength;
 
 use crate::attributed::{
     AGENTS, CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH,
@@ -22,11 +23,16 @@ const BO: &[u8] = b"bo-key";
 const CY: &[u8] = b"cy-key";
 
 fn chain() -> MockChain {
-    let mut chain = MockChain::default();
-    chain.seat::<Attribution>(attribution::PROGRAM);
+    seating(attribution::PROGRAM)
+}
+
+fn seating(notifications: &'static str) -> MockChain {
+    let roles = MockHost::roles_with(notifications_contract::ROLE, notifications);
+    let mut chain = MockChain::founded(roles);
+    chain.seat::<Attribution>(notifications);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
-    chain.register(attribution::PROGRAM, 900);
+    chain.register(notifications, 900);
     chain.register(crate::PROGRAM, 901);
     super::rooms::seat(&mut chain);
     for (key, number, name) in [(ADA, 1, "Ada"), (BO, 2, "Bo"), (CY, 3, "Cy")] {
@@ -487,6 +493,59 @@ fn a_post_stands_when_no_attribution_is_seated() {
     let crate::Reply::Message(Some(_)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!()
     };
+}
+
+#[test]
+fn a_mention_is_reported_to_whichever_program_fills_the_notifications_role() {
+    const SEATED: &str = "notices";
+    let chain = seating(SEATED);
+    open_general(&chain);
+    post(&chain, ADA, "general", "m1", "hi <@2>");
+    let asked = notifications_contract::Query::LiveNotices {
+        recipient: 2,
+        page: PageRequest::every(),
+    };
+    let answer = chain.query(SEATED, &asked).unwrap();
+    let notifications_contract::Reply::Notices(page) = answer else {
+        panic!()
+    };
+    let told: Vec<_> = (page.items.into_iter())
+        .map(|notice| (notice.change.source.object.id, notice.strength))
+        .collect();
+    let alert = notifications_contract::Strength::Alert;
+    assert_eq!(told, [("m1".to_owned(), alert)]);
+}
+
+fn told_at(chain: &MockChain, recipient: u64) -> Vec<(String, Strength)> {
+    let asked = notifications_contract::Query::LiveNotices {
+        recipient,
+        page: PageRequest::every(),
+    };
+    let answer = chain.query(attribution::PROGRAM, &asked).unwrap();
+    let notifications_contract::Reply::Notices(page) = answer else {
+        panic!()
+    };
+    (page.items.into_iter())
+        .map(|notice| (notice.change.source.object.id, notice.strength))
+        .collect()
+}
+
+#[test]
+fn only_a_tag_alerts_and_a_thread_reply_is_listed_quietly() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, ADA, "general", "m1", "hi <@2>");
+    post_in(&chain, BO, "general", "b1", "an answer", Some(1));
+    assert_eq!(told_at(&chain, 2), [("m1".to_owned(), Strength::Alert)]);
+    assert_eq!(told_at(&chain, 1), [("b1".to_owned(), Strength::Quiet)]);
+}
+
+#[test]
+fn a_mention_relates_no_one_who_may_not_read_the_place() {
+    let chain = chain();
+    let room = dm_on(&chain, 1, 2);
+    post(&chain, ADA, &room, "d1", "a word for <@3>");
+    assert_eq!(held(&chain, chat_source("d1")), [(2, direct())]);
 }
 
 fn watch(chain: &MockChain, key: &[u8], channel: &str, watching: bool) -> Result<(), String> {

@@ -12,6 +12,10 @@ chat = { path = "../chat" }
 describe = { path = "../../sdk/describe" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 program = { path = "../../sdk/program" }
+# the notifications role's interface: each ring, knock and letting in is reported there
+notifications-contract = { path = "../attribution/contract" }
+# `Register`, `Hooks` and `Label`: the name huddle answers for what it asks of a person
+conversations = { path = "../conversations" }
 # `Schedule`: each ask's run-out booked for the block it runs out at
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }

@@ -160,7 +160,7 @@ pub(crate) fn tell(
     let Some(detail) = told(what) else {
         return Ok(());
     };
-    let concerns = involved_but(ctx, task, at.by, given, what)?;
+    let concerns = agents_involved_but(ctx, task, at.by, given)?;
     if concerns.is_empty() {
         return Ok(());
     }
@@ -191,14 +191,12 @@ pub(crate) fn tell(
     Ok(())
 }
 
-fn involved_but(
+fn agents_involved_but(
     ctx: &QueryCtx,
     task: &TaskRow,
     author: AccountNumber,
     given: Option<AccountNumber>,
-    what: &What,
 ) -> Result<Vec<AccountNumber>, Error> {
-    let people_hear_it = matches!(what, What::Status(_));
     let participants = PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&task.id))?;
     let everyone = (task.owner.into_iter())
         .chain(task.requester)
@@ -211,10 +209,9 @@ fn involved_but(
         if stays_asleep {
             continue;
         }
-        if !people_hear_it && !is_agent(ctx, account)? {
-            continue;
+        if is_agent(ctx, account)? {
+            involved.push(account);
         }
-        involved.push(account);
     }
     Ok(involved)
 }

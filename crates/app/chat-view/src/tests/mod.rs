@@ -46,9 +46,6 @@ mod search;
 mod seen;
 mod widgets;
 
-// a room many screens tall: the size the frame-cost guards were taken on
-const ROOM_ROWS: usize = 256;
-
 // The rows a pane `height` tall shows, counted from the row height as `Chat::screenful` does.
 
 fn page<T>(items: Vec<T>) -> ::chat::PageResponse<T> {
@@ -70,7 +67,6 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             archived: false,
         },
         head_seq,
-        head_mine: false,
         meta: Default::default(),
     }
 }
@@ -325,6 +321,7 @@ fn configure(cx: &mut TestAppContext) {
     cx.host()
         .stream::<view::methods::WatchReadPlaces>()
         .hold(view::methods::ReadPlaces::default());
+    let _ = cx.host().stream::<view::methods::WatchReadParts>();
     cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
     cx.host().handle::<Ask<ownership::Ownership>>(|query| {
         Ok(match query {
@@ -431,19 +428,16 @@ fn rooms_alone(
             let room = rooms.into_iter().find(|room| room.channel.id == channel_id);
             Ok(Answer::Room(room))
         }
-        Asked::Talk(conversations::Query::Newest { resources }) => {
+        Asked::Talk(conversations::Query::Heads { resources }) => {
             let rooms = rooms_of(answer(every_room())?);
             let head = |resource: &conversations::Resource| {
                 let room = (rooms.iter()).find(|room| chat::room(&room.channel.id) == *resource)?;
-                (room.head_seq > 0).then_some((room.head_seq, room.head_mine))
+                (room.head_seq > 0).then_some(room.head_seq)
             };
-            let newest = (resources.into_iter())
-                .filter_map(|resource| {
-                    let (head, mine) = head(&resource)?;
-                    Some((resource, head, mine))
-                })
+            let heads = (resources.into_iter())
+                .filter_map(|resource| head(&resource).map(|head| (resource, head)))
                 .collect();
-            Ok(Answer::Talk(conversations::Reply::Newest(newest)))
+            Ok(Answer::Talk(conversations::Reply::Heads(heads)))
         }
         query => answer(query),
     }

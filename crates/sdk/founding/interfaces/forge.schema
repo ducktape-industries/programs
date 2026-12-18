@@ -2944,6 +2944,11 @@
               50,
               "Unreached",
               "Op__Unreached"
+            ],
+            [
+              51,
+              "TellReviews",
+              "Op__TellReviews"
             ]
           ]
         }
@@ -3903,6 +3908,25 @@
               [
                 "url",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TellReviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -8039,6 +8063,10 @@
               [
                 "Unreached",
                 "Unreached"
+              ],
+              [
+                "TellReviews",
+                "Option<Vec<u8>>"
               ]
             ]
           }

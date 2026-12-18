@@ -152,9 +152,8 @@ its own place. A message ahead of a part in
 an anchor is refused. `Parts` pages a resource's parts that hold a message, each with its anchor,
 how many messages show in its timeline and its newest seq, replies counted.
 `Heads` answers each asked resource's newest seq, replies counted, and `Newest` the same with
-whether the asking reader wrote that message: a list marks a room unread by comparing its head
-with the reader's own cursor, passes over one whose newest message is the reader's, and walks no
-message to do it. `PartHeads { resource, parts, page }` answers the rows `Parts` does for the parts
+whether the asking reader wrote that message. Neither is a timeline-only head or an unread
+count: a reply can move the head without moving the timeline. `PartHeads { resource, parts, page }` answers the rows `Parts` does for the parts
 given, by anchor, in the order asked, leaving out one that holds no message: what a reader holding
 `Parts` asks for the parts a block wrote, which `view::parts_written(keys, resource, stored)` names.
 
@@ -404,8 +403,9 @@ notifier that tells many accounts at once reads each room once and asks `why` on
 
 Conversations counts no reader's unread messages. The host's notice centre keeps each
 conversation's unread notices as they land and are read (view-wire `host.notice_counts`), and
-`Query::Newest` answers each room's newest message and whether the reader wrote it, which a view
-compares with the read position it keeps.
+`Query::Newest` answers each room's newest message and whether the reader wrote it. This is a
+room head, not the head of the timeline or any particular thread. The device's notification
+centre keeps read positions separately for the timeline and each thread (`host.read_parts`).
 
 ## Who hears a room
 
@@ -446,13 +446,13 @@ page itself while a row is left (`retired.rs`). The ops `Answer`, `AnswerFor`, `
 
 `Query::Reached { message_id, page }` answers, a page at a time, everyone that message reaches by
 itself: each person it relates to and each account it tags, by the
-same relations and muting `report` tells attribution; an agent it relates only by a thread,
+same relations and muting `report` tells the notifications role; an agent it relates only by a thread,
 listening or watching is not among them, since that relation wakes no one, and neither is an agent
 harness passed a person's untagged post to, since that turn is harness's alone. A program told of a
 post (`WatchPosts`) leaves them out of a notice of it, so nobody is told one post twice.
 Who takes part in each discussion is one table, `TAKING_PART`: (place, the thread's root seq or
 none for a place that uses no threads, account) to the first seq they wrote or were tagged at
-there, noted as each message lands. attribution is told them as a message's thread people
+there, noted as each message lands. The notifications role is told them as a message's thread people
 (`thread`), `Query::Concerned` answers them to a notifier, and `Query::Followed` reads a
 thread's from it. `FillDiscussions` (op 45) filled these facts in once for the messages kept
 before them and is refused now, kept as a variant so its tag stays taken.
@@ -478,17 +478,26 @@ replied there, so the replies under the line reach it by the thread rule (`Why::
 attribution's `THREAD`), while the line itself is told only to `concerns`, which leaves out whoever
 acted. It reaches no one a mention in a reply could not, so it is allowed wherever `Notify` is.
 
-conversations tells attribution each reaction as an object of its own, kind `reaction`
+conversations tells whichever program fills the `notifications` role (attribution, where a
+founding seats it; `notifications_contract::seated`) whom each message and reaction concerns and
+how strongly: alert where an account's message addresses them (a mention, a direct message, a call
+to the room), present-only for a `here` call, quiet for every other relation (a thread, a listen, a
+watch, `@agents`, a notice's concerns), for whatever the chain posted and for a reaction, so only
+an explicit tag raises a banner or a push (orthory QA 5893). It relates only an account that may
+read the place (`Readers::admit`): a mention of someone outside a direct or kept room relates no
+one. A network that seats no program there is told nothing.
+
+conversations tells the role each reaction as an object of its own, kind `reaction`
 (`attributed::REACTION`), one for each message, emoji and reacting account (`reaction_id`, whose
 root key reads as hex where it holds a `/`, as a namespaced program's does, since attribution
 names no object by a `/`): it
 relates the message's author for `REACTION`, with the borsh of `Reacted { message_id, emoji }` as
 its detail, and taking the reaction back, or deleting the message, withdraws it. A reaction on
 one's own message, or on a message no account wrote, relates no one, and a network with no
-attribution seated takes the reaction all the same. harness delivers it to an
+program at the role takes the reaction all the same. harness delivers it to an
 agent only when it ends a message wait, as that wait's wake; otherwise the agent never hears it.
 
-conversations tells attribution a notice only for the accounts in `concerns` (`attributed::NOTICE`) and for
+conversations tells the role a notice only for the accounts in `concerns` (`attributed::NOTICE`) and for
 a wait watching the room (`WATCH`), never for the room's listeners, a mention or a thread's
 participants. Those relations are what each account's notify stream reads, and they pass no turn:
 harness passes a notice's turn as any post's, so a notice whose text tags no agent wakes none but a

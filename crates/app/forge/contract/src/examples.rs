@@ -150,6 +150,13 @@ pub fn retarget() -> Op {
     }
 }
 
+pub fn tell_reviews() -> Op {
+    Op::TellReviews {
+        after: None,
+        limit: 128,
+    }
+}
+
 pub fn prune() -> Op {
     Op::Prune {
         repo: repo(),

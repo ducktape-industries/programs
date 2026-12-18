@@ -270,7 +270,7 @@ impl Talk {
             time: self.height * 1000,
             origin,
             sender,
-            roles: MockHost::roles(),
+            roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
             ..MockHost::env(crate::PROGRAM)
         }
     }

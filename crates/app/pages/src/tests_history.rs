@@ -12,6 +12,7 @@ const PAGE: PageId = 7;
 fn env(account: u64, height: u64) -> Env {
     Env {
         height,
+        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
         ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
     }
 }
@@ -528,7 +529,8 @@ fn told(host: &MockHost) -> Vec<(String, Vec<u64>)> {
         .into_iter()
         .filter(|message| message.target == attribution::PROGRAM)
         .map(|message| {
-            let attribution::Op::Attribute(update) = abi::decode(&message.payload).unwrap() else {
+            let sent = abi::decode(&message.payload).unwrap();
+            let notifications_contract::Op::Report(update) = sent else {
                 panic!()
             };
             let recipients = update.relations.iter().map(|r| r.recipient).collect();

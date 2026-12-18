@@ -6,6 +6,7 @@ use crate::*;
 fn run(host: &MockHost, account: u64, height: u64, op: Op) {
     let env = ::program::Env {
         height,
+        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
         ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
     };
     Pages::execute(&host.exec(env), op).unwrap();
@@ -161,7 +162,7 @@ fn mentioned_objects(host: &MockHost) -> Vec<attribution::Object> {
         .into_iter()
         .filter(|message| message.target == attribution::PROGRAM)
         .filter_map(|message| match abi::decode(&message.payload) {
-            Ok(attribution::Op::Attribute(update)) => Some(update.object),
+            Ok(notifications_contract::Op::Report(update)) => Some(update.object),
             _ => None,
         })
         .collect()

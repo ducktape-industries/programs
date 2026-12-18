@@ -13,8 +13,8 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# where an end is told
-attribution = { path = "../attribution" }
+# where an end is told: the notifications role's interface
+notifications-contract = { path = "../attribution/contract" }
 # what a forge, files, program or place wake reads and hears
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
@@ -24,6 +24,8 @@ programs = { path = "../../system/programs" }
 
 [dev-dependencies]
 access = { path = "../../system/access" }
+# the program the tests seat at the notifications role
+attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
 egress = { path = "../egress" }
 identity = { path = "../../system/identity" }

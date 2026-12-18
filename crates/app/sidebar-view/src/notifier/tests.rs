@@ -87,6 +87,20 @@ fn assigned(seq: u64) -> Change {
     }
 }
 
+fn review_asked(seq: u64) -> Change {
+    Change {
+        source: Source {
+            program: forge::PROGRAM.into(),
+            object: Object {
+                kind: "change".into(),
+                id: "programs:1971".into(),
+            },
+        },
+        reason: Reason::Defined(forge::REVIEW.into()),
+        ..mention(seq, Actor::Account(8), Kind::Added)
+    }
+}
+
 #[derive(Clone, Default)]
 struct World {
     live: Rc<RefCell<Vec<Change>>>,
@@ -94,6 +108,7 @@ struct World {
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     messages: Rc<RefCell<BTreeMap<String, conversations::MsgRow>>>,
     down: Rc<Cell<bool>>,
+    refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
     fanned: bool,
 }
 
@@ -146,7 +161,10 @@ impl World {
         let world = self.clone();
         host.handle::<Ask<Conversations>>(move |query| match query {
             conversations::Query::Label { resource } => {
-                Ok(conversations::Reply::Label(label(&resource)))
+                match world.refused.borrow().get(&resource.id) {
+                    Some(code) => Err(view::host::Error::new(*code, "kept to its readers")),
+                    None => Ok(conversations::Reply::Label(label(&resource))),
+                }
             }
             conversations::Query::MessageById { message_id } => Ok(conversations::Reply::Message(
                 world.messages.borrow().get(&message_id).cloned(),
@@ -290,6 +308,21 @@ fn a_mention_is_worded_with_its_conversation_and_left_for_the_host_to_name() {
 }
 
 #[test]
+fn what_a_programs_own_notifier_still_raises_is_not_raised_here_too() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    world.heard(review_asked(5));
+    cx.host()
+        .stream::<Changes<Attribution>>()
+        .send(heads_to(&[5]));
+    cx.run_until_parked();
+    let posted = cx.host().requests::<NotifyChange>();
+    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
+    assert_eq!(seqs, [4]);
+}
+
+#[test]
 fn a_change_to_a_part_of_an_item_is_filed_under_its_place() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
@@ -387,6 +420,51 @@ fn a_failed_read_keeps_its_place_and_the_next_move_reads_from_there() {
         Some(&borsh::to_vec(&4u64).unwrap())
     );
     world.down.set(false);
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    heads.send(heads_to(&[6]));
+    cx.run_until_parked();
+    let posted = cx.host().requests::<NotifyChange>();
+    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
+    assert_eq!(seqs, [4, 5, 6]);
+}
+
+#[test]
+fn a_change_its_program_will_not_word_for_the_reader_is_passed_and_the_next_raised() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    (world.refused.borrow_mut()).insert("m5".into(), ::error::code::UNAUTHORIZED);
+    world.heard(mention(5, Actor::Account(8), Kind::Added));
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    cx.host()
+        .stream::<Changes<Attribution>>()
+        .send(heads_to(&[5, 6]));
+    cx.run_until_parked();
+    let posted = cx.host().requests::<NotifyChange>();
+    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
+    assert_eq!(seqs, [4, 6]);
+    assert_eq!(
+        world.kept.borrow().get(&since_key(READER)),
+        Some(&borsh::to_vec(&6u64).unwrap())
+    );
+}
+
+#[test]
+fn a_change_the_node_did_not_answer_for_keeps_its_place() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    (world.refused.borrow_mut()).insert("m5".into(), refusal::NODE_FAILED);
+    world.heard(mention(5, Actor::Account(8), Kind::Added));
+    let heads = cx.host().stream::<Changes<Attribution>>();
+    heads.send(heads_to(&[5]));
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<NotifyChange>().len(), 1);
+    assert_eq!(
+        world.kept.borrow().get(&since_key(READER)),
+        Some(&borsh::to_vec(&4u64).unwrap())
+    );
+    world.refused.borrow_mut().clear();
     world.heard(mention(6, Actor::Account(8), Kind::Added));
     heads.send(heads_to(&[6]));
     cx.run_until_parked();

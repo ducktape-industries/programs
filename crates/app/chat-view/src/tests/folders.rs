@@ -54,8 +54,6 @@ fn workspace(cx: &TestAppContext) {
         });
 }
 
-// The view over `rooms` in `workspace`, eddy's cursors kept on the device (infra unread at 0 of
-// 4) and the folders `folded`.
 fn desk(folded: &[u64]) -> (TestAppContext, Entity<Chat>) {
     desk_with(folded, workspace)
 }
@@ -179,6 +177,17 @@ fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
     });
 }
 
+fn infra_unread(cx: &mut TestAppContext) {
+    use view::methods::{NoticeCount, NoticeCounts, WatchNoticeCounts};
+    cx.host().stream::<WatchNoticeCounts>().hold(NoticeCounts {
+        counts: vec![NoticeCount {
+            conversation: "@ducktape-industries/chat/room/infra".into(),
+            unread: 1,
+        }],
+    });
+    cx.run_until_parked();
+}
+
 #[test]
 fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
     let (mut cx, pane) = desk_with(&[1], |cx| {
@@ -226,6 +235,7 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
             "1:ci"
         ]
     );
+    infra_unread(&mut cx);
     assert!(cx.find("chat-sidebar-folder-1-count").is_some());
     cx.simulate_touch(true);
     assert!(cx.find("chat-rooms-folder-1-count").is_some());
@@ -289,6 +299,16 @@ fn a_room_sits_under_the_workspace_folder_filing_it_and_the_rest_below() {
 #[test]
 fn a_closed_folder_hides_its_rooms_counts_their_unread_and_is_kept_closed() {
     let (mut cx, _) = desk(&[]);
+    use view::methods::{NoticeCount, NoticeCounts, WatchNoticeCounts};
+    let counts = cx.host().stream::<WatchNoticeCounts>();
+    let infra = |unread| NoticeCounts {
+        counts: vec![NoticeCount {
+            conversation: "@ducktape-industries/chat/room/infra".into(),
+            unread,
+        }],
+    };
+    counts.send(infra(2));
+    cx.run_until_parked();
     assert!(cx.find("chat-sidebar-channel-infra").is_some());
     cx.simulate_click("chat-sidebar-folder-1");
     cx.run_until_parked();
@@ -297,6 +317,9 @@ fn a_closed_folder_hides_its_rooms_counts_their_unread_and_is_kept_closed() {
         cx.find("chat-sidebar-folder-1-count").is_some(),
         "infra is unread"
     );
+    counts.send(infra(0));
+    cx.run_until_parked();
+    assert!(cx.find("chat-sidebar-folder-1-count").is_none());
     let folder = cx.interactivity("chat-sidebar-folder-1");
     assert_eq!(folder.aria.expanded, Some(false));
     assert_eq!(kept(&cx), Some(BTreeSet::from([1])));
@@ -388,6 +411,7 @@ fn the_phone_lists_the_same_workspace_folders() {
     cx.simulate_click("chat-rooms-folder-1");
     cx.run_until_parked();
     assert!(cx.find("chat-rooms-channel-infra").is_none());
+    infra_unread(&mut cx);
     assert!(cx.find("chat-rooms-folder-1-count").is_some());
     assert_eq!(
         cx.interactivity("chat-rooms-folder-1").aria.expanded,

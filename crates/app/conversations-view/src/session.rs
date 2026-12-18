@@ -55,6 +55,7 @@ impl Conversation {
         let account_changed = self.session.account != prev.account;
         let reader_replaced = reader_changed || account_changed;
         if reader_replaced {
+            self.reads.reset();
             self.origins.facts = Default::default();
             self.quotes.clear();
             self.forget_files();
@@ -103,6 +104,10 @@ impl Conversation {
             return;
         }
         self.reads.visible = visible;
+        if !visible {
+            self.reads.reset();
+        }
+        cx.notify();
         if visible && self.session.connected {
             self.read_head(cx);
         }

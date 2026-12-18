@@ -313,9 +313,9 @@ pub(crate) fn woken(
     ctx: &ExecCtx,
     woke: u64,
     wait: u64,
-    change: &attribution::Change,
+    change: &notifications_contract::Change,
 ) -> Result<Option<u64>, Error> {
-    if change.kind != attribution::Kind::Added {
+    if change.kind != notifications_contract::Kind::Added {
         return Ok(None);
     }
     let what = woken::said(ctx, woke, change)?;

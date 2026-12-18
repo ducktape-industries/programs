@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use attribution::{Actor, Attribution, Change, Kind, PageRequest, Reason};
 use conversations::{Conversations, Resource};
+use huddle::told::{KNOCK, LET_IN, RING};
 use view::methods::{
     Change as Heads, Changes, NoticeOfChange, Notification, NotifyChange, Program, RecipientList,
     refusal,
@@ -218,17 +219,37 @@ async fn read_stream(
     let newest = changes.iter().map(|change| change.seq).max();
     let mut notices = Vec::new();
     for change in changes {
-        let Some(notice) =
-            notice_of(host, away || catching_up, account, &change, first_run).await?
-        else {
-            continue;
-        };
-        notices.push(notice);
+        let worded = notice_of(host, away || catching_up, account, &change, first_run).await;
+        match worded {
+            Ok(Some(notice)) => notices.push(notice),
+            Ok(None) => {}
+            Err(failed) if unanswered(&failed) => return Err(failed),
+            Err(refused) => host.log(format!(
+                "{}: change {} passed: {refused}",
+                SidebarNotices::NAME,
+                change.seq
+            )),
+        }
     }
     Ok(Read {
         since: newest.unwrap_or(passed).max(passed),
         notices,
     })
+}
+
+fn unanswered(failed: &view::host::Error) -> bool {
+    let code = failed.code.as_str();
+    let transport = [
+        refusal::NOT_CONNECTED,
+        refusal::STALE_CONNECTION,
+        refusal::SESSION_LOCKED,
+        refusal::RPC_CLIENT,
+        refusal::NODE_FAILED,
+        refusal::HOST_FAULT,
+        refusal::REQUEST_CLOSED,
+    ];
+    let behind = [::error::code::STALE, ::error::code::NOT_YET];
+    transport.contains(&code) || behind.contains(&code)
 }
 
 async fn live_now(host: &Host, account: u64) -> Result<Vec<Change>, view::host::Error> {
@@ -307,6 +328,9 @@ async fn notice_of(
     if never_listed {
         return Ok(None);
     }
+    if raised_by_its_programs_own_notifier(change) {
+        return Ok(None);
+    }
     let source = Resource {
         program: change.source.program.to_string(),
         kind: change.source.object.kind.clone(),
@@ -343,6 +367,19 @@ async fn notice_of(
         item,
         title,
     }))
+}
+
+fn raised_by_its_programs_own_notifier(change: &Change) -> bool {
+    let Reason::Defined(reason) = &change.reason else {
+        return false;
+    };
+    let own: &[&str] = match change.source.program.as_str() {
+        forge::PROGRAM => &[forge::REVIEW],
+        huddle::PROGRAM => &[RING, KNOCK, LET_IN],
+        speech::PROGRAM => &[speech::told::RING],
+        _ => &[],
+    };
+    own.contains(&reason.as_str())
 }
 
 async fn place_of(

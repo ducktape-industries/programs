@@ -262,6 +262,7 @@ fn ended(ctx: &Ctx, id: String, mut ring: Ring, answer: RingAnswer) -> Result<()
     RUNG.remove(ctx, &(ring.to, ring.at, id.clone()));
     ring.answer = Some(answer);
     RINGS.put(ctx, &id, &ring);
+    crate::told::ended(ctx, &id);
     Ok(())
 }
 
@@ -307,6 +308,7 @@ pub(crate) async fn ring(
     };
     RINGS.put(&ctx, &id, &ring);
     RUNG.insert(&ctx, &(to, at, id.clone()));
+    crate::told::rings(&ctx, &id, by, to);
     let own = ctx.env().program.clone();
     ctx.schedule(at + RING_BLOCKS, own, &Op::Expire { ring: id })
         .await?;

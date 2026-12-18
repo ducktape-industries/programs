@@ -143,8 +143,12 @@ impl MockHost {
     }
 
     pub fn roles_with(role: &str, program: impl Into<ProgramId>) -> Roles {
+        MockHost::roles_and(MockHost::roles(), role, program)
+    }
+
+    pub fn roles_and(roles: Roles, role: &str, program: impl Into<ProgramId>) -> Roles {
         let program = program.into();
-        MockHost::roles()
+        roles
             .iter()
             .filter(|(filled, _)| *filled != role)
             .map(|(filled, by)| (filled.to_owned(), by.clone()))

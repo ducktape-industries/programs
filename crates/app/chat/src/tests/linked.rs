@@ -35,6 +35,10 @@ fn roles() -> Roles {
                 crosspond::PROGRAM.to_owned(),
             ),
             (crate::ROLE.to_owned(), crate::PROGRAM.to_owned()),
+            (
+                notifications_contract::ROLE.to_owned(),
+                attribution::PROGRAM.to_owned(),
+            ),
         ])
         .collect()
 }

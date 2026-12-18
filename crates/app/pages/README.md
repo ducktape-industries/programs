@@ -199,12 +199,14 @@ this one.
   up to `through`, sends each follower it passes as a conversations `Follow`, and has
   conversations read a page's access again once its last note is handed.
 
-A version's `Style::Mention` marks are told to attribution as one `Attribute` (object `version`
+A version's `Style::Mention` marks are told to whichever program fills the `notifications` role (attribution, where a
+founding seats it; none, and no one is told), at the strength an account's act gives (alert), as
+one `Report` (object `version`
 `<page>.v<n>`, the sender left out) with reason `mention` for each account they name, in the order
 they stand; a version that mentions no one tells no one.
 
 An `Edit` that changes the set of accounts a block's marks mention (each block it names, and every
-block under a removed one) tells attribution that block's whole set as one `Attribute` (object
+block under a removed one) tells the role that block's whole set as one `Report` (object
 `block` `<page>.<block>`, revision the edit's seq), the sender left out unless the block already
 mentioned them. Attribution records only who was added or withdrawn, so a mention that stays
 through later edits, moves or rebases is told once. Other edits wake no one: an agent reads

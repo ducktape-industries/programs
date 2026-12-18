@@ -39,11 +39,17 @@ than the recipient made it: what an account did itself is no notice to it. An `A
 names no strength, so what it adds joins as `quiet`. A change that withdraws a relation whose
 addition joined the notices joins them too, at that addition's strength and whoever withdraws
 it, so a call answered on one device stops ringing on the others. A strength is fixed when its
-relation is added: reporting the same relation at another strength records no change.
+relation is added: reporting the same relation at another strength records no change. A source
+names `alert` only where an account's act addresses the recipient (a mention, a direct message, a
+call to the room, a review or a delivery asked of them) and `quiet` for every other relation
+(`Strength::of_act_by(actor, addressed)`; a program's or the chain's act is always quiet), so only
+an explicit tag raises a banner or a push (orthory QA 5893).
 
 A reader starts from what stands now (`LiveNotices`, newest first, one withdrawn since gone)
 and goes on from the last change it read (`Notices { recipient, after }`, oldest first,
-withdrawals included); `Notice { seq }` reads one. Notices keep the numbers of the changes
+withdrawals included); `Notice { seq }` reads one. A reader that never followed the account
+reads `Head`, the newest change number, before what stands, and goes on after it, so it reads
+none of the account's past. Notices keep the numbers of the changes
 they are, so a number read from `ChangesToAfter` resumes `Notices`. Something off the network
 follows the rows themselves, `notice/<recipient>/<seq>` and `live-notice/<recipient>/<seq
 counted down>`, which the contract's `tables` name. Where a reader is among its notices is the

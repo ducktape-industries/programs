@@ -24,6 +24,7 @@ mod rules;
 pub mod state;
 #[cfg(test)]
 mod tests;
+pub mod told;
 
 pub use program::Huddle;
 
@@ -291,6 +292,8 @@ pub enum Op {
     },
     #[tool_op(description = "Nothing left to do: once it carried the calls an earlier seat clock left open into Join and Leave records, and every call is now judged by Join and Leave alone. Returns true, the walk done, writes nothing and reads no `limit`. Anyone.", returns = bool, example = examples::migrate)]
     Migrate { limit: u64 },
+    #[tool_op(description = "Register with conversations the name huddle answers for what it asks of a person (kind ask, id <call>/<account>), which a reader of that person's notices shows, as huddle's init does on a new network. Anyone may; sending it again changes nothing.", example = examples::discuss)]
+    Discuss,
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks it
@@ -357,6 +360,13 @@ pub enum Query {
     #[reads(state::CALLS)]
     #[tool_query(description = "A label for each link path [\"call\", id], as chat shows a link: live with how many are in it, or ended with how long it ran.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::Discussable(Option<conversations::Access>))]
+    #[tool_query(description = "For conversations: always null, since nothing of huddle's is a place people post at.", example = examples::discussable)]
+    Discussable { kind: String, id: String },
+    #[ask(Reply::Label(Option<conversations::Label>))]
+    #[reads(state::CALLS, state::ASKS)]
+    #[tool_query(description = "For conversations: what is asked of an account at a call (kind ask, id <call>/<account>) as a notice names it, and the call's link path, [\"call\", <call>]; null once the ask ended.", example = examples::label)]
+    Label { kind: String, id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -371,6 +381,8 @@ pub enum Reply {
     LiveChannels(Vec<String>),
     HeldAt(Option<Place>),
     LinkPreviews(Labels),
+    Discussable(Option<conversations::Access>),
+    Label(Option<conversations::Label>),
 }
 
 /// A call's door as someone in it reads it: the call, and the knocks waiting at it.
@@ -471,6 +483,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Carry the calls the clock left".to_owned(),
             vec![field("at most", Value::count(*limit))],
         ),
+        Op::Discuss => (
+            "Register the names huddle answers with conversations".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -494,7 +510,8 @@ fn op_variants_only_append() {
             "StartPublic",
             "StartIn",
             "RunOut",
-            "Migrate"
+            "Migrate",
+            "Discuss"
         ]
     );
 }

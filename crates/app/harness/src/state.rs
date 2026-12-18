@@ -2,9 +2,9 @@
 //! last thread, frames, held input, sealed parts, tool and live calls, withheld frames, streaming
 //! replies, each thread's topic and tally, booked runs, watched streams, what a written key names.
 use ::program::{BlobId, EntryId};
-use attribution::{Change, Source};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
+use notifications_contract::{Change, Source};
 use store::{Item, KeyCodec, Kind, Map, Owned, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};

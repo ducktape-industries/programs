@@ -8,6 +8,7 @@ use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle}
 use crate::message::{ChatMessage, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
 use crate::ui::badge;
+use crate::ui::reply_mark::Replies;
 use crate::{Control, Conversation, Mode, Pane};
 use chat::Principal;
 use conversations::frame::Slot;
@@ -64,6 +65,7 @@ pub(crate) struct Seen {
     accessories: Vec<crate::accessories::Held>,
     opened: Vec<String>,
     threaded: bool,
+    replies: Replies,
     strip: crate::threads_open::StripShows,
 }
 
@@ -167,6 +169,7 @@ impl Seen {
             accessories: chat.accessories_of(&message.id).to_vec(),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             threaded: chat.threaded(pane, seq),
+            replies: Replies::of(chat, seq),
             strip: chat.strip_shows(pane, seq),
         }
     }
@@ -349,6 +352,7 @@ pub fn row(
         ))
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
+        .children(chat.appearance(pane, message, cx))
         .child(body);
     if !message.pending && !message.deleted && seq > 0 {
         row = pointed(row, pane, seq, message.rev, cx);
@@ -770,7 +774,7 @@ fn content(
     };
     let answering = answering_under(chat, pane, message.seq);
     let below = chat.threaded(pane, message.seq);
-    let shown = (below, chat.flat());
+    let shown = (below, chat.flat(), Replies::of(chat, message.seq));
     let replies = replies(&message, pane, shown, &answering, cells, cx, theme);
     div()
         .id(format!("chat-message-{}-contents", message.id))
@@ -1016,7 +1020,7 @@ fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
 fn replies(
     message: &ChatMessage,
     pane: Pane,
-    (below, flat): (bool, bool),
+    (below, flat, unread): (bool, bool, Replies),
     answering: &[String],
     cells: &mut Cells,
     cx: &mut Context<Conversation>,
@@ -1033,7 +1037,7 @@ fn replies(
         let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
         let id = format!("chat-message-{}-in-thread", message.id);
         let said = words::IN_A_THREAD.to_owned();
-        let button = replies_button(id.clone(), said, theme, active, open);
+        let button = replies_button(id.clone(), said, Replies(None), theme, active, open);
         let link = div().flex().items_center().gap_2().pt_1();
         return Some(link.child(cell(&id, true, button)).into_any_element());
     }
@@ -1049,7 +1053,7 @@ fn replies(
             true => words::HIDE_THREAD.to_owned(),
             false => design::plural(message.reply_count, "reply", "replies"),
         };
-        let button = replies_button(id.clone(), replies, theme, active, open);
+        let button = replies_button(id.clone(), replies, unread, theme, active, open);
         return Some(
             div()
                 .flex()

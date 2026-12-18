@@ -19,6 +19,37 @@
       }
     ],
     [
+      "Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "readers",
+                "Readers"
+              ],
+              [
+                "group",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "posting",
+                "Posting"
+              ],
+              [
+                "hears_posts",
+                "bool"
+              ],
+              [
+                "moving",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -220,6 +251,25 @@
       }
     ],
     [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -327,6 +377,11 @@
               12,
               "Lapse",
               "Op__Lapse"
+            ],
+            [
+              13,
+              "Discuss",
+              "Op__Discuss"
             ]
           ]
         }
@@ -397,6 +452,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Discuss",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -580,6 +643,26 @@
       }
     ],
     [
+      "Option<Access>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Access"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Endpoint>",
       {
         "enum": {
@@ -594,6 +677,26 @@
               1,
               "Some",
               "Endpoint"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
             ]
           ]
         }
@@ -851,6 +954,55 @@
       }
     ],
     [
+      "Posting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Posting__Anyone"
+            ],
+            [
+              1,
+              "Asked",
+              "Posting__Asked"
+            ],
+            [
+              2,
+              "Closed",
+              "Posting__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Posting__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -900,8 +1052,56 @@
               8,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              9,
+              "Discussable",
+              "Query__Discussable"
+            ],
+            [
+              10,
+              "Label",
+              "Query__Label"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1025,6 +1225,46 @@
       }
     ],
     [
+      "Readers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Readers__Anyone"
+            ],
+            [
+              1,
+              "Peers",
+              "Readers__Peers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Readers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Readers__Peers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1074,8 +1314,42 @@
               8,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              9,
+              "Discussable",
+              "Reply__Discussable"
+            ],
+            [
+              10,
+              "Label",
+              "Reply__Label"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Label",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Label>"
+            ]
+          }
         }
       }
     ],
@@ -1627,6 +1901,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

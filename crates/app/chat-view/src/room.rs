@@ -26,12 +26,6 @@ impl Chat {
         self.create = None;
         self.search_clear();
         self.open(id, cx);
-        // read to the head this view knows now, not at the next list: a
-        // reader who opens a room and quits has read it
-        if let Some(list) = self.channels.ready().cloned() {
-            self.channels_arrived(list, cx);
-            self.save_reads(cx);
-        }
     }
 
     pub(crate) fn open(&mut self, id: String, cx: &mut Context<Self>) {
@@ -371,43 +365,8 @@ impl Chat {
         }
     }
 
-    /// The channel list landed: the rooms, and what each one's head says about what the reader has
-    /// read. The room entered on screen takes the cursor it was entered with as its unread line.
     pub(crate) fn channels_arrived(&mut self, channels: Vec<ChannelInfo>, cx: &mut Context<Self>) {
-        let reading = self
-            .room
-            .as_ref()
-            .filter(|room| self.reads.visible && room.landing.is_none())
-            .map(|room| room.id.clone());
-        // what the list, its unread marks and the divider draw
-        let mut moved = self.channels.ready() != Some(&channels);
-        for info in &channels {
-            let cursor = match self.reads.cursors.entry(info.channel.id.clone()) {
-                std::collections::btree_map::Entry::Occupied(cursor) => cursor.into_mut(),
-                std::collections::btree_map::Entry::Vacant(cursor) => {
-                    moved = true;
-                    cursor.insert(info.head_seq)
-                }
-            };
-            if reading.as_deref() == Some(info.channel.id.as_str()) {
-                if self.reads.entering {
-                    moved |= self.reads.boundary != *cursor;
-                    self.reads.boundary = *cursor;
-                }
-                self.reads.entering = false;
-            }
-        }
-        // a room gone from the list takes its cursor with it: the kept map
-        // is written whole, and must not grow with every room ever seen.
-        let listed: std::collections::HashSet<&str> = channels
-            .iter()
-            .map(|info| info.channel.id.as_str())
-            .collect();
-        let kept = self.reads.cursors.len();
-        self.reads
-            .cursors
-            .retain(|room, _| listed.contains(room.as_str()));
-        if moved || self.reads.cursors.len() != kept {
+        if self.channels.ready() != Some(&channels) {
             self.channels = Loadable::Ready(channels);
             self.rooms_moved(cx);
         }

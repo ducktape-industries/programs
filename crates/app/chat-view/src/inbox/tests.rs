@@ -29,7 +29,6 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             archived: false,
         },
         head_seq,
-        head_mine: false,
         meta: Default::default(),
     }
 }

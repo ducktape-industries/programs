@@ -35,12 +35,6 @@ impl Chat {
             Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
         })
         .detach();
-        cx.follow::<view::methods::StoreChanges>((), |chat, key, cx| match key {
-            Ok(key) if key == crate::read::seen_key(&chat.session.signer) => chat.load_seen(cx),
-            Ok(_) => {}
-            Err(refusal) => cx.log_refused("the store's changes", &refusal),
-        })
-        .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
                 if let Some(opened) = links::opened(&route) {
@@ -71,14 +65,13 @@ impl Chat {
         .detach();
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
-            let Some(hosted) = hosted.await else {
-                return;
-            };
+            let hosted = hosted.await.unwrap_or_default();
             let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
             let names_items =
                 hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
             let _ = this.update(cx, |chat, cx| {
                 chat.opens_panes = opens_panes;
+                chat.read_methods(&hosted, cx);
                 if names_items {
                     chat.follow_item_asks(cx);
                 }

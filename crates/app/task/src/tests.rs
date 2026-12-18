@@ -31,7 +31,11 @@ fn env() -> Env {
     Env {
         time: 1_800_000_000_000,
         height: 77,
-        roles: roles_filling_the_workspace(),
+        roles: MockHost::roles_and(
+            roles_filling_the_workspace(),
+            notifications_contract::ROLE,
+            attribution::PROGRAM,
+        ),
         ..MockHost::env(PROGRAM)
     }
 }
@@ -628,7 +632,7 @@ fn a_status_change_is_told_while_its_conversation_takes_posts() {
         "the notice lands while its conversation still takes posts"
     );
     match &finishing[notified] {
-        conversations::Op::Notify { notice, .. } => assert_eq!(notice.concerns, [ORTHORY, 17]),
+        conversations::Op::Notify { notice, .. } => assert_eq!(notice.concerns, [17]),
         other => panic!("{other:?}"),
     }
 
@@ -1251,7 +1255,7 @@ fn a_step_wakes_every_agent_involved_but_its_author_the_owner_first() {
 }
 
 #[test]
-fn a_status_change_tells_the_people_involved_and_no_other_step_does() {
+fn a_status_change_wakes_agents_alone_as_every_other_step_does() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
     let routed = Op::SetNow {
@@ -1267,7 +1271,11 @@ fn a_status_change_tells_the_people_involved_and_no_other_step_does() {
     send(&host, TECH, waiting).unwrap();
     let woken = told_owner(&host);
     assert_eq!(woken.len(), 1);
-    assert_eq!(woken[0].concerns, [ORTHORY, 17]);
+    assert_eq!(
+        woken[0].concerns,
+        [17],
+        "a status change concerns no person involved"
+    );
     let held = Op::SetNow {
         task: id,
         now: "held".into(),
@@ -1278,12 +1286,12 @@ fn a_status_change_tells_the_people_involved_and_no_other_step_does() {
     assert_eq!(
         woken[0].concerns,
         [17],
-        "a step that changes no status wakes agents alone"
+        "a step that changes no status wakes agents alone too"
     );
 }
 
 #[test]
-fn a_task_with_no_owner_still_tells_its_requester_a_status_change() {
+fn a_status_change_of_a_task_only_people_are_involved_in_sends_no_notice() {
     let host = host_numbered_from(1104);
     let op = Op::Open {
         title: "t".into(),
@@ -1303,9 +1311,7 @@ fn a_task_with_no_owner_still_tells_its_requester_a_status_change() {
         status: Status::Active,
     };
     send(&host, 17, active).unwrap();
-    let woken = told_owner(&host);
-    assert_eq!(woken.len(), 1);
-    assert_eq!(woken[0].concerns, [ORTHORY]);
+    assert!(told_owner(&host).is_empty());
 }
 
 fn given_and_told(host: &MockHost) -> Vec<String> {
@@ -1436,15 +1442,23 @@ fn an_agent_that_gives_itself_a_task_is_given_its_conversation_and_told() {
 
     let status = |status| Op::SetStatus { task: 1104, status };
     send(&host, TECH, status(Status::Done)).unwrap();
-    assert_eq!(given_and_told(&host), ["tell [15]"]);
+    let finished = given_and_told(&host);
+    assert!(
+        finished.is_empty(),
+        "a person hears no status change: {finished:?}"
+    );
     send(&host, TECH, status(Status::Active)).unwrap();
     assert_eq!(
         given_and_told(&host),
-        ["give 21 by 21", "tell [21, 15]"],
+        ["give 21 by 21", "tell [21]"],
         "reopening gives it back"
     );
     send(&host, TECH, status(Status::Waiting)).unwrap();
-    assert_eq!(given_and_told(&host), ["tell [15]"]);
+    let waiting = given_and_told(&host);
+    assert!(
+        waiting.is_empty(),
+        "a person hears no status change: {waiting:?}"
+    );
 }
 
 #[test]
@@ -1759,17 +1773,17 @@ fn a_change_link_of_another_network_is_kept_and_unheard() {
     assert_eq!(task(&host, id).steps, before);
 }
 
-fn attributed(host: &MockHost) -> Vec<attribution::Update> {
+fn attributed(host: &MockHost) -> Vec<notifications_contract::Report> {
     sent_to(host, attribution::PROGRAM)
         .iter()
         .filter_map(|payload| match abi::decode(payload) {
-            Ok(attribution::Op::Attribute(update)) => Some(update),
+            Ok(notifications_contract::Op::Report(update)) => Some(update),
             _ => None,
         })
         .collect()
 }
 
-fn held(update: &attribution::Update) -> Vec<(u64, attribution::Reason)> {
+fn held(update: &notifications_contract::Report) -> Vec<(u64, attribution::Reason)> {
     let held = update.relations.iter();
     held.map(|relation| (relation.recipient, relation.reason.clone()))
         .collect()
@@ -1837,7 +1851,21 @@ fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_fi
         status: Status::Active,
     };
     send(&host, 17, reopened).unwrap();
-    assert_eq!(held(&attributed(&host)[0]).len(), 2);
+    let related_again = attributed(&host);
+    assert_eq!(held(&related_again[0]).len(), 2);
+    let quiet = Some(notifications_contract::Strength::Quiet);
+    let quietly = related_again[0].relations.iter();
+    assert!(
+        quietly.map(|told| told.strength).all(|told| told == quiet),
+        "a status change is no notice"
+    );
+    let opened_quietly = opened[0].relations.iter();
+    assert!(
+        opened_quietly
+            .map(|told| told.strength)
+            .all(|told| told == quiet),
+        "opening and assigning raise no banner either"
+    );
 }
 
 fn attribution_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
@@ -1894,10 +1922,10 @@ fn index_reports_each_open_task_attribution_holds_nothing_for_once_as_the_progra
         emitted.iter().all(|sent| sent.message.target == to),
         "no notice, no wake"
     );
-    let reported: Vec<attribution::Update> = emitted
+    let reported: Vec<notifications_contract::Report> = emitted
         .iter()
         .flat_map(|sent| match abi::decode(&sent.message.payload) {
-            Ok(attribution::Op::AttributeBatch { updates }) => updates,
+            Ok(notifications_contract::Op::ReportBatch { reports }) => reports,
             other => panic!("{other:?}"),
         })
         .collect();

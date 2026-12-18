@@ -68,3 +68,26 @@ and Leave records. Every call is now judged by Join and Leave alone, so it
 has nothing left to do: it answers true, the walk done, and writes
 nothing. It stays an op because the op list only grows. Anyone may send
 it.
+
+## What the notifications role is told
+
+Each ask is reported to the program seated at the `notifications` role, in
+the interface `crates/app/attribution/contract` holds, as the object of kind
+`ask` and id `<call>/<account>`: a ring to the account rung, for the reason
+`ring` at strength ring; a let in to the account let in, for the reason `in`
+at strength alert; a knock to every account joined in the call, for the
+reason `knock` at strength alert, by the knocker, and reported again as
+people join and leave. When the ask ends, the same object is reported with no
+one, which withdraws the notice. huddle asks the role the object's revision
+(`Relations`) and reports the next, once for an object in a frame. A refusal
+fails the op, since an ask no one is told of is not asked. On a network that
+seats no program at the role huddle reports nothing.
+
+A reader of a person's notices names one by asking conversations, which asks
+huddle `Label { kind, id }`: for an ask that stands, what is asked (a ring as
+`Huddle with <n> people`, a knock as `Asking to join your Huddle`, a let in
+as `You were let into the Huddle`) and the call's link path; null once the
+ask ended. huddle registers that hook with conversations in its init, and
+`Discuss`, which anyone may send, registers it on a network where huddle ran
+before the hook. `Discussable` always answers null: nothing of huddle's is a
+place people post at.

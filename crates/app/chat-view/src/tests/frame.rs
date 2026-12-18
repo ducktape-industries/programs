@@ -231,8 +231,10 @@ fn a_refused_post_answers_why() {
 }
 
 #[test]
-fn what_the_room_shows_advances_its_read_cursor() {
-    let (mut cx, view) = opened();
+fn a_frames_own_report_to_the_centre_is_not_echoed_by_chat() {
+    let (mut cx, _view) = opened();
+    let entry = given(&cx).entry;
     shown(&mut cx, "general", 3);
-    view.read(|chat| assert_eq!(chat.reads.cursors.get("general"), Some(&3)));
+    assert_eq!(given(&cx).entry, entry);
+    assert!(cx.host().requests::<view::methods::TellShown>().is_empty());
 }

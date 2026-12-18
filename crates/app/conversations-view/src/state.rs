@@ -286,6 +286,7 @@ pub(crate) struct RowStamps {
 }
 
 pub struct Folded {
+    pub(crate) timeline: Rc<crate::read::Timeline>,
     pub(crate) stamps: RowStamps,
     // older rows than the oldest held remain: that row only says how the first drawn one opens
     pub(crate) held_above: bool,

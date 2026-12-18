@@ -80,6 +80,7 @@ fn follow(
 pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     crate::ci::heard(ctx, event)?;
     crate::conversation::tell(ctx, event)?;
+    crate::told::heard(ctx, event)?;
     let encoded = abi::encode(event);
     for (program, deliver) in WATCHERS.all(ctx)? {
         let mut payload = deliver;

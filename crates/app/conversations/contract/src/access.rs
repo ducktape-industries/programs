@@ -24,6 +24,15 @@ pub enum Readers {
     Peers(Vec<AccountNumber>),
 }
 
+impl Readers {
+    pub fn admit(&self, account: AccountNumber) -> bool {
+        match self {
+            Readers::Anyone => true,
+            Readers::Peers(peers) => peers.contains(&account),
+        }
+    }
+}
+
 #[derive(
     BorshSerialize,
     BorshDeserialize,

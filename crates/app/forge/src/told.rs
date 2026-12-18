@@ -1,0 +1,138 @@
+//! What forge tells the notifications role: the accounts a change still asks to review it, one
+//! object for each change, reported whenever they differ from what the role holds for it, by each
+//! event that touches the change and by a walk over every open change (`TellReviews`).
+use std::collections::BTreeSet;
+
+use ::program::unexpected_reply;
+use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
+use notifications_contract::{Actor, Noted, Object, Reason, Report, Source, Strength};
+use store::PageRequest;
+
+use crate::state::{CHANGES, load_change};
+use crate::{CHANGE_KIND, Change, ChangeState, Op, Watched};
+
+pub const REVIEW: &str = "review";
+
+fn still_asked(ctx: &QueryCtx, repo: &str, change: &Change) -> Result<Vec<AccountNumber>, Error> {
+    let mut accounts = BTreeSet::new();
+    for reviewer in &change.reviewers {
+        let Some(account) = reviewer.account() else {
+            continue;
+        };
+        if crate::change_queries::asks_review(ctx, repo, change, reviewer)? {
+            accounts.insert(account);
+        }
+    }
+    Ok(accounts.into_iter().collect())
+}
+
+fn made_by(ctx: &ExecCtx, by: Option<&Principal>) -> Actor {
+    match by {
+        Some(Principal::Account(account)) => Actor::Account(*account),
+        Some(Principal::Root) => Actor::System,
+        None => Actor::Program(ctx.env().program.clone()),
+    }
+}
+
+pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
+    let (repo, n, by) = match event {
+        Watched::Opened { repo, n, by, .. }
+        | Watched::Closed { repo, n, by }
+        | Watched::Merged { repo, n, by, .. }
+        | Watched::Reviewed { repo, n, by, .. } => (repo, *n, Some(by)),
+        Watched::Edited { repo, n, by, .. } | Watched::Head { repo, n, by, .. } => {
+            (repo, *n, by.as_ref())
+        }
+        Watched::Moved { .. }
+        | Watched::Dispatched { .. }
+        | Watched::Status { .. }
+        | Watched::Staged { .. }
+        | Watched::Left { .. } => return Ok(()),
+    };
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
+    let change = load_change(ctx, repo, n)?;
+    tell(ctx, &seat, repo, &change, made_by(ctx, by))
+}
+
+pub(crate) fn tell_reviews(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let limit = crate::collect::bounded(ctx, limit)?;
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return Ok(None);
+    };
+    let page = PageRequest {
+        after,
+        limit: Some(limit),
+    };
+    let listed = CHANGES.range(ctx, &page)?;
+    for ((repo, _), change) in &listed.items {
+        let asking = change.state == ChangeState::Open && !change.reviewers.is_empty();
+        if asking {
+            let actor = Actor::Program(ctx.env().program.clone());
+            tell(ctx, &seat, repo, change, actor)?;
+        }
+    }
+    if let Some(next) = &listed.next {
+        let again = Op::TellReviews {
+            after: Some(next.clone()),
+            limit,
+        };
+        ownership::again_next_block(ctx, &again)?;
+    }
+    Ok(listed.next)
+}
+
+fn tell(
+    ctx: &ExecCtx,
+    seat: &ProgramId,
+    repo: &str,
+    change: &Change,
+    actor: Actor,
+) -> Result<(), Error> {
+    let asked = still_asked(ctx, repo, change)?;
+    let object = Object {
+        kind: CHANGE_KIND.into(),
+        id: format!("{repo}:{}", change.n),
+    };
+    let source = Source {
+        program: ctx.env().program.clone(),
+        object: object.clone(),
+    };
+    let held = match ctx.query(seat, &notifications_contract::Query::Relations { source })? {
+        notifications_contract::Reply::Relations(held) => held,
+        other => return Err(unexpected_reply(seat, "Relations", &other)),
+    };
+    let review = Reason::Defined(REVIEW.into());
+    let holds: BTreeSet<AccountNumber> = (held.iter())
+        .flat_map(|held| held.relations.iter())
+        .filter(|relation| relation.reason == review)
+        .map(|relation| relation.recipient)
+        .collect();
+    if holds.iter().eq(asked.iter()) {
+        return Ok(());
+    }
+    let strength = Some(Strength::of_act_by(&actor, true));
+    let relations = (asked.iter())
+        .map(|&recipient| Noted {
+            recipient,
+            reason: review.clone(),
+            detail: Vec::new(),
+            strength,
+        })
+        .collect();
+    let report = Report {
+        object,
+        revision: held.map_or(0, |held| held.revision) + 1,
+        actor,
+        relations,
+        transfers: Vec::new(),
+    };
+    let op = notifications_contract::Op::Report(report);
+    ctx.emit(seat, &op, Reply::Wanted);
+    Ok(())
+}

@@ -21,7 +21,11 @@ pub struct Rig {
 
 impl Rig {
     pub fn start(bounds: Bounds, hash: HashKind) -> Rig {
-        let sandbox = MemorySandbox::default();
+        Rig::start_on(MemorySandbox::default(), bounds, hash)
+    }
+
+    /// The rig over a sandbox founded already.
+    pub fn start_on(sandbox: MemorySandbox, bounds: Bounds, hash: HashKind) -> Rig {
         for (key, account) in HELD {
             sandbox.hold(key, account);
         }

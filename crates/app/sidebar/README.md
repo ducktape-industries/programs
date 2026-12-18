@@ -23,7 +23,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.unread` (level 65): the items the notification centre holds unread notices about on this
   network, each with its program, its title, how many are unread and when the newest was posted.
   The sidebar's notifier files an attribution change under the place its object sits at, by the
-  item that place's label names.
+  item that place's label names. A change its program will not word for the reader (it refuses
+  the reader the place or the message) is passed and the reader's place moves past it; one the
+  host or node did not answer, or that its program says is behind (`stale`, `not_yet`), keeps
+  the place for the next move.
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
   The view lists an item with a newer unread post than it listed before, and dots each row whose

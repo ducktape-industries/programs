@@ -7,6 +7,13 @@ use conversations::frame::{
 };
 use view::methods::{FrameAsk, FrameAsking, FrameLayout, FrameTell, Framing, FramingGiven};
 
+mod appeared;
+
+fn appeared(cx: &mut TestAppContext, seq: u64) {
+    cx.simulate_bounds(&format!("chat-shown-m{seq}"), (0., 0.), (100., 20.));
+    cx.run_until_parked();
+}
+
 fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
     let told = Rc::new(RefCell::new(Vec::new()));
     let heard = told.clone();
@@ -60,6 +67,7 @@ fn a_place_read_whole_tells_each_loaded_roots_last_reply_read_at_its_foot() {
     let (mut cx, _view, _) = open_on(one_reply_under_2(), |cx| told_to = Some(told(cx)));
     let told = told_to.expect("the frame's tell is answered");
     framed(&mut cx, None, true);
+    appeared(&mut cx, 3);
     let apart = told
         .borrow()
         .last()
@@ -67,6 +75,7 @@ fn a_place_read_whole_tells_each_loaded_roots_last_reply_read_at_its_foot() {
         .expect("the frame told what it shows");
     assert_eq!(apart.threads, Vec::new(), "a folded thread stays unread");
     framed_whole(&mut cx);
+    appeared(&mut cx, 3);
     let whole = told
         .borrow()
         .last()
@@ -98,6 +107,7 @@ fn a_frame_at_a_thread_draws_that_thread_alone_and_tells_its_replies_read() {
         cx.texts()
     );
     assert!(cx.find("chat-message-rows").is_none(), "no timeline");
+    appeared(&mut cx, 4);
     let last = told
         .borrow()
         .last()
@@ -186,6 +196,7 @@ fn a_frame_that_hears_is_told_what_is_on_screen_once_each_time_it_moves() {
     let (mut cx, view, _) = opened_with(|cx| told_to = Some(told(cx)));
     let told = told_to.expect("the frame's tell is answered");
     framed(&mut cx, None, true);
+    appeared(&mut cx, 3);
     let first = told
         .borrow()
         .last()
@@ -209,6 +220,7 @@ fn a_frame_nobody_hears_tells_nothing() {
     let (mut cx, _view, _) = opened_with(|cx| told_to = Some(told(cx)));
     let told = told_to.expect("the frame's tell is answered");
     framed(&mut cx, None, false);
+    appeared(&mut cx, 3);
     assert!(told.borrow().is_empty());
 }
 

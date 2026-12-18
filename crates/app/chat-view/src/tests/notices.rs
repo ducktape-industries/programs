@@ -1,6 +1,5 @@
-//! The pane's side of notices: it posts none and counts no badge, tells the
-//! host where each room was read (`host.shown`) and reads it back
-//! (`host.read_places`), and names the room it shows to the host, on screen or not.
+//! Chat names the room it shows, on screen or not, and follows the host. Only a legacy migration
+//! tells a cursor.
 use super::*;
 
 #[test]
@@ -20,9 +19,11 @@ fn the_room_stays_named_while_the_pane_is_off_screen() {
 }
 
 #[test]
-fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
-    use view::methods::{HostBadge, HostShowing, NotifyPost, TellShown};
-    let (mut cx, view) = opened();
+fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
+    use view::methods::{
+        HostBadge, HostShowing, NoticeCount, NoticeCounts, NotifyPost, TellShown, WatchNoticeCounts,
+    };
+    let (mut cx, view) = opened_with(super::seen::earlier_host);
     assert_eq!(
         cx.host().requests::<HostShowing>().last().unwrap(),
         "general"
@@ -71,6 +72,12 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
     cx.run_until_parked();
     assert!(cx.host().requests::<NotifyPost>().is_empty());
     assert!(cx.host().requests::<HostBadge>().is_empty());
+    cx.host().stream::<WatchNoticeCounts>().hold(NoticeCounts {
+        counts: vec![NoticeCount {
+            conversation: "@ducktape-industries/chat/room/dm-7-8".into(),
+            unread: 1,
+        }],
+    });
     home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-8-unread").is_some());
     cx.update(&view, |chat, _, cx| {
@@ -79,12 +86,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
         chat.choose("dm-7-8".into(), cx)
     });
     cx.run_until_parked();
-    let told = cx.host().requests::<TellShown>();
-    assert!(
-        told.iter()
-            .any(|place| place.conversation == "@ducktape-industries/chat/room/dm-7-8"),
-        "{told:?}"
-    );
+    assert!(cx.host().requests::<TellShown>().is_empty());
     assert_eq!(
         cx.host().requests::<HostShowing>().last().unwrap(),
         "dm-7-8"
@@ -93,7 +95,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
 }
 
 #[test]
-fn kept_cursors_are_carried_to_the_host_once_and_bring_the_badge_back() {
+fn kept_cursors_are_carried_to_the_host_once_and_not_advanced_on_entry() {
     use std::collections::BTreeMap;
     use view::methods::{self, StoreGet, StoreSet};
     let mut cx = TestAppContext::new();
@@ -138,10 +140,8 @@ fn kept_cursors_are_carried_to_the_host_once_and_bring_the_badge_back() {
             })
         }),
     );
-    cx.open::<Chat>();
+    let _view = cx.open::<Chat>();
     seat(&mut cx);
-    assert!(cx.find("chat-sidebar-channel-general-unread").is_some());
-    assert!(cx.find("chat-sidebar-dm-8-unread").is_some());
 
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
@@ -150,7 +150,7 @@ fn kept_cursors_are_carried_to_the_host_once_and_bring_the_badge_back() {
     let general = (told.iter())
         .rfind(|place| place.conversation == "@ducktape-industries/chat/room/general")
         .expect("the read is told to the host");
-    assert_eq!((general.since, general.read_to), (1, 3));
+    assert_eq!((general.since, general.read_to), (1, 1));
     let removed = cx.host().requests::<StoreSet>();
     assert!(
         (removed.iter()).any(|(key, value)| key == "reads/0102" && value.is_none()),
@@ -163,6 +163,7 @@ fn the_hosts_read_place_is_the_panes_position() {
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    super::seen::earlier_host(&mut cx);
     let mut position = conversations::ReadPosition::at(1);
     position.timeline = 3;
     position.threads.insert(2, 4);
@@ -184,6 +185,7 @@ fn a_read_another_pane_told_the_host_joins_this_panes_position() {
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    super::seen::earlier_host(&mut cx);
     let place = |read_to, threads: Vec<(u64, u64)>| ReadPlaces {
         places: vec![ReadPlace {
             conversation: "@ducktape-industries/chat/room/general".into(),
@@ -568,6 +570,7 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     use view::methods::{ReadPlace, ReadPlaces, StoreGet, TellShown, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    super::seen::earlier_host(&mut cx);
     cx.host().never::<StoreGet>();
     let places = cx.host().stream::<WatchReadPlaces>();
     places.unhold();
@@ -599,7 +602,7 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     places.hold(ReadPlaces {
         places: vec![ReadPlace {
             conversation: "@ducktape-industries/chat/room/general".into(),
-            read_to: 1,
+            read_to: 3,
             threads: Vec::new(),
             since: 1,
         }],
@@ -620,12 +623,12 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     cx.run_until_parked();
     view.read(|chat| {
         assert!(!chat.unread(&channel("general", "General", 4)));
-        assert!(chat.unread(&channel("general", "General", 5)));
+        assert!(!chat.unread(&channel("general", "General", 5)));
     });
 }
 
 #[test]
-fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
+fn a_room_mark_and_its_number_follow_notices_even_with_a_later_reply() {
     use view::methods::{
         NoticeCount, NoticeCounts, ReadPlace, ReadPlaces, WatchNoticeCounts, WatchReadPlaces,
     };
@@ -635,12 +638,9 @@ fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
             unread,
         }],
     };
-    let mine = |head| ChannelInfo {
-        head_mine: true,
-        ..channel("general", "General", head)
-    };
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    super::seen::earlier_host(&mut cx);
     let places = cx.host().stream::<WatchReadPlaces>();
     places.hold(ReadPlaces {
         places: vec![ReadPlace {
@@ -656,9 +656,8 @@ fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
     seat(&mut cx);
     view.read(|chat| {
         assert!(!chat.unread(&channel("general", "General", 3)));
-        assert!(chat.unread(&channel("general", "General", 4)));
+        assert!(!chat.unread(&channel("general", "General", 4)));
         assert_eq!(chat.unread_count(&channel("general", "General", 4)), None);
-        assert!(!chat.unread(&mine(4)), "the reader wrote the newest");
     });
     counts.hold(count(2));
     cx.run_until_parked();
@@ -669,15 +668,13 @@ fn a_rooms_mark_compares_ids_and_its_number_is_the_hosts_unread_notices() {
                 .as_deref(),
             Some("2")
         );
-        assert!(
-            chat.unread(&mine(4)),
-            "a notice outranks the reader's own newest"
-        );
+        assert!(chat.unread(&channel("general", "General", 4)));
     });
     counts.hold(count(0));
     cx.run_until_parked();
     view.read(|chat| {
         assert!(!chat.unread(&channel("general", "General", 3)));
+        assert!(!chat.unread(&channel("general", "General", 4)));
         assert_eq!(chat.unread_count(&channel("general", "General", 3)), None);
     });
 }

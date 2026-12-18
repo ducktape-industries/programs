@@ -18,8 +18,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 - Whether a room is sealed and the plaintext of its sealed posts: chat (`sealing.rs`,
   `member.rs`), under the member the app host holds for chat (`key.mls`). conversations-view
   holds no key and asks chat over the frame.
-- Where the reader has read each room to: the host's read places, joined into chat's positions
-  (`read.rs`) from what the frame tells it is shown.
+- Where the reader has read each room to: the host's notification centre. Chat subscribes in
+  `read.rs`; the conversations frame reports the messages shown directly to the host.
 - Which room sends through chat (a DM opened by its first post, a sealed room, a person's DM):
   `posting.rs` routes each post the frame hands it by chat's room facts.
 
@@ -116,7 +116,7 @@ frame sends:
 - `ROOMS`: every listed channel but direct rooms, with its link, the workspace folder filing it as
   its group (else Channels), the rooms a block posted in last first, and offered unless a program
   made it or it is archived (`Chat::named_rooms`).
-- `SHOWN` (a tell): advances the room's read position (`read.rs`).
+- `SHOWN` (a tell): informational only. Chat does not return it to the host.
 
 ## Channel description and agent instructions
 Channel details show Description separately from Agent instructions on desktop and phone,
@@ -158,25 +158,27 @@ A direct room between two people, or a members-only channel of people, can be se
 
 ## Read places
 
-Where the reader has read each room to is the host's alone (`host.read_places`, `host.shown`): one
-place per conversation on this device, kept beside the notification centre. The pane follows
-`host.read_places` for chat's conversations, every place first and then the places that moved, and
-joins each into positions it keeps in memory only, the furthest of each cursor
-(`ReadPosition::join`), so a read made in another pane or another view of the same conversation
-comes back here. What an older app kept under `read-places/<signer>` or `reads/<signer>` is told to
-the host once and removed.
+The centre owns this device's read positions. Conversations reports rows that enter view
+(`host.shown`), separately for each timeline and thread. A thread beside the room reports the
+same way. A direct room retains whole-room reading when the last main row appears at the foot.
+Chat names the place the pane shows (`host.showing`: the room, or the room and the root of the
+thread beside it) whether or not the pane is on screen, and the app reopens the pane there;
+naming a place does not read its contents.
 
-A room's position moves only by what its frame tells shown: the newest root read at its foot, and
-each thread on screen with its newest reply (conversations-view decides what is on screen). A
-thread beside the room is its own frame and tells its replies the same way. A direct room is read
-whole: at its foot, each loaded root's replies up to its `last_reply_seq` too. A tell that comes
-before the host's places land is kept and applied once they do; while chat's pane is not visible a
-tell reads nothing. A room's mark compares ids and counts no message: it is lit while the host holds
-unread notices linked into it (`host.notice_counts`), whose number it shows, or while the room's
-head (conversations' `Newest`) is past the furthest of its read position and the head it was last
-on screen at (`read-seen/<signer>`) and the reader did not write that head. The place the pane
-shows (`host.showing`: the room, or the room and the root of the thread beside it) is named whether
-or not the pane is on screen; visibility gates reading alone, and the app reopens the pane there.
+Chat supplies the heads of newly listed rooms to `host.start_read_display`. The centre keeps
+only the first origin, distinct from a read. The pane follows `host.read_parts` for the listed
+rooms and freezes the divider on entry, not on each update. Existing read positions, including
+an older common lower bound, stand. A display origin can suppress an old activity mark, never an
+outstanding notification. `host.notice_counts` alone supplies room marks, their numbers and the
+rooms counted in closed folders. A new message without a notification does not light a room.
+`Heads` includes replies: it orders direct rooms and supplies the initial display boundary, not
+an unread test against a timeline cursor. Clearing a notice does not advance that cursor.
+
+On earlier hosts Chat follows `host.read_places` and joins the returned cursors in memory. Only
+migration of `read-places/<signer>` and `reads/<signer>` sends positions from Chat; it removes
+those keys after carrying them. The first listed heads wait for that import so a late common
+lower bound is not hidden by a newer display origin. Switching readers cancels the import.
+The former visible-room head is not a read and is not imported.
 
 Chat's manifest takes `chat/room` (`View::TAKES`), so the app opens a conversations link to a chat
 room here rather than in conversations' view. It arrives as `manifest::Taken`'s route, which

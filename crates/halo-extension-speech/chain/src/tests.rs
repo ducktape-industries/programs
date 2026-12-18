@@ -2,6 +2,7 @@
 // that serves its sessions: a sealed offer handed to it, answered, failed or lapsed, a session kept
 // from strangers, a ring answered, declined or run out, and the setup the node is handed.
 use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Scheme, code};
+use notifications_contract::{Notice, Strength};
 use serde_json::{Value, json};
 use valset::{Genesis as Founding, Member, Valset};
 
@@ -64,13 +65,25 @@ fn agent(chain: &MockChain, manager: &[u8], key: &[u8], name: &str) -> AccountNu
 }
 
 fn world() -> World {
-    let mut chain = MockChain::founded(MockHost::roles());
+    let seat = attribution::PROGRAM;
+    let roles = MockHost::roles_with(notifications_contract::ROLE, seat);
+    let mut chain = MockChain::founded(roles);
+    chain.seat::<attribution::Attribution>(seat);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat_awaiting::<Speech>(PROGRAM);
+    for program in [PROGRAM, conversations::PROGRAM] {
+        let register = abi::kernel::identity::Ask::RegisterProgram {
+            program: program.into(),
+        };
+        chain
+            .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+            .unwrap();
+    }
     let member = Member {
         key: NODE.to_vec(),
         address: None,
@@ -709,4 +722,55 @@ fn once_the_owner_names_openers_only_they_and_the_owner_open_a_session() {
         panic!("Openers answers Openers");
     };
     assert_eq!(kept, Some(vec![world.chief]));
+}
+
+fn noticed(world: &World, account: AccountNumber) -> Vec<(String, Strength)> {
+    let asked = notifications_contract::Query::LiveNotices {
+        recipient: account,
+        page: PageRequest::first(8),
+    };
+    let held = world.chain.query(attribution::PROGRAM, &asked).unwrap();
+    let notifications_contract::Reply::Notices(page) = held else {
+        panic!("LiveNotices answers Notices");
+    };
+    let told = |notice: Notice| (notice.change.source.object.id, notice.strength);
+    page.items.into_iter().map(told).collect()
+}
+
+#[test]
+fn a_ring_is_told_to_the_one_rung_at_ring_strength_until_it_is_declined_or_runs_out() {
+    let mut world = world();
+    let ringing = |id: &str| vec![(id.to_owned(), Strength::Ring)];
+    world.ring(CHIEF, "one", world.eddy).unwrap();
+    assert_eq!(noticed(&world, world.eddy), ringing("one"));
+    assert!(noticed(&world, world.chief).is_empty());
+    let decline = Op::Decline { ring: "one".into() };
+    world.send(EDDY, &decline).unwrap();
+    assert!(noticed(&world, world.eddy).is_empty());
+    world.ring(CHIEF, "two", world.eddy).unwrap();
+    assert_eq!(noticed(&world, world.eddy), ringing("two"));
+    world.after(RING_BLOCKS);
+    world.after(1);
+    assert!(noticed(&world, world.eddy).is_empty());
+}
+
+#[test]
+fn a_ring_is_named_for_conversations_while_it_rings() {
+    let world = world();
+    world.ring(CHIEF, "back", world.eddy).unwrap();
+    let asked = Query::Label {
+        kind: crate::told::RING.into(),
+        id: "back".into(),
+    };
+    let Reply::Label(Some(named)) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Label names a ring that rings");
+    };
+    assert_eq!(named.title, "done");
+    assert_eq!(named.path, ["dm-17-18", "back"]);
+    let decline = Op::Decline {
+        ring: "back".into(),
+    };
+    world.send(EDDY, &decline).unwrap();
+    let ended: Reply = world.chain.query(PROGRAM, &asked).unwrap();
+    assert_eq!(ended, Reply::Label(None));
 }

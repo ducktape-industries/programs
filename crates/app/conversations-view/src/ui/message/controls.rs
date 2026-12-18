@@ -175,6 +175,7 @@ impl Render for WhoChose {
 pub(super) fn replies_button(
     id: impl Into<ElementId>,
     replies: String,
+    mark: crate::ui::reply_mark::Replies,
     theme: &Theme,
     active: bool,
     click: impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static,
@@ -198,9 +199,10 @@ pub(super) fn replies_button(
                 .border_color(theme.border_strong)
         })
         .active(|style| style.bg(theme.accent_soft))
-        .aria_label(words::open_thread(&replies))
+        .aria_label(mark.label(&replies))
         .on_click(click)
         .consumes_click()
+        .children(mark.dot(theme))
         .child(replies)
         .child(div().text_color(theme.muted).child("Open thread →"));
     design::item(button, Role::Button, active)

@@ -126,6 +126,7 @@ fn world() -> MockHost {
 fn env() -> Env {
     Env {
         time: 1_800_000_000_000,
+        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
         ..MockHost::env(PROGRAM)
     }
 }
@@ -499,13 +500,13 @@ fn removing_a_secret_takes_its_value_and_its_asks_with_it() {
     assert_eq!(state(&host, 1), AskState::WaitingValue);
 }
 
-fn attributed(host: &MockHost) -> Vec<attribution::Update> {
+fn attributed(host: &MockHost) -> Vec<notifications_contract::Report> {
     let to = ::program::ProgramId::from(attribution::PROGRAM);
     host.take_emitted()
         .into_iter()
         .filter(|emitted| emitted.message.target == to)
         .filter_map(|emitted| match abi::decode(&emitted.message.payload) {
-            Ok(attribution::Op::Attribute(update)) => Some(update),
+            Ok(notifications_contract::Op::Report(update)) => Some(update),
             _ => None,
         })
         .collect()

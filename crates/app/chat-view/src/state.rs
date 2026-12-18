@@ -566,15 +566,12 @@ impl Layout {
     }
 }
 
-/// What the reader has read: per room, the head seq when they last had it on
-/// screen. `boundary` is the cursor the open room was entered with — the
-/// unread divider's row is the first message past it.
 #[derive(Serialize, Deserialize, Default)]
 pub struct Reads {
-    #[serde(default)]
+    #[serde(skip)]
     pub(crate) places: crate::read::Places,
     #[serde(skip)]
-    pub(crate) cursors: BTreeMap<String, u64>,
+    pub(crate) scoped: Option<bool>,
     #[serde(skip)]
     pub(crate) visible: bool,
     #[serde(skip)]

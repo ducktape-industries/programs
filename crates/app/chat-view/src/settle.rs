@@ -55,8 +55,11 @@ impl Chat {
         if at(M::PLACE) {
             self.settle_opened(cx);
         }
+        if at(M::CHANNELS) {
+            self.list_reads(cx);
+        }
         if at(M::PLACE | M::CHANNELS | M::VIEWPORT | M::SESSION | M::READS) {
-            self.settle_reads(cx);
+            self.take_entry(cx);
             self.settle_showing(cx);
         }
         if at(M::CHANNELS | M::SESSION) {

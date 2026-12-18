@@ -25,7 +25,12 @@ fn signed(account: AccountNumber) -> Origin {
 }
 
 fn chain() -> MockChain {
-    let mut chain = MockChain::founded(MockHost::roles_with(abi::role::APPROVALS, PROGRAM));
+    let roles = MockHost::roles_and(
+        MockHost::roles_with(abi::role::APPROVALS, PROGRAM),
+        notifications_contract::ROLE,
+        attribution::PROGRAM,
+    );
+    let mut chain = MockChain::founded(roles);
     chain.seat::<Approvals>(PROGRAM);
     chain.seat::<Attribution>(attribution::PROGRAM);
     chain.register(PROGRAM, 900);

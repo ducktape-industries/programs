@@ -351,6 +351,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: Vec::new(),
             };
         }
+        Op::TellReviews { .. } => {
+            return Description {
+                title: "Tell the notifications role who each open change asks to review it".into(),
+                fields: Vec::new(),
+            };
+        }
         Op::Unwatch { program } => {
             return Description {
                 title: "Stop telling a program that no longer runs".into(),

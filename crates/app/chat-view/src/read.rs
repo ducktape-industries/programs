@@ -1,47 +1,42 @@
-//! Where the reader has read each room: conversations-view says what it has on screen of the open
-//! room (`conversations::frame::Shown`), its timeline and each thread apart, and the room's position
-//! moves to it while the pane is visible. The host keeps where each room was read
-//! (`host.read_places`); the pane tells it each place it moves (`host.shown`).
-use crate::Chat;
-use conversations::ReadPosition;
-use serde::{Deserialize, Serialize};
+//! The centre owns positions. The room list supplies first display origins, never reads.
+//! Entry freezes the divider from the centre's first answer, independent of later advances.
 use std::collections::BTreeMap;
+
+use conversations::ReadPosition;
 use view::methods::{
-    NoticeCounts, NotifySeenAll, ReadPlace, ReadPlaces, TellShown, WatchNoticeCounts,
-    WatchReadPlaces,
+    Hosted, Method, NoticeCounts, NotifySeenAll, PartRead, ReadPart, ReadPlace, ReadPlaces,
+    ReadStart, StartReadDisplay, TellShown, WatchNoticeCounts, WatchReadParts, WatchReadPlaces,
 };
 use view::prelude::*;
 
-#[derive(Default, Serialize, Deserialize)]
+use crate::Chat;
+
+#[derive(Default)]
 pub(crate) struct Places {
-    #[serde(skip)]
     pub(crate) positions: BTreeMap<String, ReadPosition>,
-    #[serde(default)]
-    pub(crate) seen: BTreeMap<String, u64>,
-    #[serde(skip)]
-    held: BTreeMap<String, ReadPosition>,
-    #[serde(skip)]
-    seen_written: Option<BTreeMap<String, u64>>,
-    #[serde(skip)]
-    loaded: bool,
-    #[serde(skip)]
+    listed: BTreeMap<String, u64>,
+    parts: BTreeMap<String, PartRead>,
     following: Option<view::Task<()>>,
-    #[serde(skip)]
+    carrying: Option<view::Task<()>>,
     counting: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) notices: BTreeMap<String, u32>,
-    #[serde(skip)]
-    early: BTreeMap<String, conversations::frame::Shown>,
+    notices: BTreeMap<String, u32>,
+    loaded: bool,
 }
 
-fn dot_position(position: &ReadPosition, seen: Option<u64>) -> ReadPosition {
-    let mut dot = position.clone();
-    dot.join(&ReadPosition::at(seen.unwrap_or(0)));
-    dot
-}
-
-pub(crate) fn seen_key(signer: &str) -> String {
-    format!("read-seen/{signer}")
+impl Places {
+    fn entry(&self, id: &str, scoped: bool) -> Option<u64> {
+        if scoped {
+            let part = self.parts.get(id)?;
+            return part.read_to.max(part.display_after);
+        }
+        if !self.loaded {
+            return None;
+        }
+        self.positions
+            .get(id)
+            .map(|position| position.cursor(None))
+            .or_else(|| self.listed.get(id).copied())
+    }
 }
 
 fn kept_key(signer: &str) -> String {
@@ -52,50 +47,115 @@ fn place_key(room: &str) -> String {
     conversations::link::path(&chat::address_of_place(room), None).join("/")
 }
 
-fn told(room: &str, position: &ReadPosition) -> ReadPlace {
-    ReadPlace {
-        conversation: place_key(room),
-        read_to: position.timeline,
-        threads: (position.threads.iter())
-            .map(|(root, to)| (*root, *to))
-            .collect(),
-        since: position.since,
-    }
-}
-
 fn room_of(conversation: &str) -> Option<String> {
     let path: Vec<&str> = conversation.split('/').collect();
     let (at, _) = conversations::link::of(&path)?;
     chat::room_of(&at.resource.key()).filter(|_| at.anchor.is_empty())
 }
 
-fn room_place(place: &ReadPlace) -> Option<(String, ReadPosition)> {
-    let room = room_of(&place.conversation)?;
-    let position = ReadPosition {
-        since: place.since,
-        timeline: place.read_to,
-        threads: place.threads.iter().copied().collect(),
-    };
-    Some((room, position))
-}
-
 impl Chat {
+    pub(crate) fn read_methods(&mut self, hosted: &Hosted, cx: &mut Context<Self>) {
+        let scoped = hosted.has(WatchReadParts::KIND) && hosted.has(StartReadDisplay::KIND);
+        self.reads.scoped = Some(scoped);
+        self.follow_reads(cx);
+    }
+
     pub(crate) fn follow_reads(&mut self, cx: &mut Context<Self>) {
-        if self.reads.places.following.is_some() {
+        let Some(scoped) = self.reads.scoped else {
+            return;
+        };
+        let reader = self.session.connected && !self.session.signer.is_empty();
+        let start = reader && self.reads.places.counting.is_none();
+        if !start {
             return;
         }
-        let follow =
-            cx.follow::<WatchReadPlaces>(chat::PROGRAM.into(), |chat, places, cx| match places {
-                Ok(places) => chat.places_landed(places, cx),
-                Err(refusal) => cx.log_refused("where each room was read", &refusal),
-            });
-        self.reads.places.following = Some(follow);
-        let counting =
+        let counts =
             cx.follow::<WatchNoticeCounts>(chat::PROGRAM.into(), |chat, counts, cx| match counts {
                 Ok(counts) => chat.counts_landed(counts, cx),
                 Err(refusal) => cx.log_refused("how many notices each room holds unread", &refusal),
             });
-        self.reads.places.counting = Some(counting);
+        self.reads.places.counting = Some(counts);
+        if !scoped {
+            let follow =
+                cx.follow::<WatchReadPlaces>(
+                    chat::PROGRAM.into(),
+                    |chat, places, cx| match places {
+                        Ok(places) => chat.places_landed(places, cx),
+                        Err(refusal) => cx.log_refused("where each room was read", &refusal),
+                    },
+                );
+            self.reads.places.following = Some(follow);
+        }
+        self.reads.places.carrying = Some(self.carry_reads(cx));
+        self.list_reads(cx);
+    }
+
+    pub(crate) fn list_reads(&mut self, cx: &mut Context<Self>) {
+        let Some(list) = self.channels.ready() else {
+            return;
+        };
+        let places = &mut self.reads.places;
+        if places.counting.is_none() {
+            return;
+        }
+        let mut listed = BTreeMap::new();
+        let mut starts = Vec::new();
+        for room in list {
+            let id = &room.channel.id;
+            let first = places.listed.get(id).copied().unwrap_or_else(|| {
+                starts.push(ReadStart {
+                    conversation: place_key(id),
+                    display_after: room.head_seq,
+                });
+                room.head_seq
+            });
+            listed.insert(id.clone(), first);
+        }
+        let same_rooms = starts.is_empty() && listed.len() == places.listed.len();
+        if same_rooms {
+            return;
+        }
+        places.listed = listed;
+        let ready = self.reads.scoped == Some(true) && places.carrying.is_none();
+        if ready {
+            self.follow_list(starts, cx);
+        }
+    }
+
+    fn follow_list(&mut self, starts: Vec<ReadStart>, cx: &mut Context<Self>) {
+        let places = &mut self.reads.places;
+        if !starts.is_empty() {
+            cx.host().notify::<StartReadDisplay>(starts);
+        }
+        places.following = None;
+        places.parts.retain(|id, _| places.listed.contains_key(id));
+        if places.listed.is_empty() {
+            return;
+        }
+        let rooms: Vec<_> = places.listed.keys().cloned().collect();
+        let query = rooms
+            .iter()
+            .map(|id| ReadPart {
+                conversation: place_key(id),
+                thread: None,
+            })
+            .collect();
+        places.following =
+            Some(
+                cx.follow::<WatchReadParts>(query, move |chat, result, cx| match result {
+                    Ok(parts) if parts.len() == rooms.len() => {
+                        chat.reads.places.parts = rooms.iter().cloned().zip(parts).collect();
+                        chat.reads_changed(cx);
+                    }
+                    Ok(_) => cx.host().log("host.read_parts: missing room positions"),
+                    Err(refusal) => cx.log_refused("the listed rooms' positions", &refusal),
+                }),
+            );
+    }
+
+    fn reads_changed(&mut self, cx: &mut Context<Self>) {
+        self.settle(crate::settle::Moved::READS, cx);
+        cx.notify();
     }
 
     fn counts_landed(&mut self, counts: NoticeCounts, cx: &mut Context<Self>) {
@@ -109,213 +169,95 @@ impl Chat {
                 unread => notices.insert(room, unread),
             };
         }
-        self.settle(crate::settle::Moved::READS, cx);
-        cx.notify();
+        self.reads_changed(cx);
     }
 
     fn places_landed(&mut self, places: ReadPlaces, cx: &mut Context<Self>) {
-        let held: BTreeMap<String, ReadPosition> =
-            places.places.iter().filter_map(room_place).collect();
-        let reads = &mut self.reads;
-        for (room, position) in &held {
-            let kept = reads.places.positions.entry(room.clone()).or_default();
-            kept.join(position);
-            reads.cursors.insert(room.clone(), kept.timeline);
+        let held = &mut self.reads.places;
+        for place in places.places {
+            let Some(room) = room_of(&place.conversation) else {
+                continue;
+            };
+            held.positions.entry(room).or_default().join(&ReadPosition {
+                since: place.since,
+                timeline: place.read_to,
+                threads: place.threads.into_iter().collect(),
+            });
         }
-        reads.places.held.extend(held);
-        let first = !reads.places.loaded;
-        reads.places.loaded = true;
-        if first {
-            self.carry_reads(cx);
-            self.load_seen(cx);
-            if let Some(list) = self.channels.ready().cloned() {
-                self.channels_landed(list, cx);
-            }
+        held.loaded = true;
+        self.reads_changed(cx);
+    }
+
+    pub(crate) fn take_entry(&mut self, cx: &mut Context<Self>) {
+        let entering = self.reads.entering && self.reads.visible;
+        if !entering {
+            return;
         }
-        self.save_reads(cx);
-        self.settle(crate::settle::Moved::READS, cx);
-        let early = std::mem::take(&mut self.reads.places.early);
-        for shown in early.into_values() {
-            self.shown_landed(shown, cx);
-        }
+        let Some(room) = self.room.as_ref().filter(|room| room.landing.is_none()) else {
+            return;
+        };
+        let Some(cursor) = self.entry_for(&room.id) else {
+            return;
+        };
+        self.reads.entering = false;
+        self.reads.boundary = cursor;
         cx.notify();
     }
 
-    fn carry_reads(&mut self, cx: &mut Context<Self>) {
+    fn entry_for(&self, id: &str) -> Option<u64> {
+        self.reads.places.entry(id, self.reads.scoped?)
+    }
+
+    fn carry_reads(&self, cx: &mut Context<Self>) -> view::Task<()> {
         let host = cx.host();
         let signer = self.session.signer.clone();
-        let asked = async move {
-            let kept =
-                view::store::get::<BTreeMap<String, ReadPosition>>(&host, &kept_key(&signer));
-            let legacy = crate::notifier::reads_key(&signer);
-            let legacy = view::store::get::<BTreeMap<String, u64>>(&host, &legacy);
-            Ok::<_, Error>((kept.await?, legacy.await?))
-        };
-        cx.land(asked, |chat, carried, cx| {
-            let (kept, legacy) = match carried {
-                Ok(carried) => carried,
-                Err(refusal) => return cx.log_refused("the read positions kept before", &refusal),
-            };
-            if kept.is_none() && legacy.is_none() {
-                return;
-            }
-            cx.host().notify::<NotifySeenAll>(());
-            let legacy = (legacy.unwrap_or_default().into_iter())
-                .map(|(room, cursor)| (room, ReadPosition::at(cursor)));
-            let reads = &mut chat.reads;
-            for (room, position) in legacy.chain(kept.unwrap_or_default()) {
-                let held = reads.places.positions.entry(room.clone()).or_default();
-                held.join(&position);
-                reads.cursors.insert(room, held.timeline);
-            }
-            chat.save_reads(cx);
-            let host = cx.host();
-            let signer = &chat.session.signer;
-            view::store::set(
-                &host,
-                &kept_key(signer),
-                None::<&BTreeMap<String, ReadPosition>>,
-            );
-            let legacy = crate::notifier::reads_key(signer);
-            view::store::set(&host, &legacy, None::<&BTreeMap<String, u64>>);
-            cx.notify();
-        })
-        .detach();
-    }
-
-    pub(crate) fn save_reads(&mut self, cx: &mut Context<Self>) {
-        let places = &mut self.reads.places;
-        if !places.loaded {
-            return;
-        }
-        for (room, position) in &places.positions {
-            if places.held.get(room) == Some(position) {
-                continue;
-            }
-            cx.host().notify::<TellShown>(told(room, position));
-            places.held.insert(room.clone(), position.clone());
-        }
-    }
-
-    pub(crate) fn load_seen(&mut self, cx: &mut Context<Self>) {
-        let key = seen_key(&self.session.signer);
-        let asked = view::store::get::<BTreeMap<String, u64>>(&cx.host(), &key);
-        cx.land(asked, |chat, kept, cx| {
-            let kept = match kept {
-                Ok(kept) => kept.unwrap_or_default(),
-                Err(refusal) => return cx.log_refused("the heads each room was seen at", &refusal),
-            };
+        let kept = view::store::get::<BTreeMap<String, ReadPosition>>(&host, &kept_key(&signer));
+        let key = crate::notifier::reads_key(&signer);
+        let legacy = view::store::get::<BTreeMap<String, u64>>(&host, &key);
+        let asked = async move { Ok::<_, Error>((kept.await?, legacy.await?)) };
+        cx.land(asked, move |chat, carried, cx| {
             let places = &mut chat.reads.places;
-            let mut rose = false;
-            for (room, head) in &kept {
-                let held = places.seen.entry(room.clone()).or_default();
-                rose |= *head > *held;
-                *held = (*held).max(*head);
+            places.carrying = None;
+            let mut starts = Vec::new();
+            match carried {
+                Ok((kept, legacy)) => {
+                    let migrating = kept.is_some() || legacy.is_some();
+                    if migrating {
+                        let mut moved = kept.unwrap_or_default();
+                        for (room, cursor) in legacy.unwrap_or_default() {
+                            let position = moved.entry(room).or_default();
+                            position.join(&ReadPosition::at(cursor));
+                        }
+                        host.notify::<NotifySeenAll>(());
+                        for (room, position) in moved {
+                            host.notify::<TellShown>(ReadPlace {
+                                conversation: place_key(&room),
+                                read_to: position.timeline,
+                                threads: position.threads.into_iter().collect(),
+                                since: position.since,
+                            });
+                        }
+                        view::store::remove(&host, &kept_key(&signer));
+                        view::store::remove(&host, &key);
+                    }
+                    starts.extend(places.listed.iter().map(|(id, &display_after)| ReadStart {
+                        conversation: place_key(id),
+                        display_after,
+                    }));
+                }
+                Err(refusal) => cx.log_refused("the read positions kept before", &refusal),
             }
-            places.seen_written = Some(kept);
-            chat.save_seen(cx);
-            if rose {
-                cx.notify();
+            if chat.reads.scoped == Some(true) {
+                chat.follow_list(starts, cx);
             }
         })
-        .detach();
-    }
-
-    fn save_seen(&mut self, cx: &mut Context<Self>) {
-        let places = &mut self.reads.places;
-        let Some(written) = &places.seen_written else {
-            return;
-        };
-        if *written == places.seen {
-            return;
-        }
-        let key = seen_key(&self.session.signer);
-        view::store::set(&cx.host(), &key, Some(&places.seen));
-        places.seen_written = Some(places.seen.clone());
-    }
-
-    pub(crate) fn settle_reads(&mut self, cx: &mut Context<Self>) {
-        if !self.reads.places.loaded {
-            return;
-        }
-        let positions = &mut self.reads.places.positions;
-        for (room, cursor) in &self.reads.cursors {
-            if !positions.contains_key(room) {
-                positions.insert(room.clone(), ReadPosition::at(*cursor));
-            }
-        }
-        if let Some(listed) = self.channels.ready() {
-            let listed: std::collections::HashSet<&str> =
-                listed.iter().map(|info| info.channel.id.as_str()).collect();
-            positions.retain(|room, _| listed.contains(room.as_str()));
-        }
-        let on_screen = (self.room.as_ref())
-            .filter(|_| self.reads.visible)
-            .and_then(|room| self.info(&room.id))
-            .map(|info| (info.channel.id.clone(), info.head_seq));
-        if let Some((room, head)) = on_screen {
-            let held = self.reads.places.seen.entry(room).or_default();
-            *held = (*held).max(head);
-        }
-        self.save_reads(cx);
-        self.save_seen(cx);
-    }
-
-    pub(crate) fn shown_landed(
-        &mut self,
-        shown: conversations::frame::Shown,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.reads.visible {
-            return;
-        }
-        let id = crate::frame::place_of(&shown.at);
-        if !self.reads.places.loaded {
-            self.reads.places.early.insert(id, shown);
-            return;
-        }
-        let Some(position) = self.reads.places.positions.get_mut(&id) else {
-            return;
-        };
-        let mut moved = false;
-        if let Some(to) = shown.read_to {
-            moved |= position.advance(None, to);
-        }
-        for (root, last) in shown.threads {
-            moved |= position.advance(Some(root), last);
-        }
-        if !moved {
-            return;
-        }
-        self.reads.cursors.insert(id, position.timeline);
-        self.save_reads(cx);
-        self.save_seen(cx);
-        cx.notify();
-    }
-
-    pub(crate) fn unread(&self, room: &crate::ChannelInfo) -> bool {
-        let places = &self.reads.places;
-        let id = &room.channel.id;
-        if self.notices(id) > 0 {
-            return true;
-        }
-        if room.head_mine {
-            return false;
-        }
-        match places.positions.get(id) {
-            Some(position) => {
-                let dot = dot_position(position, places.seen.get(id).copied());
-                room.head_seq > dot.cursor(None)
-            }
-            None => (self.reads.cursors.get(id)).is_some_and(|cursor| room.head_seq > *cursor),
-        }
     }
 
     fn notices(&self, room: &str) -> u32 {
         self.reads.places.notices.get(room).copied().unwrap_or(0)
     }
 
-    pub(crate) fn meant_unread(&self, room: &crate::ChannelInfo) -> bool {
+    pub(crate) fn unread(&self, room: &crate::ChannelInfo) -> bool {
         self.notices(&room.channel.id) > 0
     }
 

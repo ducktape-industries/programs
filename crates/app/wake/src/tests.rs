@@ -235,7 +235,8 @@ fn signed(key: &[u8]) -> Origin {
 }
 
 fn world() -> World {
-    let mut chain = MockChain::default();
+    let roles = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
+    let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);

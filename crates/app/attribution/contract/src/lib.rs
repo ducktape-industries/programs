@@ -2,12 +2,16 @@
 //! how strongly, how a reader follows one account's notices, and the keys a reader watches.
 //! Whatever program a network seats at the role speaks it.
 pub use abi::AccountNumber;
-pub use program::{Cause, ProgramId};
+pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const ROLE: &str = "notifications";
+
+pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
+    env.role(ROLE).ok().cloned()
+}
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
@@ -111,12 +115,32 @@ pub enum Strength {
     Quiet,
 }
 
+impl Strength {
+    pub fn of_act_by(actor: &Actor, addressed: bool) -> Strength {
+        match (actor, addressed) {
+            (Actor::Account(_) | Actor::Key(_), true) => Strength::Alert,
+            _ => Strength::Quiet,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Noted {
     pub recipient: AccountNumber,
     pub reason: Reason,
     pub detail: Vec<u8>,
     pub strength: Option<Strength>,
+}
+
+impl Relation {
+    pub fn noted(self, strength: Option<Strength>) -> Noted {
+        Noted {
+            recipient: self.recipient,
+            reason: self.reason,
+            detail: self.detail,
+            strength,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -151,7 +175,9 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     /// The accounts a program's object concerns at its latest revision; null for one never reported.
-    Relations { source: Source } = 0,
+    Relations {
+        source: Source,
+    } = 0,
     /// A page of one account's notices after `after`, oldest first, withdrawals included.
     Notices {
         recipient: AccountNumber,
@@ -164,7 +190,10 @@ pub enum Query {
         page: PageRequest,
     } = 9,
     /// One notice by its number.
-    Notice { seq: u64 } = 10,
+    Notice {
+        seq: u64,
+    } = 10,
+    Head = 11,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -174,6 +203,7 @@ pub enum Reply {
     Relations(Option<Relations>) = 0,
     Notices(PageResponse<Notice>) = 4,
     Notice(Option<Box<Notice>>) = 5,
+    Head(u64) = 6,
 }
 
 pub mod tables {

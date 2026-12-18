@@ -1,79 +1,107 @@
-//! The seen record a pane hears another pane of the device wrote: it draws and writes only when a
-//! head in it rose, and no pane trims the rooms only another pane lists.
+//! Entering a room, observing another pane's read and displaying past activity are separate events.
 use super::*;
-use std::collections::BTreeMap;
-use view::methods::{StoreChanges, StoreSet};
+use view::methods::{
+    HostMethods, Hosted, Method, PartRead, StartReadDisplay, StoreGet, StoreSet, TellShown,
+    WatchReadParts, WatchReadPlaces,
+};
 
-fn open_general() -> (TestAppContext, String) {
-    let mut cx = TestAppContext::new();
-    configure(&mut cx);
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
-                    channel("general", "General", ROOM_ROWS as u64),
-                    channel("random", "Random", 40),
-                ])),
-                query => chat_reply(query),
-            })
-        }),
-    );
-    cx.simulate_resize(1200., 800.);
-    let view = cx.open::<Chat>();
-    seat(&mut cx);
+pub(super) fn earlier_host(cx: &mut TestAppContext) {
+    cx.host().handle::<HostMethods>(|()| {
+        Ok(Hosted {
+            level: view::wire::WIRE_LEVEL,
+            kinds: view::methods::ALL
+                .iter()
+                .copied()
+                .filter(|kind| *kind != WatchReadParts::KIND && *kind != StartReadDisplay::KIND)
+                .map(str::to_owned)
+                .collect(),
+        })
+    });
+}
+
+#[test]
+fn the_first_room_list_does_not_acknowledge_anything_or_choose_an_entry_for_another_window() {
+    let (mut cx, view) = opened();
+    let requests = cx.host().requests::<WatchReadParts>();
+    let parts = requests.last().unwrap();
+    let general = parts
+        .iter()
+        .position(|key| {
+            key.conversation == "@ducktape-industries/chat/room/general" && key.thread.is_none()
+        })
+        .unwrap();
+    let starts = cx.host().requests::<StartReadDisplay>();
+    let listed = starts
+        .iter()
+        .flatten()
+        .filter(|start| start.conversation == "@ducktape-industries/chat/room/general")
+        .collect::<Vec<_>>();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].display_after, 3);
+    assert!(cx.host().requests::<WatchReadPlaces>().is_empty());
+    assert!(view.read(|chat| chat.reads.entering));
+    let feed = cx.host().stream::<WatchReadParts>();
+    let mut snapshot = vec![PartRead::default(); parts.len()];
+    snapshot[general].display_after = Some(1);
+    feed.send(snapshot.clone());
+    cx.run_until_parked();
+    assert_eq!(super::frame::given(&cx).entry, Some(1));
+    snapshot[general].read_to = Some(3);
+    feed.send(snapshot);
+    cx.run_until_parked();
+    assert_eq!(super::frame::given(&cx).entry, Some(1));
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    let key = view.read(|chat| crate::read::seen_key(&chat.session.signer));
-    (cx, key)
+    assert_eq!(super::frame::given(&cx).entry, Some(3));
+    assert_eq!(cx.host().requests::<StartReadDisplay>(), starts);
+    assert!(cx.host().requests::<TellShown>().is_empty());
+    let gets = cx.host().requests::<StoreGet>();
+    let sets = cx.host().requests::<StoreSet>();
+    assert!(gets.iter().all(|key| !key.starts_with("read-seen/")));
+    assert!(sets.iter().all(|(key, _)| !key.starts_with("read-seen/")));
 }
 
-fn held(cx: &TestAppContext, key: &str) -> BTreeMap<String, u64> {
-    cx.host()
-        .kept::<BTreeMap<String, u64>>(key)
-        .unwrap_or_default()
-}
-
-fn heard(cx: &mut TestAppContext, key: &str, seen: &BTreeMap<String, u64>) -> (bool, usize) {
-    let sets = |cx: &TestAppContext| {
-        (cx.host().requests::<StoreSet>().iter())
-            .filter(|(set, _)| set == key)
-            .count()
-    };
-    let before = sets(cx);
-    cx.reports();
-    cx.host().keep(key, seen);
-    cx.host().stream::<StoreChanges>().send(key.to_owned());
+#[test]
+fn late_device_positions_land_before_the_first_origin_without_moving_that_origin() {
+    let (mut cx, view) = opened_with(|cx| cx.host().never::<StoreGet>());
+    cx.update(&view, |chat, _, cx| {
+        chat.channels_landed(vec![channel("general", "General", 7)], cx);
+    });
     cx.run_until_parked();
-    let drew = cx.reports().iter().any(|tick| tick.rendered);
-    (drew, sets(cx) - before)
+    assert!(cx.host().requests::<StartReadDisplay>().is_empty());
+    cx.host().handle::<StoreGet>(|key| {
+        let old = std::collections::BTreeMap::from([("general".to_owned(), 1u64)]);
+        Ok((key == "reads/0102").then(|| view::methods::encode(&old)))
+    });
+    cx.host().answer_held::<StoreGet>();
+    cx.run_until_parked();
+    let shown = cx.host().requests::<TellShown>();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].since, 1);
+    let starts = cx.host().requests::<StartReadDisplay>();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0].len(), 1);
+    assert_eq!(starts[0][0].display_after, 3);
 }
 
 #[test]
-fn a_seen_record_already_held_draws_and_writes_nothing() {
-    let (mut cx, key) = open_general();
-    let kept = held(&cx, &key);
+fn a_disconnected_session_cannot_carry_reads_into_the_next_one() {
+    let (mut cx, _view) = opened_with(|cx| cx.host().never::<StoreGet>());
+    cx.host().stream::<HostSession>().send(Session::default());
+    cx.run_until_parked();
+    cx.host().handle::<StoreGet>(|key| {
+        let old = std::collections::BTreeMap::from([("general".to_owned(), 1u64)]);
+        Ok((key == "reads/0102").then(|| view::methods::encode(&old)))
+    });
+    cx.host().answer_held::<StoreGet>();
+    cx.run_until_parked();
+    assert!(cx.host().requests::<TellShown>().is_empty());
+    assert!(cx.host().requests::<StartReadDisplay>().is_empty());
     assert!(
-        kept.contains_key("general"),
-        "the pane wrote the room it shows: {kept:?}"
+        cx.host()
+            .requests::<StoreSet>()
+            .iter()
+            .all(|(key, _)| key != "reads/0102")
     );
-    assert_eq!(heard(&mut cx, &key, &kept), (false, 0));
-}
-
-#[test]
-fn a_head_another_pane_saw_redraws_and_is_not_written_back() {
-    let (mut cx, key) = open_general();
-    let mut kept = held(&cx, &key);
-    kept.insert("random".into(), 40);
-    assert_eq!(heard(&mut cx, &key, &kept), (true, 0));
-    assert_eq!(held(&cx, &key), kept);
-}
-
-#[test]
-fn a_room_only_another_pane_lists_stays_in_the_record() {
-    let (mut cx, key) = open_general();
-    let mut kept = held(&cx, &key);
-    kept.insert("elsewhere".into(), 7);
-    assert_eq!(heard(&mut cx, &key, &kept), (true, 0));
-    assert_eq!(held(&cx, &key), kept);
 }

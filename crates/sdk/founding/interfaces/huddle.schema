@@ -19,6 +19,37 @@
       }
     ],
     [
+      "Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "readers",
+                "Readers"
+              ],
+              [
+                "group",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "posting",
+                "Posting"
+              ],
+              [
+                "hears_posts",
+                "bool"
+              ],
+              [
+                "moving",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -253,6 +284,25 @@
       }
     ],
     [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -360,6 +410,11 @@
               12,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              13,
+              "Discuss",
+              "Op__Discuss"
             ]
           ]
         }
@@ -396,6 +451,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Discuss",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -601,6 +664,26 @@
       }
     ],
     [
+      "Option<Access>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Access"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Answer>",
       {
         "enum": {
@@ -635,6 +718,26 @@
               1,
               "Some",
               "Call"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
             ]
           ]
         }
@@ -892,6 +995,55 @@
       }
     ],
     [
+      "Posting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Posting__Anyone"
+            ],
+            [
+              1,
+              "Asked",
+              "Posting__Asked"
+            ],
+            [
+              2,
+              "Closed",
+              "Posting__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Posting__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "PublicRoom",
       {
         "struct": {
@@ -983,6 +1135,16 @@
               11,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              12,
+              "Discussable",
+              "Query__Discussable"
+            ],
+            [
+              13,
+              "Label",
+              "Query__Label"
             ]
           ]
         }
@@ -994,6 +1156,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
               [
                 "id",
                 "String"
@@ -1071,6 +1252,25 @@
             "named_fields": [
               [
                 "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
                 "String"
               ]
             ]
@@ -1166,6 +1366,46 @@
       }
     ],
     [
+      "Readers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Readers__Anyone"
+            ],
+            [
+              1,
+              "Peers",
+              "Readers__Peers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Readers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Readers__Peers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1220,6 +1460,16 @@
               9,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              10,
+              "Discussable",
+              "Reply__Discussable"
+            ],
+            [
+              11,
+              "Label",
+              "Reply__Label"
             ]
           ]
         }
@@ -1244,6 +1494,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Listed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Access>"
             ]
           }
         }
@@ -1280,6 +1542,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Vec<Knocking>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Label",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Label>"
             ]
           }
         }

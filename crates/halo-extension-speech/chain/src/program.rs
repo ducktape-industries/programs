@@ -22,7 +22,9 @@ impl Program for Speech {
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         let config: Config = decoded(PROGRAM, "Config", params)?;
-        rules::init(ctx, config)
+        rules::init(ctx, config)?;
+        crate::told::discuss(ctx);
+        Ok(())
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -42,6 +44,8 @@ impl Program for Speech {
                     rules::ring_label(ctx, path)
                 })?)
             }
+            Query::Discussable { .. } => Reply::Discussable(None),
+            Query::Label { kind, id } => Reply::Label(crate::told::label(ctx, &kind, &id)?),
         })
     }
 }
@@ -86,6 +90,10 @@ impl Awaiting for Speech {
             Op::Relay { node, asked } => relay(ctx, node, asked).await,
             Op::Answer { id, answer } => answered(&ctx, id, answer).await,
             Op::Lapse { id } => halo_queue::expire(&ctx, id),
+            Op::Discuss => {
+                crate::told::discuss(&ctx);
+                Ok(())
+            }
         }
     }
 }

@@ -1,13 +1,15 @@
-//! What the open conversation shows, told once each time it moves: the newest root read at its foot
-//! and each thread on screen with its newest reply (a place read whole adds each loaded root's last
-//! reply there). The host keeps it (`host.shown`); a view that frames it and hears is told too.
+//! Each visible row advances only its part. The centre holds the positions; the conversation
+//! follows the threads its timeline offers and tells the centre what entered the viewport.
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use conversations::frame::{Given, SHOWN, Shown};
-use view::methods::{FrameAsking, FrameTell, Framing, ReadPlace, TellShown};
+use view::methods::{
+    FrameAsking, FrameTell, Framing, PartRead, ReadPart, ReadPlace, TellShown, WatchReadParts,
+};
 use view::prelude::*;
 
-use crate::Conversation;
+use crate::{Conversation, Pane, message::ChatMessage};
 
 #[derive(Default)]
 pub(crate) struct Reads {
@@ -15,7 +17,57 @@ pub(crate) struct Reads {
     pub(crate) visible: bool,
     pub(crate) hears: bool,
     pub(crate) whole: bool,
-    told: Option<Shown>,
+    scoped: bool,
+    window: WindowReads,
+}
+
+#[derive(Default)]
+pub(crate) struct Timeline {
+    last: Option<u64>,
+    replies: BTreeMap<u64, u64>,
+}
+
+impl Timeline {
+    pub(crate) fn include(&mut self, row: &conversations::MsgRow) {
+        let root = row.thread.is_none() && row.seq != 0 && !row.deleted;
+        if !root {
+            return;
+        }
+        self.last = self.last.max(Some(row.seq));
+        if let Some(last) = row.last_reply_seq.filter(|_| row.reply_count != 0) {
+            self.replies.insert(row.seq, last);
+        }
+    }
+}
+
+#[derive(Default)]
+struct WindowReads {
+    place: Rc<String>,
+    timeline: Rc<Timeline>,
+    whole_at_foot: bool,
+    parts: BTreeMap<u64, PartRead>,
+    following: Option<view::Task<()>>,
+    appeared: BTreeMap<Option<u64>, u64>,
+    sent: BTreeMap<Option<u64>, u64>,
+}
+
+impl Reads {
+    pub(crate) fn reset(&mut self) {
+        self.window = WindowReads::default();
+    }
+
+    pub(crate) fn offered(&mut self, scoped: bool) {
+        self.scoped = scoped;
+    }
+
+    pub(crate) fn unread(&self, root: u64) -> bool {
+        let Some(part) = self.window.parts.get(&root) else {
+            return false;
+        };
+        let after = part.read_to.max(part.display_after);
+        let latest = self.window.timeline.replies.get(&root).copied();
+        part.unread_notices != 0 || after.is_some_and(|seq| latest > Some(seq))
+    }
 }
 
 impl Conversation {
@@ -47,66 +99,159 @@ impl Conversation {
         self.posts = given.posts;
         self.opens_latest = given.latest;
         self.hosted.given(given.rows);
-        self.reads.told = None;
         self.tell_landing(cx);
         cx.notify();
     }
 
-    fn on_screen(&self) -> Option<Shown> {
-        let room = self.room.as_ref().filter(|_| self.reads.visible)?;
-        let at = crate::place::address(&room.id);
-        if let Some(root) = self.alone() {
-            let thread = room.threads.get(&root);
-            let replies = thread.and_then(|thread| thread.replies.ready());
-            let newest = replies.into_iter().flatten().map(|row| row.seq).max();
-            let threads = newest.map(|newest| (root, newest)).into_iter().collect();
-            return Some(Shown {
-                at,
-                read_to: None,
-                threads,
-            });
+    pub(crate) fn appearance(
+        &self,
+        pane: Pane,
+        message: &ChatMessage,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let part = message.thread;
+        let seq = message.seq;
+        let window = &self.reads.window;
+        let served = seq != 0 && !message.pending && !message.deleted;
+        let belongs = pane.root().is_none() || pane.root() == part;
+        let advances = window.sent.get(&part).is_none_or(|&sent| sent < seq);
+        let watch = self.reads.visible && served && belongs && advances;
+        if !watch {
+            return None;
         }
-        let roots = room.messages.ready().into_iter().flatten();
-        let newest_root = roots
-            .filter(|row| row.thread.is_none())
-            .map(|row| row.seq)
-            .max();
-        let at_its_foot = room.at_tail && !room.landed;
-        let read_to = newest_root.filter(|_| at_its_foot);
+        let place = window.place.clone();
+        let show = cx.listener(move |chat, _: &Bounds<Pixels>, _, cx| {
+            let window = &mut chat.reads.window;
+            if !Rc::ptr_eq(&window.place, &place) {
+                return;
+            }
+            let to = window.appeared.entry(part).or_default();
+            if seq > *to {
+                *to = seq;
+                cx.notify();
+            }
+        });
+        Some(
+            sensor(format!("chat-shown-{}", message.id), div().size_full())
+                .absolute()
+                .inset_0()
+                .on_bounds(show),
+        )
+    }
+
+    fn follow_parts(&mut self, cx: &mut Context<Self>) {
+        let wants_timeline = self.reads.scoped || self.reads.whole;
+        let offered = self.alone().is_none() && wants_timeline;
+        if !offered {
+            return;
+        }
+        self.messages(Pane::Timeline);
         let drawn = self.timeline_drawn.borrow();
-        let mut threads: BTreeMap<u64, u64> = (room.threads.values())
-            .filter(|thread| !self.threads_open.shut(&room.id, thread.root))
-            .filter(|thread| on_screen_below(&drawn, room, thread))
-            .filter_map(|thread| {
-                let replies = thread.replies.ready().into_iter().flatten();
-                let newest = replies.map(|row| row.seq).max()?;
-                Some((thread.root, newest))
+        let Some(folded) = &drawn.folded else {
+            return;
+        };
+        let window = &mut self.reads.window;
+        let timeline = &folded.timeline;
+        let wanted = self.reads.scoped && !timeline.replies.is_empty();
+        let watching = !wanted || window.following.is_some();
+        let unchanged = Rc::ptr_eq(&window.timeline, timeline) && watching;
+        if unchanged {
+            return;
+        }
+        let before = std::mem::replace(&mut window.timeline, timeline.clone());
+        let changed_whole = window.whole_at_foot && before.replies != timeline.replies;
+        if changed_whole {
+            window.sent.remove(&None);
+        }
+        let same_roots =
+            window.following.is_some() && before.replies.keys().eq(timeline.replies.keys());
+        let keep = !self.reads.scoped || same_roots;
+        if keep {
+            return;
+        }
+        window.following = None;
+        window
+            .parts
+            .retain(|root, _| timeline.replies.contains_key(root));
+        if timeline.replies.is_empty() {
+            return;
+        }
+        let at = crate::place::address(&window.place);
+        let conversation = conversations::link::path(&at, None).join("/");
+        let keys: Vec<_> = timeline.replies.keys().copied().collect();
+        let ask = keys
+            .iter()
+            .map(|&root| ReadPart {
+                conversation: conversation.clone(),
+                thread: Some(root),
             })
             .collect();
-        if self.reads.whole && read_to.is_some() {
-            let replied = (room.messages.ready().into_iter().flatten())
-                .filter(|row| row.thread.is_none())
-                .filter_map(|row| Some((row.seq, row.last_reply_seq?)));
-            for (root, last) in replied {
-                let to = threads.entry(root).or_default();
-                *to = (*to).max(last);
-            }
-        }
-        Some(Shown {
-            at,
-            read_to,
-            threads: threads.into_iter().collect(),
-        })
+        window.following =
+            Some(
+                cx.follow::<WatchReadParts>(ask, move |chat, result, cx| match result {
+                    Ok(rows) => {
+                        if rows.len() != keys.len() {
+                            return;
+                        }
+                        chat.reads.window.parts = keys.iter().copied().zip(rows).collect();
+                        cx.notify();
+                    }
+                    Err(refusal) => cx.log_refused("where these threads were read", &refusal),
+                }),
+            );
     }
 
     pub(crate) fn settle_reads(&mut self, cx: &mut Context<Self>) {
-        let shown = self.on_screen();
-        if shown == self.reads.told {
+        let Some(room) = self.room.as_ref().filter(|_| self.reads.visible) else {
+            self.reads.reset();
+            return;
+        };
+        if *self.reads.window.place != room.id {
+            self.reads.reset();
+            self.reads.window.place = Rc::new(room.id.clone());
+        }
+        let at_foot = !room.landed && room.filter.is_none() && room.at_tail;
+        let whole_at_foot = self.reads.whole && at_foot && self.alone().is_none();
+        let arriving = whole_at_foot && !self.reads.window.whole_at_foot;
+        if arriving {
+            self.reads.window.sent.remove(&None);
+        }
+        self.reads.window.whole_at_foot = whole_at_foot;
+        self.follow_parts(cx);
+        let window = &mut self.reads.window;
+        let mut rows = std::mem::take(&mut window.appeared);
+        if rows.is_empty() {
             return;
         }
-        self.reads.told = shown.clone();
-        let Some(shown) = shown else {
+        let last_shown = window
+            .timeline
+            .last
+            .is_some_and(|last| rows.get(&None) == Some(&last));
+        let read_whole = whole_at_foot && last_shown;
+        if read_whole {
+            for (&root, &last) in &window.timeline.replies {
+                let to = rows.entry(Some(root)).or_default();
+                *to = (*to).max(last);
+            }
+        }
+        rows.retain(|part, seq| {
+            let sent = window.sent.entry(*part).or_default();
+            if *sent >= *seq {
+                return false;
+            }
+            *sent = *seq;
+            true
+        });
+        if rows.is_empty() {
             return;
+        }
+        let shown = Shown {
+            at: crate::place::address(&window.place),
+            read_to: rows.remove(&None),
+            threads: rows
+                .into_iter()
+                .filter_map(|(root, seq)| Some((root?, seq)))
+                .collect(),
         };
         cx.host().notify::<TellShown>(ReadPlace {
             conversation: conversations::link::path(&shown.at, None).join("/"),
@@ -123,17 +268,4 @@ impl Conversation {
         let kind = SHOWN.to_owned();
         cx.host().notify::<FrameTell>(FrameAsking { kind, body });
     }
-}
-
-fn on_screen_below(
-    timeline: &crate::state::Drawn,
-    room: &crate::Room,
-    thread: &crate::Thread,
-) -> bool {
-    let keys = timeline.keys.as_slice();
-    let shown = timeline.shown.start.min(keys.len())..timeline.shown.end.min(keys.len());
-    let mut rows = room.messages.ready().into_iter().flatten();
-    let root = rows.find(|row| row.seq == thread.root);
-    let root_shown = root.is_some_and(|row| keys[shown].contains(&row.message_id));
-    root_shown && thread.scroll == crate::state::ThreadScroll::AtEnd
 }

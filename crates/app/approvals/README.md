@@ -45,7 +45,9 @@ request stays open though the op ran.
 
 ## What it tells
 
-Each request is attribution's object `approval/<n>` (`ducktape-industries/attribution`): the
+Each request is reported to whichever program fills the `notifications` role (attribution,
+where a founding seats it; none, and no one is told) as the object `approval/<n>`, at the
+strength of an account's addressed act, since a request names its signers: the
 asker as its author, each signer still to answer as mentioned, and, once the request closes on
 its answers, the asker with a `Result` whose detail names every answer in order, each as its
 word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`). Each change names as its actor the account whose op made it (the asker for `Ask`

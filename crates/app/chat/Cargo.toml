@@ -40,6 +40,8 @@ conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
+# the role the tests seat attribution at, so conversations reports there
+notifications-contract = { path = "../attribution/contract" }
 crosspond = { path = "../../system/crosspond", features = ["light"] }
 scheduler = { path = "../../system/scheduler" }
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }

@@ -23,6 +23,11 @@ impl Program for Huddle {
         ::program::tools::Tools::of::<Op, Query>()
     }
 
+    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        crate::told::discuss(ctx);
+        Ok(())
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         // a call is between accounts: a key that holds none calls no one
         let me = || ctx.sender_account();
@@ -50,6 +55,10 @@ impl Program for Huddle {
                 height,
             } => run_out(ctx, call, account, Ask { asking, height }),
             Op::Migrate { .. } => migrate(ctx),
+            Op::Discuss => {
+                crate::told::discuss(ctx);
+                Ok(())
+            }
         }
     }
 
@@ -73,6 +82,8 @@ impl Program for Huddle {
                     queries::label(ctx, path)
                 })?)
             }
+            Query::Discussable { .. } => Reply::Discussable(None),
+            Query::Label { kind, id } => Reply::Label(crate::told::label(ctx, &kind, &id)?),
         })
     }
 }

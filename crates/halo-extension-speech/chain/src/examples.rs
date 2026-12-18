@@ -157,3 +157,21 @@ pub(crate) fn ringing() -> Query {
 pub(crate) fn setup() -> Query {
     Query::Setup
 }
+
+pub(crate) fn discuss() -> Op {
+    Op::Discuss
+}
+
+pub(crate) fn discussable() -> Query {
+    Query::Discussable {
+        kind: crate::told::RING.into(),
+        id: "callback-1".into(),
+    }
+}
+
+pub(crate) fn label() -> Query {
+    Query::Label {
+        kind: crate::told::RING.into(),
+        id: "callback-1".into(),
+    }
+}

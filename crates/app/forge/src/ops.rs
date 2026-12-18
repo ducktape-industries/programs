@@ -168,6 +168,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Unwatch { .. }
         | Op::Migrate { .. }
         | Op::Unreached { .. }
+        | Op::TellReviews { .. }
         | Op::MergeStage { .. }
         | Op::Trigger { .. }
         | Op::Rerun { .. }
@@ -245,7 +246,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Ask { .. }
         | Op::Heard { .. }
         | Op::AdoptRequired { .. }
-        | Op::Unreached { .. } => Vec::new(),
+        | Op::Unreached { .. }
+        | Op::TellReviews { .. } => Vec::new(),
     };
     Ok(needs)
 }

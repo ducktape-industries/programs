@@ -451,7 +451,7 @@ pub(crate) fn face<E: ParentElement>(
     }
 }
 
-fn titled<E: ParentElement>(
+pub(crate) fn titled<E: ParentElement>(
     into: E,
     icon: &Option<String>,
     within: &[String],

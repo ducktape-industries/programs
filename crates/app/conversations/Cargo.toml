@@ -22,7 +22,8 @@ abi = { workspace = true }
 design = { path = "../../sdk/design" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { path = "../../sdk/ducklink" }
-attribution = { path = "../attribution" }
+# the notifications role's interface: whom each message and reaction is reported for
+notifications-contract = { path = "../attribution/contract" }
 # `files::Query::Stat` and `files::FileObj`: the objects an attachment names, held as it posts
 files = { path = "../files" }
 describe = { path = "../../sdk/describe" }
@@ -47,6 +48,8 @@ words = { path = "../../lib/words" }
 conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
+# seated at the notifications role in the tests of what conversations reports
+attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
 crosspond = { path = "../../system/crosspond", features = ["light"] }
 scheduler = { path = "../../system/scheduler" }

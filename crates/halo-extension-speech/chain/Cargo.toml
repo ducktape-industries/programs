@@ -9,6 +9,10 @@ edition.workspace = true
 scheduler-contract = { path = "../../system/scheduler/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+# `Register`, `Hooks` and `Label`: the name speech answers for a ring
+conversations = { path = "../../app/conversations" }
+# the notifications role's interface: each ring is reported there while it rings
+notifications-contract = { path = "../../app/attribution/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -20,6 +24,8 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 access = { path = "../../system/access" }
+# seated at the notifications role in tests: a ring read back as the notice it is
+attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }

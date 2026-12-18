@@ -60,13 +60,13 @@ that fits stands at its rows up to that box, and its list is
 the one thing that scrolls: the rows grow inside it and overflow, its list state owns the offset,
 and nothing measures the content to set a height. A room's parts stay out
 of it: no Jump to latest. A thread an older post holds draws its
-replies as rows under their root, in the same list. Only the posts on screen read their
-replies, and the replies leave with their post.
+replies as rows under their root, in the same list. Showing a post loads its replies;
+only replies that appear advance the thread. The replies leave with their post.
 
 What the two say to each other is `conversations::frame`, each in borsh:
 
-- `Given { entry }`: the embedder's read position for this reader, where the unread line stands.
-  Read positions are the embedder's: the view never keeps or resets one.
+- `Given { entry }`: where the unread line stands on entry, not itself a report of reading.
+  The embedder supplies the entry line. The device's notification centre owns read positions.
 - `Given { close_only: true, .. }`: the embedder listens only for `CLOSE` (a notice with an
   empty body). The conversation puts a close button just right of its main composer, not the
   list or a reply. The embedder dismisses the frame and restores focus. As without a listener,
@@ -82,8 +82,11 @@ What the two say to each other is `conversations::frame`, each in borsh:
 - `THREAD_OPEN` (`ThreadOpen { at, root }`): asked when a reply count is pressed and an embedder
   hears the frame. `ThreadOpened::Opened` means the embedder opened the thread itself; `Below`, a
   refusal or no answer opens it below its message here.
-- `SHOWN` (`Shown { at, read_to, threads }`): told as the newest message on screen moves, so the
-  embedder can move its read position. It is never answered.
+- `SHOWN` (`Shown { at, read_to, threads }`): each visible message advances its own part. A loaded
+  page or a visible parent alone does not show its replies. The frame reports advances together to
+  `host.shown` and tells the embedder, which need not return them to the host. It is never answered.
+  On hosts offering `host.read_parts`, each reply button follows the position and outstanding
+  notifications of its thread. Neither mounting a button nor subscribing marks a message read.
 - `LANDED` (`Landed { at, seq }`): told once, while an embedder hears, after a route names a
   message of a room and the view lands there. A route that then names that room alone, as the
   embedder's address does once it drops the landing, leaves the view where it stands.
@@ -100,8 +103,8 @@ What the two say to each other is `conversations::frame`, each in borsh:
 - `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal, accessories }`: the embedder's settings and the
   place's facts it owns: fold long messages; the tag whose posts alone are listed; the revision of
   the line under the reader's posts (0 asks none); only the linked post (`inline`); the intro over
-  the first message; `posts` when the embedder sends the place's posts; `whole` when, at its foot,
-  every loaded root's replies are read with it; the revision of the rooms it names (0 names none);
+  the first message; `posts` when the embedder sends the place's posts; `whole` when, on showing the last
+  main row at the foot, the loaded roots' replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens; the revision of the accessories it draws beside messages
   (0 offers none). An embedder's frame carries these as bytes, and a tree view-wire keeps of an
   embedder holds them (`pages-comments-open`): a field appended here rewrites that tree in the

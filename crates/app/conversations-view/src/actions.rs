@@ -295,11 +295,20 @@ impl Conversation {
             .flat_map(|folded| folded.rows.iter().zip(folded.messages.iter()))
             .map(|(row, message)| (row.message_id.as_str(), (row, message)))
             .collect();
+        let mut timeline = crate::read::Timeline::default();
+        let context = usize::from(held_above && rows.len() > 1);
         let mut messages: Vec<ChatMessage> = rows
             .iter()
-            .map(|row| match before.get(row.message_id.as_str()) {
-                Some((was, message)) if *was == row => (*message).clone(),
-                _ => chat_message(row.clone(), names, &rooms, stored),
+            .enumerate()
+            .map(|(index, row)| {
+                let on_timeline = pane == Pane::Timeline && index >= context;
+                if on_timeline {
+                    timeline.include(row);
+                }
+                match before.get(row.message_id.as_str()) {
+                    Some((was, message)) if *was == row => (*message).clone(),
+                    _ => chat_message(row.clone(), names, &rooms, stored),
+                }
             })
             .collect();
         for (row, message) in rows.iter().zip(&mut messages) {
@@ -311,11 +320,11 @@ impl Conversation {
             message.post = post.cloned();
         }
         mark_message_groups(&mut messages, boundary);
-        let context = usize::from(held_above && messages.len() > 1);
         rows.drain(..context);
         messages.drain(..context);
         let messages: Rc<[ChatMessage]> = messages.into();
         drawn.folded = Some(Folded {
+            timeline: Rc::new(timeline),
             stamps,
             held_above,
             rows,

@@ -7,7 +7,7 @@ use conversations::Address;
 use conversations::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, Given, LANDED,
     Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS, RoomsAsk,
-    SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    SEALED_OPEN, SealedOpen, SealedOpened, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -171,12 +171,6 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         let body = &asked.body;
-        if asked.kind == SHOWN {
-            if let Some(shown) = frame::decode::<Shown>(body) {
-                self.shown_landed(shown, cx);
-            }
-            return;
-        }
         if asked.kind == LANDED {
             if let Some(landed) = frame::decode::<Landed>(body) {
                 self.landing_taken(landed, cx);

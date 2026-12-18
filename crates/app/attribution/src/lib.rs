@@ -150,6 +150,10 @@ pub enum Query {
     #[reads(tables::NOTICES, state::CHANGES)]
     #[tool_query(description = "One notice by its change's number; null for no such change and for a change that is no notice. Answered to its recipient as Notices is, and to the program whose object it is about.", example = crate::examples::notice)]
     Notice { seq: u64 },
+    #[ask(Reply::Head(u64))]
+    #[reads(state::SEQ)]
+    #[tool_query(description = "The number of the newest change recorded, 0 for none: a reader that starts following an account's notices reads what stands now (LiveNotices) and goes on with Notices after this number, so it reads none of the account's past.", example = crate::examples::head)]
+    Head,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -160,6 +164,7 @@ pub enum Reply {
     Change(Option<Change>),
     Notices(PageResponse<Notice>),
     Notice(Option<Notice>),
+    Head(u64),
 }
 
 pub fn describe(op: &Op) -> describe::Description {

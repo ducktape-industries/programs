@@ -16,10 +16,12 @@ use crate::{
 pub struct Harness;
 
 fn registrations(ctx: &ExecCtx) {
-    let register = attribution::Op::Register {
-        deliver: attributed_as(),
-    };
-    ctx.emit(attribution::PROGRAM, &register, ::program::Reply::None);
+    if let Some(seat) = notifications_contract::seated(ctx.env()) {
+        let register = notifications_contract::Op::Register {
+            deliver: attributed_as(),
+        };
+        ctx.emit(&seat, &register, ::program::Reply::None);
+    }
     crate::posted::watch_posts(ctx);
 }
 

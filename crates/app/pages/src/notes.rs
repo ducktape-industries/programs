@@ -1,9 +1,9 @@
-//! Every account a version or a block tells through attribution: the accounts a block's or a
-//! version note's marks mention.
+//! Every account a version or a block tells through the notifications role: the accounts a
+//! block's or a version note's marks mention.
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, ExecCtx, Reply};
-use attribution::{Actor, Object, Reason, Relation, Update};
+use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
 
 use crate::{BlockId, Marked, PageId, Style};
 
@@ -60,18 +60,21 @@ fn attribute(
     revision: u64,
     relations: Vec<Relation>,
 ) {
-    let update = Update {
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return;
+    };
+    let actor = Actor::Account(sender);
+    let made = Strength::of_act_by(&actor, true);
+    let told = relations.into_iter();
+    let report = Report {
         object,
         revision,
-        actor: Actor::Account(sender),
-        relations,
+        actor,
+        relations: told.map(|related| related.noted(Some(made))).collect(),
         transfers: Vec::new(),
     };
-    ctx.emit(
-        attribution::PROGRAM,
-        &attribution::Op::Attribute(update),
-        Reply::None,
-    );
+    let op = notifications_contract::Op::Report(report);
+    ctx.emit(&seat, &op, Reply::None);
 }
 
 pub(crate) fn tell_mentioned(

@@ -4,8 +4,9 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    attribute, change_at, changes, changes_of, changes_to, changes_to_after, index, index_notices,
-    live_notices, live_to, migrate, notice, notices, register, registered, relations, report,
+    attribute, change_at, changes, changes_of, changes_to, changes_to_after, head, index,
+    index_notices, live_notices, live_to, migrate, notice, notices, register, registered,
+    relations, report,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -73,6 +74,7 @@ impl Program for Attribution {
                 Ok(Reply::Notices(live_notices(ctx, recipient, &page)?))
             }
             Query::Notice { seq } => Ok(Reply::Notice(notice(ctx, seq)?)),
+            Query::Head => Ok(Reply::Head(head(ctx)?)),
         }
     }
 }

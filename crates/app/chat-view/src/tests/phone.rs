@@ -89,16 +89,14 @@ fn the_rooms_page_lists_channels_and_direct_messages_with_their_counts() {
 
 #[test]
 fn an_unread_room_wears_its_dot_and_a_read_one_none() {
-    let (mut cx, view) = phone();
+    use view::methods::{NoticeCount, NoticeCounts, WatchNoticeCounts};
+    let (mut cx, _view) = phone();
     assert!(cx.find("chat-rooms-channel-general-unread").is_none());
-    cx.update(&view, |chat, _, cx| {
-        chat.reads.cursors.insert("general".into(), 1);
-        chat.reads
-            .places
-            .positions
-            .insert("general".into(), conversations::ReadPosition::at(1));
-        chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
+    cx.host().stream::<WatchNoticeCounts>().send(NoticeCounts {
+        counts: vec![NoticeCount {
+            conversation: "@ducktape-industries/chat/room/general".into(),
+            unread: 1,
+        }],
     });
     cx.run_until_parked();
     assert!(cx.find("chat-rooms-channel-general-unread").is_some());

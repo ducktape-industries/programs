@@ -13,12 +13,17 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 abi.workspace = true
 view = { path = "../../sdk/view" }
+error = { path = "../../sdk/error" }
 programs = { path = "../../system/programs" }
 ducklink = { path = "../../sdk/ducklink" }
 sidebar = { path = "../sidebar" }
 hierarchy = { path = "../hierarchy" }
 attribution = { path = "../attribution" }
 conversations = { path = "../conversations" }
+# the reasons forge, huddle and speech report that their own notifiers still raise: skipped here
+forge = { path = "../forge" }
+huddle = { path = "../huddle" }
+speech = { path = "../../halo-extension-speech/chain" }
 identity = { path = "../../system/identity" }
 borsh.workspace = true
 serde.workspace = true

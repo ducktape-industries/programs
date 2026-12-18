@@ -1,11 +1,11 @@
-//! What conversations tells attribution as a message is posted, edited or deleted: who it is for
-//! (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's concerns),
-//! none where they turned it off (a direct room's agent aside), and who watches.
+//! What conversations tells the notifications role as a message is posted, edited or deleted: who
+//! it is for (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's
+//! concerns), none where they turned it off (a direct room's agent aside), and who watches.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
-use attribution::{Actor, Object, Reason, Relation, Update};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSerialize};
+use notifications_contract::{Actor, Noted, Object, Reason, Relation, Report, Source, Strength};
 use store::{PageRequest, PageResponse};
 
 use crate::listen::{InRoom, in_room, listeners, manager, watchers};
@@ -154,8 +154,11 @@ pub(crate) fn report(
     old: Option<&MsgRow>,
     row: &MsgRow,
 ) -> Result<(), Error> {
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
     let after = reached(ctx, old, row)?;
-    let unrelated = after.is_empty() && (old.is_none() || !held(ctx, row)?);
+    let unrelated = after.is_empty() && (old.is_none() || !held(ctx, &seat, row)?);
     if unrelated {
         return Ok(());
     }
@@ -163,22 +166,34 @@ pub(crate) fn report(
         Principal::Account(number) => Actor::Account(*number),
         Principal::Root => Actor::System,
     };
-    let update = Update {
+    let relations = after.into_iter().map(|told| noted(told, &actor)).collect();
+    let report = Report {
         object: Object {
             kind: MESSAGE.into(),
             id: row.message_id.clone(),
         },
         revision: revision(row),
         actor,
-        relations: after,
+        relations,
         transfers: Vec::new(),
     };
-    ctx.emit(
-        attribution::PROGRAM,
-        &attribution::Op::Attribute(update),
-        Reply::Wanted,
-    );
+    let op = notifications_contract::Op::Report(report);
+    ctx.emit(&seat, &op, Reply::Wanted);
     Ok(())
+}
+
+fn noted(told: Relation, actor: &Actor) -> Noted {
+    let addressed = match &told.reason {
+        Reason::Mention => true,
+        Reason::Defined(reason) => [DIRECT, CHANNEL, HERE].contains(&reason.as_str()),
+        _ => false,
+    };
+    let here = told.reason == Reason::Defined(HERE.into());
+    let strength = match (Strength::of_act_by(actor, addressed), here) {
+        (Strength::Alert, true) => Strength::Present,
+        (made, _) => made,
+    };
+    told.noted(Some(strength))
 }
 
 fn reached(ctx: &QueryCtx, old: Option<&MsgRow>, row: &MsgRow) -> Result<Vec<Relation>, Error> {
@@ -202,7 +217,12 @@ fn reached(ctx: &QueryCtx, old: Option<&MsgRow>, row: &MsgRow) -> Result<Vec<Rel
         .filter(|recipient| !peer_agents.contains(recipient))
         .collect();
     let muted = crate::hearing::muted(ctx, &row.root_key, &asked)?;
-    Ok(related(row, &muted))
+    let readers = crate::opened::access(ctx, &row.root_key)?.map(|access| access.readers);
+    let may_read = |relation: &Relation| {
+        let readers = readers.as_ref();
+        readers.is_none_or(|readers| readers.admit(relation.recipient))
+    };
+    Ok(related(row, &muted).into_iter().filter(may_read).collect())
 }
 
 pub(crate) fn reached_by(
@@ -249,20 +269,20 @@ fn peer_agents(ctx: &QueryCtx, peers: &[AccountNumber]) -> Result<Vec<AccountNum
     Ok(agents)
 }
 
-fn held(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
-    let source = attribution::Source {
+fn held(ctx: &QueryCtx, seat: &ProgramId, row: &MsgRow) -> Result<bool, Error> {
+    let source = Source {
         program: ctx.env().program.clone(),
         object: Object {
             kind: MESSAGE.into(),
             id: row.message_id.clone(),
         },
     };
-    let asked = attribution::Query::Relations { source };
-    match ctx.query(attribution::PROGRAM, &asked) {
-        Ok(attribution::Reply::Relations(held)) => {
+    let asked = notifications_contract::Query::Relations { source };
+    match ctx.query(seat, &asked) {
+        Ok(notifications_contract::Reply::Relations(held)) => {
             Ok(held.is_some_and(|held| !held.relations.is_empty()))
         }
-        Ok(other) => Err(unexpected_reply(attribution::PROGRAM, "Relations", &other)),
+        Ok(other) => Err(unexpected_reply(seat, "Relations", &other)),
         Err(_) => Ok(false),
     }
 }
@@ -282,25 +302,28 @@ pub(crate) fn reaction(
     row: &MsgRow,
     emoji: &str,
     on: bool,
-) -> Result<Option<Update>, Error> {
+) -> Result<Option<Report>, Error> {
     let (Principal::Account(reactor), Principal::Account(author)) = (reactor, &row.author) else {
         return Ok(None);
     };
     if reactor == author {
         return Ok(None);
     }
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return Ok(None);
+    };
     let object = Object {
         kind: REACTION.into(),
         id: reaction_id(&row.root_key, row.seq, *reactor, emoji),
     };
-    let source = attribution::Source {
+    let source = Source {
         program: ctx.env().program.clone(),
         object: object.clone(),
     };
-    let asked = attribution::Query::Relations { source };
-    let held = match ctx.query(attribution::PROGRAM, &asked) {
-        Ok(attribution::Reply::Relations(held)) => held,
-        Ok(other) => return Err(unexpected_reply(attribution::PROGRAM, "Relations", &other)),
+    let asked = notifications_contract::Query::Relations { source };
+    let held = match ctx.query(&seat, &asked) {
+        Ok(notifications_contract::Reply::Relations(held)) => held,
+        Ok(other) => return Err(unexpected_reply(&seat, "Relations", &other)),
         Err(_) => return Ok(None),
     };
     let related = held.as_ref().is_some_and(|held| !held.relations.is_empty());
@@ -315,14 +338,15 @@ pub(crate) fn reaction(
         emoji: emoji.to_owned(),
     };
     let relations = match relates {
-        true => vec![Relation {
+        true => vec![Noted {
             recipient: *author,
             reason: Reason::Defined(REACTION.into()),
             detail: abi::encode(&reacted),
+            strength: Some(Strength::Quiet),
         }],
         false => Vec::new(),
     };
-    Ok(Some(Update {
+    Ok(Some(Report {
         object,
         revision: held.map_or(0, |held| held.revision) + 1,
         actor: Actor::Account(*reactor),
@@ -331,13 +355,13 @@ pub(crate) fn reaction(
     }))
 }
 
-pub(crate) fn reacted(ctx: &ExecCtx, updates: Vec<Update>) {
-    if updates.is_empty() {
+pub(crate) fn reacted(ctx: &ExecCtx, reports: Vec<Report>) {
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return;
+    };
+    if reports.is_empty() {
         return;
     }
-    ctx.emit(
-        attribution::PROGRAM,
-        &attribution::Op::AttributeBatch { updates },
-        Reply::Wanted,
-    );
+    let told = notifications_contract::Op::ReportBatch { reports };
+    ctx.emit(&seat, &told, Reply::Wanted);
 }

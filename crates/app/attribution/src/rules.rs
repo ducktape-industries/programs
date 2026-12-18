@@ -657,6 +657,10 @@ pub(crate) fn live_notices(
         })
 }
 
+pub(crate) fn head(ctx: &QueryCtx) -> Result<u64, Error> {
+    Ok(SEQ.get(ctx)?.unwrap_or(0))
+}
+
 pub(crate) fn notice(ctx: &QueryCtx, seq: u64) -> Result<Option<Notice>, Error> {
     let Some(change) = CHANGES.get(ctx, &seq)? else {
         return Ok(None);

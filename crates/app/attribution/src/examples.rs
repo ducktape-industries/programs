@@ -155,3 +155,7 @@ pub(crate) fn live_notices() -> Query {
 pub(crate) fn notice() -> Query {
     Query::Notice { seq: 1 }
 }
+
+pub(crate) fn head() -> Query {
+    Query::Head
+}

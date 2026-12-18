@@ -499,6 +499,12 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Unreached { step } => crate::collect::unreached(ctx, step).map(|()| None),
+        Op::TellReviews { after, limit } => {
+            crate::told::tell_reviews(ctx, after, limit).map(|next| {
+                ctx.set_return_data(abi::encode(&next));
+                None
+            })
+        }
         Op::Retarget {
             repo,
             from,

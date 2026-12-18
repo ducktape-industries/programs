@@ -5,9 +5,9 @@ edition.workspace = true
 
 [dependencies]
 abi = { workspace = true }
-# each account a note or a version mentions is told through attribution
-attribution = { path = "../attribution" }
 borsh = { workspace = true }
+# each account a note or a version mentions is told through the notifications role
+notifications-contract = { path = "../attribution/contract" }
 # a page's comments are its conversation: pages registers, answers its hooks and hands its notes
 conversations = { path = "../conversations" }
 # the records of the keys conversations takes over as the notes move (ownership Offer)
@@ -27,5 +27,7 @@ sha2 = { workspace = true }
 words = { path = "../../lib/words" }
 
 [dev-dependencies]
+# the program the tests seat at the notifications role
+attribution = { path = "../attribution" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }

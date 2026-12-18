@@ -13,6 +13,7 @@ use crate::{
 
 mod places;
 mod public;
+mod told;
 
 const ADA: u64 = 1;
 const BO: u64 = 2;

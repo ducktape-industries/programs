@@ -9,7 +9,7 @@ use ::program::{
     Reply as Wanted, code, corrupt, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
-use attribution::{Actor, Object, Reason, Relation, Update};
+use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
 use programs_contract::Entry;
 
 use crate::state::{
@@ -259,28 +259,39 @@ fn end(ctx: &ExecCtx, id: u64, what: String) -> Result<(), Error> {
     };
     let stop = if what.contains('\n') { "" } else { "." };
     let detail = format!("Wake {id} is over: {what}{stop}");
+    let seat = notifications_contract::seated(ctx.env());
+    let text = match &seat {
+        Some(_) => what,
+        None => format!("{what}; not told: no program fills the notifications role"),
+    };
     row.ended = Some(Ended {
         height: ctx.env().height,
-        text: what,
+        text,
     });
     WAKES.put(ctx, &id, &row);
     disarm(ctx, &row)?;
-    let update = Update {
+    let Some(seat) = seat else {
+        return Ok(());
+    };
+    let actor = Actor::Program(PROGRAM.into());
+    let made = Strength::of_act_by(&actor, true);
+    let report = Report {
         object: Object {
             kind: KIND.into(),
             id: id.to_string(),
         },
         revision: 1,
-        actor: Actor::Program(PROGRAM.into()),
-        relations: vec![Relation {
+        actor,
+        relations: vec![Noted {
             recipient: row.account,
             reason: Reason::Result,
             detail: detail.into_bytes(),
+            strength: Some(made),
         }],
         transfers: Vec::new(),
     };
-    let told = attribution::Op::Attribute(update);
-    let sent = ctx.emit(attribution::PROGRAM, &told, Wanted::Wanted);
+    let told = notifications_contract::Op::Report(report);
+    let sent = ctx.emit(&seat, &told, Wanted::Wanted);
     TELLING.put(ctx, &sent.seq, &id);
     Ok(())
 }

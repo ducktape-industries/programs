@@ -987,6 +987,11 @@
               10,
               "Notice",
               "Query__Notice"
+            ],
+            [
+              11,
+              "Head",
+              "Query__Head"
             ]
           ]
         }
@@ -1080,6 +1085,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Head",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1381,6 +1394,11 @@
               5,
               "Notice",
               "Reply__Notice"
+            ],
+            [
+              6,
+              "Head",
+              "Reply__Head"
             ]
           ]
         }
@@ -1405,6 +1423,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Change>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Head",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }

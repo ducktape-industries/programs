@@ -48,7 +48,7 @@ impl Chat {
             || self.session.chain_id != prev.chain_id;
         let account_changed = self.session.account != prev.account;
         let reader_replaced = reader_changed || account_changed;
-        if reader_changed || account_changed {
+        if reader_replaced {
             let account = self.session.account;
             if let Some(room) = &mut self.room {
                 room.reader = account;
@@ -58,11 +58,18 @@ impl Chat {
             self.seated = Loadable::Idle;
             self.seated_asked.clear();
             self.listening_asked = false;
-            if prev.connected && self.session.connected {
-                self.refresh(cx);
-            }
         }
-        if self.session.connected && (reader_replaced || !prev.connected) {
+        let disconnected = prev.connected && !self.session.connected;
+        let reset = reader_replaced || disconnected;
+        if reset {
+            self.rereading_channels = None;
+            self.reads.boundary = 0;
+            self.reads.entering = self.reads.visible;
+            self.reads.places = Default::default();
+            self.create = None;
+        }
+        let arrived = self.session.connected && (reader_replaced || !prev.connected);
+        if arrived {
             self.read_device(cx);
         }
         if reader_changed {
@@ -75,15 +82,10 @@ impl Chat {
                 self.load_choices(cx);
             }
         }
-        if reader_changed || (prev.connected && !self.session.connected) {
-            self.reads.cursors.clear();
-            self.reads.places = Default::default();
-            self.create = None;
-        }
         if self.session.connected && (reader_changed || !prev.connected) {
             self.load_kept(cx);
         }
-        if !prev.connected && self.session.connected {
+        if arrived {
             self.load_channels(cx);
             self.refresh(cx);
         }

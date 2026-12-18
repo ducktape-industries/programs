@@ -8,11 +8,11 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # a task's conversation: task registers its hooks, answers them and says who follows it
 conversations = { path = "../conversations" }
-# a task's owner and requester are its relations, told to attribution while it is open
-attribution = { path = "../attribution" }
+# a task's owner and requester are its relations, told to the notifications role while it is open
+notifications-contract = { path = "../attribution/contract" }
 # a finished task asks harness to close the conversations bound there
 harness = { path = "../harness" }
-# identity says which accounts involved are agents: every step wakes them, a person hears a status change alone
+# identity says which accounts involved are agents: every step wakes them, and none is sent to a person
 identity-contract = { path = "../../system/identity/contract" }
 # `SetThreads`: only the vote or the holder of task's name turns threads in its conversations
 programs = { path = "../../system/programs" }
@@ -27,5 +27,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# the program the tests seat at the notifications role, whose ops task's reports decode as
+attribution = { path = "../attribution" }
 # a fake crosspond says which network the tests' links are on
 crosspond-contract = { path = "../../system/crosspond/contract" }

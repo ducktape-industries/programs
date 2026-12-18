@@ -978,6 +978,8 @@ fn the_notifications_interface_is_this_programs_own_wire() {
         asked(role::Query::Notice { seq }),
         role::Reply::Notice(Some(Box::new(ring.clone())))
     );
+    assert_eq!(asked(role::Query::Head), role::Reply::Head(seq));
+    assert_eq!(abi::encode(&role::Query::Head), abi::encode(&Query::Head));
     let reported = source("t");
     let of_the_object = role::Query::Relations {
         source: reported.clone(),

@@ -99,10 +99,10 @@ mod wire;
 mod woken;
 
 pub use ::program::{BlobId, Principal};
-pub use attribution::Change;
 pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use identity_contract::{AccountNumber, Standing};
 pub use model::Event;
+pub use notifications_contract::Change;
 pub use program::Harness;
 pub use reading::unescaped as result_text;
 pub use store::{PageRequest, PageResponse};

@@ -1,6 +1,6 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
-//! reader by the key: the heads each room was seen at (the unread dots), the workspace folders the
-//! reader closed, the rooms opened here, whether long messages fold and where threads open.
+//! reader by the key: the workspace folders the reader closed, the rooms opened here, whether
+//! long messages fold and where threads open.
 use std::collections::BTreeSet;
 
 use view::prelude::*;

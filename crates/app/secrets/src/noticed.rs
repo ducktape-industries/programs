@@ -1,9 +1,9 @@
-//! What secrets tells attribution and conversations about each ask: its owner while it waits for
-//! them, withdrawn once it does not, and the label its notice reads.
+//! What secrets tells the notifications role and conversations about each ask: its owner while it
+//! waits for them, withdrawn once it does not, and the label its notice reads.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
-use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::BorshSerialize;
 use conversations::{Hooks, Label, Tags};
+use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
 
 use crate::asks::ask_row;
 use crate::{AskRow, AskState, Query, Reply};
@@ -32,18 +32,24 @@ fn actor(ctx: &ExecCtx) -> Result<Actor, Error> {
 }
 
 fn send(ctx: &ExecCtx, id: u64, revision: u64, relations: Vec<Relation>) -> Result<(), Error> {
-    let update = Update {
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
+    let actor = actor(ctx)?;
+    let made = Strength::of_act_by(&actor, true);
+    let told = relations.into_iter();
+    let report = Report {
         object: Object {
             kind: ASK.into(),
             id: id.to_string(),
         },
         revision,
-        actor: actor(ctx)?,
-        relations,
+        actor,
+        relations: told.map(|related| related.noted(Some(made))).collect(),
         transfers: Vec::new(),
     };
-    let op = attribution::Op::Attribute(update);
-    ctx.emit(attribution::PROGRAM, &op, ::program::Reply::None);
+    let op = notifications_contract::Op::Report(report);
+    ctx.emit(&seat, &op, ::program::Reply::None);
     Ok(())
 }
 

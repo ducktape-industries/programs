@@ -9,6 +9,7 @@ use super::parts::{HAIRLINE, face};
 use super::rich;
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
+use crate::ui::reply_mark::Replies;
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use conversations::Reaction;
@@ -128,6 +129,7 @@ pub(super) fn row(
                 }))
                 .children(gutter),
         )
+        .children(chat.appearance(pane, message, cx))
         .child(content(chat, message, pane, cx, theme, ladder));
     let row = design::dense(row);
     match message.pending {
@@ -237,7 +239,8 @@ fn content(
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
         .children(threaded.then(|| {
             let replies = design::plural(message.reply_count, "reply", "replies");
-            thread_button(message, message.seq, replies, cx, theme, ladder)
+            let mark = Replies::of(chat, message.seq);
+            thread_button(message, message.seq, replies, mark, cx, theme, ladder)
         }))
         .children(
             message
@@ -245,7 +248,7 @@ fn content(
                 .filter(|_| pane == Pane::Timeline && !chat.flat())
                 .map(|root| {
                     let said = words::IN_A_THREAD.to_owned();
-                    thread_button(message, root, said, cx, theme, ladder)
+                    thread_button(message, root, said, Replies(None), cx, theme, ladder)
                 }),
         )
         .children(mark)
@@ -613,6 +616,7 @@ fn thread_button(
     message: &ChatMessage,
     root: u64,
     replies: String,
+    mark: Replies,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -629,7 +633,7 @@ fn thread_button(
         ladder,
     )
     .role(Role::Button)
-    .aria_label(words::open_thread(&replies))
+    .aria_label(mark.label(&replies))
     .focusable()
     .on_click(open)
     .consumes_click();
@@ -642,6 +646,7 @@ fn thread_button(
         .gap(design::space::XS)
         .text_type(ladder.secondary)
         .font_weight(FontWeight::MEDIUM)
+        .children(mark.dot(theme))
         .child(design::icon("message-square", THREAD_ICON).text_color(theme.muted))
         .child(replies)
         .child(design::icon("chevron-right", THREAD_ICON).text_color(theme.muted))

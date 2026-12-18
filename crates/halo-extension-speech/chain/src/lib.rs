@@ -6,6 +6,7 @@ mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
+pub mod told;
 pub mod words;
 
 pub use program::Speech;
@@ -114,6 +115,8 @@ pub enum Op {
     Answer { id: u64, answer: halo_queue::Answer },
     #[tool_op(description = "This program's own scheduled run alone: an ask its node left unanswered for its whole wait lapses, refusing the session.", example = crate::examples::lapse)]
     Lapse { id: u64 },
+    #[tool_op(description = "Register with conversations the name speech answers for a ring (kind ring, id the ring's), which a reader of the rung person's notices shows, as speech's init does on a new network. Anyone may; sending it again changes nothing.", example = crate::examples::discuss)]
+    Discuss,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -252,6 +255,13 @@ pub enum Query {
     #[reads(RINGS)]
     #[tool_query(description = "The plain-text label of each speech link path a reader shows, a page at a time: a ring's link (<room>/<ring>) reads as its reason.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::Discussable(Option<conversations::Access>))]
+    #[tool_query(description = "For conversations: always null, since nothing of speech's is a place people post at.", example = crate::examples::discussable)]
+    Discussable { kind: String, id: String },
+    #[ask(Reply::Label(Option<conversations::Label>))]
+    #[reads(RINGS)]
+    #[tool_query(description = "For conversations: a ring that rings (kind ring, id the ring's) as a notice names it, its reason, and its link path, [<room>, <ring>]; null once it was answered, declined or ran out.", example = crate::examples::label)]
+    Label { kind: String, id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -265,6 +275,8 @@ pub enum Reply {
     Serving(PageResponse<Served>),
     Pending(PageResponse<Row>),
     LinkPreviews(::store::labels::Labels),
+    Discussable(Option<conversations::Access>),
+    Label(Option<conversations::Label>),
 }
 
 pub fn body(setup: &str, offer: &str) -> Result<Vec<u8>, String> {
@@ -347,6 +359,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Answer { id, .. } => (format!("Answer speech ask {id}"), Vec::new()),
         Op::Lapse { id } => (format!("Speech ask {id} lapses"), Vec::new()),
+        Op::Discuss => (
+            "Register the names speech answers with conversations".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -368,7 +384,8 @@ fn op_variants_only_append() {
             "Serve",
             "Relay",
             "Answer",
-            "Lapse"
+            "Lapse",
+            "Discuss"
         ]
     );
 }

@@ -426,8 +426,15 @@ fn world_as(id: &str) -> World {
 }
 
 fn world_founded(id: &str, roles: ::program::Roles) -> World {
+    let notices = attribution::PROGRAM;
+    let roles = ::program::MockHost::roles_and(roles, notifications_contract::ROLE, notices);
+    world_seating(id, roles)
+}
+
+fn world_seating(id: &str, roles: ::program::Roles) -> World {
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
+    let notices = roles.get(notifications_contract::ROLE).cloned();
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
@@ -438,6 +445,10 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat_awaiting::<Model>(model::PROGRAM);
     chain.seat::<attribution::Attribution>(attribution::PROGRAM);
+    let attributes: ::program::ProgramId = attribution::PROGRAM.into();
+    if let Some(notices) = notices.filter(|notices| *notices != attributes) {
+        chain.seat::<attribution::Attribution>(notices);
+    }
     chain.seat_awaiting::<Harness>(id);
     chain.seat_awaiting::<wake::Wake>(wake::PROGRAM);
     chain.seat::<files::Files>(files::PROGRAM);
@@ -2709,6 +2720,35 @@ fn a_summary_refused_as_too_long_covers_less_and_never_ends_on_the_models_turn()
         ["assistant", "assistant", "user", "assistant", "user"]
     );
     assert_eq!(messages[0]["content"][0]["type"], "compaction");
+}
+
+#[test]
+fn a_change_is_taken_only_from_the_program_at_the_notifications_role() {
+    let roles = ::program::MockHost::roles_with(notifications_contract::ROLE, "notices");
+    let world = world_seating(PROGRAM, roles);
+    let chain = &world.chain;
+    let change = attribution::Change {
+        seq: 99,
+        source: attribution::Source {
+            program: chat::PROGRAM.into(),
+            object: attribution::Object {
+                kind: "message".into(),
+                id: "m1".into(),
+            },
+        },
+        revision: 9,
+        recipient: world.agent,
+        reason: attribution::Reason::Mention,
+        kind: attribution::Kind::Added,
+        detail: Vec::new(),
+        actor: attribution::Actor::Account(world.ada),
+        cause: attribution::Cause::Direct,
+        height: 1,
+    };
+    let handed = Op::Attributed(Box::new(change));
+    let unseated = ::program::Origin::Program(attribution::PROGRAM.into());
+    let refused = chain.submit(unseated, PROGRAM, &handed);
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
 }
 
 #[test]

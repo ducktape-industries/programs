@@ -5,8 +5,8 @@ use ::program::{
     BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, code, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use attribution::{Actor, Change, Kind as Changed, Reason, Source};
 use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
+use notifications_contract::{Actor, Change, Kind as Changed, Reason, Source};
 
 use crate::config::Pin;
 use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
@@ -995,11 +995,13 @@ pub(crate) fn own_posts(
 }
 
 fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
-    let from_attribution_or_held_back_by_harness =
-        ctx.sent_by(attribution::PROGRAM).is_ok() || ctx.sent_by(&ctx.env().program).is_ok();
-    if !from_attribution_or_held_back_by_harness {
+    let seat = notifications_contract::seated(ctx.env());
+    let from_the_role = seat.is_some_and(|seat| ctx.sent_by(&seat).is_ok());
+    let held_back_by_harness = ctx.sent_by(&ctx.env().program).is_ok();
+    let delivered = from_the_role || held_back_by_harness;
+    if !delivered {
         return Err(unauthorized(
-            "only attribution delivers a change, and harness one it held back",
+            "only the program at the notifications role delivers a change, and harness one it held back",
         ));
     }
     if crate::woken::from_wake(ctx, &change)? {

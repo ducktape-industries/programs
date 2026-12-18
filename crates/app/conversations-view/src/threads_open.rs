@@ -39,10 +39,6 @@ impl ThreadsOpening {
         let to = (from + dy).clamp(0., pane.max(0.));
         (self.dragged_to.entry(room.to_owned()).or_default()).insert(root, to);
     }
-
-    pub(crate) fn shut(&self, room: &str, root: u64) -> bool {
-        at(&self.dragged_to, room, root).is_some_and(|tall| tall <= 0.)
-    }
 }
 
 fn at(heights: &BTreeMap<String, BTreeMap<u64, f32>>, room: &str, root: u64) -> Option<f32> {
@@ -165,7 +161,6 @@ mod tests {
         assert_eq!(opening.tallest("a", 1, 1000.), 1000.);
         opening.drag("a", 1, -5000., 1000.);
         assert_eq!(opening.tallest("a", 1, 1000.), 0.);
-        assert!(opening.shut("a", 1));
     }
 
     #[test]

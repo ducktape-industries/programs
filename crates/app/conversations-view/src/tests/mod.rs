@@ -232,6 +232,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stream::<view::methods::LiveTracks>();
     let _ = cx.host().stream::<view::methods::HostDebug>();
     let _ = cx.host().stream::<view::methods::FramingGiven>();
+    let _ = cx.host().stream::<view::methods::WatchReadParts>();
     cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
     let _ = cx.host().stand::<harness::Harness>();
     cx.host()

@@ -98,6 +98,7 @@ fn op_variants_only_append() {
             "Retarget",
             "Prune",
             "Unreached",
+            "TellReviews",
         ]
     );
 }
