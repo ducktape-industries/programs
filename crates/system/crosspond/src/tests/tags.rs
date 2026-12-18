@@ -28,6 +28,18 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("DeliverCarded", 24),
     ("PeerReads", 25),
     ("DeliverPictures", 26),
+    ("Spoken", 27),
+    ("Heard", 28),
+    ("Offer", 29),
+    ("Withdraw", 30),
+    ("Request", 31),
+    ("Claim", 32),
+    ("Serve", 33),
+    ("Received", 34),
+    ("Failed", 35),
+    ("Cancel", 36),
+    ("Said", 37),
+    ("Unspoken", 38),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
@@ -52,6 +64,13 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("PeerReads", 20),
     ("Cards", 21),
     ("Waiting", 22),
+    ("Spoken", 23),
+    ("Speaking", 24),
+    ("Heard", 25),
+    ("Offers", 26),
+    ("Carriage", 27),
+    ("Open", 28),
+    ("Claimed", 29),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];
