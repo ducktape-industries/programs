@@ -82,6 +82,51 @@ fn a_seat_taken_while_the_view_was_away_takes_join_away_when_it_comes_back() {
 }
 
 #[test]
+fn a_joined_room_shows_no_join_while_the_room_list_and_its_seats_are_read_again() {
+    let (mut cx, view) = opened();
+    assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
+    cx.host().never::<Ask<::chat::Chat>>();
+    cx.update(&view, |chat, _, cx| chat.load_channels(cx));
+    cx.run_until_parked();
+    answer_both(&cx.host(), |query| Ok(chat_reply(query)));
+    cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::chat::Chat>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("General"), "{:?}", cx.texts());
+    assert!(
+        cx.find("chat-room-reading").is_none(),
+        "the list is back and its seats are out: {:?}",
+        cx.texts()
+    );
+    answer_both(&cx.host(), |query| Ok(chat_reply(query)));
+    cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_room_listed_since_the_seats_were_read_shows_no_join_until_its_seat_is_read() {
+    let (mut cx, view) = opened();
+    cx.host().never::<Ask<::chat::Chat>>();
+    cx.update(&view, |chat, _, cx| {
+        let mut rooms = chat.channels.ready().cloned().expect("the rooms are read");
+        rooms.push(channel("launch", "Launch", 1));
+        chat.channels_landed(rooms, cx);
+        chat.open("launch".into(), cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.find("chat-room-reading").is_none(),
+        "launch's seat is out: {:?}",
+        cx.texts()
+    );
+    seats(&cx, &[]);
+    cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn details_offer_leave_where_the_reader_sits() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| chat.toggle_details(cx));

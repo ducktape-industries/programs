@@ -75,11 +75,9 @@ impl Chat {
     }
 
     fn listed_for_me(&self, info: &ChannelInfo) -> bool {
-        let Some(seats) = self.seated.ready() else {
-            return true;
-        };
+        let unseated = self.seat(&info.channel.id) == Some(false);
         let open = (self.room.as_ref()).is_some_and(|room| room.id == info.channel.id);
-        seats.contains(&info.channel.id) || open || self.unread(info)
+        !unseated || open || self.unread(info)
     }
 
     pub(crate) fn lines<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Line<'a>> {

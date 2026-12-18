@@ -375,7 +375,11 @@ impl Chat {
         let Some(me) = self.me() else {
             return;
         };
-        let asked: Vec<String> = (self.channels.ready().into_iter().flatten())
+        let Some(channels) = self.channels.ready() else {
+            self.seated_asked.clear();
+            return;
+        };
+        let asked: Vec<String> = (channels.iter())
             .filter(|info| !chat::is_direct(&info.channel.id))
             .map(|info| info.channel.id.clone())
             .collect();
@@ -388,12 +392,10 @@ impl Chat {
             self.seated = Loadable::Ready(Default::default());
             return;
         }
-        let read = crate::queries::seated(cx.host(), me, asked);
+        let read = crate::queries::seated(cx.host(), me, asked.clone());
         let read = async move {
-            let rooms = read.await?;
-            Ok(rooms
-                .into_iter()
-                .collect::<std::collections::BTreeSet<String>>())
+            let held = read.await?;
+            Ok(crate::joining::Seats::answered(asked, held))
         };
         cx.load_then(
             self,

@@ -123,7 +123,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) posted: BTreeSet<String>,
     #[serde(skip)]
-    pub(crate) seated: Loadable<BTreeSet<String>>,
+    pub(crate) seated: Loadable<crate::joining::Seats>,
     #[serde(skip)]
     pub(crate) seated_asked: Vec<String>,
     // where the workspace files each room of the list, and each folder that holds one

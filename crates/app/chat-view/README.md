@@ -37,7 +37,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header and a strip under
-  its conversation (`ui/join.rs`). `Chat::lines` shows listed top-level rooms and folders together
+  its conversation (`ui/join.rs`). A seat is known only for the rooms chat's last `Seated` answer
+  covered (`Seats`, `joining.rs`): a room it did not cover, such as one listed since or every
+  room while the list itself is read again, shows neither Join nor Leave and stays listed. `Chat::lines` shows listed top-level rooms and folders together
   in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
   Nested folders follow the top level in their existing position order. Rooms under entries and
   unfiled rooms follow in chat's order. Direct rooms stay separate.
