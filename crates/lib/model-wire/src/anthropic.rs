@@ -1,6 +1,8 @@
 //! Anthropic's Messages API as the harness wire: a request's body, its server-sent events folded
 //! into harness events, an answer that is no reply read as a failure, a thread's summary, and a
 //! model's window.
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value, json};
 
 use crate::budget::{Window, header};
@@ -153,19 +155,21 @@ pub(crate) fn body_with_status(request: &Request, ask: Ask, status: Option<&str>
     if !system.is_empty() {
         body.insert("system".into(), Value::Array(system));
     }
-    let mut messages: Vec<Value> = request.messages.iter().map(message_json).collect();
+    let follows_a_deferral: Vec<bool> = std::iter::once(false)
+        .chain(request.messages.iter().map(defers_a_server_tool))
+        .collect();
+    let mut messages: Vec<Value> = request
+        .messages
+        .iter()
+        .zip(&follows_a_deferral)
+        .map(|(message, follows)| message_json(message, *follows))
+        .collect();
     if ask == Ask::Turn {
         let last = messages.last_mut();
         mark(last.and_then(|message| message["content"].as_array_mut()?.last_mut()));
+        let last_follows_a_deferral = follows_a_deferral[messages.len().saturating_sub(1)];
         if let Some(text) = status.and_then(text_block) {
-            match messages.last_mut() {
-                Some(message) if message["role"] == "user" => {
-                    if let Some(blocks) = message["content"].as_array_mut() {
-                        blocks.push(text);
-                    }
-                }
-                _ => messages.push(json!({ "role": "user", "content": [text] })),
-            }
+            place_status(&mut messages, text, last_follows_a_deferral);
         }
     }
     body.insert("messages".into(), Value::Array(messages));
@@ -180,9 +184,9 @@ pub(crate) fn body_with_status(request: &Request, ask: Ask, status: Option<&str>
     Value::Object(body)
 }
 
-fn message_json(message: &Message) -> Value {
+fn message_json(message: &Message, follows_a_deferral: bool) -> Value {
     let (role, mut content) = match message {
-        Message::User { blocks } => ("user", user_content(blocks)),
+        Message::User { blocks } => ("user", user_content(blocks, follows_a_deferral)),
         Message::Assistant { blocks, .. } => {
             let content: Vec<Value> = blocks.iter().filter_map(block_json).collect();
             ("assistant", content)
@@ -192,6 +196,73 @@ fn message_json(message: &Message) -> Value {
         content.push(json!({ "type": "text", "text": "(nothing)" }));
     }
     json!({ "role": role, "content": content })
+}
+
+const IMAGE_LEFT_OUT: &str = "(an image left out: a failed tool result holds only text)";
+
+fn defers_a_server_tool(message: &Message) -> bool {
+    let Message::Assistant { blocks, .. } = message else {
+        return false;
+    };
+    let answered: BTreeSet<String> = blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::ServerToolResult { sealed } => answers(sealed),
+            _ => None,
+        })
+        .collect();
+    blocks.iter().any(|block| match block {
+        Block::ServerToolUse { id, .. } => !answered.contains(id),
+        _ => false,
+    })
+}
+
+fn place_status(messages: &mut Vec<Value>, status: Value, follows_a_deferral: bool) {
+    let last_is_user = messages
+        .last()
+        .is_some_and(|message| message["role"] == "user");
+    if !last_is_user {
+        messages.push(json!({ "role": "user", "content": [status] }));
+        return;
+    }
+    let last = messages
+        .last_mut()
+        .and_then(|message| message["content"].as_array_mut());
+    let Some(blocks) = last else {
+        return;
+    };
+    if follows_a_deferral {
+        into_last_result(blocks, status);
+        return;
+    }
+    blocks.push(status);
+}
+
+fn into_last_result(blocks: &mut Vec<Value>, block: Value) {
+    let last_result = blocks
+        .iter()
+        .rposition(|spelled| spelled["type"] == "tool_result");
+    let Some(index) = last_result else {
+        blocks.push(block);
+        return;
+    };
+    let result = &mut blocks[index];
+    let failed = result["is_error"] == true;
+    let mut content = match result["content"].take() {
+        Value::Array(content) => content,
+        Value::String(text) => text_block(&text).into_iter().collect(),
+        _ => Vec::new(),
+    };
+    content.push(kept_in(failed, block));
+    result["content"] = Value::Array(content);
+}
+
+fn kept_in(failed: bool, block: Value) -> Value {
+    let a_failed_result_refuses_it = failed && block["type"] != "text";
+    if a_failed_result_refuses_it {
+        return json!({ "type": "text", "text": IMAGE_LEFT_OUT });
+    }
+    block
 }
 
 fn image(media: &str, data: &str) -> Value {
@@ -206,12 +277,18 @@ fn shown(shown: &Shown) -> Option<Value> {
     }
 }
 
-fn user_content(blocks: &[UserBlock]) -> Vec<Value> {
+fn user_content(blocks: &[UserBlock], follows_a_deferral: bool) -> Vec<Value> {
     let (mut content, beside): (Vec<Value>, Vec<Value>) = blocks
         .iter()
-        .flat_map(user_block)
+        .flat_map(|block| user_block(block, follows_a_deferral))
         .partition(|block| block["type"] == "tool_result");
-    content.extend(beside);
+    if !follows_a_deferral {
+        content.extend(beside);
+        return content;
+    }
+    for block in beside {
+        into_last_result(&mut content, block);
+    }
     content
 }
 
@@ -224,7 +301,7 @@ fn tool_result(call: &str, failed: bool, content: Value) -> Value {
     })
 }
 
-fn user_block(block: &UserBlock) -> Vec<Value> {
+fn user_block(block: &UserBlock, follows_a_deferral: bool) -> Vec<Value> {
     match block {
         UserBlock::Text { text } => text_block(text).into_iter().collect(),
         UserBlock::Image { media, data } => vec![image(media, data)],
@@ -237,6 +314,13 @@ fn user_block(block: &UserBlock) -> Vec<Value> {
             .iter()
             .any(|shown| matches!(shown, Shown::Image { .. })) =>
         {
+            if follows_a_deferral {
+                let kept = content
+                    .iter()
+                    .filter_map(shown)
+                    .map(|block| kept_in(true, block));
+                return vec![tool_result(call, true, Value::Array(kept.collect()))];
+            }
             let (words, beside) = match &content[..] {
                 [Shown::Text { text }, beside @ ..] => (text.as_str(), beside),
                 beside => ("", beside),

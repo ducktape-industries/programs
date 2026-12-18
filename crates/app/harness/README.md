@@ -296,7 +296,8 @@ or one reported with that success. Local metadata and a transport status alone a
 
 Ordinary conversation turns opt in with `x-harness-account-context: quota` in the internal `/turn`
 request. Model builds the snapshot at assignment and again on reassignment. The node appends it
-after the reusable conversation, outside the last Anthropic cache mark. It contains no account name,
+after the reusable conversation, outside the last Anthropic cache mark; after a turn whose server tool the API deferred it goes
+inside the last tool result, which then holds the mark, since that answer takes only tool results. It contains no account name,
 label, credential or provider error text. The header is not forwarded to the provider. The stored
 prompt, metadata, image and compaction requests don't carry a snapshot.
 

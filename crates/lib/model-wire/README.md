@@ -78,6 +78,13 @@ An Anthropic summary request keeps the request's tools defined, since its messag
 uses, and sets `tool_choice` none, so the model answers only the summary; a Codex summary
 carries no tools.
 
+A user message answering a turn whose server tool the API deferred (a `server_tool_use` with no
+result in its own message, which the API runs once that turn's calls are answered) holds only
+`tool_result` blocks, as the Messages API requires there. Each result keeps what it carries, a
+failed result holding a note in place of each image (it may hold only text); whatever else the
+message carries, a turn's status included, goes inside its last result, which then holds the
+cache mark.
+
 ## Codex web search
 
 `ServerTool::WebSearch` adds the Codex `web_search` hosted tool beside function tools.

@@ -738,3 +738,152 @@ fn transient_status_follows_the_reusable_input_and_does_not_move_tool_results() 
         );
     }
 }
+
+fn deferred_fetch() -> Message {
+    assistant(
+        lane(),
+        vec![
+            Block::ToolUse {
+                id: "toolu_1".into(),
+                name: "files_read".into(),
+                input: r#"{"path":"/a"}"#.into(),
+            },
+            Block::ServerToolUse {
+                id: "srvtoolu_1".into(),
+                name: "web_fetch".into(),
+                input: r#"{"url":"https://example.com"}"#.into(),
+            },
+        ],
+    )
+}
+
+fn answered(failed: bool, content: Vec<Shown>) -> Message {
+    Message::User {
+        blocks: vec![UserBlock::Result {
+            call: "toolu_1".into(),
+            failed,
+            content,
+        }],
+    }
+}
+
+fn sent_turn(messages: Vec<Message>, status: Option<&str>) -> Value {
+    use model_wire::adapt::{self, Ask as Action, Credential, Provider};
+    let asked = request(messages);
+    let sent = adapt::spell_with_status(
+        Provider::Anthropic,
+        &Action::Turn,
+        &asked,
+        Credential::Key,
+        status,
+    )
+    .unwrap();
+    serde_json::from_slice(&sent.body).unwrap()
+}
+
+fn kinds(message: &Value) -> Vec<&str> {
+    let blocks = message["content"].as_array().unwrap();
+    blocks
+        .iter()
+        .filter_map(|block| block["type"].as_str())
+        .collect()
+}
+
+#[test]
+fn the_answer_to_a_turn_whose_server_tool_was_deferred_holds_only_tool_results() {
+    let read = vec![Shown::Text {
+        text: "read".into(),
+    }];
+    let messages = vec![deferred_fetch(), answered(false, read)];
+    let sent = sent_turn(messages, Some("quota"));
+    let answer = &sent["messages"][1];
+    assert_eq!(kinds(answer), ["tool_result"]);
+    let result = &answer["content"][0];
+    assert_eq!(
+        result["content"],
+        json!([{ "type": "text", "text": "read" }, { "type": "text", "text": "quota" }])
+    );
+    assert!(result["cache_control"].is_object());
+}
+
+#[test]
+fn a_failed_result_behind_a_deferred_server_tool_keeps_its_words_and_leaves_its_image_out() {
+    let broke = vec![
+        Shown::Text {
+            text: "broke".into(),
+        },
+        Shown::Image {
+            media: "image/png".into(),
+            data: "AAAA".into(),
+        },
+    ];
+    let messages = vec![deferred_fetch(), answered(true, broke)];
+    let sent = sent_turn(messages, None);
+    let answer = &sent["messages"][1];
+    assert_eq!(kinds(answer), ["tool_result"]);
+    let result = &answer["content"][0];
+    assert_eq!(result["is_error"], true);
+    assert_eq!(kinds(result), ["text", "text"]);
+    assert_eq!(result["content"][0]["text"], "broke");
+    assert!(result["cache_control"].is_object());
+}
+
+#[test]
+fn a_failed_results_image_behind_a_deferred_server_tool_stays_a_note_in_its_own_result() {
+    let two_calls = assistant(
+        lane(),
+        vec![
+            Block::ToolUse {
+                id: "toolu_1".into(),
+                name: "files_read".into(),
+                input: "{}".into(),
+            },
+            Block::ToolUse {
+                id: "toolu_2".into(),
+                name: "files_read".into(),
+                input: "{}".into(),
+            },
+            Block::ServerToolUse {
+                id: "srvtoolu_1".into(),
+                name: "web_fetch".into(),
+                input: "{}".into(),
+            },
+        ],
+    );
+    let screenshot = vec![
+        Shown::Text {
+            text: "broke".into(),
+        },
+        Shown::Image {
+            media: "image/png".into(),
+            data: "AAAA".into(),
+        },
+    ];
+    let fine = vec![Shown::Text {
+        text: "fine".into(),
+    }];
+    let results = Message::User {
+        blocks: vec![
+            UserBlock::Result {
+                call: "toolu_1".into(),
+                failed: true,
+                content: screenshot,
+            },
+            UserBlock::Result {
+                call: "toolu_2".into(),
+                failed: false,
+                content: fine,
+            },
+        ],
+    };
+    let sent = sent_turn(vec![two_calls, results], None);
+    let answer = &sent["messages"][1];
+    assert_eq!(kinds(answer), ["tool_result", "tool_result"]);
+    let failed = &answer["content"][0];
+    assert_eq!(failed["tool_use_id"], "toolu_1");
+    assert_eq!(kinds(failed), ["text", "text"]);
+    assert_eq!(failed["content"][0]["text"], "broke");
+    let succeeded = &answer["content"][1];
+    assert_eq!(succeeded["tool_use_id"], "toolu_2");
+    assert_eq!(succeeded["content"], "fine");
+}
