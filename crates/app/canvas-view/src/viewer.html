@@ -3,29 +3,132 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<style>html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; overflow: hidden; }</style>
+<style>
+html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; }
+#stage img { display: block; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+body.touch { touch-action: none; user-select: none; -webkit-user-select: none; }
+body.touch iframe { position: absolute; left: 0; top: 0; visibility: hidden; }
+body.touch #stage { display: block; }
+</style>
 </head>
 <body>
 <iframe id="grida" src="https://grida.co/embed/v1"></iframe>
+<div id="stage"></div>
 <script>
 (() => {
   const grida = document.getElementById("grida");
+  const stage = document.getElementById("stage");
+  const touch = TOUCH;
+  if (touch) document.body.classList.add("touch");
   const socket = new WebSocket(SOCKET);
   let ready = false;
   let loaded = false;
   let focused = null;
+  let shown = null;
+  let asked = 0;
+  let pictures = [];
+  let urls = [];
+  let column = false;
+  let looked_at = null;
+  let fitted_to = null;
+  const camera = { x: 0, y: 0, scale: 1 };
   const queued = [];
   const tell = (message, moved) => {
     if (!ready) return queued.push([message, moved]);
     grida.contentWindow.postMessage(message, "*", moved || []);
   };
+  const apply = () => {
+    stage.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+  };
+  const fit = () => {
+    const width = stage.offsetWidth;
+    const height = stage.offsetHeight;
+    if (!width || !height) return;
+    const across = innerWidth / width;
+    camera.scale = column ? across : Math.min(across, innerHeight / height);
+    camera.x = (innerWidth - width * camera.scale) / 2;
+    camera.y = column ? 0 : (innerHeight - height * camera.scale) / 2;
+    apply();
+  };
+  const drawn = () => {
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls = pictures.filter(Boolean).map((data) => URL.createObjectURL(new Blob([data], { type: "image/svg+xml" })));
+    const images = urls.map((url) => {
+      const image = new Image();
+      image.src = url;
+      return image;
+    });
+    stage.replaceChildren(...images);
+    const drawn_for = looked_at;
+    Promise.all(images.map((image) => image.decode().catch(() => null))).then(() => {
+      if (drawn_for === fitted_to) return;
+      fitted_to = drawn_for;
+      fit();
+    });
+  };
+  const picture = () => {
+    if (!touch || !shown) return;
+    const scene = focused ? focused.scene : (shown.scenes_ref || [])[0];
+    const frames = focused ? [focused.frame] : ((shown.links || {})[scene] || []);
+    asked += 1;
+    column = !focused;
+    looked_at = focused ? `frame:${focused.frame}` : `scene:${scene}`;
+    pictures = frames.map(() => null);
+    if (!frames.length) return drawn();
+    if (!focused) tell({ type: "grida:load-scene", sceneId: scene });
+    frames.forEach((frame, at) => tell({
+      type: "grida:export",
+      requestId: `${asked}:${at}`,
+      nodeId: frame,
+      format: { format: "SVG" },
+    }));
+  };
   const focus = () => {
-    if (!focused) return tell({ type: "grida:fit", selector: "*" });
+    if (!focused) {
+      tell({ type: "grida:fit", selector: "*" });
+      return picture();
+    }
     tell({ type: "grida:load-scene", sceneId: focused.scene });
     tell({ type: "grida:select", nodeIds: [focused.frame] });
     tell({ type: "grida:fit", selector: "selection" });
     tell({ type: "grida:select", nodeIds: [] });
+    picture();
   };
+  const fingers = new Map();
+  let gesture = null;
+  const spread_of = (points) => points.length > 1 ? Math.hypot(points[0][0] - points[1][0], points[0][1] - points[1][1]) : 0;
+  const middle_of = (points) => points.reduce((sum, point) => [sum[0] + point[0] / points.length, sum[1] + point[1] / points.length], [0, 0]);
+  const begin = () => {
+    const points = [...fingers.values()];
+    gesture = { middle: middle_of(points), spread: spread_of(points), x: camera.x, y: camera.y, scale: camera.scale };
+  };
+  addEventListener("pointerdown", (event) => {
+    if (!touch) return;
+    fingers.set(event.pointerId, [event.clientX, event.clientY]);
+    begin();
+  });
+  addEventListener("pointermove", (event) => {
+    if (!fingers.has(event.pointerId)) return;
+    fingers.set(event.pointerId, [event.clientX, event.clientY]);
+    const points = [...fingers.values()];
+    const middle = middle_of(points);
+    const spread = spread_of(points);
+    const pinched = gesture.spread > 0 && spread > 0;
+    const by = pinched ? spread / gesture.spread : 1;
+    camera.scale = gesture.scale * by;
+    camera.x = middle[0] - (gesture.middle[0] - gesture.x) * by;
+    camera.y = middle[1] - (gesture.middle[1] - gesture.y) * by;
+    apply();
+  });
+  const lift = (event) => {
+    if (fingers.delete(event.pointerId)) begin();
+  };
+  addEventListener("pointerup", lift);
+  addEventListener("pointercancel", lift);
+  addEventListener("resize", () => {
+    if (touch) fit();
+  });
   addEventListener("message", (event) => {
     if (event.source !== grida.contentWindow) return;
     const message = event.data || {};
@@ -37,11 +140,18 @@
       loaded = true;
       focus();
     }
+    if (message.type === "grida:export-result") {
+      const [round, at] = String(message.requestId).split(":").map(Number);
+      if (round !== asked) return;
+      pictures[at] = message.data || false;
+      if (pictures.every((picture) => picture !== null)) drawn();
+    }
   });
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (message.type === "show") {
       loaded = false;
+      shown = message.document.document;
       const bytes = new TextEncoder().encode(JSON.stringify(message.document)).buffer;
       tell({ type: "grida:load", data: bytes, format: "grida1" }, [bytes]);
     }

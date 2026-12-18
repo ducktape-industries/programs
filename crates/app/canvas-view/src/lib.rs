@@ -146,7 +146,7 @@ impl Render for Canvas {
         }
         let viewer = web(
             format!("grida-viewer-{}", self.room),
-            viewer::page(&self.room),
+            viewer::page(&self.room, window.touch()),
         )
         .track(&self.viewer)
         .serves(

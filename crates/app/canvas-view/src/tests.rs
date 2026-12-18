@@ -452,7 +452,7 @@ fn a_canvas_link_the_app_opens_shows_that_canvas() {
     assert!(cx.find(EDITOR).is_none(), "no editor runs with no canvas");
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
-    assert_eq!(page(&cx, "grida-viewer-plan"), viewer::page("plan"));
+    assert_eq!(page(&cx, "grida-viewer-plan"), viewer::page("plan", false));
     assert!(
         cx.find("grida-plan").is_none(),
         "a routed canvas opens in the viewer"
@@ -607,4 +607,18 @@ fn a_canvas_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
     cx.host().stream::<HostReturn>().send(canvas.clone());
     cx.run_until_parked();
     assert_eq!(last(&cx), Some(Navigation::Replace(canvas)));
+}
+
+#[test]
+fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
+    let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
+    cx.simulate_touch(true);
+    routes.send(PLAN.to_owned());
+    cx.run_until_parked();
+    let url = match cx.node("grida-viewer-plan") {
+        wire::Node::Web { url, .. } => url.clone(),
+        other => panic!("no web piece: {other:?}"),
+    };
+    assert_eq!(url, viewer::page("plan", true));
+    assert!(cx.find("canvas/edit").is_none(), "a finger only views");
 }
