@@ -762,6 +762,18 @@ pub fn placed_queued(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<V
         .collect())
 }
 
+pub fn queued_after(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<Vec<Queued>, Error> {
+    let mut range = QUEUED.prefix_of(&());
+    if let Some(after) = after {
+        range = range.after(QUEUED.key(&after));
+    }
+    let rows = QUEUED.scan(ctx, range.limit(limit))?;
+    Ok(rows
+        .into_iter()
+        .map(|(_, waiting)| waiting.queued)
+        .collect())
+}
+
 pub fn queued_rows() -> Vec<u8> {
     QUEUED.prefix_of(&()).start
 }

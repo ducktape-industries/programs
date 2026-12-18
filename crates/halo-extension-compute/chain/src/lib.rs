@@ -214,17 +214,18 @@ impl Awaiting for Compute {
                     )));
                 }
                 let kind = Kind::of(&run);
+                let node = roomiest(&ctx, &kind)?;
                 let queue = halo_queue::Queue {
                     ask: abi::encode(&run),
                     delivery: Delivery::Events { deliver },
                     wait,
-                    unclaimed,
+                    unclaimed: unclaimed.filter(|_| node.is_none()),
                 };
                 let id = halo_queue::queue(&ctx, queue, expiring).await?;
                 let line = format!("compute accepted run {id}");
                 let accepted = json!({ "line": line, "accepted": { "run": id } });
                 halo_queue::tell_queued(&ctx, id, event("note", &accepted.to_string()))?;
-                hand(&ctx, id, kind).await
+                handed_to(&ctx, id, kind, node).await
             }
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Events(events) => {
@@ -484,7 +485,12 @@ fn roomiest(ctx: &QueryCtx, kind: &Kind) -> Result<Option<Vec<u8>>, Error> {
 }
 
 async fn hand(ctx: &Ctx, id: u64, kind: Kind) -> Result<(), Error> {
-    match roomiest(ctx, &kind)? {
+    let node = roomiest(ctx, &kind)?;
+    handed_to(ctx, id, kind, node).await
+}
+
+async fn handed_to(ctx: &Ctx, id: u64, kind: Kind, node: Option<Vec<u8>>) -> Result<(), Error> {
+    match node {
         Some(node) => {
             halo_queue::assign_untimed(ctx, id, node.clone()).await?;
             seat(ctx, &node)

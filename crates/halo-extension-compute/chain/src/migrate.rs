@@ -73,7 +73,7 @@ fn unreported(ctx: &ExecCtx, limit: u32) -> Result<Option<Migrating>, Error> {
 
 fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Migrating>, Error> {
     let size = u64::from(limit.max(1));
-    let queued = halo_queue::placed_queued(ctx, after, size)?;
+    let queued = halo_queue::queued_after(ctx, after, size)?;
     for waiting in &queued {
         let kind = Kind::of(&run_of(&waiting.ask)?);
         WAITING.insert(ctx, &(kind.key(), waiting.id));
