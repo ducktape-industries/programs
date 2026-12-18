@@ -169,6 +169,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Loadable<T> {
 // lands only over the failure: once the slot is written, its answer is dropped.
 pub struct Reread<T> {
     shown: Loadable<T>,
+    refused: Option<Error>,
     again: bool,
     out: Option<Task<()>>,
 }
@@ -177,6 +178,7 @@ impl<T> Default for Reread<T> {
     fn default() -> Self {
         Self {
             shown: Loadable::Idle,
+            refused: None,
             again: false,
             out: None,
         }
@@ -187,6 +189,7 @@ impl<T> From<Loadable<T>> for Reread<T> {
     fn from(shown: Loadable<T>) -> Self {
         Self {
             shown,
+            refused: None,
             again: false,
             out: None,
         }
@@ -206,6 +209,36 @@ impl<T> std::ops::DerefMut for Reread<T> {
     }
 }
 
+impl<T> Reread<T> {
+    pub fn refused(&self) -> Option<&Error> {
+        self.refused.as_ref()
+    }
+}
+
+impl<T: PartialEq> Reread<T> {
+    fn landed(&mut self, result: Result<T, Error>) -> bool {
+        match (self.shown.take(), result) {
+            (Loadable::Reloading(shown, _), Ok(value)) => {
+                let moved = shown != value || self.refused.is_some();
+                self.shown = Loadable::Ready(value);
+                self.refused = None;
+                moved
+            }
+            (Loadable::Reloading(shown, _), Err(refusal)) => {
+                let moved = self.refused.as_ref() != Some(&refusal);
+                self.shown = Loadable::Ready(shown);
+                self.refused = Some(refusal);
+                moved
+            }
+            (_, result) => {
+                self.shown = Loadable::from(result);
+                self.refused = None;
+                true
+            }
+        }
+    }
+}
+
 impl<T: Serialize> Serialize for Reread<T> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.shown.serialize(serializer)
@@ -216,6 +249,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Reread<T> {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(Self {
             shown: Loadable::deserialize(deserializer)?,
+            refused: None,
             again: false,
             out: None,
         })
@@ -332,18 +366,31 @@ impl<V: 'static> Context<'_, V> {
             at(view).out = Some(task);
             return;
         }
-        self.load_then(
-            view,
-            work,
-            move |view| &mut land(view).shown,
-            move |view, cx| {
-                let again = std::mem::take(&mut at(view).again);
+        let task = self.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |view, cx| {
+                let slot = land(view);
+                if slot.landed(result) {
+                    cx.notify();
+                }
+                let again = std::mem::take(&mut slot.again);
                 then(view, cx);
                 if again {
                     read_again(view, cx);
                 }
-            },
-        );
+            });
+        });
+        let slot = at(view);
+        slot.shown = match slot.shown.take() {
+            Loadable::Ready(shown) | Loadable::Reloading(shown, _) => {
+                Loadable::Reloading(shown, task)
+            }
+            Loadable::Loading(_) => Loadable::Loading(task),
+            Loadable::Idle | Loadable::Failed(_) => {
+                self.notify();
+                Loadable::Loading(task)
+            }
+        };
     }
 
     // `load`, and `then` once the answer has landed in the slot.
@@ -864,6 +911,31 @@ mod follow_tests {
         cx.update(&view, |view, _, cx| view.read(cx));
         cx.run_until_parked();
         view.read(|view| assert_eq!((view.value.ready(), view.landed), (Some(&6), 3)));
+    }
+
+    #[test]
+    fn a_refused_reread_keeps_the_value_shown_and_holds_the_refusal() {
+        let mut cx = TestAppContext::new();
+        cx.host().handle::<Query<Counter>>(|()| Ok(5));
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        cx.host()
+            .refuse::<Query<Counter>>("unreachable", "error sending request");
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.run_until_parked();
+        view.read(|view| {
+            assert_eq!(view.value.ready(), Some(&5), "{:?}", view.value);
+            let refused = view.value.refused().map(|refusal| refusal.code.as_str());
+            assert_eq!(refused, Some("unreachable"));
+        });
+        assert!(cx.has_text("5"), "{:?}", cx.texts());
+        cx.host().handle::<Query<Counter>>(|()| Ok(6));
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.run_until_parked();
+        view.read(|view| {
+            assert_eq!(view.value.ready(), Some(&6));
+            assert!(view.value.refused().is_none());
+        });
     }
 
     // A read refused on every block keeps its failure on screen while it is read again: the

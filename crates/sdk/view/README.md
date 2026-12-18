@@ -78,7 +78,7 @@ with these; the rest of this page is reference.
 | `cx.follow::<D>(request, \|view, item, cx\| ..).detach()` | 6/6 | A host stream: the session, a program's blocks, the clock. One call a stream, in `attach`. |
 | `cx.log_refused(what, &refusal)` | 6/6 | A refusal nothing on screen waits for, to the host's log under the view's `NAME`. It asks `host.log`, so the view declares `Capability::Host`. |
 | `Loadable<T>`; `cx.load(self, work, \|view\| &mut view.slot)` | 6/6; 5/6 | An answer and its states, and the read that fills it. |
-| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again. `cx.reread_then(.., then)` runs `then` each time an answer lands. |
+| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again, and a value shown stays when its read again is refused (`slot.refused()` holds the refusal until a read lands). `cx.reread_then(.., then)` runs `then` each time an answer lands. |
 | `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer or stands nothing. `cx.live_then(.., then)` runs `then` each time a pushed answer lands. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
@@ -739,7 +739,10 @@ for something only the view can judge.
   reads it as `load` does, unless a read of it is out. Then the read out is
   kept, and once it has landed `Self::read` runs once, however many changes
   came in meanwhile. A read replaced for every write heard while it runs never
-  lands on a network that writes every block.
+  lands on a network that writes every block. A value on screen is never taken
+  away by a refused read again: it stays `Ready`, and `slot.refused()` holds
+  the refusal until the next answer lands, so one lost answer on a flaky link
+  blanks nothing. `slot.failed()` is only a read that never landed a value.
 - `cx.watch(ask, |view, pushed, cx| ..)` stands a typed question on the node
   (`program.watch`, the bytes `host.query` sends): the node answers it at
   once and again on each block that moves the answer, until the `Standing`

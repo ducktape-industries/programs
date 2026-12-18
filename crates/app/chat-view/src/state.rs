@@ -72,9 +72,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
-    pub(crate) accounts: Vec<identity::Account>,
-    #[serde(skip)]
-    pub(crate) linked: BTreeMap<conversations::LinkId, String>,
+    pub(crate) roster: Reread<crate::queries::Accounts>,
     pub(crate) channels: Loadable<Vec<ChannelInfo>>,
     /// what the reader chose for each room's notices, read while the
     /// details are open; a room not named is at its default

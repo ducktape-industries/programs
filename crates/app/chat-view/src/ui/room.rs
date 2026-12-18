@@ -95,7 +95,7 @@ pub(crate) fn strip(
 }
 
 fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
-    let refusal = chat.names.failed()?;
+    let refusal = chat.roster.failed()?;
     Some(
         div()
             .id("chat-names-unread")

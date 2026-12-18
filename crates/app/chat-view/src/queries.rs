@@ -75,6 +75,37 @@ pub(crate) async fn link_names(
     Ok(named)
 }
 
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Accounts {
+    pub(crate) accounts: Vec<identity::Account>,
+    pub(crate) linked: BTreeMap<::conversations::LinkId, String>,
+}
+
+impl Accounts {
+    pub(crate) fn links_known(&self) -> bool {
+        let names = Names::from_accounts(self.accounts.iter().cloned());
+        names
+            .links()
+            .iter()
+            .all(|link| self.linked.contains_key(link))
+    }
+}
+
+pub(crate) async fn named_accounts(
+    host: Host,
+    mut linked: BTreeMap<::conversations::LinkId, String>,
+) -> Result<Accounts, Error> {
+    let accounts = accounts(host.clone()).await?;
+    let links = Names::from_accounts(accounts.iter().cloned()).links();
+    linked.retain(|link, _| links.contains(link));
+    let unknown = links
+        .into_iter()
+        .filter(|link| !linked.contains_key(link))
+        .collect();
+    linked.extend(link_names(host, unknown).await?);
+    Ok(Accounts { accounts, linked })
+}
+
 /// The posts a linked room sent on: what became of each, the link it went over, new links' names.
 pub(crate) struct Deliveries {
     pub(crate) told: Vec<(String, chat::PeerDelivery)>,

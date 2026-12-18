@@ -288,7 +288,7 @@ fn the_window_is_named_for_the_open_room() {
     cx.update(&view, |chat, _, cx| {
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
-        chat.accounts = Default::default();
+        chat.roster = Default::default();
         chat.load_names(cx);
     });
     cx.run_until_parked();
@@ -296,6 +296,26 @@ fn the_window_is_named_for_the_open_room() {
         cx.host().requests::<HostTitle>(),
         ["", "#General", "", "reviewer"]
     );
+}
+
+#[test]
+fn names_shown_stay_and_no_banner_shows_when_reading_them_again_is_refused() {
+    let (mut cx, view) = opened();
+    view.read(|chat| assert!(chat.names.ready().is_some()));
+    cx.host()
+        .refuse::<Ask<Identity>>("unreachable", "error sending request");
+    cx.update(&view, |chat, _, cx| chat.load_names(cx));
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(chat.names.ready().is_some(), "{:?}", chat.names);
+        assert!(chat.roster.refused().is_some());
+    });
+    assert!(cx.find("chat-names-unread").is_none());
+    knowing(&cx, roster());
+    cx.update(&view, |chat, _, cx| chat.refresh(cx));
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.roster.refused().is_none()));
+    assert!(cx.find("chat-names-unread").is_none());
 }
 
 #[test]

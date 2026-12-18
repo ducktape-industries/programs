@@ -238,8 +238,9 @@ impl Chat {
     /// program declares it; `None`, a reopened node link, reads everything
     /// again.
     pub(crate) fn changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        if self.names.failed().is_some() {
-            self.load_names(cx);
+        let roster_unsettled = self.roster.failed().is_some() || self.roster.refused().is_some();
+        if roster_unsettled {
+            self.read_roster(cx);
         }
         // the rooms it wrote the row, head or meta of, each read alone; `None`, every room
         self.moved_channels.heard(heard, &self.stored);

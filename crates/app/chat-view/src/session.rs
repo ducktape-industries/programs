@@ -7,7 +7,7 @@ use view::prelude::*;
 
 use crate::Chat;
 use crate::choices::{Choice, choices};
-use crate::queries::{accounts, channels, link_names, narrowed, roster};
+use crate::queries::{channels, named_accounts, narrowed, roster};
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +73,7 @@ impl Chat {
             self.read_device(cx);
         }
         if reader_changed {
-            self.accounts = Vec::new();
+            self.roster = Reread::default();
             self.load_names(cx);
             self.load_stored(cx);
             self.choices = Loadable::Idle;
@@ -111,7 +111,7 @@ impl Chat {
         if self.faces.pictures.is_none() {
             self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         }
-        self.read_accounts(cx);
+        self.read_roster(cx);
         self.read_narrowed(cx);
     }
 
@@ -132,8 +132,16 @@ impl Chat {
             let read = cx.host().query(identity::ask::Get { number });
             cx.land(read, move |chat, read, cx| match read {
                 Ok(account) => {
-                    if crate::queries::account_put(&mut chat.accounts, number, account) {
-                        chat.accounts_named(cx);
+                    let Some(roster) = chat.roster.ready_mut() else {
+                        return chat.read_roster(cx);
+                    };
+                    if !crate::queries::account_put(&mut roster.accounts, number, account) {
+                        return;
+                    }
+                    if roster.links_known() {
+                        chat.roster_landed(cx);
+                    } else {
+                        chat.read_roster(cx);
                     }
                 }
                 Err(refusal) => cx.log_refused("an account", &refusal),
@@ -171,62 +179,44 @@ impl Chat {
         }
     }
 
-    fn read_accounts(&mut self, cx: &mut Context<Self>) {
-        cx.land(accounts(cx.host()), Self::accounts_landed).detach();
+    pub(crate) fn read_roster(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |chat| &mut chat.roster,
+            |chat, cx| {
+                let linked = chat.roster.ready().map(|roster| roster.linked.clone());
+                named_accounts(cx.host(), linked.unwrap_or_default())
+            },
+            Self::read_roster,
+            Self::roster_landed,
+        );
     }
 
     fn read_narrowed(&mut self, cx: &mut Context<Self>) {
         cx.land(narrowed(cx.host()), Self::narrowed_landed).detach();
     }
 
-    fn accounts_landed(
-        &mut self,
-        rows: Result<Vec<identity::Account>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        match rows {
-            Ok(rows) => self.accounts = rows,
-            Err(refusal) => {
-                self.names = Loadable::Failed(refusal);
-                return cx.notify();
+    fn roster_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refusal) = self.roster.refused() {
+            cx.log_refused("the names", refusal);
+        }
+        let Some(roster) = self.roster.ready() else {
+            let names_shown = !self.names.is_idle();
+            if names_shown {
+                self.names = Loadable::Idle;
+                cx.notify();
             }
+            return;
         };
-        self.accounts_named(cx);
-    }
-
-    fn accounts_named(&mut self, cx: &mut Context<Self>) {
-        let rows = self.accounts.clone();
-        let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (rows.iter())
+        let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (roster.accounts.iter())
             .filter_map(|account| Some((account.number, account.card.avatar?)))
             .collect();
+        let names =
+            Names::from_accounts(roster.accounts.iter().cloned()).with_links(&roster.linked);
         if *self.faces.avatars != avatars {
             self.faces.avatars = std::rc::Rc::new(avatars);
             cx.notify();
         }
-        let names = Names::from_accounts(rows);
-        let links = names.links();
-        if links.iter().all(|link| self.linked.contains_key(link)) {
-            self.names_landed(names, cx);
-            return;
-        }
-        cx.land(
-            link_names(cx.host(), links),
-            move |chat, read, cx| match read {
-                Ok(linked) => {
-                    chat.linked = linked;
-                    chat.names_landed(names, cx);
-                }
-                Err(refusal) => {
-                    chat.names = Loadable::Failed(refusal);
-                    cx.notify();
-                }
-            },
-        )
-        .detach();
-    }
-
-    fn names_landed(&mut self, names: Names, cx: &mut Context<Self>) {
-        let names = names.with_links(&self.linked);
         if self.names.ready() != Some(&names) {
             self.names = Loadable::Ready(names);
             cx.notify();
