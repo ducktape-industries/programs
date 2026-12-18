@@ -9,18 +9,15 @@
 //!
 //! - `lib.rs` (here): the types on the wire, all borsh, and [`describe()`]
 //! - `state.rs`: the tables, among them the door's: who knocks at a call
-//!   (an account with its link that was not asked in), how long a call
-//!   waits for knocks, and what stands asked of each person until it ends
+//!   (an account with its link that was not asked in) and what stands
+//!   asked of each person until it ends
 //! - `program.rs`: [`Huddle`], the program (its name and types, which a
 //!   view names it by) and its dispatch: one match over every op and one
 //!   over every query
 //! - `rules.rs`: what each op checks and writes
-//! - `legacy.rs`: the calls the code before this one left open, judged once
-//!   by its seat clock and carried on by Join and Leave
 //! - `queries.rs`: one function per question
 //! - `tests.rs`: the program natively over `::program::MockHost`
 mod examples;
-mod legacy;
 mod program;
 mod queries;
 mod rules;
@@ -42,8 +39,6 @@ pub const RING_BLOCKS: u64 = 45;
 pub const KNOCK_BLOCKS: u64 = 60;
 
 pub const LET_IN_BLOCKS: u64 = 600;
-
-pub(crate) const OLD_CLOCK_SECONDS: u64 = 600;
 
 /// The most people a call holds, its caller among them.
 pub const MAX_PEOPLE: usize = 16;
@@ -294,7 +289,7 @@ pub enum Op {
         asking: Asking,
         height: u64,
     },
-    #[tool_op(description = "Carry the calls the code before this one left open into Join and Leave records, limit of them after the last this walk reached: each is judged once by that code's seat clock at the time of the first op this code ran, then ended, or kept with those its clock still heard in it. Returns whether the walk is done. Anyone; running it again changes nothing.", returns = bool, example = examples::migrate)]
+    #[tool_op(description = "Nothing left to do: once it carried the calls an earlier seat clock left open into Join and Leave records, and every call is now judged by Join and Leave alone. Returns true, the walk done, writes nothing and reads no `limit`. Anyone.", returns = bool, example = examples::migrate)]
     Migrate { limit: u64 },
 }
 
@@ -319,15 +314,7 @@ pub enum Query {
     #[tool_query(description = "The call `id`, over or not.", example = examples::of_call)]
     Call { id: String },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[reads(
-        state::CALLS,
-        state::MINE,
-        state::KNOCKS,
-        state::WAITS,
-        state::PUBLIC,
-        state::SEEN,
-        state::ASKS
-    )]
+    #[reads(state::CALLS, state::MINE)]
     #[tool_query(description = "The calls `account` is in, or asked into and has not declined, that have not ended; newest first.", example = examples::mine)]
     Mine { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
@@ -343,61 +330,23 @@ pub enum Query {
     #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers; newest call first.", example = examples::doors)]
     Doors { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[reads(
-        state::CALLS,
-        state::MINE,
-        state::KNOCKS,
-        state::WAITS,
-        state::PUBLIC,
-        state::SEEN,
-        state::ASKS
-    )]
+    #[reads(state::CALLS, state::MINE, state::ASKS)]
     #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen end since, inside LET_IN_BLOCKS of being let in; newest first. Not in Ringing: they asked, so nothing rings them.", example = examples::let_in)]
     LetIn { account: u64 },
     #[ask(Reply::PublicRooms(PageResponse<PublicRoom>))]
-    #[reads(
-        state::PUBLIC,
-        state::CALLS,
-        state::WAITS,
-        state::KNOCKS,
-        state::SEEN,
-        state::ASKS
-    )]
+    #[reads(state::PUBLIC, state::CALLS)]
     #[tool_query(description = "The public rooms someone is in, with their title, creator and how many are in each, a page at a time.", example = examples::public_rooms)]
     PublicRooms { page: PageRequest },
     #[ask(Reply::PublicRoom(Option<PublicRoom>))]
-    #[reads(
-        state::PUBLIC,
-        state::CALLS,
-        state::WAITS,
-        state::KNOCKS,
-        state::SEEN,
-        state::ASKS
-    )]
+    #[reads(state::PUBLIC, state::CALLS)]
     #[tool_query(description = "Public room `id` while someone is in it; null otherwise.", example = examples::public_room)]
     PublicRoom { id: String },
     #[ask(Reply::Placed(Option<Placed>))]
-    #[reads(
-        state::HERE,
-        state::CALLS,
-        state::KNOCKS,
-        state::WAITS,
-        state::PUBLIC,
-        state::SEEN,
-        state::ASKS
-    )]
+    #[reads(state::HERE, state::CALLS)]
     #[tool_query(description = "The call live at `place` (a chat channel, or a thread there): its id, caller, how many are in it and when it started; null for none.", example = examples::in_place)]
     InPlace { place: Place },
     #[ask(Reply::LiveChannels(Vec<String>))]
-    #[reads(
-        state::HERE,
-        state::CALLS,
-        state::KNOCKS,
-        state::WAITS,
-        state::PUBLIC,
-        state::SEEN,
-        state::ASKS
-    )]
+    #[reads(state::HERE, state::CALLS)]
     #[tool_query(description = "Which of `channels` hold a live call in the channel itself, not in a thread, in the order asked.", example = examples::in_channels)]
     InChannels { channels: Vec<String> },
     #[ask(Reply::HeldAt(Option<Place>))]
@@ -405,14 +354,7 @@ pub enum Query {
     #[tool_query(description = "Where call `call` is held; null for one held at no place.", example = examples::held_at)]
     HeldAt { call: String },
     #[ask(Reply::LinkPreviews(Labels))]
-    #[reads(
-        state::CALLS,
-        state::KNOCKS,
-        state::WAITS,
-        state::PUBLIC,
-        state::SEEN,
-        state::ASKS
-    )]
+    #[reads(state::CALLS)]
     #[tool_query(description = "A label for each link path [\"call\", id], as chat shows a link: live with how many are in it, or ended with how long it ran.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
 }

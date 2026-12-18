@@ -61,17 +61,10 @@ count who joined. A crash sends no Leave, so one whose app died stays in
 until they join and leave again or the caller ends the call; while such a
 call is held at a place, the next StartIn there waits for that.
 
-## The calls the clock left
+## Migrate
 
-The code before this one judged a call by a seat clock (a seat unheard for
-600 seconds was gone; a call with fewer than two heard and no ring, knock
-or wait standing was over) and never wrote that such a call ended.
-`crates/app/huddle/src/legacy.rs` judges each call it left open once by
-that clock, at the time of the first op this code applied (the switched
-row): one it finds over ends then, and the rest keep those it still heard
-and are marked carried. Every op on such a call checks against that
-judgement and keeps it only once it goes through, since a refused op
-writes nothing; reads judge it the same way, so none comes back and no
-one is dropped later.
-Migrate walks every call, a limit at a time from where it stopped (the
-migrated row), and returns whether it is done. Anyone may send Migrate.
+Migrate once carried the calls an earlier seat clock left open into Join
+and Leave records. Every call is now judged by Join and Leave alone, so it
+has nothing left to do: it answers true, the walk done, and writes
+nothing. It stays an op because the op list only grows. Anyone may send
+it.

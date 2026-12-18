@@ -1,9 +1,7 @@
 //! One function per [`Query`](crate::Query), each named by [`Huddle::query`](crate::Huddle)'s
-//! match and each a bounded read of the tables in `state.rs`; `now` judges only a call
-//! `legacy.rs` has not carried yet.
+//! match and each a bounded read of the tables in `state.rs`.
 use ::program::{Error, QueryCtx, corrupt};
 
-use crate::legacy::{over, present};
 use crate::rules::{asking, knocks, standing, waiting};
 use crate::state::{CALLS, HERE, MINE, PLACES, PUBLIC, spot};
 use crate::{Asking, Call, Door, Knocking, Listed, Place, Placed};
@@ -16,8 +14,8 @@ pub(crate) fn call(ctx: &QueryCtx, id: &str) -> Result<Option<Call>, Error> {
     CALLS.get(ctx, &id.to_owned())
 }
 
-pub(crate) fn mine(ctx: &QueryCtx, account: u64, now: u64) -> Result<Vec<Listed>, Error> {
-    listed(ctx, account, |id, call| Ok(!over(ctx, id, call, now)?))
+pub(crate) fn mine(ctx: &QueryCtx, account: u64) -> Result<Vec<Listed>, Error> {
+    listed(ctx, account, |_, call| Ok(!call.over()))
 }
 
 pub(crate) fn ringing(ctx: &QueryCtx, account: u64) -> Result<Vec<Listed>, Error> {
@@ -54,12 +52,12 @@ pub(crate) fn doors(ctx: &QueryCtx, account: u64) -> Result<Vec<Door>, Error> {
     Ok(doors)
 }
 
-pub(crate) fn let_in(ctx: &QueryCtx, account: u64, now: u64) -> Result<Vec<Listed>, Error> {
+pub(crate) fn let_in(ctx: &QueryCtx, account: u64) -> Result<Vec<Listed>, Error> {
     listed(ctx, account, |id, call| {
         if asking(ctx, id, account)? != Some(Asking::LetIn) {
             return Ok(false);
         }
-        Ok(!over(ctx, id, call, now)?)
+        Ok(!call.over())
     })
 }
 
@@ -83,21 +81,16 @@ fn listed(
     Ok(calls)
 }
 
-pub(crate) fn public_room(
-    ctx: &QueryCtx,
-    id: &str,
-    now: u64,
-) -> Result<Option<crate::PublicRoom>, Error> {
+pub(crate) fn public_room(ctx: &QueryCtx, id: &str) -> Result<Option<crate::PublicRoom>, Error> {
     let Some(title) = PUBLIC.get(ctx, &id.to_owned())? else {
         return Ok(None);
     };
-    public_entry(ctx, id.to_owned(), title, now)
+    public_entry(ctx, id.to_owned(), title)
 }
 
 pub(crate) fn public_rooms(
     ctx: &QueryCtx,
     page: &store::PageRequest,
-    now: u64,
 ) -> Result<store::PageResponse<crate::PublicRoom>, Error> {
     let page = store::PageRequest {
         after: page.after.clone(),
@@ -106,7 +99,7 @@ pub(crate) fn public_rooms(
     let rows = PUBLIC.range(ctx, &page)?;
     let mut items = Vec::new();
     for (id, title) in rows.items {
-        if let Some(room) = public_entry(ctx, id, title, now)? {
+        if let Some(room) = public_entry(ctx, id, title)? {
             items.push(room);
         }
     }
@@ -121,15 +114,14 @@ fn public_entry(
     ctx: &QueryCtx,
     id: String,
     title: Option<String>,
-    now: u64,
 ) -> Result<Option<crate::PublicRoom>, Error> {
     let call = CALLS
         .get(ctx, &id)?
         .ok_or_else(|| corrupt(PUBLIC.prefix(), id.as_bytes(), "a public room with no call"))?;
-    if over(ctx, &id, &call, now)? {
+    if call.over() {
         return Ok(None);
     }
-    let participants = present(ctx, &id, &call, now)? as u64;
+    let participants = call.joined.len() as u64;
     Ok(Some(crate::PublicRoom {
         id,
         title,
@@ -138,17 +130,17 @@ fn public_entry(
     }))
 }
 
-pub(crate) fn in_place(ctx: &QueryCtx, place: &Place, now: u64) -> Result<Option<Placed>, Error> {
+pub(crate) fn in_place(ctx: &QueryCtx, place: &Place) -> Result<Option<Placed>, Error> {
     let Some(id) = HERE.get(ctx, &spot(place))? else {
         return Ok(None);
     };
     let call = CALLS
         .get(ctx, &id)?
         .ok_or_else(|| corrupt(HERE.prefix(), id.as_bytes(), "a place with no call"))?;
-    if over(ctx, &id, &call, now)? {
+    if call.over() {
         return Ok(None);
     }
-    let joined = present(ctx, &id, &call, now)? as u64;
+    let joined = call.joined.len() as u64;
     Ok(Some(Placed {
         call: id,
         caller: call.caller,
@@ -157,18 +149,14 @@ pub(crate) fn in_place(ctx: &QueryCtx, place: &Place, now: u64) -> Result<Option
     }))
 }
 
-pub(crate) fn in_channels(
-    ctx: &QueryCtx,
-    channels: Vec<String>,
-    now: u64,
-) -> Result<Vec<String>, Error> {
+pub(crate) fn in_channels(ctx: &QueryCtx, channels: Vec<String>) -> Result<Vec<String>, Error> {
     let mut live = Vec::new();
     for channel in channels {
         let place = Place {
             channel,
             thread: None,
         };
-        if in_place(ctx, &place, now)?.is_some() {
+        if in_place(ctx, &place)?.is_some() {
             live.push(place.channel);
         }
     }
@@ -179,7 +167,7 @@ pub(crate) fn held_at(ctx: &QueryCtx, id: &str) -> Result<Option<Place>, Error> 
     PLACES.get(ctx, &id.to_owned())
 }
 
-pub(crate) fn label(ctx: &QueryCtx, path: &[String], now: u64) -> Result<Option<String>, Error> {
+pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
     let [kind, id] = path else {
         return Ok(None);
     };
@@ -189,15 +177,12 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String], now: u64) -> Result<Option<
     let Some(call) = CALLS.get(ctx, id)? else {
         return Ok(None);
     };
-    if !over(ctx, id, &call, now)? {
-        let present = present(ctx, id, &call, now)?;
+    let Some(ended) = call.ended else {
+        let present = call.joined.len();
         return Ok(Some(format!("Huddle · live · {present}")));
-    }
-    Ok(Some(match call.ended {
-        Some(ended) => format!(
-            "Huddle · ended · {}m",
-            ended.saturating_sub(call.started).div_ceil(60)
-        ),
-        None => "Huddle · ended".to_owned(),
-    }))
+    };
+    Ok(Some(format!(
+        "Huddle · ended · {}m",
+        ended.saturating_sub(call.started).div_ceil(60)
+    )))
 }

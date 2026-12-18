@@ -6,8 +6,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 
-use crate::legacy::{Settle, settle};
-use crate::state::{ASKS, CALLS, CARRIED, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
+use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
 use crate::{
     Answer, Ask, Asking, Call, Invitee, KNOCK_BLOCKS, Knock, Knocker, LET_IN_BLOCKS, MAX_CALL_ID,
     MAX_PEOPLE, Op, Place, RING_BLOCKS, Standing, seat,
@@ -73,20 +72,13 @@ pub(crate) fn start_in(
             place.channel
         )));
     }
-    let held = match HERE.get(ctx, &spot(&place))? {
-        Some(held) => {
-            let (held_call, settled) = open(ctx, &held, now)?;
-            if !held_call.over() {
-                return Err(already_exists(format!("call {held} is live there already")));
-            }
-            Some(settled)
+    if let Some(held) = HERE.get(ctx, &spot(&place))? {
+        let held_call = open(ctx, &held)?;
+        if !held_call.over() {
+            return Err(already_exists(format!("call {held} is live there already")));
         }
-        None => None,
-    };
-    start(ctx, me, id.clone(), invited, now)?;
-    if let Some(settled) = held {
-        settled.keep(ctx)?;
     }
+    start(ctx, me, id.clone(), invited, now)?;
     PLACES.put(ctx, &id, &place);
     HERE.put(ctx, &spot(&place), &id);
     Ok(())
@@ -99,11 +91,10 @@ pub(crate) fn invite(
     accounts: Vec<u64>,
     now: u64,
 ) -> Result<(), Error> {
-    let (mut call, settled) = open(ctx, &id, now)?;
+    let mut call = open(ctx, &id)?;
     in_the_call(&call, me, "asks people into it")?;
     not_ended(&call, &id)?;
     let asked = ask_in(&mut call, accounts, now)?;
-    settled.keep(ctx)?;
     if asked.is_empty() {
         return Ok(());
     }
@@ -115,8 +106,8 @@ pub(crate) fn invite(
     Ok(())
 }
 
-pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
-    let (mut call, settled) = open(ctx, &id, now)?;
+pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
+    let mut call = open(ctx, &id)?;
     let known = call.asked(me) || call.joined.contains(&me) || PUBLIC.has(ctx, &id);
     let allowed = match known {
         true => true,
@@ -132,7 +123,6 @@ pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), E
             "a call holds at most {MAX_PEOPLE} people"
         )));
     }
-    settled.keep(ctx)?;
     if !call.joined.contains(&me) {
         call.joined.push(me);
     }
@@ -146,7 +136,7 @@ pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), E
 }
 
 pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
-    let (mut call, settled) = open(ctx, &id, now)?;
+    let mut call = open(ctx, &id)?;
     not_ended(&call, &id)?;
     if !call.joined.contains(&me) {
         // not in it: a knocker withdraws their knock, and one let in
@@ -155,15 +145,13 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         let Some(knock) = KNOCKS.get(ctx, &(id.clone(), me))? else {
             return Err(wrong_state(format!("you are not in call {id}")));
         };
-        settled.keep(ctx)?;
         if knock.answer == Some(Answer::Admitted) {
-            decline(ctx, me, id.clone(), now)?;
+            decline(ctx, me, id.clone())?;
         }
         ask_ends(ctx, &id, me);
         KNOCKS.remove(ctx, &(id, me));
         return Ok(());
     }
-    settled.keep(ctx)?;
     call.joined.retain(|account| *account != me);
     stand(ctx, &id, &call, me);
     if call.joined.is_empty() {
@@ -174,8 +162,8 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
     Ok(())
 }
 
-pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
-    let (mut call, settled) = open(ctx, &id, now)?;
+pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
+    let mut call = open(ctx, &id)?;
     let invited = call.invited.iter().any(|invitee| invitee.account == me);
     if !invited {
         return Err(unauthorized(format!("you were not invited to call {id}")));
@@ -184,7 +172,6 @@ pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<()
     if call.joined.contains(&me) {
         return Err(wrong_state(format!("you are in call {id}: leave it")));
     }
-    settled.keep(ctx)?;
     if !call.declined.contains(&me) {
         call.declined.push(me);
     }
@@ -195,17 +182,16 @@ pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<()
 }
 
 pub(crate) fn end(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
-    let (mut call, settled) = open(ctx, &id, now)?;
+    let mut call = open(ctx, &id)?;
     if call.caller != me {
         return Err(unauthorized(format!("only its caller ends call {id}")));
     }
     not_ended(&call, &id)?;
-    settled.keep(ctx)?;
     close(ctx, &id, &mut call, now)
 }
 
 pub(crate) fn knock(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
-    let (call, settled) = open(ctx, &id, now)?;
+    let call = open(ctx, &id)?;
     if call.asked(me) {
         return Err(wrong_state(format!(
             "you were asked into call {id}: join it"
@@ -223,7 +209,6 @@ pub(crate) fn knock(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
             "a call holds at most {MAX_PEOPLE} people, and as many wait at its door"
         )));
     }
-    settled.keep(ctx)?;
     KNOCKS.put(
         ctx,
         &(id.clone(), me),
@@ -242,12 +227,11 @@ pub(crate) fn admit(
     account: u64,
     now: u64,
 ) -> Result<(), Error> {
-    let (mut call, settled) = open(ctx, &id, now)?;
+    let mut call = open(ctx, &id)?;
     in_the_call(&call, me, "lets people into it")?;
     not_ended(&call, &id)?;
     let mut knock = knocking(ctx, &id, account)?;
     ask_in(&mut call, vec![account], now)?;
-    settled.keep(ctx)?;
     knock.answer = Some(Answer::Admitted);
     CALLS.put(ctx, &id, &call);
     sit(ctx, &id, &call, account);
@@ -255,31 +239,18 @@ pub(crate) fn admit(
     ask(ctx, &id, account, Asking::LetIn)
 }
 
-pub(crate) fn turn_away(
-    ctx: &ExecCtx,
-    me: u64,
-    id: String,
-    account: u64,
-    now: u64,
-) -> Result<(), Error> {
-    let (call, settled) = open(ctx, &id, now)?;
+pub(crate) fn turn_away(ctx: &ExecCtx, me: u64, id: String, account: u64) -> Result<(), Error> {
+    let call = open(ctx, &id)?;
     in_the_call(&call, me, "turns people away from it")?;
     not_ended(&call, &id)?;
     let mut knock = knocking(ctx, &id, account)?;
-    settled.keep(ctx)?;
     knock.answer = Some(Answer::TurnedAway);
     KNOCKS.put(ctx, &(id.clone(), account), &knock);
     ask_ends(ctx, &id, account);
     Ok(())
 }
 
-pub(crate) fn run_out(
-    ctx: &ExecCtx,
-    id: String,
-    account: u64,
-    booked: Ask,
-    now: u64,
-) -> Result<(), Error> {
+pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> Result<(), Error> {
     let env = ctx.env();
     let scheduled = matches!(env.cause, Cause::Scheduled { .. });
     let sent_by_this_program = env.sending_program().ok() == Some(env.program.clone());
@@ -289,16 +260,17 @@ pub(crate) fn run_out(
             "what was asked at a call runs out in this program's own scheduled run alone",
         ));
     }
-    if let Some(call) = CALLS.get(ctx, &id)? {
-        let (_, settled) = settle(ctx, &id, call, now)?;
-        settled.keep(ctx)?;
-    }
     let asked_then = ASKS
         .get(ctx, &(id.clone(), account))?
         .is_some_and(|ask| ask == booked);
     if asked_then {
         ask_ends(ctx, &id, account);
     }
+    Ok(())
+}
+
+pub(crate) fn migrate(ctx: &ExecCtx) -> Result<(), Error> {
+    ctx.set_return_data(abi::encode(&true));
     Ok(())
 }
 
@@ -318,11 +290,10 @@ fn valid_id(id: &str) -> Result<(), Error> {
 }
 
 /// The call `id`, ended or not.
-fn open(ctx: &ExecCtx, id: &str, now: u64) -> Result<(Call, Settle), Error> {
-    let call = CALLS
+fn open(ctx: &ExecCtx, id: &str) -> Result<Call, Error> {
+    CALLS
         .get(ctx, &id.to_owned())?
-        .ok_or_else(|| not_found(format!("there is no call {id}")))?;
-    settle(ctx, id, call, now)
+        .ok_or_else(|| not_found(format!("there is no call {id}")))
 }
 
 fn not_ended(call: &Call, id: &str) -> Result<(), Error> {
@@ -438,7 +409,7 @@ fn ask_in(call: &mut Call, accounts: Vec<u64>, now: u64) -> Result<Vec<u64>, Err
 }
 
 /// Ends `call` at `now`: every row in its room goes, and its door's.
-pub(crate) fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error> {
+fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error> {
     call.ended = Some(now);
     let call: &Call = call;
     CALLS.put(ctx, &id.to_owned(), call);
@@ -452,7 +423,6 @@ pub(crate) fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Resul
         ask_ends(ctx, id, account);
     }
     PUBLIC.remove(ctx, &id.to_owned());
-    CARRIED.remove(ctx, &id.to_owned());
     if let Some(place) = PLACES.get(ctx, &id.to_owned())? {
         let held_here = HERE.get(ctx, &spot(&place))?.is_some_and(|held| held == id);
         if held_here {
@@ -469,7 +439,7 @@ fn sit(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
 }
 
 /// `account`'s row in `call`'s room taken back, and the call off theirs.
-pub(crate) fn stand(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
+fn stand(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     revoke(ctx, id, Some(account));
     MINE.remove(ctx, &(account, call.started, id.to_owned()));
 }

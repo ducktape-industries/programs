@@ -1485,10 +1485,6 @@
                 "Knock"
               ],
               [
-                "wait/",
-                "u64"
-              ],
-              [
                 "public/",
                 "Option<String>"
               ],
@@ -1501,24 +1497,8 @@
                 "String"
               ],
               [
-                "seen/",
-                "u64"
-              ],
-              [
                 "ask/",
                 "Ask"
-              ],
-              [
-                "switched",
-                "u64"
-              ],
-              [
-                "carried/",
-                "()"
-              ],
-              [
-                "migrated",
-                "Vec<u8>"
               ]
             ]
           }

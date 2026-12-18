@@ -1,13 +1,12 @@
 //! The program (its name and types, which a view names it by) and its
 //! dispatch: every op and every query, each handed to its function in
-//! `rules.rs`, `legacy.rs` or `queries.rs`.
+//! `rules.rs` or `queries.rs`.
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::legacy::{migrate, switch};
 use crate::queries;
 use crate::rules::{
-    admit, decline, end, invite, join, knock, leave, run_out, start, start_in, start_public,
-    turn_away,
+    admit, decline, end, invite, join, knock, leave, migrate, run_out, start, start_in,
+    start_public, turn_away,
 };
 use crate::{Ask, Op, PROGRAM, Query, Reply, seconds};
 
@@ -28,17 +27,17 @@ impl Program for Huddle {
         // a call is between accounts: a key that holds none calls no one
         let me = || ctx.sender_account();
         let now = seconds(&ctx.env());
-        let applied = match op {
+        match op {
             Op::Start { call, invited } => start(ctx, me()?, call, invited, now),
             Op::StartPublic { call, title } => start_public(ctx, me()?, call, title, now),
             Op::Invite { call, accounts } => invite(ctx, me()?, call, accounts, now),
-            Op::Join { call } => join(ctx, me()?, call, now),
+            Op::Join { call } => join(ctx, me()?, call),
             Op::Leave { call } => leave(ctx, me()?, call, now),
-            Op::Decline { call } => decline(ctx, me()?, call, now),
+            Op::Decline { call } => decline(ctx, me()?, call),
             Op::End { call } => end(ctx, me()?, call, now),
             Op::Knock { call } => knock(ctx, me()?, call, now),
             Op::Admit { call, account } => admit(ctx, me()?, call, account, now),
-            Op::TurnAway { call, account } => turn_away(ctx, me()?, call, account, now),
+            Op::TurnAway { call, account } => turn_away(ctx, me()?, call, account),
             Op::StartIn {
                 call,
                 place,
@@ -49,34 +48,29 @@ impl Program for Huddle {
                 account,
                 asking,
                 height,
-            } => run_out(ctx, call, account, Ask { asking, height }, now),
-            Op::Migrate { limit } => migrate(ctx, limit, now),
-        };
-        applied?;
-        switch(ctx, now)
+            } => run_out(ctx, call, account, Ask { asking, height }),
+            Op::Migrate { .. } => migrate(ctx),
+        }
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        let now = seconds(&ctx.env());
         Ok(match query {
-            Query::PublicRooms { page } => {
-                Reply::PublicRooms(queries::public_rooms(ctx, &page, now)?)
-            }
-            Query::PublicRoom { id } => Reply::PublicRoom(queries::public_room(ctx, &id, now)?),
+            Query::PublicRooms { page } => Reply::PublicRooms(queries::public_rooms(ctx, &page)?),
+            Query::PublicRoom { id } => Reply::PublicRoom(queries::public_room(ctx, &id)?),
             Query::Call { id } => Reply::Call(queries::call(ctx, &id)?),
-            Query::Mine { account } => Reply::Calls(queries::mine(ctx, account, now)?),
+            Query::Mine { account } => Reply::Calls(queries::mine(ctx, account)?),
             Query::Ringing { account } => Reply::Calls(queries::ringing(ctx, account)?),
             Query::Knocks { call } => Reply::Knocks(queries::knocks_at(ctx, &call)?),
             Query::Doors { account } => Reply::Doors(queries::doors(ctx, account)?),
-            Query::LetIn { account } => Reply::Calls(queries::let_in(ctx, account, now)?),
-            Query::InPlace { place } => Reply::Placed(queries::in_place(ctx, &place, now)?),
+            Query::LetIn { account } => Reply::Calls(queries::let_in(ctx, account)?),
+            Query::InPlace { place } => Reply::Placed(queries::in_place(ctx, &place)?),
             Query::InChannels { channels } => {
-                Reply::LiveChannels(queries::in_channels(ctx, channels, now)?)
+                Reply::LiveChannels(queries::in_channels(ctx, channels)?)
             }
             Query::HeldAt { call } => Reply::HeldAt(queries::held_at(ctx, &call)?),
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
-                    queries::label(ctx, path, now)
+                    queries::label(ctx, path)
                 })?)
             }
         })

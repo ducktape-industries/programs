@@ -515,111 +515,14 @@ fn a_call_no_one_answered_stays_open_while_its_caller_is_in_it() {
     assert_eq!(line.row(CALL, Some(BO)), None);
 }
 
-fn as_left(line: &Line, heard: &[(u64, u64)], waits_until: Option<u64>) {
-    let ctx = line.store.exec(line.env());
-    crate::state::SWITCHED.remove(&ctx);
-    for (account, at) in heard {
-        crate::state::SEEN.put(&ctx, &(CALL.to_owned(), *account), at);
-    }
-    if let Some(until) = waits_until {
-        crate::state::WAITS.put(&ctx, &CALL.to_owned(), &until);
-    }
-}
-
-fn clock_rows_left(line: &Line, accounts: &[u64]) -> usize {
-    let reads = line.reads();
-    let seen = accounts
-        .iter()
-        .filter(|account| {
-            crate::state::SEEN
-                .get(&reads, &(CALL.to_owned(), **account))
-                .expect("a seen row decodes")
-                .is_some()
-        })
-        .count();
-    let waits = crate::state::WAITS
-        .get(&reads, &CALL.to_owned())
-        .expect("a wait row decodes")
-        .is_some();
-    seen + usize::from(waits)
-}
-
 #[test]
-fn a_call_the_clock_found_over_at_the_switch_ends_then_and_no_join_brings_it_back() {
-    let mut line = Line::default();
-    line.start(ADA, &[]);
-    line.now = 1_000;
-    as_left(&line, &[(ADA, 100)], Some(700));
-    assert!(line.over(), "read by the clock before this code ran an op");
-    line.now = 1_100;
-    assert_eq!(
-        line.refused(ADA, Op::Join { call: CALL.into() }),
-        code::WRONG_STATE
-    );
-    line.ok(DEE, Op::Migrate { limit: 10 });
-    assert_eq!(line.call().ended, Some(1_100));
-    assert_eq!(line.mine(ADA), Vec::<String>::new());
-    assert_eq!(line.row(CALL, Some(ADA)), None);
-    assert_eq!(clock_rows_left(&line, &[ADA]), 0);
-}
-
-#[test]
-fn a_call_live_at_the_switch_keeps_those_its_clock_heard_and_no_clock_drops_them_after() {
-    let mut line = Line::default();
-    line.start(ADA, &[BO, CY]);
-    line.ok(BO, Op::Join { call: CALL.into() });
-    line.ok(CY, Op::Join { call: CALL.into() });
-    line.now = 1_000;
-    as_left(&line, &[(ADA, 900), (BO, 900), (CY, 100)], Some(1_500));
-    line.ok(DEE, Op::Migrate { limit: 10 });
-    assert_eq!(line.call().joined, [ADA, BO]);
-    assert_eq!(line.row(CALL, Some(CY)), None, "unheard before the switch");
-    assert_eq!(line.mine(CY), Vec::<String>::new());
-    assert_eq!(clock_rows_left(&line, &[ADA, BO, CY]), 0);
-    line.now = 100_000;
-    assert!(!line.over());
-    assert_eq!(line.mine(ADA), [CALL]);
-    line.ok(ADA, Op::Leave { call: CALL.into() });
-    line.ok(BO, Op::Leave { call: CALL.into() });
-    assert_eq!(line.call().ended, Some(100_000));
-}
-
-#[test]
-fn a_call_left_open_is_judged_at_the_switch_however_late_it_is_carried() {
+fn migrate_has_no_call_left_to_carry_and_writes_nothing() {
     let mut line = Line::default();
     line.start(ADA, &[BO]);
-    line.ok(BO, Op::Join { call: CALL.into() });
-    line.now = 1_000;
-    as_left(&line, &[(ADA, 900), (BO, 900)], Some(1_500));
-    line.ok(
-        CY,
-        Op::Start {
-            call: "other".into(),
-            invited: vec![],
-        },
-    );
-    line.now = 50_000;
-    assert!(!line.over(), "judged at the switch, not now");
-    line.ok(ADA, Op::Join { call: CALL.into() });
-    assert_eq!(line.call().joined, [ADA, BO]);
+    let before = line.state();
     line.ok(DEE, Op::Migrate { limit: 10 });
-    assert_eq!(line.call().joined, [ADA, BO]);
-    assert!(line.call().ended.is_none());
-}
-
-#[test]
-fn a_call_from_before_seats_were_heard_ends_at_the_switch() {
-    let mut line = Line::default();
-    line.start(ADA, &[BO]);
-    line.now = 1_000;
-    as_left(&line, &[], None);
-    assert!(line.over());
-    line.ok(DEE, Op::Migrate { limit: 10 });
-    assert_eq!(line.call().ended, Some(1_000));
-    assert_eq!(
-        line.refused(ADA, Op::Join { call: CALL.into() }),
-        code::WRONG_STATE
-    );
+    assert_eq!(line.state(), before);
+    assert_eq!(line.store.borrow().output, abi::encode(&true));
 }
 
 /// The caller left alone in the room by a decline asks someone in again,
