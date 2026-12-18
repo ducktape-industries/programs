@@ -46,9 +46,25 @@ request stays open though the op ran.
 ## What it tells
 
 Each request is attribution's object `approval/<n>` (`ducktape-industries/attribution`): the
-asker as its author, each signer still to answer as mentioned, and, once someone answered, the
-asker with the latest answer's outcome as a defined reason (`ran`, `declined`), so an agent
-that asked is woken by each answer.
+asker as its author, each signer still to answer as mentioned, and, once the request closes on
+its answers, the asker with a `Result` whose detail names every answer in order, each as its
+word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`). Each change names as its actor the account whose op made it (the asker for `Ask`
+and `Withdraw`, the signer for `Ran` and `Decline`), so the signers hear an ask and the asker
+hears the outcome from the account that gave it; an agent harness runs is woken by both.
+
+## Answering without the app
+
+A signer on the `ducktape` command line reads the request, reads its op, runs it, and records
+that:
+
+1. `ducktape query ducktape-industries/approvals '{"approval":{"n":<n>}}'` answers its
+   `target`: `op` names a program and its op's bytes in hex, `vote` a role and its op's bytes.
+2. `ducktape decode <program> <hex>` prints those bytes as the op's JSON, read by the program's
+   live schema (for a vote, the program bound to the role, which `ducktape status` lists).
+3. `ducktape op <program> '<that JSON>' --land` runs it; a vote is
+   `ducktape vote role <role> <file holding the bytes>`.
+4. `ducktape op ducktape-industries/approvals '{"ran":{"n":<n>}}' --land` records it, or
+   `'{"decline":{"n":<n>}}'` declines it.
 
 ## Queries
 

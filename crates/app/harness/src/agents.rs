@@ -574,7 +574,7 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
 
 // a post reaches an agent from conversations' watch on every post (posted.rs), or before harness
 // watches them from the post's relations standing in for it; what attribution still brings is a
-// reaction to a message, and a program's mention of the agent elsewhere
+// reaction to a message, and a program's mention of the agent or the result it tells the agent
 pub(crate) fn heard_as(
     ctx: &QueryCtx,
     program: &str,
@@ -583,6 +583,7 @@ pub(crate) fn heard_as(
     let from_conversations = ctx.same_program(program, conversations::PROGRAM)?;
     Ok(match reason {
         Reason::Mention if !from_conversations => Some(Heard::Mention),
+        Reason::Result if !from_conversations => Some(Heard::Notice),
         Reason::Defined(name)
             if from_conversations && name == conversations::attributed::REACTION =>
         {

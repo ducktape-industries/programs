@@ -219,6 +219,12 @@ fn keep_output_kinds(ctx: &ExecCtx, run: u64, kinds: &BTreeMap<String, String>) 
     }
 }
 
+fn keep_outputs_in_files(ctx: &ExecCtx, run: u64, jobs: &std::collections::BTreeSet<String>) {
+    for job in jobs {
+        crate::state::CI_KEEPS_OUTPUTS_IN_FILES.insert(ctx, &(run, job.clone()));
+    }
+}
+
 pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Error> {
     load_repo(ctx, repo)?;
     let by = Principal::Account(ctx.sender_account()?);
@@ -310,6 +316,7 @@ fn start(ctx: &ExecCtx, started: &Started) -> Result<BTreeMap<String, u64>, Erro
         }
         keep_forge_inputs(ctx, run.id, pinned);
         keep_output_kinds(ctx, run.id, &parsed.kinds);
+        keep_outputs_in_files(ctx, run.id, &parsed.in_files);
         for mut job in parsed.jobs {
             if let Some(text) = &handed {
                 job.env.retain(|(name, _)| name != DISPATCH_PAYLOAD);
@@ -388,6 +395,7 @@ fn merge(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
         let run = record(ctx, &started, &file, named, None)?;
         keep_forge_inputs(ctx, run.id, pinned);
         keep_output_kinds(ctx, run.id, &parsed.kinds);
+        keep_outputs_in_files(ctx, run.id, &parsed.in_files);
         for job in parsed.only(&jobs) {
             queue(ctx, &run, job, 1)?;
         }
@@ -771,10 +779,18 @@ fn compute_run(ctx: &ExecCtx, check: &CiCheck, every: u64) -> Result<compute::Op
     inputs.extend(placed_forge_inputs(ctx, check)?);
     let needed = needed(ctx, check.id)?;
     let cache = cache_line(ctx, check).map_err(|refused| refused.message)?;
+    let job = (check.run, check.job.id.clone());
+    let in_files = crate::state::CI_KEEPS_OUTPUTS_IN_FILES.has(ctx, &job);
     let kept_as = crate::state::CI_KEEPS_OUTPUTS_AS
-        .get(ctx, &(check.run, check.job.id.clone()))
+        .get(ctx, &job)
         .map_err(|refused| refused.message)?;
-    let body = run_body(check, inputs, needed, cache, kept_as);
+    let body = run_body(
+        check,
+        inputs,
+        needed,
+        cache,
+        compute_keep(in_files, kept_as),
+    );
     let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let labels = check
         .job
@@ -857,7 +873,7 @@ fn run_body(
     mut inputs: Vec<Value>,
     needed: Vec<Value>,
     cache: Value,
-    kept_as: Option<String>,
+    keep: Value,
 ) -> Value {
     for input in &check.job.inputs {
         inputs.push(json!({"path": input.path, "files": {"path": input.files}}));
@@ -868,10 +884,6 @@ fn run_body(
         env.insert(name.clone(), Value::from(value.as_str()));
     }
     let toolchain = (!check.job.image.is_empty()).then_some(check.job.image.as_str());
-    let keep = match kept_as {
-        Some(kind) => json!({"outputs": "blobs", "kind": kind}),
-        None => json!({"outputs": "blobs"}),
-    };
     json!({
         "toolchain": toolchain,
         "command": ["sh", "-c", script(&check.repo, &check.job.steps)],
@@ -881,6 +893,14 @@ fn run_body(
         "label": label(check),
         "cache": cache,
     })
+}
+
+fn compute_keep(in_files: bool, kept_as: Option<String>) -> Value {
+    match (in_files, kept_as) {
+        (true, _) => json!({"outputs": "files"}),
+        (false, Some(kind)) => json!({"outputs": "blobs", "kind": kind}),
+        (false, None) => json!({"outputs": "blobs"}),
+    }
 }
 
 fn cache_line(ctx: &ExecCtx, check: &CiCheck) -> Result<Value, Error> {
@@ -974,6 +994,18 @@ fn needed(ctx: &QueryCtx, id: u64) -> Result<Vec<Value>, String> {
         let Some(check) = need.check else {
             return Err(format!("needs `{}`, which no passed check met", need.job));
         };
+        let met_by = CI_CHECKS
+            .get(ctx, &check)
+            .map_err(|refused| refused.message)?;
+        let kept_in_files = met_by.is_some_and(|met_by| {
+            crate::state::CI_KEEPS_OUTPUTS_IN_FILES.has(ctx, &(met_by.run, met_by.job.id))
+        });
+        if kept_in_files {
+            return Err(format!(
+                "needs `{}`, which keeps its outputs in files, not as the blobs a need places",
+                need.job
+            ));
+        }
         let files = CI_OUTPUTS
             .get(ctx, &check)
             .map_err(|refused| refused.message)?
@@ -2262,6 +2294,42 @@ steps = ["true"]
         assert_eq!(parsed.jobs[0].needs, ["gates.toml#wasm"]);
         let halved = text.replace("gates.toml#wasm", "gates.toml#");
         assert!(workflow::parse(&halved).is_err());
+    }
+
+    #[test]
+    fn a_job_keeps_its_outputs_in_files_beside_its_log_when_it_asks() {
+        let text = r#"
+[on]
+push = ["main"]
+[[jobs]]
+id = "build"
+runs-on = []
+keep = "files"
+steps = ["true"]
+[[jobs]]
+id = "pack"
+runs-on = []
+outputs = "program"
+steps = ["true"]
+"#;
+        let parsed = workflow::parse(text).expect("parses");
+        assert!(parsed.in_files.contains("build"));
+        assert!(!parsed.in_files.contains("pack"));
+        assert_eq!(compute_keep(true, None), json!({"outputs": "files"}));
+        assert_eq!(
+            compute_keep(false, Some("program".into())),
+            json!({"outputs": "blobs", "kind": "program"})
+        );
+        assert_eq!(compute_keep(false, None), json!({"outputs": "blobs"}));
+        let both = text.replace(
+            "keep = \"files\"",
+            "keep = \"files\"\noutputs = \"program\"",
+        );
+        assert!(workflow::parse(&both).is_err());
+        let needed = text.replace("outputs = \"program\"", "needs = [\"build\"]");
+        assert!(workflow::parse(&needed).is_err());
+        let unknown = text.replace("keep = \"files\"", "keep = \"disk\"");
+        assert!(workflow::parse(&unknown).is_err());
     }
 
     #[test]

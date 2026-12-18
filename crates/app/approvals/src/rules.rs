@@ -48,7 +48,7 @@ pub(crate) fn ask(
         WAITING.insert(ctx, &(*signer, n));
     }
     ASKED.insert(ctx, &(asker, n));
-    keep(ctx, &approval);
+    keep(ctx, &approval, asker);
     ctx.set_return_data(abi::encode(&n));
     Ok(())
 }
@@ -88,7 +88,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     }
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval);
-    keep(ctx, &approval);
+    keep(ctx, &approval, sender);
     Ok(())
 }
 
@@ -282,7 +282,7 @@ fn answer(ctx: &ExecCtx, approval: &mut Approval, by: AccountNumber, answered: A
         }
         false => WAITING.remove(ctx, &(by, approval.n)),
     }
-    keep(ctx, approval);
+    keep(ctx, approval, by);
 }
 
 fn newest_answer_first(by: AccountNumber, height: u64, n: u64) -> (AccountNumber, u64, u64) {
@@ -320,7 +320,7 @@ fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {
     }
 }
 
-fn keep(ctx: &ExecCtx, approval: &Approval) {
+fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) {
     APPROVALS.put(ctx, &approval.n, approval);
     let update = Update {
         object: Object {
@@ -328,7 +328,7 @@ fn keep(ctx: &ExecCtx, approval: &Approval) {
             id: approval.n.to_string(),
         },
         revision: revision(approval),
-        actor: Actor::Program(ctx.env().program.clone()),
+        actor: Actor::Account(actor),
         relations: relations(ctx, approval),
         transfers: Vec::new(),
     };
@@ -355,16 +355,23 @@ fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
         .iter()
         .filter(|signer| WAITING.has(ctx, &(**signer, approval.n)))
         .map(|signer| relation(*signer, Reason::Mention));
-    let outcome = approval.answers.last().map(|answer| {
-        relation(
-            approval.asker,
-            Reason::Defined(outcome_word(&answer.answered)),
-        )
+    let closed_on_answers = approval.state == State::Closed && !approval.answers.is_empty();
+    let outcome = closed_on_answers.then(|| Relation {
+        recipient: approval.asker,
+        reason: Reason::Result,
+        detail: outcome_of(&approval.answers).into_bytes(),
     });
     std::iter::once(relation(approval.asker, Reason::Authorship))
         .chain(still_to_answer)
         .chain(outcome)
         .collect()
+}
+
+fn outcome_of(answers: &[Answer]) -> String {
+    let each = answers
+        .iter()
+        .map(|answer| format!("{} by {}", outcome_word(&answer.answered), answer.by));
+    each.collect::<Vec<_>>().join(", ")
 }
 
 fn outcome_word(answered: &Answered) -> String {

@@ -1,6 +1,7 @@
 //! A workflow file, `.forge/workflows/<name>.toml`: the events that run it (`on.push` branches, a
 //! trailing `*` taking every branch that starts so, `on.change`, `on.dispatch`, `on.trigger`), its
-//! jobs, each one check that keeps its `outputs` as a blob kind, and `notify.channel`.
+//! jobs, each one check that keeps its outputs as blobs of its `outputs` kind or, with
+//! `keep = "files"`, in files beside its log, and `notify.channel`.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -64,6 +65,7 @@ struct JobFile {
     needs: Vec<String>,
     runners: Option<Vec<u64>>,
     outputs: Option<String>,
+    keep: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +100,7 @@ pub(crate) struct Workflow {
     dispatch: Vec<String>,
     pub(crate) jobs: Vec<CiJob>,
     pub(crate) kinds: BTreeMap<String, String>,
+    pub(crate) in_files: BTreeSet<String>,
     pub(crate) forge_inputs: Vec<(String, Vec<ForgeInput>)>,
 }
 
@@ -119,6 +122,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
     let mut jobs = Vec::new();
     let mut forge_inputs = Vec::new();
     let mut kinds = BTreeMap::new();
+    let mut in_files = BTreeSet::new();
     for job in file.jobs {
         if !ids.insert(job.id.clone()) {
             return Err(format!(
@@ -155,6 +159,25 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         }
         if !placed.is_empty() {
             forge_inputs.push((job.id.clone(), placed));
+        }
+        let keeps_in_files = match job.keep.as_deref() {
+            None | Some("blobs") => false,
+            Some("files") => true,
+            Some(other) => {
+                return Err(format!(
+                    "job {:?}: keep takes \"files\" or \"blobs\", not {other:?}",
+                    job.id
+                ));
+            }
+        };
+        if keeps_in_files && job.outputs.is_some() {
+            return Err(format!(
+                "job {:?}: outputs names the blob kind of outputs kept as blobs, and this job keeps them in files",
+                job.id
+            ));
+        }
+        if keeps_in_files {
+            in_files.insert(job.id.clone());
         }
         if let Some(kind) = job.outputs {
             kinds.insert(job.id.clone(), kind);
@@ -194,6 +217,11 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
                 "job {id:?} needs {unknown:?}, which is no job of this file"
             ));
         }
+        if let Some(kept) = job.needs.iter().find(|need| in_files.contains(*need)) {
+            return Err(format!(
+                "job {id:?} needs {kept:?}, which keeps its outputs in files, not as the blobs a need places"
+            ));
+        }
     }
     let looped = looped(&jobs);
     if !looped.is_empty() {
@@ -214,6 +242,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         push: file.on.push,
         jobs,
         kinds,
+        in_files,
         forge_inputs,
     })
 }

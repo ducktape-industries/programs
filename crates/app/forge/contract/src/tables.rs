@@ -87,6 +87,7 @@ pub const CI_RUNS: Map<u64, CiRun> = Map::new("ci-runs/");
 pub const CI_TARGETS: Map<u64, CiTarget> = Map::new("ci-targets/");
 pub const CI_FORGE_INPUTS: Map<(u64, String), Vec<CiForgeInput>> = Map::new("ci-forge-inputs/");
 pub const CI_KEEPS_OUTPUTS_AS: Map<(u64, String), String> = Map::new("ci-keeps-outputs-as/");
+pub const CI_KEEPS_OUTPUTS_IN_FILES: Set<(u64, String)> = Set::new("ci-keeps-outputs-in-files/");
 pub const CI_CHECKS: Map<u64, CiCheck> = Map::new("ci-checks/");
 pub const CI_BY_COMMIT: Set<(String, String, u64)> = Set::new("ci-by-commit/");
 pub const CI_BY_RUN: Set<(u64, u64)> = Set::new("ci-by-run/");

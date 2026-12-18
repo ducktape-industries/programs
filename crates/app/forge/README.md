@@ -678,7 +678,7 @@ taking every branch that starts so; `change`: `opened` and `updated`; `dispatch`
 `trigger`, true unless set false), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
 toolchain), `steps`, `env`, `inputs` (`{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of
 a forge repository, `rev` a branch, a full ref or a commit id, read once as its run starts and
-placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs`, `runners` and `outputs` (the blob kind compute keeps the job's outputs as, such as `program` for code a Set can name; left out, compute's own); `cpu`,
+placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs`, `runners`, `outputs` (the blob kind compute keeps the job's outputs as, such as `program` for code a Set can name; left out, compute's own) and `keep` (`"blobs"`, the default, or `"files"`: compute commits what the job wrote to `$OUT` in files under `out/` beside the check's `log`, as files any reader opens, and keeps no blob of it, so a job keeping files names no `outputs` kind and no job needs it); `cpu`,
 `memory` and `scratch` are read and ignored, and any other key makes the file a run with an error and no
 check. A ref moved by a push or merge starts the files whose `on.push` takes the branch; a change
 opened or given a new head starts `on.change`; a `Dispatch` starts `on.dispatch`; `Trigger {

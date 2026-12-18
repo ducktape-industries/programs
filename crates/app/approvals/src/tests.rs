@@ -2,7 +2,7 @@
 //! tells the asker, and what a link shows and offers.
 use ::program::preview::PreviewBody;
 use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, code};
-use attribution::{Attribution, Object, Reason, Source};
+use attribution::{Actor, Attribution, Object, Reason, Source};
 
 use crate::{
     Answered, Approval, Approvals, LinkAction, LinkStatus, Op, PROGRAM, PageRequest, Query, Reply,
@@ -117,6 +117,28 @@ fn reasons_to(chain: &MockChain, n: u64, recipient: AccountNumber) -> Vec<Reason
     }
 }
 
+fn told(chain: &MockChain, recipient: AccountNumber) -> Vec<(Reason, Vec<u8>, Actor)> {
+    let asked = attribution::Query::Notices {
+        recipient,
+        after: 0,
+        page: PageRequest::default(),
+    };
+    match chain.query(attribution::PROGRAM, &asked).unwrap() {
+        attribution::Reply::Notices(page) => page
+            .items
+            .into_iter()
+            .map(|notice| {
+                (
+                    notice.change.reason,
+                    notice.change.detail,
+                    notice.change.actor,
+                )
+            })
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
 fn waiting(signer: AccountNumber) -> Query {
     Query::Waiting {
         signer,
@@ -135,9 +157,49 @@ fn a_signer_records_the_run_and_the_asker_hears_it() {
     assert_eq!(answered(&chain, n), [(ORTHORY, Answered::Ran)]);
     assert_eq!(
         reasons_to(&chain, n, ASKER),
-        [Reason::Authorship, Reason::Defined("ran".into())]
+        [Reason::Authorship, Reason::Result]
     );
     assert!(reasons_to(&chain, n, ORTHORY).is_empty());
+}
+
+#[test]
+fn each_change_is_told_as_the_account_whose_op_made_it() {
+    let chain = chain();
+    let n = ask(&chain, probe(), vec![ORTHORY]);
+    assert_eq!(
+        told(&chain, ORTHORY),
+        [(Reason::Mention, Vec::new(), Actor::Account(ASKER))]
+    );
+    answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
+    assert_eq!(
+        told(&chain, ASKER),
+        [(
+            Reason::Result,
+            b"ran by 15".to_vec(),
+            Actor::Account(ORTHORY)
+        )]
+    );
+}
+
+#[test]
+fn a_vote_tells_its_asker_the_outcome_once_every_signer_answered() {
+    let chain = chain();
+    let vote = Target::Vote {
+        role: "egress".into(),
+        op: vec![7],
+    };
+    let n = ask(&chain, vote, vec![ORTHORY, EDDY]);
+    answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
+    assert_eq!(reasons_to(&chain, n, ASKER), [Reason::Authorship]);
+    answer(&chain, EDDY, Op::Decline { n }).unwrap();
+    assert_eq!(
+        told(&chain, ASKER),
+        [(
+            Reason::Result,
+            b"ran by 15, declined by 18".to_vec(),
+            Actor::Account(EDDY)
+        )]
+    );
 }
 
 #[test]

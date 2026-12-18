@@ -59,9 +59,23 @@ id as the programs roster names it, the one this guide was read under.
    `read` the host folders a run may read beyond its own folders (on Linux the system's
    `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports
    a run may reach (`null` any, `[]` none). `offer {node, offer: null}` withdraws it.
-7. **Try it.** Send `<compute>` `run` with a body of `{"command": ["uname", "-a"]}` and `keep`
-   a folder of files the sender may write. The call answers when the run ends; it passed when
-   its end says so and files holds `<keep>/log`.
+7. **Try it.** A run is a program's call (below), so try it through forge: push to a forge
+   repository a commit holding `.forge/workflows/try.toml`:
+
+   ```toml
+   [on]
+   push = ["main"]
+
+   [[jobs]]
+   id = "try"
+   runs-on = []
+   steps = ["uname -a"]
+   keep = "files"
+   ```
+
+   forge runs the job as one compute run and reports it as the commit's check `try`; it passed
+   when the check passed and files holds the check's `log`, with what the job wrote to `$OUT`
+   in the `out` folder beside it.
 
 | The halo's log or a run's end says | Fix |
 |---|---|
@@ -111,7 +125,12 @@ A halo older than the `Steps` ask, which `process.takes` does not name, is asked
 
 ## Who may call each op
 
-- `run`: any account, as itself; a program that has an account of its own, as that account.
+- `run`: a program's call, never a key's own frame: compute delivers the run's events to its
+  caller and answers the call when the run ends, so a signed `run` is refused `wrong_state`. The
+  run is the account the calling program acts for, or the program's own account. An account
+  runs through a program that calls compute for it: forge runs each job of a commit's
+  `.forge/workflows` as one (forge's guide, CI), and harness runs an agent's tool step that names
+  `compute` (harness's tool files).
 - `offer`: the node's owner.
 - `cancel`: the account the run is for, or the program it was asked through.
 - `events`, `end`, `kept_files`, `requeue`: the node the run is handed to, by its own

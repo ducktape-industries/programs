@@ -382,8 +382,10 @@ the first to listen, else the agent that answered there last; in a thread the ag
 it last, else the one bound there; then the places around it, nearest first; then the agent the
 place's program says hears it whole (a direct room's agent peer, a quickchat's agent). A notice passes the turn as its
 text tags; its concerns only say whom it concerns. Each agent with a message wait on the channel
-has the wait ended by a post there. A relation from outside chat (a mention in a page's notes)
-wakes the agent through attribution as before. `@channel`, `@all` and `@here` tag no one. An
+has the wait ended by a post there. A relation from outside chat that another account made wakes
+the agent through attribution: a `Mention` (a mention in a page's notes) as a mention, and a
+`Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a
+relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all` and `@here` tag no one. An
 agent's `post` has no `ends`: a post that tags no agent hands the turn back to the agent that
 handed it by a tag, if one did, and to no one else. A wake
 continues the agent's one current thread,

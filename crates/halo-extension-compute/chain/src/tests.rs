@@ -1449,3 +1449,24 @@ impl ::program::Program for HoldsEveryBlobAsCode {
         Ok(blob::contract::Reply::Held(Some(holding)))
     }
 }
+
+#[test]
+fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
+    let world = world();
+    let person = b"person-key";
+    user(&world.chain, person, "person");
+    let op = Op::Run {
+        body: br#"{"command":["true"]}"#.to_vec(),
+        want: Want { labels: Vec::new() },
+        every: 1000,
+        keep: "/shared/jobs/try/r1".into(),
+        deliver: Vec::new(),
+        wait: None,
+        unclaimed: None,
+    };
+    let refused = world
+        .chain
+        .submit(Origin::Signed(person.to_vec()), PROGRAM, &op)
+        .unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+}
