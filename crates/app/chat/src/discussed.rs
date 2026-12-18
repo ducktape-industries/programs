@@ -350,11 +350,11 @@ pub(crate) fn hearing(
     id: &str,
 ) -> Result<Option<conversations::Hearing>, Error> {
     let is_a_room = kind == ROOM;
-    let Some((one, other)) = dm_peers(id).filter(|_| is_a_room) else {
+    let Some(peers_here) = peers_here(id).filter(|_| is_a_room) else {
         return Ok(None);
     };
     let mut agents = Vec::new();
-    for peer in [one, other] {
+    for peer in peers_here {
         if is_an_agent(ctx, peer)? {
             agents.push(peer);
         }
@@ -366,6 +366,13 @@ pub(crate) fn hearing(
         owner: Some(agent),
         level: conversations::Level::All,
     }))
+}
+
+fn peers_here(id: &str) -> Option<Vec<role::AccountNumber>> {
+    if let Some((one, other)) = dm_peers(id) {
+        return Some(vec![one, other]);
+    }
+    crate::foreign_dm_peers(id).map(|(account, _, _)| vec![account])
 }
 
 fn is_an_agent(ctx: &QueryCtx, account: role::AccountNumber) -> Result<bool, Error> {

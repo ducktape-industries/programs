@@ -14,7 +14,7 @@ answers a room's access (an open room's readers are everyone, a direct room's it
 a members-only room asks `MayPost` of each sender), `Told` seats a post's author and whom it
 mentions and sends the write over the room's link, `Link` reads a `chat/<room>` tail as the room and a `chat/<room>/<seq>` tail as its message,
 `Label` answers a room's name and its path `[room]`, `Hearing` (registered with
-`RegisterHearing`) states that a direct room's one agent peer hears it whole, `InRoom` (registered
+`RegisterHearing`) states that a direct room's one agent peer on this network hears it whole (a room linked to another network has one peer here, the account its id names first), `InRoom` (registered
 with `RegisterMembers`) answers which of the accounts asked hold a seat in a room, so a person's
 `@agents` there calls only seated agents, `Nameable` (registered with `RegisterNaming`) answers
 which of the accounts asked a message in a room may mention, and `Held` and `Handed` hand the

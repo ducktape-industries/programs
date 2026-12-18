@@ -310,6 +310,22 @@ fn a_direct_room_is_heard_whole_by_its_one_agent_peer_and_no_other_room_states_a
         Some(the_agent_hears_it_whole)
     );
     assert_eq!(hearing(crate::dm_channel_id(1, 2)), None, "two people");
+    let linked_here = crate::foreign_dm_channel_id(crate::tests::AGENT, 15, 1);
+    let the_agent_hears_its_linked_room = conversations::Hearing {
+        owner: Some(crate::tests::AGENT),
+        level: conversations::Level::All,
+    };
+    assert_eq!(
+        hearing(linked_here),
+        Some(the_agent_hears_its_linked_room),
+        "linked to another network"
+    );
+    let agent_there = crate::foreign_dm_channel_id(1, crate::tests::AGENT, 1);
+    assert_eq!(
+        hearing(agent_there),
+        None,
+        "the peer there is no account here"
+    );
     assert_eq!(hearing("general".into()), None, "not a direct room");
 }
 
