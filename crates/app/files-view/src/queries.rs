@@ -207,6 +207,13 @@ async fn open_file(
     Ok(opened)
 }
 
+pub(crate) async fn head(host: &Host, file: &BlobId) -> Result<(Vec<u8>, bool), Error> {
+    let object = file_object(host, file).await?;
+    let first = range(host, &object, 0, PREVIEW.min(object.size)).await?;
+    let whole = first.len() as u64 == object.size;
+    Ok((first, whole))
+}
+
 async fn file_object(host: &Host, file: &BlobId) -> Result<files::FileObj, Error> {
     let bytes = view::pictures::read_blob(host, file).await?;
     abi::decode(&bytes).map_err(|refusal| view::host::malformed(refusal.sentence))

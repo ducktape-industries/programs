@@ -1,0 +1,183 @@
+use std::collections::BTreeSet;
+
+use view::methods::{
+    AnswerTitles, BlobGet, HostSession, ListAsked, ListRow, TitleAnswer, TitleAsked, WatchListAsks,
+    WatchTitleAsks,
+};
+use view::testing::{FakeHost, TestNotifier};
+
+use super::{FilesLists, page_title};
+use crate::state::Place;
+use crate::tests::{commit, put, seeded};
+use crate::words;
+
+const PLAY: &str = "shared/games/robot/play.html";
+const UNTITLED_PAGE: &str = "shared/games/robot/bare.html";
+const README: &str = "shared/readme.txt";
+const GONE: &str = "shared/games/robot/nothing.html";
+
+fn row(item: &str, title: &str) -> (String, String) {
+    (item.to_owned(), title.to_owned())
+}
+
+fn told(host: &FakeHost) -> BTreeSet<(String, String)> {
+    (host.requests::<AnswerTitles>().into_iter())
+        .inspect(|answer| assert_eq!(answer.ask, 1, "only ask 1 is open"))
+        .flat_map(|answer| answer.rows)
+        .map(|ListRow { item, title }| (item, title))
+        .collect()
+}
+
+fn page(title: &str) -> Vec<u8> {
+    format!(
+        "<!DOCTYPE html>\n<html><head>\n<TITLE>\n  {title}\n</TITLE></head><body></body></html>"
+    )
+    .into_bytes()
+}
+
+#[test]
+fn an_asked_path_is_titled_a_page_by_its_title_and_anything_else_by_its_name_then_again_as_files_writes()
+ {
+    let net = seeded();
+    let dev = net.me();
+    commit(
+        &net,
+        dev,
+        "Ship the game",
+        vec![
+            put(&net, &format!("/{PLAY}"), &page("Robot &amp; Co &#183; v1")),
+            put(
+                &net,
+                &format!("/{UNTITLED_PAGE}"),
+                b"<html><body>no title</body></html>",
+            ),
+        ],
+    );
+    let mut notifier = TestNotifier::<FilesLists>::new();
+    let host = notifier.host();
+    net.back(&host);
+    let sessions = host.stream::<HostSession>();
+    let title_asks = host.stream::<WatchTitleAsks>();
+    notifier.start();
+    sessions.send(net.session());
+    notifier.run_until_parked();
+    title_asks.send(TitleAsked::Open {
+        ask: 1,
+        items: vec![
+            PLAY.into(),
+            UNTITLED_PAGE.into(),
+            README.into(),
+            GONE.into(),
+            "shared".into(),
+        ],
+    });
+    notifier.run_until_parked();
+    let shared = words::place(Place::Shared).0;
+    assert_eq!(
+        told(&host),
+        BTreeSet::from([
+            row(PLAY, "Robot & Co · v1"),
+            row(UNTITLED_PAGE, "bare.html"),
+            row(README, "readme.txt"),
+            row("shared", shared),
+        ]),
+        "a page by its title, a page without one and any other file by its name, a place as Files lists it, and a path files does not hold untold"
+    );
+
+    commit(
+        &net,
+        dev,
+        "Ship the next build",
+        vec![put(
+            &net,
+            &format!("/{PLAY}"),
+            &page("Robot &amp; Co &#183; v2"),
+        )],
+    );
+    notifier.run_until_parked();
+    assert_eq!(
+        host.requests::<AnswerTitles>().last(),
+        Some(&TitleAnswer {
+            ask: 1,
+            rows: vec![ListRow {
+                item: PLAY.to_owned(),
+                title: "Robot & Co · v2".to_owned(),
+            }],
+        }),
+        "a page written again at its path is told by its new title, and nothing else is told again"
+    );
+}
+
+#[test]
+fn a_path_whose_read_fails_is_titled_by_its_name_and_the_others_are_still_told() {
+    let net = seeded();
+    let dev = net.me();
+    commit(
+        &net,
+        dev,
+        "Ship the game",
+        vec![put(&net, &format!("/{PLAY}"), &page("Robot v1"))],
+    );
+    net.handle::<BlobGet>(|_| Ok(None));
+    let mut notifier = TestNotifier::<FilesLists>::new();
+    let host = notifier.host();
+    net.back(&host);
+    let sessions = host.stream::<HostSession>();
+    let title_asks = host.stream::<WatchTitleAsks>();
+    notifier.start();
+    sessions.send(net.session());
+    notifier.run_until_parked();
+    title_asks.send(TitleAsked::Open {
+        ask: 1,
+        items: vec![PLAY.into(), README.into()],
+    });
+    notifier.run_until_parked();
+    assert_eq!(
+        told(&host),
+        BTreeSet::from([row(PLAY, "play.html"), row(README, "readme.txt")]),
+        "a page whose blobs this node does not hold is titled by its name, and the other paths are told"
+    );
+}
+
+#[test]
+fn a_place_files_lists_is_titled_as_its_list_row_names_it() {
+    let net = seeded();
+    let mut notifier = TestNotifier::<FilesLists>::new();
+    let host = notifier.host();
+    net.back(&host);
+    let sessions = host.stream::<HostSession>();
+    let list_asks = host.stream::<WatchListAsks>();
+    let title_asks = host.stream::<WatchTitleAsks>();
+    notifier.start();
+    sessions.send(net.session());
+    list_asks.send(ListAsked::Open { ask: 2, limit: 10 });
+    title_asks.send(TitleAsked::Open {
+        ask: 1,
+        items: vec!["home/dev".into(), "shared".into()],
+    });
+    notifier.run_until_parked();
+    let shared = words::place(Place::Shared).0;
+    assert_eq!(
+        told(&host),
+        BTreeSet::from([row("home/dev", words::HOME), row("shared", shared)])
+    );
+}
+
+#[test]
+fn a_page_title_is_its_title_element_with_spaces_folded_and_references_read() {
+    let title = |html: &str| page_title("a.html", html.as_bytes(), true);
+    assert_eq!(
+        title("<head><title lang=\"ko\">거대로봇\n  2인3각 &lt;main&gt; &#x41;&quot;</title>"),
+        Some("거대로봇 2인3각 <main> A\"".to_owned())
+    );
+    assert_eq!(title("<title>  </title>"), None);
+    assert_eq!(title("<title>unclosed"), None);
+    assert_eq!(
+        title("<title>Tom &amp Jerry &unknown;</title>"),
+        Some("Tom &amp Jerry &unknown;".to_owned())
+    );
+    assert_eq!(
+        page_title("a.txt", b"<title>not a page</title>", true),
+        None
+    );
+}

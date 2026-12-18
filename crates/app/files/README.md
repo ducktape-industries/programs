@@ -105,7 +105,11 @@ at once, with Preview and Code to show what it is written as), the history and i
 `Writers`), and the writes the reader may make there (a new folder or a new text file,
 an edit, a rename or move, a removal), each one commit with a message; a new folder or
 file may carry a write list of its own, which files-view sets in the access program once
-the commit lands
+the commit lands. Its notifier names the places Files starts from to the sidebar
+(`notify.lists`), and titles each path the sidebar asks about (`notify.titles`): a place as it
+lists it, an `.html` or `.htm` page by its `<title>` as the first 64 KiB the view reads of a file
+hold it, anything else by its name. It reads them again each time `files` writes, so a page
+rewritten at the same path is titled anew.
 
 ## Sealed folders
 

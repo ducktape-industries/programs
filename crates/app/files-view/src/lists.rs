@@ -1,13 +1,20 @@
-//! Files' notifier: it posts no notices, and answers `notify.lists` with the places Files starts
-//! from: the reader's home, then `/shared`, read again as the session moves.
+//! Files' notifier: it posts no notices, answers `notify.lists` with the places Files starts from
+//! (the reader's home, then `/shared`), and `notify.titles` with each asked path's title: a page
+//! by its `<title>`, anything else by its name, read again whenever `files` writes.
+use std::collections::{BTreeMap, BTreeSet};
+
+use files::{BlobId, Node};
 use view::Notifier;
-use view::methods::{AnswerList, HostSession, ListAsks, ListRow, WatchListAsks};
+use view::file_preview::{Preview, Shows, of_bytes, of_name, text};
+use view::methods::{
+    AnswerList, AnswerTitles, HostSession, ListAsks, ListRow, TitleAsks, WatchListAsks,
+    WatchTitleAsks, refusal,
+};
 use view::prelude::*;
 
-use crate::state::{Place, home_of};
+use crate::state::{Place, home_of, name_of};
 use crate::{queries, words};
 
-/// Files' notifier: the session's account, the open list asks, and the list as last read.
 #[derive(Default)]
 pub struct FilesLists {
     account: Option<Option<u64>>,
@@ -15,12 +22,26 @@ pub struct FilesLists {
     rows: Option<Result<Vec<ListRow>, String>>,
     reading: bool,
     again: bool,
+    title_asks: TitleAsks,
+    titles: BTreeMap<String, Titled>,
+    reading_titles: bool,
+    titles_again: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Titled {
+    content: Option<BlobId>,
+    title: String,
 }
 
 impl Notifier for FilesLists {
     const NAME: &'static str = "Files";
-    const CAPABILITIES: &'static [Capability] =
-        &[Capability::Program, Capability::Host, Capability::Notify];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Program,
+        Capability::Host,
+        Capability::Notify,
+        Capability::Blob,
+    ];
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |lists, session, cx| match session {
@@ -48,6 +69,28 @@ impl Notifier for FilesLists {
                 .log(format!("Files: the list asks refused: {refusal}")),
         })
         .detach();
+        cx.follow::<WatchTitleAsks>((), |lists, asked, cx| match asked {
+            Ok(asked) => {
+                lists.title_asks.heard(asked);
+                match lists.rows {
+                    Some(_) => lists.answer(cx),
+                    None => lists.read(cx),
+                }
+                lists.read_titles(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx
+                .host()
+                .log(format!("Files: the title asks refused: {refused}")),
+        })
+        .detach();
+        cx.follow::<Changes<files::Files>>((), |lists, change, cx| match change {
+            Ok(_) => lists.read_titles(cx),
+            Err(refused) => cx
+                .host()
+                .log(format!("Files: files' live heads refused: {refused}")),
+        })
+        .detach();
         Self::default()
     }
 }
@@ -57,7 +100,8 @@ impl FilesLists {
         let Some(account) = self.account else {
             return;
         };
-        if self.asks.is_empty() {
+        let nothing_asked = self.asks.is_empty() & self.title_asks.is_empty();
+        if nothing_asked {
             return;
         }
         if self.reading {
@@ -81,15 +125,56 @@ impl FilesLists {
         .detach();
     }
 
+    fn read_titles(&mut self, cx: &mut Context<Self>) {
+        let asked = self.title_asks.items();
+        self.titles.retain(|item, _| asked.contains(item));
+        if asked.is_empty() {
+            return;
+        }
+        if self.reading_titles {
+            self.titles_again = true;
+            return;
+        }
+        self.reading_titles = true;
+        let host = cx.host();
+        let known = self.titles.clone();
+        cx.spawn(async move |this, cx| {
+            let told = titles(&host, asked, known).await;
+            let _ = this.update(cx, |lists, cx| {
+                lists.reading_titles = false;
+                lists.titles = told;
+                lists.answer(cx);
+                if std::mem::take(&mut lists.titles_again) {
+                    lists.read_titles(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     fn answer(&mut self, cx: &mut Context<Self>) {
-        let answers = match &self.rows {
-            Some(Ok(rows)) => self.asks.answers(Ok(rows.as_slice())),
-            Some(Err(why)) => self.asks.answers(Err(why.as_str())),
+        let (lists, listed): (_, BTreeMap<&str, &str>) = match &self.rows {
+            Some(Ok(rows)) => (
+                self.asks.answers(Ok(rows.as_slice())),
+                (rows.iter())
+                    .map(|row| (row.item.as_str(), row.title.as_str()))
+                    .collect(),
+            ),
+            Some(Err(why)) => (self.asks.answers(Err(why.as_str())), BTreeMap::new()),
             None => return,
         };
+        let titles = &self.titles;
+        let title = |item: &str| match listed.get(item) {
+            Some(listed) => Some((*listed).to_owned()),
+            None => titles.get(item).map(|titled| titled.title.clone()),
+        };
+        let titled = self.title_asks.answers(&title);
         let host = cx.host();
-        for answer in answers {
+        for answer in lists {
             host.notify::<AnswerList>(answer);
+        }
+        for answer in titled {
+            host.notify::<AnswerTitles>(answer);
         }
     }
 }
@@ -113,3 +198,119 @@ async fn rows(host: &Host, account: Option<u64>) -> Result<Vec<ListRow>, Error> 
         })
         .collect())
 }
+
+async fn titles(
+    host: &Host,
+    asked: BTreeSet<String>,
+    known: BTreeMap<String, Titled>,
+) -> BTreeMap<String, Titled> {
+    let mut titles = BTreeMap::new();
+    for item in asked {
+        let path = format!("/{item}");
+        let titled = match title_of(host, &path, known.get(&item)).await {
+            Ok(Some(titled)) => titled,
+            Ok(None) => continue,
+            Err(refused) => {
+                host.log(format!("Files: {path}'s title refused: {refused}"));
+                Titled {
+                    content: None,
+                    title: name_of(&path).to_owned(),
+                }
+            }
+        };
+        titles.insert(item, titled);
+    }
+    titles
+}
+
+async fn title_of(
+    host: &Host,
+    path: &str,
+    known: Option<&Titled>,
+) -> Result<Option<Titled>, Error> {
+    let Some(entry) = queries::entry(host.clone(), path.to_owned()).await? else {
+        return Ok(None);
+    };
+    let name = name_of(path).to_owned();
+    let content = match entry.node {
+        Node::File { file, .. } => Some(file),
+        Node::Dir { .. } | Node::Symlink { .. } => None,
+    };
+    let kept = known.filter(|titled| titled.content.is_some() & (titled.content == content));
+    let titled = match (kept, content) {
+        (Some(kept), _) => kept.clone(),
+        (None, Some(file)) if of_name(&name) == Preview::Page => {
+            let (head, whole) = queries::head(host, &file).await?;
+            let title = page_title(&name, &head, whole).unwrap_or(name);
+            Titled {
+                content: Some(file),
+                title,
+            }
+        }
+        (None, content) => Titled {
+            content,
+            title: name,
+        },
+    };
+    Ok(Some(titled))
+}
+
+fn page_title(name: &str, head: &[u8], whole: bool) -> Option<String> {
+    let is_a_page = of_bytes(name, head, whole, Shows::default()) == Preview::Page;
+    let page = text(head, whole).filter(|_| is_a_page)?;
+    let lowered = page.to_ascii_lowercase();
+    let opened = lowered.find("<title")?;
+    let starts = opened + lowered[opened..].find('>')? + 1;
+    let ends = starts + lowered[starts..].find("</title")?;
+    let words: Vec<&str> = page[starts..ends].split_whitespace().collect();
+    let title = unescaped(&words.join(" "));
+    (!title.is_empty()).then_some(title)
+}
+
+fn unescaped(escaped: &str) -> String {
+    let mut out = String::with_capacity(escaped.len());
+    let mut rest = escaped;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let reference = rest.find(';').map(|end| (&rest[1..end], end + 1));
+        let character = reference.and_then(|(named, len)| Some((character_of(named)?, len)));
+        match character {
+            Some((character, len)) => {
+                out.push(character);
+                rest = &rest[len..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn character_of(reference: &str) -> Option<char> {
+    let numbered = match reference.strip_prefix('#') {
+        Some(number) => match number.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok(),
+            None => number.parse().ok(),
+        },
+        None => None,
+    };
+    if let Some(number) = numbered {
+        return char::from_u32(number);
+    }
+    match reference {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some('\u{a0}'),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;
