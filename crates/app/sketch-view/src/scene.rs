@@ -115,6 +115,7 @@ pub struct Scene {
     groups: BTreeMap<String, Selection>,
     incoming: BTreeMap<u64, Selection>,
     bounds: BTreeMap<u64, Area>,
+    reach: BTreeMap<u64, Area>,
     pub layers: BTreeSet<(i64, u64)>,
     pub order: Vec<u64>,
     left: BTreeSet<(i32, u64)>,
@@ -190,11 +191,9 @@ impl Scene {
         self.detached.remove(&id);
     }
     pub fn point(&self, end: &End) -> Option<Point> {
-        end.position(|id| {
-            self.objects
-                .get(&id)
-                .and_then(Object::area)
-                .or_else(|| self.detached.get(&id).copied())
+        end.position(|id| match self.objects.get(&id) {
+            Some(o) => Some((o.area()?, o.rotation())),
+            None => Some((*self.detached.get(&id)?, 0)),
         })
     }
     pub fn line(&self, object: &Object) -> Option<(Point, Point)> {
@@ -227,8 +226,15 @@ impl Scene {
     pub fn covering(&self, ids: &Selection) -> Option<Area> {
         ids.iter().filter_map(|id| self.area(*id)).reduce(enclose)
     }
+    pub fn local(&self, id: u64, p: Point) -> Point {
+        match (self.objects.get(&id), self.bounds.get(&id)) {
+            (Some(obj), Some(a)) if !obj.kind.connector() => a.turn(p, -obj.rotation()),
+            _ => p,
+        }
+    }
     fn reindex(&mut self, id: u64) {
-        if let Some(a) = self.bounds.remove(&id) {
+        self.bounds.remove(&id);
+        if let Some(a) = self.reach.remove(&id) {
             self.left.remove(&(a.origin.x, id));
             self.right.remove(&(a.corner().x, id));
             self.top.remove(&(a.origin.y, id));
@@ -243,17 +249,31 @@ impl Scene {
         else {
             return;
         };
+        let turned = if o.kind.connector() { 0 } else { o.rotation() };
+        let (lo, hi) = (a.origin, a.corner());
+        let reach = [
+            lo,
+            Point { x: hi.x, y: lo.y },
+            hi,
+            Point { x: lo.x, y: hi.y },
+        ]
+        .map(|p| a.turn(p, turned))
+        .into_iter()
+        .map(|p| between(p, p))
+        .reduce(enclose)
+        .unwrap_or(a);
         self.bounds.insert(id, a);
-        self.left.insert((a.origin.x, id));
-        self.right.insert((a.corner().x, id));
-        self.top.insert((a.origin.y, id));
-        self.bottom.insert((a.corner().y, id));
+        self.reach.insert(id, reach);
+        self.left.insert((reach.origin.x, id));
+        self.right.insert((reach.corner().x, id));
+        self.top.insert((reach.origin.y, id));
+        self.bottom.insert((reach.corner().y, id));
     }
     pub fn within(&self, area: Area) -> Vec<u64> {
         let mut ids: Vec<u64> = self
             .left
             .range(..=(area.corner().x, u64::MAX))
-            .filter_map(|(_, id)| overlap(self.bounds[id], area).then_some(*id))
+            .filter_map(|(_, id)| overlap(self.reach[id], area).then_some(*id))
             .collect();
         ids.sort_unstable_by_key(|id| (self.objects[id].layer(), *id));
         ids
@@ -266,10 +286,15 @@ impl Scene {
                 continue;
             }
             let a = self.bounds[&id];
+            let local = self.local(id, p);
+            if !overlap(a, between(local, local)) {
+                continue;
+            }
+            let site = |side| a.turned_site(side, obj.rotation());
             let sides = [Side::Top, Side::Right, Side::Bottom, Side::Left];
             if let Some(side) = sides
                 .into_iter()
-                .min_by(|l, r| d2(a.site(*l), p).total_cmp(&d2(a.site(*r), p)))
+                .min_by(|l, r| d2(site(*l), p).total_cmp(&d2(site(*r), p)))
             {
                 return End::Bound {
                     target: sketch::Target::Object(id),
@@ -319,6 +344,7 @@ impl Scene {
             if let Some((a, b)) = self.line(obj) {
                 return near(p, a, b, r);
             }
+            let p = self.local(*id, p);
             let a = self.bounds[id];
             if obj.kind == Kind::Stroke {
                 let points = self.stroke(*id, a);
@@ -326,13 +352,26 @@ impl Scene {
                     || points.windows(2).any(|v| near(p, v[0], v[1], r));
             }
             let c = middle(a);
-            let x = c.x.abs_diff(p.x) as f64 / (a.width as f64 / 2. + r);
-            let y = c.y.abs_diff(p.y) as f64 / (a.height as f64 / 2. + r);
-            match obj.kind {
-                Kind::Ellipse => x * x + y * y <= 1.,
-                Kind::Diamond => x + y <= 1.,
-                _ => true,
-            }
+            let inside = |grow: f64| {
+                let (w, h) = (a.width as f64 / 2. + grow, a.height as f64 / 2. + grow);
+                if w <= 0. || h <= 0. {
+                    return false;
+                }
+                let x = c.x.abs_diff(p.x) as f64 / w;
+                let y = c.y.abs_diff(p.y) as f64 / h;
+                match obj.kind {
+                    Kind::Ellipse => x * x + y * y <= 1.,
+                    Kind::Diamond => x + y <= 1.,
+                    _ => x <= 1. && y <= 1.,
+                }
+            };
+            let hollow = matches!(obj.kind, Kind::Rectangle | Kind::Ellipse | Kind::Diamond)
+                && obj.text().is_empty()
+                && !matches!(
+                    obj.value(sketch::Field::Fill),
+                    Some(sketch::Value::Fill(Some(_)))
+                );
+            inside(r) && !(hollow && inside(-r))
         })
     }
 }

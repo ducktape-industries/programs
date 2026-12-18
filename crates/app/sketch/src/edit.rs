@@ -130,18 +130,17 @@ fn resolve(value: &mut Value, names: &BTreeMap<String, u64>) -> Result<(), Error
 }
 
 fn validate(kind: Kind, value: &Value) -> Result<(), Error> {
-    let allowed = match value {
-        Value::Links(_) | Value::Life(_) => false,
-        Value::Area(area) => {
-            !kind.connector()
-                && area.origin.x.checked_add_unsigned(area.width).is_some()
-                && area.origin.y.checked_add_unsigned(area.height).is_some()
-        }
-        Value::Start(_) | Value::End(_) => kind.connector(),
-        Value::Weight(n) | Value::Size(n) => *n != 0,
-        Value::Group(Some(key)) => !key.is_empty(),
-        _ => true,
-    };
+    let allowed = kind.takes(value)
+        && match value {
+            Value::Links(_) | Value::Life(_) => false,
+            Value::Area(area) => {
+                area.origin.x.checked_add_unsigned(area.width).is_some()
+                    && area.origin.y.checked_add_unsigned(area.height).is_some()
+            }
+            Value::Weight(n) | Value::Size(n) => *n != 0,
+            Value::Group(Some(key)) => !key.is_empty(),
+            _ => true,
+        };
     if !allowed {
         return Err(invalid(format!("invalid {:?} on {kind:?}", value.field())));
     }
@@ -156,6 +155,9 @@ fn write(
 ) -> Result<(), Error> {
     let mut written = BTreeSet::new();
     for mut value in values.drain(..) {
+        if let Value::Rough(rough) = value {
+            value = Value::Dash(if rough { Dash::Draw } else { Dash::Solid });
+        }
         validate(obj.kind, &value)?;
         resolve(&mut value, names)?;
         let field = value.field();
@@ -202,7 +204,7 @@ fn add(
         Value::Color(Color::Ink),
         Value::Fill(None),
         Value::Weight(1),
-        Value::Rough(true),
+        Value::Dash(Dash::Draw),
         Value::Size(1),
         Value::Layer(0),
         Value::Group(None),

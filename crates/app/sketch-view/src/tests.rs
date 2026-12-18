@@ -1,6 +1,6 @@
 //! Cross the two orderings of an answer and a replay with changes from a second author.
 use super::*;
-use sketch::{Area, Cell, Object, Packet, Reason, Snapshot};
+use sketch::{Action, Area, Cell, Object, Packet, Reason, Snapshot};
 fn rect() -> Batch {
     let p = Point::default();
     Gesture {
@@ -218,7 +218,7 @@ fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
 fn touch_lifting_at_start_and_cancelling_at_start_are_different() {
     let (mut cx, _) = open(false, true);
     cx.simulate_touch(true);
-    cx.simulate_click("Pen (P)");
+    cx.simulate_click("Draw (D)");
     for cancelled in [true, false] {
         cx.simulate_aux_click("paper");
         cx.simulate_mouse_move(
@@ -478,4 +478,388 @@ fn a_board_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
     cx.host().stream::<HostReturn>().send(Vec::new());
     cx.run_until_parked();
     assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+}
+fn painted(id: u64, kind: Kind, values: Vec<Value>, ink: Vec<Point>) -> Snapshot {
+    let cells = std::iter::once(Value::Life(true))
+        .chain(values)
+        .map(|value| Cell {
+            value,
+            version: 1,
+            origin: 1,
+        })
+        .collect();
+    Snapshot {
+        object: Object {
+            id,
+            kind,
+            points: ink.len() as u64,
+            cells,
+        },
+        ink,
+        detached: vec![],
+    }
+}
+fn at(x: i32, y: i32, width: u32, height: u32) -> Value {
+    Value::Area(Area {
+        origin: Point { x, y },
+        width,
+        height,
+    })
+}
+fn side(id: u64, side: sketch::Side) -> sketch::End {
+    sketch::End::Bound {
+        target: sketch::Target::Object(id),
+        side,
+    }
+}
+fn drawing() -> Vec<Snapshot> {
+    use sketch::{Color, Side};
+    let wave = (0..48)
+        .map(|i| {
+            let t = i as f32 / 47.;
+            Point {
+                x: (t * 260.) as i32,
+                y: 35 + ((t * 11.).sin() * 30.) as i32 + i % 3,
+            }
+        })
+        .collect();
+    vec![
+        painted(
+            1,
+            Kind::Rectangle,
+            vec![at(0, 0, 220, 120), Value::Text("Request comes in".into())],
+            vec![],
+        ),
+        painted(
+            2,
+            Kind::Ellipse,
+            vec![
+                at(380, 0, 220, 120),
+                Value::Text("Agent reads the board".into()),
+                Value::Fill(Some(Color::Green)),
+            ],
+            vec![],
+        ),
+        painted(
+            3,
+            Kind::Diamond,
+            vec![
+                at(390, 200, 200, 140),
+                Value::Text("Approved?".into()),
+                Value::Color(Color::Red),
+            ],
+            vec![],
+        ),
+        painted(
+            4,
+            Kind::Note,
+            vec![
+                at(0, 200, 220, 140),
+                Value::Text("Ship the board\nto Pages".into()),
+            ],
+            vec![],
+        ),
+        painted(
+            5,
+            Kind::Arrow,
+            vec![
+                Value::Start(side(1, Side::Right)),
+                Value::End(side(2, Side::Left)),
+            ],
+            vec![],
+        ),
+        painted(
+            6,
+            Kind::Line,
+            vec![
+                Value::Start(side(2, Side::Bottom)),
+                Value::End(side(3, Side::Top)),
+            ],
+            vec![],
+        ),
+        painted(7, Kind::Stroke, vec![at(0, 400, 260, 70)], wave),
+        painted(
+            8,
+            Kind::Text,
+            vec![
+                at(390, 420, 200, 40),
+                Value::Text("Hand-written note".into()),
+            ],
+            vec![],
+        ),
+    ]
+}
+fn styled() -> Vec<Snapshot> {
+    use sketch::{Color, Dash, Font, Shade};
+    let shape = |id, kind, x, y, values: Vec<Value>| {
+        let mut all = vec![at(x, y, 160, 100)];
+        all.extend(values);
+        painted(id, kind, all, vec![])
+    };
+    vec![
+        shape(
+            9,
+            Kind::Rectangle,
+            700,
+            0,
+            vec![
+                Value::Dash(Dash::Dashed),
+                Value::Color(Color::Blue),
+                Value::Weight(2),
+            ],
+        ),
+        shape(
+            10,
+            Kind::Ellipse,
+            700,
+            160,
+            vec![
+                Value::Dash(Dash::Dotted),
+                Value::Fill(Some(Color::Orange)),
+                Value::Shade(Shade::Pattern),
+                Value::Color(Color::Orange),
+            ],
+        ),
+        shape(
+            11,
+            Kind::Rectangle,
+            700,
+            320,
+            vec![
+                Value::Rotation(20_000),
+                Value::Fill(Some(Color::LightViolet)),
+                Value::Shade(Shade::Solid),
+                Value::Color(Color::LightViolet),
+                Value::Weight(3),
+                Value::Text("Turned".into()),
+            ],
+        ),
+        shape(
+            12,
+            Kind::Text,
+            900,
+            0,
+            vec![
+                Value::Font(Font::Mono),
+                Value::Size(3),
+                Value::Text("Mono, large".into()),
+            ],
+        ),
+    ]
+}
+fn shown(state: &str) -> TestAppContext {
+    let (device, what) = state.split_once('/').unwrap();
+    let size = if device == "phone" {
+        (390., 844.)
+    } else {
+        (1100., 760.)
+    };
+    let objects = if what == "empty" { vec![] } else { drawing() };
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
+    cx.host().handle::<HostMethods>(move |_| {
+        Ok(Hosted {
+            level: view::wire::PRESS_CANCEL_LEVEL,
+            kinds: vec![],
+        })
+    });
+    cx.host().handle::<Asked<sketch::Sketch>>(move |query| {
+        Ok(match query {
+            Read::Board { board, .. } => Reply::Board(Some(Head {
+                board: Board {
+                    id: board,
+                    title: "Delivery flow".into(),
+                    titled: 0,
+                    title_origin: 0,
+                    last: 1,
+                    change: 1,
+                },
+                cursor: Default::default(),
+            })),
+            Read::Receipt { .. } => Reply::Receipt(None),
+            Read::Objects { .. } => Reply::Objects(PageResponse {
+                items: objects.clone(),
+                height: 1,
+                next: None,
+            }),
+            Read::Mine { .. } => Reply::Boards(PageResponse {
+                items: vec![],
+                height: 1,
+                next: None,
+            }),
+            other => panic!("unexpected query {other:?}"),
+        })
+    });
+    let entity = cx.open::<Sketches>();
+    cx.host().stream::<HostRoute>().send("7".into());
+    cx.host().stream::<HostSession>().send(Identity {
+        account: Some(1),
+        chain_id: "duckpond-725bcad1".into(),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    cx.host().stream::<FrameGiven>().send(Framed {
+        given: view::Given {
+            inline: false,
+            still: false,
+        }
+        .to_bytes(),
+        hears: true,
+        flows: false,
+    });
+    cx.run_until_parked();
+    cx.simulate_resize(size.0, size.1);
+    cx.simulate_bounds("paper-bounds", (0., 0.), (size.0, size.1));
+    cx.run_until_parked();
+    cx.update(&entity, |v, _, cx| {
+        v.editor.fit = true;
+        match what {
+            "selected" => v.editor.selected = Selection::from([1]),
+            "properties" => {
+                v.editor.selected = Selection::from([2]);
+                v.editor.panel = Panel::Style;
+            }
+            "text" => v.label(Label::Object(1), cx),
+            "styled" => {
+                v.editor.paper.scene.apply(styled());
+                v.editor.selected = Selection::from([11]);
+            }
+            _ => {}
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx
+}
+#[test]
+fn a_press_while_a_menu_is_open_closes_it_and_still_draws() {
+    let (mut cx, editor) = open(false, true);
+    cx.simulate_focus("paper");
+    cx.simulate_key_down("paper", "r");
+    cx.update(&editor, |v, _, _| v.editor.panel = Panel::More);
+    cx.simulate_mouse_down(
+        "paper",
+        MouseDownEvent {
+            button: MouseButton::Left,
+            click_count: 1,
+            ..Default::default()
+        },
+    );
+    cx.simulate_mouse_up(
+        "paper",
+        MouseUpEvent {
+            button: MouseButton::Left,
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    cx.update(&editor, |v, _, _| assert!(v.editor.panel == Panel::None));
+    assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 1);
+}
+#[test]
+fn undo_pressed_while_an_edit_saves_undoes_that_edit_or_falls_with_it() {
+    let (mut cx, editor) = open(false, true);
+    cx.update(&editor, |v, _, cx| {
+        v.commit(rect(), cx);
+        let first = v.editor.paper.pending[0].request.clone();
+        v.reverse(false, cx);
+        v.commit(rect(), cx);
+        let settled = v.editor.paper.install(1, vec![commit(1, &first, 1)]);
+        v.editor.settled(&settled[0]);
+        v.flush(cx);
+    });
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<sketch::Sketch>>();
+    let reversed: Vec<_> = sent
+        .iter()
+        .filter_map(|op| match op {
+            sketch::Op::Reverse { action, .. } => Some(action.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reversed, vec![sketch::Reversal::Specific(1)]);
+    cx.update(&editor, |v, _, cx| {
+        v.commit(rect(), cx);
+        let last = v.editor.paper.pending.last().unwrap().request.clone();
+        v.reverse(false, cx);
+        let before = v.editor.paper.pending.len();
+        v.refused(&last, "no".into(), cx);
+        assert_eq!(v.editor.paper.pending.len(), before - 2);
+    });
+}
+#[test]
+fn a_hollow_shape_is_hit_on_its_outline_and_a_turned_one_in_its_own_frame() {
+    let mut scene = scene::Scene::default();
+    scene.apply([
+        painted(1, Kind::Rectangle, vec![at(0, 0, 100, 100)], vec![]),
+        painted(
+            2,
+            Kind::Rectangle,
+            vec![at(300, 0, 100, 100), Value::Fill(Some(sketch::Color::Red))],
+            vec![],
+        ),
+        painted(
+            3,
+            Kind::Rectangle,
+            vec![at(600, 0, 200, 20), Value::Rotation(90_000)],
+            vec![],
+        ),
+    ]);
+    assert_eq!(scene.hit(Point { x: 50, y: 50 }, 4), None);
+    assert_eq!(scene.hit(Point { x: 1, y: 50 }, 4), Some(1));
+    assert_eq!(scene.hit(Point { x: 350, y: 50 }, 4), Some(2));
+    assert_eq!(scene.hit(Point { x: 711, y: -85 }, 4), Some(3));
+    assert_eq!(scene.hit(Point { x: 610, y: 1 }, 4), None);
+}
+#[test]
+fn a_colour_recolours_the_fill_and_one_size_sets_stroke_and_text() {
+    let (mut cx, editor) = open(false, true);
+    cx.update(&editor, |v, _, cx| {
+        v.editor.paper.scene.apply(drawing());
+        v.editor.selected = Selection::from([2]);
+        v.style(vec![Value::Color(sketch::Color::Blue)], cx);
+        v.style(vec![Value::Weight(4), Value::Size(4)], cx);
+        let sets: Vec<&Vec<Value>> = v
+            .editor
+            .paper
+            .pending
+            .iter()
+            .flat_map(|d| &d.batch.actions)
+            .filter_map(|a| match a {
+                Action::Set { values, .. } => Some(values),
+                _ => None,
+            })
+            .collect();
+        assert!(sets[0].contains(&Value::Fill(Some(sketch::Color::Blue))));
+        assert!(sets[1].contains(&Value::Weight(4)) && sets[1].contains(&Value::Size(4)));
+        assert!(v.editor.style.contains(&Value::Size(4)));
+        assert!(!Kind::Line.takes(&Value::Shade(sketch::Shade::Semi)));
+    });
+}
+#[test]
+fn screens_of_the_board_as_drawn_today() {
+    use view::testing::{Screen, export_screens};
+    let mut screens = vec![];
+    for (device, width, height, touch) in [("desktop", 1100, 760, false), ("phone", 390, 844, true)]
+    {
+        for what in ["empty", "board", "selected", "properties", "text", "styled"] {
+            let name: &'static str = Box::leak(format!("{device}-{what}").into_boxed_str());
+            let state: &'static str = Box::leak(format!("{device}/{what}").into_boxed_str());
+            screens.push(Screen {
+                name,
+                state,
+                width,
+                height,
+                touch,
+            });
+        }
+    }
+    export_screens(
+        "SKETCH_SCREEN_EXPORT",
+        "sketch/screens",
+        &screens,
+        shown,
+        |frame| serde_json::to_vec(frame).unwrap(),
+    );
 }

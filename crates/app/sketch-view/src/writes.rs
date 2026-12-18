@@ -70,8 +70,15 @@ impl Sketches {
         cx.notify();
     }
     pub fn reverse(&mut self, redo: bool, cx: &mut Context<Self>) {
-        let reversible = self.editable() && self.editor.paper.pending.is_empty();
-        if !reversible {
+        if !self.editable() {
+            return;
+        }
+        if !self.editor.paper.pending.is_empty() {
+            let request = self.session.request();
+            if !redo && self.editor.paper.undo_last(request) {
+                self.flush(cx);
+                cx.notify();
+            }
             return;
         }
         let Some(cursor) = self.editor.head.as_ref().map(|h| h.cursor) else {
@@ -150,7 +157,7 @@ impl Sketches {
         }
         cx.notify();
     }
-    fn refused(&mut self, key: &str, message: String, cx: &mut Context<Self>) {
+    pub(crate) fn refused(&mut self, key: &str, message: String, cx: &mut Context<Self>) {
         let created = self.creating.as_deref() == Some(key);
         if created {
             self.creating = None;
@@ -214,7 +221,12 @@ impl Sketches {
             }
             Label::New(at) => {
                 if !text.is_empty() {
-                    let mut values = e.style.clone();
+                    let mut values: Vec<Value> = e
+                        .style
+                        .iter()
+                        .filter(|v| sketch::Kind::Text.takes(v))
+                        .cloned()
+                        .collect();
                     values.push(Value::Text(text));
                     values.push(Value::Area(sketch::Area {
                         origin: at,

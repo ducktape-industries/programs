@@ -18,6 +18,9 @@ harness = { path = "../harness" }
 futures.workspace = true
 serde.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [package.metadata.ducktape]
 ships = true
 rides = "sketch"

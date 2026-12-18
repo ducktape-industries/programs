@@ -22,6 +22,7 @@ pub struct Basis {
 pub struct Settlement {
     pub request: String,
     pub aliases: BTreeMap<u64, u64>,
+    change: Option<u64>,
     changed: Option<Versions>,
 }
 impl Settlement {
@@ -192,6 +193,7 @@ pub struct Draft {
     pub request: String,
     pub batch: Batch,
     pub reverse: Option<Reversal>,
+    undoes: Option<String>,
     pub basis: Basis,
     pub status: Status,
     pub names: Vec<(String, u64)>,
@@ -356,6 +358,21 @@ impl Paper {
             ..Draft::default()
         });
     }
+    pub fn undo_last(&mut self, request: String) -> bool {
+        let Some(last) = self.pending.last().map(|d| d.request.clone()) else {
+            return false;
+        };
+        self.pending.push(Draft {
+            request,
+            undoes: Some(last.clone()),
+            basis: Basis {
+                waiting: BTreeSet::from([last]),
+                ..Basis::default()
+            },
+            ..Draft::default()
+        });
+        true
+    }
     fn restore(&mut self) {
         let mut rows = Vec::new();
         for (id, before) in std::mem::take(&mut self.originals) {
@@ -449,9 +466,13 @@ impl Paper {
         let s = Settlement {
             request: d.request.clone(),
             aliases,
+            change: result.map(|(seq, _)| seq),
             changed,
         };
         for next in &mut self.pending {
+            if next.undoes.as_ref() == Some(&s.request) {
+                next.reverse = s.change.map(Reversal::Specific);
+            }
             next.basis.settle(&s);
             s.batch(&mut next.batch);
             s.selection(&mut next.touched);

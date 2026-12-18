@@ -1,6 +1,8 @@
-//! The same paper is framed in Pages and in a window. Only the explicit inline editor takes input.
-use crate::{gesture::TOOLS, *};
+//! The board fills the view and its controls float over it where tldraw keeps them. The same paper
+//! is framed in Pages and in a window; only the explicit inline editor takes input.
+use crate::{drawing::ink, gesture::TOOLS, *};
 use design::{WidthClass, space, spacing, widths};
+use sketch::Color;
 use view::Div;
 
 #[derive(Clone, Copy)]
@@ -8,8 +10,14 @@ struct Kit {
     t: Theme,
     l: design::Ladder,
     compact: bool,
+    pick: Hsla,
 }
 type Cx<'a, 'b> = &'a mut Context<'b, Sketches>;
+#[derive(Clone, Copy)]
+enum Press {
+    Choice(bool),
+    Act(bool),
+}
 impl Kit {
     fn button(
         &self,
@@ -29,11 +37,12 @@ impl Kit {
             .small()
             .into_any_element()
     }
-    fn icon(
+    fn press(
         &self,
-        id: &str,
+        id: String,
+        glyph: impl IntoElement,
         name: &str,
-        enabled: bool,
+        press: Press,
         cx: Cx,
         act: impl Fn(&mut Sketches, Cx) + 'static,
     ) -> AnyElement {
@@ -44,16 +53,36 @@ impl Kit {
             }
             cx.notify();
         });
-        design::icon_button(
+        let enabled = match press {
+            Press::Choice(_) => true,
+            Press::Act(enabled) => enabled,
+        };
+        let b = design::icon_button(id, glyph, name.to_owned(), &self.l, &self.t, tap)
+            .enabled(enabled)
+            .rounded_md();
+        match press {
+            Press::Choice(true) => b.toggled(true).bg(self.t.accent_soft).into_any_element(),
+            Press::Choice(false) => b.toggled(false).into_any_element(),
+            Press::Act(_) => b.into_any_element(),
+        }
+    }
+    fn icon(
+        &self,
+        id: &str,
+        name: &str,
+        enabled: bool,
+        cx: Cx,
+        act: impl Fn(&mut Sketches, Cx) + 'static,
+    ) -> AnyElement {
+        let glyph = design::icon(id, self.l.icon);
+        self.press(
             format!("control-{id}"),
-            design::icon(id, self.l.icon),
-            name.to_owned(),
-            &self.l,
-            &self.t,
-            tap,
+            glyph,
+            name,
+            Press::Act(enabled),
+            cx,
+            act,
         )
-        .enabled(enabled)
-        .into_any_element()
     }
     fn tools(&self, e: &Editor, more: bool, cx: Cx) -> Div {
         let mut strip = row().gap(space::XXS).justify_center();
@@ -63,49 +92,40 @@ impl Kit {
         for &(tool, icon, name, key) in TOOLS {
             let primary = matches!(
                 tool,
-                Tool::Select
-                    | Tool::Hand
-                    | Tool::Draw(Kind::Stroke | Kind::Rectangle | Kind::Arrow | Kind::Text)
+                Tool::Select | Tool::Erase | Tool::Draw(Kind::Stroke | Kind::Arrow | Kind::Text)
             );
             let overflow = self.compact && !primary;
             if overflow != more {
                 continue;
             }
-            let t = self.t;
             let tap = cx.listener(move |v: &mut Sketches, _: &ClickEvent, w, cx| {
                 v.editor.select_tool(tool);
                 w.focus("paper");
                 cx.notify();
             });
-            let button = design::icon_button(
-                format!("tool-{key}"),
-                design::icon(icon, self.l.icon),
-                format!("{name} ({})", key.to_uppercase()),
-                &self.l,
-                &t,
-                tap,
-            );
-            let tile = div().rounded_md().child(button);
-            strip = strip.child(if e.tool == tool {
-                tile.bg(t.accent_soft)
+            let name = if key.is_empty() {
+                name.to_owned()
             } else {
-                tile
+                format!("{name} ({})", key.to_uppercase())
+            };
+            let button = design::icon_button(
+                format!("tool-{icon}"),
+                design::icon(icon, self.l.icon),
+                name,
+                &self.l,
+                &self.t,
+                tap,
+            )
+            .rounded_md();
+            strip = strip.child(if e.tool == tool {
+                button
+                    .toggled(true)
+                    .bg(self.pick)
+                    .text_color(self.t.background)
+                    .into_any_element()
+            } else {
+                button.into_any_element()
             });
-        }
-        let show_lock = !self.compact || more;
-        if show_lock {
-            strip = strip.child(self.icon(
-                if e.locked { "lock" } else { "lock-open" },
-                "Keep using the tool",
-                true,
-                cx,
-                |v, _| v.editor.locked = !v.editor.locked,
-            ));
-        }
-        if !more {
-            strip = strip.child(self.icon("ellipsis", "More tools", true, cx, |v, _| {
-                v.editor.panel = Panel::More
-            }));
         }
         strip
     }
@@ -115,6 +135,15 @@ fn row() -> Div {
 }
 fn column() -> Div {
     div().flex().flex_col().gap(space::SM)
+}
+fn island(t: &Theme) -> Div {
+    row()
+        .gap(space::XXS)
+        .p(space::XXS)
+        .bg(t.background)
+        .border_1()
+        .border_color(t.border)
+        .rounded_md()
 }
 impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -126,11 +155,10 @@ impl Render for Sketches {
             t,
             l: design::ladder(w.touch()),
             compact,
+            pick: ink(&t, Color::Blue),
         };
         let root = div()
             .size_full()
-            .flex()
-            .flex_col()
             .relative()
             .bg(t.background)
             .text_color(t.foreground)
@@ -162,7 +190,7 @@ impl Render for Sketches {
         if ready_to_fit {
             let area = e.target.take().or_else(|| e.paper.scene.whole());
             e.camera = area
-                .map(|a| Camera::fit(a, e.size, spacing::XL as f32))
+                .map(|a| Camera::fit(a, e.size, spacing::XL as f32 * 2.))
                 .unwrap_or_default();
             e.fit = false;
         }
@@ -173,6 +201,7 @@ impl Render for Sketches {
             .relative()
             .size_full()
             .overflow_hidden()
+            .cursor(e.cursor())
             .children(e.paint(&t));
         let measured = cx.listener(|v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
             let e = &mut v.editor;
@@ -188,50 +217,73 @@ impl Render for Sketches {
             }
         });
         let paper = sensor("paper-bounds", self.interactive(drawing, w.touch(), cx))
-            .flex_1()
-            .min_h_0()
-            .w_full()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
             .on_bounds(measured);
+        let root = root.child(paper);
         if readonly {
-            let mut body = root.child(paper);
+            let mut body = root;
             let can_edit = self.session.inline
                 && !self.session.still
                 && self.session.account.is_some()
                 && !self.session.seed.is_empty();
             if can_edit {
-                body = body.child(row().justify_end().p(space::SM).child(k.button(
-                    "edit",
-                    "Edit here",
-                    true,
-                    cx,
-                    |v, _| v.editor.inline_edit = true,
-                )));
+                body = body.child(div().absolute().right(space::SM).bottom(space::SM).child(
+                    k.button("edit", "Edit here", true, cx, |v, _| {
+                        v.editor.inline_edit = true
+                    }),
+                ));
             }
-            return body.children(self.notice(&k, cx));
+            return body.children(self.notice(&k, cx).map(|strip| {
+                div()
+                    .absolute()
+                    .left(space::SM)
+                    .bottom(space::SM)
+                    .child(strip)
+            }));
         }
-        let root = root
-            .child(self.header(&k, cx))
-            .child(paper)
-            .children(self.notice(&k, cx))
-            .child(self.footer(&k, cx));
-        if self.editor.panel == Panel::None {
-            return root;
+        let mut root = root
+            .child(self.menu(&k, cx))
+            .child(self.corner(&k, cx))
+            .child(self.bottom(&k, cx))
+            .children(self.text_editor(&k, cx));
+        if !compact {
+            root = root.children(self.notice(&k, cx).map(|strip| {
+                div()
+                    .absolute()
+                    .top(space::SM)
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(strip)
+            }));
         }
-        let panel = self.panel(&k, cx);
-        let side = div()
-            .absolute()
-            .top(space::SM)
-            .bottom(space::SM)
-            .right(space::SM)
-            .flex()
-            .flex_col()
-            .justify_center();
-        let side = if compact {
-            side.left(space::SM)
-        } else {
-            side.w(widths::SIDE)
+        let side_panel = match self.editor.panel {
+            Panel::None | Panel::Text => false,
+            Panel::Style => compact,
+            _ => true,
         };
-        root.child(side.child(panel))
+        if side_panel {
+            let panel = self.panel(&k, cx);
+            let side = div()
+                .absolute()
+                .top(space::SM)
+                .bottom(space::SM)
+                .right(space::SM)
+                .flex()
+                .flex_col()
+                .justify_center();
+            let side = if compact {
+                side.left(space::SM)
+            } else {
+                side.w(widths::SIDE)
+            };
+            root = root.child(side.child(panel));
+        }
+        root
     }
 }
 impl Sketches {
@@ -307,13 +359,39 @@ impl Sketches {
         }
         pane
     }
-    fn header(&self, k: &Kit, cx: Cx) -> Div {
+    fn actions(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
-        let mut bar = row()
+        let has = !e.selected.is_empty();
+        let cursor = e.head.as_ref().map(|h| h.cursor).unwrap_or_default();
+        let busy = !e.paper.pending.is_empty();
+        row()
             .gap(space::XXS)
-            .p(space::SM)
-            .border_b_1()
-            .border_color(k.t.border);
+            .child(k.icon(
+                "undo-2",
+                "Undo (⌘Z)",
+                busy || cursor.undo.is_some(),
+                cx,
+                |v, cx| v.reverse(false, cx),
+            ))
+            .child(k.icon(
+                "redo-2",
+                "Redo (⌘⇧Z)",
+                !busy && cursor.redo.is_some(),
+                cx,
+                |v, cx| v.reverse(true, cx),
+            ))
+            .child(k.icon("trash", "Delete", has, cx, |v, cx| v.erase(cx)))
+            .child(k.icon("copy", "Duplicate (⌘D)", has, cx, |v, cx| {
+                v.copy();
+                v.paste(cx);
+            }))
+            .child(k.icon("ellipsis", "More", true, cx, |v, _| {
+                v.editor.panel = Panel::More
+            }))
+    }
+    fn menu(&self, k: &Kit, cx: Cx) -> Div {
+        let e = &self.editor;
+        let mut bar = island(&k.t);
         if self.session.inline {
             bar = bar.child(k.button(
                 "finish",
@@ -337,39 +415,96 @@ impl Sketches {
                 |v, cx| v.leave_board(cx),
             ));
         }
-        let name = e.head.as_ref().map(|h| title(&h.board)).unwrap_or_default();
-        bar = bar.child(div().flex_1().min_w_0().overflow_hidden().child(k.button(
-            "title",
-            name,
-            true,
-            cx,
-            |v, cx| v.label(Label::Title, cx),
-        )));
-        if !k.compact {
-            bar = bar
-                .child(k.icon("clock", "Changes", true, cx, |v, cx| v.history(true, cx)))
-                .child(k.icon("link", "Copy board link", true, cx, Self::share));
+        let renaming = matches!(e.editing, Some((Label::Title, _))) && e.panel == Panel::Text;
+        if renaming {
+            bar = bar.child(div().w(widths::SIDE).child(design::field(
+                Textarea::new("label", &e.text, "Board name"),
+                &k.l,
+                &k.t,
+            )));
+        } else {
+            let name = e.head.as_ref().map(|h| title(&h.board)).unwrap_or_default();
+            bar = bar.child(div().max_w(widths::SIDE).overflow_hidden().child(k.button(
+                "title",
+                name,
+                true,
+                cx,
+                |v, cx| v.label(Label::Title, cx),
+            )));
         }
-        bar.child(div().bg(k.t.agent_soft).rounded_md().child(k.button(
+        let mut top = div()
+            .absolute()
+            .top(space::SM)
+            .left(space::SM)
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(space::XXS)
+            .child(bar);
+        if !k.compact {
+            top = top.child(island(&k.t).child(self.actions(k, cx)));
+        }
+        top
+    }
+    fn corner(&self, k: &Kit, cx: Cx) -> Div {
+        let share = k.icon("link", "Copy board link", true, cx, Self::share);
+        let ask = div().bg(k.t.agent_soft).rounded_md().child(k.button(
             "ask",
             "Ask agent",
             true,
             cx,
             Self::compose,
-        )))
+        ));
+        let mut corner = div()
+            .absolute()
+            .top(space::SM)
+            .right(space::SM)
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap(space::XXS)
+            .child(row().gap(space::XXS).child(share).child(ask));
+        if !k.compact {
+            corner = corner.child(self.styles(k, cx));
+        }
+        corner
     }
     fn share(&mut self, cx: Cx) {
         if let Some(link) = self.session.link_here() {
             cx.host().notify::<ClipboardWrite>(link);
         }
     }
-    fn footer(&self, k: &Kit, cx: Cx) -> Div {
+    fn bottom(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
-        let empty = e.paper.pending.is_empty();
-        let cursor = e.head.as_ref().map(|h| h.cursor).unwrap_or_default();
-        let mut strip = row()
-            .gap(space::XXS)
-            .child(k.icon("zoom-out", "Zoom out", true, cx, |v, _| v.editor.zoom(0.5)))
+        let mut tools = k.tools(e, false, cx);
+        if k.compact {
+            tools = tools.child(k.icon("palette", "Styles", true, cx, |v, _| {
+                v.editor.panel = if v.editor.panel == Panel::Style {
+                    Panel::None
+                } else {
+                    Panel::Style
+                }
+            }));
+        }
+        let toolbar = row().justify_center().child(island(&k.t).child(tools));
+        let mut dock = div()
+            .absolute()
+            .bottom(space::SM)
+            .left(space::SM)
+            .right(space::SM)
+            .flex()
+            .flex_col()
+            .gap(space::XXS);
+        if k.compact {
+            dock = dock
+                .children(self.notice(k, cx))
+                .child(row().child(island(&k.t).child(self.actions(k, cx))));
+            return dock.child(toolbar);
+        }
+        let zoom = island(&k.t)
+            .child(k.icon("zoom-out", "Zoom out (⌘-)", true, cx, |v, _| {
+                v.editor.zoom(0.5)
+            }))
             .child(k.button(
                 "scale",
                 format!("{:.0}%", e.camera.scale * 100.),
@@ -377,50 +512,75 @@ impl Sketches {
                 cx,
                 |v, _| v.editor.zoom(v.editor.camera.scale.recip()),
             ))
-            .child(k.icon("zoom-in", "Zoom in", true, cx, |v, _| v.editor.zoom(2.)))
-            .child(k.icon("maximize", "Fit drawing", true, cx, |v, _| {
-                v.editor.fit_to(None)
+            .child(k.icon("zoom-in", "Zoom in (⌘+)", true, cx, |v, _| {
+                v.editor.zoom(2.)
             }))
-            .child(k.icon(
-                "undo-2",
-                "Undo my action",
-                empty && cursor.undo.is_some(),
-                cx,
-                |v, cx| v.reverse(false, cx),
-            ))
-            .child(k.icon(
-                "redo-2",
-                "Redo my action",
-                empty && cursor.redo.is_some(),
-                cx,
-                |v, cx| v.reverse(true, cx),
-            ));
-        let properties = !e.selected.is_empty() || matches!(e.tool, Tool::Draw(_));
-        if properties {
-            strip = strip.child(
-                k.icon("sliders-horizontal", "Properties", true, cx, |v, _| {
-                    v.editor.panel = Panel::Style
-                }),
-            );
+            .child(k.icon("maximize", "Zoom to fit (⇧1)", true, cx, |v, _| {
+                v.editor.fit_to(None)
+            }));
+        dock.child(
+            div()
+                .relative()
+                .flex()
+                .items_end()
+                .justify_center()
+                .child(div().absolute().left_0().bottom_0().child(zoom))
+                .child(toolbar),
+        )
+    }
+    fn text_editor(&self, k: &Kit, cx: Cx) -> Option<AnyElement> {
+        let e = &self.editor;
+        if e.panel != Panel::Text {
+            return None;
         }
-        column()
-            .flex_none()
-            .px(space::SM)
-            .pb(space::SM)
-            .child(strip)
-            .child(
-                row().justify_center().child(
-                    k.tools(e, false, cx)
-                        .border_1()
-                        .border_color(k.t.border)
-                        .rounded_md()
-                        .p(space::XXS),
-                ),
-            )
+        let s = e.camera.scale;
+        let (area, obj) = match e.editing? {
+            (Label::Title, _) => return None,
+            (Label::Object(id), _) => (e.paper.scene.area(id)?, e.paper.scene.objects.get(&id)),
+            (Label::New(at), _) => (
+                sketch::Area {
+                    origin: at,
+                    width: e.default_size()[0],
+                    height: e.default_size()[1],
+                },
+                None,
+            ),
+        };
+        let size = obj.map_or(design::ink::TEXT[0] as f32, drawing::text_size) * s;
+        let kind = obj.map_or(Kind::Text, |o| o.kind);
+        let pen = match obj {
+            Some(o) => drawing::words(&k.t, o, k.t.foreground),
+            None => k.t.foreground,
+        };
+        let field = Textarea::new("label", &e.text, "Text")
+            .w_full()
+            .text_size(px(size))
+            .line_height(px(size * 1.35))
+            .text_color(pen);
+        let field = if kind == Kind::Text {
+            field
+        } else {
+            field.text_center()
+        };
+        Some(
+            e.text_box(kind, area)
+                .id("text-editor")
+                .role(Role::Group)
+                .aria_label("Edit text")
+                .on_mouse_down_out(cx.listener(|v: &mut Self, _, _, cx| v.finish_text(cx)))
+                .on_key_down(cx.listener(|v: &mut Self, key: &KeyDownEvent, w, cx| {
+                    if key.keystroke.key.as_str() == "escape" {
+                        v.finish_text(cx);
+                        w.focus("paper");
+                    }
+                }))
+                .child(field)
+                .into_any_element(),
+        )
     }
     fn notice(&self, k: &Kit, cx: Cx) -> Option<Div> {
         let e = &self.editor;
-        let mut strip = row()
+        let mut strip = island(&k.t)
             .flex_wrap()
             .px(space::SM)
             .gap(space::SM)
@@ -428,7 +588,7 @@ impl Sketches {
         let touch = k.l.touch && self.editable();
         let update = touch && !self.session.cancel;
         let hint = touch && matches!(e.tool, Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase);
-        Some(if let Some(err) = &e.failed {
+        strip = if let Some(err) = &e.failed {
             strip
                 .child(err.clone())
                 .child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh(cx)))
@@ -468,7 +628,8 @@ impl Sketches {
             strip.child("Press and hold, then drag.")
         } else {
             return None;
-        })
+        };
+        Some(strip)
     }
 }
 mod panel;

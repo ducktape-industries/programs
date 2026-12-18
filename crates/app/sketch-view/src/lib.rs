@@ -15,7 +15,7 @@ use gesture::{Batch, Drag, Gesture, Tool};
 use pending::{Paper, Settlement, Status};
 use scene::{Camera, Selection};
 use serde::{Deserialize, Serialize};
-use sketch::{Action, Board, Change, Field, Head, Kind, PageRequest, Point, Value, ask};
+use sketch::{Board, Change, Field, Head, Kind, PageRequest, Point, Value, ask};
 use view::prelude::*;
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -99,6 +99,8 @@ struct Editor {
     target: Option<sketch::Area>,
     through: u64,
     inline_edit: bool,
+    hover: Option<u64>,
+    grip: Option<view::CursorStyle>,
 }
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]

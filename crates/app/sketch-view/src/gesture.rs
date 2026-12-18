@@ -15,16 +15,23 @@ pub enum Tool {
 pub const TOOLS: &[(Tool, &str, &str, &str)] = &[
     (Tool::Select, "mouse-pointer-2", "Select", "v"),
     (Tool::Hand, "hand", "Hand", "h"),
-    (Tool::Draw(Kind::Stroke), "pencil", "Pen", "p"),
-    (Tool::Draw(Kind::Rectangle), "square", "Rectangle", "r"),
-    (Tool::Draw(Kind::Diamond), "diamond", "Diamond", "d"),
-    (Tool::Draw(Kind::Ellipse), "circle", "Ellipse", "o"),
-    (Tool::Draw(Kind::Line), "minus", "Line", "l"),
+    (Tool::Draw(Kind::Stroke), "pencil", "Draw", "d"),
+    (Tool::Erase, "eraser", "Eraser", "e"),
     (Tool::Draw(Kind::Arrow), "arrow-up-right", "Arrow", "a"),
     (Tool::Draw(Kind::Text), "type", "Text", "t"),
     (Tool::Draw(Kind::Note), "sticky-note", "Note", "n"),
-    (Tool::Erase, "eraser", "Eraser", "e"),
+    (Tool::Draw(Kind::Rectangle), "square", "Rectangle", "r"),
+    (Tool::Draw(Kind::Ellipse), "circle", "Ellipse", "o"),
+    (Tool::Draw(Kind::Diamond), "diamond", "Diamond", ""),
+    (Tool::Draw(Kind::Line), "minus", "Line", "l"),
 ];
+
+pub fn turned(area: Area, from: i32, start: Point, at: Point) -> i32 {
+    let c = crate::scene::middle(area);
+    let angle = |p: Point| ((p.y - c.y) as f64).atan2((p.x - c.x) as f64).to_degrees();
+    let by = ((angle(at) - angle(start)) * 1000.).round() as i64;
+    (i64::from(from) + by).rem_euclid(360_000) as i32
+}
 
 #[derive(Default, Clone)]
 pub struct Batch {
@@ -99,6 +106,7 @@ pub enum Drag {
     Join(Kind, End),
     Move(Selection),
     Resize(u64, Point),
+    Rotate(u64, i32),
     Reconnect(u64, Field),
     Erase(Selection),
     Marquee(Selection),
@@ -116,17 +124,27 @@ pub fn handle(scene: &Scene, ids: &Selection, p: Point, r: i32) -> Option<Drag> 
     }
     let id = *ids.first()?;
     let object = scene.objects.get(&id)?;
-    let close =
-        |a: Point| a.x.abs_diff(p.x) <= r.unsigned_abs() && a.y.abs_diff(p.y) <= r.unsigned_abs();
+    let near = |a: Point, p: Point| {
+        a.x.abs_diff(p.x) <= r.unsigned_abs() && a.y.abs_diff(p.y) <= r.unsigned_abs()
+    };
     if let Some((a, b)) = scene.line(object) {
-        if close(a) {
+        if near(a, p) {
             return Some(Drag::Reconnect(id, Field::Start));
         }
-        return close(b).then_some(Drag::Reconnect(id, Field::End));
+        return near(b, p).then_some(Drag::Reconnect(id, Field::End));
     }
     let area = object.area()?;
+    let p = scene.local(id, p);
+    let close = |a: Point| near(a, p);
     let lo = area.origin;
     let hi = area.corner();
+    let knob = Point {
+        x: crate::scene::middle(area).x,
+        y: lo.y.saturating_sub(r.saturating_mul(3)),
+    };
+    if close(knob) {
+        return Some(Drag::Rotate(id, object.rotation()));
+    }
     for x in [lo.x, hi.x] {
         for y in [lo.y, hi.y] {
             if close(Point { x, y }) {
@@ -150,6 +168,7 @@ impl Gesture {
         }
         self.at = p;
         match &mut self.drag {
+            Drag::Resize(id, _) => self.at = scene.local(*id, p),
             Drag::Ink(points) => points.push(p),
             Drag::Erase(ids) => {
                 if let Some(id) = scene.hit(p, r) {
@@ -167,7 +186,7 @@ impl Gesture {
             drag,
         } = self;
         let mut batch = Batch::default();
-        let mut values = style.to_vec();
+        let mut values = Vec::new();
         let mut points = Vec::new();
         let kind = match drag {
             Drag::Pan(_) | Drag::Marquee(_) => return batch,
@@ -182,6 +201,14 @@ impl Gesture {
             Drag::Resize(object, fixed) => {
                 if start != at {
                     batch.set(object, since, vec![Value::Area(between(fixed, at))]);
+                }
+                return batch;
+            }
+            Drag::Rotate(object, from) => {
+                let area = scene.objects.get(&object).and_then(sketch::Object::area);
+                if let Some(area) = area.filter(|_| start != at) {
+                    let to = turned(area, from, start, at);
+                    batch.set(object, since, vec![Value::Rotation(to)]);
                 }
                 return batch;
             }
@@ -226,6 +253,7 @@ impl Gesture {
                 Kind::Stroke
             }
         };
+        values.extend(style.iter().filter(|v| kind.takes(v)).cloned());
         batch.actions.push(Action::Add {
             name: "shape".into(),
             kind,

@@ -17,18 +17,26 @@ records! {
     #[derive(Copy)]
     pub enum Kind { Rectangle, Diamond, Ellipse, Note, Text, Stroke, Line, Arrow }
     #[derive(Copy)]
-    pub enum Color { Ink, Gray, Purple, Red, Green, Ochre }
+    pub enum Color { Ink, Gray, Purple, Red, Green, Ochre, LightViolet, Blue, LightBlue, Orange, LightGreen, LightRed }
+    #[derive(Copy)]
+    pub enum Dash { Draw, Dashed, Dotted, Solid }
+    #[derive(Copy)]
+    pub enum Font { Draw, Sans, Serif, Mono }
+    #[derive(Copy)]
+    pub enum Shade { Semi, Solid, Pattern }
     #[derive(Copy)]
     pub enum Side { Top, Right, Bottom, Left }
     pub enum Target { Object(u64), New(String) }
     pub enum End { Free(Point), Bound { target: Target, side: Side } }
     #[derive(Copy, PartialOrd, Ord)]
     pub enum Field {
-        Life, Area, Text, Color, Fill, Weight, Rough, Size, Layer, Group, Start, End, Links,
+        Life, Area, Text, Color, Fill, Weight, Rough, Size, Layer, Group, Start, End, Links, Rotation,
+        Dash, Font, Shade,
     }
     pub enum Value {
         Life(bool), Area(Area), Text(String), Color(Color), Fill(Option<Color>), Weight(u32),
         Rough(bool), Size(u32), Layer(i64), Group(Option<String>), Start(End), End(End), Links(u64),
+        Rotation(i32), Dash(Dash), Font(Font), Shade(Shade),
     }
     pub struct Cell { pub value: Value, pub version: u64, pub origin: u64 }
     pub struct Object { pub id: u64, pub kind: Kind, pub points: u64, pub cells: Vec<Cell> }
@@ -78,6 +86,25 @@ impl Area {
             y: self.origin.y.saturating_add_unsigned(self.height),
         }
     }
+    pub fn turn(self, p: Point, millidegrees: i32) -> Point {
+        if millidegrees == 0 {
+            return p;
+        }
+        let (sin, cos) = (f64::from(millidegrees) / 1000.).to_radians().sin_cos();
+        let hi = self.corner();
+        let (cx, cy) = (self.origin.x.midpoint(hi.x), self.origin.y.midpoint(hi.y));
+        let (x, y) = (
+            f64::from(p.x) - f64::from(cx),
+            f64::from(p.y) - f64::from(cy),
+        );
+        Point {
+            x: cx.saturating_add((x * cos - y * sin).round() as i32),
+            y: cy.saturating_add((x * sin + y * cos).round() as i32),
+        }
+    }
+    pub fn turned_site(self, side: Side, millidegrees: i32) -> Point {
+        self.turn(self.site(side), millidegrees)
+    }
     pub fn site(self, side: Side) -> Point {
         let lo = self.origin;
         let hi = self.corner();
@@ -104,10 +131,13 @@ impl End {
             _ => None,
         }
     }
-    pub fn position(&self, area: impl FnOnce(u64) -> Option<Area>) -> Option<Point> {
+    pub fn position(&self, shape: impl FnOnce(u64) -> Option<(Area, i32)>) -> Option<Point> {
         match self {
             Self::Free(point) => Some(*point),
-            Self::Bound { side, .. } => Some(area(self.bound()?)?.site(*side)),
+            Self::Bound { side, .. } => {
+                let (area, rotation) = shape(self.bound()?)?;
+                Some(area.turned_site(*side, rotation))
+            }
         }
     }
 }
@@ -128,6 +158,10 @@ impl Value {
             Self::Start(_) => Field::Start,
             Self::End(_) => Field::End,
             Self::Links(_) => Field::Links,
+            Self::Rotation(_) => Field::Rotation,
+            Self::Dash(_) => Field::Dash,
+            Self::Font(_) => Field::Font,
+            Self::Shade(_) => Field::Shade,
         }
     }
 }
@@ -138,6 +172,14 @@ impl Kind {
     }
     pub fn anchor(self) -> bool {
         !self.connector() && self != Self::Stroke
+    }
+    pub fn takes(self, value: &Value) -> bool {
+        match value {
+            Value::Area(_) | Value::Rotation(_) => !self.connector(),
+            Value::Start(_) | Value::End(_) => self.connector(),
+            Value::Shade(_) => self.anchor(),
+            _ => true,
+        }
     }
 }
 
@@ -181,6 +223,19 @@ impl Object {
         match self.value(Field::Links) {
             Some(Value::Links(n)) => *n,
             _ => 0,
+        }
+    }
+    pub fn rotation(&self) -> i32 {
+        match self.value(Field::Rotation) {
+            Some(Value::Rotation(r)) => *r,
+            _ => 0,
+        }
+    }
+    pub fn dash(&self) -> Dash {
+        match (self.value(Field::Dash), self.value(Field::Rough)) {
+            (Some(Value::Dash(d)), _) => *d,
+            (None, Some(Value::Rough(false))) => Dash::Solid,
+            _ => Dash::Draw,
         }
     }
     pub fn layer(&self) -> i64 {

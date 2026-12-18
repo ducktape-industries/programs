@@ -309,8 +309,46 @@
               5,
               "Ochre",
               "Color__Ochre"
+            ],
+            [
+              6,
+              "LightViolet",
+              "Color__LightViolet"
+            ],
+            [
+              7,
+              "Blue",
+              "Color__Blue"
+            ],
+            [
+              8,
+              "LightBlue",
+              "Color__LightBlue"
+            ],
+            [
+              9,
+              "Orange",
+              "Color__Orange"
+            ],
+            [
+              10,
+              "LightGreen",
+              "Color__LightGreen"
+            ],
+            [
+              11,
+              "LightRed",
+              "Color__LightRed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Color__Blue",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -339,7 +377,47 @@
       }
     ],
     [
+      "Color__LightBlue",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Color__LightGreen",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Color__LightRed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Color__LightViolet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Color__Ochre",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Color__Orange",
       {
         "struct": {
           "fields": "empty"
@@ -378,6 +456,68 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Dash",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Draw",
+              "Dash__Draw"
+            ],
+            [
+              1,
+              "Dashed",
+              "Dash__Dashed"
+            ],
+            [
+              2,
+              "Dotted",
+              "Dash__Dotted"
+            ],
+            [
+              3,
+              "Solid",
+              "Dash__Solid"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Dash__Dashed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Dash__Dotted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Dash__Draw",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Dash__Solid",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -567,6 +707,26 @@
               12,
               "Links",
               "Field__Links"
+            ],
+            [
+              13,
+              "Rotation",
+              "Field__Rotation"
+            ],
+            [
+              14,
+              "Dash",
+              "Field__Dash"
+            ],
+            [
+              15,
+              "Font",
+              "Field__Font"
+            ],
+            [
+              16,
+              "Shade",
+              "Field__Shade"
             ]
           ]
         }
@@ -589,6 +749,14 @@
       }
     ],
     [
+      "Field__Dash",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Field__End",
       {
         "struct": {
@@ -598,6 +766,14 @@
     ],
     [
       "Field__Fill",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Field__Font",
       {
         "struct": {
           "fields": "empty"
@@ -637,7 +813,23 @@
       }
     ],
     [
+      "Field__Rotation",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Field__Rough",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Field__Shade",
       {
         "struct": {
           "fields": "empty"
@@ -788,6 +980,68 @@
               "String"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Font",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Draw",
+              "Font__Draw"
+            ],
+            [
+              1,
+              "Sans",
+              "Font__Sans"
+            ],
+            [
+              2,
+              "Serif",
+              "Font__Serif"
+            ],
+            [
+              3,
+              "Mono",
+              "Font__Mono"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Font__Draw",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Font__Mono",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Font__Sans",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Font__Serif",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1892,6 +2146,55 @@
       }
     ],
     [
+      "Shade",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Semi",
+              "Shade__Semi"
+            ],
+            [
+              1,
+              "Solid",
+              "Shade__Solid"
+            ],
+            [
+              2,
+              "Pattern",
+              "Shade__Pattern"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Shade__Pattern",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Shade__Semi",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Shade__Solid",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Side",
       {
         "enum": {
@@ -2236,6 +2539,26 @@
               12,
               "Links",
               "Value__Links"
+            ],
+            [
+              13,
+              "Rotation",
+              "Value__Rotation"
+            ],
+            [
+              14,
+              "Dash",
+              "Value__Dash"
+            ],
+            [
+              15,
+              "Font",
+              "Value__Font"
+            ],
+            [
+              16,
+              "Shade",
+              "Value__Shade"
             ]
           ]
         }
@@ -2266,6 +2589,18 @@
       }
     ],
     [
+      "Value__Dash",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Dash"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Value__End",
       {
         "struct": {
@@ -2284,6 +2619,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Color>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Value__Font",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Font"
             ]
           }
         }
@@ -2338,12 +2685,36 @@
       }
     ],
     [
+      "Value__Rotation",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "i32"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Value__Rough",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Value__Shade",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Shade"
             ]
           }
         }

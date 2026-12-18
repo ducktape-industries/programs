@@ -352,6 +352,43 @@ const fn wash(value: u32, alpha: f32) -> Color {
     [r, g, b, alpha]
 }
 
+/// The twelve drawing inks a whiteboard offers (tldraw's set), light and dark: black, grey,
+/// violet, red, green, yellow, light violet, blue, light blue, orange, light green, light red.
+pub mod ink {
+    use super::{Color, hex};
+    /// Stroke width and type size at sizes S, M, L and XL, in points at full zoom (tldraw's).
+    pub const STROKE: [f64; 4] = [2., 3.5, 5., 10.];
+    pub const TEXT: [f64; 4] = [18., 24., 36., 44.];
+    pub const LIGHT: [Color; 12] = [
+        hex(0x1D1D1D),
+        hex(0x9FA8B2),
+        hex(0xAE3EC9),
+        hex(0xE03131),
+        hex(0x099268),
+        hex(0xF1AC4B),
+        hex(0xE085F4),
+        hex(0x4465E9),
+        hex(0x4BA1F1),
+        hex(0xE16919),
+        hex(0x4CB05E),
+        hex(0xF87777),
+    ];
+    pub const DARK: [Color; 12] = [
+        hex(0xF2F2F2),
+        hex(0x9398B0),
+        hex(0x9D4EDD),
+        hex(0xE03131),
+        hex(0x099268),
+        hex(0xFFC034),
+        hex(0xC77CFF),
+        hex(0x4F72FC),
+        hex(0x4DABF7),
+        hex(0xF76707),
+        hex(0x40C057),
+        hex(0xFF8787),
+    ];
+}
+
 pub const LIGHT: Palette = Palette {
     sidebar: hex(0xF5F5F3),
     sidebar_foreground: hex(0x111111),

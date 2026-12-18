@@ -6,7 +6,20 @@ use crate::{
 };
 use design::{spacing, width};
 use sketch::Area;
-use view::{Div, Stateful};
+use view::{CursorStyle, Div, Stateful};
+
+fn styled(field: Field) -> bool {
+    matches!(
+        field,
+        Field::Color
+            | Field::Fill
+            | Field::Shade
+            | Field::Dash
+            | Field::Weight
+            | Field::Size
+            | Field::Font
+    )
+}
 
 impl Editor {
     pub fn default_size(&self) -> [u32; 2] {
@@ -49,6 +62,39 @@ impl Editor {
     pub fn zoom(&mut self, factor: f32) {
         self.camera.zoom(self.size.map(|n| n / 2.), factor);
     }
+    pub fn cursor(&self) -> CursorStyle {
+        match self.gesture.as_ref().map(|g| &g.drag) {
+            Some(Drag::Pan(_)) => return CursorStyle::ClosedHand,
+            Some(Drag::Resize(..)) => return CursorStyle::ResizeUpLeftDownRight,
+            Some(Drag::Rotate(..)) => return CursorStyle::PointingHand,
+            _ => {}
+        }
+        match self.tool {
+            _ if self.space => CursorStyle::OpenHand,
+            Tool::Hand => CursorStyle::OpenHand,
+            Tool::Draw(_) | Tool::Erase => CursorStyle::Crosshair,
+            Tool::Select => self.grip.unwrap_or(CursorStyle::Arrow),
+        }
+    }
+    fn aim(&mut self, local: [f32; 2]) -> bool {
+        let p = self.camera.paper(local);
+        let r = self.tolerance();
+        let selecting = self.tool == Tool::Select && !self.space;
+        let scene = &self.paper.scene;
+        let hover = selecting.then(|| scene.hit(p, r)).flatten();
+        let grip = selecting
+            .then(|| gesture::handle(scene, &self.selected, p, r))
+            .flatten()
+            .map(|drag| match drag {
+                Drag::Rotate(..) => CursorStyle::PointingHand,
+                Drag::Reconnect(..) => CursorStyle::Crosshair,
+                _ => CursorStyle::ResizeUpLeftDownRight,
+            });
+        let moved = (hover, grip) != (self.hover, self.grip);
+        self.hover = hover;
+        self.grip = grip;
+        moved
+    }
     pub fn cancel(&mut self) {
         if let Some(Gesture {
             drag: Drag::Pan(camera),
@@ -77,14 +123,13 @@ impl Sketches {
             return;
         }
         if self.editor.panel == Panel::Text {
-            return self.finish_text(cx);
+            self.finish_text(cx);
         }
         let e = &mut self.editor;
-        if e.panel != Panel::None {
+        if !matches!(e.panel, Panel::None | Panel::Ask) {
             e.panel = Panel::None;
-            cx.notify();
-            return;
         }
+        e.hover = None;
         let p = e.camera.paper(local);
         let r = e.tolerance();
         let add = e.multi || extend;
@@ -210,25 +255,42 @@ impl Sketches {
             self.copy();
         }
     }
-    pub fn style(&mut self, value: Value, cx: &mut Context<Self>) {
+    pub fn style(&mut self, values: Vec<Value>, cx: &mut Context<Self>) {
         let e = &mut self.editor;
-        if e.selected.is_empty() {
+        let fill_given = values.iter().any(|v| v.field() == Field::Fill);
+        let refill = values.iter().find_map(|v| match v {
+            Value::Color(c) if !fill_given => Some(*c),
+            _ => None,
+        });
+        for value in values.iter().filter(|v| styled(v.field())) {
             e.style.retain(|v| v.field() != value.field());
-            e.style.push(value);
-            cx.notify();
-            return;
+            e.style.push(value.clone());
+        }
+        if let Some(c) = refill {
+            for v in &mut e.style {
+                if let Value::Fill(Some(fill)) = v {
+                    *fill = c;
+                }
+            }
         }
         let mut batch = Batch::default();
         for &id in &e.selected {
-            if e.paper
-                .scene
-                .objects
-                .get(&id)
-                .is_some_and(|o| o.value(value.field()) != Some(&value))
+            let Some(o) = e.paper.scene.objects.get(&id) else {
+                continue;
+            };
+            let mut changed: Vec<Value> = values
+                .iter()
+                .filter(|v| o.kind.takes(v) && o.value(v.field()) != Some(v))
+                .cloned()
+                .collect();
+            if let (Some(c), Some(Value::Fill(Some(fill)))) = (refill, o.value(Field::Fill))
+                && *fill != c
             {
-                batch.set(id, e.number(), vec![value.clone()]);
+                changed.push(Value::Fill(Some(c)));
             }
+            batch.set(id, e.number(), changed);
         }
+        cx.notify();
         self.commit(batch, cx);
     }
     pub fn align(&mut self, left: bool, cx: &mut Context<Self>) {
@@ -306,6 +368,7 @@ impl Sketches {
             e.select_tool(*tool);
         } else {
             match key {
+                "q" => e.locked = !e.locked,
                 "space" => e.space = true,
                 "backspace" | "delete" => self.erase(cx),
                 "left" | "right" | "up" | "down" => self.move_by(
@@ -413,8 +476,11 @@ impl Sketches {
         paper
             .on_mouse_move(cx.listener(|v, event: &MouseMoveEvent, _, cx| {
                 let e = &mut v.editor;
+                let local = e.local(event.position);
                 if e.gesture.is_some() {
-                    e.motion(e.local(event.position));
+                    e.motion(local);
+                    cx.notify();
+                } else if e.aim(local) {
                     cx.notify();
                 }
             }))

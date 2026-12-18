@@ -76,6 +76,40 @@ fn start() -> MockHost {
 }
 
 #[test]
+fn rough_is_written_as_dash_and_a_bound_end_turns_with_its_shape() {
+    let h = start();
+    assert_eq!(
+        get(&h, 1).value(Field::Dash),
+        Some(&Value::Dash(Dash::Draw))
+    );
+    assert_eq!(get(&h, 1).value(Field::Rough), None);
+    send(&h, 1, edit("plain", vec![set(1, 1, Value::Rough(false))])).unwrap();
+    assert_eq!(
+        get(&h, 1).value(Field::Dash),
+        Some(&Value::Dash(Dash::Solid))
+    );
+    assert_eq!(get(&h, 1).value(Field::Rough), None);
+    let a = Area {
+        origin: Point { x: 0, y: 0 },
+        width: 20,
+        height: 10,
+    };
+    let right = End::Bound {
+        target: Target::Object(1),
+        side: Side::Right,
+    };
+    assert_eq!(
+        right.position(|_| Some((a, 0))),
+        Some(Point { x: 20, y: 5 })
+    );
+    assert_eq!(
+        right.position(|_| Some((a, 90_000))),
+        Some(Point { x: 10, y: 15 })
+    );
+    assert!(!Kind::Arrow.takes(&Value::Rotation(1)));
+}
+
+#[test]
 fn moving_and_naming_commute_but_two_names_do_not() {
     let h = start();
     send(&h, 1, edit("move", vec![set(1, 1, area(20))])).unwrap();
