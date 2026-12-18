@@ -1,5 +1,7 @@
 //! crosspond's placed code: on each head it carries what this network owes each linked network to
-//! a relay of that network, and it serves the linked networks' relays that open a stream to it.
+//! a relay of that network, keeps what its protocol roles speak and fetches the blobs asked of
+//! links, and it serves the linked networks' relays that open a stream to it.
+mod carried;
 mod discovery;
 mod hosted;
 mod relay;
@@ -46,7 +48,12 @@ impl Awaiting for CrosspondHalo {
             Event::Cut { why, .. } | Event::Unanswered { why, .. } => {
                 Err(program::wrong_state(why))
             }
-            Event::Head { .. } => relay::every_link(&ctx).await,
+            Event::Head { .. } => {
+                let spoke = carried::speak(&ctx).await;
+                let fetched = carried::carry(&ctx).await;
+                let relayed = relay::every_link(&ctx).await;
+                spoke.and(fetched).and(relayed)
+            }
             Event::Lane {
                 lane,
                 arrived: came,

@@ -246,6 +246,17 @@ them with `pack --flushes`. A node's flushed layer holds only those frames' writ
 confirmed state; a watch socket on it (`/v1/watch/<program>?flushed`, core
 README) hears such a frame at once and of its block only what differs.
 
+`const CROSSPOND: Option<program::crosspond::Entry>` in `impl Program` is the
+one door a program opens to other networks: the protocol roles it speaks
+(`crosspond/<name>`) with their versions, and the entry crosspond's
+deliveries run in place of the program's own `Op` (`protocol::entry!` writes
+it). founding's `schemas` writes the roles and versions as
+`<program>.protocols`, packed as the `ducktape.protocols` section (`pack
+--protocols` for a program built elsewhere); crosspond reads it to say what
+the role speaks (`Speaking`), and a change that would leave a protocol
+role speaking versions that do not begin with those it speaks now is
+refused, since another network may send in any of them.
+
 harness's `network_schema` reads both sections of the code a program runs.
 With no program it lists every program that runs with its `about`; with a
 program, its index (each op and query by name with its description); with an

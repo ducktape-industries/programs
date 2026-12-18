@@ -66,6 +66,19 @@ pub fn differences(
     Ok(rows.found)
 }
 
+pub fn protocol(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<Difference> {
+    let mut walk = Walk {
+        old,
+        new,
+        rows_kept: false,
+        sending: false,
+        seen: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    walk.types("record", old.declaration(), new.declaration());
+    walk.found
+}
+
 pub fn decoded(
     old: &BorshSchemaContainer,
     new: &BorshSchemaContainer,

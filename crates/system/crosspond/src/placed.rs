@@ -9,11 +9,12 @@ use crate::{Op, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    CARDS, DOOR, GENESIS, HALOS, HOME, LINKS, LOWS, OPENED, OUTBOX, PAIRED, PEER_READS, READS,
-    RECEIPTS, RELAYS, WAITING,
+    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, LINKS, LOWS, OPENED,
+    OUTBOX, PAIRED, PEER_READS, READS, RECEIPTS, RELAYS, SAID, SPOKEN, UNCLAIMED, WAITING,
 };
 use crate::{
-    AccountNumber, Cards, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Receipt, Relay,
+    AccountNumber, Cards, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened,
+    Receipt, Relay, Version,
 };
 
 pub fn introduction_key() -> Vec<u8> {
@@ -142,6 +143,69 @@ pub fn waiting(
     }
     let rows = WAITING.rows_of(ctx, program, scan.limit(u64::from(MAX_PAGE) + 1))?;
     Ok(waits(rows, u64::from(MAX_PAGE)))
+}
+
+pub fn spoken(ctx: &QueryCtx, program: &str, role: &str) -> Result<Option<Vec<Version>>, Error> {
+    SPOKEN.row_of(ctx, program, &role.to_owned())
+}
+
+pub fn spoken_roles(ctx: &QueryCtx, program: &str) -> Result<Vec<String>, Error> {
+    let mut roles = Vec::new();
+    let mut after: Option<String> = None;
+    loop {
+        let mut scan = SPOKEN.prefix_of(&());
+        if let Some(after) = &after {
+            scan = scan.after(SPOKEN.key(after));
+        }
+        let rows = SPOKEN.rows_of(ctx, program, scan.limit(u64::from(MAX_PAGE)))?;
+        let more = rows.len() == usize::try_from(MAX_PAGE).unwrap_or(usize::MAX);
+        after = rows.last().map(|(role, _)| role.clone());
+        roles.extend(rows.into_iter().map(|(role, _)| role));
+        if !more {
+            return Ok(roles);
+        }
+    }
+}
+
+pub fn said(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    role: &str,
+) -> Result<Vec<Version>, Error> {
+    let said = SAID.row_of(ctx, program, &(link, role.to_owned()))?;
+    Ok(said.unwrap_or_default())
+}
+
+pub fn heard(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    role: &str,
+) -> Result<Option<Vec<Version>>, Error> {
+    let heard = HEARD.row_of(ctx, program, &(link, role.to_owned()))?;
+    Ok(heard.map(|heard| heard.versions))
+}
+
+pub fn hearing(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<String>, Error> {
+    let scan = HEARING.prefix_of(&link).limit(u64::from(MAX_PAGE));
+    let rows = HEARING.rows_of(ctx, program, scan)?;
+    Ok(rows.into_iter().map(|(_, role)| role).collect())
+}
+
+pub fn open(ctx: &QueryCtx, program: &str) -> Result<Vec<u64>, Error> {
+    let scan = UNCLAIMED.prefix_of(&()).limit(u64::from(MAX_PAGE));
+    UNCLAIMED.rows_of(ctx, program, scan)
+}
+
+pub fn claims(ctx: &QueryCtx, program: &str, key: &[u8]) -> Result<Vec<u64>, Error> {
+    let scan = CLAIMS.prefix_of(&key.to_vec()).limit(u64::from(MAX_PAGE));
+    let rows = CLAIMS.rows_of(ctx, program, scan)?;
+    Ok(rows.into_iter().map(|(_, request)| request).collect())
+}
+
+pub fn carriage(ctx: &QueryCtx, program: &str, request: u64) -> Result<Option<Carriage>, Error> {
+    CARRIAGES.row_of(ctx, program, &request)
 }
 
 #[cfg(feature = "light")]

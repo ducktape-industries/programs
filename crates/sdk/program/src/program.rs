@@ -29,6 +29,8 @@ pub trait Program {
 
     const FLUSHES: &'static [&'static str] = &[];
 
+    const CROSSPOND: Option<crate::crosspond::Entry> = None;
+
     fn tools() -> crate::tools::Tools {
         crate::tools::Tools::default()
     }
@@ -205,6 +207,9 @@ pub fn execute<M: Program>(ctx: &ExecCtx, payload: &[u8]) -> Result<(), Error> {
     if let Cause::Reply { id, outcome } = &env.cause {
         return M::reply(ctx, id, outcome);
     }
+    if let (Some(entry), Some(from)) = (M::CROSSPOND, env.delivery()) {
+        return (entry.run)(ctx, from, payload);
+    }
     match decoded::<M::Op>(&env.program, "Op", payload) {
         Ok(op) => M::execute(ctx, op),
         Err(error) => match crate::system::ask(&env, payload)? {
@@ -233,6 +238,10 @@ pub fn query<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<(), Error> {
 }
 
 pub fn access<M: Program>(ctx: &QueryCtx, payload: &[u8]) -> Result<(), Error> {
+    if let (Some(entry), Some(from)) = (M::CROSSPOND, ctx.env().delivery()) {
+        ctx.respond(abi::encode(&(entry.needs)(ctx, from, payload)?));
+        return Ok(());
+    }
     let op = decoded::<M::Op>(&ctx.env().program, "Op", payload)?;
     ctx.respond(abi::encode(&M::access(ctx, &op)?));
     Ok(())

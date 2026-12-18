@@ -1,0 +1,196 @@
+//! The one door a program opens to other networks: the entry crosspond's deliveries take in
+//! place of the program's own `Op`, and the protocol versions the program speaks there.
+use crate::{AccountNumber, Env, Error, ExecCtx, Need, Origin, Principal, Program, QueryCtx};
+
+pub const SECTION: &str = "ducktape.protocols";
+
+pub type Version = [u8; 32];
+
+pub type Run = fn(&ExecCtx, AccountNumber, &[u8]) -> Result<(), Error>;
+
+pub type Needs = fn(&QueryCtx, AccountNumber, &[u8]) -> Result<Vec<Need>, Error>;
+
+pub const PROTOCOL_ROLES: &str = "crosspond/";
+
+pub fn is_protocol_role(role: &str) -> bool {
+    role.strip_prefix(PROTOCOL_ROLES)
+        .is_some_and(crate::is_name)
+}
+
+/// What a program takes from other networks: each protocol role with the versions it speaks,
+/// oldest first, and the functions a delivery's bytes run and are judged by.
+#[derive(Clone, Copy)]
+pub struct Entry {
+    pub speaks: &'static [(&'static str, &'static [Version])],
+    pub run: Run,
+    pub needs: Needs,
+}
+
+pub type Spoken = Vec<(String, Vec<Version>)>;
+
+pub fn versions_in(spoken: Spoken, role: &str) -> Vec<Version> {
+    spoken
+        .into_iter()
+        .find(|(spoken_role, _)| spoken_role == role)
+        .map(|(_, versions)| versions)
+        .unwrap_or_default()
+}
+
+pub fn spoken<P: Program>() -> Spoken {
+    let Some(entry) = P::CROSSPOND else {
+        return Spoken::new();
+    };
+    entry
+        .speaks
+        .iter()
+        .map(|(role, versions)| ((*role).to_owned(), versions.to_vec()))
+        .collect()
+}
+
+impl Env {
+    /// The foreign account a frame carries when the crosspond role's program runs it for a
+    /// packet another network sent: the only frames a program's entry takes.
+    pub fn delivery(&self) -> Option<AccountNumber> {
+        let crosspond = self.roles.get(abi::role::CROSSPOND)?;
+        let from_crosspond = matches!(&self.origin, Origin::Program(sender) if sender == crosspond);
+        let Some(Principal::Account(account)) = &self.sender else {
+            return None;
+        };
+        let account = *account;
+        let of_another_network = account & abi::FOREIGN != 0;
+        let delivered = from_crosspond && of_another_network;
+        delivered.then_some(account)
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use crate::{MockHost, access, code, execute};
+
+    struct Door;
+
+    fn ran(ctx: &ExecCtx, from: AccountNumber, bytes: &[u8]) -> Result<(), Error> {
+        ctx.put("entry", &(from, bytes.to_vec()));
+        Ok(())
+    }
+
+    fn judged(_: &QueryCtx, from: AccountNumber, _: &[u8]) -> Result<Vec<Need>, Error> {
+        Err(Error::new(
+            code::UNAUTHORIZED,
+            format!("entry judged {from}"),
+        ))
+    }
+
+    impl Program for Door {
+        const NAME: &'static str = "door";
+        type Op = u64;
+        type Query = ();
+        type Reply = ();
+        const CROSSPOND: Option<Entry> = Some(Entry {
+            speaks: &[("crosspond/door", &[[1; 32], [2; 32]])],
+            run: ran,
+            needs: judged,
+        });
+
+        fn execute(ctx: &ExecCtx, op: u64) -> Result<(), Error> {
+            ctx.put("op", &op);
+            Ok(())
+        }
+
+        fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    const FOREIGN_SENDER: AccountNumber = abi::FOREIGN | 4;
+
+    fn env(origin: &str, sender: AccountNumber) -> Env {
+        Env {
+            roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
+            ..MockHost::env("door").from_program(origin, Some(sender))
+        }
+    }
+
+    #[test]
+    fn a_protocol_role_is_one_name_under_crosspond() {
+        assert!(is_protocol_role("crosspond/release"));
+        let others = [
+            "crosspond/",
+            "crosspond",
+            "release",
+            "crosspond/a/b",
+            "other/release",
+            "crosspond/Release",
+        ];
+        for other in others {
+            assert!(!is_protocol_role(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn only_crosspond_running_a_foreign_account_reaches_the_entry() {
+        let bytes = abi::encode(&7u64);
+        let host = MockHost::default();
+        let delivered = env("crosspond", FOREIGN_SENDER);
+        execute::<Door>(&host.exec(delivered.clone()), &bytes).unwrap();
+        let entry: Option<(AccountNumber, Vec<u8>)> =
+            host.query(delivered.clone()).record("entry").unwrap();
+        assert_eq!(entry, Some((FOREIGN_SENDER, bytes.clone())));
+        let op: Option<u64> = host.query(delivered).record("op").unwrap();
+        assert_eq!(op, None);
+
+        for (origin, sender) in [("crosspond", 4), ("chat", FOREIGN_SENDER)] {
+            let host = MockHost::default();
+            let local = env(origin, sender);
+            execute::<Door>(&host.exec(local.clone()), &bytes).unwrap();
+            let op: Option<u64> = host.query(local.clone()).record("op").unwrap();
+            assert_eq!(op, Some(7), "{origin} for {sender}");
+            let entry: Option<(AccountNumber, Vec<u8>)> =
+                host.query(local).record("entry").unwrap();
+            assert_eq!(entry, None);
+        }
+    }
+
+    #[test]
+    fn a_delivery_is_judged_by_the_entry_and_any_other_frame_by_its_op() {
+        let bytes = abi::encode(&7u64);
+        let host = MockHost::default();
+        let refused = access::<Door>(&host.query(env("crosspond", FOREIGN_SENDER)), &bytes);
+        assert_eq!(
+            refused.map_err(|error| error.message),
+            Err(format!("entry judged {FOREIGN_SENDER}"))
+        );
+        access::<Door>(&host.query(env("chat", FOREIGN_SENDER)), &bytes).unwrap();
+    }
+
+    #[test]
+    fn a_program_without_an_entry_takes_a_delivery_as_its_op() {
+        struct Plain;
+        impl Program for Plain {
+            const NAME: &'static str = "plain";
+            type Op = u64;
+            type Query = ();
+            type Reply = ();
+
+            fn execute(ctx: &ExecCtx, op: u64) -> Result<(), Error> {
+                ctx.put("op", &op);
+                Ok(())
+            }
+
+            fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+                Ok(())
+            }
+        }
+        let host = MockHost::default();
+        let delivered = env("crosspond", FOREIGN_SENDER);
+        execute::<Plain>(&host.exec(delivered.clone()), &abi::encode(&9u64)).unwrap();
+        let op: Option<u64> = host.query(delivered).record("op").unwrap();
+        assert_eq!(op, Some(9));
+        assert!(spoken::<Plain>().is_empty());
+        assert_eq!(
+            spoken::<Door>(),
+            vec![("crosspond/door".to_owned(), vec![[1; 32], [2; 32]])]
+        );
+    }
+}

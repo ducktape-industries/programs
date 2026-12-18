@@ -3,7 +3,7 @@
 use abi::role::halo::StreamId;
 use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
-use crosspond_contract::{Header, Link, LinkId, Op, StateProof};
+use crosspond_contract::{Asking, Header, Link, LinkId, Op, StateProof, Version};
 use program::{Ctx, Error};
 
 use crate::hosted;
@@ -39,6 +39,20 @@ pub enum Ask {
     Pictures {
         wanted: Vec<(AccountNumber, BlobId)>,
     },
+    Spoken {
+        role: String,
+    },
+    Carry {
+        asking: Box<Asking>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Speech {
+    pub height: u64,
+    pub header: Header,
+    pub versions: Vec<Version>,
+    pub proof: StateProof,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -71,6 +85,9 @@ pub enum Told {
         waiting: Vec<(AccountNumber, BlobId)>,
         next: Option<AccountNumber>,
     },
+    Spoken(Option<Box<Speech>>),
+    Carrying(Result<(String, u64), Refusal>),
+    Part(Vec<u8>),
 }
 
 pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {

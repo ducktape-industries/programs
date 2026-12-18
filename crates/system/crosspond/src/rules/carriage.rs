@@ -1,0 +1,409 @@
+//! Protocol roles across links: the versions each protocol role speaks here and was told to each
+//! link, those a link proved it speaks, and the blobs a protocol role's program offers or asks for over a
+//! link, each request claimed by one halo here, served once there, and ended Received, Failed or
+//! Cancelled, which the program that asked is told.
+use ::program::{
+    Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply as Wanted, already_exists, code, invalid,
+    not_found, stale, unauthorized, wrong_state,
+};
+
+use super::{not_yet, open_link, peer_of, proving_root};
+use crate::light;
+use crate::queries::speaking;
+use crate::state::{
+    CARRIAGES, CLAIMS, HALOS, HEARD, HEARING, Heard, LINKS, NEXT_CARRIAGE, OFFERS, PORTS, SAID,
+    SERVED, SPOKEN, UNCLAIMED,
+};
+use crate::{
+    Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Version,
+    is_protocol_role,
+};
+use abi::BlobId;
+
+fn protocol_role(role: &str) -> Result<(), Error> {
+    if is_protocol_role(role) {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "{role:?} is no protocol role: a protocol role is named crosspond/<name>"
+    )))
+}
+
+fn sent_by_port(ctx: &QueryCtx, port: &str) -> Result<ProgramId, Error> {
+    protocol_role(port)?;
+    let env = ctx.env();
+    let Some(bound) = env.roles.get(port).cloned() else {
+        return Err(not_found(format!("no program fills the {port} role here")));
+    };
+    let by_port = matches!(&env.origin, Origin::Program(sender) if *sender == bound);
+    if !by_port {
+        return Err(unauthorized(format!(
+            "only {bound}, the program bound to the {port} role, offers or asks for its blobs, not {:?}",
+            env.origin
+        )));
+    }
+    Ok(bound)
+}
+
+fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
+    let key = ctx.env().signer()?;
+    let ours = HALOS
+        .get(ctx)?
+        .unwrap_or_default()
+        .iter()
+        .any(|halo| halo.key == key);
+    if !ours {
+        return Err(unauthorized(
+            "only a halo this network names in Halos fetches and serves blobs over links",
+        ));
+    }
+    Ok(key)
+}
+
+fn offer_key(link: LinkId, port: &str, blob: &BlobId) -> (LinkId, String, Vec<u8>) {
+    (link, port.to_owned(), abi::encode(blob))
+}
+
+fn carriage(ctx: &QueryCtx, request: u64) -> Result<Carriage, Error> {
+    CARRIAGES
+        .get(ctx, &request)?
+        .ok_or_else(|| not_found(format!("no request {request}")))
+}
+
+pub(crate) fn spoken(ctx: &ExecCtx, role: String) -> Result<(), Error> {
+    protocol_role(&role)?;
+    let held = SPOKEN.get(ctx, &role)?;
+    match (speaking(ctx, &role)?, held) {
+        (Some(versions), _) => SPOKEN.put(ctx, &role, &versions),
+        (None, Some(_)) => SPOKEN.put(ctx, &role, &Vec::new()),
+        (None, None) => {}
+    }
+    Ok(())
+}
+
+pub(crate) struct Hearing {
+    pub(crate) link: LinkId,
+    pub(crate) role: String,
+    pub(crate) versions: Vec<Version>,
+    pub(crate) height: u64,
+    pub(crate) header: Option<Header>,
+    pub(crate) proof: StateProof,
+}
+
+pub(crate) fn heard(ctx: &ExecCtx, hearing: Hearing) -> Result<(), Error> {
+    let Hearing {
+        link,
+        role,
+        versions,
+        height,
+        header,
+        proof,
+    } = hearing;
+    protocol_role(&role)?;
+    let ported = PORTS
+        .get(ctx, &role)?
+        .is_some_and(|links| links.contains(&link));
+    if !ported {
+        return Err(wrong_state(format!(
+            "this network ports no {role} to link {link}: it keeps what a link speaks only for the roles it ports to that link"
+        )));
+    }
+    let key = (link, role);
+    let newer = HEARD.get(ctx, &key)?.filter(|held| held.height > height);
+    if let Some(held) = newer {
+        return Err(stale(format!(
+            "link {link} proved what it speaks in {} at height {}, past height {height}",
+            key.1, held.height
+        )));
+    }
+    let mut row = open_link(ctx, link)?;
+    peer_of(link, &row)?;
+    let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
+    light::spoken(&root, &key.1, &versions, &proof)?;
+    LINKS.put(ctx, &link, &row);
+    HEARING.remove(ctx, &key);
+    HEARD.put(ctx, &key, &Heard { height, versions });
+    Ok(())
+}
+
+pub(crate) fn said(
+    ctx: &ExecCtx,
+    link: LinkId,
+    role: String,
+    versions: Vec<Version>,
+) -> Result<(), Error> {
+    our_halo(ctx)?;
+    protocol_role(&role)?;
+    super::link(ctx, link)?;
+    let spoken = SPOKEN.get(ctx, &role)?.unwrap_or_default();
+    if spoken != versions {
+        return Err(wrong_state(format!(
+            "this network speaks other versions of {role} now: what is told to a link is what it speaks"
+        )));
+    }
+    SAID.put(ctx, &(link, role), &versions);
+    Ok(())
+}
+
+pub(crate) fn unspoken(ctx: &ExecCtx, link: LinkId, role: String) -> Result<(), Error> {
+    our_halo(ctx)?;
+    let key = (link, role);
+    if !HEARING.has(ctx, &key) {
+        return Err(not_found(format!(
+            "this network waits to hear no {} from link {link}",
+            key.1
+        )));
+    }
+    HEARING.remove(ctx, &key);
+    Ok(())
+}
+
+pub(crate) fn ported(ctx: &ExecCtx, role: &str, before: &[LinkId], after: &[LinkId]) {
+    if !is_protocol_role(role) {
+        return;
+    }
+    for link in before.iter().filter(|link| !after.contains(link)) {
+        HEARING.remove(ctx, &(*link, role.to_owned()));
+    }
+    for link in after.iter().filter(|link| !before.contains(link)) {
+        HEARING.insert(ctx, &(*link, role.to_owned()));
+    }
+}
+
+pub(crate) fn offer(
+    ctx: &ExecCtx,
+    link: LinkId,
+    port: String,
+    blobs: Vec<(BlobId, u64)>,
+) -> Result<(), Error> {
+    sent_by_port(ctx, &port)?;
+    open_link(ctx, link)?;
+    for (blob, len) in blobs {
+        let held = ctx.blob_stat(blob).is_some_and(|header| header.len == len);
+        if !held {
+            return Err(not_found(format!(
+                "{blob:?} of {len} bytes is not held here: offer only a held blob, by its length"
+            )));
+        }
+        OFFERS.put(ctx, &offer_key(link, &port, &blob), &(blob, len));
+    }
+    Ok(())
+}
+
+pub(crate) fn withdraw(
+    ctx: &ExecCtx,
+    link: LinkId,
+    port: String,
+    blobs: Vec<BlobId>,
+) -> Result<(), Error> {
+    sent_by_port(ctx, &port)?;
+    for blob in blobs {
+        OFFERS.remove(ctx, &offer_key(link, &port, &blob));
+    }
+    Ok(())
+}
+
+pub(crate) struct Requesting {
+    pub(crate) link: LinkId,
+    pub(crate) port: String,
+    pub(crate) blob: BlobId,
+    pub(crate) len: u64,
+    pub(crate) told: Option<Vec<u8>>,
+}
+
+pub(crate) fn request(ctx: &ExecCtx, requesting: Requesting) -> Result<(), Error> {
+    let Requesting {
+        link,
+        port,
+        blob,
+        len,
+        told,
+    } = requesting;
+    let program = sent_by_port(ctx, &port)?;
+    if !matches!(blob, BlobId::Sha256(_)) {
+        return Err(invalid(format!(
+            "{blob:?} is no sha256 id: a blob carried over a link is asked for by its sha256 id"
+        )));
+    }
+    let row = open_link(ctx, link)?;
+    peer_of(link, &row)?;
+    let request = NEXT_CARRIAGE.get(ctx)?.unwrap_or(1);
+    let next = request
+        .checked_add(1)
+        .ok_or_else(|| Error::new(code::EXHAUSTED, "crosspond has numbered its last request"))?;
+    NEXT_CARRIAGE.put(ctx, &next);
+    let carriage = Carriage {
+        link,
+        port,
+        blob,
+        len,
+        program,
+        told,
+        state: Carrying::Open,
+    };
+    CARRIAGES.put(ctx, &request, &carriage);
+    UNCLAIMED.insert(ctx, &request);
+    ctx.set_return_data(abi::encode(&request));
+    Ok(())
+}
+
+pub(crate) fn claim(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
+    let key = our_halo(ctx)?;
+    let mut taken = carriage(ctx, request)?;
+    if taken.state != Carrying::Open {
+        return Err(wrong_state(format!(
+            "request {request} is {:?}: only an open request is claimed",
+            taken.state
+        )));
+    }
+    taken.state = Carrying::Claimed { key: key.clone() };
+    UNCLAIMED.remove(ctx, &request);
+    CLAIMS.insert(ctx, &(key, request));
+    CARRIAGES.put(ctx, &request, &taken);
+    Ok(())
+}
+
+pub(crate) fn serve(
+    ctx: &ExecCtx,
+    link: LinkId,
+    fetcher: Vec<u8>,
+    asking: Asking,
+) -> Result<(), Error> {
+    our_halo(ctx)?;
+    let Asking {
+        request,
+        carriage: asked,
+        height,
+        header,
+        proof,
+    } = asking;
+    if fetcher.is_empty() {
+        return Err(unauthorized(
+            "a relayed stream names no opener: a request is served only on the stream its claiming halo opened",
+        ));
+    }
+    let mut row = open_link(ctx, link)?;
+    let peer = peer_of(link, &row)?;
+    if asked.link != peer {
+        return Err(invalid(format!(
+            "request {request} asks over link {} of the other network, not over link {peer}, the other end of link {link}",
+            asked.link
+        )));
+    }
+    let claimed_by_fetcher = asked.state
+        == Carrying::Claimed {
+            key: fetcher.clone(),
+        };
+    if !claimed_by_fetcher {
+        return Err(unauthorized(format!(
+            "request {request} is {:?}, not claimed by the halo whose stream asks",
+            asked.state
+        )));
+    }
+    let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
+    light::carriage(&root, request, &asked, &proof)?;
+    let offered = OFFERS.get(ctx, &offer_key(link, &asked.port, &asked.blob))?;
+    if offered != Some((asked.blob, asked.len)) {
+        return Err(not_found(format!(
+            "this network offers no {:?} of {} bytes to link {link} for {}",
+            asked.blob, asked.len, asked.port
+        )));
+    }
+    if SERVED.has(ctx, &(link, request)) {
+        return Err(already_exists(format!(
+            "request {request} over link {link} is served already: a request is served once"
+        )));
+    }
+    SERVED.insert(ctx, &(link, request));
+    LINKS.put(ctx, &link, &row);
+    Ok(())
+}
+
+fn claimed_by(ctx: &QueryCtx, request: u64, key: &[u8]) -> Result<Carriage, Error> {
+    let taken = carriage(ctx, request)?;
+    let ours = matches!(&taken.state, Carrying::Claimed { key: claimant } if claimant == key);
+    if !ours {
+        return Err(unauthorized(format!(
+            "request {request} is {:?}, not claimed by this halo",
+            taken.state
+        )));
+    }
+    Ok(taken)
+}
+
+pub(crate) fn received(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
+    let key = our_halo(ctx)?;
+    let taken = claimed_by(ctx, request, &key)?;
+    let held = ctx
+        .blob_stat(taken.blob)
+        .is_some_and(|header| header.len == taken.len);
+    if !held {
+        return Err(not_yet(format!(
+            "{:?} is not held on this network yet: request {request} is received once blobs holds it",
+            taken.blob
+        )));
+    }
+    ended(ctx, request, taken, Carrying::Received);
+    Ok(())
+}
+
+pub(crate) fn failed(ctx: &ExecCtx, request: u64, why: String) -> Result<(), Error> {
+    let key = our_halo(ctx)?;
+    let taken = claimed_by(ctx, request, &key)?;
+    ended(ctx, request, taken, Carrying::Failed { why });
+    Ok(())
+}
+
+pub(crate) fn cancel(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
+    let taken = carriage(ctx, request)?;
+    let env = ctx.env();
+    let by_asker = matches!(&env.origin, Origin::Program(sender) if *sender == taken.program);
+    if !by_asker {
+        return Err(unauthorized(format!(
+            "only {}, which asked, cancels request {request}, not {:?}",
+            taken.program, env.origin
+        )));
+    }
+    let unended = matches!(taken.state, Carrying::Open | Carrying::Claimed { .. });
+    if !unended {
+        return Err(wrong_state(format!(
+            "request {request} ended {:?} already",
+            taken.state
+        )));
+    }
+    ended(ctx, request, taken, Carrying::Cancelled);
+    Ok(())
+}
+
+pub(crate) fn left(ctx: &ExecCtx, before: &[Relay], after: &[Relay]) -> Result<(), Error> {
+    let gone = before
+        .iter()
+        .filter(|halo| after.iter().all(|kept| kept.key != halo.key));
+    for halo in gone {
+        for (key, request) in CLAIMS.scan(ctx, CLAIMS.prefix_of(&halo.key))? {
+            let taken = claimed_by(ctx, request, &key)?;
+            let why = "the halo that claimed it left this network's Halos".to_owned();
+            ended(ctx, request, taken, Carrying::Failed { why });
+        }
+    }
+    Ok(())
+}
+
+fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) {
+    if let Carrying::Claimed { key } = &taken.state {
+        CLAIMS.remove(ctx, &(key.clone(), request));
+    }
+    UNCLAIMED.remove(ctx, &request);
+    taken.state = state.clone();
+    CARRIAGES.put(ctx, &request, &taken);
+    let Some(told) = taken.told else {
+        return;
+    };
+    let carried = Carried {
+        request,
+        blob: taken.blob,
+        state,
+    };
+    let op = [told, abi::encode(&carried)].concat();
+    ctx.emit_raw(taken.program, op, Wanted::Wanted);
+}

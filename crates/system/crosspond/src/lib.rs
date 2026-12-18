@@ -272,6 +272,89 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("level", Value::count(u64::from(*level))),
             ],
         ),
+        Op::Spoken { role } => (
+            format!("Keep the versions of {role} this network speaks"),
+            Vec::new(),
+        ),
+        Op::Heard {
+            link: id,
+            role,
+            versions,
+            height,
+            ..
+        } => (
+            format!("Take the versions of {role} another network speaks"),
+            vec![
+                link(id),
+                field("versions", Value::count(versions.len() as u64)),
+                field("height", Value::count(*height)),
+            ],
+        ),
+        Op::Offer {
+            link: id,
+            port,
+            blobs,
+        } => (
+            format!("Offer {} blobs to another network for {port}", blobs.len()),
+            vec![link(id)],
+        ),
+        Op::Withdraw {
+            link: id,
+            port,
+            blobs,
+        } => (
+            format!("Withdraw {} blobs offered for {port}", blobs.len()),
+            vec![link(id)],
+        ),
+        Op::Request {
+            link: id,
+            port,
+            len,
+            ..
+        } => (
+            format!("Ask another network for a blob offered for {port}"),
+            vec![link(id), field("length", Value::count(*len))],
+        ),
+        Op::Claim { request } => (
+            "Claim a blob request to fetch".to_owned(),
+            vec![field("request", Value::count(*request))],
+        ),
+        Op::Serve {
+            link: id, asking, ..
+        } => (
+            "Serve another network's blob request once".to_owned(),
+            vec![link(id), field("request", Value::count(asking.request))],
+        ),
+        Op::Received { request } => (
+            "End a blob request as received".to_owned(),
+            vec![field("request", Value::count(*request))],
+        ),
+        Op::Failed { request, why } => (
+            "End a blob request as failed".to_owned(),
+            vec![
+                field("request", Value::count(*request)),
+                field("why", Value::Text(why.clone())),
+            ],
+        ),
+        Op::Cancel { request } => (
+            "Cancel a blob request".to_owned(),
+            vec![field("request", Value::count(*request))],
+        ),
+        Op::Said {
+            link: id,
+            role,
+            versions,
+        } => (
+            format!("Keep the versions of {role} told to another network"),
+            vec![
+                link(id),
+                field("versions", Value::count(versions.len() as u64)),
+            ],
+        ),
+        Op::Unspoken { link: id, role } => (
+            format!("Stop waiting to hear {role} from another network"),
+            vec![link(id)],
+        ),
     };
     describe::Description { title, fields }
 }

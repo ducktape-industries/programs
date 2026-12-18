@@ -11,9 +11,9 @@ use crosspond_contract::{
 };
 use program::{Ctx, Error};
 
-use crate::hosted;
 use crate::served::landable;
 use crate::wire::{Ask, Meta, Paired, Stream, Told};
+use crate::{carried, hosted};
 
 pub(crate) struct Proof {
     pub(crate) height: u64,
@@ -45,7 +45,8 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     let owed = outbound(ctx, link, 0)?;
     let answered = answered(ctx, link)?;
     let fetches = undialable(&placed::halos(ctx, &hosted::crosspond(ctx)?)?);
-    let idle = owed.is_empty() && answered.is_empty() && !fetches;
+    let speech = carried::due(ctx, link)?;
+    let idle = owed.is_empty() && answered.is_empty() && !fetches && !speech;
     if idle {
         return Ok(());
     }
@@ -99,6 +100,8 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     if fetches {
         fetch(ctx, &mut there, link, &ours, still, reads_cards).await?;
     }
+    carried::tell(ctx, &mut there, link, peer, &theirs).await?;
+    carried::hear(ctx, &mut there, link, &ours).await?;
     hosted::finish(ctx, there.id).await
 }
 
@@ -617,7 +620,11 @@ async fn land(ctx: &Ctx, there: &mut Stream, op: Op) -> Result<(), Error> {
     }
 }
 
-async fn reach(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Option<Stream>, Error> {
+pub(crate) async fn reach(
+    ctx: &Ctx,
+    meta: &Meta,
+    relays: &[Relay],
+) -> Result<Option<Stream>, Error> {
     let addressed = dialable(relays);
     if addressed.is_empty() {
         return Ok(None);

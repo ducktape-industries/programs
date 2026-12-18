@@ -4,16 +4,19 @@
 //! replies settle, the ops owed back on acks, what each link opened to, the door and its joins,
 //! this network's own halos, its genesis name and time, the links its founding offered, the packet
 //! shape this network reads and each peer proved it reads, the cards committed beside packets, and
-//! the cards taken from each link that wait for their pictures.
-use abi::Refusal;
+//! the cards taken from each link that wait for their pictures, the protocol versions each
+//! protocol role speaks here, those last told to each link and those each link proved it speaks
+//! at the height proven, the ported roles still to hear, the blobs offered over each link, and
+//! each blob requested from a link with the halo that claimed it and the requests served.
+use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
 
 #[cfg(feature = "light")]
 use crate::Settled;
 use crate::{
-    Anchor, CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet, Relay,
-    Status,
+    Anchor, Carriage, CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet,
+    Relay, Status, Version,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -42,6 +45,12 @@ pub(crate) struct LinkRow {
     pub(crate) refused: Option<String>,
     pub(crate) closed: bool,
     pub(crate) asked: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Heard {
+    pub(crate) height: u64,
+    pub(crate) versions: Vec<Version>,
 }
 
 pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
@@ -95,3 +104,15 @@ pub(crate) const READS: Item<u8> = Item::new("reads");
 pub(crate) const PEER_READS: Map<LinkId, u8> = Map::new("peer-reads/");
 pub(crate) const CARDS: Map<(LinkId, u64), crate::Cards> = Map::new("cards/");
 pub(crate) const WAITING: Map<(LinkId, abi::AccountNumber), crate::HomeCard> = Map::new("waiting/");
+pub(crate) const SPOKEN: Map<String, Vec<Version>> = Map::new("spoken/");
+pub(crate) const SAID: Map<(LinkId, String), Vec<Version>> = Map::new("said/");
+pub(crate) const HEARD: Map<(LinkId, String), Heard> = Map::new("heard/");
+pub(crate) const HEARING: Set<(LinkId, String)> = Set::new("hearing/");
+pub(crate) const OFFERS: Map<(LinkId, String, Vec<u8>), (BlobId, u64)> = Map::new("offers/");
+#[cfg(feature = "light")]
+pub(crate) const NEXT_CARRIAGE: Item<u64> = Item::new("next-carriage");
+pub(crate) const CARRIAGES: Map<u64, Carriage> = Map::new("carriages/");
+pub(crate) const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
+pub(crate) const CLAIMS: Set<(Vec<u8>, u64)> = Set::new("claims/");
+#[cfg(feature = "light")]
+pub(crate) const SERVED: Set<(LinkId, u64)> = Set::new("served/");

@@ -2,15 +2,16 @@
 //! crosspond's contract links them and nothing of the light client.
 use std::collections::BTreeMap;
 
-use ::program::{Error, QueryCtx, wrong_state};
+use ::program::{Error, QueryCtx, unexpected_reply, wrong_state};
 
 use crate::state::{
-    CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OFFERED, OUTBOX,
-    PEER_READS, PORTS, RECEIPTS, RELAYS, STATUSES, TO, WAITING,
+    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HOLDER, HOME, LINKED, LINKS, LOWS,
+    LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PORTS, RECEIPTS, RELAYS, SPOKEN, STATUSES, TO,
+    UNCLAIMED, WAITING,
 };
 use crate::{
-    AccountNumber, Anchor, Cards, Door, Genesis, Holder, HomeCard, Link, LinkId, MAX_PAGE,
-    NetworkId, Packet, Receipt, Relay, Status,
+    AccountNumber, Anchor, Cards, Carriage, Door, Genesis, Holder, HomeCard, Link, LinkId,
+    MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, Version,
 };
 use abi::BlobId;
 
@@ -19,6 +20,116 @@ pub type Links = (Vec<LinkId>, Option<LinkId>);
 pub type Offers = (Vec<Anchor>, Option<NetworkId>);
 pub type Owed = (Vec<Packet>, Option<u64>);
 pub type Waits = (Vec<(AccountNumber, BlobId)>, Option<AccountNumber>);
+pub type Offered = (Vec<(BlobId, u64)>, Option<BlobId>);
+pub type Carriages = (Vec<(u64, Carriage)>, Option<u64>);
+
+pub(crate) fn spoken(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>>, Error> {
+    SPOKEN.get(ctx, &role.to_owned())
+}
+
+pub(crate) fn speaking(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>>, Error> {
+    use programs_contract::{Query, Reply};
+    let env = ctx.env();
+    let Some(program) = env.roles.get(role).cloned() else {
+        return Ok(None);
+    };
+    let programs = env.role(abi::role::PROGRAMS)?.clone();
+    let code = match ctx.query::<Query, Reply>(&programs, &Query::Program(program))? {
+        Reply::Program {
+            entry: Some(entry), ..
+        } => entry.code,
+        Reply::Program { entry: None, .. } => return Ok(None),
+        other => return Err(unexpected_reply(&programs, "Program", &other)),
+    };
+    let Some(section) = ::program::section::read(ctx, code, ::program::crosspond::SECTION)? else {
+        return Ok(None);
+    };
+    let spoken: ::program::crosspond::Spoken =
+        abi::decode(&section).map_err(::program::kernel::error_from)?;
+    let versions = ::program::crosspond::versions_in(spoken, role);
+    Ok((!versions.is_empty()).then_some(versions))
+}
+
+pub(crate) fn heard(
+    ctx: &QueryCtx,
+    link: LinkId,
+    role: String,
+) -> Result<Option<Vec<Version>>, Error> {
+    Ok(HEARD.get(ctx, &(link, role))?.map(|heard| heard.versions))
+}
+
+pub(crate) fn offers(
+    ctx: &QueryCtx,
+    link: LinkId,
+    port: String,
+    after: Option<BlobId>,
+    limit: Option<u32>,
+) -> Result<Offered, Error> {
+    let limit = page(limit);
+    let mut range = OFFERS.prefix_of(&(link, port.clone()));
+    if let Some(after) = after {
+        range = range.after(OFFERS.key(&(link, port, abi::encode(&after))));
+    }
+    let mut rows: Vec<(BlobId, u64)> = OFFERS
+        .scan(ctx, range.limit(limit + 1))?
+        .into_iter()
+        .map(|(_, offered)| offered)
+        .collect();
+    let more = rows.len() as u64 > limit;
+    rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next = more.then(|| rows.last().map(|(blob, _)| *blob)).flatten();
+    Ok((rows, next))
+}
+
+pub(crate) fn carriage(ctx: &QueryCtx, request: u64) -> Result<Option<Carriage>, Error> {
+    CARRIAGES.get(ctx, &request)
+}
+
+pub(crate) fn open_carriages(
+    ctx: &QueryCtx,
+    after: Option<u64>,
+    limit: Option<u32>,
+) -> Result<Carriages, Error> {
+    let limit = page(limit);
+    let mut range = UNCLAIMED.prefix_of(&());
+    if let Some(after) = after {
+        range = range.after(UNCLAIMED.key(&after));
+    }
+    let requests = UNCLAIMED.scan(ctx, range.limit(limit + 1))?;
+    carriages_of(ctx, requests, limit)
+}
+
+pub(crate) fn claimed(
+    ctx: &QueryCtx,
+    key: Vec<u8>,
+    after: Option<u64>,
+    limit: Option<u32>,
+) -> Result<Carriages, Error> {
+    let limit = page(limit);
+    let mut range = CLAIMS.prefix_of(&key);
+    if let Some(after) = after {
+        range = range.after(CLAIMS.key(&(key, after)));
+    }
+    let requests = CLAIMS
+        .scan(ctx, range.limit(limit + 1))?
+        .into_iter()
+        .map(|(_, request)| request)
+        .collect();
+    carriages_of(ctx, requests, limit)
+}
+
+fn carriages_of(ctx: &QueryCtx, mut requests: Vec<u64>, limit: u64) -> Result<Carriages, Error> {
+    let more = requests.len() as u64 > limit;
+    requests.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next = more.then(|| requests.last().copied()).flatten();
+    let mut carriages = Vec::new();
+    for request in requests {
+        if let Some(carriage) = CARRIAGES.get(ctx, &request)? {
+            carriages.push((request, carriage));
+        }
+    }
+    Ok((carriages, next))
+}
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?

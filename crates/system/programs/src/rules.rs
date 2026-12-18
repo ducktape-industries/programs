@@ -379,6 +379,7 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     let mut after = before.clone();
     apply(&mut after, scheduled.change.clone());
     fillable(&after)?;
+    protocols_grow(ctx, &before, &after)?;
     if let Some(id) = landing.filter(|id| !lists(&before, id)) {
         let renamed_from = match &scheduled.change {
             Change::Rename { from, .. } => Some(from.as_str()),
@@ -720,10 +721,10 @@ where
 }
 
 fn declarable(roles: &[String]) -> Result<(), Error> {
-    let named = roles.iter().find(|role| !::program::is_name(role));
+    let named = roles.iter().find(|role| !::program::is_id(role));
     if let Some(role) = named {
         return Err(invalid(format!(
-            "{role:?} is not a role name: 1..=64 of [a-z0-9_-]"
+            "{role:?} is not a role name: a name, or a namespace and a name (crosspond/release), each 1..=64 of [a-z0-9_-]"
         )));
     }
     let unique: BTreeSet<&String> = roles.iter().collect();
@@ -731,6 +732,49 @@ fn declarable(roles: &[String]) -> Result<(), Error> {
         return Err(invalid("a change declares each role once"));
     }
     Ok(())
+}
+
+fn protocols_grow(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<(), Error> {
+    for (role, program) in &before.roles {
+        if !::program::crosspond::is_protocol_role(role) {
+            continue;
+        }
+        let was = before.programs.get(program).map(|entry| entry.code);
+        let is = after
+            .roles
+            .get(role)
+            .and_then(|filler| after.programs.get(filler))
+            .map(|entry| entry.code);
+        let (Some(was), Some(is)) = (was, is) else {
+            continue;
+        };
+        if was == is {
+            continue;
+        }
+        let spoke = spoken_by(ctx, was, role)?;
+        let speaks = spoken_by(ctx, is, role)?;
+        if !speaks.starts_with(&spoke) {
+            return Err(invalid(format!(
+                "the change leaves {role} speaking {} versions that do not begin with the {} it speaks now: a protocol role's versions only grow, since another network may send any of them",
+                speaks.len(),
+                spoke.len()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn spoken_by(
+    ctx: &QueryCtx,
+    code: BlobId,
+    role: &str,
+) -> Result<Vec<::program::crosspond::Version>, Error> {
+    use ::program::crosspond::{SECTION, Spoken, versions_in};
+    let Some(section) = ::program::section::read(ctx, code, SECTION)? else {
+        return Ok(Vec::new());
+    };
+    let spoken: Spoken = abi::decode(&section).map_err(::program::kernel::error_from)?;
+    Ok(versions_in(spoken, role))
 }
 
 fn fillable(roster: &Roster) -> Result<(), Error> {

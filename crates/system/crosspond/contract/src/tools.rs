@@ -77,6 +77,7 @@ impl Described for Ops {
         returns::<u64>("SendAbout"),
         returns::<LinkId>("Join"),
         returns::<LinkId>("Link"),
+        returns::<u64>("Request"),
     ];
     const ABOUT: &'static str = "How this network works with other ducktape networks: link to one, run an op on a program there, or let accounts there act here. Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
 
@@ -341,6 +342,117 @@ impl Described for Ops {
                     }],
                 },
             ),
+            op(
+                "Spoken",
+                "Keep the versions of a protocol role (crosspond/<name>) this network speaks, read from the ducktape.protocols section of the code of the program bound to that role now; with no such program or section the kept row goes. Anyone: what it keeps is read from the code, never from the frame. This network's halos land it when the code changes.",
+                Op::Spoken {
+                    role: "crosspond/release".into(),
+                },
+            ),
+            op(
+                "Heard",
+                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role this network ports to that link; a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
+                Op::Heard {
+                    link: LINK,
+                    role: "crosspond/release".into(),
+                    versions: vec![[3; 32]],
+                    height: 3,
+                    header: Some(header()),
+                    proof: proof(),
+                },
+            ),
+            op(
+                "Offer",
+                "Offer held blobs, each by its id and length, to a link for a protocol role: a halo of that link's network may then fetch each once per request it proves. Only the program bound to the role; a blob not held here refuses the frame. An offer stands until Withdraw.",
+                Op::Offer {
+                    link: LINK,
+                    port: "crosspond/release".into(),
+                    blobs: vec![(abi::BlobId::Sha256([4; 32]), 1024)],
+                },
+            ),
+            op(
+                "Withdraw",
+                "Withdraw blobs offered to a link for a protocol role. Only the program bound to the role.",
+                Op::Withdraw {
+                    link: LINK,
+                    port: "crosspond/release".into(),
+                    blobs: vec![abi::BlobId::Sha256([4; 32])],
+                },
+            ),
+            op(
+                "Request",
+                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends. Only the program bound to the role.",
+                Op::Request {
+                    link: LINK,
+                    port: "crosspond/release".into(),
+                    blob: abi::BlobId::Sha256([4; 32]),
+                    len: 1024,
+                    told: None,
+                },
+            ),
+            op(
+                "Claim",
+                "Take an open request to fetch, as the halo whose node key signs. Only a halo this network names in Halos.",
+                Op::Claim { request: 1 },
+            ),
+            op(
+                "Serve",
+                "Serve a linked network's request once, to the halo that claimed it and opened the stream asking: the request is proven under that network's crosspond root, claimed by fetcher, for a blob offered to that link for its role, and served by no frame before. Only a halo this network names in Halos.",
+                Op::Serve {
+                    link: LINK,
+                    fetcher: vec![5; 32],
+                    asking: crate::Asking {
+                        request: 1,
+                        carriage: crate::Carriage {
+                            link: 3,
+                            port: "crosspond/release".into(),
+                            blob: abi::BlobId::Sha256([4; 32]),
+                            len: 1024,
+                            program: "release".into(),
+                            told: None,
+                            state: crate::Carrying::Claimed { key: vec![5; 32] },
+                        },
+                        height: 3,
+                        header: Some(header()),
+                        proof: proof(),
+                    },
+                },
+            ),
+            op(
+                "Received",
+                "End a claimed request as received, once blobs holds its blob here. Only the halo that claimed it.",
+                Op::Received { request: 1 },
+            ),
+            op(
+                "Failed",
+                "End a claimed request as failed, with why; asking again is a new request. Only the halo that claimed it.",
+                Op::Failed {
+                    request: 1,
+                    why: "the stream closed".into(),
+                },
+            ),
+            op(
+                "Cancel",
+                "Cancel an open or claimed request. Only the program that asked.",
+                Op::Cancel { request: 1 },
+            ),
+            op(
+                "Said",
+                "Keep the versions of a protocol role this network's relay told a link, once the other network took its Heard or refused it: the relay tells a link again only when the role's Spoken row differs from what it was told. Only a halo this network names in Halos, and only the versions the role's Spoken row holds now.",
+                Op::Said {
+                    link: LINK,
+                    role: "crosspond/release".into(),
+                    versions: vec![[3; 32]],
+                },
+            ),
+            op(
+                "Unspoken",
+                "End the wait to hear a protocol role newly ported to a link, once the other network's relay answered it speaks none: its relay tells this network when it starts. Only a halo this network names in Halos.",
+                Op::Unspoken {
+                    link: LINK,
+                    role: "crosspond/release".into(),
+                },
+            ),
         ]
     }
 }
@@ -465,6 +577,64 @@ impl Described for Queries {
                 "The accounts from a link whose card waits for its picture, each with the picture its card names, by account after `after`, at most `limit` (64 if omitted or larger); next names the account to go on after. DeliverPictures brings them.",
                 Query::Waiting {
                     link: LINK,
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            query(
+                "Spoken",
+                "The versions of a protocol role this network keeps that it speaks, oldest first, which other networks prove; null for none.",
+                Query::Spoken {
+                    role: "crosspond/release".into(),
+                },
+            ),
+            answered_as(
+                "Spoken",
+                "Speaking",
+                "The versions of a protocol role the code of the program bound to it now says it speaks, oldest first: what Spoken would keep; null for none.",
+                Query::Speaking {
+                    role: "crosspond/release".into(),
+                },
+            ),
+            answered_as(
+                "Spoken",
+                "Heard",
+                "The versions of a protocol role the other end of a link proved it speaks, oldest first; null until it proved any.",
+                Query::Heard {
+                    link: LINK,
+                    role: "crosspond/release".into(),
+                },
+            ),
+            query(
+                "Offers",
+                "The blobs offered to a link for a protocol role, each with its length, after `after`, at most `limit` (64 if omitted or larger); next names the blob to go on after.",
+                Query::Offers {
+                    link: LINK,
+                    port: "crosspond/release".into(),
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            query(
+                "Carriage",
+                "A blob request: its link, role, blob and length, the program that asked and its told prefix, and whether Open, Claimed by a halo's key, Received, Failed or Cancelled; null for none.",
+                Query::Carriage { request: 1 },
+            ),
+            answered_as(
+                "Carriages",
+                "Open",
+                "The requests no halo has claimed yet, by number after `after`, at most `limit` (64 if omitted or larger); next names the request to go on after.",
+                Query::Open {
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            answered_as(
+                "Carriages",
+                "Claimed",
+                "The requests the halo of a node key claimed and has not ended, by number after `after`, at most `limit` (64 if omitted or larger); next names the request to go on after.",
+                Query::Claimed {
+                    key: vec![5; 32],
                     after: None,
                     limit: Some(8),
                 },

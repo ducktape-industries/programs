@@ -1,8 +1,13 @@
 //! The host calls the relay makes: its lane's streams (`lane`), proofs of this network's rows
-//! (`prove`) and the node's own ops, pooled (`submit`) or applied (`land`).
+//! (`prove`), the node's own ops, pooled (`submit`) or applied (`land`), the node it runs on
+//! (`placement`), its run's locks and the blobs it puts.
+use abi::BlobId;
 use abi::prove::{Prove, Proved};
 use abi::role;
-use abi::role::halo::{LAND, LANE as LANE_TARGET, LaneAsk, PROVE, SUBMIT, StreamId};
+use abi::role::halo::{
+    BLOBS, BlobsAsk, LAND, LANE as LANE_TARGET, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, PROVE,
+    Placement, SUBMIT, StreamId,
+};
 use borsh::BorshDeserialize;
 use crosspond_contract::Op;
 use program::{Ctx, Error};
@@ -66,4 +71,27 @@ pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
 pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     let asked = (crosspond(ctx)?, abi::encode(op));
     ctx.call_raw(LAND, abi::encode(&asked)).await.map(drop)
+}
+
+pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
+    decoded(&ctx.call_raw(PLACEMENT, Vec::new()).await?)
+}
+
+pub(crate) async fn lock(ctx: &Ctx, name: Vec<u8>) -> Result<Lock, Error> {
+    decoded(
+        &ctx.call_raw(LOCK, abi::encode(&LockAsk::Take { name }))
+            .await?,
+    )
+}
+
+pub(crate) async fn unlock(ctx: &Ctx, name: Vec<u8>) -> Result<(), Error> {
+    let ask = LockAsk::Release { name };
+    ctx.call_raw(LOCK, abi::encode(&ask)).await.map(drop)
+}
+
+pub(crate) async fn put(ctx: &Ctx, kind: String, body: Vec<u8>) -> Result<Vec<BlobId>, Error> {
+    let ask = BlobsAsk {
+        blobs: vec![(kind, body)],
+    };
+    decoded(&ctx.call_raw(BLOBS, abi::encode(&ask)).await?)
 }

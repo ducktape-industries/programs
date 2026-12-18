@@ -9,9 +9,9 @@ use crosspond::placed;
 use crosspond_contract::{LinkId, Op, opened_key, reads_key};
 use program::{Ctx, Error};
 
-use crate::hosted;
 use crate::relay::{due_acks, due_deliveries, due_pictures, prove, relays_of};
 use crate::wire::{Ask, Meta, Paired, Read, Stream, Told};
+use crate::{carried, hosted};
 
 pub(crate) async fn serve(
     ctx: &Ctx,
@@ -33,6 +33,10 @@ async fn served(ctx: &Ctx, stream: StreamId, from: &[u8], link: LinkId) -> Resul
     }
     let mut stream = Stream::new(stream);
     while let Some(ask) = stream.next::<Ask>(ctx).await? {
+        if let Ask::Carry { asking } = ask {
+            carried::serve(ctx, &stream, link, from, *asking).await?;
+            break;
+        }
         let told = answered(ctx, link, ask).await?;
         stream.send(ctx, &told).await?;
     }
@@ -99,7 +103,9 @@ async fn pairings(
             | Ask::Deliveries { .. }
             | Ask::Acks { .. }
             | Ask::Waiting { .. }
-            | Ask::Pictures { .. } => break,
+            | Ask::Pictures { .. }
+            | Ask::Spoken { .. }
+            | Ask::Carry { .. } => break,
         }
     }
     hosted::finish(ctx, stream.id).await
@@ -180,6 +186,11 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
             let due = due_pictures(ctx, link, wanted)?;
             Ok(Told::Due(due.map(Box::new)))
         }
+        Ask::Spoken { role } => carried::spoken(ctx, &role).await,
+        Ask::Carry { .. } => Ok(Told::Carrying(Err(Refusal::new(
+            reason::UNAUTHORIZED,
+            "a request is served once, as the first ask of its stream that is a Carry",
+        )))),
     }
 }
 
@@ -218,7 +229,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::DeliverProven { link: to, .. }
         | Op::DeliverCarded { link: to, .. }
         | Op::DeliverPictures { link: to, .. }
-        | Op::Acked { link: to, .. } => *to == link,
+        | Op::Acked { link: to, .. }
+        | Op::Heard { link: to, .. } => *to == link,
         Op::Open { .. }
         | Op::Repin { .. }
         | Op::Close { .. }
@@ -238,7 +250,18 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::DiscoveryFailed { .. }
         | Op::Discovered { .. }
         | Op::SendAbout { .. }
-        | Op::PeerReads { .. } => false,
+        | Op::PeerReads { .. }
+        | Op::Spoken { .. }
+        | Op::Offer { .. }
+        | Op::Withdraw { .. }
+        | Op::Request { .. }
+        | Op::Claim { .. }
+        | Op::Serve { .. }
+        | Op::Received { .. }
+        | Op::Failed { .. }
+        | Op::Cancel { .. }
+        | Op::Said { .. }
+        | Op::Unspoken { .. } => false,
     }
 }
 
@@ -246,7 +269,7 @@ async fn landed(ctx: &Ctx, link: LinkId, op: Op) -> Result<(), Refusal> {
     if !landable(&op, link) {
         return Err(Refusal::new(
             reason::UNAUTHORIZED,
-            "a linked network's relay lands its own headers, deliveries, pictures and acks, and nothing else",
+            "a linked network's relay lands its own headers, deliveries, pictures, acks and what it speaks, and nothing else",
         ));
     }
     hosted::submit(ctx, &op)

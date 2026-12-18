@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(BlobId, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "BlobId",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(String, Vec<u64>)",
       {
         "tuple": {
@@ -36,6 +47,17 @@
           "elements": [
             "u64",
             "BlobId"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Carriage)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Carriage"
           ]
         }
       }
@@ -122,6 +144,37 @@
               [
                 "ports",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "carriage",
+                "Carriage"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "proof",
+                "StateProof"
               ]
             ]
           }
@@ -280,6 +333,134 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Carriage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "told",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "state",
+                "Carrying"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Carrying__Open"
+            ],
+            [
+              1,
+              "Claimed",
+              "Carrying__Claimed"
+            ],
+            [
+              2,
+              "Received",
+              "Carrying__Received"
+            ],
+            [
+              3,
+              "Failed",
+              "Carrying__Failed"
+            ],
+            [
+              4,
+              "Cancelled",
+              "Carrying__Cancelled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Carrying__Cancelled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Carrying__Claimed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Carrying__Received",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -797,6 +978,66 @@
               26,
               "DeliverPictures",
               "Op__DeliverPictures"
+            ],
+            [
+              27,
+              "Spoken",
+              "Op__Spoken"
+            ],
+            [
+              28,
+              "Heard",
+              "Op__Heard"
+            ],
+            [
+              29,
+              "Offer",
+              "Op__Offer"
+            ],
+            [
+              30,
+              "Withdraw",
+              "Op__Withdraw"
+            ],
+            [
+              31,
+              "Request",
+              "Op__Request"
+            ],
+            [
+              32,
+              "Claim",
+              "Op__Claim"
+            ],
+            [
+              33,
+              "Serve",
+              "Op__Serve"
+            ],
+            [
+              34,
+              "Received",
+              "Op__Received"
+            ],
+            [
+              35,
+              "Failed",
+              "Op__Failed"
+            ],
+            [
+              36,
+              "Cancel",
+              "Op__Cancel"
+            ],
+            [
+              37,
+              "Said",
+              "Op__Said"
+            ],
+            [
+              38,
+              "Unspoken",
+              "Op__Unspoken"
             ]
           ]
         }
@@ -815,6 +1056,36 @@
               [
                 "acked",
                 "Acked"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Cancel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Claim",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
               ]
             ]
           }
@@ -1021,6 +1292,25 @@
       }
     ],
     [
+      "Op__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Genesis",
       {
         "struct": {
@@ -1067,6 +1357,41 @@
               [
                 "header",
                 "Header"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Heard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "role",
+                "String"
+              ],
+              [
+                "versions",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "proof",
+                "StateProof"
               ]
             ]
           }
@@ -1166,6 +1491,29 @@
       }
     ],
     [
+      "Op__Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "blobs",
+                "Vec<(BlobId, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -1255,6 +1603,21 @@
       }
     ],
     [
+      "Op__Received",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Relays",
       {
         "struct": {
@@ -1294,6 +1657,60 @@
               [
                 "validators",
                 "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Request",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "told",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "role",
+                "String"
+              ],
+              [
+                "versions",
+                "Vec<[u8; 32]>"
               ]
             ]
           }
@@ -1402,6 +1819,86 @@
       }
     ],
     [
+      "Op__Serve",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "fetcher",
+                "Vec<u8>"
+              ],
+              [
+                "asking",
+                "Asking"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Spoken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unspoken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "role",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Withdraw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "blobs",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -1416,6 +1913,26 @@
               1,
               "Some",
               "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Carriage>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Carriage"
             ]
           ]
         }
@@ -1616,6 +2133,26 @@
               1,
               "Some",
               "Vec<(u64, HomeCard)>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<[u8; 32]>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<[u8; 32]>"
             ]
           ]
         }
@@ -1995,6 +2532,41 @@
               22,
               "Waiting",
               "Query__Waiting"
+            ],
+            [
+              23,
+              "Spoken",
+              "Query__Spoken"
+            ],
+            [
+              24,
+              "Speaking",
+              "Query__Speaking"
+            ],
+            [
+              25,
+              "Heard",
+              "Query__Heard"
+            ],
+            [
+              26,
+              "Offers",
+              "Query__Offers"
+            ],
+            [
+              27,
+              "Carriage",
+              "Query__Carriage"
+            ],
+            [
+              28,
+              "Open",
+              "Query__Open"
+            ],
+            [
+              29,
+              "Claimed",
+              "Query__Claimed"
             ]
           ]
         }
@@ -2013,6 +2585,44 @@
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Carriage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Claimed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -2040,6 +2650,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Heard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "role",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2140,6 +2769,52 @@
       }
     ],
     [
+      "Query__Offers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "after",
+                "Option<BlobId>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Outbound",
       {
         "struct": {
@@ -2217,6 +2892,36 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Speaking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Spoken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
               ]
             ]
           }
@@ -2440,6 +3145,26 @@
               22,
               "Waiting",
               "Reply__Waiting"
+            ],
+            [
+              23,
+              "Spoken",
+              "Reply__Spoken"
+            ],
+            [
+              26,
+              "Offers",
+              "Reply__Offers"
+            ],
+            [
+              27,
+              "Carriage",
+              "Reply__Carriage"
+            ],
+            [
+              28,
+              "Carriages",
+              "Reply__Carriages"
             ]
           ]
         }
@@ -2452,6 +3177,37 @@
           "fields": {
             "unnamed_fields": [
               "Option<Vec<(u64, HomeCard)>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Carriage",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Carriage>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Carriages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "carriages",
+                "Vec<(u64, Carriage)>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -2592,6 +3348,25 @@
       }
     ],
     [
+      "Reply__Offers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offers",
+                "Vec<(BlobId, u64)>"
+              ],
+              [
+                "next",
+                "Option<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Outbound",
       {
         "struct": {
@@ -2660,6 +3435,18 @@
                 "next",
                 "Option<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Spoken",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<[u8; 32]>>"
             ]
           }
         }
@@ -2744,6 +3531,10 @@
               ],
               [
                 "Link",
+                "u64"
+              ],
+              [
+                "Request",
                 "u64"
               ]
             ]
@@ -2949,6 +3740,19 @@
       }
     ],
     [
+      "Vec<(BlobId, u64)>",
+      {
+        "sequence": {
+          "elements": "(BlobId, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u32, ProgramRoot)>",
       {
         "sequence": {
@@ -2966,6 +3770,19 @@
       {
         "sequence": {
           "elements": "(u64, BlobId)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Carriage)>",
+      {
+        "sequence": {
+          "elements": "(u64, Carriage)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3005,6 +3822,19 @@
       {
         "sequence": {
           "elements": "Anchor",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3122,6 +3952,19 @@
       {
         "sequence": {
           "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<[u8; 32]>",
+      {
+        "sequence": {
+          "elements": "[u8; 32]",
           "length_range": {
             "end": 4294967295,
             "start": 0

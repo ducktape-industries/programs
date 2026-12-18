@@ -31,6 +31,7 @@ use crate::*;
 
 mod acks;
 mod cards;
+mod carriage;
 mod close;
 mod deliver;
 mod described;
@@ -415,6 +416,7 @@ pub(super) struct Epoch {
     pub(super) at: u64,
     pub(super) cards: Vec<(u64, Cards)>,
     pub(super) reads: Option<u8>,
+    pub(super) rows: Vec<(Vec<u8>, Vec<u8>)>,
 }
 
 impl Epoch {
@@ -430,6 +432,7 @@ impl Epoch {
             at: 0,
             cards: Vec::new(),
             reads: None,
+            rows: Vec::new(),
         }
     }
 }
@@ -444,6 +447,7 @@ pub(super) struct Built {
     pub(super) height: u64,
     pub(super) carded: Vec<StateProof>,
     pub(super) reads: Option<StateProof>,
+    pub(super) rows: Vec<StateProof>,
 }
 
 fn sha256(bytes: &[u8]) -> [u8; 32] {
@@ -563,6 +567,8 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             let reads_write = epoch
                 .reads
                 .map(|level| (reads_key(), Some(abi::encode(&level))));
+            let rows_writes =
+                (epoch.rows.iter()).map(|(key, value)| (key.clone(), Some(value.clone())));
             let crosspond_writes: BTreeMap<Vec<u8>, Slot> = packet_writes
                 .chain(ack_writes)
                 .chain(low_writes)
@@ -570,6 +576,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 .chain(relays_write)
                 .chain(cards_writes)
                 .chain(reads_write)
+                .chain(rows_writes)
                 .collect();
             crosspond.apply(close, &crosspond_writes).await.unwrap();
             let programs = vec![
@@ -621,6 +628,10 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 Some(level) => Some(proof_of(&crosspond, &reads_key(), &abi::encode(&level)).await),
                 None => None,
             };
+            let mut rows = Vec::new();
+            for (key, value) in &epoch.rows {
+                rows.push(proof_of(&crosspond, key, value).await);
+            }
             let mut proven = Vec::new();
             for packet in epoch.packets {
                 let key = commitment_key(packet.source, packet.seq);
@@ -651,6 +662,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 height: close,
                 carded,
                 reads,
+                rows,
             });
         }
         built

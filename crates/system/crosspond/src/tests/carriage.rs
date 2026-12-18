@@ -1,0 +1,385 @@
+use ::program::{BlobId, HashKind};
+
+use super::*;
+use crate::state::{HEARD, HEARING, Heard, SAID};
+
+const PROTOCOL: &str = "crosspond/board";
+const FIRST: Version = [1; 32];
+const SECOND: Version = [2; 32];
+const FETCHER: &[u8] = &[0x0f; 32];
+const OTHER_HALO: &[u8] = &[0x0e; 32];
+const THEIR_REQUEST: u64 = 7;
+
+fn halo(key: &[u8]) -> Relay {
+    Relay {
+        key: key.to_vec(),
+        at: String::new(),
+    }
+}
+
+fn linked() -> MockChain {
+    let roles: Roles = (roles().iter())
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain([(PROTOCOL.to_owned(), BOARD.to_owned())])
+        .collect();
+    let chain = chain_with(roles);
+    open(&chain, &[1, 2, 3, 4]);
+    let halos = Op::Halos {
+        halos: vec![halo(FETCHER), halo(OTHER_HALO)],
+    };
+    vote(&chain, &halos).unwrap();
+    chain
+}
+
+fn proving(rows: Vec<(Vec<u8>, Vec<u8>)>) -> Built {
+    let epoch = Epoch {
+        rows,
+        ..Epoch::seated(&[1, 2, 3, 4], Vec::new())
+    };
+    there(vec![epoch]).pop().expect("one epoch was built")
+}
+
+fn heard(
+    chain: &MockChain,
+    built: &Built,
+    role: &str,
+    versions: Vec<Version>,
+) -> Result<Vec<u8>, Error> {
+    let op = Op::Heard {
+        link: LINK,
+        role: role.into(),
+        versions,
+        height: built.height,
+        header: Some(built.header.clone()),
+        proof: built.rows[0].clone(),
+    };
+    submit(chain, STRANGER, &op)
+}
+
+fn heard_of(chain: &MockChain, role: &str) -> Option<Vec<Version>> {
+    let asked = Query::Heard {
+        link: LINK,
+        role: role.into(),
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Spoken(heard) => Some(heard),
+        _ => None,
+    })
+}
+
+fn by_board(chain: &MockChain, op: &Op) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Program(BOARD.into()), PROGRAM, op)
+}
+
+fn requesting(blob: BlobId, len: u64) -> Op {
+    Op::Request {
+        link: LINK,
+        port: PROTOCOL.into(),
+        blob,
+        len,
+        told: None,
+    }
+}
+
+fn requested(chain: &MockChain, blob: BlobId, len: u64) -> u64 {
+    abi::decode(&by_board(chain, &requesting(blob, len)).unwrap()).unwrap()
+}
+
+fn state_of(chain: &MockChain, request: u64) -> Option<Carrying> {
+    ask(chain, &Query::Carriage { request }, |reply| match reply {
+        Reply::Carriage(carriage) => Some(carriage.map(|carriage| carriage.state)),
+        _ => None,
+    })
+}
+
+fn numbers(chain: &MockChain, query: &Query) -> Vec<u64> {
+    ask(chain, query, |reply| match reply {
+        Reply::Carriages { carriages, .. } => {
+            Some(carriages.into_iter().map(|(request, _)| request).collect())
+        }
+        _ => None,
+    })
+}
+
+fn unclaimed(chain: &MockChain) -> Vec<u64> {
+    let asked = Query::Open {
+        after: None,
+        limit: None,
+    };
+    numbers(chain, &asked)
+}
+
+fn claimed(chain: &MockChain, key: &[u8]) -> Vec<u64> {
+    let asked = Query::Claimed {
+        key: key.to_vec(),
+        after: None,
+        limit: None,
+    };
+    numbers(chain, &asked)
+}
+
+fn claim(chain: &MockChain, key: &[u8], request: u64) -> Result<Vec<u8>, Error> {
+    submit(chain, key, &Op::Claim { request })
+}
+
+fn failing(request: u64) -> Op {
+    Op::Failed {
+        request,
+        why: "the stream broke".into(),
+    }
+}
+
+fn held(chain: &MockChain, body: &[u8]) -> BlobId {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    ctx.blob_put(HashKind::Sha256, "part", body.to_vec())
+        .unwrap()
+}
+
+fn unheld() -> BlobId {
+    BlobId::Sha256([9; 32])
+}
+
+fn theirs(blob: BlobId, len: u64, state: Carrying) -> Carriage {
+    Carriage {
+        link: THERE_LINK,
+        port: PROTOCOL.into(),
+        blob,
+        len,
+        program: BOARD.into(),
+        told: None,
+        state,
+    }
+}
+
+fn served(chain: &MockChain, fetcher: &[u8], asking: Asking) -> Result<Vec<u8>, Error> {
+    let op = Op::Serve {
+        link: LINK,
+        fetcher: fetcher.to_vec(),
+        asking,
+    };
+    submit(chain, OTHER_HALO, &op)
+}
+
+#[test]
+fn what_a_link_speaks_is_kept_only_for_a_protocol_role_ported_there_and_only_as_proven() {
+    let chain = linked();
+    let spoken = vec![FIRST, SECOND];
+    let built = proving(vec![(spoken_key(PROTOCOL), abi::encode(&spoken))]);
+    let unported = heard(&chain, &built, PROTOCOL, spoken.clone());
+    assert_eq!(code_of(unported), code::WRONG_STATE);
+    open_port(&chain, PROTOCOL, vec![LINK]);
+    let unproven = heard(&chain, &built, PROTOCOL, vec![FIRST]);
+    assert_eq!(code_of(unproven), code::INVALID_INPUT);
+    let no_protocol = heard(&chain, &built, PORT, spoken.clone());
+    assert_eq!(code_of(no_protocol), code::INVALID_INPUT);
+    assert_eq!(heard_of(&chain, PROTOCOL), None);
+    heard(&chain, &built, PROTOCOL, spoken.clone()).unwrap();
+    assert_eq!(heard_of(&chain, PROTOCOL), Some(spoken));
+}
+
+fn hearing(chain: &MockChain) -> bool {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    HEARING.has(&ctx, &(LINK, PROTOCOL.to_owned()))
+}
+
+#[test]
+fn a_proof_older_than_the_one_kept_never_rolls_what_a_link_speaks_back() {
+    let chain = linked();
+    open_port(&chain, PROTOCOL, vec![LINK]);
+    let spoken = vec![FIRST, SECOND];
+    let built = proving(vec![(spoken_key(PROTOCOL), abi::encode(&spoken))]);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let newer = Heard {
+        height: built.height + 1,
+        versions: vec![FIRST, SECOND, [3; 32]],
+    };
+    HEARD.put(&ctx, &(LINK, PROTOCOL.to_owned()), &newer);
+    let older = heard(&chain, &built, PROTOCOL, spoken.clone());
+    assert_eq!(code_of(older), code::STALE);
+    assert_eq!(heard_of(&chain, PROTOCOL), Some(newer.versions));
+    let same = Heard {
+        height: built.height,
+        versions: spoken.clone(),
+    };
+    HEARD.put(&ctx, &(LINK, PROTOCOL.to_owned()), &same);
+    heard(&chain, &built, PROTOCOL, spoken.clone()).unwrap();
+    assert_eq!(heard_of(&chain, PROTOCOL), Some(spoken));
+}
+
+#[test]
+fn a_role_newly_ported_waits_to_be_heard_until_heard_or_answered_unspoken() {
+    let chain = linked();
+    assert!(!hearing(&chain));
+    open_port(&chain, PROTOCOL, vec![LINK]);
+    assert!(hearing(&chain));
+    let spoken = vec![FIRST];
+    let built = proving(vec![(spoken_key(PROTOCOL), abi::encode(&spoken))]);
+    heard(&chain, &built, PROTOCOL, spoken).unwrap();
+    assert!(!hearing(&chain));
+    open_port(&chain, PROTOCOL, vec![]);
+    open_port(&chain, PROTOCOL, vec![LINK]);
+    assert!(hearing(&chain));
+    let unspoken = Op::Unspoken {
+        link: LINK,
+        role: PROTOCOL.into(),
+    };
+    assert_eq!(
+        code_of(submit(&chain, STRANGER, &unspoken)),
+        code::UNAUTHORIZED
+    );
+    submit(&chain, FETCHER, &unspoken).unwrap();
+    assert!(!hearing(&chain));
+    assert_eq!(code_of(submit(&chain, FETCHER, &unspoken)), code::NOT_FOUND);
+    open_port(&chain, PORT, vec![LINK]);
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(!HEARING.has(&ctx, &(LINK, PORT.to_owned())));
+}
+
+#[test]
+fn what_a_link_was_told_is_kept_by_a_halo_of_ours_as_this_network_speaks_it() {
+    let chain = linked();
+    let said = |versions: Vec<Version>| Op::Said {
+        link: LINK,
+        role: PROTOCOL.into(),
+        versions,
+    };
+    assert_eq!(
+        code_of(submit(&chain, STRANGER, &said(Vec::new()))),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        code_of(submit(&chain, FETCHER, &said(vec![FIRST]))),
+        code::WRONG_STATE
+    );
+    submit(&chain, FETCHER, &said(Vec::new())).unwrap();
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let kept = SAID.get(&ctx, &(LINK, PROTOCOL.to_owned())).unwrap();
+    assert_eq!(kept, Some(Vec::new()));
+}
+
+#[test]
+fn spoken_is_kept_for_protocol_roles_alone() {
+    let chain = linked();
+    let spoken = Op::Spoken { role: PORT.into() };
+    assert_eq!(
+        code_of(submit(&chain, STRANGER, &spoken)),
+        code::INVALID_INPUT
+    );
+}
+
+#[test]
+fn a_request_is_claimed_by_one_halo_of_ours_and_ends_once() {
+    let chain = linked();
+    let blob = unheld();
+    let by_a_person = chain.submit(Origin::Signed(USER.to_vec()), PROGRAM, &requesting(blob, 4));
+    assert_eq!(code_of(by_a_person), code::UNAUTHORIZED);
+    let by_sha1 = by_board(&chain, &requesting(BlobId::Sha1([9; 20]), 4));
+    assert_eq!(code_of(by_sha1), code::INVALID_INPUT);
+    let first = requested(&chain, blob, 4);
+    assert_eq!(unclaimed(&chain), vec![first]);
+    assert_eq!(code_of(claim(&chain, STRANGER, first)), code::UNAUTHORIZED);
+    claim(&chain, FETCHER, first).unwrap();
+    assert_eq!(code_of(claim(&chain, OTHER_HALO, first)), code::WRONG_STATE);
+    assert_eq!(unclaimed(&chain), Vec::<u64>::new());
+    assert_eq!(claimed(&chain, FETCHER), vec![first]);
+    let by_another = submit(&chain, OTHER_HALO, &failing(first));
+    assert_eq!(code_of(by_another), code::UNAUTHORIZED);
+    let unreceived = submit(&chain, FETCHER, &Op::Received { request: first });
+    assert_eq!(code_of(unreceived), code::NOT_YET);
+    submit(&chain, FETCHER, &failing(first)).unwrap();
+    let ended = state_of(&chain, first);
+    assert!(matches!(ended, Some(Carrying::Failed { .. })), "{ended:?}");
+    assert_eq!(claimed(&chain, FETCHER), Vec::<u64>::new());
+    let again = submit(&chain, FETCHER, &failing(first));
+    assert_eq!(code_of(again), code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_claimed_request_is_received_once_its_blob_is_held_here() {
+    let chain = linked();
+    let body = b"release bytes";
+    let blob = held(&chain, body);
+    let first = requested(&chain, blob, body.len() as u64);
+    claim(&chain, FETCHER, first).unwrap();
+    let by_another = submit(&chain, OTHER_HALO, &Op::Received { request: first });
+    assert_eq!(code_of(by_another), code::UNAUTHORIZED);
+    submit(&chain, FETCHER, &Op::Received { request: first }).unwrap();
+    assert_eq!(state_of(&chain, first), Some(Carrying::Received));
+}
+
+#[test]
+fn only_the_asker_cancels_and_a_halo_that_leaves_fails_what_it_claimed() {
+    let chain = linked();
+    let cancelled = requested(&chain, unheld(), 4);
+    let cancel = Op::Cancel { request: cancelled };
+    let by_another = chain.submit(Origin::Program(PARKER.into()), PROGRAM, &cancel);
+    assert_eq!(code_of(by_another), code::UNAUTHORIZED);
+    by_board(&chain, &cancel).unwrap();
+    assert_eq!(state_of(&chain, cancelled), Some(Carrying::Cancelled));
+    assert_eq!(code_of(by_board(&chain, &cancel)), code::WRONG_STATE);
+    assert_eq!(
+        code_of(claim(&chain, FETCHER, cancelled)),
+        code::WRONG_STATE
+    );
+    let left = requested(&chain, unheld(), 4);
+    claim(&chain, FETCHER, left).unwrap();
+    let halos = Op::Halos {
+        halos: vec![halo(OTHER_HALO)],
+    };
+    vote(&chain, &halos).unwrap();
+    let ended = state_of(&chain, left);
+    assert!(matches!(ended, Some(Carrying::Failed { .. })), "{ended:?}");
+    assert_eq!(claimed(&chain, FETCHER), Vec::<u64>::new());
+}
+
+#[test]
+fn a_request_from_a_link_is_served_once_to_the_halo_that_claimed_it_of_a_blob_offered_there() {
+    let chain = linked();
+    let body = b"release bytes";
+    let blob = held(&chain, body);
+    let len = body.len() as u64;
+    let carriage = theirs(
+        blob,
+        len,
+        Carrying::Claimed {
+            key: FETCHER.to_vec(),
+        },
+    );
+    let built = proving(vec![(carriage_key(THEIR_REQUEST), abi::encode(&carriage))]);
+    let asking = Asking {
+        request: THEIR_REQUEST,
+        carriage,
+        height: built.height,
+        header: Some(built.header.clone()),
+        proof: built.rows[0].clone(),
+    };
+    assert_eq!(
+        code_of(served(&chain, &[], asking.clone())),
+        code::UNAUTHORIZED
+    );
+    let unclaimed_by = served(&chain, OTHER_HALO, asking.clone());
+    assert_eq!(code_of(unclaimed_by), code::UNAUTHORIZED);
+    let unoffered = served(&chain, FETCHER, asking.clone());
+    assert_eq!(code_of(unoffered), code::NOT_FOUND);
+    let offer = Op::Offer {
+        link: LINK,
+        port: PROTOCOL.into(),
+        blobs: vec![(blob, len)],
+    };
+    assert_eq!(
+        code_of(submit(&chain, STRANGER, &offer)),
+        code::UNAUTHORIZED
+    );
+    let unheld_offer = Op::Offer {
+        link: LINK,
+        port: PROTOCOL.into(),
+        blobs: vec![(unheld(), len)],
+    };
+    assert_eq!(code_of(by_board(&chain, &unheld_offer)), code::NOT_FOUND);
+    by_board(&chain, &offer).unwrap();
+    served(&chain, FETCHER, asking.clone()).unwrap();
+    assert_eq!(
+        code_of(served(&chain, FETCHER, asking)),
+        code::ALREADY_EXISTS
+    );
+}

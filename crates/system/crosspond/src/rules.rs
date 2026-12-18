@@ -1,4 +1,5 @@
 //! The rules: who may call each op, and what each op checks and writes.
+pub(crate) mod carriage;
 pub(crate) mod introduction;
 
 use ::program::Principal;
@@ -164,10 +165,12 @@ fn keep_anchored(
         RELAYS.put(ctx, &id, &relays);
     }
     for role in ports {
-        let mut from = PORTS.get(ctx, &role)?.unwrap_or_default();
+        let before = PORTS.get(ctx, &role)?.unwrap_or_default();
+        let mut from = before.clone();
         from.push(id);
         from.sort();
         from.dedup();
+        carriage::ported(ctx, &role, &before, &from);
         PORTS.put(ctx, &role, &from);
     }
     Ok(id)
@@ -468,6 +471,8 @@ pub(crate) fn relays(ctx: &ExecCtx, id: LinkId, relays: Vec<Relay>) -> Result<()
 pub(crate) fn halos(ctx: &ExecCtx, halos: Vec<Relay>) -> Result<(), Error> {
     steward(ctx)?;
     let halos = named(halos)?;
+    let before = HALOS.get(ctx)?.unwrap_or_default();
+    carriage::left(ctx, &before, &halos)?;
     HALOS.put(ctx, &halos);
     Ok(())
 }
@@ -476,6 +481,8 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
     steward(ctx)?;
     from.sort();
     from.dedup();
+    let before = PORTS.get(ctx, &role)?.unwrap_or_default();
+    carriage::ported(ctx, &role, &before, &from);
     match from.is_empty() {
         true => PORTS.remove(ctx, &role),
         false => PORTS.put(ctx, &role, &from),

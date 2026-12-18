@@ -42,6 +42,16 @@ when the id is not logically readable. Reusing a line replaces its old hold; rep
 the same id on that line is idempotent. Prefix release removes only this program's
 lines. Attachment does not transfer or retire an upload bundle's independent custody.
 
+`crosspond` is a program's door to other networks. `Program::CROSSPOND` (none by
+default) names the protocol roles (`crosspond/<name>`, `is_protocol_role`) the
+program speaks with their versions, and the entry a delivery runs: a frame the
+program bound to the crosspond role sends as an account of another network
+(`Env::delivery`, the `FOREIGN` bit) runs `Entry::run` and is judged by
+`Entry::needs` in place of the program's `Op`; every other frame, and every frame
+of a program with no entry, decodes as its `Op` as before. `spoken::<P>()` is
+what founding packs as the `ducktape.protocols` section (`SECTION`). The
+`protocol` crate writes the entry.
+
 `section::read` reads the first named custom section from a code blob.
 `section::list` finds custom-section names and payload ranges with header-sized
 reads and section names, not whole payloads. Both reject boundaries

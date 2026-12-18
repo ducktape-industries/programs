@@ -1,15 +1,17 @@
 //! The light client one network runs of another: a header's certificate, block, roots and
 //! validator set checked against the set a link trusts, a packet's, an ack's, a low-water mark's
-//! and an open link's proofs against a crosspond root a header gave, and a network's genesis id.
+//! an open link's, a protocol role's versions' and a blob request's proofs against a crosspond root
+//! a header gave, and a network's genesis id.
 use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
 use abi::ProgramRoot;
 use commonware_codec::{Encode, ReadExt, varint::UInt};
 
 use crate::state::{Accepted, LinkRow, Trusted};
 use crate::{
-    Cards, CertificateKind, Header, LinkId, NetworkId, Opened, PROGRAM, Packet, Proven, ProvenAck,
-    ProvenLow, Relay, Settled as SettledRow, StateProof, cards_key, commitment_key, halos_key,
-    low_key, opened_key, reads_key, settled_key,
+    Cards, Carriage, CertificateKind, Header, LinkId, NetworkId, Opened, PROGRAM, Packet, Proven,
+    ProvenAck, ProvenLow, Relay, Settled as SettledRow, StateProof, Version, cards_key,
+    carriage_key, commitment_key, halos_key, low_key, opened_key, reads_key, settled_key,
+    spoken_key,
 };
 
 const SETTLED: &[u8] = b"\xffducktape:settled";
@@ -201,6 +203,49 @@ pub(crate) fn carded(
     if !held {
         return Err(invalid(format!(
             "the proof does not hold the cards of packet {seq} under the header's crosspond root"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn spoken(
+    root: &[u8; 32],
+    role: &str,
+    versions: &[Version],
+    proof: &StateProof,
+) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &spoken_key(role),
+        &abi::encode(&versions.to_vec()),
+    );
+    if !held {
+        return Err(invalid(format!(
+            "the proof does not hold the versions of {role} the other network speaks under the \
+             header's crosspond root"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn carriage(
+    root: &[u8; 32],
+    request: u64,
+    carriage: &Carriage,
+    proof: &StateProof,
+) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &carriage_key(request),
+        &abi::encode(carriage),
+    );
+    if !held {
+        return Err(invalid(format!(
+            "the proof does not hold request {request} under the header's crosspond root"
         )));
     }
     Ok(())

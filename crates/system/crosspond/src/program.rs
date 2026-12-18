@@ -7,9 +7,12 @@ use ::program::{Error, Program, QueryCtx};
 #[cfg(feature = "light")]
 use crate::admit::Joining;
 use crate::queries::{
-    cards, door as door_of, genesis, halos as halos_of, holder, home, link_row, linked, low,
-    offered, outbound, peer_reads as peer_reads_of, ports, receipts, relays, status, to, waiting,
+    cards, carriage, claimed, door as door_of, genesis, halos as halos_of, heard, holder, home,
+    link_row, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
+    ports, receipts, relays, speaking, spoken, status, to, waiting,
 };
+#[cfg(feature = "light")]
+use crate::rules::carriage::{Hearing, Requesting};
 #[cfg(feature = "light")]
 use crate::rules::{
     Opening, Proving, Sending, acked, close, confirm, deliver, deliver_carded, deliver_pictures,
@@ -100,6 +103,27 @@ impl Program for Crosspond {
             Query::Waiting { link, after, limit } => {
                 let (waiting, next) = waiting(ctx, link, after, limit)?;
                 Ok(Reply::Waiting { waiting, next })
+            }
+            Query::Spoken { role } => Ok(Reply::Spoken(spoken(ctx, &role)?)),
+            Query::Speaking { role } => Ok(Reply::Spoken(speaking(ctx, &role)?)),
+            Query::Heard { link, role } => Ok(Reply::Spoken(heard(ctx, link, role)?)),
+            Query::Offers {
+                link,
+                port,
+                after,
+                limit,
+            } => {
+                let (offers, next) = offers(ctx, link, port, after, limit)?;
+                Ok(Reply::Offers { offers, next })
+            }
+            Query::Carriage { request } => Ok(Reply::Carriage(carriage(ctx, request)?)),
+            Query::Open { after, limit } => {
+                let (carriages, next) = open_carriages(ctx, after, limit)?;
+                Ok(Reply::Carriages { carriages, next })
+            }
+            Query::Claimed { key, after, limit } => {
+                let (carriages, next) = claimed(ctx, key, after, limit)?;
+                Ok(Reply::Carriages { carriages, next })
             }
         }
     }
@@ -282,6 +306,62 @@ impl Awaiting for Crosspond {
                 proof,
             } => crate::rules::introduction::discovered(&ctx, attempt, header, halos, proof),
             Op::Link { network } => open_offered(&ctx, network),
+            Op::Spoken { role } => crate::rules::carriage::spoken(&ctx, role),
+            Op::Heard {
+                link,
+                role,
+                versions,
+                height,
+                header,
+                proof,
+            } => {
+                let hearing = Hearing {
+                    link,
+                    role,
+                    versions,
+                    height,
+                    header,
+                    proof,
+                };
+                crate::rules::carriage::heard(&ctx, hearing)
+            }
+            Op::Offer { link, port, blobs } => {
+                crate::rules::carriage::offer(&ctx, link, port, blobs)
+            }
+            Op::Withdraw { link, port, blobs } => {
+                crate::rules::carriage::withdraw(&ctx, link, port, blobs)
+            }
+            Op::Request {
+                link,
+                port,
+                blob,
+                len,
+                told,
+            } => {
+                let requesting = Requesting {
+                    link,
+                    port,
+                    blob,
+                    len,
+                    told,
+                };
+                crate::rules::carriage::request(&ctx, requesting)
+            }
+            Op::Claim { request } => crate::rules::carriage::claim(&ctx, request),
+            Op::Serve {
+                link,
+                fetcher,
+                asking,
+            } => crate::rules::carriage::serve(&ctx, link, fetcher, asking),
+            Op::Received { request } => crate::rules::carriage::received(&ctx, request),
+            Op::Failed { request, why } => crate::rules::carriage::failed(&ctx, request, why),
+            Op::Cancel { request } => crate::rules::carriage::cancel(&ctx, request),
+            Op::Said {
+                link,
+                role,
+                versions,
+            } => crate::rules::carriage::said(&ctx, link, role, versions),
+            Op::Unspoken { link, role } => crate::rules::carriage::unspoken(&ctx, link, role),
         }
     }
 }

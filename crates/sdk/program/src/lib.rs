@@ -2,6 +2,7 @@
 pub mod awaiting;
 #[cfg(not(target_arch = "wasm32"))]
 mod chain;
+pub mod crosspond;
 mod ctx;
 pub mod kernel;
 pub mod live;

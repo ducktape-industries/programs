@@ -23,7 +23,7 @@ use program::schema::roots;
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
 
-pub use diff::{Change, Difference, decoded, differences, sent};
+pub use diff::{Change, Difference, decoded, differences, protocol, sent};
 pub use program::source::Source;
 pub use schema::{baseline, schema, tools, write_schemas};
 
@@ -36,6 +36,7 @@ pub const SOURCE_SECTION: &str = program::source::SECTION;
 pub const TOOLS_SECTION: &str = program::tools::SECTION;
 pub const GUIDE_SECTION: &str = program::tools::GUIDE_SECTION;
 pub const FLUSHES_SECTION: &str = "ducktape.flushes";
+pub const PROTOCOLS_SECTION: &str = program::crosspond::SECTION;
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
 pub const FOUNDING: &str = include_str!("../founding.toml");
@@ -275,6 +276,7 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
         schema: &read(release, program, "schema")?,
         tools: &read(release, program, "tools")?,
         flushes: &read(release, program, "flushes")?,
+        protocols: &read(release, program, "protocols")?,
         guide: &read(release, program, "guide")?,
         source,
     })
@@ -297,6 +299,7 @@ pub struct Parts<'a> {
     pub schema: &'a [u8],
     pub tools: &'a [u8],
     pub flushes: &'a [u8],
+    pub protocols: &'a [u8],
     pub guide: &'a [u8],
     pub source: Option<&'a Source>,
 }
@@ -312,6 +315,10 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
     let flushes_any = !parts.flushes.is_empty();
     if flushes_any {
         packed = embed_section(&packed, FLUSHES_SECTION, parts.flushes)?;
+    }
+    let speaks_any = !parts.protocols.is_empty();
+    if speaks_any {
+        packed = embed_protocols(&packed, parts.protocols)?;
     }
     let guide_any = !parts.guide.is_empty();
     if guide_any {
@@ -396,6 +403,12 @@ pub fn embed_schema(program: &[u8], schema: &[u8]) -> Result<Vec<u8>> {
 pub fn embed_tools(program: &[u8], tools: &[u8]) -> Result<Vec<u8>> {
     borsh_json::tools::read(tools)?;
     embed_section(program, TOOLS_SECTION, tools)
+}
+
+pub fn embed_protocols(program: &[u8], protocols: &[u8]) -> Result<Vec<u8>> {
+    abi::decode::<program::crosspond::Spoken>(protocols)
+        .map_err(|refusal| format!("the protocols read as no roles and versions: {refusal:?}"))?;
+    embed_section(program, PROTOCOLS_SECTION, protocols)
 }
 
 pub fn embed_guide(program: &[u8], guide: &[u8]) -> Result<Vec<u8>> {

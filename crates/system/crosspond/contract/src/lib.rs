@@ -60,6 +60,16 @@ pub fn reads_key() -> Vec<u8> {
     b"reads".to_vec()
 }
 
+pub use ::program::crosspond::{PROTOCOL_ROLES, Version, is_protocol_role};
+
+pub fn spoken_key(role: &str) -> Vec<u8> {
+    [b"spoken/".as_slice(), role.as_bytes(), &[0, 0]].concat()
+}
+
+pub fn carriage_key(request: u64) -> Vec<u8> {
+    [b"carriages/".as_slice(), &request.to_be_bytes()].concat()
+}
+
 pub fn cards_key(link: LinkId, seq: u64) -> Vec<u8> {
     [
         b"cards/".as_slice(),
@@ -190,6 +200,54 @@ pub struct Welcome {
 pub struct Relay {
     pub key: Vec<u8>,
     pub at: String,
+}
+
+/// One blob this network asked a linked network for: the link, the protocol role whose offer it
+/// names, the blob and its length, the program that asked with what it is told, and where it stands.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Carriage {
+    pub link: LinkId,
+    pub port: String,
+    pub blob: BlobId,
+    pub len: u64,
+    pub program: String,
+    pub told: Option<Vec<u8>>,
+    pub state: Carrying,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Carrying {
+    /// Asked, and no halo of this network has taken it to fetch yet.
+    Open = 0,
+    /// A halo of this network, by its node key, fetches it.
+    Claimed { key: Vec<u8> } = 1,
+    /// The bytes are held on this network.
+    Received = 2,
+    /// The fetch ended without the bytes; asking again is a new request.
+    Failed { why: String } = 3,
+    /// The program that asked withdrew it.
+    Cancelled = 4,
+}
+
+/// What the program that asked for a blob is told when its request ends, after its told bytes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Carried {
+    pub request: u64,
+    pub blob: BlobId,
+    pub state: Carrying,
+}
+
+/// A linked network's request, proven under its crosspond root at height, that a halo of this
+/// network serves to the halo that claimed it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asking {
+    pub request: u64,
+    pub carriage: Carriage,
+    pub height: u64,
+    pub header: Option<Header>,
+    pub proof: StateProof,
 }
 
 pub const MAX_PAGE: u32 = 64;
@@ -359,6 +417,61 @@ pub enum Op {
         link: LinkId,
         pictures: Vec<Picture>,
     } = 26,
+    Spoken {
+        role: String,
+    } = 27,
+    Heard {
+        link: LinkId,
+        role: String,
+        versions: Vec<Version>,
+        height: u64,
+        header: Option<Header>,
+        proof: StateProof,
+    } = 28,
+    Offer {
+        link: LinkId,
+        port: String,
+        blobs: Vec<(BlobId, u64)>,
+    } = 29,
+    Withdraw {
+        link: LinkId,
+        port: String,
+        blobs: Vec<BlobId>,
+    } = 30,
+    Request {
+        link: LinkId,
+        port: String,
+        blob: BlobId,
+        len: u64,
+        told: Option<Vec<u8>>,
+    } = 31,
+    Claim {
+        request: u64,
+    } = 32,
+    Serve {
+        link: LinkId,
+        fetcher: Vec<u8>,
+        asking: Asking,
+    } = 33,
+    Received {
+        request: u64,
+    } = 34,
+    Failed {
+        request: u64,
+        why: String,
+    } = 35,
+    Cancel {
+        request: u64,
+    } = 36,
+    Said {
+        link: LinkId,
+        role: String,
+        versions: Vec<Version>,
+    } = 37,
+    Unspoken {
+        link: LinkId,
+        role: String,
+    } = 38,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -449,6 +562,34 @@ pub enum Query {
         after: Option<AccountNumber>,
         limit: Option<u32>,
     } = 22,
+    Spoken {
+        role: String,
+    } = 23,
+    Speaking {
+        role: String,
+    } = 24,
+    Heard {
+        link: LinkId,
+        role: String,
+    } = 25,
+    Offers {
+        link: LinkId,
+        port: String,
+        after: Option<BlobId>,
+        limit: Option<u32>,
+    } = 26,
+    Carriage {
+        request: u64,
+    } = 27,
+    Open {
+        after: Option<u64>,
+        limit: Option<u32>,
+    } = 28,
+    Claimed {
+        key: Vec<u8>,
+        after: Option<u64>,
+        limit: Option<u32>,
+    } = 29,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -488,6 +629,16 @@ pub enum Reply {
         waiting: Vec<(AccountNumber, BlobId)>,
         next: Option<AccountNumber>,
     } = 22,
+    Spoken(Option<Vec<Version>>) = 23,
+    Offers {
+        offers: Vec<(BlobId, u64)>,
+        next: Option<BlobId>,
+    } = 26,
+    Carriage(Option<Carriage>) = 27,
+    Carriages {
+        carriages: Vec<(u64, Carriage)>,
+        next: Option<u64>,
+    } = 28,
 }
 
 pub const PROGRAM: &str = "crosspond";

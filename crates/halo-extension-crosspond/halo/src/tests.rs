@@ -196,6 +196,31 @@ fn a_relay_lands_only_its_own_links_headers_deliveries_and_acks() {
         opened: proof(1),
     };
     assert!(!landable(&confirm, FAR));
+    let heard = Op::Heard {
+        link: FAR,
+        role: "crosspond/release".to_owned(),
+        versions: vec![[1; 32]],
+        height: 9,
+        header: None,
+        proof: proof(1),
+    };
+    assert!(landable(&heard, FAR));
+    assert!(!landable(&heard, HOME));
+    let said = Op::Said {
+        link: FAR,
+        role: "crosspond/release".to_owned(),
+        versions: vec![[1; 32]],
+    };
+    assert!(!landable(&said, FAR));
+}
+
+#[test]
+fn a_link_is_told_a_role_once_its_chain_took_the_telling_or_refused_it_as_settled() {
+    use crate::carried::told;
+    assert!(told(program::code::WRONG_STATE));
+    assert!(told(program::code::STALE));
+    assert!(!told(program::code::INVALID_INPUT));
+    assert!(!told(program::code::NOT_YET));
 }
 
 #[test]
@@ -233,4 +258,32 @@ fn a_delivery_is_cut_to_what_one_frame_to_the_far_network_carries() {
         proof: proof(1),
     }];
     assert!(fitted("far", whole, deliver).is_err());
+}
+
+#[test]
+fn a_protocol_role_is_respoken_when_its_program_speaks_otherwise() {
+    use crate::carried::respoken;
+    let one: &[crosspond_contract::Version] = &[[1; 32]];
+    let two: &[crosspond_contract::Version] = &[[1; 32], [2; 32]];
+    let none: &[crosspond_contract::Version] = &[];
+    assert!(!respoken(None, None));
+    assert!(respoken(None, Some(one)));
+    assert!(!respoken(Some(one), Some(one)));
+    assert!(respoken(Some(one), Some(two)));
+    assert!(respoken(Some(one), None));
+    assert!(!respoken(Some(none), None));
+}
+
+#[test]
+fn a_blob_is_served_in_parts_each_a_frame_of_at_most_a_block() {
+    use crate::carried::part_bytes;
+    let part = Told::Part(vec![7; part_bytes()]);
+    let whole = framed(&part);
+    assert_eq!(whole.len(), 4 + abi::BLOCK_BYTES);
+    let mut frames = Frames::default();
+    frames.push(&whole);
+    assert_eq!(frames.next::<Told>().unwrap(), Some(part));
+    let mut past = Frames::default();
+    past.push(&framed(&Told::Part(vec![7; part_bytes() + 1])));
+    assert!(past.next::<Told>().is_err());
 }

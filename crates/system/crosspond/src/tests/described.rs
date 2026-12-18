@@ -31,7 +31,19 @@ fn op_variants_keep_their_places_and_tags_6_and_8_stay_retired() {
             "SendAbout",
             "DeliverCarded",
             "PeerReads",
-            "DeliverPictures"
+            "DeliverPictures",
+            "Spoken",
+            "Heard",
+            "Offer",
+            "Withdraw",
+            "Request",
+            "Claim",
+            "Serve",
+            "Received",
+            "Failed",
+            "Cancel",
+            "Said",
+            "Unspoken"
         ]
     );
 }

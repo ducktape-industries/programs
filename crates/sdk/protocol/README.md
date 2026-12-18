@@ -1,0 +1,39 @@
+# protocol
+
+What crosses a link to a protocol role (`crosspond/<name>`), for the programs that speak one.
+No raw op crosses a link to a protocol role: only an `Envelope { version, op }` written in one
+version of the role's protocol.
+
+## A protocol
+`impl Protocol for P` names its role (`ROLE`), its wire op and its answer (`Op`, `Answer`), and
+each version it was written in, oldest first (`VERSIONS`), with the record of each
+(`records()`). A record is the baseline JSON of the borsh schema of `(Op, Answer)` (`record`,
+`baseline`, the same text founding writes an interface's baseline in), and a version is the
+sha256 of its record (`version_of`), so a version is found by its hash and names exactly the
+bytes it carries. A protocol crate commits each record and generates `VERSIONS` and
+`records()` from them in its build script (`versions::write`); a new version is a new record,
+added at the end.
+
+Versions only grow. Another network may keep writing any version both ends speak, so the
+current `(Op, Answer)` must read every recorded version's bytes: a protocol crate's test walks
+each record against the current one with `founding::protocol` and accepts only `Appended` (a
+variant added at an enum's end). programs refuses a change that would leave the role speaking
+versions that do not begin with those it speaks now.
+
+## Speaking it
+A program fills the role and implements `Speaks<P>`: `take` runs a peer's op and answers it,
+`needs` names what the op touches (none by default). Its entry is
+`const CROSSPOND: Option<Entry> = Some(protocol::entry!(MyProgram: P));`, one entry for every
+protocol it speaks. A delivery runs only when crosspond runs it for an account of another
+network (the program SDK's `Env::delivery`). The entry finds the protocol by the envelope's
+version (`unsupported` for one it does not speak), checks the op against that version's record
+before `take` and the answer after it (`invalid_input` for bytes outside it), and hands `take`
+the `Peer`: the link, their account there, the account identity issued them here, and the
+version.
+
+## Sending it
+`send::<P>(ctx, Sending { link, op, account, told })` writes the op in the newest version both
+ends speak (`chosen`, over the versions crosspond proved the link's other end speaks,
+`heard`) and sends it with crosspond's `SendFor`. It is refused `not_yet` while the link has
+proved no version this program speaks: crosspond learns them on the link's relay stream once
+the role is ported there.

@@ -73,7 +73,14 @@ impl Program for Heard {
             | role::Query::PeerReads { .. }
             | role::Query::Cards { .. }
             | role::Query::Waiting { .. }
-            | role::Query::Genesis => return Err(Error::new(code::UNSUPPORTED, "not here")),
+            | role::Query::Genesis
+            | role::Query::Spoken { .. }
+            | role::Query::Speaking { .. }
+            | role::Query::Heard { .. }
+            | role::Query::Offers { .. }
+            | role::Query::Carriage { .. }
+            | role::Query::Open { .. }
+            | role::Query::Claimed { .. } => return Err(Error::new(code::UNSUPPORTED, "not here")),
         })
     }
 }
