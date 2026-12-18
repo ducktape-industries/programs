@@ -1,0 +1,337 @@
+//! One check in flight per registration. A reading begun after another was recorded replaces it;
+//! two that ran side by side are ordered by the provider's own reset and share, never a clock.
+//! Identified periods persist independently, extra provider fields travel as one snapshot.
+use super::*;
+
+pub(super) const EVIDENCE: Map<Key, Observations> = Map::new("observations/");
+pub const CHECKS: Map<(Vec<u8>, Key), Check> = Map::new("measure/");
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Check {
+    pub account: Registered,
+    pub since: u64,
+    pub height: u64,
+}
+
+pub(super) fn observations(ctx: &QueryCtx, key: &Key) -> Result<Observations, Error> {
+    if let Some(record) = EVIDENCE.get(ctx, key)? {
+        return Ok(record);
+    }
+    let window = Window::of(ctx, key)?;
+    let mut record = Observations {
+        inherited_full_until: window.full_until,
+        ..Observations::default()
+    };
+    let Some(LastRead {
+        reading: Reading::Windows(periods),
+        at,
+    }) = USAGE.get(ctx, key)?
+    else {
+        return Ok(record);
+    };
+    for period in periods {
+        let until = usage::full_until(std::slice::from_ref(&period), 0);
+        let restricts = until.is_some() && window.full_until.is_some_and(|end| Some(end) >= until);
+        if until == window.full_until {
+            record.inherited_full_until = None;
+        }
+        record.periods.push(Observation {
+            window: period,
+            at,
+            source: OriginOfReading::BeforeRegistrationIds,
+            revision: 0,
+            disputed: false,
+            restricts,
+        });
+    }
+    Ok(record)
+}
+
+pub(super) fn revision(ctx: &QueryCtx, key: &Key) -> Result<u64, Error> {
+    Ok(EVIDENCE.get(ctx, key)?.map_or(0, |record| record.revision))
+}
+
+fn advance(record: &mut Observations) -> Result<u64, Error> {
+    record.revision = record
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| wrong_state("no observation revision remains"))?;
+    Ok(record.revision)
+}
+
+pub(super) fn request(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
+    if kept.kind != Kind::Grant {
+        return Ok(());
+    }
+    check(ctx, key, kept)
+}
+
+fn check(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
+    if kept.state != State::Ready || !VERIFIED.has(ctx, key) {
+        return Ok(());
+    }
+    let index = (kept.node.clone(), key.clone());
+    if CHECKS.get(ctx, &index)?.is_none() {
+        let check = Check {
+            account: registered(key, number(ctx, key)?),
+            since: revision(ctx, key)?,
+            height: ctx.env().height,
+        };
+        CHECKS.put(ctx, &index, &check);
+    }
+    Ok(())
+}
+
+pub(super) fn request_all(ctx: &ExecCtx) -> Result<(), Error> {
+    USAGE_ASKED.put(ctx, &ctx.env().height);
+    for provider in Provider::ALL {
+        for (key, kept) in ordered(ctx, provider.word())? {
+            check(ctx, &key, &kept)?;
+        }
+    }
+    Ok(())
+}
+
+fn accept(
+    record: &mut Observations,
+    since: u64,
+    at: u64,
+    source: OriginOfReading,
+    windows: Vec<UsageWindow>,
+) -> bool {
+    let mut needs_check = false;
+    let recorded = record.revision;
+    let concurrent = |revision: u64| since < revision && revision < recorded;
+    let additional = |period: &Observation| !usage::identified(&period.window);
+    let newer_set = record
+        .periods
+        .iter()
+        .any(|period| additional(period) && concurrent(period.revision));
+    let replaces_set = !newer_set && windows.iter().any(|window| !usage::identified(window));
+    if replaces_set {
+        record.periods.retain(|period| !additional(period));
+    }
+    for window in windows {
+        let passed_over = newer_set && !usage::identified(&window);
+        if passed_over {
+            continue;
+        }
+        let current = record
+            .periods
+            .iter_mut()
+            .find(|prior| prior.window.name == window.name);
+        let place = match &current {
+            Some(prior) if concurrent(prior.revision) => placed(&prior.window, &window),
+            _ => Placed::Replaces,
+        };
+        let restricts = usage::full_until(std::slice::from_ref(&window), 0).is_some();
+        let observation = Observation {
+            window,
+            source,
+            at,
+            revision: recorded,
+            disputed: false,
+            restricts,
+        };
+        match current {
+            None => record.periods.push(observation),
+            Some(prior) => match place {
+                Placed::Replaces => *prior = observation,
+                Placed::Older => (),
+                Placed::Unplaced => {
+                    prior.disputed = true;
+                    needs_check = true;
+                }
+            },
+        }
+    }
+    needs_check
+}
+
+enum Placed {
+    Replaces,
+    Older,
+    Unplaced,
+}
+
+fn placed(prior: &UsageWindow, read: &UsageWindow) -> Placed {
+    use std::cmp::Ordering::{Equal, Greater};
+    let dated = prior.reset.min(read.reset) != 0;
+    match (read.reset.cmp(&prior.reset), read.used.cmp(&prior.used)) {
+        (Equal, Equal) => Placed::Older,
+        _ if !dated => Placed::Unplaced,
+        (Greater, _) | (Equal, Greater) => Placed::Replaces,
+        _ => Placed::Older,
+    }
+}
+
+fn covers_inherited(provider: &str, record: &Observations) -> bool {
+    let known = |name: &str| {
+        record
+            .periods
+            .iter()
+            .any(|period| period.window.name == name && period.revision != 0 && !period.disputed)
+    };
+    match provider {
+        name if name == Provider::Anthropic.word() => known("five_hour") && known("seven_day"),
+        name if name == Provider::Codex.word() => {
+            known("primary_window") && known("secondary_window")
+        }
+        _ => false,
+    }
+}
+
+fn save(
+    ctx: &ExecCtx,
+    key: &Key,
+    record: &mut Observations,
+    reported: Option<u64>,
+) -> Result<(), Error> {
+    let mut window = Window::of(ctx, key)?;
+    if let Some(height) = reported {
+        window.reported = height;
+    }
+    let until = record
+        .periods
+        .iter()
+        .filter(|entry| entry.restricts)
+        .filter_map(|entry| usage::full_until(std::slice::from_ref(&entry.window), 0))
+        .max();
+    if record.inherited_full_until.is_some() && covers_inherited(&key.0, record) {
+        record.inherited_full_until = None;
+    }
+    window.full_until = until.max(record.inherited_full_until);
+    WINDOWS.put(ctx, key, &window);
+    EVIDENCE.put(ctx, key, record);
+    Ok(())
+}
+
+pub(super) fn measured(ctx: &ExecCtx, readings: Vec<Measurement>) -> Result<(), Error> {
+    one_page(&readings)?;
+    let node = ctx.env().signer()?;
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        return Err(unauthorized("a model node returns its own readings"));
+    }
+    for measurement in readings {
+        let key = measurement.account.key();
+        let index = (node.clone(), key.clone());
+        let Some(check) = CHECKS.get(ctx, &index)? else {
+            continue;
+        };
+        if check.account != measurement.account || check.since != measurement.since {
+            continue;
+        }
+        CHECKS.remove(ctx, &index);
+        let mut record = observations(ctx, &key)?;
+        let mut again = record.needs_check.is_some_and(|rev| rev > check.since);
+        let observed = LastRead {
+            reading: measurement.reading,
+            at: measurement.at,
+        };
+        advance(&mut record)?;
+        if let Reading::Windows(windows) = &observed.reading {
+            one_page(windows)?;
+            again |= accept(
+                &mut record,
+                check.since,
+                observed.at,
+                OriginOfReading::Direct,
+                windows.clone(),
+            );
+        }
+        record.needs_check = None;
+        save(ctx, &key, &mut record, Some(ctx.env().height))?;
+        USAGE.put(ctx, &key, &observed);
+        if again {
+            request(ctx, &key, &kept(ctx, &key)?)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn heard(
+    ctx: &ExecCtx,
+    assignment: &Assignment,
+    evidence: Evidence,
+    refusal: Option<u64>,
+) -> Result<(), Error> {
+    let account = &assignment.attempt.account;
+    one_page(&evidence.windows)?;
+    let key = account.key();
+    if number(ctx, &key)? != account.number {
+        return Ok(());
+    }
+    let Some(kept) = ACCOUNTS.get(ctx, &key)? else {
+        return Ok(());
+    };
+    if evidence.outcome == Use::None && evidence.windows.is_empty() && refusal.is_none() {
+        return Ok(());
+    }
+    let mut record = observations(ctx, &key)?;
+    let revision = advance(&mut record)?;
+    let since = assignment.since;
+    let mut check = false;
+    match evidence.outcome {
+        Use::Completed => {
+            count(ctx, &key, |counts| counts.answered += 1)?;
+            record.successful_uses += 1;
+            record.inherited_full_until = None;
+            if record.refusal_revision.is_none_or(|rev| rev <= since) {
+                LIMITS.remove(ctx, &key);
+                record.refusal_revision = None;
+            }
+            for period in &mut record.periods {
+                if period.revision <= since {
+                    period.restricts = false;
+                }
+            }
+            check = !evidence.windows.iter().any(usage::account_wide);
+        }
+        Use::Unconfirmed => {
+            record.last_uncertain = Some(revision);
+            check = true;
+        }
+        Use::LimitUnclear => {
+            record.last_unclear_limit = Some(ctx.env().time);
+            check = true;
+        }
+        Use::None => (),
+    }
+    if let Some(until) = refusal {
+        count(ctx, &key, |counts| counts.limited += 1)?;
+        record.refusals += 1;
+        let current = LIMITS.get(ctx, &key)?;
+        let a_reading_settles_it = evidence.outcome != Use::LimitUnclear;
+        let older = a_reading_settles_it && record.last_use.is_some_and(|rev| rev > since);
+        if older {
+            check = true;
+        } else {
+            let overlap = record.refusal_revision.is_some_and(|rev| rev > since);
+            let until = if overlap {
+                current.unwrap_or_default().max(until)
+            } else {
+                until
+            };
+            LIMITS.put(ctx, &key, &until);
+            record.refusal_revision = Some(revision);
+        }
+    }
+    check |= accept(
+        &mut record,
+        since,
+        evidence.at,
+        OriginOfReading::ProviderReply,
+        evidence.windows,
+    );
+    if evidence.outcome == Use::Completed {
+        record.last_use = Some(revision);
+    }
+    if check {
+        record.needs_check = Some(revision);
+    }
+    save(ctx, &key, &mut record, None)?;
+    if check {
+        request(ctx, &key, &kept)?;
+    }
+    Ok(())
+}

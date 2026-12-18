@@ -1,6 +1,6 @@
 //! The model extension on a MockChain: accounts added to a node model runs on, sealed until the node
-//! says them ready; a call handed past limited or refused accounts with no clock, ended by its node,
-//! withdrawn by its asker, or handed on or lost once its node is unplaced; the move into the pool.
+//! says them ready; a call waiting in the queue until a node takes it, given back by a limited or
+//! refused account, ended by its node, withdrawn by its asker or lost with its node; Migrate.
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
@@ -191,8 +191,39 @@ fn asked(
     delivery: Delivery,
     wait: Option<u64>,
 ) {
+    request(chain, from, prefer, delivery, wait);
+}
+
+fn queued(chain: &MockChain) -> Vec<u64> {
+    let asked = Query::Queued {
+        page: PageRequest::first(10),
+    };
+    let Reply::Queued(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Queued answers Queued");
+    };
+    page.items.iter().map(|call| call.id).collect()
+}
+
+fn request(
+    chain: &MockChain,
+    from: &str,
+    prefer: Option<&str>,
+    delivery: Delivery,
+    wait: Option<u64>,
+) {
+    request_of(chain, from, "anthropic", prefer, delivery, wait);
+}
+
+fn request_of(
+    chain: &MockChain,
+    from: &str,
+    provider: &str,
+    prefer: Option<&str>,
+    delivery: Delivery,
+    wait: Option<u64>,
+) {
     let op = Op::Request {
-        provider: "anthropic".into(),
+        provider: provider.into(),
         prefer: prefer.map(str::to_owned),
         head: Head {
             method: Method::Post,
@@ -225,6 +256,55 @@ fn node_says(chain: &MockChain, node: [u8; 32], op: &Op) -> Result<Vec<u8>, Erro
     chain.submit(Origin::Signed(node.to_vec()), PROGRAM, op)
 }
 
+fn assignment(chain: &MockChain, id: u64) -> Option<Assignment> {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let state = ASSIGNMENTS.get(&ctx, &id).unwrap();
+    state.and_then(AttemptState::active)
+}
+
+fn on_attempt(chain: &MockChain, id: u64, report: Report) -> Op {
+    let attempt = assignment(chain, id).unwrap().attempt;
+    Op::Report { attempt, report }
+}
+
+fn denied(chain: &MockChain, id: u64, until: Option<u64>) -> Op {
+    on_attempt(
+        chain,
+        id,
+        Report::Limited {
+            until,
+            evidence: Evidence::default(),
+        },
+    )
+}
+
+fn evidence(outcome: Use) -> Evidence {
+    Evidence {
+        outcome,
+        ..Evidence::default()
+    }
+}
+
+fn direct(chain: &MockChain, node: [u8; 32], entries: Vec<Used>) {
+    node_says(chain, node, &Op::AskUsage).unwrap();
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let measurements = entries
+        .into_iter()
+        .map(|entry| {
+            let key = (entry.provider, entry.name);
+            let account = registered(&key, number(&ctx, &key).unwrap());
+            let since = readings::revision(&ctx, &key).unwrap();
+            Measurement {
+                account,
+                since,
+                reading: entry.reading,
+                at: entry.at,
+            }
+        })
+        .collect();
+    node_says(chain, node, &Op::Measured(measurements)).unwrap();
+}
+
 fn answers(chain: &MockChain, from: &str) -> Answers {
     chain.query(from, &()).unwrap()
 }
@@ -253,17 +333,20 @@ fn took(
     name: &str,
     state: State,
 ) -> Result<Vec<u8>, Error> {
-    let op = Op::Account {
-        provider: provider.into(),
-        name: name.into(),
-        state,
-    };
-    node_says(chain, node, &op)
+    let key = (provider.to_owned(), name.to_owned());
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let id = registered(&key, number(&ctx, &key)?);
+    node_says(chain, node, &Op::Checked(vec![(id, state)]))
 }
 
 fn say(chain: &MockChain, key: &[u8], node: [u8; 32], name: &str) {
     add_as(chain, key, node, name, BASE).unwrap();
     took(chain, node, "anthropic", name, State::Ready).unwrap();
+}
+
+fn unmatched(chain: &MockChain, name: &str) {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    VERIFIED.remove(&ctx, &("anthropic".to_owned(), name.to_owned()));
 }
 
 fn remove_as(chain: &MockChain, key: &[u8], provider: &str, name: &str) -> Result<Vec<u8>, Error> {
@@ -461,12 +544,24 @@ fn a_call_goes_to_the_first_ready_accounts_node_which_answers_the_program_that_a
     );
     took(&chain, OTHER, "anthropic", "a", State::Ready).unwrap();
     ask(&chain, HARNESS, None);
-    assert_eq!(pending(&chain, OTHER), [(2, "a".to_owned())]);
+    assert_eq!(
+        pending(&chain, OTHER),
+        [(2, "a".to_owned())],
+        "the call goes at once to the node of the first ready account"
+    );
+    assert!(queued(&chain).is_empty());
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "b".to_owned())],
+        "a call already given is given to no other node"
+    );
+    assert!(answers(&chain, HARNESS).is_empty());
     chain.at(2, 0);
-    let done = Op::Answer {
-        id: 2,
-        answer: Answer::Output(b"turned".to_vec()),
-    };
+    let done = on_attempt(
+        &chain,
+        2,
+        Report::Answer(Answer::Output(b"turned".to_vec()), evidence(Use::Completed)),
+    );
     node_says(&chain, NODE, &done).unwrap();
     assert!(
         answers(&chain, HARNESS).is_empty(),
@@ -482,7 +577,7 @@ fn a_call_goes_to_the_first_ready_accounts_node_which_answers_the_program_that_a
 }
 
 #[test]
-fn calls_stay_on_the_first_in_the_order_until_it_is_limited_then_come_back_after_its_reset() {
+fn a_limited_accounts_call_goes_back_for_another_node_and_its_node_takes_calls_again_on_reset() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
@@ -491,20 +586,21 @@ fn calls_stay_on_the_first_in_the_order_until_it_is_limited_then_come_back_after
     assert_eq!(
         pending(&chain, NODE),
         [(1, "a".to_owned()), (2, "a".to_owned())],
-        "two ready accounts: every call stays on the first in the order"
+        "two ready accounts: the first in order takes every call"
     );
     assert!(pending(&chain, OTHER).is_empty());
     chain.at(2, 0);
-    let limited = Op::Limited {
-        id: 2,
-        until: Some(100_000),
-    };
+    let limited = denied(&chain, 2, Some(100_000));
     node_says(&chain, NODE, &limited).unwrap();
+    assert!(
+        queued(&chain).is_empty(),
+        "a is limited: its call goes on to b"
+    );
     ask(&chain, HARNESS, None);
     assert_eq!(
         pending(&chain, OTHER),
         [(2, "b".to_owned()), (3, "b".to_owned())],
-        "a is limited: its call and the next go to b, the next in the order"
+        "b's node takes the call a gave back and the next: a's node holds none unlimited"
     );
     chain.at(3, 100_000);
     ask(&chain, HARNESS, None);
@@ -521,7 +617,7 @@ fn calls_stay_on_the_first_in_the_order_until_it_is_limited_then_come_back_after
             (4, "a".to_owned()),
             (5, "a".to_owned())
         ],
-        "a conversation that moved to b comes back to a too: the pool never splits"
+        "a call that prefers b is taken like any other: the pool never splits"
     );
     assert_eq!(
         pending(&chain, OTHER),
@@ -530,7 +626,7 @@ fn calls_stay_on_the_first_in_the_order_until_it_is_limited_then_come_back_after
 }
 
 #[test]
-fn a_limited_account_is_handed_past_and_with_none_unlimited_the_soonest_limited_takes_the_call() {
+fn a_limited_account_is_passed_over_and_with_none_unlimited_the_soonest_limited_takes_the_call() {
     let chain = chain();
     ask(&chain, HARNESS, None);
     let [none_held] = answers(&chain, HARNESS).try_into().unwrap();
@@ -539,19 +635,17 @@ fn a_limited_account_is_handed_past_and_with_none_unlimited_the_soonest_limited_
     say(&chain, OWNER_KEY, OTHER, "b");
     ask(&chain, HARNESS, Some("a"));
     chain.at(2, 0);
-    node_says(
-        &chain,
-        NODE,
-        &Op::Limited {
-            id: 1,
-            until: Some(100_000),
-        },
-    )
-    .unwrap();
+    node_says(&chain, NODE, &denied(&chain, 1, Some(100_000))).unwrap();
+    assert!(queued(&chain).is_empty(), "a's call goes on to b");
+    assert_eq!(
+        answers(&chain, HARNESS).len(),
+        1,
+        "going back tells its asker nothing"
+    );
     assert!(pending(&chain, NODE).is_empty());
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
     chain.at(3, 0);
-    node_says(&chain, OTHER, &Op::Limited { id: 1, until: None }).unwrap();
+    node_says(&chain, OTHER, &denied(&chain, 1, None)).unwrap();
     let [_, failed] = answers(&chain, HARNESS).try_into().unwrap();
     assert!(failed.unwrap_err().message.contains(LIMITED));
     let limits: Vec<Option<u64>> = accounts(&chain).into_iter().map(|held| held.2).collect();
@@ -590,7 +684,7 @@ fn a_limited_account_is_handed_past_and_with_none_unlimited_the_soonest_limited_
             (3, "a".to_owned()),
             (4, "a".to_owned())
         ],
-        "calls stay on a, the first in the order: b added again keeps its place"
+        "b added again is unlimited too: a, first in order, takes the call"
     );
 }
 
@@ -669,12 +763,6 @@ fn accounts_are_asked_in_the_order_added_and_the_owners_group_alone_moves_them()
         ["a", "b", "c"],
         "an owner moves another's account"
     );
-    ask(&chain, HARNESS, None);
-    assert_eq!(
-        pending(&chain, RIVAL),
-        [(2, "a".to_owned())],
-        "a call goes to the first ready account in the order"
-    );
     let missing = move_as(&chain, OWNER_KEY, "d", 0).unwrap_err();
     assert_eq!(missing.code, code::NOT_FOUND);
     move_as(&chain, OWNER_KEY, "b", 9).unwrap();
@@ -688,6 +776,12 @@ fn accounts_are_asked_in_the_order_added_and_the_owners_group_alone_moves_them()
         order(&chain),
         ["a", "c", "b"],
         "added again, an account keeps its place"
+    );
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, RIVAL),
+        [(2, "a".to_owned())],
+        "the next call goes to the first account in the order, on the node that holds it"
     );
     remove_as(&chain, OTHER_KEY, "anthropic", "a").unwrap();
     assert_eq!(order(&chain), ["c", "b"]);
@@ -707,6 +801,9 @@ fn an_account_the_order_does_not_list_is_still_asked_after_those_it_does() {
     chain.at(2, 100_000);
     let gone = State::Failed("the sealed account did not open".into());
     took(&chain, OTHER, "anthropic", "b", gone).unwrap();
+    assert_eq!(ready_count(&chain), Reply::Ready(0));
+    took(&chain, NODE, "anthropic", "a", State::Ready).unwrap();
+    assert_eq!(ready_count(&chain), Reply::Ready(1));
     ask(&chain, HARNESS, None);
     assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
 }
@@ -734,10 +831,7 @@ fn both_limited_and_the_soonest_asked(chain: &MockChain) {
     say(chain, OWNER_KEY, NODE, "a");
     say(chain, OWNER_KEY, OTHER, "b");
     ask(chain, HARNESS, Some("a"));
-    let limited_until = |id, until| Op::Limited {
-        id,
-        until: Some(until),
-    };
+    let limited_until = |id, until| denied(chain, id, Some(until));
     chain.at(2, 0);
     node_says(chain, NODE, &limited_until(1, 200_000)).unwrap();
     chain.at(3, 0);
@@ -757,29 +851,29 @@ fn both_limited_and_the_soonest_asked(chain: &MockChain) {
 }
 
 #[test]
-fn a_2xx_from_the_provider_clears_its_accounts_limit_whole_or_streamed_and_no_other_answer_does() {
+fn only_a_completed_use_clears_its_accounts_limit_whole_or_streamed() {
     let chain = chain();
     both_limited_and_the_soonest_asked(&chain);
     chain.at(4, 0);
-    let whole = |id, status| Op::Answer {
-        id,
-        answer: Answer::Output(answered_with(status)),
+    let whole = |id, status, outcome| {
+        on_attempt(
+            &chain,
+            id,
+            Report::Answer(Answer::Output(answered_with(status)), evidence(outcome)),
+        )
     };
-    node_says(&chain, OTHER, &whole(2, 500)).unwrap();
+    node_says(&chain, OTHER, &whole(2, 500, Use::Unconfirmed)).unwrap();
     assert_eq!(limits(&chain), [Some(200_000), Some(100_000)]);
     ask(&chain, HARNESS, None);
     assert_eq!(pending(&chain, OTHER), [(3, "b".to_owned())]);
     chain.at(5, 0);
-    node_says(&chain, OTHER, &whole(3, 200)).unwrap();
+    node_says(&chain, OTHER, &whole(3, 200, Use::Completed)).unwrap();
     assert_eq!(limits(&chain), [Some(200_000), None]);
     assert_eq!(ready_count(&chain), Reply::Ready(1));
     ask(&chain, HARNESS, None);
     assert_eq!(pending(&chain, OTHER), [(4, "b".to_owned())]);
     chain.at(6, 0);
-    let limited = Op::Limited {
-        id: 4,
-        until: Some(300_000),
-    };
+    let limited = denied(&chain, 4, Some(300_000));
     node_says(&chain, OTHER, &limited).unwrap();
     assert_eq!(limits(&chain), [Some(200_000), Some(300_000)]);
     let streamed = Delivery::Events {
@@ -788,11 +882,15 @@ fn a_2xx_from_the_provider_clears_its_accounts_limit_whole_or_streamed_and_no_ot
     ask_delivered(&chain, HARNESS, None, streamed);
     assert_eq!(pending(&chain, NODE), [(5, "a".to_owned())]);
     chain.at(7, 0);
-    let ended = Op::End {
-        id: 5,
-        events: 0,
-        end: End::Complete(answered_with(200)),
-    };
+    let ended = on_attempt(
+        &chain,
+        5,
+        Report::End {
+            events: 0,
+            end: End::Complete(answered_with(200)),
+            evidence: evidence(Use::Completed),
+        },
+    );
     node_says(&chain, NODE, &ended).unwrap();
     assert_eq!(limits(&chain), [None, Some(300_000)]);
     let [_, failed_whole, turned, _, streamed_answer] =
@@ -803,7 +901,7 @@ fn a_2xx_from_the_provider_clears_its_accounts_limit_whole_or_streamed_and_no_ot
     assert_eq!(
         counts(&chain),
         [("a".to_owned(), 1, 1), ("b".to_owned(), 1, 2)],
-        "a 2xx whole or streamed counts as answered, a 500 does not; each Limited counts"
+        "a completed use counts, an unconfirmed use does not; each Limited counts"
     );
 }
 
@@ -852,8 +950,7 @@ fn a_nodes_usage_read_is_kept_for_the_accounts_on_that_node_alone_and_goes_with_
     say(&chain, OWNER_KEY, OTHER, "b");
     chain.at(2, 0);
     node_says(&chain, NODE, &Op::AskUsage).unwrap();
-    let read = Op::Usage(vec![used("a", 70_000), used("b", 10)]);
-    node_says(&chain, NODE, &read).unwrap();
+    direct(&chain, NODE, vec![used("a", 70_000), used("b", 10)]);
     let rows = usage_rows(&chain);
     let readings: Vec<(&str, Option<&Reading>, u64)> = rows
         .iter()
@@ -885,15 +982,13 @@ fn a_call_answered_or_limited_after_its_account_was_removed_leaves_nothing_a_re_
     );
     remove_as(&chain, OWNER_KEY, "anthropic", "a").unwrap();
     chain.at(2, 0);
-    let whole = Op::Answer {
-        id: 1,
-        answer: Answer::Output(answered_with(200)),
-    };
+    let whole = on_attempt(
+        &chain,
+        1,
+        Report::Answer(Answer::Output(answered_with(200)), evidence(Use::Completed)),
+    );
     node_says(&chain, NODE, &whole).unwrap();
-    let limited = Op::Limited {
-        id: 2,
-        until: Some(150_000),
-    };
+    let limited = denied(&chain, 2, Some(150_000));
     node_says(&chain, NODE, &limited).unwrap();
     chain.at(3, 0);
     say(&chain, OWNER_KEY, NODE, "a");
@@ -916,16 +1011,13 @@ fn a_429_on_the_soonest_limited_account_limits_it_again_and_fails_the_call() {
     let chain = chain();
     both_limited_and_the_soonest_asked(&chain);
     chain.at(4, 0);
-    let limited = Op::Limited {
-        id: 2,
-        until: Some(150_000),
-    };
+    let limited = denied(&chain, 2, Some(150_000));
     node_says(&chain, OTHER, &limited).unwrap();
     let [_, failed] = answers(&chain, HARNESS).try_into().unwrap();
     assert!(failed.unwrap_err().message.contains(LIMITED));
     assert!(
         pending(&chain, NODE).is_empty(),
-        "a handed-on call goes to no limited account"
+        "a call its account gave back goes to no limited account"
     );
     assert_eq!(limits(&chain), [Some(200_000), Some(150_000)]);
 }
@@ -945,11 +1037,15 @@ fn a_call_waits_with_no_clock_whatever_wait_it_names_until_its_node_ends_it() {
         "no clock ends the call"
     );
     assert_eq!(ready_count(&chain), Reply::Ready(2));
-    let ended = Op::End {
-        id: 1,
-        events: 0,
-        end: End::Complete(answered_with(200)),
-    };
+    let ended = on_attempt(
+        &chain,
+        1,
+        Report::End {
+            events: 0,
+            end: End::Complete(answered_with(200)),
+            evidence: evidence(Use::Completed),
+        },
+    );
     node_says(&chain, NODE, &ended).unwrap();
     let [answered] = answers(&chain, HARNESS).try_into().unwrap();
     assert_eq!(answered.unwrap(), answered_with(200));
@@ -961,17 +1057,25 @@ fn a_delivery_its_asker_refuses_leaves_the_nodes_events_heard_and_the_call_ends_
     say(&chain, OWNER_KEY, NODE, "a");
     ask_delivered(&chain, HARNESS, Some("a"), streamed());
     chain.at(2, 0);
-    let events = Op::Events(vec![Event {
-        id: 1,
-        seq: 0,
-        data: b"event: ping".to_vec(),
-    }]);
+    let events = on_attempt(
+        &chain,
+        1,
+        Report::Events(vec![Event {
+            id: 1,
+            seq: 0,
+            data: b"event: ping".to_vec(),
+        }]),
+    );
     node_says(&chain, NODE, &events).unwrap();
-    let ended = Op::End {
-        id: 1,
-        events: 1,
-        end: End::Complete(answered_with(200)),
-    };
+    let ended = on_attempt(
+        &chain,
+        1,
+        Report::End {
+            events: 1,
+            end: End::Complete(answered_with(200)),
+            evidence: evidence(Use::Completed),
+        },
+    );
     node_says(&chain, NODE, &ended).unwrap();
     let [answered] = answers(&chain, HARNESS).try_into().unwrap();
     assert_eq!(answered.unwrap(), answered_with(200));
@@ -1027,7 +1131,7 @@ fn only_the_program_that_asked_a_call_withdraws_it_by_the_delivery_it_named() {
 }
 
 #[test]
-fn the_program_that_asked_a_call_waits_on_it_again_and_hears_how_it_ends() {
+fn the_program_that_asked_a_call_waits_on_it_again_and_a_loss_before_delivery_sends_it_again() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     ask_delivered(&chain, HARNESS, Some("a"), streamed());
@@ -1052,18 +1156,25 @@ fn the_program_that_asked_a_call_waits_on_it_again_and_hears_how_it_ends() {
     );
     assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
     chain.at(2, 0);
-    let lost = Op::Answer {
-        id: 1,
-        answer: Answer::Lost("the node restarted".into()),
-    };
-    node_says(&chain, NODE, &lost).unwrap();
-    let [_, ended] = answers(&chain, HARNESS).try_into().unwrap();
-    assert_eq!(
-        ended.unwrap_err().code.as_str(),
-        halo_queue::NODE_LOST,
-        "the rejoining run hears the call end with no reply"
+    let lost = on_attempt(
+        &chain,
+        1,
+        Report::Answer(
+            Answer::Lost("the node restarted".into()),
+            evidence(Use::Unconfirmed),
+        ),
     );
-    assert!(pending(&chain, NODE).is_empty());
+    node_says(&chain, NODE, &lost).unwrap();
+    assert_eq!(
+        answers(&chain, HARNESS).len(),
+        1,
+        "a call lost before anything reached the program does not end"
+    );
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "a".to_owned())],
+        "it is assigned again"
+    );
 }
 
 fn unplaced(chain: &MockChain, node: [u8; 32]) {
@@ -1084,7 +1195,7 @@ fn lost(chain: &MockChain, node: [u8; 32]) -> Result<Vec<u8>, Error> {
 }
 
 #[test]
-fn a_placed_node_keeps_its_calls_and_once_unplaced_they_go_to_another_ready_account() {
+fn a_placed_node_keeps_its_calls_and_once_unplaced_they_go_back_for_another_ready_account() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
@@ -1094,15 +1205,17 @@ fn a_placed_node_keeps_its_calls_and_once_unplaced_they_go_to_another_ready_acco
     unplaced(&chain, NODE);
     lost(&chain, NODE).unwrap();
     assert!(pending(&chain, NODE).is_empty());
+    assert!(queued(&chain).is_empty(), "its call goes on to b");
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
     assert!(answers(&chain, HARNESS).is_empty());
     let none_left = lost(&chain, NODE).unwrap_err();
     assert_eq!(none_left.code, code::NOT_FOUND);
     chain.at(2, 0);
-    let done = Op::Answer {
-        id: 1,
-        answer: Answer::Output(b"turned".to_vec()),
-    };
+    let done = on_attempt(
+        &chain,
+        1,
+        Report::Answer(Answer::Output(b"turned".to_vec()), evidence(Use::Completed)),
+    );
     node_says(&chain, OTHER, &done).unwrap();
     let [answered] = answers(&chain, HARNESS).try_into().unwrap();
     assert_eq!(answered.unwrap(), b"turned");
@@ -1121,15 +1234,20 @@ fn a_call_with_no_other_ready_account_is_lost_with_its_unplaced_node() {
 }
 
 #[test]
-fn a_refused_account_lapses_and_its_call_goes_to_another_ready_account_or_fails_with_none_ready() {
+fn a_refused_account_lapses_and_its_call_goes_back_for_another_account_or_fails_with_none_ready() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
     ask(&chain, HARNESS, Some("a"));
     chain.at(2, 0);
-    let refused = |why: &str| Op::Refused {
-        id: 1,
-        why: why.to_owned(),
+    let refused = |why: &str| {
+        on_attempt(
+            &chain,
+            1,
+            Report::Refused {
+                why: why.to_owned(),
+            },
+        )
     };
     node_says(&chain, OTHER, &refused("not its call")).unwrap();
     assert_eq!(
@@ -1160,17 +1278,20 @@ fn a_refused_account_lapses_and_its_call_goes_to_another_ready_account_or_fails_
 }
 
 #[test]
-fn a_refusal_from_the_node_an_account_moved_off_hands_its_call_on_and_leaves_the_account_be() {
+fn a_refusal_from_the_node_an_account_moved_off_fails_its_call_and_leaves_the_account_be() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     ask(&chain, HARNESS, Some("a"));
     assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
     say(&chain, OWNER_KEY, OTHER, "a");
     chain.at(2, 0);
-    let refused = Op::Refused {
-        id: 1,
-        why: "the token URL answered 400".to_owned(),
-    };
+    let refused = on_attempt(
+        &chain,
+        1,
+        Report::Refused {
+            why: "the token URL answered 400".to_owned(),
+        },
+    );
     node_says(&chain, NODE, &refused).unwrap();
     let [failed] = answers(&chain, HARNESS).try_into().unwrap();
     let failed = failed.unwrap_err().message;
@@ -1181,6 +1302,209 @@ fn a_refusal_from_the_node_an_account_moved_off_hands_its_call_on_and_leaves_the
         (OTHER.to_vec(), State::Ready),
         "the node it left does not lapse it"
     );
+}
+
+#[test]
+fn a_call_given_back_waits_while_another_account_is_checked_and_fails_once_that_check_fails() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    unmatched(&chain, "b");
+    ask(&chain, HARNESS, None);
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    chain.at(2, 0);
+    node_says(&chain, NODE, &denied(&chain, 1, Some(100_000))).unwrap();
+    assert_eq!(
+        queued(&chain),
+        [1],
+        "b is being checked: the call a gave back waits for it"
+    );
+    assert!(answers(&chain, HARNESS).is_empty());
+    let gone = State::Failed("the sealed account did not open".into());
+    took(&chain, OTHER, "anthropic", "b", gone).unwrap();
+    assert!(queued(&chain).is_empty());
+    let [given_back] = answers(&chain, HARNESS).try_into().unwrap();
+    let given_back = given_back.unwrap_err().message;
+    assert!(given_back.contains(LIMITED), "{given_back}");
+    assert!(pending(&chain, NODE).is_empty());
+}
+
+#[test]
+fn queued_calls_no_account_can_take_fail_a_page_at_a_time_and_anyone_carries_it_on() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    unmatched(&chain, "a");
+    let page = usize::try_from(MAX_PAGE).unwrap();
+    for _ in 0..=page {
+        request(&chain, HARNESS, None, Delivery::Whole, None);
+    }
+    remove_as(&chain, OWNER_KEY, "anthropic", "a").unwrap();
+    assert_eq!(
+        answers(&chain, HARNESS).len(),
+        page,
+        "the op that left none ready fails one page"
+    );
+    let anyone = Origin::Signed(OTHER_KEY.to_vec());
+    let rest = Op::Unroutable {
+        provider: "anthropic".into(),
+    };
+    chain.submit(anyone, PROGRAM, &rest).unwrap();
+    assert_eq!(answers(&chain, HARNESS).len(), page + 1);
+    assert!(queued(&chain).is_empty());
+}
+
+#[test]
+fn a_call_withdrawn_while_it_waits_in_the_queue_ends_withdrawn_and_no_node_takes_it() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    unmatched(&chain, "a");
+    request(&chain, HARNESS, None, streamed(), None);
+    assert_eq!(
+        queued(&chain),
+        [1],
+        "a is being checked: the call waits for it"
+    );
+    let withdraw = Fake::Call(Op::Withdraw {
+        delivery: streamed(),
+    });
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), HARNESS, &withdraw)
+        .unwrap();
+    let ended: Vec<Result<Vec<u8>, String>> = (answers(&chain, HARNESS).into_iter())
+        .map(|answer| answer.map_err(|error| error.code.as_str().to_owned()))
+        .collect();
+    assert!(ended.contains(&Err(WITHDRAWN.to_owned())), "{ended:?}");
+    assert!(queued(&chain).is_empty());
+    assert!(pending(&chain, NODE).is_empty());
+}
+
+#[test]
+fn a_node_is_shown_the_calls_of_every_provider_it_holds_an_account_of() {
+    let chain = chain();
+    for held in 0..MAX_PAGE {
+        let name = format!("a{held}");
+        add_as(&chain, OWNER_KEY, NODE, &name, BASE).unwrap();
+    }
+    add_as(&chain, OWNER_KEY, NODE, "z", "https://api.openai.com").unwrap();
+    took(&chain, NODE, "openai", "z", State::Ready).unwrap();
+    request_of(&chain, HARNESS, "openai", None, Delivery::Whole, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "z".to_owned())],
+        "a page of another provider's accounts on its node hides no call from it"
+    );
+}
+
+#[test]
+fn a_reorder_by_the_owners_group_sends_the_next_call_to_the_new_first() {
+    let mut chain = chain();
+    let group = owners_group(&mut chain);
+    let vote = Origin::Program("valset".into());
+    let named = Op::SetOwners { group };
+    chain.submit(vote, PROGRAM, &named).unwrap();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "a".to_owned())],
+        "the first in order takes"
+    );
+    move_as(&chain, OWNER_KEY, "b", 0).unwrap();
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, OTHER),
+        [(2, "b".to_owned())],
+        "b comes first now"
+    );
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+}
+
+#[test]
+fn replacing_the_only_ready_account_fails_the_calls_it_leaves_no_account_for() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    unmatched(&chain, "a");
+    request(&chain, HARNESS, None, Delivery::Whole, None);
+    assert_eq!(queued(&chain), [1]);
+    add_as(&chain, OWNER_KEY, NODE, "a", BASE).unwrap();
+    assert!(queued(&chain).is_empty());
+    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
+    let why = failed.unwrap_err().message;
+    assert!(why.contains("no ready anthropic account"), "{why}");
+}
+
+#[test]
+fn a_lost_node_that_was_the_last_route_fails_the_queued_calls_with_its_own() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask(&chain, HARNESS, None);
+    request(&chain, HARNESS, None, Delivery::Whole, None);
+    unplaced(&chain, NODE);
+    lost(&chain, NODE).unwrap();
+    assert!(queued(&chain).is_empty());
+    assert_eq!(answers(&chain, HARNESS).len(), 2);
+}
+
+#[test]
+fn a_lost_node_named_no_call_still_fails_the_queued_calls_it_was_the_last_route_of() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    unmatched(&chain, "a");
+    request(&chain, HARNESS, None, Delivery::Whole, None);
+    unplaced(&chain, NODE);
+    lost(&chain, NODE).unwrap();
+    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
+    let why = failed.unwrap_err().message;
+    assert!(why.contains("no ready anthropic account"), "{why}");
+    let nothing_left = lost(&chain, NODE).unwrap_err();
+    assert_eq!(nothing_left.code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_call_given_back_goes_to_another_account_and_never_again_to_the_one_that_gave_it_back() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    unmatched(&chain, "b");
+    ask(&chain, HARNESS, None);
+    chain.at(2, 50);
+    node_says(&chain, NODE, &denied(&chain, 1, Some(10))).unwrap();
+    assert_eq!(
+        queued(&chain),
+        [1],
+        "a's reset passed, yet the call it gave back waits for b"
+    );
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [(2, "a".to_owned())],
+        "a takes new calls"
+    );
+    took(&chain, OTHER, "anthropic", "b", State::Ready).unwrap();
+    assert!(queued(&chain).is_empty());
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    assert_eq!(pending(&chain, NODE), [(2, "a".to_owned())]);
+}
+
+#[test]
+fn a_call_given_back_fails_once_only_the_account_that_gave_it_back_is_unlimited() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    unmatched(&chain, "b");
+    ask(&chain, HARNESS, None);
+    chain.at(2, 50);
+    let elapsed = denied(&chain, 1, Some(10));
+    node_says(&chain, NODE, &elapsed).unwrap();
+    assert_eq!(queued(&chain), [1]);
+    let gone = State::Failed("the sealed account did not open".into());
+    took(&chain, OTHER, "anthropic", "b", gone).unwrap();
+    assert!(queued(&chain).is_empty());
+    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
+    let why = failed.unwrap_err().message;
+    assert!(why.contains("no other ready anthropic account"), "{why}");
+    assert!(pending(&chain, NODE).is_empty());
 }
 
 fn kept_before(chain: &MockChain, provider: &str, name: &str, base: &str, owner: Option<u64>) {
@@ -1296,6 +1620,12 @@ fn op_variants_only_append() {
             "SetOwners",
             "Rejoin",
             "AddMany",
+            "Unroutable",
+            "Register",
+            "Label",
+            "Checked",
+            "Report",
+            "Measured",
         ]
     );
 }
@@ -1319,6 +1649,8 @@ fn query_and_reply_variants_only_append() {
         "Order",
         "Owners",
         "Availability",
+        "Queued",
+        "Status",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

@@ -1,15 +1,28 @@
 use abi::role::halo::http::{Head, Method, Response};
-use contract::{Call, Delivery, End, Op};
+use contract::{Attempt, Call, Delivery, End, Op, Report};
 use halo_queue::Assigned;
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
-use crate::answer::{Asking, Summary, body_of, merged_into, named, reset_of};
+use crate::answer::{Asking, Summary, body_of, merged_into, named, periods};
 use crate::kept;
 use crate::opening;
 use crate::reply::Replying;
 use crate::split::Splitter;
 use crate::taking;
+
+fn attempt(call: u64) -> Attempt {
+    let account = model::registered(&("anthropic".to_owned(), "a".to_owned()), Some(7));
+    Attempt {
+        call,
+        turn: 1,
+        account,
+    }
+}
+
+fn reset_of(provider: Provider, headers: &[(String, String)]) -> Option<u64> {
+    contract::usage::refused_until(&periods(provider, headers), 0)
+}
 
 fn grant(form: bool) -> Grant {
     Grant {
@@ -53,6 +66,14 @@ fn a_limited_account_waits_for_its_spent_windows_reset_and_none_spent_names_no_r
     assert_eq!(reset_of(Provider::Anthropic, &spent), Some(1_000_000));
     let unspent: Vec<(String, String)> = window("5h", "0.9", 1_000).to_vec();
     assert_eq!(reset_of(Provider::Anthropic, &unspent), None);
+    let of_one_model: Vec<(String, String)> =
+        [window("opus", "1.0", 5_000), window("7d", "0.4", 9_000)].concat();
+    assert_eq!(
+        reset_of(Provider::Anthropic, &of_one_model),
+        Some(5_000_000)
+    );
+    let both: Vec<(String, String)> = [spent, of_one_model].concat();
+    assert_eq!(reset_of(Provider::Anthropic, &both), Some(1_000_000));
     assert_eq!(reset_of(Provider::Anthropic, &[]), None);
 }
 
@@ -64,41 +85,29 @@ fn a_grant_expires_a_minute_early() {
 }
 
 #[test]
-fn a_refresh_is_kept_over_the_grant_it_began_from_or_an_earlier_one_but_never_a_later_one() {
+fn a_late_refresh_may_replace_only_the_actual_grant_and_registration_it_started_on() {
     let from = grant(false);
-    let renewed = |access: &str, expires_at: u64| Grant {
-        access: access.to_owned(),
-        expires_at,
-        ..grant(false)
+    let id = attempt(1).account;
+    let renewed = Grant {
+        access: "other".into(),
+        expires_at: from.expires_at - 1,
+        ..from.clone()
     };
-    let refreshed = renewed("new", 200_000);
-    assert!(accounts::supersedes(&refreshed, &from, Some(&from)));
-    let rotated_earlier = renewed("rotated", 150_000);
-    assert!(accounts::supersedes(
-        &refreshed,
-        &from,
-        Some(&rotated_earlier)
-    ));
-    let rotated_later = renewed("rotated", 300_000);
-    assert!(!accounts::supersedes(
-        &refreshed,
-        &from,
-        Some(&rotated_later)
-    ));
-    let refused = Grant {
-        refused: Some("invalid_grant".to_owned()),
-        ..refreshed.clone()
-    };
-    assert!(!accounts::supersedes(
-        &refused,
-        &from,
-        Some(&rotated_earlier)
-    ));
-    assert!(accounts::supersedes(&refused, &from, Some(&from)));
-    assert!(
-        !accounts::supersedes(&refreshed, &from, None),
-        "a removed grant stays removed"
-    );
+    let mut replaced = id.clone();
+    replaced.number = None;
+    let mut other = id.clone();
+    other.provider = "openai".into();
+    let applies = |now: &[(contract::Registered, Grant)]| accounts::still_held(now, &id, &from);
+    assert!(applies(&[(id.clone(), from.clone())]));
+    assert!(!applies(&[(id.clone(), renewed)]));
+    assert!(!applies(&[(other, from.clone()), (replaced, from.clone())]));
+    assert!(!applies(&[]));
+}
+
+fn model_host() -> program::ExecCtx {
+    let mut chain = program::MockChain::default();
+    let host = chain.seat_awaiting::<model::Model>(contract::PROGRAM);
+    host.exec(chain.env(contract::PROGRAM))
 }
 
 #[test]
@@ -132,10 +141,70 @@ fn renewed_tokens_replace_the_access_and_keep_an_unsent_refresh() {
 }
 
 #[test]
+fn only_an_active_login_the_previous_node_used_can_continue() {
+    let original = grant(false);
+    let next = Grant {
+        access: "current".into(),
+        refresh: "changed".into(),
+        expires_at: 200_000,
+        ..original.clone()
+    };
+    assert_eq!(taking::continuing(&original, None, true, 1).unwrap(), None);
+    assert_eq!(
+        taking::continuing(&next, Some(&original), true, 1).unwrap(),
+        None
+    );
+    let now = original.expires_at;
+    assert_eq!(
+        taking::continuing(&original, Some(&next), true, now).unwrap(),
+        Some(&next)
+    );
+    assert!(taking::continuing(&original, Some(&next), false, now).is_err());
+    assert!(taking::continuing(&original, None, true, now).is_err());
+    assert!(taking::continuing(&original, Some(&next), true, next.expires_at).is_err());
+    for unknown in [
+        Grant {
+            client_id: "other".into(),
+            ..next.clone()
+        },
+        Grant {
+            token_url: "https://different.example/token".into(),
+            ..next.clone()
+        },
+        Grant {
+            scopes: Vec::new(),
+            ..next.clone()
+        },
+        Grant {
+            access: String::new(),
+            ..next.clone()
+        },
+        Grant {
+            refused: Some("invalid_grant".to_owned()),
+            ..next.clone()
+        },
+    ] {
+        assert!(taking::continuing(&original, Some(&unknown), true, 1).is_err());
+    }
+}
+
+#[test]
 fn each_account_keeps_its_grant_in_a_secret_of_its_own() {
-    assert_eq!(accounts::grant_secret("claude-1"), "grant-claude-1");
-    assert_eq!(accounts::grant_secret("a@b.c_d"), "grant-a_40b_2ec_5fd");
-    assert_ne!(accounts::grant_secret("a_40"), accounts::grant_secret("a@"));
+    assert_eq!(accounts::former_secret("claude-1"), "grant-claude-1");
+    assert_eq!(accounts::former_secret("a@b.c_d"), "grant-a_40b_2ec_5fd");
+    assert_ne!(
+        accounts::former_secret("a_40"),
+        accounts::former_secret("a@")
+    );
+    let ctx = model_host();
+    let key = |provider: &str, number| {
+        let mut entry = account(provider, "team");
+        entry.registration = number;
+        accounts::grant_secret(&ctx, &entry.registered().unwrap())
+    };
+    assert_ne!(key("anthropic", None), key("openai", None));
+    assert_ne!(key("anthropic", Some(1)), key("anthropic", Some(2)));
+    assert_ne!(key("anthropic", Some(1)), key("anthropic", None));
     let seeded = grant(false);
     let refreshed = Grant {
         access: "new".to_owned(),
@@ -276,6 +345,7 @@ fn account(provider: &str, name: &str) -> Account {
         _ => "https://api.anthropic.com",
     };
     Account {
+        registration: None,
         name: name.to_owned(),
         service: String::new(),
         base: base.to_owned(),
@@ -339,7 +409,7 @@ fn the_accounts_secret_keeps_the_service_an_older_guest_reads() {
 }
 
 #[test]
-fn the_accounts_follow_covers_this_nodes_accounts_and_an_unanswered_run_names_the_ones_it_added() {
+fn an_unanswered_follow_finishes_inherited_and_new_checks_but_not_replacements() {
     let node = vec![7; 32];
     let key = |provider: &str| (provider.to_owned(), "team".to_owned());
     let waiting = |provider: &str| model::WAITING.key(&(node.clone(), key(provider)));
@@ -352,9 +422,26 @@ fn the_accounts_follow_covers_this_nodes_accounts_and_an_unanswered_run_names_th
     let block = vec![
         (waiting("anthropic"), None),
         (on("anthropic"), Some(Vec::new())),
-        (waiting("google"), Some(Vec::new())),
+        (on("openai"), Some(Vec::new())),
+        (waiting("openai"), Some(Vec::new())),
+        (elsewhere, Some(Vec::new())),
     ];
-    assert_eq!(taking::added_waiting(&block).unwrap(), vec![key("google")]);
+    let written = taking::written_here(&node, &block).unwrap();
+    let both = std::collections::BTreeSet::from([key("anthropic"), key("openai")]);
+    assert_eq!(written, both);
+    let added_at_10 = || model::Generation {
+        number: 1,
+        added: 10,
+    };
+    let old = model::registered(&key("anthropic"), None);
+    let new = model::registered(&key("openai"), Some(1));
+    let left = |name: &str, verified, version, height| {
+        taking::unchecked(&key(name), verified, version, height)
+    };
+    assert_eq!(left("anthropic", false, None, 9), Some(old));
+    assert_eq!(left("openai", false, Some(added_at_10()), 9), None);
+    assert_eq!(left("openai", false, Some(added_at_10()), 10), Some(new));
+    assert_eq!(left("anthropic", true, None, 10), None);
 }
 
 #[test]
@@ -384,7 +471,7 @@ fn only_a_login_account_speaks_as_the_agent_sdk() {
 
 #[test]
 fn a_turn_answered_whole_carries_every_folded_event_and_no_keep_alive() {
-    let mut whole = Replying::new(7, false);
+    let mut whole = Replying::new(attempt(7), false);
     whole.event("event: delta\ndata: {\"a\":1}\n\n");
     whole.event(": ping\n\n");
     whole.event("event: reply\ndata: {\"b\":2}\n\n");
@@ -401,7 +488,7 @@ fn a_turn_answered_whole_carries_every_folded_event_and_no_keep_alive() {
     );
     assert_eq!(answered.status, 200);
 
-    let mut streamed = Replying::new(8, true);
+    let mut streamed = Replying::new(attempt(8), true);
     streamed.event("event: reply\ndata: {}\n\n");
     let read = Response {
         status: 200,
@@ -426,7 +513,7 @@ fn an_anthropic_summary_streamed_in_chunks_reads_back_as_its_compaction() {
         "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
     );
     let mut summary = Summary::new(&asking);
-    let mut replying = Replying::new(1, false);
+    let mut replying = Replying::new(attempt(1), false);
     let mut split = Splitter::default();
     for chunk in stream.as_bytes().chunks(7) {
         for event in split.push(chunk) {
@@ -555,6 +642,7 @@ fn a_part_its_node_holds_not_fails_the_body_naming_it() {
 
 fn login(base: &str) -> Account {
     Account {
+        registration: None,
         name: "team".to_owned(),
         service: String::new(),
         base: base.to_owned(),
@@ -637,28 +725,68 @@ fn the_secret_goes_on_to_each_other_node_whose_row_names_another_key_or_none() {
 }
 
 #[test]
+fn a_stream_ends_at_the_last_landed_page_not_the_last_read_event() {
+    let mut replying = Replying::new(attempt(3), true);
+    let page = u64::from(abi::role::halo::MAX_PAGE);
+    for _ in 0..=page {
+        replying.event("data: {}\n\n");
+    }
+    for (first, through) in [(0, page), (page, page + 1)] {
+        let (op, sent) = replying.batch().unwrap();
+        let Op::Report {
+            report: Report::Events(events),
+            ..
+        } = op
+        else {
+            panic!()
+        };
+        assert_eq!(events.first().unwrap().seq, first);
+        assert_eq!(events.last().unwrap().seq + 1, through);
+        assert_eq!(sent, through);
+        let end = replying.ended(End::Cut("cut".into()));
+        assert!(
+            matches!(end, Op::Report { report: Report::End { events, .. }, .. } if events == first)
+        );
+        replying.landed_through(sent);
+    }
+    assert!(replying.batch().is_none());
+}
+
+#[test]
 fn an_end_names_only_the_events_that_landed() {
-    let mut replying = Replying::new(3, true);
+    let mut replying = Replying::new(attempt(3), true);
     assert!(replying.batch().is_none());
     replying.event("event: a\ndata: {}\n\n");
     replying.event("event: b\ndata: {}\n\n");
     let (batch, through) = replying.batch().unwrap();
     assert_eq!(through, 2);
-    let Op::Events(events) = batch else {
+    let Op::Report {
+        report: Report::Events(events),
+        ..
+    } = batch
+    else {
         panic!("a batch is an Events op");
     };
     let seqs: Vec<u64> = events.iter().map(|event| event.seq).collect();
     assert_eq!(seqs, vec![0, 1]);
     replying.event("event: c\ndata: {}\n\n");
-    let Op::End { events, .. } = replying.ended(End::Cut("cut".to_owned())) else {
+    let Op::Report {
+        report: Report::End { events, .. },
+        ..
+    } = replying.ended(End::Cut("cut".to_owned()))
+    else {
         panic!("an end is an End op");
     };
     assert_eq!(events, 0);
     replying.landed_through(through);
-    let Op::End { id, events, .. } = replying.ended(End::Cut("cut".to_owned())) else {
+    let Op::Report {
+        attempt: sent,
+        report: Report::End { events, .. },
+    } = replying.ended(End::Cut("cut".to_owned()))
+    else {
         panic!("an end is an End op");
     };
-    assert_eq!((id, events), (3, 2));
+    assert_eq!((sent, events), (attempt(3), 2));
 }
 
 fn call(id: u64, node: u8) -> Call {
@@ -688,4 +816,62 @@ fn a_halo_ends_only_the_calls_still_named_to_its_node() {
         .map(|(row, why)| (row.id, why.as_str()))
         .collect();
     assert_eq!(lost, vec![(3, crate::RESTARTED), (5, "refused")]);
+}
+
+#[test]
+fn a_call_this_node_holds_no_attempt_of_ends_lost_as_its_delivery_reads_it() {
+    let whole = crate::lost_without_attempt(&call(1, 7), "why".into());
+    let lost = contract::Answer::Lost("why".into());
+    assert!(matches!(whole, Op::Answer { id: 1, answer } if answer == lost));
+    let streamed = Call {
+        delivery: Delivery::Events {
+            deliver: Vec::new(),
+        },
+        ..call(2, 7)
+    };
+    let ended = crate::lost_without_attempt(&streamed, "why".into());
+    let lost = End::Lost("why".into());
+    assert!(matches!(ended, Op::End { id: 2, events: 0, end } if end == lost));
+}
+
+#[test]
+fn readiness_requires_the_actual_kind_and_registration() {
+    use contract::Kind;
+    let mut entry = login("https://api.anthropic.com");
+    let mut id = entry.registered().unwrap();
+    assert!(taking::verified(&entry, &id, Kind::Grant).is_ok());
+    assert!(taking::verified(&entry, &id, Kind::Key).is_err());
+    entry.registration = Some(1);
+    assert!(taking::verified(&entry, &id, Kind::Grant).is_err());
+    id.number = Some(1);
+    assert!(taking::verified(&entry, &id, Kind::Grant).is_ok());
+    let api_key = account("anthropic", "team");
+    let id = api_key.registered().unwrap();
+    assert!(taking::verified(&api_key, &id, Kind::Grant).is_err());
+    assert!(taking::verified(&api_key, &id, Kind::Key).is_ok());
+}
+
+#[test]
+fn only_a_known_account_period_is_global_and_seconds_become_milliseconds() {
+    let headers = [
+        ("X-Codex-Primary-Used-Percent".into(), "2.5".into()),
+        ("x-codex-primary-reset-at".into(), "400".into()),
+        ("x-other-primary-used-percent".into(), "100".into()),
+        ("x-other-primary-reset-at".into(), "500".into()),
+        ("x-codex-secondary-used-percent".into(), "NaN".into()),
+    ];
+    let observed = periods(Provider::Codex, &headers);
+    assert_eq!(observed.len(), 2);
+    assert_eq!(observed[0].name, "primary_window");
+    assert_eq!(observed[0].used, 25_000);
+    assert_eq!(observed[0].reset, 400_000);
+    assert_eq!(observed[1].name, "other/primary_window");
+    assert_eq!(observed[1].used, 1_000_000);
+    assert_eq!(reset_of(Provider::Codex, &headers), Some(500_000));
+    let unknown = [(
+        "anthropic-ratelimit-unified-5h-utilization".into(),
+        "1.0".into(),
+    )];
+    assert_eq!(periods(Provider::Anthropic, &unknown)[0].reset, 0);
+    assert_eq!(reset_of(Provider::Anthropic, &unknown), Some(u64::MAX));
 }

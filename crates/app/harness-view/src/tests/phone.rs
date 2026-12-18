@@ -5,8 +5,6 @@
 use super::*;
 use view::wire;
 
-mod model_accounts;
-
 fn phone(net: Net, me: u64) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, me);
     cx.simulate_touch(true);
@@ -57,7 +55,6 @@ fn the_root_lists_the_agents_with_their_state_then_what_else_the_view_holds() {
         "Atlas",
         "More",
         "Create an agent",
-        "Model accounts",
         "To talk to an agent, mention it or send it a DM in Chat.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -392,14 +389,11 @@ fn no_node_and_a_refused_read_say_so_on_a_phone() {
 }
 
 #[test]
-fn model_accounts_open_as_a_page_of_their_own_that_back_closes() {
-    let (mut cx, _) = phone(Net::default(), EDDY);
-    tap(&mut cx, &["agents-accounts"]);
-    assert!(cx.find("accounts-page").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Model accounts"), "{:?}", cx.texts());
-    cx.simulate_back();
-    cx.run_until_parked();
-    assert!(cx.find("accounts-page").is_none(), "{:?}", cx.texts());
+fn the_root_holds_no_model_accounts() {
+    let (cx, _) = phone(Net::default(), EDDY);
+    assert!(cx.find("agents-create").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("agents-accounts").is_none(), "{:?}", cx.texts());
+    assert!(!cx.has_text("Model accounts"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -444,9 +438,6 @@ fn sweep() {
         tap(cx, &["thread-actions", "thread-sheet-usage"]);
         cx.simulate_back();
         cx.simulate_back();
-        cx.simulate_back();
-        cx.run_until_parked();
-        tap(cx, &["agents-accounts"]);
         cx.simulate_back();
         cx.run_until_parked();
         tap(cx, &["agents-create"]);

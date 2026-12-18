@@ -1,12 +1,13 @@
 //! How a call answers, as this node's ops, each landed so the run knows what applied: a response
 //! whole, or its events a batch at a time while the next chunk is read and then the end that names
 //! the events that landed; a failure answers as one, on the same state.
+use std::collections::VecDeque;
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::task::Poll;
 
 use abi::role::halo::http::Response;
-use contract::{Answer, End, Event, Op};
+use contract::{Answer, Attempt, End, Event, Evidence, Op, Report, Use};
 use program::{Ctx, Error};
 
 use crate::hosted;
@@ -14,11 +15,13 @@ use crate::hosted;
 type Landing = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>>>>;
 
 pub(crate) struct Replying {
-    id: u64,
+    pub(crate) attempt: Attempt,
+    pub(crate) summary: Option<String>,
+    pub(crate) evidence: Evidence,
     streamed: bool,
     seq: u64,
     landed: u64,
-    held: Vec<Event>,
+    held: VecDeque<Event>,
     whole: Vec<u8>,
     landing: Option<(Landing, u64)>,
 }
@@ -29,13 +32,15 @@ enum Heard {
 }
 
 impl Replying {
-    pub(crate) fn new(id: u64, streamed: bool) -> Replying {
+    pub(crate) fn new(attempt: Attempt, streamed: bool) -> Replying {
         Replying {
-            id,
+            attempt,
+            summary: None,
+            evidence: Evidence::default(),
             streamed,
             seq: 0,
             landed: 0,
-            held: Vec::new(),
+            held: VecDeque::new(),
             whole: Vec::new(),
             landing: None,
         }
@@ -49,8 +54,8 @@ impl Replying {
             return;
         }
         let lines = lines.strip_suffix('\n').unwrap_or(lines);
-        self.held.push(Event {
-            id: self.id,
+        self.held.push_back(Event {
+            id: self.attempt.call,
             seq: self.seq,
             data: lines.as_bytes().to_vec(),
         });
@@ -61,8 +66,10 @@ impl Replying {
         if self.held.is_empty() {
             return None;
         }
-        let events = std::mem::take(&mut self.held);
-        Some((Op::Events(events), self.seq))
+        let count = self.held.len().min(abi::role::halo::MAX_PAGE as usize);
+        let events = self.held.drain(..count).collect();
+        let through = self.seq - self.held.len() as u64;
+        Some((self.report(Report::Events(events)), through))
     }
 
     pub(crate) fn landed_through(&mut self, through: u64) {
@@ -70,10 +77,17 @@ impl Replying {
     }
 
     pub(crate) fn ended(&self, end: End) -> Op {
-        Op::End {
-            id: self.id,
+        self.report(Report::End {
             events: self.landed,
             end,
+            evidence: self.evidence.clone(),
+        })
+    }
+
+    pub(crate) fn report(&self, report: Report) -> Op {
+        Op::Report {
+            attempt: self.attempt.clone(),
+            report,
         }
     }
 
@@ -125,7 +139,7 @@ impl Replying {
             landing.await?;
             self.landed_through(through);
         }
-        if let Some((events, through)) = self.batch() {
+        while let Some((events, through)) = self.batch() {
             hosted::land(ctx, &events).await?;
             self.landed_through(through);
         }
@@ -142,8 +156,7 @@ impl Replying {
     pub(crate) async fn respond(&mut self, ctx: &Ctx, response: Response) -> Result<(), Error> {
         if !self.streamed {
             let answer = Answer::Output(abi::encode(&self.whole(response)));
-            let id = self.id;
-            let whole = Op::Answer { id, answer };
+            let whole = self.report(Report::Answer(answer, self.evidence.clone()));
             return hosted::land(ctx, &whole).await.map(drop);
         }
         self.settled(ctx).await?;
@@ -157,14 +170,15 @@ impl Replying {
     }
 
     pub(crate) async fn lost(&mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {
+        self.evidence.outcome = Use::Unconfirmed;
+        self.evidence.at = ctx.env().time;
         self.unanswered(ctx, Answer::Lost(reason.clone()), End::Lost(reason))
             .await
     }
 
     async fn unanswered(&mut self, ctx: &Ctx, answer: Answer, end: End) -> Result<(), Error> {
         if !self.streamed {
-            let id = self.id;
-            let unanswered = Op::Answer { id, answer };
+            let unanswered = self.report(Report::Answer(answer, self.evidence.clone()));
             return hosted::land(ctx, &unanswered).await.map(drop);
         }
         if let Some((landing, through)) = self.landing.take() {

@@ -1,10 +1,9 @@
-//! Each held account's usage as its provider answers it when model asks: a Claude login's OAuth
-//! usage and a ChatGPT login's Codex usage, each window's share in millionths with its reset; an API
-//! key has none to read. What this node read goes to model as one Usage op.
+//! Follow only the outstanding checks on this node. Each check is for one registration at a fixed
+//! observation revision and returns once, including failures and unsupported credentials.
 use abi::role::halo::FollowAsk;
 use abi::role::halo::http::{Head, Method};
 use contract::usage::{Source, windows_of};
-use contract::{Op, Reading, UsageWindow, Used};
+use contract::{Measurement, Op, Reading, UsageWindow};
 use program::{Ctx, Error};
 
 use crate::accounts::{self, Account, Auth, Reached};
@@ -12,11 +11,11 @@ use crate::hosted;
 
 pub(crate) const FOLLOWED: u32 = 2;
 
-pub(crate) fn following(program: &str) -> FollowAsk {
+pub(crate) fn following(program: &str, node: &[u8]) -> FollowAsk {
     FollowAsk {
         id: FOLLOWED,
         program: program.to_owned(),
-        prefixes: vec![model::USAGE_ASKED.key()],
+        prefixes: vec![model::CHECKS.key(&node.to_vec())],
     }
 }
 
@@ -41,12 +40,13 @@ async fn reading_of(ctx: &Ctx, account: &Account, now_ms: u64) -> Reading {
     }
 }
 
-async fn windows_read(
+pub(crate) async fn answered_by(
     ctx: &Ctx,
     account: &Account,
+    source: Source,
+    address: &str,
     now_ms: u64,
-) -> Result<Vec<UsageWindow>, String> {
-    let source = source_of(account)?;
+) -> Result<(u16, Vec<u8>), String> {
     let mut headers = match accounts::reached(account, now_ms) {
         Reached::Credential(headers) => headers,
         Reached::Refused(why) | Reached::Expired(why) => return Err(why),
@@ -54,7 +54,7 @@ async fn windows_read(
     headers.extend(source.headers());
     let head = Head {
         method: Method::Get,
-        target: source.address().to_owned(),
+        target: address.to_owned(),
         headers,
     };
     let opened = hosted::open(ctx, &head, Vec::new())
@@ -63,32 +63,75 @@ async fn windows_read(
     let answered = hosted::whole(ctx, opened.stream)
         .await
         .map_err(|error| error.message)?;
-    windows_of(source, opened.status, &answered)
+    Ok((opened.status, answered))
 }
 
-pub(crate) async fn read(ctx: &Ctx) -> Result<(), Error> {
-    let now_ms = ctx.env().time;
-    let mut providers: Vec<String> = accounts::kept(ctx)
-        .await?
-        .iter()
-        .filter_map(|account| account.key().map(|(provider, _)| provider))
+async fn windows_read(
+    ctx: &Ctx,
+    account: &Account,
+    now_ms: u64,
+) -> Result<Vec<UsageWindow>, String> {
+    let source = source_of(account)?;
+    let (status, answered) = answered_by(ctx, account, source, source.address(), now_ms).await?;
+    windows_of(source, status, &answered)
+}
+
+pub(crate) async fn changed(
+    ctx: &Ctx,
+    writes: Vec<(Vec<u8>, Option<Vec<u8>>)>,
+    failure: Option<String>,
+) -> Result<(), Error> {
+    let rows = writes
+        .into_iter()
+        .filter_map(|(key, value)| Some((key, value?)))
         .collect();
-    providers.sort();
-    providers.dedup();
-    let mut used = Vec::new();
-    for provider in providers {
-        for account in accounts::held(ctx, &provider).await? {
-            let reading = reading_of(ctx, &account, now_ms).await;
-            used.push(Used {
-                provider: provider.clone(),
-                name: account.name.clone(),
-                reading,
-                at: now_ms,
-            });
-        }
-    }
-    if used.is_empty() {
+    read(ctx, rows, failure).await
+}
+
+pub(crate) async fn read(
+    ctx: &Ctx,
+    rows: Vec<(Vec<u8>, Vec<u8>)>,
+    failure: Option<String>,
+) -> Result<(), Error> {
+    if rows.is_empty() {
         return Ok(());
     }
-    hosted::land(ctx, &Op::Usage(used)).await.map(drop)
+    let mut requested = Vec::new();
+    for (raw, bytes) in rows {
+        let key = model::CHECKS.key_of(&raw)?;
+        let check: model::Check = program::decoded(contract::PROGRAM, "Check", &bytes)?;
+        let current = model::CHECKS.row_of(ctx, &ctx.env().program, &key)?;
+        if current.as_ref() == Some(&check) {
+            requested.push(check);
+        }
+    }
+    if requested.is_empty() {
+        return Ok(());
+    }
+    let held = match failure {
+        Some(why) => Err(why),
+        None => accounts::kept(ctx).await.map_err(|error| error.message),
+    };
+    let at = ctx.env().time;
+    for batch in requested.chunks(abi::role::halo::MAX_PAGE as usize) {
+        let reads = batch.iter().map(|check| async {
+            let reading = match &held {
+                Err(why) => Reading::Unread(why.clone()),
+                Ok(held) => match accounts::credential(ctx, held, &check.account).await {
+                    Ok(Some(account)) => reading_of(ctx, &account, at).await,
+                    Ok(None) => Reading::Unread("The node no longer holds this login.".into()),
+                    Err(error) => Reading::Unread(error.message),
+                },
+            };
+            Measurement {
+                account: check.account.clone(),
+                since: check.since,
+                at,
+                reading,
+            }
+        });
+        let measurements = program::all(reads).await;
+        hosted::land(ctx, &Op::Measured(measurements)).await?;
+    }
+    Ok(())
 }

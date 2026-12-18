@@ -642,11 +642,11 @@ fn holds_account(chain: &MockChain, provider: &str, name: &str, remove: bool) {
         sealed: b"sealed".to_vec(),
     };
     chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
-    let ready = model::Op::Account {
-        provider: provider.into(),
-        name: name.into(),
-        state: model::State::Ready,
-    };
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    let key = (provider.to_string(), name.to_string());
+    let generation = model::NUMBER.get(&ctx, &key).unwrap().unwrap();
+    let id = model::registered(&key, Some(generation.number));
+    let ready = model::Op::Checked(vec![(id, model::State::Ready)]);
     chain.submit(signed(&NODE), model::PROGRAM, &ready).unwrap();
 }
 
@@ -692,8 +692,32 @@ fn by_node(chain: &MockChain, op: &model::Op) -> Result<Vec<u8>, Error> {
         _ => None,
     };
     let named = id.and_then(|id| called(chain).into_iter().find(|call| call.id == id));
-    let node = named.map_or(NODE.to_vec(), |call| call.node);
-    chain.submit(Origin::Signed(node), model::PROGRAM, op)
+    let Some(call) = named else {
+        return chain.submit(signed(&NODE), model::PROGRAM, op);
+    };
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    let assigned = model::ASSIGNMENTS.get(&ctx, &call.id)?;
+    let Some(assignment) = assigned.and_then(|state| state.active()) else {
+        return chain.submit(signed(&NODE), model::PROGRAM, op);
+    };
+    let attempt = assignment.attempt;
+    let evidence = model::Evidence::default();
+    let report = match op.clone() {
+        model::Op::Events(events) => model::Report::Events(events),
+        model::Op::End { events, end, .. } => model::Report::End {
+            events,
+            end,
+            evidence,
+        },
+        model::Op::Answer { answer, .. } => model::Report::Answer(answer, evidence),
+        model::Op::Limited { until, .. } => model::Report::Limited { until, evidence },
+        _ => panic!("unexpected model response"),
+    };
+    chain.submit(
+        Origin::Signed(call.node),
+        model::PROGRAM,
+        &model::Op::Report { attempt, report },
+    )
 }
 
 fn assigned(chain: &MockChain, service: &str) -> Vec<RequestRow> {
@@ -881,6 +905,21 @@ fn answer(chain: &MockChain, sent: &impl Sent, answer: Answer) {
 
 fn answer_raw(chain: &MockChain, sent: &impl Sent, answer: Answer) {
     sent.answered(chain, answer);
+}
+
+fn lost_after_an_event(chain: &MockChain, call: &Called, why: &str) {
+    let quiet = model::Event {
+        id: call.id,
+        seq: 0,
+        data: b": quiet\n\n".to_vec(),
+    };
+    by_node(chain, &model::Op::Events(vec![quiet])).unwrap();
+    let end = model::Op::End {
+        id: call.id,
+        events: 1,
+        end: model::End::Lost(why.into()),
+    };
+    by_node(chain, &end).unwrap();
 }
 
 fn serves_again(chain: &MockChain, services: &[&str]) {

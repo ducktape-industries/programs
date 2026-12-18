@@ -1,4 +1,4 @@
-//! What a conversation and its calls wait on at model: the call, its node and its block on the
+//! What a conversation and its calls wait on at model: the call, its node or the queue, its block on the
 //! strip and in a relaying call's box, desktop and phone, and a turn no call is open for.
 //! A result shows its first line until a press shows it whole.
 use super::*;
@@ -21,6 +21,26 @@ fn opened(net: Net) -> (TestAppContext, Shared) {
 fn a_turn_says_which_model_call_it_waits_on() {
     let (cx, _) = opened(Net::default());
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
+    assert!(!cx.has_text(LOST), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_call_no_node_took_yet_says_it_waits_in_the_queue() {
+    let call = turn_request(41, 7, 9001);
+    let net = Net {
+        pending: Vec::new(),
+        queued: vec![model::Queued {
+            id: call.id,
+            requester: call.requester,
+            ask: call.ask,
+            delivery: call.delivery,
+            made: call.assigned,
+        }],
+        ..Net::default()
+    };
+    let (cx, _) = opened(net);
+    let words = "Waiting on model call 41 since block 9,001 in the queue, taken by no node yet";
+    assert!(cx.has_text(words), "{:?}", cx.texts());
     assert!(!cx.has_text(LOST), "{:?}", cx.texts());
 }
 

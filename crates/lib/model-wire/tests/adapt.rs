@@ -40,6 +40,18 @@ fn an_account_is_its_provider_by_the_host_its_base_calls() {
 }
 
 #[test]
+fn every_provider_is_listed_once_and_named_by_its_word() {
+    for provider in Provider::ALL {
+        let place = match provider {
+            Provider::Anthropic => 0,
+            Provider::Codex => 1,
+        };
+        assert_eq!(Provider::ALL[place], provider);
+        assert_eq!(Provider::named(provider.word()), Some(provider));
+    }
+}
+
+#[test]
 fn an_anthropic_turn_on_a_login_is_a_streamed_messages_post_opening_with_the_agent_identity() {
     let spelled = adapt::spell(
         Provider::Anthropic,

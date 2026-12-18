@@ -46,8 +46,6 @@ pub(super) fn render(
 
 fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-    let accounts =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Accounts, cx));
     div()
         .flex()
         .flex_wrap()
@@ -71,10 +69,6 @@ fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
                 .flex()
                 .items_center()
                 .gap(space::LG)
-                .child(
-                    design::button("agents-accounts", "Model accounts", ladder, theme, accounts)
-                        .kind(design::Kind::Outline),
-                )
                 .children(view.me.map(|_| {
                     design::button("agents-create", "Create an agent…", ladder, theme, create)
                         .kind(design::Kind::Primary)

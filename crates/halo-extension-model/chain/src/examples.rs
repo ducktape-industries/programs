@@ -90,3 +90,11 @@ pub(crate) fn order() -> Query {
 pub(crate) fn owners() -> Query {
     Query::Owners
 }
+
+pub(crate) fn status() -> Query {
+    Query::Status { page: page() }
+}
+
+pub(crate) fn queued() -> Query {
+    Query::Queued { page: page() }
+}

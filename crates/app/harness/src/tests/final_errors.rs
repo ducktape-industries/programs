@@ -295,7 +295,7 @@ fn a_call_its_node_lost_is_asked_again_at_the_next_block_with_no_final_error() {
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     let lost = "the halo restarted while this call was answered";
-    answer(chain, &request, Answer::Lost(lost.into()));
+    lost_after_an_event(chain, &request, lost);
     assert!(called(chain).is_empty(), "asked again by the booked wake");
     assert!(final_errors(&world).is_empty());
     chain.at(5, 0);

@@ -38,6 +38,10 @@ pub(super) fn model_read_on(chain: &MockChain, service: &str, name: &str, provid
     let [request]: [Called; 1] = asked_at(chain, service, &path)
         .try_into()
         .expect("one model read open");
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    let assigned = model::ASSIGNMENTS.get(&ctx, &request.id).unwrap();
+    let assigned = assigned.and_then(|state| state.active()).unwrap();
+    assert!(assigned.summary.is_none());
     let model = model_wire::Model {
         provider: provider.into(),
         window: Some(WINDOW),
@@ -82,12 +86,15 @@ fn turn_open_on(chain: &MockChain, provider: &str, thread: u64) -> (Called, Opti
 
 pub(super) fn pinned_to(chain: &MockChain, row: &Called) -> Option<String> {
     let head = &row.ask.head;
-    let unnamed = head.headers.iter().all(|(key, _)| key == "content-type");
-    assert!(
-        unnamed,
-        "a call names its account only in its body: {:?}",
-        head.headers
-    );
+    let expected = if head.target == model_wire::TURN {
+        vec![
+            ("content-type".to_owned(), "application/json".to_owned()),
+            ("x-harness-account-context".to_owned(), "quota".to_owned()),
+        ]
+    } else {
+        Vec::new()
+    };
+    assert_eq!(head.headers, expected, "only the body names an account");
     if row.ask.body.is_empty() {
         return None;
     }
@@ -315,6 +322,11 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
         call.ask.account, "b",
         "model hands the call to another ready account"
     );
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    let assigned = model::ASSIGNMENTS.get(&ctx, &call.id).unwrap();
+    let assigned = assigned.and_then(|state| state.active()).unwrap();
+    assert_eq!(assigned.attempt.account.name, "b");
+    assert!(assigned.summary.unwrap().contains("Assigned account quota"));
     says_as(chain, thread, "b");
     assert_eq!(route_now(chain, thread), on("b"));
     let routed = (thread, SERVICE.to_owned(), Some("b".to_owned()));
@@ -386,4 +398,29 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_of_its_provider_is_a
     assert_eq!(open, 1, "{:?}", notices(chain, held));
     let (_, pinned) = turn_open(chain, held);
     assert_eq!(pinned, None, "model picks an account with room");
+}
+
+#[test]
+fn an_account_being_checked_allows_submission_without_counting_as_a_destination() {
+    let world = world();
+    let chain = &world.chain;
+    let pending = model::Op::Add {
+        node: NODE.to_vec(),
+        name: ACCOUNT.into(),
+        base: base_of(SERVICE).into(),
+        kind: model::Kind::Grant,
+        sealed: b"sealed".to_vec(),
+    };
+    chain.submit(signed(ADA), model::PROGRAM, &pending).unwrap();
+    let state = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        let ready = crate::turns::ready(&ctx, SERVICE).unwrap();
+        let submits = crate::turns::serves(&ctx, SERVICE).unwrap();
+        (ready, submits)
+    };
+    assert_eq!(state(), (0, true));
+    holds_account(chain, SERVICE, ACCOUNT, true);
+    assert_eq!(state(), (0, false));
+    holds_account(chain, SERVICE, ACCOUNT, false);
+    assert_eq!(state(), (1, true));
 }

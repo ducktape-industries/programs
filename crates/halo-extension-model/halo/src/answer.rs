@@ -3,7 +3,7 @@
 //! one's events sent as they fold; an account its provider limits or refuses goes back to model to hand on.
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
-use contract::{Ask, Op};
+use contract::{Ask, Evidence, Report, UsageWindow, Use};
 use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
 use model_wire::budget::Budget;
 use model_wire::{
@@ -114,18 +114,37 @@ pub(crate) fn body_of(parts: &[BlobId], read: Vec<Option<Blob>>) -> Result<Vec<u
     Ok(bytes)
 }
 
-pub(crate) fn reset_of(provider: Provider, headers: &[(String, String)]) -> Option<u64> {
-    let windows = model_wire::windows_of(provider.word(), headers);
-    let spent = windows.into_iter().filter(|window| {
-        let used: Option<f64> = window.used.parse().ok();
-        used.is_some_and(|used| used >= 1.0)
-    });
-    spent.map(|window| window.reset.saturating_mul(1000)).max()
+pub(crate) fn periods(provider: Provider, headers: &[(String, String)]) -> Vec<UsageWindow> {
+    let windows = match provider {
+        Provider::Anthropic => model_wire::anthropic::usage_windows(headers),
+        Provider::Codex => model_wire::codex::usage_windows(headers),
+    };
+    let mut readings: Vec<_> = windows
+        .into_iter()
+        .filter_map(|window| {
+            let share: f64 = window.used.parse().ok()?;
+            if !share.is_finite() || share < 0.0 {
+                return None;
+            }
+            let used = (share * 1_000_000.0).round() as u64;
+            let reset = window.reset.checked_mul(1000)?;
+            Some(UsageWindow {
+                name: window.name,
+                used,
+                reset,
+            })
+        })
+        .collect();
+    let page = abi::role::halo::MAX_PAGE as usize;
+    if readings.len() > page {
+        readings.sort_by_key(|period| !contract::usage::identified(period));
+        readings.truncate(page);
+    }
+    readings
 }
 
 pub(crate) async fn answer(
     ctx: &Ctx,
-    id: u64,
     requester: &str,
     ask: &Ask,
     replying: &mut Replying,
@@ -154,7 +173,8 @@ pub(crate) async fn answer(
         service: ask.provider.clone(),
         account: ask.account.clone(),
     };
-    let Some(account) = accounts::named(ctx, &ask.provider, &ask.account).await? else {
+    let id = &replying.attempt.account;
+    let Some(account) = accounts::named(ctx, id).await? else {
         let why = format!(
             "this node holds no {} account {} in its accounts secret",
             ask.provider, ask.account
@@ -162,15 +182,29 @@ pub(crate) async fn answer(
         return replying.failed(ctx, why).await;
     };
     let credential = account.credential();
-    let spelled = match adapt::spell(asking.provider, &asking.ask, &asking.request, credential) {
+    let spelled = match adapt::spell_with_status(
+        asking.provider,
+        &asking.ask,
+        &asking.request,
+        credential,
+        replying.summary.as_deref(),
+    ) {
         Ok(spelled) => spelled,
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };
     let now_ms = ctx.env().time;
+    let consumes = matches!(asking.ask, Asked::Turn | Asked::Summary);
+    if consumes {
+        replying.evidence = Evidence {
+            outcome: Use::Unconfirmed,
+            at: now_ms,
+            windows: Vec::new(),
+        };
+    }
     let first = sent(ctx, &account, &spelled, now_ms).await?;
     let unauthorized = matches!(&first, Sent::Opened(opened) if opened.status == UNAUTHORIZED);
     let sending = match unauthorized {
-        true => match accounts::named(ctx, &ask.provider, &ask.account).await? {
+        true => match accounts::named(ctx, id).await? {
             Some(renewed) if renewed != account => sent(ctx, &renewed, &spelled, now_ms).await?,
             _ => first,
         },
@@ -178,20 +212,37 @@ pub(crate) async fn answer(
     };
     let opened = match sending {
         Sent::Opened(opened) => opened,
-        Sent::Refused(why) => return hosted::land(ctx, &Op::Refused { id, why }).await.map(drop),
-        Sent::Expired(why) => return replying.failed(ctx, why).await,
+        Sent::Refused(why) => {
+            return hosted::land(ctx, &replying.report(Report::Refused { why }))
+                .await
+                .map(drop);
+        }
+        Sent::Expired(why) => {
+            replying.evidence = Evidence::default();
+            return replying.failed(ctx, why).await;
+        }
     };
-    if opened.status == LIMITED
-        && let Some(until) = reset_of(asking.provider, &opened.headers)
-    {
-        let limited = Op::Limited {
-            id,
-            until: Some(until),
+    replying.evidence.at = now_ms;
+    replying.evidence.windows = periods(asking.provider, &opened.headers);
+    if opened.status == LIMITED {
+        let windows = &replying.evidence.windows;
+        let account_wide = contract::usage::full_until(windows, now_ms).is_some();
+        let refused = contract::usage::refused_until(windows, now_ms);
+        replying.evidence.outcome = match account_wide {
+            true => Use::None,
+            false => Use::LimitUnclear,
         };
-        return hosted::land(ctx, &limited).await.map(drop);
+        if let Some(until) = refused {
+            let until = (until != u64::MAX).then_some(until);
+            let limited = Report::Limited {
+                until,
+                evidence: replying.evidence.clone(),
+            };
+            return hosted::land(ctx, &replying.report(limited)).await.map(drop);
+        }
     }
     let streams = spelled.head.streams;
-    answered(ctx, id, replying, &asking, opened, streams, &account.name).await
+    answered(ctx, replying, &asking, opened, streams, &account.name).await
 }
 
 enum Sent {
@@ -254,7 +305,6 @@ pub(crate) fn merged_into(
 
 async fn answered(
     ctx: &Ctx,
-    id: u64,
     replying: &mut Replying,
     asking: &Asking,
     opened: Opened,
@@ -281,7 +331,9 @@ async fn answered(
         let bytes = hosted::whole(ctx, opened.stream).await?;
         let refused = adapt::account_refused(asking.provider, opened.status, &bytes);
         if let Some(why) = refused {
-            return hosted::land(ctx, &Op::Refused { id, why }).await.map(drop);
+            return hosted::land(ctx, &replying.report(Report::Refused { why }))
+                .await
+                .map(drop);
         }
         let now = ctx.env().time / 1000;
         let read = adapt::read(
@@ -313,6 +365,9 @@ async fn answered(
         folded.heard(ctx, replying, &event).await;
     }
     folded.last(ctx, replying).await;
+    if matches!(folded.ended, Some(Event::Reply(_))) {
+        replying.evidence.outcome = Use::Completed;
+    }
     replying
         .respond(ctx, response(200, headers, EVENT_STREAM, Vec::new()))
         .await
@@ -336,6 +391,9 @@ async fn answered_summary(
         summary.heard(replying, &event);
     }
     let read = summary.outcome();
+    if read.is_ok() {
+        replying.evidence.outcome = Use::Completed;
+    }
     if !asking.events {
         let said = match read {
             Ok(summarized) => {
@@ -424,6 +482,9 @@ impl Folded {
         if let Some(event) = self.folding.end() {
             let event = kept(ctx, event).await;
             replying.event(&sse(&event));
+            if event.ends() {
+                self.ended = Some(event);
+            }
         }
     }
 }

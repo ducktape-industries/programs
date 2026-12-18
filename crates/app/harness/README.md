@@ -254,7 +254,9 @@ no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
 moved by model's `Order`, which the owners group model's `SetOwners` names alone sends), so
 calls stay on one account
-until its provider limits it and the pool never splits between two, and assigns it to that account's node. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
+until its provider limits it and the pool never splits between two, and assigns it to that account's node
+in the same op. With none ready but a login a node is still matching, the call waits in model's queue
+until that check ends; a call an account gives back goes on to the next account, never back to it. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
 node adapts it to its provider with model-wire's `adapt` steps, so harness sends every model the
 same request and folds the same events, whoever serves it. A frame or summary stored under a
 retired wire still reads as the wire it carried.
@@ -264,7 +266,7 @@ provider, the call is asked again at the next block and goes to it, never waitin
 room; else it waits for the reported reset, and an answer for its provider pulls a waiting
 conversation in at the next block. Front matter names no service.
 An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
-means no node holds an account for it. `AgentCard { agent }` answers one agent's card alone (null
+means no account can take a call now. While a node is still matching a login model held before, model keeps a request in its queue for that account; an account newly added and not yet taken holds none, and neither is a ready destination. `AgentCard { agent }` answers one agent's card alone (null
 for an account that is no agent harness runs), so a reader holding `Cards` reads again only the
 cards a block moved. Why a call found none it may use is its conversation's
 `FinalErrors`.
@@ -278,15 +280,28 @@ In input order each is `Added`, `Kept` if the sender already owns that provider 
 (no change to its credential, node, usage or order), or `Rejected` with its reason. A rejection
 only skips that entry if its `allow_failure` is true; otherwise the whole op is refused.
 New names join their provider's order at the end. Only the adder can replace a login with `Add`.
-What each account has used is model's to read: `AskUsage` has each node that holds an account read
-its provider's own usage windows (Anthropic's OAuth usage, ChatGPT's), the node answers `Usage`,
-and `Query::Usage { page }` reads each held account's last reading (its windows with their share
-used and reset, or why they could not be read, and when), with the calls it answered and the
-times its provider limited a call since model began counting. A full account-wide window limits the account
-through the last reset of its full account windows, without waiting for a call to fail.
-Opus and Sonnet weekly windows are reported, not applied to the whole login. A new account reading
-replaces that window limit, not a provider's refusal of a call; an unreadable result clears neither.
-A successful call clears both limits. `Availability { provider, usage: Known }` counts ready
+Model checks a login on first readiness and reads provider windows on responses. It schedules an
+account-specific measurement when use remains unmeasured or uncertain. Neither a viewer nor the
+next call has to wait for that reading. `Status` gives the registration's label, measured periods,
+source and observation times, later use and restrictions at query time. `Order` gives the configured
+order. `Usage` still reports a single direct reading with its timestamp and the original counters.
+Window shares are in millionths; resets are Unix milliseconds, zero for unknown. Missing readings
+are not zero usage. A full account-wide period counts independently of call refusals. A model-specific
+period that is only read does not block an entire account. A call its provider refuses with 429
+goes to another account whenever a period the refusal reports is spent, and its account is passed
+over until that period's reset (the account-wide one where there is one), since model routes by
+account and not by model; a 429 that reports no spent period is delivered as the answer. Two
+readings of one period that ran side by side are ordered by the provider's own reset and share,
+and one that cannot be placed so is marked conflicting until a fresh reading replaces it. A completed use can clear a prior limit, not a newer limit
+or one reported with that success. Local metadata and a transport status alone are not use.
+
+Ordinary conversation turns opt in with `x-harness-account-context: quota` in the internal `/turn`
+request. Model builds the snapshot at assignment and again on reassignment. The node appends it
+after the reusable conversation, outside the last Anthropic cache mark. It contains no account name,
+label, credential or provider error text. The header is not forwarded to the provider. The stored
+prompt, metadata, image and compaction requests don't carry a snapshot.
+
+`Availability { provider, usage: Known }` counts ready
 unlimited accounts, counting a login only with a readable measurement. With none it reports the
 earliest reset, an account still opening, a login needing a usage read, a failure or an empty pool.
 For a fresh measurement on retry use `Refresh`. On `NeedsUsage { after }` send `AskUsage` once

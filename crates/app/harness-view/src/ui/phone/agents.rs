@@ -1,6 +1,5 @@
 //! The root: the reader's agents, the rest of the network's, then the revoked in a closed fold,
-//! each a row with its state and what it is doing; then what else the view holds, the create form
-//! and the model accounts.
+//! each a row with its state and what it is doing; then the create form.
 use view::design::{Ladder, Orientation};
 use view::prelude::*;
 
@@ -185,7 +184,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             }));
         }
     }
-    list.child(more(view, cx, theme, ladder))
+    list.children(more(view, cx, theme, ladder))
         .child(
             design::quiet(
                 "To talk to an agent, mention it or send it a DM in Chat.",
@@ -239,42 +238,25 @@ fn more(
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
+) -> Option<impl IntoElement + use<>> {
+    view.me?;
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-    let accounts =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Accounts, cx));
-    let records = match &view.accounts.held {
-        Loadable::Ready(held) | Loadable::Reloading(held, ..) if !held.accounts.is_empty() => {
-            design::plural(held.accounts.len() as u64, "account", "accounts").to_string()
-        }
-        _ => "The subscriptions and keys agents answer from".to_owned(),
-    };
-    let line = |title: &'static str, caption: String| {
-        design::row_words(design::row_title(title, ladder, theme))
-            .child(design::row_caption(caption, ladder, theme))
-    };
-    div()
-        .flex()
-        .flex_col()
-        .child(design::section_head("agents-more", "More", ladder, theme))
-        .children(view.me.map(|_| {
-            opening_row(
+    let title = design::row_title("Create an agent", ladder, theme);
+    let intro = design::row_caption(crate::create::CREATE_INTRO.to_owned(), ladder, theme);
+    let words = design::row_words(title).child(intro);
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .child(design::section_head("agents-more", "More", ladder, theme))
+            .child(opening_row(
                 "agents-create",
                 glyph("plus", theme, ladder),
-                line("Create an agent", crate::create::CREATE_INTRO.to_owned()),
+                words,
                 None,
                 theme,
                 ladder,
                 create,
-            )
-        }))
-        .child(opening_row(
-            "agents-accounts",
-            glyph("server", theme, ladder),
-            line("Model accounts", records),
-            None,
-            theme,
-            ladder,
-            accounts,
-        ))
+            )),
+    )
 }

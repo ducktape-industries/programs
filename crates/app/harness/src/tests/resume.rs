@@ -185,7 +185,7 @@ fn a_call_a_swap_cut_off_that_ends_with_no_reply_moves_its_conversation_on() {
     let world = listed_world();
     let chain = &world.chain;
     let (thread, request) = swapped_while_asking(&world);
-    answer(chain, &request, Answer::Lost("the node restarted".into()));
+    lost_after_an_event(chain, &request, "the node restarted");
     assert_eq!(
         thread_row(chain, thread).asking,
         Asking::Idle,
@@ -218,7 +218,7 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_places_its_call_once() {
         let id = request.id;
         let event = model::Event { id, seq, data };
         let op = model::Op::Events(vec![event]);
-        chain.submit(signed(&NODE), model::PROGRAM, &op).unwrap();
+        by_node(chain, &op).unwrap();
     }
     let [call]: [CallRow; 1] = calls(chain, thread).try_into().unwrap();
     assert_eq!(call.state, CallState::Relaying);

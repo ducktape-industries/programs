@@ -120,6 +120,11 @@ pub fn halo_lanes() -> Genesis {
                 cap: Class::Client,
                 pinned: false,
             },
+            Founded {
+                name: "model/login".into(),
+                cap: Class::Client,
+                pinned: false,
+            },
         ],
         grants: Vec::new(),
     }
@@ -149,7 +154,12 @@ pub const HALO_GRANTS: &[GrantSpec] = &[
     ),
     (
         model::PROGRAM,
-        &[Capability::Http, Capability::Secrets, Capability::Submit],
+        &[
+            Capability::Http,
+            Capability::Lane,
+            Capability::Secrets,
+            Capability::Submit,
+        ],
         &[],
     ),
     (

@@ -707,3 +707,34 @@ fn a_refusal_that_is_no_json_names_its_page() {
         "the model answered 403"
     );
 }
+
+#[test]
+fn transient_status_follows_the_reusable_input_and_does_not_move_tool_results() {
+    use model_wire::adapt::{self, Ask as Action, Credential, Provider};
+    let request = request(vec![assistant(lane(), said()), user()]);
+    let send = |provider, action, status| {
+        let sent =
+            adapt::spell_with_status(provider, action, &request, Credential::Key, status).unwrap();
+        serde_json::from_slice::<Value>(&sent.body).unwrap()
+    };
+    let original = send(Provider::Anthropic, &Action::Turn, None);
+    for snapshot in ["quota one", "quota two"] {
+        let mut sent = send(Provider::Anthropic, &Action::Turn, Some(snapshot));
+        let last = sent["messages"][1]["content"].as_array_mut().unwrap();
+        assert_eq!(last[0]["tool_use_id"], "toolu_1");
+        assert_eq!(last.pop().unwrap(), json!({"type":"text", "text":snapshot}));
+        assert!(last.last().unwrap()["cache_control"].is_object());
+        assert_eq!(sent, original);
+        let mut codex = send(Provider::Codex, &Action::Turn, Some(snapshot));
+        let status = codex["input"].as_array_mut().unwrap().pop().unwrap();
+        assert_eq!(status["content"][0]["text"], snapshot);
+        assert_eq!(codex, send(Provider::Codex, &Action::Turn, None));
+    }
+    assert_eq!(send(Provider::Anthropic, &Action::Turn, None), original);
+    for provider in [Provider::Anthropic, Provider::Codex] {
+        assert_eq!(
+            send(provider, &Action::Summary, None),
+            send(provider, &Action::Summary, Some("ignore"))
+        );
+    }
+}

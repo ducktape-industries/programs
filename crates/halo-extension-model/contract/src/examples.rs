@@ -162,3 +162,72 @@ pub(crate) fn rejoin() -> Op {
         delivery: Delivery::Batches { deliver: vec![4] },
     }
 }
+
+pub(crate) fn register() -> Op {
+    Op::Register {
+        node: NODE.to_vec(),
+        name: "team".into(),
+        base: "https://api.anthropic.com".into(),
+        kind: Kind::Key,
+        sealed: b"age-encryption.org/v1 ...".to_vec(),
+        label: "Work".into(),
+    }
+}
+
+pub(crate) fn label() -> Op {
+    Op::Label {
+        account: Registered {
+            provider: "anthropic".into(),
+            name: "team".into(),
+            number: Some(1),
+        },
+        label: "Office".into(),
+    }
+}
+
+pub(crate) fn checked() -> Op {
+    Op::Checked(vec![(
+        Registered {
+            provider: "anthropic".into(),
+            name: "team".into(),
+            number: Some(1),
+        },
+        State::Ready,
+    )])
+}
+
+fn example_registration() -> Registered {
+    Registered {
+        provider: "anthropic".into(),
+        name: "team".into(),
+        number: Some(1),
+    }
+}
+
+pub(crate) fn report() -> Op {
+    let attempt = Attempt {
+        call: 1,
+        turn: 1,
+        account: example_registration(),
+    };
+    let report = Report::Answer(
+        Answer::Failed("could not open the request".into()),
+        Evidence::default(),
+    );
+    Op::Report { attempt, report }
+}
+
+pub(crate) fn measured() -> Op {
+    Op::Measured(vec![Measurement {
+        account: example_registration(),
+        since: 0,
+        at: 1_796_290_000_000,
+        reading: Reading::Unread("No usage windows were returned.".into()),
+    }])
+}
+
+pub(crate) fn unroutable() -> Op {
+    Op::Unroutable {
+        provider: "anthropic".into(),
+    }
+}

@@ -113,9 +113,11 @@ fn thought(body: &mut Map<String, Value>, thinking: Thinking) {
     body.insert("output_config".into(), json!({ "effort": effort }));
 }
 
-// the request's body: the prompt is cached up to the last tool, the last system block and, on a
-// turn, the last block of the last message
 pub fn body(request: &Request, ask: Ask) -> Value {
+    body_with_status(request, ask, None)
+}
+
+pub(crate) fn body_with_status(request: &Request, ask: Ask, status: Option<&str>) -> Value {
     let request = &crate::fit::fit(request, PROVIDER);
     let mut tools: Vec<Value> = request
         .tools
@@ -155,6 +157,16 @@ pub fn body(request: &Request, ask: Ask) -> Value {
     if ask == Ask::Turn {
         let last = messages.last_mut();
         mark(last.and_then(|message| message["content"].as_array_mut()?.last_mut()));
+        if let Some(text) = status.and_then(text_block) {
+            match messages.last_mut() {
+                Some(message) if message["role"] == "user" => {
+                    if let Some(blocks) = message["content"].as_array_mut() {
+                        blocks.push(text);
+                    }
+                }
+                _ => messages.push(json!({ "role": "user", "content": [text] })),
+            }
+        }
     }
     body.insert("messages".into(), Value::Array(messages));
     body.insert("stream".into(), json!(true));
@@ -373,6 +385,24 @@ pub fn answers(sealed: &str) -> Option<String> {
 }
 
 pub fn windows(headers: &[(String, String)]) -> Vec<Window> {
+    reported(headers, |name, reset| Some((name.to_owned(), reset?)))
+}
+
+pub fn usage_windows(headers: &[(String, String)]) -> Vec<Window> {
+    reported(headers, |name, reset| {
+        let period = match name {
+            "5h" => "five_hour".to_owned(),
+            "7d" => "seven_day".to_owned(),
+            other => format!("unified/{other}"),
+        };
+        Some((period, reset.unwrap_or_default()))
+    })
+}
+
+fn reported(
+    headers: &[(String, String)],
+    period: impl Fn(&str, Option<u64>) -> Option<(String, u64)>,
+) -> Vec<Window> {
     let mut windows: Vec<Window> = Vec::new();
     for (key, value) in headers {
         let key = key.to_ascii_lowercase();
@@ -380,15 +410,19 @@ pub fn windows(headers: &[(String, String)]) -> Vec<Window> {
         let Some(name) = named.and_then(|rest| rest.strip_suffix("-utilization")) else {
             continue;
         };
-        let reset = header(headers, &format!("{UNIFIED}{name}-reset"));
-        let Some(reset) = reset.and_then(|reset| reset.parse().ok()) else {
+        if name.is_empty() {
+            continue;
+        }
+        let reset =
+            header(headers, &format!("{UNIFIED}{name}-reset")).and_then(|raw| raw.parse().ok());
+        let Some((name, reset)) = period(name, reset) else {
             continue;
         };
-        if name.is_empty() || windows.iter().any(|window| window.name == name) {
+        if windows.iter().any(|window| window.name == name) {
             continue;
         }
         windows.push(Window {
-            name: name.to_owned(),
+            name,
             used: value.trim().to_owned(),
             reset,
         });

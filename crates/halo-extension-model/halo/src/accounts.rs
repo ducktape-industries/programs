@@ -1,11 +1,10 @@
-//! The accounts this node answers model calls as: its `accounts` secret, the JSON it took sealed
-//! from the chain, and each grant's newest form in its own `grant-<name>` secret, refreshed a minute
-//! before it expires by the one run holding its lock, outside HOLD, and kept under HOLD only over
-//! the grant it began from or an older one.
+//! Each sealed account and its current grant belong to one registration. Refreshes lock that
+//! registration, then check it again under HOLD before committing the result.
 use abi::role::halo::Lock;
 use abi::role::halo::http::{Head, Method};
+use contract::{Kind, Registered};
 use model_wire::adapt::{Credential, Provider};
-use program::{Ctx, Error, invalid};
+use program::{Ctx, Error, QueryCtx, invalid};
 use serde::{Deserialize, Serialize};
 
 use crate::hosted;
@@ -16,6 +15,8 @@ const AHEAD_MS: u64 = 60_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Account {
+    #[serde(default)]
+    pub registration: Option<u64>,
     pub name: String,
     #[serde(default)]
     pub service: String,
@@ -29,6 +30,18 @@ impl Account {
     pub(crate) fn key(&self) -> Option<(String, String)> {
         let provider = Provider::serving(&self.base)?;
         Some((provider.word().to_owned(), self.name.clone()))
+    }
+
+    pub(crate) fn registered(&self) -> Option<Registered> {
+        Some(model::registered(&self.key()?, self.registration))
+    }
+
+    pub(crate) fn kind(&self) -> Kind {
+        match self.auth {
+            Auth::Grant(_) => Kind::Grant,
+            Auth::Key { .. } => Kind::Key,
+            Auth::None => Kind::None,
+        }
     }
 
     pub(crate) fn credential(&self) -> Credential {
@@ -88,7 +101,11 @@ pub(crate) async fn kept(ctx: &Ctx) -> Result<Vec<Account>, Error> {
         .map_err(|error| invalid(format!("the {ACCOUNTS} secret is not accounts: {error}")))
 }
 
-pub(crate) fn grant_secret(name: &str) -> String {
+pub(crate) fn grant_secret(ctx: &QueryCtx, account: &Registered) -> String {
+    format!("login-{}", abi::hex(&ctx.sha256(abi::encode(account))))
+}
+
+pub(crate) fn former_secret(name: &str) -> String {
     let mut secret = GRANT.to_owned();
     for byte in name.bytes() {
         let plain = byte.is_ascii_alphanumeric() || byte == b'-';
@@ -100,9 +117,8 @@ pub(crate) fn grant_secret(name: &str) -> String {
     secret
 }
 
-async fn rotated(ctx: &Ctx, name: &str) -> Result<Option<Grant>, Error> {
-    let secret = grant_secret(name);
-    let Some(text) = hosted::secret(ctx, &secret).await? else {
+pub(crate) async fn rotated(ctx: &Ctx, secret: &str) -> Result<Option<Grant>, Error> {
+    let Some(text) = hosted::secret(ctx, secret).await? else {
         return Ok(None);
     };
     if text.is_empty() {
@@ -113,42 +129,51 @@ async fn rotated(ctx: &Ctx, name: &str) -> Result<Option<Grant>, Error> {
         .map_err(|error| invalid(format!("the {secret} secret is not a grant: {error}")))
 }
 
+impl Grant {
+    pub(crate) fn replaced_by(&self, rotated: &Grant) -> bool {
+        rotated.expires_at >= self.expires_at
+    }
+}
+
 pub(crate) fn current(kept: Grant, rotated: Option<Grant>) -> Grant {
-    match rotated {
-        Some(rotated) if rotated.expires_at >= kept.expires_at => rotated,
-        _ => kept,
+    rotated
+        .filter(|grant| kept.replaced_by(grant))
+        .unwrap_or(kept)
+}
+
+pub(crate) async fn named(ctx: &Ctx, id: &Registered) -> Result<Option<Account>, Error> {
+    let held = kept(ctx).await?;
+    credential(ctx, &held, id).await
+}
+
+pub(crate) async fn credential(
+    ctx: &Ctx,
+    held: &[Account],
+    id: &Registered,
+) -> Result<Option<Account>, Error> {
+    let Some(mut account) = held
+        .iter()
+        .find(|entry| entry.registered().as_ref() == Some(id))
+        .cloned()
+    else {
+        return Ok(None);
+    };
+    if let Auth::Grant(grant) = account.auth {
+        let latest = rotated(ctx, &grant_secret(ctx, id)).await?;
+        account.auth = Auth::Grant(current(grant, latest));
     }
+    Ok(Some(account))
 }
 
-pub(crate) async fn held(ctx: &Ctx, provider: &str) -> Result<Vec<Account>, Error> {
-    let mut held = Vec::new();
-    for mut account in kept(ctx).await? {
-        let its = account
-            .key()
-            .is_some_and(|(serving, _)| serving == provider);
-        if !its {
-            continue;
-        }
-        if let Auth::Grant(grant) = &account.auth {
-            let grant = current(grant.clone(), rotated(ctx, &account.name).await?);
-            account.auth = Auth::Grant(grant);
-        }
-        held.push(account);
-    }
-    Ok(held)
-}
-
-pub(crate) async fn named(ctx: &Ctx, provider: &str, name: &str) -> Result<Option<Account>, Error> {
-    let held = held(ctx, provider).await?;
-    Ok(held.into_iter().find(|account| account.name == name))
-}
-
-async fn granted(ctx: &Ctx) -> Result<Vec<(String, Grant)>, Error> {
+async fn granted(ctx: &Ctx) -> Result<Vec<(Registered, Grant)>, Error> {
     let mut granted = Vec::new();
     for account in kept(ctx).await? {
+        let Some(id) = account.registered() else {
+            continue;
+        };
         if let Auth::Grant(grant) = account.auth {
-            let grant = current(grant, rotated(ctx, &account.name).await?);
-            granted.push((account.name, grant));
+            let grant = current(grant, rotated(ctx, &grant_secret(ctx, &id)).await?);
+            granted.push((id, grant));
         }
     }
     Ok(granted)
@@ -254,34 +279,40 @@ async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error
     answered_refresh(grant, opened.status, &answered, now_ms)
 }
 
-async fn grant_of(ctx: &Ctx, name: &str) -> Result<Option<Grant>, Error> {
-    let granted = granted(ctx).await?;
-    let named = granted.into_iter().find(|(kept, _)| kept == name);
-    Ok(named.map(|(_, grant)| grant))
+async fn grant_of(ctx: &Ctx, id: &Registered) -> Result<Option<Grant>, Error> {
+    let account = named(ctx, id).await?;
+    let Some(Auth::Grant(grant)) = account.map(|account| account.auth) else {
+        return Ok(None);
+    };
+    Ok(Some(grant))
+}
+
+pub(crate) fn still_held(current: &[(Registered, Grant)], id: &Registered, from: &Grant) -> bool {
+    current
+        .iter()
+        .any(|(registration, grant)| registration == id && grant == from)
 }
 
 pub(crate) async fn renew(ctx: &Ctx) -> Result<(), Error> {
     let now_ms = ctx.env().time;
     let mut refreshes = Vec::new();
     let mut failed = None;
-    for (name, grant) in granted(ctx).await? {
-        if !due(&grant, now_ms) {
+    for (id, grant) in granted(ctx).await? {
+        if !due(&grant, now_ms) || !crate::taking::renewable(ctx, &id)? {
             continue;
         }
-        let lock = grant_secret(&name);
+        let lock = grant_secret(ctx, &id);
         let another_run_refreshes = hosted::lock(ctx, &lock).await? == Lock::Busy;
         if another_run_refreshes {
             continue;
         }
-        let still_due = grant_of(ctx, &name)
-            .await?
-            .filter(|grant| due(grant, now_ms));
+        let still_due = grant_of(ctx, &id).await?.filter(|grant| due(grant, now_ms));
         let Some(from) = still_due else {
             hosted::unlock(ctx, &lock).await?;
             continue;
         };
         match refreshed(ctx, &from, now_ms).await {
-            Ok(grant) => refreshes.push((name, from, grant)),
+            Ok(grant) => refreshes.push((id, from, grant)),
             Err(error) => {
                 hosted::unlock(ctx, &lock).await?;
                 failed.get_or_insert(error);
@@ -291,31 +322,20 @@ pub(crate) async fn renew(ctx: &Ctx) -> Result<(), Error> {
     if !refreshes.is_empty() {
         hosted::hold(ctx).await?;
         let now = granted(ctx).await?;
-        for (name, from, grant) in refreshes {
-            let kept = now
-                .iter()
-                .find(|(kept, _)| *kept == name)
-                .map(|(_, kept)| kept);
-            if supersedes(&grant, &from, kept) {
-                let text = serde_json::to_vec_pretty(&grant).unwrap_or_default();
-                hosted::keep(ctx, &grant_secret(&name), text).await?;
+        for (id, from, grant) in refreshes {
+            let lock = grant_secret(ctx, &id);
+            if still_held(&now, &id, &from) {
+                let text =
+                    serde_json::to_vec(&grant).map_err(|error| invalid(error.to_string()))?;
+                hosted::keep(ctx, &lock, text).await?;
             }
-            hosted::unlock(ctx, &grant_secret(&name)).await?;
+            hosted::unlock(ctx, &lock).await?;
         }
     }
     match failed {
         Some(error) => Err(error),
         None => Ok(()),
     }
-}
-
-pub(crate) fn supersedes(refreshed: &Grant, from: &Grant, kept: Option<&Grant>) -> bool {
-    let Some(kept) = kept else {
-        return false;
-    };
-    let unchanged = kept == from;
-    let renewed_later = refreshed.refused.is_none() && refreshed.expires_at > kept.expires_at;
-    unchanged | renewed_later
 }
 
 pub(crate) fn reached(account: &Account, now_ms: u64) -> Reached {

@@ -8,12 +8,34 @@
       }
     ],
     [
+      "(Registered, State)",
+      {
+        "tuple": {
+          "elements": [
+            "Registered",
+            "State"
+          ]
+        }
+      }
+    ],
+    [
       "(String, String)",
       {
         "tuple": {
           "elements": [
             "String",
             "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Reading)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Reading"
           ]
         }
       }
@@ -51,6 +73,61 @@
               [
                 "state",
                 "State"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AccountStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Account"
+              ],
+              [
+                "registration",
+                "Option<u64>"
+              ],
+              [
+                "label",
+                "Option<String>"
+              ],
+              [
+                "as_of",
+                "u64"
+              ],
+              [
+                "restricted_until",
+                "Option<u64>"
+              ],
+              [
+                "refusal_until",
+                "Option<u64>"
+              ],
+              [
+                "observations",
+                "Observations"
+              ],
+              [
+                "last_check",
+                "Option<(u64, Reading)>"
+              ],
+              [
+                "checking",
+                "bool"
+              ],
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "limited",
+                "u64"
               ]
             ]
           }
@@ -179,6 +256,104 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Assignment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "attempt",
+                "Attempt"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "summary",
+                "Option<String>"
+              ],
+              [
+                "ended",
+                "bool"
+              ],
+              [
+                "consumes",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Attempt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "turn",
+                "u64"
+              ],
+              [
+                "account",
+                "Registered"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AttemptState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Assigned",
+              "AttemptState__Assigned"
+            ],
+            [
+              1,
+              "Returned",
+              "AttemptState__Returned"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "AttemptState__Assigned",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Assignment"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AttemptState__Returned",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -412,6 +587,29 @@
       }
     ],
     [
+      "Check",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Counts",
       {
         "struct": {
@@ -578,6 +776,48 @@
       }
     ],
     [
+      "Evidence",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "outcome",
+                "Use"
+              ],
+              [
+                "windows",
+                "Vec<UsageWindow>"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Generation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "added",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Head",
       {
         "struct": {
@@ -719,6 +959,33 @@
       }
     ],
     [
+      "Measurement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "reading",
+                "Reading"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Method",
       {
         "enum": {
@@ -790,6 +1057,92 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Observation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "window",
+                "UsageWindow"
+              ],
+              [
+                "source",
+                "OriginOfReading"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "disputed",
+                "bool"
+              ],
+              [
+                "restricts",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Observations",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "periods",
+                "Vec<Observation>"
+              ],
+              [
+                "inherited_full_until",
+                "Option<u64>"
+              ],
+              [
+                "needs_check",
+                "Option<u64>"
+              ],
+              [
+                "last_use",
+                "Option<u64>"
+              ],
+              [
+                "last_uncertain",
+                "Option<u64>"
+              ],
+              [
+                "refusal_revision",
+                "Option<u64>"
+              ],
+              [
+                "last_unclear_limit",
+                "Option<u64>"
+              ],
+              [
+                "successful_uses",
+                "u64"
+              ],
+              [
+                "refusals",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -903,6 +1256,36 @@
               21,
               "AddMany",
               "Op__AddMany"
+            ],
+            [
+              22,
+              "Unroutable",
+              "Op__Unroutable"
+            ],
+            [
+              23,
+              "Register",
+              "Op__Register"
+            ],
+            [
+              24,
+              "Label",
+              "Op__Label"
+            ],
+            [
+              25,
+              "Checked",
+              "Op__Checked"
+            ],
+            [
+              26,
+              "Report",
+              "Op__Report"
+            ],
+            [
+              27,
+              "Measured",
+              "Op__Measured"
             ]
           ]
         }
@@ -1009,6 +1392,18 @@
       }
     ],
     [
+      "Op__Checked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Registered, State)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__End",
       {
         "struct": {
@@ -1059,6 +1454,25 @@
       }
     ],
     [
+      "Op__Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "label",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Limited",
       {
         "struct": {
@@ -1091,6 +1505,18 @@
                 "limit",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Measured",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Measurement>"
             ]
           }
         }
@@ -1177,6 +1603,41 @@
       }
     ],
     [
+      "Op__Register",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "base",
+                "String"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ],
+              [
+                "label",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Rejoin",
       {
         "struct": {
@@ -1204,6 +1665,25 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "attempt",
+                "Attempt"
+              ],
+              [
+                "report",
+                "Report"
               ]
             ]
           }
@@ -1269,6 +1749,21 @@
       }
     ],
     [
+      "Op__Unroutable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Usage",
       {
         "struct": {
@@ -1292,6 +1787,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<(u64, Reading)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, Reading)"
+            ]
+          ]
         }
       }
     ],
@@ -1416,6 +1931,55 @@
       }
     ],
     [
+      "OriginOfReading",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "BeforeRegistrationIds",
+              "OriginOfReading__BeforeRegistrationIds"
+            ],
+            [
+              1,
+              "ProviderReply",
+              "OriginOfReading__ProviderReply"
+            ],
+            [
+              2,
+              "Direct",
+              "OriginOfReading__Direct"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "OriginOfReading__BeforeRegistrationIds",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OriginOfReading__Direct",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OriginOfReading__ProviderReply",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -1428,6 +1992,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<AccountStatus>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<AccountStatus>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1493,6 +2080,29 @@
               [
                 "items",
                 "Vec<Held>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Queued>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Queued>"
               ],
               [
                 "next",
@@ -1647,6 +2257,16 @@
               15,
               "Availability",
               "Query__Availability"
+            ],
+            [
+              16,
+              "Queued",
+              "Query__Queued"
+            ],
+            [
+              17,
+              "Status",
+              "Query__Status"
             ]
           ]
         }
@@ -1824,6 +2444,21 @@
       }
     ],
     [
+      "Query__Queued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Ready",
       {
         "struct": {
@@ -1858,6 +2493,21 @@
       }
     ],
     [
+      "Query__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Usage",
       {
         "struct": {
@@ -1866,6 +2516,37 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Queued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "made",
+                "u64"
               ]
             ]
           }
@@ -1911,6 +2592,29 @@
           "fields": {
             "unnamed_fields": [
               "Vec<UsageWindow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Registered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "number",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -2044,6 +2748,16 @@
               15,
               "Availability",
               "Reply__Availability"
+            ],
+            [
+              16,
+              "Queued",
+              "Reply__Queued"
+            ],
+            [
+              17,
+              "Status",
+              "Reply__Status"
             ]
           ]
         }
@@ -2182,6 +2896,18 @@
       }
     ],
     [
+      "Reply__Queued",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Queued>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Ready",
       {
         "struct": {
@@ -2206,12 +2932,141 @@
       }
     ],
     [
+      "Reply__Status",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<AccountStatus>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Usage",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "PageResponse<AccountUse>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Events",
+              "Report__Events"
+            ],
+            [
+              1,
+              "Answer",
+              "Report__Answer"
+            ],
+            [
+              2,
+              "End",
+              "Report__End"
+            ],
+            [
+              3,
+              "Limited",
+              "Report__Limited"
+            ],
+            [
+              4,
+              "Refused",
+              "Report__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Report__Answer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Answer",
+              "Evidence"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "events",
+                "u64"
+              ],
+              [
+                "end",
+                "End"
+              ],
+              [
+                "evidence",
+                "Evidence"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__Events",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Event>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__Limited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "until",
+                "Option<u64>"
+              ],
+              [
+                "evidence",
+                "Evidence"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
             ]
           }
         }
@@ -2500,6 +3355,42 @@
               [
                 "owners",
                 "u64"
+              ],
+              [
+                "arrived/",
+                "()"
+              ],
+              [
+                "returned/",
+                "()"
+              ],
+              [
+                "last-registration",
+                "u64"
+              ],
+              [
+                "registration/",
+                "Generation"
+              ],
+              [
+                "verified/",
+                "()"
+              ],
+              [
+                "display-name/",
+                "String"
+              ],
+              [
+                "assignment/",
+                "AttemptState"
+              ],
+              [
+                "observations/",
+                "Observations"
+              ],
+              [
+                "measure/",
+                "Check"
               ]
             ]
           }
@@ -2583,6 +3474,68 @@
       }
     ],
     [
+      "Use",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "Use__None"
+            ],
+            [
+              1,
+              "Completed",
+              "Use__Completed"
+            ],
+            [
+              2,
+              "Unconfirmed",
+              "Use__Unconfirmed"
+            ],
+            [
+              3,
+              "LimitUnclear",
+              "Use__LimitUnclear"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Use__Completed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Use__LimitUnclear",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Use__None",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Use__Unconfirmed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Used",
       {
         "struct": {
@@ -2610,10 +3563,36 @@
       }
     ],
     [
+      "Vec<(Registered, State)>",
+      {
+        "sequence": {
+          "elements": "(Registered, State)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(String, String)>",
       {
         "sequence": {
           "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AccountStatus>",
+      {
+        "sequence": {
+          "elements": "AccountStatus",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2692,6 +3671,45 @@
       {
         "sequence": {
           "elements": "Held",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Measurement>",
+      {
+        "sequence": {
+          "elements": "Measurement",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Observation>",
+      {
+        "sequence": {
+          "elements": "Observation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Queued>",
+      {
+        "sequence": {
+          "elements": "Queued",
           "length_range": {
             "end": 4294967295,
             "start": 0

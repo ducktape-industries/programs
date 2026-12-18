@@ -9,7 +9,7 @@ use view::prelude::*;
 use super::parts::scroller;
 use crate::Agents;
 use crate::create::{Answers, Changers, PROVIDER_PICK_HINT, VENDOR_HINT, proposed_path};
-use crate::ui::accounts::providers;
+use crate::ui::providers::providers;
 use crate::ui::thinking_picker;
 
 pub(super) fn page(

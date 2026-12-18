@@ -290,17 +290,15 @@ fn a_whole_stream_a_switch_cut_off_records_its_calls_and_waits_for_their_results
         .replace("asset", "path")
         .replace("USDC", "/missing");
     for (seq, data) in (0u64..).zip(adapted::adapted(&crate::wire::tests::events(&fixture))) {
-        chain
-            .submit(
-                signed(&NODE),
-                model::PROGRAM,
-                &model::Op::Events(vec![model::Event {
-                    id: request.id,
-                    seq,
-                    data,
-                }]),
-            )
-            .unwrap();
+        by_node(
+            chain,
+            &model::Op::Events(vec![model::Event {
+                id: request.id,
+                seq,
+                data,
+            }]),
+        )
+        .unwrap();
     }
     assert_eq!(calls(chain, thread)[0].state, CallState::Relaying);
     super::stranded::updated(chain, 4);

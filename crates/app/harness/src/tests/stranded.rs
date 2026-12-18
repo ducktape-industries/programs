@@ -345,7 +345,7 @@ fn reply_streams(chain: &MockChain, request: &Called, fixture: &str) {
             data,
         };
         let op = model::Op::Events(vec![event]);
-        chain.submit(signed(&NODE), model::PROGRAM, &op).unwrap();
+        by_node(chain, &op).unwrap();
     }
 }
 

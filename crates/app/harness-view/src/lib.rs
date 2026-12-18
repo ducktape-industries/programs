@@ -1,7 +1,6 @@
 //! Agents: harness's agents and how each worked: the list, an agent (its conversations, its setup,
-//! its front matter edited by `setup`), a transcript (`timeline`), the model accounts (`accounts`),
+//! its front matter edited by `setup`), a transcript (`timeline`),
 //! the create and edit form (`create`), who may act (`policies`); `read` reads, `ui` draws both.
-mod accounts;
 mod context;
 mod create;
 mod links;
@@ -26,7 +25,6 @@ use serde::{Deserialize, Serialize};
 use view::methods::{ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
-use accounts::AccountsDraft;
 use create::Draft;
 use harness::{Asking, ThreadRow, Written};
 use identity::Identity;
@@ -39,8 +37,6 @@ pub struct Agents {
     #[serde(skip)]
     desktop: bool,
     draft: Draft,
-    #[serde(default)]
-    accounts: AccountsDraft,
     #[serde(default)]
     setup_draft: SetupDraft,
     arming: Option<Arm>,
@@ -128,7 +124,6 @@ pub struct Agents {
 }
 
 const THREAD_PLACE: &str = "thread/";
-const ACCOUNTS_PLACE: &str = "accounts";
 
 pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
 
@@ -146,18 +141,18 @@ fn widened(span: Option<(u64, u64)>, seq: u64) -> Option<(u64, u64)> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Screen {
     #[default]
-    #[serde(alias = "Budget")]
-    List,
-    Create,
-    Agent(u64),
-    Thread(u64),
     #[serde(
+        alias = "Budget",
+        alias = "Accounts",
         alias = "Models",
         alias = "Routes",
         alias = "SetModel",
         alias = "SetRoute"
     )]
-    Accounts,
+    List,
+    Create,
+    Agent(u64),
+    Thread(u64),
     Part(u64, Part),
     Usage(u64),
     Stats,
@@ -494,7 +489,7 @@ impl Agents {
                     .map(|shown| shown.thread.agent);
                 self.follow_transcript(touched_of(thread, agent, &written), cx);
             }
-            Screen::Create | Screen::Accounts => {
+            Screen::Create => {
                 if written.contains(&Written::Route) {
                     self.read_screen(cx);
                 }
@@ -717,7 +712,6 @@ impl Agents {
                 }
                 cx.load(self, read::providers(host), |view| &mut view.providers)
             }
-            Screen::Accounts => self.read_accounts(cx),
             Screen::Agent(agent) | Screen::Part(agent, _) => {
                 self.read_detail(agent, cx);
                 self.read_usage(cx);
@@ -946,7 +940,7 @@ impl Agents {
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
             Screen::List => Screen::List,
-            Screen::Agent(_) | Screen::Accounts | Screen::Stats => Screen::List,
+            Screen::Agent(_) | Screen::Stats => Screen::List,
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
                 _ => Screen::List,
@@ -985,7 +979,7 @@ impl Agents {
     pub(crate) fn depth(&self) -> usize {
         match self.screen {
             Screen::List | Screen::Stats => 0,
-            Screen::Agent(_) | Screen::Accounts => 1,
+            Screen::Agent(_) => 1,
             Screen::Create => match self.draft.again {
                 true => 2,
                 false => 1,
@@ -998,7 +992,6 @@ impl Agents {
     fn place(&self) -> String {
         match self.screen {
             Screen::Thread(thread) | Screen::Usage(thread) => format!("{THREAD_PLACE}{thread}"),
-            Screen::Accounts => ACCOUNTS_PLACE.to_owned(),
             _ => self.route(),
         }
     }
@@ -1009,7 +1002,6 @@ impl Agents {
         let thread = place.strip_prefix(THREAD_PLACE);
         match (thread.and_then(|id| id.parse().ok()), place.as_str()) {
             (Some(thread), _) => self.go(Screen::Thread(thread), cx),
-            (None, ACCOUNTS_PLACE) => self.go(Screen::Accounts, cx),
             (None, "") => self.go(Screen::List, cx),
             (None, route) => self.open_route(route, cx),
         }
@@ -1381,7 +1373,6 @@ impl Agents {
             Screen::List => String::new(),
             Screen::Create if self.draft.again => format!("Edit {}", self.draft.name.text()),
             Screen::Create => "Create an agent".to_owned(),
-            Screen::Accounts => "Model accounts".to_owned(),
             Screen::Stats => "Stats".to_owned(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(id) | Screen::Usage(id) => match self.transcript.ready() {

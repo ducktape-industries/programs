@@ -291,7 +291,19 @@ pub(crate) fn bound(ctx: &QueryCtx) -> Result<ProgramId, Error> {
 }
 
 pub(crate) fn serves(ctx: &QueryCtx, service: &str) -> Result<bool, Error> {
-    Ok(ready(ctx, service)? > 0)
+    if ready(ctx, service)? > 0 {
+        return Ok(true);
+    }
+    let asked = model::Query::Availability {
+        provider: service.into(),
+        usage: model::UsageCheck::Known,
+    };
+    match ctx.query(model::PROGRAM, &asked)? {
+        model::Reply::Availability(status) => {
+            Ok(matches!(status, model::Availability::Waiting { .. }))
+        }
+        other => Err(unexpected_reply(model::PROGRAM, "Availability", &other)),
+    }
 }
 
 pub(crate) fn ready(ctx: &QueryCtx, service: &str) -> Result<u64, Error> {
@@ -1635,7 +1647,7 @@ async fn ask(
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
     crate::usage::model_started(ctx, id, "")?;
-    let head = wire::turn_head(asked.wire);
+    let head = model::with_quota(wire::turn_head(asked.wire));
     let delivery = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(id),
     };

@@ -1,13 +1,13 @@
 //! The host calls the model placement makes: http opened and read a chunk at a time, its secrets
 //! (the accounts and opener secret it holds, their grants, a value sealed to it or another node),
-//! this placement, the node's own ops, each landed, HOLD and a grant's lock.
+//! its randomness, this placement, the node's ops landed, queries, lane streams, HOLD and a lock.
 use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, LOCK, Lock, LockAsk, PLACEMENT,
-    Placement, SECRETS, SecretAsk,
+    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk,
+    PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SecretAsk,
 };
 use abi::{Blob, BlobId};
-use borsh::BorshDeserialize;
+use borsh::{BorshDeserialize, BorshSerialize};
 use contract::Op;
 use program::{Ctx, Error, decoded};
 
@@ -102,4 +102,27 @@ pub(crate) async fn unlock(ctx: &Ctx, name: &str) -> Result<(), Error> {
         name: name.as_bytes().to_vec(),
     };
     ctx.call_raw(LOCK, abi::encode(&ask)).await.map(drop)
+}
+
+pub(crate) async fn random(ctx: &Ctx, len: u8) -> Result<Vec<u8>, Error> {
+    let ask = SecretAsk::Random { len };
+    let answer = ctx.call_raw(SECRETS, abi::encode(&ask)).await?;
+    read("Vec<u8>", &answer)
+}
+
+pub(crate) async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
+    ctx.call_raw(LANE, abi::encode(ask)).await
+}
+
+pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
+    ctx: &Ctx,
+    program: &str,
+    query: &Q,
+) -> Result<R, Error> {
+    let asked = QueryAsk {
+        program: program.to_owned(),
+        query: abi::encode(query),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
+    abi::decode(&answer).map_err(program::kernel::error_from)
 }

@@ -2,10 +2,11 @@
 //! head: each waiting one is opened by the host for this placement, kept in the `accounts` secret and
 //! said Ready, or Failed with why; one the chain no longer holds here leaves the secret, its grant too.
 use abi::role::halo::FollowAsk;
-use contract::{Op, Sealed, State};
-use program::{Ctx, Error};
+use contract::{Kind, Op, Registered, Sealed, State};
+use program::{Ctx, Error, QueryCtx};
+use std::collections::BTreeSet;
 
-use crate::accounts::{self, ACCOUNTS, Account, Auth};
+use crate::accounts::{self, ACCOUNTS, Account, Auth, Grant};
 use crate::hosted;
 
 pub(crate) const FOLLOWED: u32 = 1;
@@ -48,20 +49,129 @@ pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String>
     }
 }
 
-async fn opened(ctx: &Ctx, sealed: &Sealed) -> Result<Account, String> {
-    let value = hosted::opened(ctx, sealed.sealed.clone())
-        .await
-        .map_err(|error| error.message)?;
-    checked(sealed, &value)
+pub(crate) fn verified(account: &Account, id: &Registered, kind: Kind) -> Result<(), Error> {
+    if account.registered().as_ref() != Some(id) {
+        return Err(program::invalid(
+            "the credential belongs to a different registration",
+        ));
+    }
+    if account.kind() != kind {
+        return Err(program::invalid(
+            "the credential kind differs from the registered kind",
+        ));
+    }
+    Ok(())
+}
+
+async fn opened(ctx: &Ctx, sealed: &Sealed, id: &Registered, kind: Kind) -> Result<Account, Error> {
+    let value = hosted::opened(ctx, sealed.sealed.clone()).await?;
+    let mut account = checked(sealed, &value).map_err(program::invalid)?;
+    account.registration = id.number;
+    verified(&account, id, kind)?;
+    Ok(account)
 }
 
 async fn forgotten(ctx: &Ctx, account: &Account) -> Result<(), Error> {
     match account.auth {
         Auth::Grant(_) => {
-            hosted::keep(ctx, &accounts::grant_secret(&account.name), Vec::new()).await
+            let Some(id) = account.registered() else {
+                return Ok(());
+            };
+            hosted::keep(ctx, &accounts::grant_secret(ctx, &id), Vec::new()).await
         }
         Auth::None | Auth::Key { .. } => Ok(()),
     }
+}
+
+pub(crate) fn registration(ctx: &QueryCtx, key: &(String, String)) -> Result<Registered, Error> {
+    let number = model::NUMBER.row_of(ctx, &ctx.env().program, key)?;
+    Ok(model::registered(key, number.map(|row| row.number)))
+}
+
+pub(crate) fn renewable(ctx: &QueryCtx, id: &Registered) -> Result<bool, Error> {
+    let program = &ctx.env().program;
+    let key = id.key();
+    if !model::VERIFIED.row_of(ctx, program, &key)? || registration(ctx, &key)? != *id {
+        return Ok(false);
+    }
+    Ok(model::ACCOUNTS
+        .row_of(ctx, program, &key)?
+        .is_some_and(|account| account.kind() == Kind::Grant && account.state() == &State::Ready))
+}
+
+pub(crate) fn continuing<'a>(
+    original: &'a Grant,
+    rotated: Option<&'a Grant>,
+    unique: bool,
+    now: u64,
+) -> Result<Option<&'a Grant>, Error> {
+    let used = rotated.filter(|grant| original.replaced_by(grant));
+    let active = used.unwrap_or(original);
+    if active.refused.is_some() || active.access.is_empty() || active.expires_at <= now {
+        return Err(program::invalid(
+            "the former login is not active; sign in again",
+        ));
+    }
+    let Some(latest) = used else { return Ok(None) };
+    let matches = original.token_url == latest.token_url
+        && original.client_id == latest.client_id
+        && original.header == latest.header
+        && original.prefix == latest.prefix
+        && original.scopes == latest.scopes
+        && original.form == latest.form;
+    if !unique || !matches {
+        return Err(program::invalid(
+            "could not match the former login; sign in again",
+        ));
+    }
+    Ok(Some(latest))
+}
+
+async fn inherited(
+    ctx: &Ctx,
+    id: &Registered,
+    kind: Kind,
+    accounts: &[Account],
+) -> Result<(), Error> {
+    let account = accounts
+        .iter()
+        .find(|entry| entry.registered().as_ref() == Some(id))
+        .ok_or_else(|| program::not_found("the node holds no matching login; sign in again"))?;
+    verified(account, id, kind)?;
+    let Auth::Grant(original) = &account.auth else {
+        return Ok(());
+    };
+    if id.number.is_some() {
+        return Ok(());
+    }
+    let secret = accounts::grant_secret(ctx, id);
+    if let Some(carried) = accounts::rotated(ctx, &secret).await? {
+        continuing(original, Some(&carried), true, ctx.env().time)?;
+        return Ok(());
+    }
+    let legacy = accounts::former_secret(&id.name);
+    let rotated = accounts::rotated(ctx, &legacy).await?;
+    let unique = accounts
+        .iter()
+        .filter(|other| other.name == id.name)
+        .count()
+        == 1;
+    if let Some(latest) = continuing(original, rotated.as_ref(), unique, ctx.env().time)? {
+        let bytes = serde_json::to_vec(latest).map_err(|e| program::invalid(e.to_string()))?;
+        hosted::keep(ctx, &secret, bytes).await?;
+        hosted::keep(ctx, &legacy, Vec::new()).await?;
+    }
+    Ok(())
+}
+
+async fn report(ctx: &Ctx, said: Vec<(Registered, State)>) -> Result<(), Error> {
+    if said.is_empty() {
+        return Ok(());
+    }
+    for batch in said.chunks(abi::role::halo::MAX_PAGE as usize) {
+        hosted::land(ctx, &Op::Checked(batch.to_vec())).await?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
@@ -74,12 +184,14 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
             continue;
         };
         let sealed = model::SEALED.row_of(ctx, &ctx.env().program, &key)?;
-        waiting.push(Sealed {
+        let id = registration(ctx, &key)?;
+        let entry = Sealed {
             provider: key.0,
             name: key.1,
             owner: kept.owner(),
             sealed: sealed.unwrap_or_default(),
-        });
+        };
+        waiting.push((id, kept.kind(), entry));
     }
     let on_node: Vec<(String, String)> = model::ON_NODE
         .rows_of(ctx, &ctx.env().program, model::ON_NODE.prefix_of(&node))?
@@ -92,61 +204,115 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         forgotten(ctx, account).await?;
     }
     let mut said = Vec::new();
-    for sealed in waiting {
-        let state = match opened(ctx, &sealed).await {
-            Ok(account) => {
+    for key in &on_node {
+        if model::VERIFIED.row_of(ctx, &ctx.env().program, key)? {
+            continue;
+        }
+        let Some(current) = model::ACCOUNTS.row_of(ctx, &ctx.env().program, key)? else {
+            continue;
+        };
+        if !matches!(current.state(), State::Ready) {
+            continue;
+        }
+        let id = registration(ctx, key)?;
+        let state = match inherited(ctx, &id, current.kind(), &kept).await {
+            Ok(()) => State::Ready,
+            Err(error) => State::Failed(error.message),
+        };
+        said.push((id, state));
+    }
+    for (id, kind, sealed) in waiting {
+        let previous = now
+            .iter()
+            .position(|account| account.key() == Some(id.key()));
+        if let Some(index) = previous {
+            let account = now.remove(index);
+            if account.registered().as_ref() != Some(&id) {
                 forgotten(ctx, &account).await?;
+            }
+        }
+        let state = match opened(ctx, &sealed, &id, kind).await {
+            Ok(account) => {
                 now = merged(now, account);
                 State::Ready
             }
-            Err(why) => State::Failed(why),
+            Err(error) => State::Failed(error.message),
         };
-        said.push(Op::Account {
-            provider: sealed.provider,
-            name: sealed.name,
-            state,
-        });
+        said.push((id, state));
     }
     if now != kept {
-        let text = serde_json::to_vec_pretty(&now).unwrap_or_default();
+        let text = serde_json::to_vec_pretty(&now).map_err(|e| program::invalid(e.to_string()))?;
         hosted::keep(ctx, ACCOUNTS, text).await?;
     }
-    for op in &said {
-        hosted::land(ctx, op).await?;
-    }
-    Ok(())
+    report(ctx, said).await
 }
 
-pub(crate) fn added_waiting(
+pub(crate) fn written_here(
+    node: &[u8],
     writes: &[(Vec<u8>, Option<Vec<u8>>)],
-) -> Result<Vec<(String, String)>, Error> {
-    (writes.iter())
-        .filter(|(raw, value)| value.is_some() && model::WAITING.owns(raw))
-        .map(|(raw, _)| model::WAITING.key_of(raw).map(|(_, key)| key))
-        .collect()
+) -> Result<BTreeSet<(String, String)>, Error> {
+    let mut written = BTreeSet::new();
+    for (raw, value) in writes {
+        if value.is_none() {
+            continue;
+        }
+        let row = if model::WAITING.owns(raw) {
+            model::WAITING.key_of(raw)?
+        } else if model::ON_NODE.owns(raw) {
+            model::ON_NODE.key_of(raw)?
+        } else {
+            continue;
+        };
+        if row.0 == node {
+            written.insert(row.1);
+        }
+    }
+    Ok(written)
+}
+
+pub(crate) fn unchecked(
+    key: &(String, String),
+    verified: bool,
+    version: Option<model::Generation>,
+    height: u64,
+) -> Option<Registered> {
+    let replaced = version.as_ref().is_some_and(|row| row.added > height);
+    match verified || replaced {
+        true => None,
+        false => Some(model::registered(key, version.map(|row| row.number))),
+    }
+}
+
+pub(crate) fn checks_left(
+    ctx: &QueryCtx,
+    node: &[u8],
+    height: u64,
+    writes: &[(Vec<u8>, Option<Vec<u8>>)],
+) -> Result<Vec<Registered>, Error> {
+    let program = &ctx.env().program;
+    let mut left = Vec::new();
+    for key in written_here(node, writes)? {
+        if !model::ON_NODE.row_of(ctx, program, &(node.to_vec(), key.clone()))? {
+            continue;
+        }
+        let verified = model::VERIFIED.row_of(ctx, program, &key)?;
+        let version = model::NUMBER.row_of(ctx, program, &key)?;
+        left.extend(unchecked(&key, verified, version, height));
+    }
+    Ok(left)
 }
 
 pub(crate) async fn unanswered(
     ctx: &Ctx,
     node: &[u8],
+    height: u64,
     writes: &[(Vec<u8>, Option<Vec<u8>>)],
     why: String,
 ) -> Result<(), Error> {
     hosted::hold(ctx).await?;
-    for key in added_waiting(writes)? {
-        let still =
-            model::WAITING.row_of(ctx, &ctx.env().program, &(node.to_vec(), key.clone()))?;
-        if !still {
-            continue;
-        }
-        let state = State::Failed(why.clone());
-        let (provider, name) = key;
-        let op = Op::Account {
-            provider,
-            name,
-            state,
-        };
-        hosted::land(ctx, &op).await?;
-    }
-    Ok(())
+    let failures = checks_left(ctx, node, height, writes)?
+        .into_iter()
+        .map(|id| (id, State::Failed(why.clone())))
+        .collect();
+    report(ctx, failures).await
 }

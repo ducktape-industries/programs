@@ -1153,17 +1153,17 @@ pub(crate) async fn thread_at(host: Host, agent: u64, place: String) -> Result<O
     Ok(host.query(asked).await?.map(|thread| thread.id))
 }
 
-// one of harness's model calls still open: what it waits for, at which node, since when
+// one of harness's model calls still open: what it waits for, at which node or in the queue, since when
 #[derive(PartialEq)]
 pub(crate) struct Wait {
     pub id: u64,
-    pub node: Vec<u8>,
+    pub node: Option<Vec<u8>>,
     pub made: u64,
     pub on: Awaited,
 }
 
 // what `thread` waits on at model, read only while it waits: the calls named to every node that
-// holds an account, harness's kept, another thread's reply left out
+// holds an account and the calls in the queue, harness's kept, another thread's reply left out
 pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, Error> {
     let idle = thread.asking == Asking::Idle && thread.open_calls == 0;
     if thread.closed || idle {
@@ -1175,37 +1175,44 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
             nodes.push(held.account.node);
         }
     }
-    let mut names = view::renamed::Names::default();
-    let mut waits = Vec::new();
+    let mut open = Vec::new();
     for node in nodes {
-        let pending = host
+        let named = host
             .query_all(|after| model::ask::Calls {
                 node: node.clone(),
                 page: page(after),
             })
             .await?;
-        for row in pending {
-            if !names.same(host, &row.requester, harness::PROGRAM).await? {
-                continue;
-            }
-            let Ok(ask) = abi::decode::<model::Ask>(&row.ask) else {
-                continue;
-            };
-            let Some(on) = harness::awaited(&ask.head, &row.delivery) else {
-                continue;
-            };
-            let theirs = match &on {
-                Awaited::Reply { thread: id } => *id == thread.id,
-                Awaited::Window { .. } | Awaited::Summary => true,
-            };
-            if theirs {
-                waits.push(Wait {
-                    id: row.id,
-                    node: row.node,
-                    made: row.assigned,
-                    on,
-                });
-            }
+        for row in named {
+            let place = (row.id, Some(row.node), row.assigned);
+            open.push((place, row.requester, row.ask, row.delivery));
+        }
+    }
+    let queued = host
+        .query_all(|after| model::ask::Queued { page: page(after) })
+        .await?;
+    for row in queued {
+        let place = (row.id, None, row.made);
+        open.push((place, row.requester, row.ask, row.delivery));
+    }
+    let mut names = view::renamed::Names::default();
+    let mut waits = Vec::new();
+    for ((id, node, made), requester, ask, delivery) in open {
+        if !names.same(host, &requester, harness::PROGRAM).await? {
+            continue;
+        }
+        let Ok(ask) = abi::decode::<model::Ask>(&ask) else {
+            continue;
+        };
+        let Some(on) = harness::awaited(&ask.head, &delivery) else {
+            continue;
+        };
+        let theirs = match &on {
+            Awaited::Reply { thread: asked } => *asked == thread.id,
+            Awaited::Window { .. } | Awaited::Summary => true,
+        };
+        if theirs {
+            waits.push(Wait { id, node, made, on });
         }
     }
     Ok(waits)

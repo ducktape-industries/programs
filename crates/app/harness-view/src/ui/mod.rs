@@ -1,13 +1,13 @@
 //! The screens, the desktop's here and the phone's in `phone/`: both draw with what this module
 //! holds (the badges, the folds, a pick, the front-matter editor in `setup`, `timeline`) and never
 //! with each other's; their words are `words`'. Colour says something: an agent's tint, a state.
-pub(crate) mod accounts;
 mod agent;
 mod context;
 mod create;
 mod list;
 pub(crate) mod payload;
 pub(crate) mod phone;
+pub(crate) mod providers;
 mod setup;
 pub(crate) mod stats;
 mod thread;
@@ -84,19 +84,6 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
             agent::render(view, agent, cx, &theme, ladder)
         }
         Screen::Thread(id) | Screen::Usage(id) => thread::render(view, id, cx, &theme, ladder),
-        Screen::Accounts => div()
-            .flex()
-            .flex_col()
-            .gap(space::BLOCK)
-            .child(back(
-                "accounts-back",
-                "Agents".to_owned(),
-                cx,
-                &theme,
-                ladder,
-            ))
-            .child(accounts::section(view, cx, &theme, ladder))
-            .into_any_element(),
     };
     let screen = match panes {
         true => {

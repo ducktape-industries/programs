@@ -28,6 +28,8 @@ pub enum Provider {
 }
 
 impl Provider {
+    pub const ALL: [Provider; 2] = [Provider::Anthropic, Provider::Codex];
+
     pub fn named(word: &str) -> Option<Provider> {
         match word {
             anthropic::PROVIDER => Some(Provider::Anthropic),
@@ -203,15 +205,26 @@ pub fn body(
     request: &Request,
     credential: Credential,
 ) -> Result<Vec<u8>, Failure> {
+    body_with_status(provider, ask, request, credential, None)
+}
+
+fn body_with_status(
+    provider: Provider,
+    ask: &Ask,
+    request: &Request,
+    credential: Credential,
+    status: Option<&str>,
+) -> Result<Vec<u8>, Failure> {
     let body = match (provider, ask) {
-        (Provider::Anthropic, Ask::Turn) => {
-            signed(anthropic::body(request, AnthropicAsk::Turn), credential)
-        }
+        (Provider::Anthropic, Ask::Turn) => signed(
+            anthropic::body_with_status(request, AnthropicAsk::Turn, status),
+            credential,
+        ),
         (Provider::Anthropic, Ask::Summary) => {
             unblank(request)?;
             signed(anthropic::body(request, AnthropicAsk::Summary), credential)
         }
-        (Provider::Codex, Ask::Turn) => codex::body(request),
+        (Provider::Codex, Ask::Turn) => codex::body_with_status(request, status),
         (Provider::Codex, Ask::Summary) => codex::body(&summary_turn(request)?),
         (_, Ask::Model { .. } | Ask::Models) => return Ok(Vec::new()),
     };
@@ -224,6 +237,16 @@ pub fn spell(
     request: &Request,
     credential: Credential,
 ) -> Result<Spelled, Failure> {
+    spell_with_status(provider, ask, request, credential, None)
+}
+
+pub fn spell_with_status(
+    provider: Provider,
+    ask: &Ask,
+    request: &Request,
+    credential: Credential,
+    status: Option<&str>,
+) -> Result<Spelled, Failure> {
     if !crate::unseal::sealed(request).is_empty() {
         return Err(Failure::new(
             Class::Wire,
@@ -233,7 +256,7 @@ pub fn spell(
     let sealed = carries_sealed(provider, request);
     Ok(Spelled {
         head: head(provider, ask, request, sealed)?,
-        body: body(provider, ask, request, credential)?,
+        body: body_with_status(provider, ask, request, credential, status)?,
     })
 }
 

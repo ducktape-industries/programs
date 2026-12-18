@@ -83,13 +83,6 @@ impl From<Row> for Call {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Called {
-    pub ask: Vec<u8>,
-    pub node: Vec<u8>,
-    pub delivery: Delivery,
-}
-
 pub trait AssignedAt {
     fn assigned(&self) -> u64;
 }
@@ -308,26 +301,6 @@ pub fn slots(
         return Err(wrong_state("halo answered SlotsOf with another reply"));
     };
     Ok((placements, next))
-}
-
-pub fn call(ctx: &Ctx, asked: Called) -> Result<u64, Error> {
-    let requester = called(ctx)?;
-    let id = next_id(ctx)?;
-    let ticket = ctx.defer()?;
-    let call = Call {
-        id,
-        requester,
-        ask: asked.ask,
-        node: asked.node,
-        delivery: asked.delivery,
-        assigned: ctx.env().height,
-    };
-    ASSIGNED.insert(ctx, &(call.node.clone(), id));
-    if let Some(key) = delivering_key(&call.requester, &call.delivery) {
-        DELIVERING.insert(ctx, &(key, id));
-    }
-    CALLS.put(ctx, &id, &Held { call, ticket });
-    Ok(id)
 }
 
 pub async fn untimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -787,6 +760,11 @@ pub async fn claim<O: BorshSerialize>(
     id: u64,
     expire: impl Fn(u64) -> O,
 ) -> Result<Row, Error> {
+    let node = placed_signer(ctx)?;
+    assign(ctx, id, node, expire).await
+}
+
+fn placed_signer(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
     let node = ctx.env().signer()?;
     let unplaced = placed_on(ctx, &node)?.is_none();
     if unplaced {
@@ -796,7 +774,16 @@ pub async fn claim<O: BorshSerialize>(
             abi::hex(&node)
         )));
     }
-    assign(ctx, id, node, expire).await
+    Ok(node)
+}
+
+pub async fn assign_untimed_as(
+    ctx: &Ctx,
+    id: u64,
+    node: Vec<u8>,
+    ask: Vec<u8>,
+) -> Result<Call, Error> {
+    assigned_untimed(ctx, id, node, Some(ask)).await
 }
 
 pub async fn assign<O: BorshSerialize>(
@@ -838,6 +825,15 @@ pub async fn assign<O: BorshSerialize>(
 }
 
 pub async fn assign_untimed(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<Call, Error> {
+    assigned_untimed(ctx, id, node, None).await
+}
+
+async fn assigned_untimed(
+    ctx: &Ctx,
+    id: u64,
+    node: Vec<u8>,
+    ask: Option<Vec<u8>>,
+) -> Result<Call, Error> {
     let waiting = QUEUED
         .get(ctx, &id)?
         .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
@@ -848,7 +844,7 @@ pub async fn assign_untimed(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<Call, E
     let call = Call {
         id,
         requester: queued.requester,
-        ask: queued.ask,
+        ask: ask.unwrap_or(queued.ask),
         node,
         delivery: queued.delivery,
         assigned: ctx.env().height,
@@ -873,13 +869,27 @@ pub async fn withdraw_saying(
     reason: String,
     last_word: LastWord,
 ) -> Result<(), Error> {
+    ended_queued(ctx, id, Error::new(WITHDRAWN, reason), last_word).await
+}
+
+pub async fn fail_queued(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
+    let failed = wrong_state(format!("no node took request {id}: {reason}"));
+    ended_queued(ctx, id, failed, no_last_word).await
+}
+
+async fn ended_queued(
+    ctx: &Ctx,
+    id: u64,
+    refused: Error,
+    last_word: LastWord,
+) -> Result<(), Error> {
     let waiting = QUEUED
         .get(ctx, &id)?
         .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
     if let Some(expiry) = waiting.expiry {
         ctx.cancel(expiry).await?;
     }
-    unqueue(ctx, id, waiting, Error::new(WITHDRAWN, reason), last_word)
+    unqueue(ctx, id, waiting, refused, last_word)
 }
 
 fn unqueue(
@@ -1271,6 +1281,7 @@ pub fn hand_over(ctx: &ExecCtx, id: u64, node: Vec<u8>, ask: Vec<u8>) -> Result<
     }
     let height = ctx.env().height;
     let opened = opened(ctx, id)?;
+    drop_stream(ctx, id)?;
     ASSIGNED.remove(ctx, &(opened.node().to_vec(), id));
     ASSIGNED.insert(ctx, &(node.clone(), id));
     match opened {
@@ -1321,6 +1332,31 @@ async fn queued_again(ctx: &Ctx, id: u64, opened: Open, told: Vec<u8>) -> Result
     }
     drop_early(ctx, id)?;
     STREAMS.put(ctx, &id, &stream);
+    unassigned(ctx, id, opened).await
+}
+
+pub async fn requeue_untold(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    let opened = from_its_node(ctx, id)?;
+    untold(ctx, id)?;
+    unassigned(ctx, id, opened).await
+}
+
+pub async fn put_back_untold(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    let opened = opened(ctx, id)?;
+    untold(ctx, id)?;
+    unassigned(ctx, id, opened).await
+}
+
+fn untold(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    if delivered(ctx, id)? {
+        return Err(wrong_state(format!(
+            "request {id} delivered events already: it ends on the node that began it"
+        )));
+    }
+    drop_stream(ctx, id)
+}
+
+async fn unassigned(ctx: &Ctx, id: u64, opened: Open) -> Result<(), Error> {
     unbooked(ctx, &opened).await?;
     let (call, ticket, wait) = match opened {
         Open::Timed(stored) => {
@@ -1629,6 +1665,11 @@ async fn finish(
     close(ctx, opened, ended, last_word)
 }
 
+fn drop_stream(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    STREAMS.remove(ctx, &id);
+    drop_early(ctx, id)
+}
+
 fn drop_early(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     for (key, _) in EARLY.scan(ctx, EARLY.prefix_of(&id))? {
         EARLY.remove(ctx, &key);
@@ -1676,8 +1717,7 @@ fn close(
     if let Some(key) = delivering_key(&call.requester, &call.delivery) {
         DELIVERING.remove(ctx, &(key, id));
     }
-    STREAMS.remove(ctx, &id);
-    drop_early(ctx, id)?;
+    drop_stream(ctx, id)?;
     let ticket = match opened {
         Open::Timed(stored) => stored.ticket,
         Open::Untimed(held) => held.ticket,

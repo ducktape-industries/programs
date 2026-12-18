@@ -1,10 +1,11 @@
-//! The model extension's placed code: it answers the calls model names to this node as the accounts
-//! it holds, landing each op that moves one, takes the accounts added to it, renews their grants and
-//! keeps and passes on the opener key's secret; a run that cannot end its call is refused, and loses it.
+//! The model extension's placed code: it answers the calls model assigns to this node as its
+//! accounts, landing each op that moves one (a call it cannot end is lost), takes added accounts,
+//! renews grants, names a login to its registrant, keeps and passes on the opener secret.
 mod accounts;
 mod answer;
 mod hosted;
 mod kept;
+mod login;
 mod opening;
 mod reply;
 mod sealed;
@@ -12,7 +13,7 @@ mod split;
 mod taking;
 mod usage;
 
-use abi::role::halo::Event;
+use abi::role::halo::{Arrived, Event};
 use contract::{Ask, Call, Delivery};
 use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
@@ -20,6 +21,7 @@ use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 use reply::Replying;
 
 pub const RESTARTED: &str = "the halo restarted while this call was answered";
+pub const NO_ATTEMPT: &str = "this node holds no attempt of this call to answer";
 
 pub struct ModelHalo;
 
@@ -34,12 +36,47 @@ impl Program for ModelHalo {
     }
 }
 
-fn replying(row: &Call) -> Replying {
-    Replying::new(row.id, !matches!(row.delivery, Delivery::Whole))
+fn replying(ctx: &Ctx, row: &Call) -> Result<Option<Replying>, Error> {
+    let assigned = model::ASSIGNMENTS.row_of(ctx, &ctx.env().program, &row.id)?;
+    let streamed = !matches!(row.delivery, Delivery::Whole);
+    Ok(assigned
+        .and_then(model::AttemptState::active)
+        .map(|assignment| {
+            let mut reply = Replying::new(assignment.attempt, streamed);
+            reply.summary = assignment.summary;
+            reply
+        }))
+}
+
+pub(crate) fn lost_without_attempt(row: &Call, why: String) -> contract::Op {
+    let id = row.id;
+    match row.delivery {
+        Delivery::Whole => contract::Op::Answer {
+            id,
+            answer: contract::Answer::Lost(why),
+        },
+        _ => contract::Op::End {
+            id,
+            events: 0,
+            end: contract::End::Lost(why),
+        },
+    }
+}
+
+async fn ended_lost(ctx: &Ctx, row: &Call, why: String) -> Result<(), Error> {
+    match replying(ctx, row)? {
+        Some(mut delivery) => delivery.lost(ctx, why).await,
+        None => hosted::land(ctx, &lost_without_attempt(row, why))
+            .await
+            .map(drop),
+    }
 }
 
 async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
-    let mut replying = replying(&row);
+    let Some(mut replying) = replying(ctx, &row)? else {
+        let ended = lost_without_attempt(&row, NO_ATTEMPT.to_owned());
+        return hosted::land(ctx, &ended).await.map(drop);
+    };
     let ask: Ask = match abi::decode(&row.ask) {
         Ok(ask) => ask,
         Err(fault) => {
@@ -47,7 +84,7 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
             return replying.failed(ctx, why).await;
         }
     };
-    match answer::answer(ctx, row.id, &row.requester, &ask, &mut replying).await {
+    match answer::answer(ctx, &row.requester, &ask, &mut replying).await {
         Ok(()) => Ok(()),
         Err(error) => replying.failed(ctx, error.message).await,
     }
@@ -61,7 +98,7 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement = hosted::placement(ctx).await?;
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
-    halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program)).await?;
+    halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await
 }
 
@@ -79,7 +116,7 @@ async fn answered(ctx: &Ctx, assigned: Assigned<Call>) -> Result<(), Error> {
     let (lost, due) = named_to(&placement.node, assigned);
     let lost = lost
         .iter()
-        .map(|(row, why)| async move { replying(row).lost(ctx, why.clone()).await });
+        .map(|(row, why)| ended_lost(ctx, row, why.clone()));
     let lost = program::all(lost).await;
     let ran = program::all(due.into_iter().map(|row| handled(ctx, row))).await;
     first_refusal([lost, ran].concat())
@@ -107,11 +144,12 @@ impl Awaiting for ModelHalo {
             Event::Unanswered {
                 id: taking::FOLLOWED,
                 writes,
+                height,
                 why,
                 ..
             } => {
                 let placement = hosted::placement(&ctx).await?;
-                taking::unanswered(&ctx, &placement.node, &writes, why).await
+                taking::unanswered(&ctx, &placement.node, height, &writes, why).await
             }
             Event::Seeded {
                 id: opening::FOLLOWED,
@@ -126,12 +164,27 @@ impl Awaiting for ModelHalo {
             }
             Event::Changed {
                 id: usage::FOLLOWED,
+                writes,
                 ..
-            } => usage::read(&ctx).await,
+            } => usage::changed(&ctx, writes, None).await,
+            Event::Unanswered {
+                id: usage::FOLLOWED,
+                writes,
+                why,
+                ..
+            } => usage::changed(&ctx, writes, Some(why)).await,
             Event::Seeded {
                 id: usage::FOLLOWED,
+                entries,
                 ..
-            } => Ok(()),
+            } => usage::read(&ctx, entries, None).await,
+            Event::Lane {
+                lane,
+                arrived: Arrived::Opened { stream, .. },
+            } if lane == contract::login::lane(&ctx.env().program) => {
+                let placement = hosted::placement(&ctx).await?;
+                login::asked(&ctx, &placement.node, stream).await
+            }
             event => match halo_queue::placed_calls_assigned(&ctx, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,
                 None => Ok(()),

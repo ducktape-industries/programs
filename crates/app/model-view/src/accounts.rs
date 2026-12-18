@@ -1,6 +1,6 @@
-//! The model accounts model holds on chain, each provider's in the order model asks them: whose each
-//! is, whether its node took, lapsed or failed it, and Up and Down for a member of model's owners
-//! group. One added is sealed by the host for the node the person chose and sent as model's Add.
+//! The model accounts model holds on chain, each provider's in the order model asks them, as model's
+//! Status tells them, and the form that adds one: sealed by the host for the node the person chose,
+//! sent as model's Register under the name they gave it, or as Add when one signs in again.
 use halo_contract as halo;
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
@@ -10,7 +10,7 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::{Agents, applied, read};
+use crate::{Models, applied, page};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Kind {
@@ -79,7 +79,7 @@ pub(crate) struct Login {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Held {
-    pub accounts: Vec<model::Account>,
+    pub accounts: Vec<model::AccountStatus>,
     pub orders: bool,
 }
 
@@ -87,7 +87,7 @@ pub(crate) struct Held {
 pub(crate) struct ModelNodes {
     pub nodes: Vec<Vec<u8>>,
     pub here: Option<Vec<u8>>,
-    pub program: String,
+    pub runs_as: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -95,6 +95,7 @@ pub(crate) struct ModelNodes {
 pub(crate) struct AccountsDraft {
     pub kind: Kind,
     pub node: Option<Vec<u8>>,
+    pub label: TextField,
     pub key: TextField,
     pub pasted: TextField,
     pub shown: bool,
@@ -102,7 +103,7 @@ pub(crate) struct AccountsDraft {
     pub login: Option<Login>,
     pub problem: Option<String>,
     #[serde(skip)]
-    pub held: Loadable<Held>,
+    pub held: Reread<Held>,
     #[serde(skip)]
     pub model_nodes: Loadable<ModelNodes>,
     #[serde(skip)]
@@ -119,6 +120,7 @@ pub(crate) enum Press {
     Open,
     Finish,
     Remove(String, String),
+    Rename(model::Registered, String),
     Move(String, String, u64),
     Done(Result<Option<Login>, String>),
 }
@@ -133,6 +135,7 @@ pub(crate) enum Step {
         ask: ModelSealAsk,
         to: ModelTo,
         kind: model::Kind,
+        label: Option<String>,
     },
     Op(model::Op),
 }
@@ -153,7 +156,7 @@ impl AccountsDraft {
             .map_or(&[][..], |held| held.accounts.as_slice());
         let taken = |n: &usize| {
             held.iter()
-                .any(|account| account.name == format!("{stem}{n}"))
+                .any(|row| row.account.name == format!("{stem}{n}"))
         };
         let free = (1..).find(|n| !taken(n)).unwrap_or(1);
         format!("{stem}{free}")
@@ -174,7 +177,8 @@ impl AccountsDraft {
     fn model_program(&self) -> String {
         self.model_nodes
             .ready()
-            .map_or_else(String::new, |placed| placed.program.clone())
+            .and_then(|placed| placed.runs_as.clone())
+            .unwrap_or_default()
     }
 
     fn chosen_to_add(&self) -> Result<(Vec<u8>, String), String> {
@@ -188,6 +192,13 @@ impl AccountsDraft {
                 let node = self.chosen().ok_or_else(|| none.to_owned())?;
                 Ok((node, self.model_program()))
             }
+        }
+    }
+
+    fn given(&self) -> Option<String> {
+        match self.again {
+            Some(_) => None,
+            None => Some(self.label.text().trim().to_owned()),
         }
     }
 
@@ -225,7 +236,13 @@ impl AccountsDraft {
             to: to.clone(),
         };
         let kind = model::Kind::Key;
-        Then::Send(Box::new(Step::Seal { ask, to, kind }))
+        let label = self.given();
+        Then::Send(Box::new(Step::Seal {
+            ask,
+            to,
+            kind,
+            label,
+        }))
     }
 
     pub fn press(&mut self, press: Press, me: Option<u64>) -> Then {
@@ -260,6 +277,10 @@ impl AccountsDraft {
                         return Then::Stay;
                     }
                 };
+                if self.given().is_some_and(|label| label.is_empty()) {
+                    self.problem = Some("Give the account a name.".into());
+                    return Then::Stay;
+                }
                 let to = match (&self.again, me) {
                     (Some(again), _) => ModelTo {
                         node,
@@ -323,10 +344,14 @@ impl AccountsDraft {
                     ask,
                     to: login.to,
                     kind,
+                    label: self.given(),
                 }))
             }
             Press::Remove(provider, name) => {
                 Then::Send(Box::new(Step::Op(model::Op::Remove { provider, name })))
+            }
+            Press::Rename(account, label) => {
+                Then::Send(Box::new(Step::Op(model::Op::Label { account, label })))
             }
             Press::Move(provider, name, at) => {
                 let order = model::Op::Order { provider, name, at };
@@ -358,15 +383,18 @@ pub(crate) fn ordered(mut nodes: Vec<Vec<u8>>, here: Option<&[u8]>) -> Vec<Vec<u
     nodes
 }
 
-pub(crate) fn in_order(mut accounts: Vec<model::Account>, order: &[String]) -> Vec<model::Account> {
+pub(crate) fn in_order(
+    mut accounts: Vec<model::AccountStatus>,
+    order: &[String],
+) -> Vec<model::AccountStatus> {
     let place = |name: &String| order.iter().position(|listed| listed == name);
-    accounts.sort_by_key(|account| place(&account.name).unwrap_or(order.len()));
+    accounts.sort_by_key(|held| place(&held.account.name).unwrap_or(order.len()));
     accounts
 }
 
-pub(crate) fn moves(accounts: &[model::Account], orders: bool) -> Vec<[Option<u64>; 2]> {
+pub(crate) fn moves(accounts: &[model::AccountStatus], orders: bool) -> Vec<[Option<u64>; 2]> {
     let mut moves = Vec::with_capacity(accounts.len());
-    for same in accounts.chunk_by(|one, next| one.provider == next.provider) {
+    for same in accounts.chunk_by(|one, next| one.account.provider == next.account.provider) {
         let last = same.len() - 1;
         for place in 0..same.len() {
             let up = (orders && place > 0).then(|| place as u64 - 1);
@@ -384,7 +412,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         return Ok(ModelNodes {
             nodes: Vec::new(),
             here,
-            program: String::new(),
+            runs_as: None,
         });
     };
     let slots = all_pages(|after| {
@@ -401,7 +429,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     Ok(ModelNodes {
         nodes: ordered(nodes, here.as_deref()),
         here,
-        program: running.program,
+        runs_as: Some(running.program),
     })
 }
 
@@ -430,9 +458,7 @@ async fn orders(host: &Host, account: u64) -> Result<bool, Error> {
 
 pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     let read = host
-        .query_all(|after| model::ask::Accounts {
-            page: read::page(after),
-        })
+        .query_all(|after| model::ask::Status { page: page(after) })
         .await;
     let rows = match read {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
@@ -442,8 +468,7 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     for same in rows.chunk_by(|one, next| one.account.provider == next.account.provider) {
         let provider = same[0].account.provider.clone();
         let order = host.query(model::ask::Order { provider }).await?;
-        let held = same.iter().map(|held| held.account.clone()).collect();
-        accounts.extend(in_order(held, &order));
+        accounts.extend(in_order(same.to_vec(), &order));
     }
     let orders = match me {
         Some(account) if !accounts.is_empty() => orders(&host, account).await?,
@@ -479,23 +504,39 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
                 Err("the app sealed an account before its sign-in".into())
             }
         },
-        Step::Seal { ask, to, kind } => {
+        Step::Seal {
+            ask,
+            to,
+            kind,
+            label,
+        } => {
             let ModelSealAnswer::Sealed { node, base, sealed } = sealed(&host, ask).await? else {
                 return Err("the app began a sign-in nobody asked for".into());
             };
-            let add = model::Op::Add {
-                node,
-                name: to.name,
-                base,
-                kind,
-                sealed,
+            let name = to.name;
+            let op = match label {
+                Some(label) => model::Op::Register {
+                    node,
+                    name,
+                    base,
+                    kind,
+                    sealed,
+                    label,
+                },
+                None => model::Op::Add {
+                    node,
+                    name,
+                    base,
+                    kind,
+                    sealed,
+                },
             };
-            submitted(&host, add).await.map(|()| None)
+            submitted(&host, op).await.map(|()| None)
         }
     }
 }
 
-impl Agents {
+impl Models {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         self.read_held(cx);
         let host = cx.host();
@@ -504,17 +545,24 @@ impl Agents {
         });
     }
 
-    fn read_held(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let me = self.me;
-        cx.load(self, held(host, me), |view| &mut view.accounts.held);
+    pub(crate) fn read_held(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.accounts.held,
+            |view, cx| held(cx.host(), view.me),
+            Self::read_held,
+        );
     }
 
     pub(crate) fn press_account(&mut self, press: Press, cx: &mut Context<Self>) {
         match self.accounts.press(press, self.me) {
             Then::Stay => {}
             Then::Open(url) => cx.host().open_link(&url),
-            Then::Reread => self.read_held(cx),
+            Then::Reread => {
+                self.renaming = None;
+                self.removing = None;
+                self.read_held(cx);
+            }
             Then::Send(step) => {
                 let host = cx.host();
                 let sending = async move { Ok::<_, Error>(sent(host, step).await) };

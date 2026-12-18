@@ -96,7 +96,7 @@ enum Next {
 
 pub(crate) const VENDOR_HINT: &str = "The model as its vendor names it, like claude-opus-5-5.";
 pub(crate) const PROVIDER_PICK_HINT: &str =
-    "The provider whose accounts answer it: Model accounts lists each one's.";
+    "The provider whose accounts answer it: Models lists each one's.";
 pub(crate) const CREATE_INTRO: &str = "A new account you manage, handed to harness.";
 pub(crate) const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
 

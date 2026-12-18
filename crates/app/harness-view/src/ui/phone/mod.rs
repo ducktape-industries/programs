@@ -1,12 +1,11 @@
 //! Agents under a finger, in the kit's touch look: the desktop's screens as a stack of pages whose
-//! depth the screen fixes (`agents`, `agent`, `thread`, `accounts`, `create`, with `parts` they share);
+//! depth the screen fixes (`agents`, `agent`, `thread`, `create`, with `parts` they share);
 //! a page's writes open as a sheet from its title row, a frame's facts from a long press.
 use view::design::{Ladder, Nav, TOUCH};
 use view::prelude::*;
 
 use crate::{Agents, Screen};
 
-mod accounts;
 mod agent;
 mod agents;
 mod create;
@@ -29,7 +28,6 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
             thread::sheet(view, cx, &theme, ladder),
         ),
         Screen::Usage(id) => (thread::usage(view, id, cx, &theme, ladder), None),
-        Screen::Accounts => (accounts::page(view, cx, &theme, ladder), None),
         Screen::Create => (create::page(view, cx, &theme, ladder), None),
     };
     let sheet = crate::policies::sheet(view, cx, ladder, &theme)

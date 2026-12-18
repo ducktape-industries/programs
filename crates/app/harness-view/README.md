@@ -12,15 +12,7 @@ Stats tab. Explicit links and restored details keep their destination.
 
 ## Model accounts
 
-`src/accounts.rs` reads the accounts and their order from model, and asks ownership
-whether the reader belongs to model's owners group. It keeps the account draft and
-handles each press. An account added is sealed by the host for the node chosen and for
-the program whose slots listed that node, by the id programs names it on this network,
-since a node opens a sealed value only for that program. `src/ui/accounts.rs` turns those results into the same account
-names, states, available moves, sign-in and removal actions for both layouts.
-
-The desktop section places actions beside each account. On a phone,
-`src/ui/phone/accounts.rs` owns the page title and the scrolling body. The explanation
-and form use the width between the list insets. Account kinds and nodes are vertical
-choices. Each account's text and sign-in action sit above separate Up, Down and Remove
-positions. An unavailable move leaves its position empty, not a button.
+The accounts agents are served with are the `model` program's, and they are shown and changed
+in its own view, Models (`crates/app/model-view`). This view only reads them:
+`src/read.rs` counts each provider's accounts and how many are ready now, and
+`src/ui/providers.rs` offers those providers where an agent's setup picks one.

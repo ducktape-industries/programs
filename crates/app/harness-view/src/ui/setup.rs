@@ -6,7 +6,7 @@ use view::Div;
 use view::design::{Ladder, space};
 use view::prelude::*;
 
-use super::accounts::providers;
+use super::providers::providers;
 use super::{pick, thinking_picker};
 use crate::Agents;
 use crate::create::{PROVIDER_PICK_HINT, VENDOR_HINT};

@@ -1,20 +1,36 @@
 use super::*;
 
-const RUNNING: &str = "pond/model-of-this-network";
-
 fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
     let nodes = nodes.iter().map(|node| vec![*node; 32]).collect();
     AccountsDraft {
+        label: TextField::new("Work Claude".to_owned()),
         held: Loadable::Ready(Held {
-            accounts,
+            accounts: accounts.into_iter().map(held).collect(),
             orders: false,
-        }),
+        })
+        .into(),
         model_nodes: Loadable::Ready(ModelNodes {
             nodes,
             here: None,
-            program: RUNNING.into(),
+            runs_as: Some(model::PROGRAM.to_owned()),
         }),
         ..AccountsDraft::default()
+    }
+}
+
+fn held(account: model::Account) -> model::AccountStatus {
+    model::AccountStatus {
+        account,
+        registration: Some(1),
+        label: None,
+        as_of: 0,
+        restricted_until: None,
+        refusal_until: None,
+        observations: model::Observations::default(),
+        last_check: None,
+        checking: false,
+        answered: 0,
+        limited: 0,
     }
 }
 
@@ -42,7 +58,7 @@ fn to(provider: &str, name: &str, node: u8) -> ModelTo {
         provider: provider.into(),
         name: name.into(),
         node: vec![node; 32],
-        program: RUNNING.into(),
+        program: model::PROGRAM.to_owned(),
     }
 }
 
@@ -68,16 +84,6 @@ fn the_node_chosen_is_the_one_sealed_for() {
         to: to("openai", "chatgpt-15-1", 2),
     };
     assert_eq!(step, begun);
-}
-
-#[test]
-fn an_account_is_sealed_for_the_program_its_nodes_run_not_the_contracts_own_id() {
-    let mut draft = draft(&[1], Vec::new());
-    let Step::Begin { to, .. } = sent(draft.press(Press::Add, Some(31))) else {
-        panic!("a sign-in begins");
-    };
-    assert_eq!(to.program, RUNNING);
-    assert_ne!(to.program, model::PROGRAM);
 }
 
 #[test]
@@ -117,8 +123,51 @@ fn a_key_is_sealed_and_asked_for_before_it_is() {
         },
         to: into,
         kind: model::Kind::Key,
+        label: Some("Work Claude".into()),
     };
     assert_eq!(step, sealing);
+}
+
+#[test]
+fn an_account_is_not_added_without_the_name_its_registrant_gives_it() {
+    let mut draft = draft(&[1], Vec::new());
+    draft.label = TextField::new("  ".to_owned());
+    assert!(matches!(draft.press(Press::Add, Some(31)), Then::Stay));
+    assert_eq!(draft.problem.as_deref(), Some("Give the account a name."));
+}
+
+#[test]
+fn a_sign_in_again_keeps_the_name_the_account_has() {
+    let mut draft = draft(&[1], Vec::new());
+    draft.label = TextField::default();
+    draft.press(Press::Again(account("claude-31-1", "anthropic")), Some(31));
+    let into = to("anthropic", "claude-31-1", 1);
+    let login = Login {
+        login: "l".into(),
+        url: "https://claude.ai/oauth/authorize".into(),
+        to: into.clone(),
+    };
+    sent(draft.press(Press::Add, Some(31)));
+    draft.press(Press::Done(Ok(Some(login))), Some(31));
+    draft.pasted = TextField::new("code".to_owned());
+    let step = sent(draft.press(Press::Finish, Some(31)));
+    assert!(matches!(step, Step::Seal { label: None, .. }));
+}
+
+#[test]
+fn a_rename_sends_models_label_for_that_registration() {
+    let mut draft = draft(&[1], vec![account("claude-31-1", "anthropic")]);
+    let account = model::Registered {
+        provider: "anthropic".into(),
+        name: "claude-31-1".into(),
+        number: Some(1),
+    };
+    let press = Press::Rename(account.clone(), "Eddy Max".into());
+    let label = model::Op::Label {
+        account,
+        label: "Eddy Max".into(),
+    };
+    assert_eq!(sent(draft.press(press, Some(31))), Step::Op(label));
 }
 
 #[test]
@@ -144,6 +193,7 @@ fn a_begun_sign_in_opens_its_page_seals_once_finished_and_rereads_once_added() {
         },
         to: into,
         kind: model::Kind::Grant,
+        label: Some("Work Claude".into()),
     };
     assert_eq!(step, finished);
     assert!(matches!(
@@ -257,8 +307,9 @@ fn accounts_stand_in_the_order_model_asks_them() {
         account("claude-18-1", "anthropic"),
     ];
     let order = ["claude-18-1".to_owned(), "claude-15-1".to_owned()];
+    let held = held.into_iter().map(self::held).collect();
     let names: Vec<String> = (in_order(held, &order).into_iter())
-        .map(|account| account.name)
+        .map(|held| held.account.name)
         .collect();
     assert_eq!(names, ["claude-18-1", "claude-15-1", "claude-15-2"]);
 }
@@ -270,7 +321,8 @@ fn an_owner_moves_each_account_only_among_its_providers() {
         account("claude-18-1", "anthropic"),
         account("claude-31-2", "anthropic"),
         account("chatgpt-31-1", "openai"),
-    ];
+    ]
+    .map(held);
     assert_eq!(
         moves(&held, true),
         [

@@ -1,6 +1,9 @@
 //! The model extension's ops: the accounts of one network pool, each added sealed to a node model
 //! runs on and kept ready, lapsed or failed by that node, a model call harness asks in the harness
 //! wire, and the answers, events, ends, limits and usage reads nodes send back.
+mod evidence;
+pub use evidence::*;
+pub mod login;
 pub mod usage;
 
 use abi::BlobId;
@@ -17,6 +20,19 @@ mod examples;
 pub const PROGRAM: &str = "ducktape-industries/model";
 pub const LIMITED: &str = "model_limited";
 pub const REFUSED: &str = "model_refused";
+const ACCOUNT_CONTEXT: &str = "x-harness-account-context";
+const QUOTA: &str = "quota";
+
+pub fn with_quota(mut head: Head) -> Head {
+    head.headers.push((ACCOUNT_CONTEXT.into(), QUOTA.into()));
+    head
+}
+
+pub fn asks_quota(head: &Head) -> bool {
+    head.headers
+        .iter()
+        .any(|(key, value)| key.eq_ignore_ascii_case(ACCOUNT_CONTEXT) && value == QUOTA)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Kind {
@@ -82,6 +98,19 @@ pub struct Ask {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Registered {
+    pub provider: String,
+    pub name: String,
+    pub number: Option<u64>,
+}
+
+impl Registered {
+    pub fn key(&self) -> (String, String) {
+        (self.provider.clone(), self.name.clone())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Addition {
     pub name: String,
     pub base: String,
@@ -101,12 +130,12 @@ pub enum Registration {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account in its provider's order (each added at its end, moved by the owners group's Order), whatever account the call names, so calls stay on one account until its provider limits it or reports a full account-wide usage window, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a call stays open until its node answers, fails or loses it, its requester withdraws it, or halo says its node holds model's placement no more, and no number of blocks ends it."
+    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire and model assigns the call at once to the node of the first account in the provider's order (each added at its end, moved by the owners group's Order) that may answer it now, whatever account the call names, so calls stay on one account until its provider limits it or reports a full account-wide usage window, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a later confirmed use, and is given a call only when no unlimited account is ready and its limit ends soonest; a call arriving while no account may answer it but one is still being checked, and a call its account gave back (limited, refused, lost before it delivered anything, or on a node that lost model's placement) while no other unlimited account is ready, waits on chain, named to no node, and model assigns it with the write that lets an account take it; a waiting call ends as no ready account once no account can take it, and otherwise a call stays open until its node answers, fails or loses it or its requester withdraws it, and no number of blocks ends it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai), its kind, and the account itself (credential included) sealed to the node's key. It joins the one pool once the node takes it.", example = crate::examples::add)]
+    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai), its kind, and the account itself (credential included) sealed to the node's key. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls left waiting with no account able to take them end as Unroutable ends them.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,
@@ -122,7 +151,7 @@ pub enum Op {
         name: String,
         state: State,
     } = 3,
-    #[tool_op(description = "harness alone asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
+    #[tool_op(description = "A calling program asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. On /turn the optional x-harness-account-context: quota requests a transient snapshot for the account actually assigned. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
     Request {
         provider: String,
         prefer: Option<String>,
@@ -137,23 +166,23 @@ pub enum Op {
     Events(Vec<Event>),
     #[tool_op(description = "The node a call names ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
     End { id: u64, events: u64, end: End },
-    #[tool_op(description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then or until its provider answers one of its calls with a 2xx, a call it is given only when no unlimited account is ready and its limit ends soonest, and hands this call to another unlimited ready account's node, or fails it when none is.", example = crate::examples::limited)]
+    #[tool_op(description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then or until its provider answers one of its calls with a 2xx, a call it is given only when no unlimited account is ready and its limit ends soonest, and gives this call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::limited)]
     Limited { id: u64, until: Option<u64> },
     #[tool_op(description = "model's own run that a call asked before calls waited with no expiry booked: the call goes on waiting for its node, now with no expiry. Anyone sending it does the same.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "The node a call names says the provider refused the call's account itself (its credential, its sign-in or its organization), in the provider's words: model marks the account lapsed until it is added again and hands the call to another ready account's node, or fails it when none is ready.", example = crate::examples::refused)]
+    #[tool_op(description = "The node a call names says the provider refused the call's account itself (its credential, its sign-in or its organization), in the provider's words: model marks the account lapsed until it is added again and gives the call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::refused)]
     Refused { id: u64, why: String },
     #[tool_op(description = "Retired and refused: model passes no node over, so no node says it serves again.", example = crate::examples::serving)]
     Serving,
     #[tool_op(description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential and limit, and names its adder (its node's owner where none was named); the room its page has left lets go of the switches and last picks the pool no longer reads. Run it again until it says none are left.", example = crate::examples::migrate)]
     Migrate { limit: u64 },
-    #[tool_op(description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, as the accounts screen does when it opens.", example = crate::examples::ask_usage)]
+    #[tool_op(description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, independently of the read-only account status.", example = crate::examples::ask_usage)]
     AskUsage,
     #[tool_op(description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node. A full account-wide window limits that account through its reset even before a call is refused.", example = crate::examples::usage)]
     Usage(Vec<Used>),
     #[tool_op(description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A call delivered whole is named by no delivery.", example = crate::examples::withdraw)]
     Withdraw { delivery: Delivery },
-    #[tool_op(description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another ready account's node, or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends.", example = crate::examples::lost)]
+    #[tool_op(description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
     #[tool_op(description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: a node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key model's params name now; the node keeps the secret only if it is that key's.", example = crate::examples::opener)]
     Opener {
@@ -176,4 +205,23 @@ pub enum Op {
         node: Vec<u8>,
         accounts: Vec<Addition>,
     },
+    #[tool_op(description = "Anyone moves, a page at a time, the calls of a provider that wait on chain: each is assigned to the node of the account that may take it now (for a call an account gave back, an unlimited ready account other than that one), and a call no account can take is failed as no ready account: one an account gave back once no unlimited ready account but that one is left, and every waiting call once no ready account is left and no node is still checking a login. It books itself for the next block while more remain. Every op that changes an account, a usage reading or an attempt's end does the same, and so does Lost.", example = crate::examples::unroutable)]
+    Unroutable { provider: String },
+    #[tool_op(description = "Add a new account with a public display name, without replacing an existing login. The name the device sealed stays the account's key. Never include a login address in the public label.", example = crate::examples::register)]
+    Register {
+        node: Vec<u8>,
+        name: String,
+        base: String,
+        kind: Kind,
+        sealed: Vec<u8>,
+        label: String,
+    },
+    #[tool_op(description = "Change the public display name of a registration you added. An empty label shows its original name. Does not replace the login or change the account order, limits or usage.", example = crate::examples::label)]
+    Label { account: Registered, label: String },
+    #[tool_op(description = "The holding node reports up to one halo page of registrations it opened and checked against the declared provider, name and credential kind, ready or failed. A replaced registration is ignored.", example = crate::examples::checked)]
+    Checked(Vec<(Registered, State)>),
+    #[tool_op(description = "The assigned node delivers one attempt's events (up to a halo page) or outcome, including what it learned about the account. Only this attempt can finish the call, and only the same registration can receive its evidence.", example = crate::examples::report)]
+    Report { attempt: Attempt, report: Report },
+    #[tool_op(description = "A holding node returns up to one halo page of the readings model asked for, with each registration and revision as assigned. Earlier readings do not replace later evidence.", example = crate::examples::measured)]
+    Measured(Vec<Measurement>),
 }

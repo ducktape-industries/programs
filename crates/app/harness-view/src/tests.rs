@@ -1,5 +1,3 @@
-mod account_order;
-mod add_form;
 mod armed;
 mod busy;
 mod compact_at;
@@ -326,21 +324,17 @@ struct Net {
     bound: Vec<u64>,
     // model's calls not answered yet, each named to its node
     pending: Vec<model::Call>,
+    // model's calls no node took yet
+    queued: Vec<model::Queued>,
     runs_no_model: bool,
     model_runs_as: &'static str,
     harness_runs_as: &'static str,
-    halo: Vec<(Vec<u8>, Vec<&'static str>)>,
-    halo_refuses: bool,
-    here: Option<Vec<u8>>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
-    model_order: Vec<String>,
-    model_owners: Option<u64>,
-    owners_group: Vec<u64>,
 }
 
 // The one node model's accounts are held on.
@@ -491,6 +485,7 @@ impl Default for Net {
             topics: Vec::new(),
             bound: Vec::new(),
             pending: vec![turn_request(41, 7, 9001)],
+            queued: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
             failing: Vec::new(),
@@ -498,12 +493,6 @@ impl Default for Net {
             runs_no_model: false,
             model_runs_as: model::PROGRAM,
             harness_runs_as: harness::PROGRAM,
-            halo: Vec::new(),
-            halo_refuses: false,
-            here: None,
-            model_order: Vec::new(),
-            model_owners: None,
-            owners_group: Vec::new(),
         }
     }
 }
@@ -1024,9 +1013,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                 ownership::Query::Defaults { .. } => ownership::Reply::Defaults(page(Vec::new())),
                 ownership::Query::OnlyMe { .. } => ownership::Reply::OnlyMe(None),
                 ownership::Query::Open { .. } => ownership::Reply::Open(None),
-                ownership::Query::InGroup { group, account } => ownership::Reply::InGroup(
-                    net.model_owners == Some(group) && net.owners_group.contains(&account),
-                ),
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });
@@ -1082,16 +1068,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         }
         Ok(match query {
             model::Query::Accounts { .. } => model::Reply::Accounts(page(net.models.clone())),
-            model::Query::Order { provider } => {
-                let mut names: Vec<String> = (net.models.iter())
-                    .filter(|held| held.account.provider == provider)
-                    .map(|held| held.account.name.clone())
-                    .collect();
-                let place = |name: &String| net.model_order.iter().position(|it| it == name);
-                names.sort_by_key(|name| place(name).unwrap_or(usize::MAX));
-                model::Reply::Order(names)
-            }
-            model::Query::Owners => model::Reply::Owners(net.model_owners),
             model::Query::Ready { provider } => {
                 let count = net
                     .serving
@@ -1107,71 +1083,10 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .cloned()
                     .collect(),
             )),
+            model::Query::Queued { .. } => model::Reply::Queued(page(net.queued.clone())),
             other => panic!("unexpected model query: {other:?}"),
         })
     });
-    let shared = net.clone();
-    cx.host().handle::<view::methods::ChainStorage>(move |_| {
-        let Some(node_key) = shared.borrow().here.clone() else {
-            return Err(view::host::Error::new(
-                view::methods::refusal::UNKNOWN_REQUEST,
-                "This node does not report storage observations.",
-            ));
-        };
-        Ok(view::methods::storage::StoragePage {
-            node_key,
-            observed_at_ms: 0,
-            tip_height: 0,
-            disk: None,
-            workspace: Vec::new(),
-            blobs: view::methods::storage::BlobLog::default(),
-            namespaces: view::methods::storage::NamespacePage {
-                total: 0,
-                rows: Vec::new(),
-                next: None,
-            },
-        })
-    });
-    let shared = net.clone();
-    cx.host()
-        .handle::<Query<halo_contract::Contract>>(move |query| {
-            let net = shared.borrow();
-            if net.halo_refuses {
-                return Err(view::host::Error::new(
-                    program::code::UNKNOWN_PROGRAM,
-                    halo_contract::PROGRAM,
-                ));
-            }
-            Ok(match query {
-                halo_contract::Query::SlotsOf { program, after, .. } => {
-                    let mut placed = (0..)
-                        .zip(&net.halo)
-                        .filter(|(_, (_, programs))| programs.iter().any(|name| *name == program))
-                        .filter(|(_, (key, _))| after.as_ref().is_none_or(|after| key > after))
-                        .map(|(id, (key, _))| halo_contract::Placement {
-                            id,
-                            node: key.clone(),
-                            program: program.clone(),
-                            code: abi::BlobId::Sha256([9; 32]),
-                            grants: Vec::new(),
-                            folder: None,
-                            by: EDDY,
-                            since: 1,
-                        });
-                    let first = placed.next();
-                    let next = first
-                        .as_ref()
-                        .filter(|_| placed.next().is_some())
-                        .map(|placement| placement.node.clone());
-                    halo_contract::Reply::SlotsOf {
-                        height: 1,
-                        placements: first.into_iter().collect(),
-                        next,
-                    }
-                }
-                query => panic!("unexpected halo query: {query:?}"),
-            })
-        });
     let shared = net.clone();
     cx.host().handle::<Query<chat::Chat>>(move |query| {
         let net = shared.borrow();
@@ -2680,11 +2595,6 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         ),
         ("D2-no-node", open(unserved(), false, &["agent-12"]), DESK),
         (
-            "D4-accounts",
-            open(Net::default(), false, &["agents-accounts"]),
-            DESK,
-        ),
-        (
             "D2-setup-edit",
             open(
                 Net::default(),
@@ -2763,11 +2673,6 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
                 true,
                 &["agent-12", "agent-tab-conversations", "thread-7"],
             ),
-            PHONE,
-        ),
-        (
-            "P4-accounts",
-            open(Net::default(), true, &["agents-accounts"]),
             PHONE,
         ),
         ("P5-create", create(true), PHONE),

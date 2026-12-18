@@ -7,7 +7,7 @@ use view::design::{size, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::accounts::providers;
+use super::providers::providers;
 use super::{back, caption, thinking_picker};
 use crate::Agents;
 use crate::create::{

@@ -1,0 +1,258 @@
+//! Models against a fake host: the accounts model's Status tells, drawn with their standing and
+//! the usage model holds; the menu's rename sent as model's Label; and a login's name asked of
+//! the node holding it and opened for the account that added it.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use model::login::{Answer, Drawn, Request, sealed};
+use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
+use view::methods::{CallLane, ChainStorage, HostRandom, KeySign};
+use view::testing::TestAppContext;
+
+use super::*;
+
+const EDDY: u64 = 18;
+const NOON: u64 = 1_790_000_000_000;
+const HOUR: u64 = 3_600_000;
+const RUNS_AS: &str = "ducktape-industries/model";
+const ROW: &str = "anthropic-claude-18-1";
+
+type Sent = Rc<RefCell<Vec<model::Op>>>;
+
+fn node() -> Vec<u8> {
+    vec![0x0c; 32]
+}
+
+fn held(name: &str, label: Option<&str>, state: State) -> AccountStatus {
+    AccountStatus {
+        account: Account {
+            provider: "anthropic".into(),
+            name: name.into(),
+            node: node(),
+            base: "https://api.anthropic.com".into(),
+            kind: Kind::Grant,
+            owner: EDDY,
+            state,
+        },
+        registration: Some(4),
+        label: label.map(str::to_owned),
+        as_of: NOON,
+        restricted_until: None,
+        refusal_until: None,
+        observations: Observations::default(),
+        last_check: None,
+        checking: false,
+        answered: 0,
+        limited: 0,
+    }
+}
+
+fn seen(name: &str, used: u64) -> Observation {
+    Observation {
+        window: model::UsageWindow {
+            name: name.into(),
+            used,
+            reset: NOON + HOUR,
+        },
+        source: OriginOfReading::ProviderReply,
+        at: NOON - HOUR,
+        revision: 3,
+        disputed: false,
+        restricts: false,
+    }
+}
+
+fn page<T>(items: Vec<T>) -> model::PageResponse<T> {
+    model::PageResponse {
+        height: 1,
+        items,
+        next: None,
+    }
+}
+
+fn placed(program: String) -> halo_contract::Placement {
+    halo_contract::Placement {
+        id: 1,
+        node: node(),
+        program,
+        code: abi::BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: EDDY,
+        since: 1,
+    }
+}
+
+fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
+    let mut cx = TestAppContext::new();
+    let sent = Sent::default();
+    let ops = sent.clone();
+    cx.host().handle::<Submit<model::Model>>(move |op| {
+        ops.borrow_mut().push(op);
+        Ok(Submitted::Applied {
+            frame: [0; 32],
+            until: 0,
+            output: Vec::new(),
+        })
+    });
+    cx.host().handle::<Query<model::Model>>(move |query| {
+        Ok(match query {
+            model::Query::Status { .. } => model::Reply::Status(page(accounts.clone())),
+            model::Query::Order { provider } => {
+                let same = accounts
+                    .iter()
+                    .filter(|held| held.account.provider == provider);
+                model::Reply::Order(same.map(|held| held.account.name.clone()).collect())
+            }
+            model::Query::Owners => model::Reply::Owners(None),
+            other => panic!("unexpected model query: {other:?}"),
+        })
+    });
+    cx.host().handle::<Query<programs::Programs>>(|query| {
+        Ok(match query {
+            programs::Query::Program(_) => programs::Reply::Program {
+                height: 1,
+                entry: Some(programs::Entry {
+                    code: abi::BlobId::Sha256([9; 32]),
+                    program: RUNS_AS.to_owned(),
+                    params: Vec::new(),
+                }),
+            },
+            other => panic!("unexpected programs query: {other:?}"),
+        })
+    });
+    cx.host().handle::<Query<halo_contract::Contract>>(|query| {
+        Ok(match query {
+            halo_contract::Query::SlotsOf { program, .. } => halo_contract::Reply::SlotsOf {
+                height: 1,
+                placements: vec![placed(program)],
+                next: None,
+            },
+            other => panic!("unexpected halo query: {other:?}"),
+        })
+    });
+    cx.host().handle::<ChainStorage>(|_| {
+        Err(view::host::Error::new(
+            view::methods::refusal::UNKNOWN_REQUEST,
+            "This node does not report storage observations.",
+        ))
+    });
+    cx.open::<Models>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(EDDY),
+        signer: "ab".repeat(32),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    (cx, sent)
+}
+
+fn tap(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_click(key);
+    cx.run_until_parked();
+}
+
+#[test]
+fn each_account_shows_its_name_its_standing_and_the_usage_model_holds() {
+    let mut named = held("claude-18-1", Some("Eddy's Max"), State::Ready);
+    named.observations.periods = vec![seen("five_hour", 370_000)];
+    let why = "the token URL answered 400";
+    let lapsed = held("claude-18-2", None, State::Lapsed(why.into()));
+    let (cx, _) = seated(vec![named, lapsed]);
+    let shown = cx.texts();
+    let says = |text: &str| shown.iter().any(|said| said.contains(text));
+    assert!(says("Eddy's Max"), "{shown:?}");
+    assert!(says("Added by you · node 0c0c · claude-18-1"), "{shown:?}");
+    assert!(says("Ready"), "{shown:?}");
+    assert!(says("5 hours"), "{shown:?}");
+    assert!(says("37% used"), "{shown:?}");
+    assert!(says("from a call's reply · no use since"), "{shown:?}");
+    assert!(says("Sign-in lapsed"), "{shown:?}");
+    assert!(says(why), "{shown:?}");
+    assert!(says("Usage unknown"), "{shown:?}");
+    assert!(says("Sign in again to read it."), "{shown:?}");
+    assert!(!says("0% used"), "{shown:?}");
+    assert!(cx.find("account-again-anthropic-claude-18-2").is_some());
+    assert!(cx.find("account-again-anthropic-claude-18-1").is_none());
+}
+
+#[test]
+fn a_rename_from_the_menu_is_sent_as_models_label_for_that_registration() {
+    let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    tap(&mut cx, &format!("account-more-{ROW}"));
+    cx.simulate_bounds("account-menu-anchor", (20., 100.), (24., 24.));
+    cx.run_until_parked();
+    tap(&mut cx, "account-menu/rename");
+    cx.simulate_input("account-rename-name", "Eddy's Max");
+    tap(&mut cx, "account-rename-save");
+    let account = model::Registered {
+        provider: "anthropic".into(),
+        name: "claude-18-1".into(),
+        number: Some(4),
+    };
+    let label = "Eddy's Max".to_owned();
+    assert_eq!(*sent.borrow(), vec![model::Op::Label { account, label }]);
+    assert!(cx.find("account-rename-name").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_account_is_removed_only_once_its_removal_is_confirmed() {
+    let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    tap(&mut cx, &format!("account-more-{ROW}"));
+    tap(&mut cx, "account-sheet-remove");
+    assert!(sent.borrow().is_empty());
+    assert!(cx.has_text("Remove claude-18-1?"), "{:?}", cx.texts());
+    tap(&mut cx, "account-remove-confirm");
+    let removed = model::Op::Remove {
+        provider: "anthropic".into(),
+        name: "claude-18-1".into(),
+    };
+    assert_eq!(*sent.borrow(), vec![removed]);
+}
+
+#[test]
+fn the_account_that_added_a_login_is_shown_the_name_its_node_sealed_to_it() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    cx.host().handle::<KeySign>(|_| Ok(vec![7; 64]));
+    cx.host().handle::<CallLane>(|call| {
+        assert_eq!(call.lane, format!("{RUNS_AS}/login"));
+        assert_eq!(call.node, node());
+        let asked: Request = borsh::from_slice(&call.body).unwrap();
+        assert_eq!(asked.key, vec![0xab; 32]);
+        let drawn = Drawn {
+            key: [5; 32],
+            nonce: [6; 24],
+            ephemeral: [8; 32],
+        };
+        let named = sealed(&asked.to, &asked.account, EDDY, "eddy@example.com", &drawn);
+        Ok(borsh::to_vec(&Answer::Named(named.unwrap())).unwrap())
+    });
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    tap(&mut cx, &format!("account-more-{ROW}"));
+    tap(&mut cx, "account-sheet-login");
+    let shown = cx.texts();
+    let named = "eddy@example.com · only you see this";
+    assert!(shown.iter().any(|said| said == named), "{shown:?}");
+}
+
+#[test]
+fn one_who_did_not_add_an_account_is_offered_neither_its_name_nor_its_login() {
+    let mut theirs = held("claude-16-1", None, State::Ready);
+    theirs.account.owner = 16;
+    let (mut cx, _) = seated(vec![theirs]);
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    tap(&mut cx, "account-more-anthropic-claude-16-1");
+    assert!(
+        cx.find("account-sheet-remove").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find("account-sheet-rename").is_none());
+    assert!(cx.find("account-sheet-login").is_none());
+}

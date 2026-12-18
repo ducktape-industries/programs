@@ -17,6 +17,7 @@ const CLAUDE_WINDOWS: [&str; 4] = [
 ];
 const CHATGPT_WINDOWS: [&str; 2] = ["primary_window", "secondary_window"];
 const MILLIONTHS_PER_PERCENT: f64 = 10_000.;
+const FULL_IN_MILLIONTHS: u64 = 1_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -40,6 +41,11 @@ impl Source {
     }
 }
 
+pub fn identified(window: &UsageWindow) -> bool {
+    let name = window.name.as_str();
+    CLAUDE_WINDOWS.contains(&name) || CHATGPT_WINDOWS.contains(&name)
+}
+
 pub fn account_wide(window: &UsageWindow) -> bool {
     matches!(
         window.name.as_str(),
@@ -48,7 +54,6 @@ pub fn account_wide(window: &UsageWindow) -> bool {
 }
 
 pub fn full_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
-    const FULL_IN_MILLIONTHS: u64 = 1_000_000;
     windows
         .iter()
         .filter(|window| account_wide(window))
@@ -59,6 +64,16 @@ pub fn full_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
         })
         .filter(|reset| *reset > now)
         .max()
+}
+
+pub fn refused_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
+    let spent = windows
+        .iter()
+        .filter(|window| window.used >= FULL_IN_MILLIONTHS)
+        .map(|window| window.reset)
+        .filter(|reset| *reset > now)
+        .max();
+    full_until(windows, now).or(spent)
 }
 
 pub fn windows_of(

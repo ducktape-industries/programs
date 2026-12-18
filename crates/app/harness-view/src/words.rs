@@ -775,9 +775,15 @@ pub(crate) fn no_node_words(serving: usize) -> Option<&'static str> {
 }
 
 fn request_words(wait: &Wait) -> String {
-    let node: String = wait.node.iter().map(|byte| format!("{byte:02x}")).collect();
+    let place = match &wait.node {
+        Some(node) => {
+            let node: String = node.iter().map(|byte| format!("{byte:02x}")).collect();
+            format!("at node {node}")
+        }
+        None => "in the queue, taken by no node yet".to_owned(),
+    };
     format!(
-        "model call {} since block {} at node {node}",
+        "model call {} since block {} {place}",
         wait.id,
         design::grouped(wait.made)
     )

@@ -131,17 +131,15 @@ fn a_cut_summary_stream_reports_once_without_committing_its_terminal() {
     chain.at(request.made + 1, 0);
     event(chain, &request, 0, summary("must not commit after cut"));
     world.mention("held", "held input must not restart the cut summary");
-    chain
-        .submit(
-            signed(&NODE),
-            model::PROGRAM,
-            &model::Op::End {
-                id: request.id,
-                events: 1,
-                end: model::End::Cut("upstream disconnected".into()),
-            },
-        )
-        .unwrap();
+    by_node(
+        chain,
+        &model::Op::End {
+            id: request.id,
+            events: 1,
+            end: model::End::Cut("upstream disconnected".into()),
+        },
+    )
+    .unwrap();
     let stopped = thread_row(chain, thread);
     assert_eq!(stopped.summary, before.summary);
     assert_eq!(stopped.base, before.base);
@@ -169,31 +167,23 @@ fn event(chain: &MockChain, request: &Called, seq: u64, data: Vec<u8>) {
         seq,
         data,
     };
-    chain
-        .submit(
-            signed(&NODE),
-            model::PROGRAM,
-            &model::Op::Events(vec![event]),
-        )
-        .unwrap();
+    by_node(chain, &model::Op::Events(vec![event])).unwrap();
 }
 
 fn finish(chain: &MockChain, request: &Called, events: u64) {
-    chain
-        .submit(
-            signed(&NODE),
-            model::PROGRAM,
-            &model::Op::End {
-                id: request.id,
-                events,
-                end: model::End::Complete(abi::encode(&http::Response {
-                    status: 200,
-                    headers: vec![("content-type".into(), "text/event-stream".into())],
-                    body: Vec::new(),
-                })),
-            },
-        )
-        .unwrap();
+    by_node(
+        chain,
+        &model::Op::End {
+            id: request.id,
+            events,
+            end: model::End::Complete(abi::encode(&http::Response {
+                status: 200,
+                headers: vec![("content-type".into(), "text/event-stream".into())],
+                body: Vec::new(),
+            })),
+        },
+    )
+    .unwrap();
 }
 
 fn summary(text: &str) -> Vec<u8> {

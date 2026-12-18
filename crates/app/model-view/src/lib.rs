@@ -1,0 +1,342 @@
+//! Models: the model accounts the network's nodes serve agents with, as model's Status tells
+//! them: each one's standing, the usage its provider told and what happened since, and its place
+//! in its provider's order. `accounts` writes them, `login` asks which login one is, `ui` draws.
+mod accounts;
+mod login;
+#[cfg(test)]
+mod tests;
+mod ui;
+mod words;
+
+use serde::{Deserialize, Serialize};
+use view::methods::{Session, Submitted};
+use view::prelude::*;
+
+use accounts::{AccountsDraft, Press};
+
+pub(crate) const MENU: &str = "account-menu";
+
+pub(crate) type Item = (&'static str, &'static str, Act, bool);
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RowMenu {
+    pub account: model::Registered,
+    pub at: Option<view::Point<Pixels>>,
+    pub active: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Act {
+    Rename,
+    Login,
+    Move(u64),
+    Remove,
+}
+
+pub(crate) struct Renaming {
+    pub account: model::Registered,
+    pub name: TextField,
+}
+
+pub(crate) struct Login {
+    pub account: model::Registered,
+    pub shown: login::Shown,
+    asking: Option<Task<()>>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Models {
+    #[serde(default)]
+    accounts: AccountsDraft,
+    #[serde(skip)]
+    me: Option<u64>,
+    #[serde(skip)]
+    signer: Option<Vec<u8>>,
+    #[serde(skip)]
+    menu: Option<RowMenu>,
+    #[serde(skip)]
+    renaming: Option<Renaming>,
+    #[serde(skip)]
+    removing: Option<model::Registered>,
+    #[serde(skip)]
+    logins: Vec<Login>,
+}
+
+pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, String> {
+    match answer {
+        Ok(Submitted::Applied { output, .. }) => Ok(output),
+        answer => Err(design::failure(&answer).expect("only a landed write has no failure")),
+    }
+}
+
+pub(crate) fn page(after: Option<Vec<u8>>) -> model::PageRequest {
+    model::PageRequest {
+        after,
+        ..model::PageRequest::every()
+    }
+}
+
+pub(crate) fn registered(status: &model::AccountStatus) -> model::Registered {
+    model::Registered {
+        provider: status.account.provider.clone(),
+        name: status.account.name.clone(),
+        number: status.registration,
+    }
+}
+
+pub(crate) fn key(account: &model::Registered) -> String {
+    format!("{}-{}", account.provider, account.name)
+}
+
+pub(crate) fn more(account: &model::Registered) -> SharedString {
+    SharedString::from(format!("account-more-{}", key(account)))
+}
+
+impl View for Models {
+    const NAME: &'static str = "Models";
+    const DESCRIPTION: &'static str =
+        "The model accounts agents are served with: each one's limits, usage and order.";
+    const ICON: &'static str = "icons/gauge.svg";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Program,
+        Capability::Op,
+        Capability::Host,
+        Capability::Link,
+        Capability::Chain,
+        Capability::Key,
+        Capability::Lane,
+    ];
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.seated(session, cx),
+            Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<model::Model>>((), |view, change, cx| match change {
+            Ok(_) => view.read_held(cx),
+            Err(refusal) => cx.log_refused("model's live heads", &refusal),
+        })
+        .detach();
+        self.read_accounts(cx);
+    }
+}
+
+export_view!(Models);
+
+impl Models {
+    fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        let signer = login::unhex(&session.signer).filter(|key| !key.is_empty());
+        if (self.me, &self.signer) == (session.account, &signer) {
+            return;
+        }
+        self.me = session.account;
+        self.signer = signer;
+        self.logins.clear();
+        self.read_accounts(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn held(&self) -> &[model::AccountStatus] {
+        let held = self.accounts.held.ready();
+        held.map_or(&[][..], |held| held.accounts.as_slice())
+    }
+
+    pub(crate) fn status(&self, account: &model::Registered) -> Option<&model::AccountStatus> {
+        self.held().iter().find(|held| registered(held) == *account)
+    }
+
+    fn moves_of(&self, account: &model::Registered) -> [Option<u64>; 2] {
+        let Some(held) = self.accounts.held.ready() else {
+            return [None, None];
+        };
+        let moves = accounts::moves(&held.accounts, held.orders);
+        let rows = held.accounts.iter();
+        let at = rows.map(registered).position(|row| row == *account);
+        at.and_then(|at| moves.get(at).copied()).unwrap_or_default()
+    }
+
+    pub(crate) fn acts(&self, status: &model::AccountStatus) -> Vec<Item> {
+        let [up, down] = self.moves_of(&registered(status));
+        let mine = self.me == Some(status.account.owner);
+        let names_login = mine && status.account.kind == model::Kind::Grant;
+        let mut acts = Vec::new();
+        if mine {
+            acts.push(("rename", "Rename…", Act::Rename, false));
+        }
+        if names_login {
+            acts.push(("login", "Show sign-in email", Act::Login, false));
+        }
+        if let Some(at) = up {
+            acts.push(("up", "Move up", Act::Move(at), false));
+        }
+        if let Some(at) = down {
+            acts.push(("down", "Move down", Act::Move(at), false));
+        }
+        if self.me.is_some() {
+            acts.push(("remove", "Remove…", Act::Remove, true));
+        }
+        acts
+    }
+
+    pub(crate) fn open_menu(&mut self, account: model::Registered, cx: &mut Context<Self>) {
+        self.menu = Some(RowMenu {
+            account,
+            at: None,
+            active: 0,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn place_menu(
+        &mut self,
+        button: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        if menu.at.is_none() {
+            menu.at = Some(button.bottom_left());
+            window.focus(MENU);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn move_in_menu(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(menu) = &mut self.menu {
+            menu.active = index;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(menu) = self.menu.take() {
+            window.focus(more(&menu.account));
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn run(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.clone() else {
+            return;
+        };
+        self.close_menu(window, cx);
+        let account = menu.account;
+        let Some(status) = self.status(&account).cloned() else {
+            return;
+        };
+        match act {
+            Act::Rename => {
+                let name = TextField::new(status.label.unwrap_or_default());
+                self.renaming = Some(Renaming { account, name });
+            }
+            Act::Login => self.ask_login(account, status.account.node, cx),
+            Act::Move(at) => {
+                let press = Press::Move(account.provider, account.name, at);
+                self.press_account(press, cx);
+            }
+            Act::Remove => self.removing = Some(account),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn rename(&mut self, cx: &mut Context<Self>) {
+        let Some(renaming) = &self.renaming else {
+            return;
+        };
+        let label = renaming.name.text().trim().to_owned();
+        let press = Press::Rename(renaming.account.clone(), label);
+        self.press_account(press, cx);
+    }
+
+    pub(crate) fn remove(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.removing.clone() else {
+            return;
+        };
+        self.press_account(Press::Remove(account.provider, account.name), cx);
+    }
+
+    pub(crate) fn covered(&self) -> bool {
+        let asked = [self.removing.is_some(), self.renaming.is_some()];
+        asked.contains(&true) || self.accounts.shown
+    }
+
+    pub(crate) fn dismiss(&mut self, cx: &mut Context<Self>) {
+        let removing = self.removing.take().is_some();
+        let renaming = self.renaming.take().is_some();
+        if [removing, renaming].contains(&true) {
+            self.accounts.problem = None;
+            return cx.notify();
+        }
+        if self.menu.take().is_some() {
+            return cx.notify();
+        }
+        if self.accounts.shown {
+            self.press_account(Press::Toggle, cx);
+        }
+    }
+
+    pub(crate) fn login_of(&self, account: &model::Registered) -> Option<&login::Shown> {
+        let held = self.logins.iter().find(|held| held.account == *account);
+        held.map(|held| &held.shown)
+    }
+
+    fn show_login(
+        &mut self,
+        account: model::Registered,
+        shown: login::Shown,
+        asking: Option<Task<()>>,
+    ) {
+        self.logins.retain(|held| held.account != account);
+        self.logins.push(Login {
+            account,
+            shown,
+            asking,
+        });
+    }
+
+    fn ask_login(&mut self, account: model::Registered, node: Vec<u8>, cx: &mut Context<Self>) {
+        let asking = |held: &Login| held.account == account && held.asking.is_some();
+        if self.logins.iter().any(asking) {
+            return;
+        }
+        let failed = |why: &str| (login::Shown::Failed(why.to_owned()), None);
+        let placed = self.accounts.model_nodes.ready();
+        let runs_as = placed.and_then(|placed| placed.runs_as.as_deref());
+        let lane = runs_as.map(model::login::lane);
+        let (shown, task) = match (self.me, self.signer.clone(), lane) {
+            (Some(me), Some(signer), Some(lane)) => {
+                let asked = login::Asked {
+                    node,
+                    lane,
+                    account: account.clone(),
+                    me,
+                    signer,
+                };
+                let host = cx.host();
+                let work = async move { Ok::<_, Error>(login::shown(host, asked).await) };
+                let key = account.clone();
+                let task = cx.land(work, move |view, done, cx| {
+                    let said = |error: Error| login::Shown::Failed(design::sentence(&error));
+                    view.show_login(key, done.unwrap_or_else(said), None);
+                    cx.notify();
+                });
+                (login::Shown::Asking, Some(task))
+            }
+            (None, ..) => failed("Sign in to see which login this is."),
+            (_, None, _) => failed("This app holds no key to sign the ask with."),
+            (_, _, None) => failed("Still reading where model runs."),
+        };
+        self.show_login(account, shown, task);
+        cx.notify();
+    }
+}
+
+impl Render for Models {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ui::render(self, window, cx)
+    }
+}

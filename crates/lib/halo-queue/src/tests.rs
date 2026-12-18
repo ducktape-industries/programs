@@ -22,20 +22,59 @@ const OWNER: u64 = 40;
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Work {
     Ask(Asked),
-    Answer { id: u64, answer: Answer },
+    Answer {
+        id: u64,
+        answer: Answer,
+    },
     Events(Vec<Event>),
-    End { id: u64, events: u64, end: End },
-    Expire { id: u64 },
+    End {
+        id: u64,
+        events: u64,
+        end: End,
+    },
+    Expire {
+        id: u64,
+    },
     Queue(Queue),
-    Claim { id: u64 },
-    Withdraw { id: u64 },
-    Hand { id: u64, node: Vec<u8> },
-    Requeue { id: u64, told: Vec<u8> },
-    Call(Called),
+    Claim {
+        id: u64,
+    },
+    Withdraw {
+        id: u64,
+    },
+    Hand {
+        id: u64,
+        node: Vec<u8>,
+    },
+    Requeue {
+        id: u64,
+        told: Vec<u8>,
+    },
     Converting(Asked),
-    Untimed { id: u64 },
-    Lose { id: u64 },
-    HandOver { id: u64, node: Vec<u8> },
+    Untimed {
+        id: u64,
+    },
+    Lose {
+        id: u64,
+    },
+    HandOver {
+        id: u64,
+        node: Vec<u8>,
+    },
+    AssignUntimed {
+        id: u64,
+        node: Vec<u8>,
+        ask: Vec<u8>,
+    },
+    RequeueUntold {
+        id: u64,
+    },
+    PutBackUntold {
+        id: u64,
+    },
+    FailQueued {
+        id: u64,
+    },
 }
 
 struct Worker;
@@ -75,7 +114,6 @@ impl Awaiting for Worker {
             Work::Withdraw { id } => withdraw(&ctx, id, "withdrawn".into()).await,
             Work::Hand { id, node } => hand(&ctx, id, node, b"handed".to_vec()).map(drop),
             Work::Requeue { id, told } => requeue(&ctx, id, told).await,
-            Work::Call(asked) => call(&ctx, asked).map(drop),
             Work::Converting(asked) => {
                 let untimed_at_expiry = |id| Work::Untimed { id };
                 request(&ctx, asked, untimed_at_expiry).await.map(drop)
@@ -85,6 +123,14 @@ impl Awaiting for Worker {
             Work::HandOver { id, node } => {
                 hand_over(&ctx, id, node, b"handed over".to_vec()).map(drop)
             }
+            Work::AssignUntimed { id, node, ask } => {
+                let call = assign_untimed_as(&ctx, id, node, ask).await?;
+                ctx.set_return_data(call.ask);
+                Ok(())
+            }
+            Work::RequeueUntold { id } => requeue_untold(&ctx, id).await,
+            Work::PutBackUntold { id } => put_back_untold(&ctx, id).await,
+            Work::FailQueued { id } => fail_queued(&ctx, id, "none can".into()).await,
         }
     }
 }
@@ -95,7 +141,6 @@ enum Ask {
     Heard(Event),
     Batch(Vec<Event>),
     Queue(Queue),
-    Untimed(Called),
     Converting(Asked),
 }
 
@@ -123,7 +168,6 @@ impl Awaiting for Asker {
         let heard = match ask {
             Ask::Call(asked) => return called(&ctx, Work::Ask(asked)).await,
             Ask::Queue(queued) => return called(&ctx, Work::Queue(queued)).await,
-            Ask::Untimed(asked) => return called(&ctx, Work::Call(asked)).await,
             Ask::Converting(asked) => return called(&ctx, Work::Converting(asked)).await,
             Ask::Heard(event) => vec![event],
             Ask::Batch(events) => events,
@@ -753,22 +797,22 @@ fn the_calls_a_load_left_and_the_ones_a_refused_run_left_stay_apart_until_asked_
     assert!(assigned.left.is_empty() && assigned.refused.is_empty());
 }
 
-fn untimed_call(node: [u8; 32], delivery: Delivery) -> Called {
-    Called {
-        ask: b"work".to_vec(),
-        node: node.to_vec(),
+fn call_with_no_expiry(chain: &MockChain, id: u64, node: [u8; 32], delivery: Delivery) {
+    let queue = Queue {
+        ask: b"asked".to_vec(),
         delivery,
-    }
-}
-
-fn call_with_no_expiry(chain: &MockChain, called: Called) {
-    chain
-        .submit(
-            Origin::Signed(OWNER_KEY.to_vec()),
-            ASKER,
-            &Ask::Untimed(called),
-        )
-        .unwrap();
+        wait: None,
+        unclaimed: None,
+    };
+    let asker_key = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(asker_key, ASKER, &Ask::Queue(queue)).unwrap();
+    let ask = b"work".to_vec();
+    let assign = Work::AssignUntimed {
+        id,
+        node: node.to_vec(),
+        ask,
+    };
+    work(chain, node, &assign).unwrap();
 }
 
 fn kept_as(chain: &MockChain, id: u64) -> (bool, bool) {
@@ -805,7 +849,7 @@ fn done(id: u64) -> Work {
 #[test]
 fn a_call_with_no_expiry_stays_open_past_any_height_until_its_node_answers() {
     let chain = chain();
-    call_with_no_expiry(&chain, untimed_call(NODE, Delivery::Whole));
+    call_with_no_expiry(&chain, 1, NODE, Delivery::Whole);
     assert_eq!(kept_as(&chain, 1), (false, true));
     assert_eq!(calls_on(&chain, NODE), [(1, b"work".to_vec())]);
     chain.at(10_000, 0);
@@ -822,7 +866,7 @@ fn a_call_with_no_expiry_stays_open_past_any_height_until_its_node_answers() {
 fn pending_answers_the_timed_calls_and_pending_calls_answers_every_call() {
     let chain = chain();
     ask(&chain, asked(NODE, Delivery::Whole, Some(3)));
-    call_with_no_expiry(&chain, untimed_call(NODE, Delivery::Whole));
+    call_with_no_expiry(&chain, 2, NODE, Delivery::Whole);
     assert_eq!(pending_ids(&chain), [1]);
     let every: Vec<u64> = calls_on(&chain, NODE)
         .into_iter()
@@ -868,11 +912,46 @@ fn a_request_its_own_expiry_run_moves_untimed_stays_open_for_its_node() {
 }
 
 #[test]
+fn handing_an_untouched_delivery_discards_its_early_events_and_waiting_end() {
+    for next in [NODE, UNPLACED] {
+        let chain = chain();
+        let deliver = tag(&Ask::Heard(event(0, b"")));
+        call_with_no_expiry(&chain, 1, NODE, Delivery::Events { deliver });
+        chain.at(2, 0);
+        let part = |seq, text: &[u8]| Work::Events(vec![event(seq, text)]);
+        let last = |text: &[u8]| Work::End {
+            id: 1,
+            events: 2,
+            end: End::Complete(text.to_vec()),
+        };
+        work(&chain, NODE, &part(1, b"old tail")).unwrap();
+        work(&chain, NODE, &last(b"old end")).unwrap();
+        let hand = Work::HandOver {
+            id: 1,
+            node: next.to_vec(),
+        };
+        work(&chain, NODE, &hand).unwrap();
+        chain.at(3, 0);
+        work(&chain, next, &part(0, b"new head")).unwrap();
+        let (answers, heard) = asker(&chain);
+        assert!(answers.is_empty());
+        assert_eq!(heard, [event(0, b"new head")]);
+        work(&chain, next, &part(1, b"new tail")).unwrap();
+        assert!(asker(&chain).0.is_empty());
+        work(&chain, next, &last(b"new end")).unwrap();
+        let (answers, heard) = asker(&chain);
+        assert_eq!(heard, [event(0, b"new head"), event(1, b"new tail")]);
+        let [answer] = answers.try_into().unwrap();
+        assert_eq!(answer.unwrap(), b"new end");
+    }
+}
+
+#[test]
 fn a_call_not_yet_delivered_is_handed_over_and_one_that_delivered_is_lost() {
     let chain = chain();
     let deliver = tag(&Ask::Heard(event(0, b"")));
-    call_with_no_expiry(&chain, untimed_call(NODE, Delivery::Events { deliver }));
-    call_with_no_expiry(&chain, untimed_call(NODE, Delivery::Whole));
+    call_with_no_expiry(&chain, 1, NODE, Delivery::Events { deliver });
+    call_with_no_expiry(&chain, 2, NODE, Delivery::Whole);
     chain.at(2, 0);
     work(&chain, NODE, &Work::Events(vec![event(0, b"a")])).unwrap();
     assert_eq!(asker(&chain).1.len(), 1);
@@ -988,4 +1067,86 @@ fn a_node_whose_placement_row_goes_or_is_missing_from_the_seed_while_it_holds_ru
         writes: vec![(row(WORKER, &NODE), None)],
     };
     assert_eq!(placements_lost(&assigned, unread).unwrap(), None);
+}
+
+#[test]
+fn a_queued_call_is_assigned_to_the_node_named_with_no_expiry_under_the_ask_given() {
+    let chain = chain();
+    queued(&chain, None, None);
+    let claim = Work::AssignUntimed {
+        id: 1,
+        node: NODE.to_vec(),
+        ask: b"taken".to_vec(),
+    };
+    chain.at(3, 0);
+    assert_eq!(work(&chain, NODE, &claim).unwrap(), b"taken");
+    let again = work(&chain, NODE, &claim).unwrap_err();
+    assert_eq!(again.code, code::NOT_FOUND);
+    chain.at(80, 0);
+    assert!(
+        asker(&chain).0.is_empty(),
+        "the assignment booked no expiry"
+    );
+    let done = Work::Answer {
+        id: 1,
+        answer: Answer::Output(b"done".to_vec()),
+    };
+    work(&chain, NODE, &done).unwrap();
+    let [answered] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"done");
+}
+
+#[test]
+fn a_call_that_delivered_nothing_goes_back_in_the_queue_untold_and_one_that_delivered_does_not() {
+    let chain = chain();
+    let deliver = tag(&Ask::Heard(event(0, b"")));
+    let queue = Queue {
+        ask: b"work".to_vec(),
+        delivery: Delivery::Events { deliver },
+        wait: None,
+        unclaimed: None,
+    };
+    let asker_key = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(asker_key, ASKER, &Ask::Queue(queue)).unwrap();
+    let claim = Work::AssignUntimed {
+        id: 1,
+        node: NODE.to_vec(),
+        ask: b"taken".to_vec(),
+    };
+    chain.at(3, 0);
+    work(&chain, NODE, &claim).unwrap();
+    chain.at(4, 0);
+    let requeue = Work::RequeueUntold { id: 1 };
+    let other = work(&chain, OTHER, &requeue).unwrap_err();
+    assert_eq!(other.code, code::UNAUTHORIZED);
+    work(&chain, NODE, &requeue).unwrap();
+    work(&chain, NODE, &claim).unwrap();
+    let put_back = Work::PutBackUntold { id: 1 };
+    work(&chain, OWNER_KEY, &put_back).unwrap();
+    let (answers, heard) = asker(&chain);
+    assert!(answers.is_empty(), "going back answers nothing");
+    assert!(heard.is_empty(), "going back in the queue tells nothing");
+    work(&chain, NODE, &claim).unwrap();
+    chain.at(5, 0);
+    work(&chain, NODE, &Work::Events(vec![event(0, b"alive")])).unwrap();
+    let began = work(&chain, NODE, &requeue).unwrap_err();
+    assert_eq!(began.code, code::WRONG_STATE);
+    let began = work(&chain, OWNER_KEY, &put_back).unwrap_err();
+    assert_eq!(began.code, code::WRONG_STATE);
+}
+
+#[test]
+fn a_queued_call_no_node_can_take_is_failed_and_then_none_is_assigned_it() {
+    let chain = chain();
+    queued(&chain, None, None);
+    work(&chain, OWNER_KEY, &Work::FailQueued { id: 1 }).unwrap();
+    let [failed] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(failed.unwrap_err().code, code::WRONG_STATE);
+    let claim = Work::AssignUntimed {
+        id: 1,
+        node: NODE.to_vec(),
+        ask: b"taken".to_vec(),
+    };
+    let gone = work(&chain, NODE, &claim).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
 }

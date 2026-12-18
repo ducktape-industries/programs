@@ -498,7 +498,7 @@ fn a_call_its_node_lost_is_asked_again_on_the_same_service() {
     world.mention("m2", "and now?");
     chain.at(12, 0);
     let (request, _) = open(chain, SERVICE, model_wire::TURN);
-    answer(chain, &request, Answer::Lost("the halo restarted".into()));
+    lost_after_an_event(chain, &request, "the halo restarted");
     let told = notices(chain, thread);
     let again = "harness asks the model again at block 13 (attempt 1)";
     assert!(told.last().unwrap().ends_with(again), "{told:?}");

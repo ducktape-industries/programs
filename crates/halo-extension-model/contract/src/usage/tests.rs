@@ -72,3 +72,26 @@ fn family_windows_are_shown_but_do_not_limit_the_account() {
     assert_eq!(windows[0].name, "seven_day_opus");
     assert_eq!(full_until(&windows, 0), None);
 }
+
+#[test]
+fn a_refusal_ends_at_the_account_wide_reset_or_else_at_a_spent_periods_own() {
+    use super::refused_until;
+    let window = |name: &str, used: u64, reset: u64| crate::UsageWindow {
+        name: name.into(),
+        used,
+        reset,
+    };
+    let opus = window("unified/opus", 1_000_000, 50);
+    assert_eq!(refused_until(std::slice::from_ref(&opus), 0), Some(50));
+    assert_eq!(refused_until(std::slice::from_ref(&opus), 50), None);
+    let both = [window("five_hour", 1_000_000, 20), opus];
+    assert_eq!(refused_until(&both, 0), Some(20));
+    assert_eq!(
+        refused_until(&[window("unified/opus", 999_999, 50)], 0),
+        None
+    );
+    assert_eq!(
+        refused_until(&[window("unified/opus", 1_000_000, 0)], 0),
+        None
+    );
+}

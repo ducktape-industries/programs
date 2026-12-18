@@ -162,6 +162,10 @@ fn image_tool(image: &Image) -> Value {
 }
 
 pub fn body(request: &Request) -> Value {
+    body_with_status(request, None)
+}
+
+pub(crate) fn body_with_status(request: &Request, status: Option<&str>) -> Value {
     let request = &crate::fit::fit(request, PROVIDER);
     let mut input: Vec<Value> = Vec::new();
     let system: Vec<Value> = request.system.iter().map(|text| input_text(text)).collect();
@@ -171,6 +175,9 @@ pub fn body(request: &Request) -> Value {
             Message::User { blocks } => user(&mut input, blocks),
             Message::Assistant { blocks, .. } => assistant(&mut input, blocks),
         }
+    }
+    if let Some(summary) = status {
+        input.extend(said("developer", vec![input_text(summary)]));
     }
     let mut tools: Vec<Value> = request
         .tools
@@ -627,32 +634,83 @@ fn failed(error: &Value) -> Failure {
     Failure::new(class_of(code), words)
 }
 
-fn window(headers: &[(String, String)], family: &str, place: &str) -> Option<Window> {
-    let named = |part: &str| header(headers, &format!("x-{family}-{place}-{part}"));
-    let used = budget::percent(named("used-percent")?)?;
-    let reset = named("reset-at")?.parse().ok()?;
-    let minutes: u64 = named("window-minutes")?.parse().ok()?;
-    let length = budget::named(minutes);
-    let name = match family {
-        "codex" => length,
-        family => format!("{family}_{length}"),
-    };
-    Some(Window { name, used, reset })
+struct Period {
+    family: String,
+    place: &'static str,
+    used: String,
+    reset: Option<u64>,
+    minutes: Option<u64>,
+}
+
+fn periods(headers: &[(String, String)]) -> Vec<Period> {
+    let mut families = Vec::new();
+    for (key, _) in headers {
+        let key = key.to_ascii_lowercase();
+        let Some(named) = key.strip_prefix("x-") else {
+            continue;
+        };
+        let family = named
+            .strip_suffix("-primary-used-percent")
+            .or_else(|| named.strip_suffix("-secondary-used-percent"));
+        let Some(family) = family else { continue };
+        let new = !family.is_empty() && !families.iter().any(|known| known == family);
+        if new {
+            families.push(family.to_owned());
+        }
+    }
+    let mut periods = Vec::new();
+    for family in families {
+        for place in ["primary", "secondary"] {
+            let named = |part: &str| header(headers, &format!("x-{family}-{place}-{part}"));
+            let Some(used) = named("used-percent").and_then(budget::percent) else {
+                continue;
+            };
+            periods.push(Period {
+                family: family.clone(),
+                place,
+                used,
+                reset: named("reset-at").and_then(|value| value.parse().ok()),
+                minutes: named("window-minutes").and_then(|value| value.parse().ok()),
+            });
+        }
+    }
+    periods
+}
+
+pub fn usage_windows(headers: &[(String, String)]) -> Vec<Window> {
+    periods(headers)
+        .into_iter()
+        .map(|period| {
+            let place = format!("{}_window", period.place);
+            let name = match period.family.as_str() {
+                "codex" => place,
+                family => format!("{family}/{place}"),
+            };
+            Window {
+                name,
+                used: period.used,
+                reset: period.reset.unwrap_or_default(),
+            }
+        })
+        .collect()
 }
 
 pub fn windows(headers: &[(String, String)]) -> Vec<Window> {
-    let mut windows: Vec<Window> = Vec::new();
-    for (key, _) in headers {
-        let key = key.to_ascii_lowercase();
-        let named = key.strip_prefix("x-");
-        let Some(family) = named.and_then(|rest| rest.strip_suffix("-primary-used-percent")) else {
-            continue;
-        };
-        for place in ["primary", "secondary"] {
-            windows.extend(window(headers, family, place));
-        }
-    }
-    windows
+    periods(headers)
+        .into_iter()
+        .filter_map(|period| {
+            let length = budget::named(period.minutes?);
+            let name = match period.family.as_str() {
+                "codex" => length,
+                family => format!("{family}_{length}"),
+            };
+            Some(Window {
+                name,
+                used: period.used,
+                reset: period.reset?,
+            })
+        })
+        .collect()
 }
 
 pub fn refuses_account(status: u16) -> bool {

@@ -102,9 +102,90 @@ fn a_resumed_batch_does_not_move_a_replacement_or_clear_its_limit() {
         reading,
         at: 10,
     };
-    node_says(&chain, OTHER, &Op::Usage(vec![used])).unwrap();
+    direct(&chain, OTHER, vec![used]);
     assert_eq!(submit(&chain, entries).unwrap(), [Registration::Kept]);
     assert_eq!(accounts(&chain), [("a".into(), OTHER.to_vec(), Some(30))]);
     assert!(waiting(&chain, NODE).is_empty());
     assert_eq!(held(&chain)[0].state, State::Ready);
+}
+
+fn one_account(chain: &MockChain) -> AccountStatus {
+    let query = Query::Status {
+        page: PageRequest::first(1),
+    };
+    let Reply::Status(page) = chain.query(PROGRAM, &query).unwrap() else {
+        panic!("Status answers Status");
+    };
+    assert!(page.next.is_none());
+    page.items.into_iter().next().unwrap()
+}
+
+#[test]
+fn a_display_name_neither_replaces_a_login_nor_crosses_a_registration() {
+    let chain = chain();
+    let add = Op::Register {
+        node: NODE.to_vec(),
+        name: "stable".into(),
+        base: BASE.into(),
+        kind: Kind::Key,
+        sealed: b"sealed".to_vec(),
+        label: "Work".into(),
+    };
+    let owner = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(owner.clone(), PROGRAM, &add).unwrap();
+    let initial = one_account(&chain);
+    assert_eq!(initial.label.as_deref(), Some("Work"));
+    assert!(initial.registration.is_some());
+    assert!(chain.submit(owner.clone(), PROGRAM, &add).is_err());
+    let rename = Op::Label {
+        account: Registered {
+            name: "stable".into(),
+            provider: "anthropic".into(),
+            number: initial.registration,
+        },
+        label: "Studio".into(),
+    };
+    let stranger = Origin::Signed(OTHER_KEY.to_vec());
+    let refused = chain.submit(stranger, PROGRAM, &rename).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    chain.submit(owner.clone(), PROGRAM, &rename).unwrap();
+    let labelled = one_account(&chain);
+    assert_eq!(labelled.label.as_deref(), Some("Studio"));
+    assert_eq!(labelled.registration, initial.registration);
+    assert_eq!(labelled.account, initial.account);
+    assert_eq!(order(&chain), ["stable"]);
+    add_as(&chain, OWNER_KEY, NODE, "stable", BASE).unwrap();
+    let again = one_account(&chain);
+    assert_ne!(again.registration, initial.registration);
+    assert_eq!(again.label, labelled.label);
+    let stale = chain.submit(owner.clone(), PROGRAM, &rename).unwrap_err();
+    assert_eq!(stale.code, code::WRONG_STATE);
+    remove_as(&chain, OWNER_KEY, "anthropic", "stable").unwrap();
+    add_as(&chain, OWNER_KEY, NODE, "stable", BASE).unwrap();
+    let another = one_account(&chain);
+    assert_ne!(again.registration, another.registration);
+    assert_eq!(another.label, None);
+}
+
+#[test]
+fn a_late_node_report_does_not_ready_a_replacement_on_the_same_node() {
+    let chain = chain();
+    add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
+    let before = one_account(&chain);
+    let id = Registered {
+        provider: "anthropic".into(),
+        name: "team".into(),
+        number: before.registration,
+    };
+    add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
+    node_says(&chain, NODE, &Op::Checked(vec![(id, State::Ready)])).unwrap();
+    let old = Op::Account {
+        provider: "anthropic".into(),
+        name: "team".into(),
+        state: State::Ready,
+    };
+    node_says(&chain, NODE, &old).unwrap();
+    assert_eq!(one_account(&chain).account.state, State::Waiting);
+    took(&chain, NODE, "anthropic", "team", State::Ready).unwrap();
+    assert_eq!(one_account(&chain).account.state, State::Ready);
 }

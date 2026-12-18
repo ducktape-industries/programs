@@ -15,6 +15,7 @@ ed25519-dalek = { workspace = true }
 files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
 halo-queue = { path = "../../lib/halo-queue" }
+identity-contract = { path = "../../system/identity/contract" }
 model = { path = "../chain" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
