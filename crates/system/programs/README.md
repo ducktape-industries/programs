@@ -48,7 +48,7 @@ its verb, code and names read from it) and the code it replaced, who scheduled i
 code says it was built from. A change is listed once a fold takes it in: each schedule books
 `Op::Fold` (anyone) with the scheduler at the change's height, so the fold runs in the block the
 change lands in and its time is that block's. A cancelled change is never listed. Changes that
-landed before this record was kept are not listed. The Releases view counts them.
+landed before this record was kept are not listed.
 
 # Writing a program
 

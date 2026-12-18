@@ -98,7 +98,6 @@ before, the index counts its copied frames, at most `limit` a block (`inherited-
 until then `ChannelTallies` answers its tally null.
 `ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
 it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
-The Releases view reads both for the tokens a release's job spent.
 
 `files_read` text slices (lines, headings and Rust items, from `crates/lib/text-reads`, which forge's `forge_read` shares) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
