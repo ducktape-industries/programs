@@ -275,3 +275,10 @@ pub(crate) fn with_guide() -> Network {
     );
     net
 }
+
+// A json-render spec: a card whose line says what its button set.
+pub(crate) const GREETER: &str = r#"{"root":"card","elements":{
+    "card":{"type":"Card","props":{"title":"Greeter"},"children":["line","go"]},
+    "line":{"type":"Text","props":{"text":{"$template":"Said: ${/said}"}}},
+    "go":{"type":"Button","props":{"label":"Wave"},"on":{"press":{"action":"setState","params":{"statePath":"/said","value":"hi"}}}}
+},"state":{"said":"nothing"}}"#;

@@ -1,6 +1,6 @@
 //! A file: the path as crumbs, its name over its kind and size, Save and the writes the reader may
-//! make to it, then what it holds: its picture or video, a markdown file drawn, its text, where a
-//! link points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
+//! make to it, then what it holds: its picture or video, a markdown file or a `.spec.json` screen
+//! drawn, its text, where a link points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
 use files::Node;
 
 use super::*;
@@ -116,6 +116,10 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
     });
+    if let Some(spec) = view.drawn_screen(file) {
+        let screen = crate::screens::draw(view, &file.path, spec, &k.ladder, &k.theme, cx);
+        return body.children(cut).child(screen).into_any_element();
+    }
     if let Some(doc) = &file.doc {
         let links = crate::actions::links(&file.path, cx);
         let path = file.path.clone();

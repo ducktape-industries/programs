@@ -19,7 +19,8 @@ model. `Hydrator::feed` reads it from:
   `nestedToFlat` does.
 
 A chat message carries a spec in a fenced block whose language is `spec` (json-render's own
-inline fence) or `json-render`.
+inline fence) or `json-render`. A file whose name ends in `.spec.json` is one spec (or its
+SpecStream), which Files draws as its screen (`Preview::Spec` in the view SDK's `file_preview`).
 
 ## What it does
 

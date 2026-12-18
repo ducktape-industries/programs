@@ -1681,6 +1681,54 @@ fn an_html_file_opens_as_its_page_and_code_shows_its_source() {
     assert!(cx.find("files-html").is_some());
 }
 
+// A .spec.json file draws as its screen, whose button runs its action, and Code shows its JSON.
+#[test]
+fn a_spec_file_draws_as_its_screen_and_code_shows_its_json() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    commit(
+        &net,
+        net.me(),
+        "A greeter",
+        vec![put(&net, "/home/dev/greeter.spec.json", GREETER.as_bytes())],
+    );
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/greeter.spec.json");
+    cx.run_until_parked();
+    assert!(cx.has_text("Greeter"), "{:?}", cx.texts());
+    assert!(cx.has_text("Said: nothing"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "\"root\""), "{:?}", cx.texts());
+    cx.simulate_click("files-screen-/home/dev/greeter.spec.json-go");
+    cx.run_until_parked();
+    assert!(cx.has_text("Said: hi"), "{:?}", cx.texts());
+    cx.simulate_click("files-code");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Said: hi"), "{:?}", cx.texts());
+    assert!(shows(&cx, "\"root\""), "{:?}", cx.texts());
+    cx.simulate_click("files-preview");
+    cx.run_until_parked();
+    assert!(cx.has_text("Said: hi"), "the screen keeps its state");
+}
+
+// A JSON file not named as a spec keeps its text as written.
+#[test]
+fn a_json_file_not_named_as_a_spec_is_text() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    commit(
+        &net,
+        net.me(),
+        "Plain JSON",
+        vec![put(&net, "/home/dev/greeter.json", GREETER.as_bytes())],
+    );
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/greeter.json");
+    cx.run_until_parked();
+    assert!(shows(&cx, "\"root\""), "{:?}", cx.texts());
+    assert!(!cx.has_text("Said: nothing"));
+    assert!(cx.find("files-preview").is_none());
+}
+
 // A file that is not a page keeps no Preview or Code.
 #[test]
 fn a_text_file_offers_no_preview() {

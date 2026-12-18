@@ -41,7 +41,7 @@ pub fn file_glyph(name: &str) -> &'static str {
     match view::file_preview::of_name(name) {
         Preview::Picture => "image",
         Preview::Video => "circle-play",
-        Preview::Text | Preview::Page => "file-text",
+        Preview::Text | Preview::Page | Preview::Spec => "file-text",
         Preview::Sound | Preview::File => "file",
     }
 }
@@ -405,6 +405,8 @@ pub struct Files {
     pub(crate) shared: files_sealed::settings::Shared,
     #[serde(skip)]
     pub(crate) folder_held: bool,
+    #[serde(skip)]
+    pub(crate) screens: json_render::Surfaces,
 }
 
 fn picture_zoom() -> f32 {
@@ -444,6 +446,7 @@ impl Default for Files {
             labels: Default::default(),
             shared: Default::default(),
             folder_held: false,
+            screens: Default::default(),
         }
     }
 }
@@ -468,8 +471,16 @@ impl Files {
             .flatten()
     }
 
+    pub(crate) fn drawn_screen<'a>(&self, file: &'a Opened) -> Option<&'a str> {
+        let drawn = file.holds(self.shows) == Preview::Spec && !self.shows_source(&file.path);
+        file.text().filter(|_| drawn)
+    }
+
     pub(crate) fn drawn_beside_its_source(&self, file: &Opened) -> bool {
-        let drawn = matches!(file.holds(self.shows), Preview::Page | Preview::Picture);
+        let drawn = matches!(
+            file.holds(self.shows),
+            Preview::Page | Preview::Picture | Preview::Spec
+        );
         drawn && file.text().is_some()
     }
 

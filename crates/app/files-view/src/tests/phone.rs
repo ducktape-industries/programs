@@ -59,6 +59,24 @@ fn a_file_screen_shows_what_it_is_and_its_text() {
 }
 
 #[test]
+fn a_spec_file_screen_draws_the_screen_it_describes() {
+    let net = seeded();
+    commit(
+        &net,
+        net.me(),
+        "A greeter",
+        vec![put(&net, "/home/dev/greeter.spec.json", GREETER.as_bytes())],
+    );
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/home");
+    tap(&mut cx, "files/entry/greeter.spec.json");
+    assert!(cx.has_text("Said: nothing"), "{:?}", cx.texts());
+    assert!(cx.has_text(words::kind(&file(), Preview::Spec)));
+    tap(&mut cx, "files-screen-/home/dev/greeter.spec.json-go");
+    assert!(cx.has_text("Said: hi"), "{:?}", cx.texts());
+}
+
+#[test]
 fn an_image_screen_shows_its_picture() {
     let net = seeded();
     let mut cx = phone(&net);
