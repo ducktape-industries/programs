@@ -8572,6 +8572,7 @@ dependencies = [
  "ducklink",
  "error 0.1.0",
  "futures",
+ "gif",
  "identity",
  "identity-contract",
  "keyscheme",

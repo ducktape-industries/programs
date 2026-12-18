@@ -1474,6 +1474,14 @@ pub(crate) fn pending_delivery<'a>(
     chat.delivery_for(&message.id, message.thread)
 }
 
+fn sending(message: &ChatMessage, theme: &Theme) -> impl IntoElement {
+    design::in_progress(
+        format!("delivery-{}-sending", message.id),
+        "보내는 중",
+        theme,
+    )
+}
+
 pub(crate) fn delivery(
     chat: &Conversation,
     message: &ChatMessage,
@@ -1493,9 +1501,11 @@ pub(crate) fn delivery(
     let why = match &post.stage {
         Stage::Registered => return None,
         Stage::Unknown(_) => return Some(line.child("전송 여부 미확인")),
-        Stage::Uploading | Stage::Replacing => return Some(line.child("첨부 중")),
+        Stage::Uploading | Stage::Replacing => {
+            return Some(line.child(sending(message, theme)).child("첨부 중"));
+        }
         Stage::Failed(why) => why,
-        _ => return Some(line.child("전송 확인 중")),
+        _ => return Some(line.child(sending(message, theme))),
     };
     let button = |action: Control, label: &str, name: &str| {
         let attempt = post.attempt();

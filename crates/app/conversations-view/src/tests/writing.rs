@@ -101,6 +101,7 @@ fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
         let key = format!("draft-{}/editor", at.place_key());
         cx.simulate_input(&key, "later");
         assert!(cx.has_text("전송 실패"));
+        assert!(cx.find("delivery-message-1-sending").is_none());
         cx.simulate_click("delivery-message-1-retry");
         cx.run_until_parked();
         cx.simulate_click("delivery-message-2-discard");
@@ -111,6 +112,24 @@ fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
         assert_eq!(calls.len(), 3);
         assert_eq!(calls[0], calls[2]);
         assert_ne!(calls[1], calls[2]);
+    }
+}
+
+#[test]
+fn a_post_being_sent_shows_the_in_progress_mark_until_its_row_settles() {
+    for (at, phone) in places_on_each_device() {
+        let (mut cx, view, talk) = opened_at(&at);
+        cx.simulate_touch(phone);
+        post_at(&mut cx, &view, &at.place_key(), None, "on its way");
+        assert!(cx.find("delivery-message-1-sending").is_some());
+        assert!(!cx.has_text("전송 확인 중"));
+        let mut registered = row(4, 7, "on its way");
+        registered.message_id = "message-1".into();
+        registered.root_key = at.root_key();
+        talk.rows.borrow_mut().push(registered);
+        cx.update(&view, |chat, _, cx| chat.refresh(cx));
+        cx.run_until_parked();
+        assert!(cx.find("delivery-message-1-sending").is_none());
     }
 }
 
@@ -269,6 +288,7 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
     });
     cx.run_until_parked();
     assert!(cx.has_text("첨부 중"));
+    assert!(cx.find("delivery-message-1-sending").is_some());
     cx.simulate_input(&format!("{key}/editor"), "new text");
     cx.update(&view, |chat, _, cx| {
         let draft = chat.drafts.get_mut(&key).unwrap();

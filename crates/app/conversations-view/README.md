@@ -17,7 +17,9 @@ mention handoff. The same delivery follows the host call across a snapshot. Pend
 local to the chain, account and key; an indexed message replaces its row by id, author and
 place. Delivery is one state machine whatever program keeps the place: the view never names a
 program to decide it. Every conversation, a chat room as much as a Pages block, draws a pending
-post's status under it (confirming, attaching, not yet known) and keeps a failed post in the list.
+post's status under it and keeps a failed post in the list: a post being sent shows the view
+SDK's in-progress mark (`design::in_progress`), beside the words while its files upload, and one
+not yet known says so.
 Retry reuses the original post, and Discard removes only the local row. A missing upload must be
 picked again before retry. An outstanding call, a prediction and a lost reply do not offer retry.
 Embedded and sealed posts take the embedder’s outcome and fail in place the same way. Edits keep

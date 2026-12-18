@@ -50,6 +50,8 @@ serde.workspace = true
 gpui.workspace = true
 view-derive = { path = "../view-derive" }
 unicode-segmentation = "1"
+# the in-progress mark's frames, encoded as a GIF the host plays (design::in_progress)
+gif = "0.14"
 words = { path = "../../lib/words" }
 # the `rig` feature alone
 identity = { path = "../../system/identity", optional = true }

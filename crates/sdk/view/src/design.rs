@@ -21,7 +21,7 @@
 //! - a sheet: [`sheet`], [`sheet_head`], [`sheet_title`], [`sheet_row`],
 //!   [`SHEET_INSET`]
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
-//! - a state: [`empty_state`], [`refused`], [`quiet`]
+//! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`in_progress`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
 //! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
@@ -35,6 +35,9 @@ mod gallery_tests;
 mod pages;
 mod parts;
 pub mod placeholder;
+mod progress;
+#[cfg(test)]
+mod progress_tests;
 mod timeline;
 #[cfg(test)]
 mod web_tests;
@@ -52,6 +55,7 @@ pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };
 pub use parts::{Figure, Meter, Tone, figure, meter, status};
+pub use progress::{IN_PROGRESS_STEP_CENTISECONDS, in_progress, in_progress_gif};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
 
@@ -1517,8 +1521,7 @@ where
     /// An op in flight (`Button.tsx:20-21`): the click is dropped and the
     /// button says it is busy. Under a finger it keeps its look, as the
     /// Expo kit's does; under a pointer it looks disabled. The Expo kit's
-    /// spinner beside the label is not drawn: the view wire carries no
-    /// animation.
+    /// spinner beside the label is not drawn.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
