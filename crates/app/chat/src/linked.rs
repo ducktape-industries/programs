@@ -14,7 +14,7 @@ use conversations::foreign::{foreign_profile, issued};
 use conversations::{Block, Carried, Event, Mark, Notice, Span, Told};
 pub use conversations::{foreign_handle, foreign_of, is_foreign};
 
-use crate::state::{CHANNELS, DELIVERED_OVER, DELIVERIES, PEERS, channel};
+use crate::state::{CHANNELS, DELIVERED_OVER, DELIVERIES, MEMBERS, PEERS, channel};
 use crate::{
     AccountNumber, ChannelRow, LinkId, Op, Peer, PeerDelivery, PeerMessage, PeerWrite, Principal,
     rules,
@@ -173,11 +173,16 @@ pub(crate) fn direct_peer(
             link,
             channel_id: crate::foreign_dm_channel_id(theirs, account, peer_link),
         },
-        name: format!("{name}@{}", row.name),
+        name: format!("{}/{name}", row.name),
     })
 }
 
-pub(crate) fn link(ctx: &ExecCtx, channel_id: &str, peer: Option<Peer>) -> Result<(), Error> {
+pub(crate) fn link(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    channel_id: &str,
+    peer: Option<Peer>,
+) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
     rules::not_dm(&room)?;
     if let Some(peer) = &peer {
@@ -186,9 +191,187 @@ pub(crate) fn link(ctx: &ExecCtx, channel_id: &str, peer: Option<Peer>) -> Resul
         open_link(ctx, &crosspond, peer.link)?;
     }
     crate::ops::touch_channel_for_policy(ctx, &room);
-    match peer {
-        Some(peer) => PEERS.put(ctx, &room.id, &peer),
-        None => PEERS.remove(ctx, &room.id),
+    let Some(peer) = peer else {
+        PEERS.remove(ctx, &room.id);
+        return Ok(());
+    };
+    PEERS.put(ctx, &room.id, &peer);
+    match sender {
+        Principal::Account(account) if !is_foreign(*account) => {
+            seats_page(ctx, &room.id, *account, None, true)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn seats_after(
+    ctx: &QueryCtx,
+    channel_id: &str,
+    after: Option<AccountNumber>,
+) -> Result<Vec<AccountNumber>, Error> {
+    let id = channel_id.to_owned();
+    let mut range = MEMBERS.prefix_of(&id);
+    if let Some(after) = after {
+        range = range.after(MEMBERS.key(&(id.clone(), Principal::Account(after))));
+    }
+    let page = u64::from(role::MAX_PAGE);
+    let rows = MEMBERS.scan(ctx, range.limit(page))?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|((_, principal), _)| match principal {
+            Principal::Account(number) if !is_foreign(number) => Some(number),
+            _ => None,
+        })
+        .collect())
+}
+
+fn seats_page(
+    ctx: &ExecCtx,
+    channel_id: &str,
+    account: AccountNumber,
+    after: Option<AccountNumber>,
+    first: bool,
+) -> Result<(), Error> {
+    let seated = seats_after(ctx, channel_id, after)?;
+    if seated.is_empty() {
+        return Ok(());
+    }
+    let write = PeerWrite::Seats {
+        first,
+        seated: seated.clone(),
+        risen: Vec::new(),
+    };
+    let last = seated.last().copied().unwrap_or(account);
+    let told = seats_told(channel_id, account, last);
+    send_seats(ctx, channel_id, account, write, seated, Some(told))
+}
+
+pub(crate) fn seat_changed(
+    ctx: &ExecCtx,
+    channel_id: &str,
+    principal: &Principal,
+    seated: bool,
+) -> Result<(), Error> {
+    let Principal::Account(account) = principal else {
+        return Ok(());
+    };
+    if is_foreign(*account) {
+        return Ok(());
+    }
+    let (write, about) = match seated {
+        true => (
+            PeerWrite::Seats {
+                first: false,
+                seated: vec![*account],
+                risen: Vec::new(),
+            },
+            vec![*account],
+        ),
+        false => (
+            PeerWrite::Seats {
+                first: false,
+                seated: Vec::new(),
+                risen: vec![*account],
+            },
+            Vec::new(),
+        ),
+    };
+    send_seats(ctx, channel_id, *account, write, about, None)
+}
+
+fn send_seats(
+    ctx: &ExecCtx,
+    channel_id: &str,
+    account: AccountNumber,
+    write: PeerWrite,
+    about: Vec<AccountNumber>,
+    told: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    let Some(peer) = PEERS.get(ctx, &channel_id.to_owned())? else {
+        return Ok(());
+    };
+    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+    let sends =
+        link_of(ctx, &crosspond, peer.link)?.is_some_and(|row| row.peer.is_some() && !row.closed);
+    if !sends {
+        return Ok(());
+    }
+    let op = Op::FromPeer {
+        channel_id: peer.channel_id,
+        write,
+    };
+    let send = role::Op::SendAbout {
+        to: peer.link,
+        port: crate::ROLE.into(),
+        op: abi::encode(&op),
+        deadline: None,
+        account,
+        told,
+        about,
+    };
+    ctx.emit(crosspond, &send, Answer::None);
+    Ok(())
+}
+
+fn seats_told(channel_id: &str, account: AccountNumber, after: AccountNumber) -> Vec<u8> {
+    let unknown = role::Delivery {
+        to: 0,
+        seq: 0,
+        result: Ok(Vec::new()),
+    };
+    let whole = abi::encode(&Op::SeatsDelivered {
+        channel_id: channel_id.to_owned(),
+        account,
+        after,
+        delivery: unknown.clone(),
+    });
+    let tail = abi::encode(&unknown).len();
+    whole[..whole.len() - tail].to_vec()
+}
+
+pub(crate) fn seats_delivered(
+    ctx: &ExecCtx,
+    channel_id: &str,
+    account: AccountNumber,
+    after: AccountNumber,
+    delivery: role::Delivery,
+) -> Result<(), Error> {
+    if by_crosspond(ctx).is_none() {
+        return Err(unauthorized(
+            "only crosspond tells what became of a page of seats",
+        ));
+    }
+    if delivery.result.is_err() {
+        return Ok(());
+    }
+    seats_page(ctx, channel_id, account, Some(after), false)
+}
+
+fn seats_from(
+    ctx: &ExecCtx,
+    channel_id: &str,
+    link: LinkId,
+    first: bool,
+    seated: Vec<AccountNumber>,
+    risen: Vec<AccountNumber>,
+) -> Result<(), Error> {
+    let room = channel(ctx, channel_id)?;
+    for theirs in seated {
+        if let Some(here) = issued(ctx, link, theirs)? {
+            crate::ops::seat(ctx, &room.id, Principal::Account(here))?;
+        }
+    }
+    for theirs in risen {
+        if let Some(here) = issued(ctx, link, theirs)? {
+            crate::ops::unseat(ctx, &room, Principal::Account(here))?;
+        }
+    }
+    let restarts_as = match (first, &room.owner) {
+        (true, Principal::Account(owner)) => Some(*owner),
+        _ => None,
+    };
+    if let Some(owner) = restarts_as {
+        seats_page(ctx, &room.id, owner, None, false)?;
     }
     Ok(())
 }
@@ -259,18 +442,25 @@ impl Sending {
         }))
     }
 
-    fn send(self, ctx: &ExecCtx, write: PeerWrite, told: Option<Vec<u8>>) {
+    fn send(
+        self,
+        ctx: &ExecCtx,
+        write: PeerWrite,
+        told: Option<Vec<u8>>,
+        about: Vec<AccountNumber>,
+    ) {
         let op = Op::FromPeer {
             channel_id: self.peer.channel_id,
             write,
         };
-        let send = role::Op::SendFor {
+        let send = role::Op::SendAbout {
             to: self.peer.link,
             port: crate::ROLE.into(),
             op: abi::encode(&op),
             deadline: None,
             account: self.account,
             told,
+            about,
         };
         ctx.emit(self.crosspond, &send, Answer::None);
     }
@@ -509,18 +699,21 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
                 },
             };
             let owed = delivery_told(&room.id, &message_id);
-            sending.send(ctx, write, Some(owed));
+            sending.send(ctx, write, Some(owed), local_mentions(blocks));
             return Ok(());
         }
         Event::Edited { blocks, base_rev } => {
             let Some(message) = sending.named(&told.message_id) else {
                 return Ok(());
             };
-            PeerWrite::Edit {
+            let about = local_mentions(blocks);
+            let edit = PeerWrite::Edit {
                 message,
                 blocks: sending.blocks(ctx, blocks)?,
                 base_rev: *base_rev,
-            }
+            };
+            sending.send(ctx, edit, None, about);
+            return Ok(());
         }
         Event::Deleted => {
             let Some(message) = sending.named(&told.message_id) else {
@@ -539,8 +732,22 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
             }
         }
     };
-    sending.send(ctx, write, None);
+    sending.send(ctx, write, None, Vec::new());
     Ok(())
+}
+
+fn local_mentions(blocks: &[Block]) -> Vec<AccountNumber> {
+    let mut about = Vec::new();
+    for principal in mentions(blocks) {
+        let Principal::Account(number) = principal else {
+            continue;
+        };
+        let local_and_new = !is_foreign(*number) && !about.contains(number);
+        if local_and_new {
+            about.push(*number);
+        }
+    }
+    about
 }
 
 fn fenced(ctx: &QueryCtx, room: &ChannelRow, told: &Told) -> Result<(), Error> {
@@ -612,6 +819,14 @@ pub(crate) fn from_peer(
     if let Some(link) = pond_to_open {
         open_pond(ctx, link)?;
     }
+    if let PeerWrite::Seats {
+        first,
+        seated,
+        risen,
+    } = write
+    {
+        return seats_from(ctx, &channel_id, from, first, seated, risen);
+    }
     let id_of = |named: &PeerMessage| match named {
         PeerMessage::Here(id) => id.clone(),
         PeerMessage::There(id) => copy_id(&kept, from, id),
@@ -653,6 +868,7 @@ pub(crate) fn from_peer(
             emoji,
             on,
         },
+        PeerWrite::Seats { .. } => return Ok(()),
     };
     crate::discussed::send(
         ctx,

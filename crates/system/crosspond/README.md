@@ -15,8 +15,12 @@ Every `Open` and every `Join` makes a new link, numbered from 1 in the order the
 | `Port { role, from }` | the validators' vote, or an account the holder lists. The links whose packets may run on the program bound to `role` here, kept sorted and once each; an empty `from` closes the port |
 | `Send { to, port, op, deadline }` | any account, as itself (`sender_account`), over an open link with a peer. Returns the packet's sequence number |
 | `SendFor { to, port, op, deadline, account, told }` | the program bound to the `port` role here alone, for one of its accounts. The packet carries `via = Some(port)`. `told`, when given, is the start of an op of that program, kept beside the packet (never in it): once the packet's ack lands, or a `Close` of its link ends it, crosspond sends it to the program bound to `via` with the borsh of `Delivery { to, seq, result }` appended. Its outcome comes back to crosspond as a reply no row waits on, so a refusal there is dropped and the ack stands. Returns the packet's sequence number |
+| `SendAbout { to, port, op, deadline, account, told, about }` | as `SendFor`, the program bound to the `port` role here alone. Beside the packet it commits the cards of `account` and then of each account of `about` (Cards, below), when the other end proved it reads them. Returns the packet's sequence number |
 | `Header { link, header }` | anyone: the checks below decide |
 | `DeliverProven { link, height, header, low, packets }` | anyone: each packet's proof and the low-water mark's decide |
+| `DeliverCarded { link, height, header, low, packets }` | anyone: as `DeliverProven`, each packet with its cards and their proof (Cards, below) |
+| `PeerReads { link, height, header, level, proof }` | anyone: the proof of the other end's `reads` row decides (Cards, below) |
+| `DeliverPictures { link, pictures }` | anyone: each picture must be the one a waiting card names (Cards, below) |
 | `Hold { holder }` | the validators' vote alone. Names who, beside the vote, sends `Open`, `Repin`, `Close`, `Port`, `Door`, `Relays` and `Halos`: `Vote` (the vote alone, as before any `Hold`), `Account(n)`, or `Accounts([..])`, any of which acts. The vote can always name another holder; an empty `Accounts` is refused `invalid_input`. The holder chooses which validator set speaks for a network id, as the vote does; the light client still checks every header and packet. `Query::Holder` answers it |
 | `Acked { link, acked }` | anyone: each ack's proof decides |
 | `Join { network, name, genesis, epoch_length, header, peer, opened, halos, halos_proof }` | anyone, while the door is set (`Door`); refused `wrong_state` while it is shut. Links another network here on its own proof, with no vote: `network` must be the genesis digest of `name` at time `genesis`, as this network's own id is (below); `header` is checked as `Header` checks one, under the validators it carries; `opened` must prove the other network's `opened/<peer>` row under that header's crosspond root, naming this network, no peer, and the digest of this network's seated validators, which its crosspond writes when it opens a link to this one; and `halos_proof` must prove that the other network's Halos row, `halos_key()`, holds exactly `halos`, at least one, under the same root, so a copy of the Join sent first cannot choose them. The new link has `peer` as its pair, trusts the header's epoch and validators, holds its header, names those halos as its `Relays`, and takes packets for the door's roles, which it keeps after the door changes. The door's welcome, if set, then goes as crosspond to the program filling its role: its `op` with the new link's id appended, whose outcome comes back as a reply no row waits on, so a refusal there leaves the Join standing. Returns the link's id (orthory 12-a, chief j-742/146-148) |
@@ -106,3 +110,46 @@ settled roots and validator set, proves each packet under the header's crosspond
 and runs it on the port's program as the account identity issued its sender for the link;
 a proven low-water mark of the other network's acks prunes the receipts below it. Who may
 call each op is in its [README](README.md)
+
+## Cards
+
+A card is what a network says of one of its own accounts to a linked one: identity's `HomeCard`
+(its name, its picture's blob id, when it changed there and whether it is a person, an agent with
+its standing or a program's own account). Cards ride beside packets, never inside them, so a
+packet and its ack are the same bytes whether cards ride or not, and a network whose crosspond
+reads no cards takes the packets as before.
+
+Each network's crosspond writes the row `reads` (`reads_key`) once it sends or takes anything: the
+highest packet shape it reads, `READS_CARDS` (1) for packets with cards. `PeerReads` takes the
+other end's row, proven under its crosspond root by the header the link holds or the one the op
+carries, into `peer-reads/<link>` (a lower level than the one kept changes nothing);
+`Query::PeerReads { link }` answers it. The relay asks the other end's relay for that proof over
+a stream opened with `Meta::Reads(<their link>)`, which a relay of a build that reads no cards
+ends at once, while the link is non-idle and nothing is kept yet.
+
+`Send`, `SendFor` and `SendAbout` commit beside every packet the row `cards/<link><seq>`
+(`cards_key`): the sender's card, then the card of each account of `about` in order, accounts of
+other networks and repeats left out, as many as fit beside the packet in one relay frame
+(`cards_room`). So the cards are there whenever the other end turns out to read them, however late
+its relay learns that. `Query::Cards { to, seq }` answers it; it goes with the packet's ack or a
+`Close`. Once the other end proved it reads cards, the relay delivers a run of packets with cards
+as `DeliverCarded`, each packet and its cards proven under the same root; a run without cards, or
+any run to an end that reads none, goes as `DeliverProven`.
+
+`DeliverCarded` takes packets as `DeliverProven` does, whatever becomes of a picture. Each packet
+taken first sends identity `ForeignCard` for every card it carries but its sender's, then issues
+its sender with `ForeignCard` when the sender's card rides and `Foreign` otherwise, and runs as the
+account that answers. A card naming a picture this network doesn't hold goes to identity without
+the picture (identity takes no card whose picture it can't hold) and is kept in
+`waiting/<link><account>` until its picture comes; a newer card of the account replaces it, one
+whose picture is held removes it, and a `Close` removes a page of them. `Query::Waiting { link,
+after, limit }` names each waiting account with the picture its card names.
+
+Pictures cross on their own op, `DeliverPictures { link, pictures }`: each is kept as a blob on the
+line `picture/<link><account>` and must be the picture that account's waiting card names
+(`invalid_input` otherwise, and for a picture no card waits for); the card then goes to identity
+whole. The relay asks the other end once per round which pictures its cards wait for
+(`Ask::Waiting`) and lands them, packed into as few frames as fit; a relay that fetches asks for
+the pictures its own cards wait for (`Ask::Pictures`). A relay serves a picture only when it is the
+one its own identity's card of that account names, and passes over one its node doesn't hold or
+that fills more than a frame alone: that card keeps waiting, and no packet waits for it.

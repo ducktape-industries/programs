@@ -31,6 +31,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::JoinEveryone { .. }
         | Op::UnjoinRevoked { .. }
         | Op::Delivered { .. }
+        | Op::SeatsDelivered { .. }
         | Op::Pond { .. }
         | Op::OpenPond { .. }
         | Op::Told(_)

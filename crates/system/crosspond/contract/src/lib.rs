@@ -7,8 +7,9 @@ pub use abi::chain::{
 };
 pub use abi::prove::LONGEST_OP_PROOF;
 pub use abi::prove::{CertificateKind, Header, StateProof};
+pub use identity_contract::HomeCard;
 
-use abi::{AccountNumber, BLOCK_BYTES, NetworkId, Refusal};
+use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
 
@@ -53,6 +54,31 @@ pub fn halos_key() -> Vec<u8> {
     b"halos".to_vec()
 }
 
+pub const READS_CARDS: u8 = 1;
+
+pub fn reads_key() -> Vec<u8> {
+    b"reads".to_vec()
+}
+
+pub fn cards_key(link: LinkId, seq: u64) -> Vec<u8> {
+    [
+        b"cards/".as_slice(),
+        &link.to_be_bytes(),
+        &seq.to_be_bytes(),
+    ]
+    .concat()
+}
+
+pub fn cards_room(network: &str, packet: usize) -> usize {
+    let carded = packet
+        .saturating_add(PROVEN_FIELDS)
+        .saturating_add(LONGEST_OP_PROOF)
+        .saturating_add(BORSH_LENGTH);
+    max_packet(network).saturating_sub(carded)
+}
+
+pub type Cards = Vec<(AccountNumber, HomeCard)>;
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Packet {
     pub source: LinkId,
@@ -71,6 +97,22 @@ pub struct Packet {
 pub struct Proven {
     pub packet: Packet,
     pub proof: StateProof,
+}
+
+/// A packet with the cards of the accounts it carries, each proven under the sender's crosspond root.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Carded {
+    pub proven: Proven,
+    pub cards: Cards,
+    pub proof: StateProof,
+}
+
+/// The picture a waiting card of account names, as the blob of its kind and bytes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Picture {
+    pub account: AccountNumber,
+    pub kind: String,
+    pub body: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -290,6 +332,33 @@ pub enum Op {
         attempt: Attempt,
         why: String,
     } = 22,
+    SendAbout {
+        to: LinkId,
+        port: String,
+        op: Vec<u8>,
+        deadline: Option<u64>,
+        account: AccountNumber,
+        told: Option<Vec<u8>>,
+        about: Vec<AccountNumber>,
+    } = 23,
+    DeliverCarded {
+        link: LinkId,
+        height: u64,
+        header: Option<Header>,
+        low: Option<ProvenLow>,
+        packets: Vec<Carded>,
+    } = 24,
+    PeerReads {
+        link: LinkId,
+        height: u64,
+        header: Option<Header>,
+        level: u8,
+        proof: StateProof,
+    } = 25,
+    DeliverPictures {
+        link: LinkId,
+        pictures: Vec<Picture>,
+    } = 26,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -368,6 +437,18 @@ pub enum Query {
         limit: Option<u32>,
     } = 18,
     Introduction = 19,
+    PeerReads {
+        link: LinkId,
+    } = 20,
+    Cards {
+        to: LinkId,
+        seq: u64,
+    } = 21,
+    Waiting {
+        link: LinkId,
+        after: Option<AccountNumber>,
+        limit: Option<u32>,
+    } = 22,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -401,6 +482,12 @@ pub enum Reply {
         next: Option<u64>,
     } = 18,
     Introduction(Option<Introduction>) = 19,
+    PeerReads(Option<u8>) = 20,
+    Cards(Option<Cards>) = 21,
+    Waiting {
+        waiting: Vec<(AccountNumber, BlobId)>,
+        next: Option<AccountNumber>,
+    } = 22,
 }
 
 pub const PROGRAM: &str = "crosspond";

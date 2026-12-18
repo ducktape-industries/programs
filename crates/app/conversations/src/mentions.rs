@@ -1,6 +1,7 @@
 //! A typed `@name` in a message chat stores: as the message is posted or edited, `@channel`,
 //! `@all`, `@here` and `@agents` become room mentions, a name one account holds its mention,
-//! and `@name@network` or `@18@network` that of a user of a network crosspond links.
+//! and `@network/name`, or the older `@name@network` and `@18@network`, that of a user of a
+//! network crosspond links.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, QueryCtx};
@@ -230,6 +231,18 @@ fn typed_at(chars: &[char], at: usize, before: Option<char>) -> Option<(Typed, u
         return None;
     }
     let name: String = run[..len].iter().collect();
+    let names_a_path = run.get(len) == Some(&'/');
+    let path_len = match names_a_path {
+        true => run_len(&run[len + 1..]),
+        false => 0,
+    };
+    if path_len > 0 {
+        let typed = Typed::Foreign {
+            name: run[len + 1..len + 1 + path_len].iter().collect(),
+            network: name,
+        };
+        return Some((typed, len + 1 + path_len));
+    }
     let names_a_network = run.get(len) == Some(&'@');
     let network_len = match names_a_network {
         true => run_len(&run[len + 1..]),

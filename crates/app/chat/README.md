@@ -184,8 +184,10 @@ channel links it, never a direct room, and only to a link crosspond holds open. 
 links their own side. `Query::Peer { channel_id }` answers it.
 
 Every post, notice, edit, delete and reaction an account of this network makes in a linked channel
-is sent to the peer as one packet: crosspond's `SendFor { to, port: "chat", op, account, told }`,
-`op` being `Op::FromPeer { channel_id: <the peer's>, write }`. A post's or notice's `told` is the
+is sent to the peer as one packet: crosspond's `SendAbout { to, port: "chat", op, account, told,
+about }`, `op` being `Op::FromPeer { channel_id: <the peer's>, write }` and `about` the accounts
+of this network a post or an edit mentions, so their cards ride with it (crosspond's README,
+"Cards"). A post's or notice's `told` is the
 start of `Op::Delivered { channel_id, message_id, delivery }` for it: chat keeps the message
 `Owed`, and once the peer's ack lands crosspond sends that op back with the packet's `Delivery`
 appended, which chat takes only from crosspond and keeps as `Delivered` or `Refused` with the
@@ -208,6 +210,20 @@ made; a message neither side holds is `not_found`. Mentions are written in the r
 account of the sender is a foreign user of the sender's network, and a user of the receiver's
 network is its own account. The room's rules and every check of the op it carries hold as for a
 local write.
+
+A linked channel's seats cross too, as `PeerWrite::Seats { first, seated, risen }` with the cards
+of the accounts seated in `about`. When an account of this network takes or leaves a seat in a
+linked channel, chat sends one such write as that account. When the channel is linked, by an
+account of this network, chat sends the first page of its seats as that account, marked `first`:
+the accounts of this network seated there, at most crosspond's `MAX_PAGE` seats a page, its `told`
+the start of `Op::SeatsDelivered { channel_id, account, after, delivery }` with `after` the page's
+last account. The peer seats each account of `seated` its identity issued (from the card that rode
+beside the packet) and passes over any other, and unseats each of `risen` it issued. Once the ack
+lands, `SeatsDelivered`, which chat takes only from crosspond, sends the page after `after`: the
+cursor follows what was sent, not what the peer seated. A page the peer refused, or no seat left
+after the last page, ends the run. A page marked `first` also starts this side's own pages
+over, sent as the channel's owner and unmarked, so the side that linked second wakes the side that
+linked first, whose first page arrived before the peer was linked and was refused.
 
 ### Pond rooms
 
@@ -270,8 +286,9 @@ block of any other message; conversations tells attribution of it only the accou
 for those it concerns, and chat-view draws it as one quiet line ([chat's
 README](README.md), "Notices"). A user of a linked network is an account identity issues
 them (`Kind::Foreign`): they post, are seated, own their messages and are mentioned as an
-account is; a typed `@18@network` or `@name@network` resolves through crosspond's link
-names and identity, and chat-view and harness name them `name@link`. A channel linked to
+account is; a typed `@network/name`, or the older `@18@network` or `@name@network`, resolves
+through crosspond's link names and identity, and chat-view and harness name them
+`network/name`. In a linked channel the `@` menu offers its members from other networks. A channel linked to
 its peer on another network (`Link`, by whoever may rename it, never a direct room, only to
 a link crosspond holds open) sends every post, notice, edit, delete and reaction an account
 of this network makes there to the peer through crosspond's `SendFor`, as `FromPeer`, which

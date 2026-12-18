@@ -30,6 +30,7 @@ use valset::{Genesis, Member, Valset};
 use crate::*;
 
 mod acks;
+mod cards;
 mod close;
 mod deliver;
 mod described;
@@ -412,6 +413,8 @@ pub(super) struct Epoch {
     pub(super) lows: Vec<(LinkId, u64)>,
     pub(super) opened: Option<Opened>,
     pub(super) at: u64,
+    pub(super) cards: Vec<(u64, Cards)>,
+    pub(super) reads: Option<u8>,
 }
 
 impl Epoch {
@@ -425,6 +428,8 @@ impl Epoch {
             lows: Vec::new(),
             opened: None,
             at: 0,
+            cards: Vec::new(),
+            reads: None,
         }
     }
 }
@@ -437,6 +442,8 @@ pub(super) struct Built {
     pub(super) opened: StateProof,
     pub(super) relays: StateProof,
     pub(super) height: u64,
+    pub(super) carded: Vec<StateProof>,
+    pub(super) reads: Option<StateProof>,
 }
 
 fn sha256(bytes: &[u8]) -> [u8; 32] {
@@ -548,11 +555,20 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 let named = abi::encode(&joining_relays());
                 (halos_key(), Some(named))
             });
+            let cards_writes = epoch
+                .cards
+                .iter()
+                .map(|(seq, cards)| (cards_key(THERE_LINK, *seq), Some(abi::encode(cards))));
+            let reads_write = epoch
+                .reads
+                .map(|level| (reads_key(), Some(abi::encode(&level))));
             let crosspond_writes: BTreeMap<Vec<u8>, Slot> = packet_writes
                 .chain(ack_writes)
                 .chain(low_writes)
                 .chain(opened_write)
                 .chain(relays_write)
+                .chain(cards_writes)
+                .chain(reads_write)
                 .collect();
             crosspond.apply(close, &crosspond_writes).await.unwrap();
             let programs = vec![
@@ -595,6 +611,15 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 validators: seat_keys(&epoch.validators),
                 validators_proof: proof_of(&network, &validators_key, &seated).await,
             };
+            let mut carded = Vec::new();
+            for (seq, cards) in &epoch.cards {
+                let key = cards_key(THERE_LINK, *seq);
+                carded.push(proof_of(&crosspond, &key, &abi::encode(cards)).await);
+            }
+            let reads = match epoch.reads {
+                Some(level) => Some(proof_of(&crosspond, &reads_key(), &abi::encode(&level)).await),
+                None => None,
+            };
             let mut proven = Vec::new();
             for packet in epoch.packets {
                 let key = commitment_key(packet.source, packet.seq);
@@ -623,6 +648,8 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 opened,
                 relays,
                 height: close,
+                carded,
+                reads,
             });
         }
         built

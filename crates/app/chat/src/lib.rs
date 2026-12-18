@@ -178,6 +178,13 @@ pub enum Op {
     DeleteMessage { channel_id: String, seq: u64 } = 76,
     #[tool_op(description = "Open the pond room of a link crosspond holds open and confirmed as an ordinary room plus its link, or bring the one open already to that shape: pond@<link>, owned by crosspond's holder of links (that account; Root when the holder is the validators' vote; the first account when several hold it) and seating it, named pond/<the link's name>-<the first 8 hex digits of its network id>, open to every poster and linked to pond@<their link> there. Anyone may: chat sends itself the op, opens the room as its own account and then transfers the room's ownership record to the holder, so a room whose record another account holds is refused. Pond and a link's first FromPeer into its pond room open it the same way.", example = examples::open_pond)]
     OpenPond { link: LinkId } = 77,
+    #[tool_op(description = "What became of a page of a linked channel's seats sent to its peer for account: after is the page's last account, and delivery is crosspond's Delivery of its packet. Once the peer took the page, chat sends the page after that account, as the same account, until no seat is left; a page the peer refused ends the run. Only crosspond sends it, once the packet's ack lands.", example = examples::seats_delivered)]
+    SeatsDelivered {
+        channel_id: String,
+        account: AccountNumber,
+        after: AccountNumber,
+        delivery: crosspond_contract::Delivery,
+    } = 78,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -465,6 +472,11 @@ pub enum PeerWrite {
         emoji: String,
         on: bool,
     },
+    Seats {
+        first: bool,
+        seated: Vec<AccountNumber>,
+        risen: Vec<AccountNumber>,
+    },
 }
 
 pub use mls_groups::{Group, Leaf};
@@ -624,6 +636,7 @@ fn op_variants_only_append() {
             "Handed",
             "DeleteMessage",
             "OpenPond",
+            "SeatsDelivered",
         ]
     );
 }

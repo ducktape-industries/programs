@@ -238,6 +238,19 @@ pub(crate) fn delivered() -> Op {
     }
 }
 
+pub(crate) fn seats_delivered() -> Op {
+    Op::SeatsDelivered {
+        channel_id: room(),
+        account: 18,
+        after: 15,
+        delivery: ::crosspond_contract::Delivery {
+            to: 1,
+            seq: 2,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
 pub(crate) fn pond() -> Op {
     Op::Pond {
         greeting: conversations::parse_message("Hello from duckpond."),

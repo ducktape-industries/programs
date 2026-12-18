@@ -6,12 +6,12 @@ use abi::prove::{Asked, Found};
 use abi::role::halo::StreamId;
 use abi::{NetworkId, Refusal, reason};
 use crosspond::placed;
-use crosspond_contract::{LinkId, Op, opened_key};
+use crosspond_contract::{LinkId, Op, opened_key, reads_key};
 use program::{Ctx, Error};
 
 use crate::hosted;
-use crate::relay::{due_acks, due_deliveries, prove, relays_of};
-use crate::wire::{Ask, Meta, Paired, Stream, Told};
+use crate::relay::{due_acks, due_deliveries, due_pictures, prove, relays_of};
+use crate::wire::{Ask, Meta, Paired, Read, Stream, Told};
 
 pub(crate) async fn serve(
     ctx: &Ctx,
@@ -22,6 +22,7 @@ pub(crate) async fn serve(
     match abi::decode::<Meta>(meta) {
         Ok(Meta::Link(link)) => served(ctx, stream, from, link).await,
         Ok(Meta::Pairing { network, peer }) => pairings(ctx, stream, from, network, peer).await,
+        Ok(Meta::Reads(link)) => reads(ctx, stream, from, link).await,
         Err(_) => hosted::finish(ctx, stream).await,
     }
 }
@@ -36,6 +37,37 @@ async fn served(ctx: &Ctx, stream: StreamId, from: &[u8], link: LinkId) -> Resul
         stream.send(ctx, &told).await?;
     }
     hosted::finish(ctx, stream.id).await
+}
+
+async fn reads(ctx: &Ctx, stream: StreamId, from: &[u8], link: LinkId) -> Result<(), Error> {
+    if !names(ctx, link, from)? {
+        return hosted::finish(ctx, stream).await;
+    }
+    let stream = Stream::new(stream);
+    let read = proven_reads(ctx).await?;
+    stream.send(ctx, &Told::Reads(read)).await?;
+    hosted::finish(ctx, stream.id).await
+}
+
+async fn proven_reads(ctx: &Ctx) -> Result<Option<Read>, Error> {
+    let Some(level) = placed::reads(ctx, &hosted::crosspond(ctx)?)? else {
+        return Ok(None);
+    };
+    let asked = Asked {
+        key: reads_key(),
+        value: Some(abi::encode(&level)),
+        before: None,
+    };
+    let mut proof = prove(ctx, vec![asked]).await?;
+    match proof.found.pop() {
+        Some(Found::Written { proof: written, .. }) => Ok(Some(Read {
+            height: proof.height,
+            header: proof.header,
+            level,
+            proof: written,
+        })),
+        _ => Ok(None),
+    }
 }
 
 fn names(ctx: &Ctx, link: LinkId, from: &[u8]) -> Result<bool, Error> {
@@ -65,7 +97,9 @@ async fn pairings(
             | Ask::Outbound
             | Ask::Land(_)
             | Ask::Deliveries { .. }
-            | Ask::Acks { .. } => break,
+            | Ask::Acks { .. }
+            | Ask::Waiting { .. }
+            | Ask::Pictures { .. } => break,
         }
     }
     hosted::finish(ctx, stream.id).await
@@ -138,6 +172,14 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
             let due = due_acks(ctx, link, &theirs, still).await?;
             Ok(Told::Due(due.map(Box::new)))
         }
+        Ask::Waiting { after } => {
+            let (waiting, next) = placed::waiting(ctx, &hosted::crosspond(ctx)?, link, after)?;
+            Ok(Told::Waiting { waiting, next })
+        }
+        Ask::Pictures { wanted } => {
+            let due = due_pictures(ctx, link, wanted)?;
+            Ok(Told::Due(due.map(Box::new)))
+        }
     }
 }
 
@@ -174,6 +216,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
     match op {
         Op::Header { link: to, .. }
         | Op::DeliverProven { link: to, .. }
+        | Op::DeliverCarded { link: to, .. }
+        | Op::DeliverPictures { link: to, .. }
         | Op::Acked { link: to, .. } => *to == link,
         Op::Open { .. }
         | Op::Repin { .. }
@@ -192,7 +236,9 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Introduce { .. }
         | Op::Connect { .. }
         | Op::DiscoveryFailed { .. }
-        | Op::Discovered { .. } => false,
+        | Op::Discovered { .. }
+        | Op::SendAbout { .. }
+        | Op::PeerReads { .. } => false,
     }
 }
 
@@ -200,7 +246,7 @@ async fn landed(ctx: &Ctx, link: LinkId, op: Op) -> Result<(), Refusal> {
     if !landable(&op, link) {
         return Err(Refusal::new(
             reason::UNAUTHORIZED,
-            "a linked network's relay lands its own headers, deliveries and acks, and nothing else",
+            "a linked network's relay lands its own headers, deliveries, pictures and acks, and nothing else",
         ));
     }
     hosted::submit(ctx, &op)

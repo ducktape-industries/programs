@@ -184,7 +184,7 @@ impl Program for Heard {
     type Reply = role::Reply;
 
     fn execute(_: &ExecCtx, _: role::Op) -> Result<(), Error> {
-        Err(::program::invalid("this crosspond sends nothing"))
+        Ok(())
     }
 
     fn query(_: &QueryCtx, query: role::Query) -> Result<role::Reply, Error> {
@@ -279,7 +279,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         .unwrap();
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = format!(
-        "heard owed=2 from=chief@there/{chief} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3\n<@{}> anyone here?",
+        "heard owed=2 from=there/chief/{chief} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3\n<@{}> anyone here?",
         world.agent
     );
     assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));

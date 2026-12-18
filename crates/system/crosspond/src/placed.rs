@@ -7,11 +7,14 @@ use crate::admit::{Held, Joining, admitted, pinned};
 #[cfg(feature = "light")]
 use crate::{Op, light};
 
-use crate::queries::{Owed, Relays, link_of, owed_page, page};
+use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    DOOR, GENESIS, HALOS, HOME, LINKS, LOWS, OPENED, OUTBOX, PAIRED, RECEIPTS, RELAYS,
+    CARDS, DOOR, GENESIS, HALOS, HOME, LINKS, LOWS, OPENED, OUTBOX, PAIRED, PEER_READS, READS,
+    RECEIPTS, RELAYS, WAITING,
 };
-use crate::{Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Receipt, Relay};
+use crate::{
+    AccountNumber, Cards, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Receipt, Relay,
+};
 
 pub fn introduction_key() -> Vec<u8> {
     crate::state::INTRODUCTION.key()
@@ -113,6 +116,32 @@ pub fn paired(
 
 pub fn opened(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Opened>, Error> {
     OPENED.row_of(ctx, program, &link)
+}
+
+pub fn reads(ctx: &QueryCtx, program: &str) -> Result<Option<u8>, Error> {
+    READS.row_of(ctx, program)
+}
+
+pub fn peer_reads(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<u8>, Error> {
+    PEER_READS.row_of(ctx, program, &link)
+}
+
+pub fn cards(ctx: &QueryCtx, program: &str, to: LinkId, seq: u64) -> Result<Option<Cards>, Error> {
+    CARDS.row_of(ctx, program, &(to, seq))
+}
+
+pub fn waiting(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    after: Option<AccountNumber>,
+) -> Result<Waits, Error> {
+    let mut scan = WAITING.prefix_of(&link);
+    if let Some(after) = after {
+        scan = scan.after(WAITING.key(&(link, after)));
+    }
+    let rows = WAITING.rows_of(ctx, program, scan.limit(u64::from(MAX_PAGE) + 1))?;
+    Ok(waits(rows, u64::from(MAX_PAGE)))
 }
 
 #[cfg(feature = "light")]

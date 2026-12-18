@@ -1,7 +1,7 @@
 //! What two networks' relays say on a `crosspond/relay` stream: each ask and its answer, framed
 //! as a big-endian u32 length and the borsh bytes, at most a block's bytes.
 use abi::role::halo::StreamId;
-use abi::{BLOCK_BYTES, NetworkId, Refusal};
+use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond_contract::{Header, Link, LinkId, Op, StateProof};
 use program::{Ctx, Error};
@@ -14,6 +14,7 @@ const LENGTH: usize = 4;
 pub enum Meta {
     Link(LinkId),
     Pairing { network: NetworkId, peer: LinkId },
+    Reads(LinkId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -21,16 +22,37 @@ pub enum Ask {
     Link,
     Outbound,
     Land(Box<Op>),
-    Opened { after: Option<[u8; 32]> },
+    Opened {
+        after: Option<[u8; 32]>,
+    },
     Join(Box<Op>),
-    Deliveries { theirs: Box<Link> },
-    Acks { theirs: Box<Link>, still: Vec<u64> },
+    Deliveries {
+        theirs: Box<Link>,
+    },
+    Acks {
+        theirs: Box<Link>,
+        still: Vec<u64>,
+    },
+    Waiting {
+        after: Option<AccountNumber>,
+    },
+    Pictures {
+        wanted: Vec<(AccountNumber, BlobId)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Paired {
     pub link: LinkId,
     pub header: Header,
+    pub proof: StateProof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Read {
+    pub height: u64,
+    pub header: Header,
+    pub level: u8,
     pub proof: StateProof,
 }
 
@@ -44,6 +66,11 @@ pub enum Told {
         next: Option<[u8; 32]>,
     },
     Due(Option<Box<Op>>),
+    Reads(Option<Read>),
+    Waiting {
+        waiting: Vec<(AccountNumber, BlobId)>,
+        next: Option<AccountNumber>,
+    },
 }
 
 pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {

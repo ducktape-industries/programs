@@ -331,6 +331,8 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) access: Loadable<Option<conversations::Access>>,
     #[serde(skip)]
+    pub(crate) afar: Loadable<Vec<chat::Principal>>,
+    #[serde(skip)]
     pub(crate) switches: Loadable<Vec<(conversations::Switch, bool)>>,
     #[serde(skip)]
     pub(crate) sealed: Loadable<bool>,

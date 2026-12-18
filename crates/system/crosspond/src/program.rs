@@ -7,14 +7,14 @@ use ::program::{Error, Program, QueryCtx};
 #[cfg(feature = "light")]
 use crate::admit::Joining;
 use crate::queries::{
-    door as door_of, genesis, halos as halos_of, holder, home, link_row, linked, low, offered,
-    outbound, ports, receipts, relays, status, to,
+    cards, door as door_of, genesis, halos as halos_of, holder, home, link_row, linked, low,
+    offered, outbound, peer_reads as peer_reads_of, ports, receipts, relays, status, to, waiting,
 };
 #[cfg(feature = "light")]
 use crate::rules::{
-    Opening, Sending, acked, close, confirm, deliver, door, halos, hold, init, join, open,
-    open_offered, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
-    take_header,
+    Opening, Proving, Sending, acked, close, confirm, deliver, deliver_carded, deliver_pictures,
+    door, halos, hold, init, join, open, open_offered, peer_reads, port, relays as set_relays,
+    repin, replied, send, send_for, take_genesis, take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 use abi::carrier;
@@ -95,6 +95,12 @@ impl Program for Crosspond {
             }
             Query::Introduction => Ok(Reply::Introduction(crate::state::INTRODUCTION.get(ctx)?)),
             Query::Genesis => Ok(Reply::Genesis(genesis(ctx)?)),
+            Query::PeerReads { link } => Ok(Reply::PeerReads(peer_reads_of(ctx, link)?)),
+            Query::Cards { to, seq } => Ok(Reply::Cards(cards(ctx, to, seq)?)),
+            Query::Waiting { link, after, limit } => {
+                let (waiting, next) = waiting(ctx, link, after, limit)?;
+                Ok(Reply::Waiting { waiting, next })
+            }
         }
     }
 }
@@ -143,6 +149,7 @@ impl Awaiting for Crosspond {
                     op,
                     deadline,
                     told: None,
+                    about: Vec::new(),
                 };
                 send(&ctx, sending).await
             }
@@ -160,6 +167,26 @@ impl Awaiting for Crosspond {
                     op,
                     deadline,
                     told,
+                    about: Vec::new(),
+                };
+                send_for(&ctx, sending, account).await
+            }
+            Op::SendAbout {
+                to,
+                port,
+                op,
+                deadline,
+                account,
+                told,
+                about,
+            } => {
+                let sending = Sending {
+                    to,
+                    port,
+                    op,
+                    deadline,
+                    told,
+                    about,
                 };
                 send_for(&ctx, sending, account).await
             }
@@ -170,7 +197,40 @@ impl Awaiting for Crosspond {
                 header,
                 low,
                 packets,
-            } => deliver(&ctx, link, height, header, low, packets),
+            } => deliver(
+                &ctx,
+                link,
+                Proving {
+                    height,
+                    header,
+                    low,
+                },
+                packets,
+            ),
+            Op::DeliverCarded {
+                link,
+                height,
+                header,
+                low,
+                packets,
+            } => deliver_carded(
+                &ctx,
+                link,
+                Proving {
+                    height,
+                    header,
+                    low,
+                },
+                packets,
+            ),
+            Op::DeliverPictures { link, pictures } => deliver_pictures(&ctx, link, pictures),
+            Op::PeerReads {
+                link,
+                height,
+                header,
+                level,
+                proof,
+            } => peer_reads(&ctx, link, height, header, level, proof),
             Op::Hold { holder } => hold(&ctx, holder),
             Op::Acked {
                 link,

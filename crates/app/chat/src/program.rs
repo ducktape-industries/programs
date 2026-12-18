@@ -69,7 +69,7 @@ impl Program for Chat {
                 channel_id,
                 post_policy,
             } => crate::ops::set_post_policy(ctx, &channel_id, post_policy),
-            Op::Link { channel_id, peer } => crate::linked::link(ctx, &channel_id, peer),
+            Op::Link { channel_id, peer } => crate::linked::link(ctx, &sender, &channel_id, peer),
             Op::FromPeer { channel_id, write } => {
                 crate::linked::from_peer(ctx, &sender, channel_id, write)
             }
@@ -78,6 +78,12 @@ impl Program for Chat {
                 message_id,
                 delivery,
             } => crate::linked::delivered(ctx, channel_id, message_id, delivery),
+            Op::SeatsDelivered {
+                channel_id,
+                account,
+                after,
+                delivery,
+            } => crate::linked::seats_delivered(ctx, &channel_id, account, after, delivery),
             Op::Pond { greeting, link } => crate::linked::pond(ctx, &sender, greeting, link),
             Op::Join { channel_id, joined } => {
                 crate::ops::join(ctx, sender.clone(), &channel_id, joined)

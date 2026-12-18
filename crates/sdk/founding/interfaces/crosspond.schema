@@ -30,6 +30,28 @@
       }
     ],
     [
+      "(u64, BlobId)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "BlobId"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, HomeCard)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "HomeCard"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Vec<Relay>)",
       {
         "tuple": {
@@ -135,6 +157,129 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Being",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Person",
+              "Being__Person"
+            ],
+            [
+              1,
+              "Agent",
+              "Being__Agent"
+            ],
+            [
+              2,
+              "Program",
+              "Being__Program"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Being__Agent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Being__Person",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Being__Program",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "proven",
+                "Proven"
+              ],
+              [
+                "cards",
+                "Vec<(u64, HomeCard)>"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -360,6 +505,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HomeCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "avatar",
+                "Option<BlobId>"
+              ],
+              [
+                "updated_at",
+                "u64"
+              ],
+              [
+                "being",
+                "Being"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -605,6 +777,26 @@
               22,
               "DiscoveryFailed",
               "Op__DiscoveryFailed"
+            ],
+            [
+              23,
+              "SendAbout",
+              "Op__SendAbout"
+            ],
+            [
+              24,
+              "DeliverCarded",
+              "Op__DeliverCarded"
+            ],
+            [
+              25,
+              "PeerReads",
+              "Op__PeerReads"
+            ],
+            [
+              26,
+              "DeliverPictures",
+              "Op__DeliverPictures"
             ]
           ]
         }
@@ -680,6 +872,56 @@
               [
                 "approval",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DeliverCarded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "low",
+                "Option<ProvenLow>"
+              ],
+              [
+                "packets",
+                "Vec<Carded>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DeliverPictures",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "pictures",
+                "Vec<Picture>"
               ]
             ]
           }
@@ -963,6 +1205,37 @@
       }
     ],
     [
+      "Op__PeerReads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "level",
+                "u8"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Port",
       {
         "struct": {
@@ -1055,6 +1328,45 @@
       }
     ],
     [
+      "Op__SendAbout",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "deadline",
+                "Option<u64>"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "told",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "about",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SendFor",
       {
         "struct": {
@@ -1086,6 +1398,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
         }
       }
     ],
@@ -1270,6 +1602,26 @@
       }
     ],
     [
+      "Option<Vec<(u64, HomeCard)>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<(u64, HomeCard)>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -1370,6 +1722,26 @@
       }
     ],
     [
+      "Option<u8>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u8"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Packet",
       {
         "struct": {
@@ -1414,6 +1786,29 @@
               [
                 "deadline",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Picture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "body",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1585,8 +1980,42 @@
               19,
               "Introduction",
               "Query__Introduction"
+            ],
+            [
+              20,
+              "PeerReads",
+              "Query__PeerReads"
+            ],
+            [
+              21,
+              "Cards",
+              "Query__Cards"
+            ],
+            [
+              22,
+              "Waiting",
+              "Query__Waiting"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Cards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1734,6 +2163,21 @@
       }
     ],
     [
+      "Query__PeerReads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Ports",
       {
         "struct": {
@@ -1807,6 +2251,29 @@
               [
                 "network",
                 "[u8; 32]"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
               ],
               [
                 "after",
@@ -1958,8 +2425,35 @@
               19,
               "Introduction",
               "Reply__Introduction"
+            ],
+            [
+              20,
+              "PeerReads",
+              "Reply__PeerReads"
+            ],
+            [
+              21,
+              "Cards",
+              "Reply__Cards"
+            ],
+            [
+              22,
+              "Waiting",
+              "Reply__Waiting"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Cards",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<(u64, HomeCard)>>"
+            ]
+          }
         }
       }
     ],
@@ -2117,6 +2611,18 @@
       }
     ],
     [
+      "Reply__PeerReads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Ports",
       {
         "struct": {
@@ -2172,6 +2678,25 @@
       }
     ],
     [
+      "Reply__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waiting",
+                "Vec<(u64, BlobId)>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Result<Vec<u8>, Refusal>",
       {
         "enum": {
@@ -2207,6 +2732,10 @@
               ],
               [
                 "SendFor",
+                "u64"
+              ],
+              [
+                "SendAbout",
                 "u64"
               ],
               [
@@ -2262,6 +2791,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Standing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Active",
+              "Standing__Active"
+            ],
+            [
+              1,
+              "Suspended",
+              "Standing__Suspended"
+            ],
+            [
+              2,
+              "Revoked",
+              "Standing__Revoked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Standing__Active",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Revoked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Suspended",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2384,6 +2962,32 @@
       }
     ],
     [
+      "Vec<(u64, BlobId)>",
+      {
+        "sequence": {
+          "elements": "(u64, BlobId)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, HomeCard)>",
+      {
+        "sequence": {
+          "elements": "(u64, HomeCard)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Vec<Relay>)>",
       {
         "sequence": {
@@ -2410,10 +3014,36 @@
       }
     ],
     [
+      "Vec<Carded>",
+      {
+        "sequence": {
+          "elements": "Carded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Packet>",
       {
         "sequence": {
           "elements": "Packet",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Picture>",
+      {
+        "sequence": {
+          "elements": "Picture",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2542,6 +3172,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
         }
       }
     ],

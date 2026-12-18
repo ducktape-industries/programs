@@ -127,9 +127,9 @@ mod tests {
         ])
         .with_links(&BTreeMap::from([(1, "there".to_owned())]));
         let chief = Principal::Account(number);
-        assert_eq!(names.name(&chief), Some("chief@there"));
-        assert_eq!(names.mention(&chief), "@chief@there");
-        assert!(!names.pickable(&chief));
+        assert_eq!(names.name(&chief), Some("there/chief"));
+        assert_eq!(names.mention(&chief), "@there/chief");
+        assert!(names.pickable(&chief));
         assert_eq!(mention_token(&chief), format!("<@{number}>"));
     }
 

@@ -74,6 +74,7 @@ impl Described for Ops {
         returns::<LinkId>("Open"),
         returns::<u64>("Send"),
         returns::<u64>("SendFor"),
+        returns::<u64>("SendAbout"),
         returns::<LinkId>("Join"),
         returns::<LinkId>("Link"),
     ];
@@ -293,6 +294,53 @@ impl Described for Ops {
                     proof: proof(),
                 },
             ),
+            op(
+                "SendAbout",
+                "Send as SendFor does, carrying the cards (name, picture, what the account is, when its card changed) of the sending account and then of each account of about, in that order, as many as one relay frame to that network takes beside the packet; accounts of other networks are skipped. The cards are committed beside every packet; they ride to a network whose crosspond proved it reads them (PeerReads), and to any other the packet goes as SendFor sends it. The program bound to the port role alone. Returns the packet's sequence number.",
+                Op::SendAbout {
+                    to: LINK,
+                    port: "chat".into(),
+                    op: vec![24, 0],
+                    deadline: None,
+                    account: 18,
+                    told: None,
+                    about: vec![15, 21],
+                },
+            ),
+            op(
+                "DeliverCarded",
+                "Deliver packets as DeliverProven does, each with the cards the other end committed beside it and their proof under the same root. Each packet taken first gives identity the card of every account it carries, the sender's issuing the account it runs as. A card whose picture this network doesn't hold yet goes to identity without it and waits for its picture (Waiting, DeliverPictures). Anyone; a proof that does not hold refuses the frame.",
+                Op::DeliverCarded {
+                    link: LINK,
+                    height: 3,
+                    header: None,
+                    low: None,
+                    packets: Vec::new(),
+                },
+            ),
+            op(
+                "PeerReads",
+                "Take what the other end of a link reads: its Reads row, the highest packet shape its crosspond reads (1: packets with cards), proven under its crosspond root at height, by the header the link holds or the one the frame carries. A lower level than the one kept changes nothing. Anyone; a proof that does not hold refuses the frame.",
+                Op::PeerReads {
+                    link: LINK,
+                    height: 3,
+                    header: Some(header()),
+                    level: crate::READS_CARDS,
+                    proof: proof(),
+                },
+            ),
+            op(
+                "DeliverPictures",
+                "Bring the pictures that cards from a link wait for: each is kept on this network as a blob of its kind and bytes, which must be the picture the account's waiting card names, and that card then goes to identity whole. A picture no card waits for, or not the one it names, refuses the frame. Anyone; the link must be open.",
+                Op::DeliverPictures {
+                    link: LINK,
+                    pictures: vec![crate::Picture {
+                        account: 18,
+                        kind: "picture".into(),
+                        body: vec![1, 2, 3],
+                    }],
+                },
+            ),
         ]
     }
 }
@@ -401,6 +449,25 @@ impl Described for Queries {
                 "Introduction",
                 "The founding's introduction: who asks whom for access to contact the offered network, and whether offered, requested or failed with a reason. None if not configured or the link was opened.",
                 Query::Introduction,
+            ),
+            query(
+                "PeerReads",
+                "What the other end of a link proved it reads (1: packets with cards); null until it proved any.",
+                Query::PeerReads { link: LINK },
+            ),
+            query(
+                "Cards",
+                "The cards this network committed beside a packet it owes over a link; null for a packet sent without cards or no longer owed.",
+                Query::Cards { to: LINK, seq: 1 },
+            ),
+            query(
+                "Waiting",
+                "The accounts from a link whose card waits for its picture, each with the picture its card names, by account after `after`, at most `limit` (64 if omitted or larger); next names the account to go on after. DeliverPictures brings them.",
+                Query::Waiting {
+                    link: LINK,
+                    after: None,
+                    limit: Some(8),
+                },
             ),
         ]
     }

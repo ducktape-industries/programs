@@ -170,6 +170,23 @@ pub fn describe(op: &Op) -> Description {
             ];
             ("Tell what became of a post", channel_id, fields)
         }
+        Op::SeatsDelivered {
+            channel_id,
+            account,
+            after,
+            delivery,
+        } => {
+            let became = match &delivery.result {
+                Ok(_) => "delivered",
+                Err(_) => "not delivered",
+            };
+            let fields = vec![
+                field("for", Value::Account(*account)),
+                field("after", Value::Account(*after)),
+                field("to the peer", Value::text(became)),
+            ];
+            ("Tell what became of a page of seats", channel_id, fields)
+        }
         Op::Pond { link, .. } => {
             return Description {
                 title: "Open a joined network's pond room and greet it".into(),
@@ -310,6 +327,13 @@ fn from_peer(write: &PeerWrite) -> (&'static str, Vec<Field>) {
                 false => "Reaction taken back from a linked channel",
             },
             vec![named(message), field("emoji", Value::text(emoji))],
+        ),
+        PeerWrite::Seats { seated, risen, .. } => (
+            "Seats from a linked channel",
+            vec![
+                field("seated", Value::count(seated.len() as u64)),
+                field("risen", Value::count(risen.len() as u64)),
+            ],
         ),
     }
 }

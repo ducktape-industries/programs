@@ -2115,6 +2115,7 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=6f5ad2b588b68fb2d41544a2b329b36eabbcade3)",
  "borsh",
+ "identity-contract",
  "program 0.1.0",
 ]
 
@@ -3544,6 +3545,7 @@ dependencies = [
  "borsh",
  "crosspond",
  "crosspond-contract",
+ "identity-contract",
  "program 0.1.0",
 ]
 

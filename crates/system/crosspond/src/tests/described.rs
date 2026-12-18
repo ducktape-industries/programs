@@ -27,7 +27,11 @@ fn op_variants_keep_their_places_and_tags_6_and_8_stay_retired() {
             "Introduce",
             "Connect",
             "Discovered",
-            "DiscoveryFailed"
+            "DiscoveryFailed",
+            "SendAbout",
+            "DeliverCarded",
+            "PeerReads",
+            "DeliverPictures"
         ]
     );
 }

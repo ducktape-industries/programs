@@ -111,8 +111,8 @@ pub fn foreign_handle(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<St
         None => None,
     };
     Ok(Some(match there {
-        Some(there) => format!("{name}@{there}"),
-        None => format!("{name}@link {link}"),
+        Some(there) => format!("{there}/{name}"),
+        None => format!("link {link}/{name}"),
     }))
 }
 

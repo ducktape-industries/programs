@@ -70,6 +70,9 @@ impl Program for Heard {
             | role::Query::Halos
             | role::Query::Offered { .. }
             | role::Query::Introduction
+            | role::Query::PeerReads { .. }
+            | role::Query::Cards { .. }
+            | role::Query::Waiting { .. }
             | role::Query::Genesis => return Err(Error::new(code::UNSUPPORTED, "not here")),
         })
     }
@@ -395,15 +398,15 @@ fn a_view_names_a_foreign_account_by_its_name_at_its_link_and_tells_two_links_of
         .collect();
     let names = names.with_links(&links);
     let name = |number| names.name(&Principal::Account(number)).map(str::to_owned);
-    assert_eq!(name(FOREIGN | 1).as_deref(), Some("chief@there"));
-    assert_eq!(name(FOREIGN | 2).as_deref(), Some("chief@pair#2"));
-    assert_eq!(name(FOREIGN | 3).as_deref(), Some("sam@pair#3"));
-    assert_eq!(name(FOREIGN | 4).as_deref(), Some("kim@link 4"));
+    assert_eq!(name(FOREIGN | 1).as_deref(), Some("there/chief"));
+    assert_eq!(name(FOREIGN | 2).as_deref(), Some("pair#2/chief"));
+    assert_eq!(name(FOREIGN | 3).as_deref(), Some("pair#3/sam"));
+    assert_eq!(name(FOREIGN | 4).as_deref(), Some("link 4/kim"));
     assert_eq!(names.people().collect::<Vec<_>>(), [1]);
     assert_eq!(
         names.foreigners().collect::<Vec<_>>(),
         [FOREIGN | 1, FOREIGN | 2, FOREIGN | 3, FOREIGN | 4]
     );
     assert!(names.listed(&Principal::Account(FOREIGN | 1)));
-    assert!(!names.pickable(&Principal::Account(FOREIGN | 1)));
+    assert!(names.pickable(&Principal::Account(FOREIGN | 1)));
 }

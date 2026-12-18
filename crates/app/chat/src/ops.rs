@@ -278,10 +278,11 @@ fn seat_joining(
 ) -> Result<(), Error> {
     let joins = !MEMBERS.has(ctx, &(room.id.clone(), principal.clone()));
     seat(ctx, &room.id, principal.clone())?;
-    match joins {
-        true => crate::arrivals::line(ctx, room, &principal, by),
-        false => Ok(()),
+    if !joins {
+        return Ok(());
     }
+    crate::linked::seat_changed(ctx, &room.id, &principal, true)?;
+    crate::arrivals::line(ctx, room, &principal, by)
 }
 
 pub(crate) fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), Error> {
@@ -319,6 +320,7 @@ pub(crate) fn unseat(
     if MEMBERS.has(ctx, &key) {
         MEMBERS.remove(ctx, &key);
         count_seats(ctx, &key.0, |seats| seats - 1)?;
+        crate::linked::seat_changed(ctx, &channel.id, &principal, false)?;
     }
     crate::discussed::follow(ctx, &channel.id, &principal, false);
     Ok(())

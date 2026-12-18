@@ -7,7 +7,7 @@ use std::rc::Rc;
 use abi::kernel::identity::Read as Asked;
 use program::{Acts, Book, Error, IdentityAnswers, MockChain, ProgramId};
 
-use crate::{AccountNumber, Kind, Profile, Query, Reply, Standing};
+use crate::{AccountNumber, Being, HomeCard, Kind, Profile, Query, Reply, Standing};
 
 /// Who holds what, for a host with no identity program seated: each key the account it holds,
 /// and each account's profile (a program's account is the profile whose kind names the program).
@@ -92,6 +92,26 @@ fn profile_of(
     }
 }
 
+fn home_card_of(
+    book: &Book,
+    profiles: &BTreeMap<AccountNumber, Profile>,
+    number: AccountNumber,
+) -> Option<HomeCard> {
+    let profile = profile_of(book, profiles, number)?;
+    let being = match profile.kind {
+        Kind::User => Being::Person,
+        Kind::System(_) => Being::Program,
+        Kind::Program { standing, .. } => Being::Agent { standing },
+        Kind::Foreign { .. } => return None,
+    };
+    Some(HomeCard {
+        name: profile.name,
+        avatar: None,
+        updated_at: 0,
+        being,
+    })
+}
+
 fn every(book: &Book, profiles: &BTreeMap<AccountNumber, Profile>) -> Vec<Profile> {
     let mut numbers: Vec<AccountNumber> = book.accounts.keys().copied().collect();
     numbers.extend(profiles.keys().copied());
@@ -120,6 +140,7 @@ fn answer(
         }
         Query::OfForeign { link, account } => Reply::Number(book.foreign_for(link, account)?),
         Query::Profile { number } => Reply::Profile(profile_of(book, profiles, number)),
+        Query::HomeCard { number } => Reply::HomeCard(home_card_of(book, profiles, number)),
         Query::Profiles { after, limit } => {
             let mut page: Vec<Profile> = every(book, profiles)
                 .into_iter()

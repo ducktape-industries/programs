@@ -5,18 +5,20 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::state::{
-    DOOR, GENESIS, HALOS, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OFFERED, OUTBOX, PORTS,
-    RECEIPTS, RELAYS, STATUSES, TO,
+    CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OFFERED, OUTBOX,
+    PEER_READS, PORTS, RECEIPTS, RELAYS, STATUSES, TO, WAITING,
 };
 use crate::{
-    Anchor, Door, Genesis, Holder, Link, LinkId, MAX_PAGE, NetworkId, Packet, Receipt, Relay,
-    Status,
+    AccountNumber, Anchor, Cards, Door, Genesis, Holder, HomeCard, Link, LinkId, MAX_PAGE,
+    NetworkId, Packet, Receipt, Relay, Status,
 };
+use abi::BlobId;
 
 pub type Relays = (Vec<(LinkId, Vec<Relay>)>, Option<LinkId>);
 pub type Links = (Vec<LinkId>, Option<LinkId>);
 pub type Offers = (Vec<Anchor>, Option<NetworkId>);
 pub type Owed = (Vec<Packet>, Option<u64>);
+pub type Waits = (Vec<(AccountNumber, BlobId)>, Option<AccountNumber>);
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
@@ -25,6 +27,42 @@ pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
 
 pub(crate) fn genesis(ctx: &QueryCtx) -> Result<Option<Genesis>, Error> {
     GENESIS.get(ctx)
+}
+
+pub(crate) fn peer_reads(ctx: &QueryCtx, link: LinkId) -> Result<Option<u8>, Error> {
+    PEER_READS.get(ctx, &link)
+}
+
+pub(crate) fn cards(ctx: &QueryCtx, to: LinkId, seq: u64) -> Result<Option<Cards>, Error> {
+    CARDS.get(ctx, &(to, seq))
+}
+
+pub(crate) fn waiting(
+    ctx: &QueryCtx,
+    link: LinkId,
+    after: Option<AccountNumber>,
+    limit: Option<u32>,
+) -> Result<Waits, Error> {
+    let limit = page(limit);
+    let mut scan = WAITING.prefix_of(&link);
+    if let Some(after) = after {
+        scan = scan.after(WAITING.key(&(link, after)));
+    }
+    let rows = WAITING.scan(ctx, scan.limit(limit + 1))?;
+    Ok(waits(rows, limit))
+}
+
+pub(crate) fn waits(mut rows: Vec<((LinkId, AccountNumber), HomeCard)>, limit: u64) -> Waits {
+    let more = rows.len() as u64 > limit;
+    rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next = more
+        .then(|| rows.last().map(|((_, account), _)| *account))
+        .flatten();
+    let waiting = rows
+        .into_iter()
+        .filter_map(|((_, account), card)| card.avatar.map(|avatar| (account, avatar)))
+        .collect();
+    (waiting, next)
 }
 
 pub(crate) fn holder(ctx: &QueryCtx) -> Result<Holder, Error> {

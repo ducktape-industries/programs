@@ -7,9 +7,9 @@ use commonware_codec::{Encode, ReadExt, varint::UInt};
 
 use crate::state::{Accepted, LinkRow, Trusted};
 use crate::{
-    CertificateKind, Header, LinkId, NetworkId, Opened, PROGRAM, Packet, Proven, ProvenAck,
-    ProvenLow, Relay, Settled as SettledRow, StateProof, commitment_key, halos_key, low_key,
-    opened_key, settled_key,
+    Cards, CertificateKind, Header, LinkId, NetworkId, Opened, PROGRAM, Packet, Proven, ProvenAck,
+    ProvenLow, Relay, Settled as SettledRow, StateProof, cards_key, commitment_key, halos_key,
+    low_key, opened_key, reads_key, settled_key,
 };
 
 const SETTLED: &[u8] = b"\xffducktape:settled";
@@ -179,6 +179,45 @@ pub(crate) fn proven(
     if !held {
         return Err(invalid(format!(
             "the proof does not hold packet {seq} under the header's crosspond root"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn carded(
+    peer: LinkId,
+    root: &[u8; 32],
+    seq: u64,
+    cards: &Cards,
+    proof: &StateProof,
+) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &cards_key(peer, seq),
+        &abi::encode(cards),
+    );
+    if !held {
+        return Err(invalid(format!(
+            "the proof does not hold the cards of packet {seq} under the header's crosspond root"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn reads(root: &[u8; 32], level: u8, proof: &StateProof) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &reads_key(),
+        &abi::encode(&level),
+    );
+    if !held {
+        return Err(invalid(format!(
+            "the proof does not hold that the other network reads level {level} under the \
+             header's crosspond root"
         )));
     }
     Ok(())

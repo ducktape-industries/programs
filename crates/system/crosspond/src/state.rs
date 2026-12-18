@@ -2,7 +2,9 @@
 //! network, the packets owed over each link with their status and its acks' low-water mark,
 //! receipts and settled rows of packets taken, the ports, each link's relays, the runs whose
 //! replies settle, the ops owed back on acks, what each link opened to, the door and its joins,
-//! this network's own halos, its genesis name and time, and the links its founding offered.
+//! this network's own halos, its genesis name and time, the links its founding offered, the packet
+//! shape this network reads and each peer proved it reads, the cards committed beside packets, and
+//! the cards taken from each link that wait for their pictures.
 use abi::Refusal;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
@@ -89,3 +91,7 @@ pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
 pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");
 pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introduction");
+pub(crate) const READS: Item<u8> = Item::new("reads");
+pub(crate) const PEER_READS: Map<LinkId, u8> = Map::new("peer-reads/");
+pub(crate) const CARDS: Map<(LinkId, u64), crate::Cards> = Map::new("cards/");
+pub(crate) const WAITING: Map<(LinkId, abi::AccountNumber), crate::HomeCard> = Map::new("waiting/");

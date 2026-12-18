@@ -607,6 +607,7 @@ impl Conversation {
         }
         self.reread_head(heard, cx);
         self.reread_access(heard, cx);
+        self.reread_afar(heard, cx);
         self.reread_switches(heard, cx);
         self.reread_seal(heard, cx);
         self.reread_filter(heard, cx);
@@ -1656,6 +1657,7 @@ impl Conversation {
 
     pub(crate) fn read_room_gates(&mut self, cx: &mut Context<Self>) {
         self.read_access(cx);
+        self.read_afar(cx);
         self.read_switches(cx);
         self.read_seal(cx);
     }
@@ -1674,6 +1676,48 @@ impl Conversation {
             cx.notify();
         })
         .detach();
+    }
+
+    fn afar_asked(&self) -> Option<conversations::ask::Members> {
+        let room = self.room.as_ref()?;
+        let accounts: Vec<u64> = self.names.ready()?.foreigners().collect();
+        if accounts.is_empty() {
+            return None;
+        }
+        Some(conversations::ask::Members {
+            resource: crate::place::resource(&room.id),
+            accounts,
+        })
+    }
+
+    fn read_afar(&mut self, cx: &mut Context<Self>) {
+        let Some(asked) = self.afar_asked() else {
+            return;
+        };
+        let id = self.room_id();
+        let read = cx.host().query(asked);
+        cx.land(read, move |chat, read, cx| {
+            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
+                return;
+            };
+            let seated = read.map(|numbers| {
+                (numbers.into_iter())
+                    .map(chat::Principal::Account)
+                    .collect()
+            });
+            room.afar = seated.into();
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn reread_afar(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
+        let unread = self.room.as_ref().is_some_and(|room| room.afar.is_idle());
+        let moved = self.afar_asked().is_some_and(|asked| heard.touches(&asked));
+        let reads = unread || moved;
+        if reads {
+            self.read_afar(cx);
+        }
     }
 
     fn reread_access(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {

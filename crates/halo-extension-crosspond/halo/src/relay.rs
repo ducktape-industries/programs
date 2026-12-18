@@ -1,12 +1,13 @@
-//! The near end: on each head, for every link whose relays have an address, what this network owes
-//! and its acks, proven and landed there, and, when no halo of ours has an address, what it is owed
-//! fetched back; a link opened without a peer confirms the links paired with it there, or joins.
-use abi::NetworkId;
+//! The near end: on each head, for every link whose relays have an address, what this network owes,
+//! its acks and the pictures the other end's cards wait for, landed there, and what it is owed
+//! fetched back when no halo of ours has an address; a link without a peer confirms or joins.
 use abi::prove::{Asked, Found, Prove};
+use abi::{AccountNumber, BlobId, NetworkId};
 use crosspond::{Genesis, placed};
 use crosspond_contract::{
-    Acked, Header, Link, LinkId, Op, Packet, Proven, ProvenAck, ProvenLow, Relay, Settled,
-    commitment_key, halos_key, low_key, max_packet, opened_key, settled_key,
+    Acked, Carded, Cards, Header, Link, LinkId, Op, Packet, Picture, Proven, ProvenAck, ProvenLow,
+    READS_CARDS, Relay, Settled, cards_key, commitment_key, halos_key, low_key, max_packet,
+    opened_key, settled_key,
 };
 use program::{Ctx, Error};
 
@@ -74,9 +75,15 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
         }
         Some(_) => {}
     }
+    let level = match placed::peer_reads(ctx, &hosted::crosspond(ctx)?, link)? {
+        Some(level) => Some(level),
+        None => learn_reads(ctx, link, peer, relays).await?,
+    };
+    let reads_cards = level.is_some_and(|level| level >= READS_CARDS);
     let still: Vec<u64> = owed.iter().map(|packet| packet.seq).collect();
     let unsent = unsent(ctx, link, theirs.next_in)?;
-    if let Some(op) = delivery(ctx, link, peer, &ours, &theirs, unsent).await? {
+    let delivering = delivery(ctx, link, peer, &ours, &theirs, unsent, reads_cards).await?;
+    if let Some(op) = delivering {
         land(ctx, &mut there, op).await?;
     }
     if !answered.is_empty() {
@@ -86,8 +93,11 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
             land(ctx, &mut there, op).await?;
         }
     }
+    if reads_cards {
+        bring_pictures(ctx, &mut there, peer, &ours).await?;
+    }
     if fetches {
-        fetch(ctx, &mut there, link, &ours, still).await?;
+        fetch(ctx, &mut there, link, &ours, still, reads_cards).await?;
     }
     hosted::finish(ctx, there.id).await
 }
@@ -98,8 +108,9 @@ async fn fetch(
     link: LinkId,
     ours: &Link,
     still: Vec<u64>,
+    reads_cards: bool,
 ) -> Result<(), Error> {
-    let asks = [
+    let mut asks = vec![
         Ask::Deliveries {
             theirs: Box::new(ours.clone()),
         },
@@ -108,6 +119,12 @@ async fn fetch(
             still,
         },
     ];
+    if reads_cards {
+        let (wanted, _) = placed::waiting(ctx, &hosted::crosspond(ctx)?, link, None)?;
+        if !wanted.is_empty() {
+            asks.push(Ask::Pictures { wanted });
+        }
+    }
     for ask in asks {
         let Told::Due(due) = there.ask(ctx, &ask).await? else {
             return Err(program::wrong_state(
@@ -137,7 +154,47 @@ pub(crate) async fn due_deliveries(
         return Ok(None);
     };
     let unsent = unsent(ctx, link, theirs.next_in)?;
-    delivery(ctx, link, peer, &ours, theirs, unsent).await
+    let reads_cards = placed::peer_reads(ctx, &hosted::crosspond(ctx)?, link)?
+        .is_some_and(|level| level >= READS_CARDS);
+    delivery(ctx, link, peer, &ours, theirs, unsent, reads_cards).await
+}
+
+pub(crate) fn due_pictures(
+    ctx: &Ctx,
+    link: LinkId,
+    wanted: Vec<(AccountNumber, BlobId)>,
+) -> Result<Option<Op>, Error> {
+    let ours = our_link(ctx, link)?;
+    let Some(peer) = ours.peer else {
+        return Ok(None);
+    };
+    Ok(pictures(ctx, &ours.name, peer, wanted)?.into_iter().next())
+}
+
+async fn learn_reads(
+    ctx: &Ctx,
+    link: LinkId,
+    peer: LinkId,
+    relays: &[Relay],
+) -> Result<Option<u8>, Error> {
+    let Some(mut there) = reach(ctx, &Meta::Reads(peer), relays).await? else {
+        return Ok(None);
+    };
+    let told = there.next::<Told>(ctx).await?;
+    hosted::finish(ctx, there.id).await?;
+    let Some(Told::Reads(Some(read))) = told else {
+        return Ok(None);
+    };
+    let level = read.level;
+    let op = Op::PeerReads {
+        link,
+        height: read.height,
+        header: Some(read.header),
+        level,
+        proof: read.proof,
+    };
+    hosted::submit(ctx, &op).await?;
+    Ok(Some(level))
 }
 
 pub(crate) async fn due_acks(
@@ -295,10 +352,28 @@ async fn delivery(
     peer: LinkId,
     ours: &Link,
     theirs: &Link,
-    unsent: Vec<Packet>,
+    mut unsent: Vec<Packet>,
+    reads_cards: bool,
 ) -> Result<Option<Op>, Error> {
     if unsent.is_empty() {
         return Ok(None);
+    }
+    let crosspond = hosted::crosspond(ctx)?;
+    let mut carded = Vec::new();
+    if reads_cards {
+        for packet in &unsent {
+            carded.push(placed::cards(ctx, &crosspond, link, packet.seq)?);
+        }
+    }
+    let first_carries_cards = carded.first().is_some_and(Option::is_some);
+    if first_carries_cards {
+        let cards: Vec<Cards> = carded.into_iter().map_while(|cards| cards).collect();
+        unsent.truncate(cards.len());
+        return carded_delivery(ctx, link, peer, ours, theirs, unsent, cards).await;
+    }
+    let without_cards = carded.iter().take_while(|cards| cards.is_none()).count();
+    if reads_cards {
+        unsent.truncate(without_cards);
     }
     let low = low(ctx, link)?;
     let mut rows: Vec<Asked> = unsent
@@ -329,6 +404,164 @@ async fn delivery(
         packets,
     };
     fitted(&ours.name, packets, deliver).map(Some)
+}
+
+async fn carded_delivery(
+    ctx: &Ctx,
+    link: LinkId,
+    peer: LinkId,
+    ours: &Link,
+    theirs: &Link,
+    unsent: Vec<Packet>,
+    cards: Vec<Cards>,
+) -> Result<Option<Op>, Error> {
+    let low = low(ctx, link)?;
+    let mut rows = Vec::new();
+    for (packet, carried) in unsent.iter().zip(&cards) {
+        rows.push(asked(
+            commitment_key(link, packet.seq),
+            Some(abi::encode(packet)),
+        ));
+        rows.push(asked(
+            cards_key(link, packet.seq),
+            Some(abi::encode(carried)),
+        ));
+    }
+    if let Some(n) = low {
+        rows.push(asked(low_key(link, n), None));
+    }
+    let mut proof = prove(ctx, rows).await?;
+    let proven_low = match low {
+        Some(n) => match proof.found.pop() {
+            Some(Found::Written { proof, .. }) => Some(ProvenLow { n, proof }),
+            _ => None,
+        },
+        None => None,
+    };
+    let mut found = proof.found.into_iter();
+    let mut packets = Vec::new();
+    for (packet, carried) in unsent.into_iter().zip(cards) {
+        let (Some(Found::Written { proof: held, .. }), Some(Found::Written { proof: cards, .. })) =
+            (found.next(), found.next())
+        else {
+            break;
+        };
+        packets.push(Carded {
+            proven: Proven {
+                packet,
+                proof: held,
+            },
+            cards: carried,
+            proof: cards,
+        });
+    }
+    if packets.is_empty() {
+        return Ok(None);
+    }
+    let header = carried(theirs, proof.height, proof.header);
+    let deliver = |packets: Vec<Carded>| Op::DeliverCarded {
+        link: peer,
+        height: proof.height,
+        header: header.clone(),
+        low: proven_low.clone(),
+        packets,
+    };
+    fitted(&ours.name, packets, deliver).map(Some)
+}
+
+async fn bring_pictures(
+    ctx: &Ctx,
+    there: &mut Stream,
+    peer: LinkId,
+    ours: &Link,
+) -> Result<(), Error> {
+    let mut after = None;
+    loop {
+        let Told::Waiting { waiting, next } = there.ask(ctx, &Ask::Waiting { after }).await? else {
+            return Err(program::wrong_state(
+                "the relay answered Waiting with another",
+            ));
+        };
+        for op in pictures(ctx, &ours.name, peer, waiting)? {
+            land(ctx, there, op).await?;
+        }
+        let Some(next) = next else {
+            return Ok(());
+        };
+        after = Some(next);
+    }
+}
+
+fn pictures(
+    ctx: &Ctx,
+    network: &str,
+    link: LinkId,
+    wanted: Vec<(AccountNumber, BlobId)>,
+) -> Result<Vec<Op>, Error> {
+    let most = max_packet(network);
+    let empty = abi::encode(&Op::DeliverPictures {
+        link,
+        pictures: Vec::new(),
+    })
+    .len();
+    let mut ops = Vec::new();
+    let mut batch = Vec::new();
+    let mut used = empty;
+    for (account, avatar) in wanted {
+        let Some(picture) = our_picture(ctx, account, avatar)? else {
+            continue;
+        };
+        let size = abi::encode(&picture).len();
+        let fits_alone = empty.saturating_add(size) <= most;
+        if !fits_alone {
+            continue;
+        }
+        let fits = used.saturating_add(size) <= most;
+        if !fits {
+            let full = std::mem::take(&mut batch);
+            ops.push(Op::DeliverPictures {
+                link,
+                pictures: full,
+            });
+            used = empty;
+        }
+        used = used.saturating_add(size);
+        batch.push(picture);
+    }
+    if !batch.is_empty() {
+        ops.push(Op::DeliverPictures {
+            link,
+            pictures: batch,
+        });
+    }
+    Ok(ops)
+}
+
+fn our_picture(
+    ctx: &Ctx,
+    account: AccountNumber,
+    avatar: BlobId,
+) -> Result<Option<Picture>, Error> {
+    use identity_contract::{Query, Reply};
+    let identity = ctx
+        .env()
+        .roles
+        .bound(abi::role::IDENTITY)
+        .map_err(program::kernel::error_from)?
+        .clone();
+    let asked = Query::HomeCard { number: account };
+    let named = match ctx.query::<Query, Reply>(&identity, &asked)? {
+        Reply::HomeCard(card) => card.is_some_and(|card| card.avatar == Some(avatar)),
+        _ => false,
+    };
+    if !named {
+        return Ok(None);
+    }
+    Ok(ctx.blob_get(avatar).map(|blob| Picture {
+        account,
+        kind: blob.kind,
+        body: blob.body,
+    }))
 }
 
 async fn their_outbound(ctx: &Ctx, there: &mut Stream) -> Result<Vec<u64>, Error> {

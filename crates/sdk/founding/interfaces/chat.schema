@@ -1953,6 +1953,11 @@
               77,
               "OpenPond",
               "Op__OpenPond"
+            ],
+            [
+              78,
+              "SeatsDelivered",
+              "Op__SeatsDelivered"
             ]
           ]
         }
@@ -2303,6 +2308,33 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SeatsDelivered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -3005,6 +3037,11 @@
               4,
               "React",
               "PeerWrite__React"
+            ],
+            [
+              5,
+              "Seats",
+              "PeerWrite__Seats"
             ]
           ]
         }
@@ -3111,6 +3148,29 @@
               [
                 "on",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PeerWrite__Seats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "first",
+                "bool"
+              ],
+              [
+                "seated",
+                "Vec<u64>"
+              ],
+              [
+                "risen",
+                "Vec<u64>"
               ]
             ]
           }

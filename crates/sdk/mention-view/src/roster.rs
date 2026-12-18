@@ -1,5 +1,6 @@
-//! Who a mention may name, read from chat's roster: every account but a revoked one and the room's
-//! members, the menu offering people and active agents only, and the `<@N>` token naming one.
+//! Who a mention may name, read from chat's roster: every account of this network but a revoked
+//! one and the room's members, another network's among them, the menu offering people, active
+//! agents and the room's members from other networks, and the `<@N>` token naming one.
 use std::collections::HashSet;
 
 use conversations::view::Names;
@@ -51,6 +52,7 @@ fn offered(names: &Names, principal: &Principal) -> bool {
         names.kind(principal),
         Some(
             Kind::User
+                | Kind::Foreign { .. }
                 | Kind::Program {
                     category: Category::Agent,
                     standing: Standing::Active,

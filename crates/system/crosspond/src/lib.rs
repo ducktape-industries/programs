@@ -225,6 +225,53 @@ pub fn describe(op: &Op) -> describe::Description {
             "Link to a network this network's founding offered".to_owned(),
             vec![network(id)],
         ),
+        Op::SendAbout {
+            to,
+            port,
+            op,
+            deadline: until,
+            account,
+            told: _,
+            about,
+        } => (
+            format!("Send to {port} on another network for account {account}, with cards"),
+            [
+                Some(link(to)),
+                Some(field("account", Value::Account(*account))),
+                Some(field("about", Value::count(about.len() as u64))),
+                Some(field("op", Value::bytes(op))),
+                deadline(until),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ),
+        Op::DeliverCarded {
+            link: id,
+            height,
+            packets,
+            ..
+        } => (
+            format!("Deliver {} packets with their cards", packets.len()),
+            vec![link(id), field("height", Value::count(*height))],
+        ),
+        Op::DeliverPictures { link: id, pictures } => (
+            format!("Bring {} pictures waiting cards name", pictures.len()),
+            vec![link(id)],
+        ),
+        Op::PeerReads {
+            link: id,
+            height,
+            level,
+            ..
+        } => (
+            "Take what another network's crosspond reads".to_owned(),
+            vec![
+                link(id),
+                field("height", Value::count(*height)),
+                field("level", Value::count(u64::from(*level))),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }

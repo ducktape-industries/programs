@@ -15,14 +15,15 @@ use crate::admit::{Admitted, Held, Joining, admitted, hex, named, paired_already
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK, OFFERED,
-    OPENED, OUTBOX, PAIRED, PORTS, PRUNED, Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES,
-    Step, TO, TOLD, Trusted,
+    CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK,
+    OFFERED, OPENED, OUTBOX, PAIRED, PEER_READS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS,
+    REPLIES, SETTLED, STATUSES, Step, TO, TOLD, Trusted, WAITING,
 };
 use crate::{
-    AccountNumber, Acked, Anchor, CertificateKind, Changed, Delivery, Door, Founding, Genesis,
-    Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, Proven, ProvenLow, Relay, Settled,
-    StateProof, Status, Welcome, max_packet,
+    AccountNumber, Acked, Anchor, BORSH_LENGTH, Carded, Cards, CertificateKind, Changed, Delivery,
+    Door, Founding, Genesis, Header, HomeCard, LinkId, MAX_PAGE, NetworkId, Opened, Packet,
+    Picture, Proven, ProvenLow, READS_CARDS, Relay, Settled, StateProof, Status, Welcome,
+    cards_room, max_packet,
 };
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -435,6 +436,7 @@ pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let lowest_owed = OUTBOX.prefix_of(&id).limit(u64::from(MAX_PAGE));
     for (key, packet) in OUTBOX.scan(ctx, lowest_owed)? {
         OUTBOX.remove(ctx, &key);
+        CARDS.remove(ctx, &key);
         let closed = Refusal::new(
             code::WRONG_STATE,
             format!(
@@ -444,6 +446,10 @@ pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
         );
         tell(ctx, &packet, Err(closed))?;
         changed(ctx, id, packet.seq, Status::Closed);
+    }
+    let waiting = WAITING.prefix_of(&id).limit(u64::from(MAX_PAGE));
+    for (key, _) in WAITING.scan(ctx, waiting)? {
+        WAITING.remove(ctx, &key);
     }
     Ok(())
 }
@@ -487,6 +493,52 @@ fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {
     }
 }
 
+fn home_card(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<HomeCard>, Error> {
+    use identity::{Query, Reply};
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query::<Query, Reply>(&identity, &Query::HomeCard { number: account })? {
+        Reply::HomeCard(card) => Ok(card),
+        other => Err(unexpected_reply(&identity, "HomeCard", &other)),
+    }
+}
+
+fn cards_of(
+    ctx: &QueryCtx,
+    from: AccountNumber,
+    about: &[AccountNumber],
+    room: usize,
+) -> Result<Cards, Error> {
+    let mut cards = Cards::new();
+    let mut used = BORSH_LENGTH;
+    for account in std::iter::once(from).chain(about.iter().copied()) {
+        let of_another_network = account & identity::FOREIGN != 0;
+        let carried_already = cards.iter().any(|(carried, _)| *carried == account);
+        let skipped = of_another_network || carried_already;
+        if skipped {
+            continue;
+        }
+        let Some(card) = home_card(ctx, account)? else {
+            continue;
+        };
+        let size = abi::encode(&(account, &card)).len();
+        let fits = used.saturating_add(size) <= room;
+        if !fits {
+            break;
+        }
+        used = used.saturating_add(size);
+        cards.push((account, card));
+    }
+    Ok(cards)
+}
+
+fn advertise(ctx: &ExecCtx) -> Result<(), Error> {
+    let read = READS.get(ctx)?.unwrap_or(0);
+    if read < READS_CARDS {
+        READS.put(ctx, &READS_CARDS);
+    }
+    Ok(())
+}
+
 fn changed(ctx: &ExecCtx, to: LinkId, seq: u64, status: Status) {
     STATUSES.put(ctx, &(to, seq), &status);
     let changed = Changed { to, seq, status };
@@ -499,6 +551,7 @@ pub(crate) struct Sending {
     pub(crate) op: Vec<u8>,
     pub(crate) deadline: Option<u64>,
     pub(crate) told: Option<Vec<u8>>,
+    pub(crate) about: Vec<AccountNumber>,
 }
 
 pub(crate) async fn send(ctx: &Ctx, sending: Sending) -> Result<(), Error> {
@@ -536,6 +589,7 @@ async fn commit(
         op,
         deadline,
         told,
+        about,
     } = sending;
     if from & identity_contract::FOREIGN != 0 {
         return Err(unauthorized(format!(
@@ -566,6 +620,9 @@ async fn commit(
             row.name
         )));
     }
+    let cards = cards_of(ctx, from, &about, cards_room(&row.name, encoded))?;
+    CARDS.put(ctx, &(to, seq), &cards);
+    advertise(ctx)?;
     OUTBOX.put(ctx, &(to, seq), &packet);
     if let Some(told) = told {
         TOLD.put(ctx, &(to, seq), &told);
@@ -594,6 +651,7 @@ pub(crate) fn acked(ctx: &ExecCtx, id: LinkId, answer: Acked) -> Result<(), Erro
         };
         light::acked(ctx, id, peer, &root, &packet, &proven)?;
         OUTBOX.remove(ctx, &key);
+        CARDS.remove(ctx, &key);
         let result = proven.settled.result;
         tell(ctx, &packet, result.clone())?;
         changed(ctx, id, seq, Status::Done(result));
@@ -709,17 +767,58 @@ fn not_yet(message: impl Into<String>) -> Error {
     Error::new(code::NOT_YET, message)
 }
 
+pub(crate) struct Proving {
+    pub(crate) height: u64,
+    pub(crate) header: Option<Header>,
+    pub(crate) low: Option<ProvenLow>,
+}
+
+type Carrying = (Proven, Option<(Cards, StateProof)>);
+
 pub(crate) fn deliver(
     ctx: &ExecCtx,
     id: LinkId,
-    height: u64,
-    header: Option<Header>,
-    low: Option<ProvenLow>,
+    proving: Proving,
     packets: Vec<Proven>,
 ) -> Result<(), Error> {
+    let carrying = packets.into_iter().map(|proven| (proven, None)).collect();
+    delivered(ctx, id, proving, carrying)
+}
+
+pub(crate) fn deliver_carded(
+    ctx: &ExecCtx,
+    id: LinkId,
+    proving: Proving,
+    packets: Vec<Carded>,
+) -> Result<(), Error> {
+    let carrying = packets
+        .into_iter()
+        .map(
+            |Carded {
+                 proven,
+                 cards,
+                 proof,
+             }| (proven, Some((cards, proof))),
+        )
+        .collect();
+    delivered(ctx, id, proving, carrying)
+}
+
+fn delivered(
+    ctx: &ExecCtx,
+    id: LinkId,
+    proving: Proving,
+    packets: Vec<Carrying>,
+) -> Result<(), Error> {
+    let Proving {
+        height,
+        header,
+        low,
+    } = proving;
     let mut row = open_link(ctx, id)?;
     let peer = peer_of(id, &row)?;
-    if row.header.is_none() && header.is_none() {
+    let holds_no_header = row.header.is_none() && header.is_none();
+    if holds_no_header {
         return Err(not_yet(format!(
             "this network holds no header from {} yet: deliver with one, or after a Header lands",
             row.name
@@ -727,9 +826,12 @@ pub(crate) fn deliver(
     }
     let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
     let mut last = None;
-    for each in &packets {
+    for (each, carried) in &packets {
         light::proven(id, peer, &root, each)?;
         let seq = each.packet.seq;
+        if let Some((cards, proof)) = carried {
+            light::carded(peer, &root, seq, cards, proof)?;
+        }
         if last.is_some_and(|before| seq <= before) {
             return Err(invalid(format!("packet {seq} is out of sequence order")));
         }
@@ -740,7 +842,7 @@ pub(crate) fn deliver(
         prune(ctx, id, low.n)?;
     }
     let mut taken = Vec::new();
-    for Proven { packet, .. } in packets {
+    for (Proven { packet, .. }, carried) in packets {
         let seq = packet.seq;
         match seq.cmp(&row.next_in) {
             std::cmp::Ordering::Less => {
@@ -767,14 +869,114 @@ pub(crate) fn deliver(
                         "the link has taken its last sequence number",
                     )
                 })?;
-                taken.push(packet);
+                taken.push((packet, carried.map(|(cards, _)| cards)));
             }
         }
     }
     let name = row.name.clone();
     LINKS.put(ctx, &id, &row);
-    for packet in taken {
-        take(ctx, id, peer, &name, packet)?;
+    advertise(ctx)?;
+    for (packet, cards) in taken {
+        take(ctx, id, peer, &name, packet, cards)?;
+    }
+    Ok(())
+}
+
+fn picture_line(link: LinkId, account: AccountNumber) -> Vec<u8> {
+    [
+        b"picture/".as_slice(),
+        &link.to_be_bytes(),
+        &account.to_be_bytes(),
+    ]
+    .concat()
+}
+
+fn shown(
+    ctx: &ExecCtx,
+    id: LinkId,
+    account: AccountNumber,
+    card: HomeCard,
+) -> Result<HomeCard, Error> {
+    let key = (id, account);
+    let a_newer_card_waits = WAITING
+        .get(ctx, &key)?
+        .is_some_and(|waiting| waiting.updated_at > card.updated_at);
+    if a_newer_card_waits {
+        return Ok(card);
+    }
+    let held = card
+        .avatar
+        .is_none_or(|avatar| ctx.blob_stat(avatar).is_some());
+    if held {
+        WAITING.remove(ctx, &key);
+        return Ok(card);
+    }
+    WAITING.put(ctx, &key, &card);
+    Ok(HomeCard {
+        avatar: None,
+        ..card
+    })
+}
+
+pub(crate) fn deliver_pictures(
+    ctx: &ExecCtx,
+    id: LinkId,
+    pictures: Vec<Picture>,
+) -> Result<(), Error> {
+    let row = open_link(ctx, id)?;
+    peer_of(id, &row)?;
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    for Picture {
+        account,
+        kind,
+        body,
+    } in pictures
+    {
+        let key = (id, account);
+        let waits_for = WAITING
+            .get(ctx, &key)?
+            .and_then(|card| card.avatar.map(|avatar| (avatar, card)));
+        let Some((avatar, card)) = waits_for else {
+            return Err(invalid(format!(
+                "no card from link {id} waits for account {account}'s picture"
+            )));
+        };
+        let line = picture_line(id, account);
+        ctx.blob_release_lines(line.clone());
+        let kept = ctx.blob_put_on(avatar.kind(), kind, body, line)?;
+        if kept != avatar {
+            return Err(invalid(format!(
+                "the picture brought for account {account} is not the one its card names"
+            )));
+        }
+        WAITING.remove(ctx, &key);
+        let whole = identity::Op::ForeignCard {
+            link: id,
+            account,
+            card,
+        };
+        ctx.emit_raw(identity.clone(), abi::encode(&whole), Wanted::None);
+    }
+    Ok(())
+}
+
+pub(crate) fn peer_reads(
+    ctx: &ExecCtx,
+    id: LinkId,
+    height: u64,
+    header: Option<Header>,
+    level: u8,
+    proof: StateProof,
+) -> Result<(), Error> {
+    let mut row = open_link(ctx, id)?;
+    peer_of(id, &row)?;
+    let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
+    light::reads(&root, level, &proof)?;
+    LINKS.put(ctx, &id, &row);
+    advertise(ctx)?;
+    let kept = PEER_READS.get(ctx, &id)?.unwrap_or(0);
+    if level > kept {
+        PEER_READS.put(ctx, &id, &level);
     }
     Ok(())
 }
@@ -823,7 +1025,14 @@ pub(crate) fn settle(
     Ok(())
 }
 
-fn take(ctx: &ExecCtx, id: LinkId, peer: LinkId, name: &str, packet: Packet) -> Result<(), Error> {
+fn take(
+    ctx: &ExecCtx,
+    id: LinkId,
+    peer: LinkId,
+    name: &str,
+    packet: Packet,
+    cards: Option<Cards>,
+) -> Result<(), Error> {
     let env = ctx.env();
     let seq = packet.seq;
     let key = (id, seq);
@@ -858,10 +1067,31 @@ fn take(ctx: &ExecCtx, id: LinkId, peer: LinkId, name: &str, packet: Packet) -> 
         )));
     }
     let identity = env.role(abi::role::IDENTITY)?.clone();
-    let issue = identity::Op::Foreign {
-        link: id,
-        account: packet.from,
-        name: packet.name,
+    let mut sender_card = None;
+    for (account, card) in cards.unwrap_or_default() {
+        let card = shown(ctx, id, account, card)?;
+        if account == packet.from {
+            sender_card = Some(card);
+            continue;
+        }
+        let carried = identity::Op::ForeignCard {
+            link: id,
+            account,
+            card,
+        };
+        ctx.emit_raw(identity.clone(), abi::encode(&carried), Wanted::None);
+    }
+    let issue = match sender_card {
+        Some(card) => identity::Op::ForeignCard {
+            link: id,
+            account: packet.from,
+            card,
+        },
+        None => identity::Op::Foreign {
+            link: id,
+            account: packet.from,
+            name: packet.name,
+        },
     };
     let asked = ctx.emit_raw(identity, abi::encode(&issue), Wanted::Wanted);
     let parked = Parked {

@@ -202,8 +202,8 @@ mod tests {
         ])
         .with_links(&BTreeMap::from([(1, "there".to_owned())]));
         let chief = Principal::Account(number);
-        assert_eq!(names.name(&chief), Some("chief@there"));
-        assert_eq!(names.mention(&chief), "@chief@there");
+        assert_eq!(names.name(&chief), Some("there/chief"));
+        assert_eq!(names.mention(&chief), "@there/chief");
         let room = chat::foreign_dm_channel_id(1, 18, 1);
         assert_eq!(direct_peer_of(&names, 1, &room), Some(chief.clone()));
         assert_eq!(direct_peer_of(&names, 2, &room), None);
@@ -212,7 +212,7 @@ mod tests {
         let unheard = chat::foreign_dm_channel_id(1, 7, 2);
         assert_eq!(direct_peer_of(&names, 1, &unheard), None);
         assert!(direct_of_mine(1, &unheard));
-        assert!(!names.pickable(&chief));
+        assert!(names.pickable(&chief));
     }
 
     #[test]

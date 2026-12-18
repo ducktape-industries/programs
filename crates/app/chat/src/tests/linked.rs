@@ -188,6 +188,39 @@ fn outbound(chain: &MockChain) -> Vec<Packet> {
         panic!("Outbound answers packets");
     };
     packets
+        .into_iter()
+        .filter(|packet| !matches!(sent(packet).1, PeerWrite::Seats { .. }))
+        .collect()
+}
+
+fn seats_sent(chain: &MockChain) -> Vec<(AccountNumber, PeerWrite)> {
+    let asked = role::Query::Outbound {
+        to: LINK,
+        after: 0,
+        limit: None,
+    };
+    let role::Reply::Outbound { packets, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Outbound answers packets");
+    };
+    packets
+        .iter()
+        .map(|packet| (packet.from, sent(packet).1))
+        .filter(|(_, write)| matches!(write, PeerWrite::Seats { .. }))
+        .collect()
+}
+
+fn seated(chain: &MockChain, channel_id: &str, number: AccountNumber) -> bool {
+    let key = crate::state::MEMBERS.key(&(channel_id.to_owned(), Principal::Account(number)));
+    chain.host(crate::PROGRAM).borrow().state.contains_key(&key)
+}
+
+fn seats(first: bool, seated: Vec<AccountNumber>, risen: Vec<AccountNumber>) -> PeerWrite {
+    PeerWrite::Seats {
+        first,
+        seated,
+        risen,
+    }
 }
 
 fn sent(packet: &Packet) -> (String, PeerWrite) {
@@ -719,7 +752,7 @@ fn the_first_write_from_another_network_opens_the_direct_room_here() {
     let Reply::Channel(Some(opened)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!("the direct room is open");
     };
-    assert_eq!(opened.channel.name, "chief@there");
+    assert_eq!(opened.channel.name, "there/chief");
     write(&chain, BO, &post(&dm, "b1", "hi chief", None)).unwrap();
     let packets = outbound(&chain);
     let [packet] = packets.as_slice() else {
@@ -754,7 +787,8 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
         ]
     );
     assert!(delivered_over(&chain, &["hi-1", "hi-2"]).is_empty());
-    let delivered = told_back(&chain, 1, Ok(Vec::new()));
+    let seqs: Vec<u64> = outbound(&chain).iter().map(|packet| packet.seq).collect();
+    let delivered = told_back(&chain, seqs[0], Ok(Vec::new()));
     assert_eq!(
         code_of(chain.submit(signed(ADA), crate::PROGRAM, &delivered)),
         code::UNAUTHORIZED
@@ -764,7 +798,7 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
         .submit(crosspond.clone(), crate::PROGRAM, &delivered)
         .unwrap();
     let refusal = abi::Refusal::new(code::UNAUTHORIZED, "no port");
-    let refused = told_back(&chain, 2, Err(refusal.clone()));
+    let refused = told_back(&chain, seqs[1], Err(refusal.clone()));
     chain.submit(crosspond, crate::PROGRAM, &refused).unwrap();
     assert_eq!(
         deliveries(&chain, &["hi-1", "hi-2"]),
@@ -783,12 +817,13 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
 fn a_posts_link_is_the_one_its_result_names_whatever_the_room_is_linked_to_now() {
     let chain = chain();
     write(&chain, ADA, &post("general", "hi-1", "hi", None)).unwrap();
+    let seq = outbound(&chain)[0].seq;
     let unlink = Op::Link {
         channel_id: "general".into(),
         peer: None,
     };
     chain.submit(signed(ADA), crate::PROGRAM, &unlink).unwrap();
-    let ack = told_back(&chain, 1, Ok(Vec::new()));
+    let ack = told_back(&chain, seq, Ok(Vec::new()));
     let crosspond = Origin::Program(crosspond::PROGRAM.into());
     chain.submit(crosspond, crate::PROGRAM, &ack).unwrap();
     assert_eq!(
@@ -1004,5 +1039,90 @@ fn open_pond_moves_a_pond_room_another_account_opened_once_its_record_is_chats()
     assert_eq!(
         (record.owner, record.policy),
         (ownership::Party::Account(1), crossponds_policy)
+    );
+}
+
+#[test]
+fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_whom_it_issued() {
+    let chain = chain();
+    assert_eq!(seats_sent(&chain), [(1, seats(true, vec![1], Vec::new()))]);
+
+    let page = from_peer(seats(false, vec![18, 77, 19], Vec::new()));
+    afar(&chain, CHIEF, &page).unwrap();
+    assert!(seated(&chain, "general", CHIEF));
+    assert!(
+        seated(&chain, "general", DEV),
+        "an account the peer's identity didn't issue is passed over, not the end of the page"
+    );
+
+    let risen = from_peer(seats(false, Vec::new(), vec![19]));
+    afar(&chain, CHIEF, &risen).unwrap();
+    assert!(!seated(&chain, "general", DEV));
+    assert_eq!(
+        seats_sent(&chain).len(),
+        1,
+        "a seat from there is not sent back"
+    );
+
+    let join = Op::Join {
+        channel_id: "general".into(),
+        joined: true,
+    };
+    chain.submit(signed(BO), crate::PROGRAM, &join).unwrap();
+    let leave = Op::Join {
+        channel_id: "general".into(),
+        joined: false,
+    };
+    chain.submit(signed(BO), crate::PROGRAM, &leave).unwrap();
+    let first = from_peer(seats(true, Vec::new(), Vec::new()));
+    afar(&chain, CHIEF, &first).unwrap();
+    assert_eq!(
+        seats_sent(&chain)[1..],
+        [
+            (2, seats(false, vec![2], Vec::new())),
+            (2, seats(false, Vec::new(), vec![2])),
+            (1, seats(false, vec![1], Vec::new())),
+        ]
+    );
+
+    let delivered = |after: AccountNumber, result| Op::SeatsDelivered {
+        channel_id: "general".into(),
+        account: 1,
+        after,
+        delivery: role::Delivery {
+            to: LINK,
+            seq: 1,
+            result,
+        },
+    };
+    assert_eq!(
+        code_of(chain.submit(signed(ADA), crate::PROGRAM, &delivered(1, Ok(Vec::new())))),
+        code::UNAUTHORIZED
+    );
+    let crosspond = || Origin::Program(crosspond::PROGRAM.into());
+    let refused = abi::Refusal::new(code::NOT_FOUND, "no such room");
+    chain
+        .submit(crosspond(), crate::PROGRAM, &delivered(1, Err(refused)))
+        .unwrap();
+    assert_eq!(
+        seats_sent(&chain).len(),
+        4,
+        "a page the peer refused ends the run"
+    );
+    chain
+        .submit(crosspond(), crate::PROGRAM, &delivered(0, Ok(Vec::new())))
+        .unwrap();
+    assert_eq!(
+        seats_sent(&chain)[4..],
+        [(1, seats(false, vec![1], Vec::new()))],
+        "the next page starts after the page's last account, whatever the peer seated"
+    );
+    chain
+        .submit(crosspond(), crate::PROGRAM, &delivered(1, Ok(Vec::new())))
+        .unwrap();
+    assert_eq!(
+        seats_sent(&chain).len(),
+        5,
+        "no seat after the last page ends the run"
     );
 }

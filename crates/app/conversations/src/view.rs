@@ -134,7 +134,7 @@ impl Names {
         };
         for profile in self.profiles.values() {
             if let Kind::Foreign { link, .. } = profile.kind {
-                let handle = format!("{}@{}", profile.name, network(link));
+                let handle = format!("{}/{}", network(link), profile.name);
                 self.handles.insert(profile.number, handle);
             }
         }
@@ -188,10 +188,7 @@ impl Names {
     }
 
     pub fn pickable(&self, principal: &Principal) -> bool {
-        principal
-            .account()
-            .is_some_and(|number| !is_foreign(number))
-            && self.listed(principal)
+        principal.account().is_some() && self.listed(principal)
     }
 
     fn profile(&self, principal: &Principal) -> Option<&Profile> {
