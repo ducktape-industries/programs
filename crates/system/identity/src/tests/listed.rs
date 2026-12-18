@@ -20,7 +20,7 @@ const FILTERS: [&str; 4] = [
     "Names::from_accounts(",
 ];
 
-const LOOKUPS: [(&str, &str); 7] = [
+const LOOKUPS: [(&str, &str); 6] = [
     (
         "app/chat-view/src/queries.rs",
         "fetches the accounts notifier.rs and session.rs hand to Names::from_accounts",
@@ -34,12 +34,8 @@ const LOOKUPS: [(&str, &str); 7] = [
         "names the operator a validator names",
     ),
     (
-        "app/harness-view/src/accounts.rs",
-        "reads the model gateway's accounts, not the network's",
-    ),
-    (
         "app/harness-view/src/read.rs",
-        "the agent view's groups fold revoked agents (ui/mod.rs)",
+        "the agent view's groups fold revoked agents (ui/mod.rs); it also reads the model gateway's accounts, not the network's",
     ),
     (
         "app/pages-view/src/store.rs",
