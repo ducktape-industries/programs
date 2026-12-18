@@ -348,6 +348,20 @@ fn init_registers_discussable_and_label_and_no_may_post() {
 }
 
 #[test]
+fn init_turns_threads_off_in_its_conversations() {
+    let host = MockHost::default();
+    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
+    let switched: Vec<(conversations::Switch, bool)> = sent_to(&host, conversations::PROGRAM)
+        .iter()
+        .filter_map(|payload| match abi::decode(payload) {
+            Ok(conversations::Op::Switch { switch, on }) => Some((switch, on)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(switched, [(conversations::Switch::Threads, false)]);
+}
+
+#[test]
 fn only_the_holder_of_tasks_name_turns_threads_in_its_conversations() {
     let host = host_numbered_from(1);
     assert!(send(&host, ORTHORY, Op::SetThreads { on: false }).is_err());

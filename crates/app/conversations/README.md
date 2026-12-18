@@ -82,7 +82,7 @@ Other rows keep their own id.
 `Threads` (on by default): off, a
 thread reply in any of its resources' conversations is refused `invalid_input`, replies written
 before stay as they are, and the conversation at each place is one discussion (below). `Query::Switches { program }` answers each switch and whether it
-is on. pages turns `NotifyParent` on and `Threads` off; chat turns none.
+is on. pages turns `NotifyParent` on and `Threads` off, task turns `Threads` off, each at its init; chat turns none.
 
 ## Moving a program's old messages
 

@@ -58,16 +58,21 @@ pub(crate) fn register(ctx: &ExecCtx) {
         &conversations::Op::Register { hooks: hooks() },
     );
     register_hearing(ctx);
+    switch_threads(ctx, false);
 }
 
 pub(crate) fn set_threads(ctx: &ExecCtx, on: bool) -> Result<(), Error> {
     programs::by_the_vote_or_the_names_holder(ctx, "turns threads in task's conversations")?;
+    switch_threads(ctx, on);
+    Ok(())
+}
+
+fn switch_threads(ctx: &ExecCtx, on: bool) {
     let op = conversations::Op::Switch {
         switch: Switch::Threads,
         on,
     };
     send(ctx, CONVERSATIONS, &op);
-    Ok(())
 }
 
 pub(crate) fn register_hearing(ctx: &ExecCtx) {
