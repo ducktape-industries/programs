@@ -64,6 +64,10 @@ fn holds(main: &serde_json::Value, here: &serde_json::Value) -> bool {
     }
 }
 
+fn as_written(value: &impl serde::Serialize) -> serde_json::Value {
+    serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
+}
+
 fn units_gone(main: &serde_json::Value, here: &serde_json::Value) -> Vec<String> {
     let mut gone = Vec::new();
     for (of, units) in main.as_object().into_iter().flatten() {
@@ -109,6 +113,14 @@ fn a_frame_main_wrote_holds_when_read_here_and_fails_when_moved() {
         units_gone(&units, &serde_json::json!({ "Cursor": ["Arrow"] })),
         ["Cursor::\"Hand\""]
     );
+}
+
+#[test]
+fn a_float_main_wrote_reads_back_as_its_text_does() {
+    let text = serde_json::to_vec(&[0.1f32]).unwrap();
+    let wrote: serde_json::Value = serde_json::from_slice(&text).unwrap();
+    assert!(holds(&wrote, &as_written(&[0.1f32])));
+    assert!(!holds(&wrote, &serde_json::to_value([0.1f32]).unwrap()));
 }
 
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
@@ -229,7 +241,7 @@ fn frame_and_events_main_wrote_read_the_same_here() {
             .unwrap_or_else(|error| panic!("{MESSAGE} (main's frame.bin: {error})"));
         let wrote: serde_json::Value =
             serde_json::from_slice(&main_wrote("frame.json").expect("main's frame.json")).unwrap();
-        let reads = serde_json::to_value(&read).unwrap();
+        let reads = as_written(&read);
         assert!(
             holds(&wrote, &reads),
             "{MESSAGE} (main's frame.bin reads as another frame here)"
