@@ -1,7 +1,7 @@
-//! Joining: the reader's seat in the open room, Browse channels' rooms and their member
-//! counts, and the ask before a send that mentions an account the room has not seated.
+//! Joining: the reader's seat in the open room, and Browse channels' rooms and their member
+//! counts.
 use crate::ChannelInfo;
-use chat::{Op, Principal};
+use chat::Op;
 use view::prelude::*;
 
 use crate::Chat;
@@ -93,47 +93,5 @@ impl Chat {
             Err(refusal) => cx.log_refused("how many joined each channel", &refusal),
         })
         .detach();
-    }
-
-    pub(crate) fn unseated(&self, channel: &str, mentions: &[u64]) -> Vec<Principal> {
-        let room = self.room.as_ref().filter(|room| room.id == channel);
-        let Some(members) = room.and_then(|room| room.members.ready()) else {
-            return Vec::new();
-        };
-        let private = chat::is_direct(channel) || self.sealer(channel).is_some();
-        if private {
-            return Vec::new();
-        }
-        let me = self.me();
-        let mut missing: Vec<Principal> = Vec::new();
-        for principal in mentions.iter().copied().map(Principal::Account) {
-            let seated = members.iter().any(|member| member.principal == principal);
-            let is_me = me.as_ref() == Some(&principal);
-            let asks = !seated && !is_me && !missing.contains(&principal);
-            if asks {
-                missing.push(principal);
-            }
-        }
-        missing
-    }
-
-    pub(crate) fn answer_invite(&mut self, invite: bool, cx: &mut Context<Self>) {
-        let Some(ask) = self.invite_ask.take() else {
-            return;
-        };
-        if invite {
-            for principal in ask.missing {
-                let channel_id = ask.channel.clone();
-                self.submit(
-                    Op::SetMembership {
-                        channel_id,
-                        principal,
-                        member: true,
-                    },
-                    cx,
-                );
-            }
-        }
-        crate::frame::answer(cx.host(), ask.ask, Vec::new(), cx);
     }
 }

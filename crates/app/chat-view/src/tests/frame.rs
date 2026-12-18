@@ -3,8 +3,8 @@
 use super::*;
 use conversations::frame::{
     self as talk, Given, NOTES, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS,
-    RoomsAsk, SEALED_OPEN, SEND_ASK, SHOWN, SealedOpen, SealedOpened, SendAsk, Shown, THREAD_OPEN,
-    ThreadOpen, ThreadOpened,
+    RoomsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen,
+    ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 
@@ -151,35 +151,19 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
 }
 
 #[test]
-fn a_send_mentioning_no_one_missing_goes_at_once() {
+fn a_send_ask_from_an_older_frame_is_answered_at_once_whoever_it_mentions() {
     let (mut cx, _view) = opened();
-    let send = talk::encode(&SendAsk {
-        at: at("general", None),
-        mentions: vec![7],
-    });
-    assert_eq!(asked(&mut cx, 3, SEND_ASK, send), Some(Vec::new()));
-}
-
-#[test]
-fn a_send_mentioning_someone_unseated_waits_for_the_invite_answer() {
-    let (mut cx, view) = opened();
-    let send = talk::encode(&SendAsk {
-        at: at("general", None),
-        mentions: vec![9],
-    });
-    assert_eq!(asked(&mut cx, 4, SEND_ASK, send), None, "the send waits");
-    assert!(cx.find("chat-invite-ask").is_some());
-    cx.simulate_click("chat-invite-and-send");
-    cx.run_until_parked();
-    assert_eq!(answered(&cx, 4), Some(Vec::new()));
+    let older_send_ask = talk::encode(&(at("general", None), vec![9u64]));
+    assert_eq!(
+        asked(&mut cx, 4, "conversations.send.ask", older_send_ask),
+        Some(Vec::new())
+    );
     assert!(cx.find("chat-invite-ask").is_none());
-    let seated = cx.host().requests::<Submit<::chat::Chat>>();
-    let invited = seated.iter().any(|op| {
-        matches!(op, Op::SetMembership { channel_id, principal: Principal::Account(9), member: true }
-            if channel_id == "general")
-    });
-    assert!(invited, "{seated:?}");
-    view.read(|chat| assert!(chat.invite_ask.is_none()));
+    let submitted = cx.host().requests::<Submit<::chat::Chat>>();
+    let seated = submitted
+        .iter()
+        .any(|op| matches!(op, Op::SetMembership { .. }));
+    assert!(!seated, "{submitted:?}");
 }
 
 #[test]

@@ -67,7 +67,7 @@ pub(crate) fn frame(
     }
 }
 
-/// What stands under the room's conversation: its rules line, and joining's strips.
+/// What stands under the room's conversation: its rules line, and joining's strip.
 pub(crate) fn strip(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -77,7 +77,8 @@ pub(crate) fn strip(
     let rules = super::rules::line(chat, cx, theme, ladder);
     let joining = super::join::above(chat, cx, theme, ladder);
     let archived = archived(chat, cx, theme, ladder);
-    if rules.is_none() && joining.is_empty() && archived.is_none() {
+    let nothing_under = rules.is_none() && joining.is_none() && archived.is_none();
+    if nothing_under {
         return None;
     }
     let strip = div()

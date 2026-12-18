@@ -741,7 +741,7 @@ fn only_the_input_and_not_the_list_shares_a_row_with_close() {
 }
 
 #[test]
-fn a_close_listener_does_not_hold_a_mention_or_own_threads() {
+fn a_close_listener_posts_and_does_not_own_threads() {
     use crate::composer::{Send, Target};
     let (mut cx, view, talk) = opened();
     let asked = thread_opened_by(&mut cx, ThreadOpened::Opened);
@@ -757,7 +757,7 @@ fn a_close_listener_does_not_hold_a_mention_or_own_threads() {
             to_channel: false,
         };
         cx.notify();
-        chat.post_draft(target, send, cx);
+        chat.post_now(target, send, cx);
         chat.open_thread(2, cx);
     });
     cx.run_until_parked();

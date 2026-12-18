@@ -112,7 +112,6 @@ What the two say to each other is `conversations::frame`, each in borsh:
   The thread it was routed to is kept with the room it holds, so a view whose state new code takes
   over (the host hands a route out once) still draws that thread alone. It reads the thread without asking `THREAD_OPEN`, and tells it
   read in `SHOWN` as that thread.
-- `SEND_ASK` (`SendAsk { at, mentions }`): each send waits for its answer; any answer lets it go.
 - `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
   reader's posts, asked again when `notes` moves. Asked only of an embedder whose `accessories`
   is 0.

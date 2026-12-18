@@ -12,7 +12,7 @@ use view::prelude::*;
 pub(crate) enum Stage {
     #[default]
     Legacy,
-    Asking,
+    #[serde(alias = "Asking")]
     Uploading,
     Replacing,
     Minting,
@@ -132,7 +132,7 @@ impl Waiting {
         self.checking = false;
         self.stage = match &self.stage {
             Stage::Direct(_) | Stage::Held => Stage::Recover,
-            Stage::Asking | Stage::Uploading | Stage::Replacing | Stage::Minting => {
+            Stage::Uploading | Stage::Replacing | Stage::Minting => {
                 for file in &mut self.files {
                     if file.landed().is_none() {
                         file.upload = Upload::Failed("파일을 다시 선택해 주세요.".into());
@@ -255,14 +255,11 @@ impl Draft {
 }
 
 impl Conversation {
-    pub(crate) fn capture(
-        &mut self,
-        target: Target,
-        send: Send,
-        cx: &mut Context<Self>,
-    ) -> Option<Attempt> {
+    pub(crate) fn capture(&mut self, target: Target, send: Send, cx: &mut Context<Self>) -> bool {
         let key = target.key();
-        let draft = self.drafts.get_mut(&key)?;
+        let Some(draft) = self.drafts.get_mut(&key) else {
+            return false;
+        };
         self.delivery_number += 1;
         let files = std::mem::take(&mut draft.attachments);
         let message_id = if files.is_empty() {
@@ -276,37 +273,24 @@ impl Conversation {
             target: target.clone(),
             message_id,
             files,
-            stage: Stage::Asking,
+            stage: Stage::Uploading,
             number: 0,
             owner: self.session.clone(),
             call: None,
             checking: false,
             here: true,
         };
-        let attempt = delivery.attempt();
         draft.to_channel = false;
         let row = delivery.projection();
         draft.waiting.push(delivery);
         if let Some(row) = row {
             self.hold(&target, row, cx);
         }
-        Some(attempt)
+        true
     }
 
     fn delivery_mut(&mut self, attempt: &Attempt) -> Option<&mut Waiting> {
         self.drafts.get_mut(&attempt.key)?.delivery(attempt)
-    }
-
-    pub(crate) fn release_send(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
-        let Some(post) = self
-            .delivery_mut(&attempt)
-            .filter(|post| post.stage == Stage::Asking)
-        else {
-            return;
-        };
-        post.stage = Stage::Uploading;
-        let target = post.target.clone();
-        self.advance(&target, cx);
     }
 
     pub(crate) fn dispatch_post(&mut self, attempt: Attempt, cx: &mut Context<Self>) {

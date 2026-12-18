@@ -75,7 +75,6 @@ impl Chat {
             self.reads.boundary = 0;
             self.reads.entering = self.reads.visible;
             self.details = None;
-            self.invite_ask = None;
             self.deliveries_revised += 1;
             self.room = Some(Room {
                 id: id.clone(),

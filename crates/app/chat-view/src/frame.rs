@@ -7,15 +7,14 @@ use conversations::Address;
 use conversations::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, Given, LANDED,
     Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS, RoomsAsk,
-    SEALED_OPEN, SEND_ASK, SHOWN, SealedOpen, SealedOpened, SendAsk, Shown, THREAD_OPEN,
-    ThreadOpen, ThreadOpened,
+    SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
 
 use crate::delivered::Outcome;
 use crate::posting::Sent;
-use crate::{Chat, InviteAsk, words};
+use crate::{Chat, words};
 
 #[derive(Default)]
 pub(crate) struct Frames {
@@ -199,7 +198,6 @@ impl Chat {
             THREAD_OPEN => {
                 frame::decode::<ThreadOpen>(body).map(|open| self.thread_asked(open, cx))
             }
-            SEND_ASK => frame::decode::<SendAsk>(body).map(|send| self.send_asked(ask, send, cx)),
             NOTES => frame::decode::<NotesAsk>(body).map(|notes| self.notes_asked(ask, notes, cx)),
             ACCESSORIES => frame::decode::<AccessoriesAsk>(body)
                 .map(|offer| self.accessories_asked(thread, ask, offer, cx)),
@@ -232,24 +230,6 @@ impl Chat {
             }
         };
         Some(frame::encode(&opened))
-    }
-
-    fn send_asked(&mut self, ask: u64, send: SendAsk, cx: &mut Context<Self>) -> Option<Vec<u8>> {
-        let channel = place_of(&send.at);
-        let missing = self.unseated(&channel, &send.mentions);
-        if missing.is_empty() {
-            return Some(Vec::new());
-        }
-        if let Some(held) = self.invite_ask.take() {
-            answer(cx.host(), held.ask, Vec::new(), cx);
-        }
-        self.invite_ask = Some(InviteAsk {
-            ask,
-            channel,
-            missing,
-        });
-        cx.notify();
-        None
     }
 
     fn notes_asked(

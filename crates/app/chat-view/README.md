@@ -54,7 +54,7 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
 - The room (`ui/room.rs`, `ui/phone/room.rs`): chat's header (name, Huddle, details), the frame
   conversations-view draws the conversation in, and a strip under it for what chat owns there: the
-  room's rules line (`rules.rs`), the joining strip and invite ask (`ui/join.rs`), the archived
+  room's rules line (`rules.rs`), the joining strip (`ui/join.rs`), the archived
   line with Unarchive for whoever may change the room (`Chat::may_change_room`), and the tag
   filter chips a room's `filters` meta names (`filters.rs`).
 - A thread opens below its message or in the pane beside the room, as the reader set it on this
@@ -90,8 +90,6 @@ frame sends:
   the frame opens the room where it stood, never at that landing again. `Room::landing` stays
   where the route put the reader, which the place chat names carries. An inline chat keeps its landing in
   the address, where it names the one post it shows.
-- `SEND_ASK`: at once, or once the reader answers the invite ask for accounts the room has not
-  seated (`joining.rs`).
 - `NOTES`: the line under each of the reader's posts in a room linked to another network
   (`queries::deliveries`), for a conversations-view that asks no accessories.
 - `ACCESSORIES`: what became of each post chat sent on to the linked network (`delivered.rs`),

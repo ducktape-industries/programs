@@ -3,13 +3,9 @@
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
 use crate::names::mention_token;
 use crate::{Conversation, Mode};
-use chat::Principal;
-use conversations::frame::{SEND_ASK, SendAsk};
-use conversations::message::Mark;
-use conversations::{Block, MsgRow};
+use conversations::MsgRow;
 use futures::StreamExt;
 use view::Host;
-use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
 /// Whether the room's composer takes the keyboard for an embedder that framed it to be written in.
@@ -153,7 +149,7 @@ impl Conversation {
         match tag.as_str() {
             "send" => {
                 if let Some(send) = draft.submitted.take() {
-                    self.post_draft(target, send, cx);
+                    self.post_now(target, send, cx);
                 }
             }
             "attach" => self.pick_files(target, cx),
@@ -225,51 +221,11 @@ impl Conversation {
         })
     }
 
-    pub(crate) fn post_draft(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
-        let Some(ask) = self.send_ask(&target, &send.body) else {
-            return self.post_now(target, send, cx);
-        };
-        let Some(attempt) = self.capture(target, send, cx) else {
-            return;
-        };
-        let asking = FrameAsking {
-            kind: SEND_ASK.to_owned(),
-            body: conversations::frame::encode(&ask),
-        };
-        let answer = cx.host().ask::<FrameAsk>(asking);
-        cx.land(answer, move |chat, _, cx| chat.release_send(attempt, cx))
-            .detach();
-    }
-
-    // A post naming accounts goes to an embedder that hears first, which lets it go when it will.
-    fn send_ask(&self, target: &Target, body: &str) -> Option<SendAsk> {
-        let Target::Post { channel, thread } = target else {
-            return None;
-        };
-        if !self.reads.hears {
-            return None;
-        }
-        let blocks = conversations::parse_message(body);
-        let named = (conversations::every_block(&blocks).flat_map(Block::spans))
-            .flat_map(|span| &span.marks)
-            .filter_map(|mark| match mark {
-                Mark::Mention(Principal::Account(account)) => Some(*account),
-                _ => None,
-            });
-        let mut mentions: Vec<u64> = Vec::new();
-        for account in named {
-            if !mentions.contains(&account) {
-                mentions.push(account);
-            }
-        }
-        let at = crate::place::in_thread(channel, *thread);
-        (!mentions.is_empty()).then_some(SendAsk { at, mentions })
-    }
-
     pub(crate) fn post_now(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
         if matches!(target, Target::Post { .. }) {
-            if let Some(attempt) = self.capture(target, send, cx) {
-                self.release_send(attempt, cx);
+            let posting = target.clone();
+            if self.capture(target, send, cx) {
+                self.advance(&posting, cx);
             }
             return;
         }

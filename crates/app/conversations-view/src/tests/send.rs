@@ -1,6 +1,6 @@
 use super::*;
 use conversations::frame::Given;
-use view::methods::{FrameLayout, Framing, FramingGiven};
+use view::methods::{FrameAsk, FrameLayout, Framing, FramingGiven};
 use view::wire::{ContainerNode, Edit, Event, Node, TextChange, TextRange, click};
 
 fn send_route(cx: &TestAppContext, id: &str) -> Option<u32> {
@@ -96,4 +96,34 @@ fn send_reaches_the_current_draft_even_from_the_frame_before_typing() {
             );
         }
     }
+}
+
+#[test]
+fn a_send_naming_an_account_posts_at_once_without_asking_a_hearing_embedder() {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let heard = asked.clone();
+    let (mut cx, _view, talk) = opened_with(|cx| {
+        cx.host().handle::<FrameAsk>(move |asking| {
+            heard.borrow_mut().push(asking.kind);
+            Ok(Vec::new())
+        });
+    });
+    cx.host().stream::<FramingGiven>().send(Framing {
+        layout: FrameLayout::Fit,
+        given: borsh::to_vec(&Given::default()).unwrap(),
+        hears: true,
+    });
+    cx.run_until_parked();
+    let key = format!("draft-{}", place());
+    cx.simulate_input(&format!("{key}/editor"), "hello <@8>");
+    cx.simulate_click(&format!("{key}/send"));
+    cx.run_until_parked();
+    assert!(asked.borrow().is_empty(), "{:?}", asked.borrow());
+    let posted = talk.posted.borrow();
+    assert!(
+        posted
+            .iter()
+            .any(|op| matches!(op, conversations::Op::Post { .. })),
+        "{posted:?}"
+    );
 }

@@ -42,16 +42,10 @@ pub(crate) const FIND_CHANNEL: &str = "Find a channel";
 pub(crate) const SEARCH_CHANNELS: &str = "Search channels";
 pub(crate) const NO_CHANNEL_MATCHES: &str = "No open channel matches.";
 pub(crate) const INVITE_PEOPLE: &str = "Invite people";
-pub(crate) const INVITE_AND_SEND: &str = "Invite and send";
-pub(crate) const SEND_WITHOUT_INVITING: &str = "Send without inviting";
 pub(crate) const DONE: &str = "Done";
 
 pub(crate) fn reading(room: &str) -> String {
     format!("You’re reading #{room}. Join to keep it in your list; posting here joins you too.")
-}
-
-pub(crate) fn not_in_room(names: &str, room: &str) -> String {
-    format!("Not in #{room}: {names}. Invite them? The mention reaches them either way.")
 }
 
 pub(crate) fn members(count: u64) -> String {

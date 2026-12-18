@@ -1,5 +1,5 @@
 //! What joining shows under a room's conversation: the strip while the reader reads a channel they
-//! have not joined, and the ask before a send that mentions an account the room has not seated.
+//! have not joined.
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -12,17 +12,9 @@ pub(crate) fn above(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
-    let mut above = Vec::new();
-    if chat.reading_unjoined() {
-        above.push(reading(chat, cx, theme, ladder));
-    }
-    let room = chat.room.as_ref().map(|room| room.id.as_str());
-    let asked = (chat.invite_ask.as_ref()).filter(|ask| Some(ask.channel.as_str()) == room);
-    if let Some(ask) = asked {
-        above.push(invite(chat, &ask.missing, cx, theme, ladder));
-    }
-    above
+) -> Option<AnyElement> {
+    let reading_unjoined = chat.reading_unjoined();
+    reading_unjoined.then(|| reading(chat, cx, theme, ladder))
 }
 
 fn strip(id: &'static str, line: String, theme: &Theme) -> Stateful<Div> {
@@ -56,46 +48,5 @@ fn reading(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
                 .kind(design::Kind::Primary)
                 .enabled(chat.session.connected),
         )
-        .into_any_element()
-}
-
-fn invite(
-    chat: &Chat,
-    missing: &[chat::Principal],
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let names = chat.names.ready();
-    let named: Vec<String> = (missing.iter())
-        .map(|peer| names.map_or_else(|| crate::names::unnamed(peer), |names| names.member(peer)))
-        .collect();
-    let invite = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.answer_invite(true, cx)
-    });
-    let send = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.answer_invite(false, cx)
-    });
-    let line = words::not_in_room(&named.join(", "), &room_name(chat));
-    strip("chat-invite-ask", line, theme)
-        .child(
-            design::button(
-                "chat-invite-and-send",
-                words::INVITE_AND_SEND,
-                ladder,
-                theme,
-                invite,
-            )
-            .kind(design::Kind::Primary),
-        )
-        .child(design::button(
-            "chat-send-without-inviting",
-            words::SEND_WITHOUT_INVITING,
-            ladder,
-            theme,
-            send,
-        ))
         .into_any_element()
 }

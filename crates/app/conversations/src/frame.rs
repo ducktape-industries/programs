@@ -29,8 +29,6 @@ pub const SHOWN: &str = "conversations.shown";
 
 pub const ROWS: &str = "conversations.rows";
 
-pub const SEND_ASK: &str = "conversations.send.ask";
-
 pub const NOTES: &str = "conversations.notes";
 
 pub const SEALED_OPEN: &str = "conversations.sealed.open";
@@ -109,12 +107,6 @@ impl BorshDeserialize for Given {
 pub struct Landed {
     pub at: Address,
     pub seq: u64,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
-pub struct SendAsk {
-    pub at: Address,
-    pub mentions: Vec<u64>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
@@ -511,11 +503,6 @@ mod tests {
         assert_eq!(decode::<PostAsk>(&encode(&post)), Some(post));
         let refused = Posted::Refused("no".into());
         assert_eq!(decode::<Posted>(&encode(&refused)), Some(refused));
-        let ask = SendAsk {
-            at: at.clone(),
-            mentions: vec![15],
-        };
-        assert_eq!(decode::<SendAsk>(&encode(&ask)), Some(ask));
         let notes = NotesAsk {
             at,
             messages: vec!["m1".into()],

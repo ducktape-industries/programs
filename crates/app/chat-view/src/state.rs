@@ -99,8 +99,6 @@ pub struct Chat {
     pub(crate) create: Option<ChannelCreate>,
     pub(crate) dm_pick: Option<DmPick>,
     pub(crate) browse: Option<Browse>,
-    #[serde(skip)]
-    pub(crate) invite_ask: Option<InviteAsk>,
     pub(crate) details: Option<Details>,
     pub(crate) layout: Layout,
     pub(crate) reads: Reads,
@@ -351,7 +349,6 @@ impl Chat {
         self.room = None;
         self.visits.replaces();
         self.details = None;
-        self.invite_ask = None;
         self.room_policy = Default::default();
     }
 }
@@ -412,14 +409,6 @@ pub struct Browse {
     pub(crate) query: TextField,
     #[serde(skip)]
     pub(crate) counts: BTreeMap<String, u64>,
-}
-
-/// A send conversations-view holds while chat asks whether to seat the accounts it mentions
-/// (`conversations::frame::SendAsk`): answered once the reader picks.
-pub struct InviteAsk {
-    pub(crate) ask: u64,
-    pub(crate) channel: String,
-    pub(crate) missing: Vec<chat::Principal>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
