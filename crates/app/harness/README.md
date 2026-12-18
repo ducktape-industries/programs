@@ -559,7 +559,9 @@ turn is idle, with no tool call out and no input unseen, and that has not moved 
 it; each conversation closes, through the path `Close` takes, only if `gate::admits` admits the
 sender for it (the agent, its manager or whom the thread's list names, an owners-group member,
 and a claimed row's policy), and the rest stay open. It reads at most `limit` of the agent's open
-conversations (`open-by-agent/`) a block, newest first, keeps its cursor, its sender and the block
+conversations (`open-by-agent/`) a block, newest first, and closes at most one of them a block: a
+close lets go of the conversation's whole sealed request (its `sealed/` rows and every part held on
+its lines), so a block carries one conversation's teardown, never a page of them. It keeps its cursor, its sender and the block
 and scheduler entry of its next booked run under `quieting/`, and books itself for that block until
 it has read them all. A run goes on as the sweep only when its cause is that very entry
 (`Cause::Scheduled`); every other send, an agent's tool call included (which reaches harness from

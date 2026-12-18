@@ -1,5 +1,6 @@
 //! An agent's quiet conversations closed for the account that asks (`CloseQuiet`): each one opened
-//! bound to a place, idle and unmoved since a block, closed as `Close` would, a page a block.
+//! bound to a place, idle and unmoved since a block, closed as `Close` would: a block reads a page
+//! and closes at most one, since a close lets go of its conversation's whole sealed request.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx, code, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
@@ -95,14 +96,14 @@ async fn close_page(
     let read_them_all = (keys.len() as u64) < limit;
     let mut last = None;
     for key in keys {
-        last = Some(OPEN_BY_AGENT.key(&key));
+        let read_up_to = OPEN_BY_AGENT.key(&key);
         let row = crate::agents::thread(ctx, u64::MAX - key.1)?;
-        if !quiet(ctx, &row, before) {
-            continue;
-        }
-        if may_close(ctx, quieting.by, &row)? {
+        let closes_here = quiet(ctx, &row, before) && may_close(ctx, quieting.by, &row)?;
+        if closes_here {
             crate::agents::shut(ctx, row.id).await?;
+            return Ok(Some(read_up_to));
         }
+        last = Some(read_up_to);
     }
     Ok(match read_them_all {
         true => None,

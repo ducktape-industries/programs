@@ -2086,6 +2086,34 @@ fn close_quiet_closes_for_its_sender_each_bound_conversation_idle_since_a_block_
 }
 
 #[test]
+fn close_quiet_closes_one_conversation_a_block_however_many_its_page_reads() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let b = bind(&world, ADA, in_room("j-b")).unwrap();
+    chain.at(6, 0);
+    let quiet = Op::CloseQuiet {
+        agent: world.agent,
+        before: 5,
+        limit: 64,
+    };
+    chain.submit(signed(ADA), PROGRAM, &quiet).unwrap();
+    let closed = |thread| thread_row(chain, thread).closed;
+    assert_eq!(
+        [closed(b), closed(a)],
+        [true, false],
+        "the newest quiet one closes in the send's block, alone"
+    );
+    chain.at(8, 0);
+    assert!(
+        closed(a),
+        "the next closes in the run booked for the next block"
+    );
+}
+
+#[test]
 fn an_agents_own_close_quiet_from_a_tool_call_starts_a_sweep_and_closes_its_quiet_conversations() {
     use super::schedule::{schemed, succeeded, turn};
     let world = schemed();
