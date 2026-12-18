@@ -1,7 +1,9 @@
 //! What a Models row says of one account, from model's AccountStatus alone, so both layouts say
-//! the same: its name, who added it, its standing, each usage window and how it was read. A
-//! reading model does not hold is said as missing, never as zero.
-use model::{AccountStatus, Kind, Observation, OriginOfReading, Reading, SinceReading, State};
+//! the same: its name, who added it, one short standing word, each usage window with its reset
+//! once, and when it was read. A reading model does not hold is said as missing, never as zero.
+use std::collections::BTreeMap;
+
+use model::{AccountStatus, Kind, Reading, SinceReading, State};
 use view::design::Tone;
 use view::prelude::*;
 
@@ -10,8 +12,14 @@ mod tests;
 
 const FULL: u64 = 1_000_000;
 
+const WAITING: &str = "Its node hasn't taken it yet.";
+
+const LAPSED: &str = "Its provider no longer takes this sign-in.";
+
+const UNTOLD: &str = "Its provider didn't say until when.";
+
 pub(crate) struct Standing {
-    pub word: String,
+    pub word: &'static str,
     pub tone: Tone,
     pub note: Option<String>,
 }
@@ -32,6 +40,11 @@ pub(crate) fn title(status: &AccountStatus) -> String {
     }
 }
 
+pub(crate) fn key_name(status: &AccountStatus) -> Option<&str> {
+    let name = status.account.name.as_str();
+    (title(status) != name).then_some(name)
+}
+
 pub(crate) fn short(node: &[u8]) -> String {
     let bytes = node.iter().take(2);
     bytes.map(|byte| format!("{byte:02x}")).collect()
@@ -46,16 +59,16 @@ pub(crate) fn provider(provider: &str) -> String {
     }
 }
 
-pub(crate) fn caption(status: &AccountStatus, me: Option<u64>) -> String {
-    let account = &status.account;
-    let owner = match me == Some(account.owner) {
-        true => "you".to_owned(),
-        false => format!("account {}", account.owner),
-    };
-    let added = format!("Added by {owner} · node {}", short(&account.node));
-    match title(status) == account.name {
-        true => added,
-        false => format!("{added} · {}", account.name),
+pub(crate) fn added_by(
+    status: &AccountStatus,
+    me: Option<u64>,
+    names: &BTreeMap<u64, String>,
+) -> String {
+    let owner = status.account.owner;
+    match (me == Some(owner), names.get(&owner)) {
+        (true, _) => "Added by you".to_owned(),
+        (false, Some(name)) => format!("Added by {name}"),
+        (false, None) => "Added by another account".to_owned(),
     }
 }
 
@@ -66,49 +79,42 @@ pub(crate) fn when(at: u64, now: u64) -> String {
     }
 }
 
-fn refused(status: &AccountStatus) -> Option<String> {
-    let until = status.refusal_until?;
-    Some(match until {
-        u64::MAX => "Its provider refused a call without saying how long to wait.".to_owned(),
+fn said(word: &'static str, tone: Tone, note: Option<String>) -> Standing {
+    Standing { word, tone, note }
+}
+
+fn on_a_bar(status: &AccountStatus, until: u64) -> bool {
+    let periods = status.observations.periods.iter();
+    let wide = periods.filter(|seen| model::usage::account_wide(&seen.window));
+    wide.map(|seen| seen.window.reset)
+        .any(|reset| reset == until)
+}
+
+fn turned_away(status: &AccountStatus) -> Option<String> {
+    Some(match status.refusal_until? {
+        u64::MAX => "Its provider turned a call away.".to_owned(),
         until => format!(
-            "Its provider refused a call and said to wait until {}.",
+            "Its provider asked to wait until {}.",
             when(until, status.as_of)
         ),
     })
 }
 
 pub(crate) fn standing(status: &AccountStatus) -> Standing {
-    let said = |word: &str, tone, note| Standing {
-        word: word.to_owned(),
-        tone,
-        note,
-    };
     match (&status.account.state, status.restricted_until) {
-        (State::Waiting, _) => said("Waiting for its node", Tone::Quiet, None),
-        (State::Lapsed(why), _) => said("Sign-in lapsed", Tone::Danger, Some(why.clone())),
-        (State::Failed(why), _) => said(
-            "Its node could not take it",
-            Tone::Danger,
-            Some(why.clone()),
-        ),
-        (State::Ready, Some(u64::MAX)) => {
-            let note = "Its provider did not say when the limit ends.";
-            said("Limited", Tone::Warning, Some(note.to_owned()))
+        (State::Waiting, _) => said("Waiting", Tone::Quiet, Some(WAITING.to_owned())),
+        (State::Lapsed(_), _) => said("Signed out", Tone::Danger, Some(LAPSED.to_owned())),
+        (State::Failed(why), _) => said("Not running", Tone::Danger, Some(why.clone())),
+        (State::Ready, Some(u64::MAX)) => said("Limited", Tone::Warning, Some(UNTOLD.to_owned())),
+        (State::Ready, Some(until)) if on_a_bar(status, until) => {
+            said("Limited", Tone::Warning, None)
         }
         (State::Ready, Some(until)) => {
-            let word = format!("Limited until {}", when(until, status.as_of));
-            said(&word, Tone::Warning, refused(status))
+            let note = format!("Until {}", when(until, status.as_of));
+            said("Limited", Tone::Warning, Some(note))
         }
-        (State::Ready, None) => said("Ready", Tone::Good, refused(status)),
+        (State::Ready, None) => said("Ready", Tone::Good, turned_away(status)),
     }
-}
-
-pub(crate) fn tally(status: &AccountStatus) -> String {
-    format!(
-        "{} answered · {} limited",
-        design::grouped(status.answered),
-        design::grouped(status.limited)
-    )
 }
 
 pub(crate) fn window(name: &str) -> String {
@@ -130,6 +136,7 @@ fn percent(used: u64) -> String {
 fn resets(reset: u64, now: u64) -> String {
     match reset {
         0 => "Reset time not told".to_owned(),
+        at if at <= now => format!("Reset {}, not read since", when(at, now)),
         at => format!("Resets {}", when(at, now)),
     }
 }
@@ -162,49 +169,15 @@ pub(crate) fn narrower(status: &AccountStatus) -> Vec<String> {
         .collect()
 }
 
-fn origin(source: OriginOfReading) -> &'static str {
-    match source {
-        OriginOfReading::ProviderReply => "from a call's reply",
-        OriginOfReading::Direct => "asked of its provider",
-        OriginOfReading::BeforeRegistrationIds => "before sign-ins were numbered",
-    }
-}
-
-fn since(since: SinceReading) -> &'static str {
-    match since {
-        SinceReading::NoChange => "no use since",
-        SinceReading::Used => "used since",
-        SinceReading::Uncertain => "a call since may have used it",
-        SinceReading::UsedAndUncertain => "used since, and a call may have used more",
-    }
-}
-
-fn read(seen: &Observation, status: &AccountStatus) -> String {
-    let words = format!(
-        "read {} {} · {}",
-        when(seen.at, status.as_of),
-        origin(seen.source),
-        since(status.observations.since(seen.revision))
-    );
-    match seen.disputed {
-        true => format!("{words} · a later reading disagrees"),
-        false => words,
-    }
-}
-
-pub(crate) fn readings(status: &AccountStatus) -> Vec<String> {
+pub(crate) fn read_at(status: &AccountStatus) -> Option<String> {
     let periods = status.observations.periods.iter();
-    let tails: Vec<(String, String)> = periods
-        .map(|seen| (window(&seen.window.name), read(seen, status)))
-        .collect();
-    let same = tails.windows(2).all(|pair| pair[0].1 == pair[1].1);
-    match (tails.first(), same) {
-        (Some((_, tail)), true) => vec![format!("Usage {tail}")],
-        _ => tails
-            .iter()
-            .map(|(name, tail)| format!("{name} {tail}"))
-            .collect(),
-    }
+    let seen = periods.max_by_key(|seen| seen.at)?;
+    let at = when(seen.at, status.as_of);
+    Some(match status.observations.since(seen.revision) {
+        SinceReading::NoChange => format!("As of {at}"),
+        SinceReading::Used | SinceReading::UsedAndUncertain => format!("As of {at} · used since"),
+        SinceReading::Uncertain => format!("As of {at} · may have been used since"),
+    })
 }
 
 pub(crate) fn unread(status: &AccountStatus) -> String {
@@ -216,14 +189,14 @@ pub(crate) fn unread(status: &AccountStatus) -> String {
         status.checking,
         &status.last_check,
     ) {
-        (Kind::Key, ..) => "Only a subscription sign-in's usage is read.".to_owned(),
+        (Kind::Key, ..) => "Usage is read only for subscription sign-ins.".to_owned(),
         (_, State::Lapsed(_), ..) => "Sign in again to read it.".to_owned(),
         (_, _, true, _) => "Reading it now.".to_owned(),
-        (_, _, false, Some((at, Reading::Unread(why)))) => {
-            format!("The read at {} failed: {why}", when(*at, now))
+        (_, _, false, Some((at, Reading::Unread(_)))) => {
+            format!("The read at {} failed.", when(*at, now))
         }
         (_, _, false, Some((at, Reading::Windows(_)))) => {
-            format!("Its provider named no usage window at {}.", when(*at, now))
+            format!("Its provider gave no usage at {}.", when(*at, now))
         }
         (_, _, false, None) => "Not read yet.".to_owned(),
     }

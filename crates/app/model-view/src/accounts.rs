@@ -551,11 +551,12 @@ impl Models {
     }
 
     pub(crate) fn read_held(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.accounts.held,
             |view, cx| held(cx.host(), view.me),
             Self::read_held,
+            Self::read_names,
         );
     }
 

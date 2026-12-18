@@ -17,6 +17,8 @@ view = { path = "../../sdk/view" }
 model = { path = "../../halo-extension-model/chain" }
 # the nodes model is placed on, which an account is added to
 halo-contract = { path = "../../system/halo/contract" }
+# who added an account, by the name identity holds for it
+identity = { path = "../../system/identity" }
 # who may reorder a provider's accounts: model's owners group
 ownership = { path = "../../system/ownership" }
 program = { path = "../../sdk/program" }

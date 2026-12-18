@@ -1,6 +1,6 @@
-//! Models drawn: one row an account, in columns under a pointer and stacked under a finger, with
-//! its standing, its usage and one visible action; the rest sits in a menu, and adding, signing
-//! in again, renaming and removing open as sheets. Both layouts take their words from `words`.
+//! Models drawn: one row an account, in fixed columns under a pointer and stacked under a finger:
+//! its name and login, one standing word, its usage and its registrant's acts; moving and removing
+//! sit in a menu, and the forms open as sheets. Both layouts take their words from `words`.
 use model::AccountStatus;
 use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
@@ -10,9 +10,7 @@ use crate::accounts::{Kind, Press};
 use crate::login::Shown;
 use crate::{MENU, Models, Renaming, RowMenu, key, login, registered, words};
 
-const ABOUT: &str = "The Claude and ChatGPT subscriptions and the Anthropic, OpenAI and Gemini API keys the network's nodes serve agents with, each held by the node it was added to. Model keeps each one's limits and usage as it works, so agents and people read the same.";
-
-const ORDER: &str = "A call asks its provider's accounts from the top: the first one ready takes it, and one its provider limited is passed over until its limit ends. A new account goes last, and a member of the owners group moves one from its menu.";
+const ABOUT: &str = "The model accounts agents run on, in the order calls use them. Agents see the same usage and limits as this page.";
 
 const NAMED: &str =
     "Everyone on the network sees this name, so leave the login's address out of it.";
@@ -115,32 +113,58 @@ fn choices(
         .children(rows)
 }
 
-fn identity(view: &Models, status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
+fn identity(
+    view: &Models,
+    status: &AccountStatus,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
     let account = registered(status);
-    let login = view.login_of(&account).map(|shown| {
-        let colour = match shown {
-            Shown::Failed(_) => theme.danger,
-            _ => theme.muted,
-        };
-        div()
-            .id(SharedString::from(format!(
-                "account-login-{}",
-                key(&account)
-            )))
-            .text_type(ladder.caption)
-            .text_color(colour)
-            .child(login::words(shown))
+    let slug = key(&account);
+    let mine = view.me == Some(status.account.owner);
+    let names_login = mine && status.account.kind == model::Kind::Grant;
+    let shown = view.login_of(&account).filter(|_| names_login);
+    let who = match shown {
+        Some(shown) => login::words(shown),
+        None => words::added_by(status, view.me, &view.names),
+    };
+    let line = std::iter::once(who).chain(words::key_name(status).map(str::to_owned));
+    let colour = match shown {
+        Some(Shown::Failed(_)) => theme.danger,
+        _ => theme.muted,
+    };
+    let said = div()
+        .id(SharedString::from(format!("account-login-{slug}")))
+        .text_type(ladder.caption)
+        .text_color(colour)
+        .child(line.collect::<Vec<_>>().join(" · "));
+    let asks = names_login && matches!(shown, None | Some(Shown::Failed(_)));
+    let ask = asks.then(|| {
+        let asked = account.clone();
+        let node = status.account.node.clone();
+        let press = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
+            view.ask_login(asked.clone(), node.clone(), cx);
+        });
+        let id = SharedString::from(format!("account-email-{slug}"));
+        design::button(id, "Show email", ladder, theme, press).kind(design::Kind::Quiet)
     });
     let title = words::title(status);
     let name = div().font_weight(FontWeight::MEDIUM).child(title);
+    let login = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(space::SM)
+        .child(said)
+        .children(ask);
     div()
         .flex()
         .flex_col()
         .gap(space::HAIR)
         .min_w_0()
         .child(name)
-        .child(caption(words::caption(status, view.me), theme, ladder))
-        .children(login)
+        .child(login)
 }
 
 fn state(status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
@@ -155,7 +179,6 @@ fn state(status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
         .min_w_0()
         .child(design::status(id, standing.word, standing.tone, theme))
         .children(note)
-        .child(caption(words::tally(status), theme, ladder))
 }
 
 fn usage(status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
@@ -178,7 +201,7 @@ fn usage(status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
             .child(meter.note(bar.note))
     });
     let narrower = words::narrower(status).into_iter();
-    let lines = narrower.chain(words::readings(status));
+    let lines = narrower.chain(words::read_at(status));
     div()
         .flex()
         .flex_col()
@@ -215,6 +238,14 @@ fn actions(
         )
         .kind(design::Kind::Outline)
     });
+    let rename = mine.then(|| {
+        let renamed = account.clone();
+        let press = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
+            view.start_rename(renamed.clone(), cx);
+        });
+        let id = SharedString::from(format!("account-rename-{slug}"));
+        design::button(id, "Rename", ladder, theme, press).kind(design::Kind::Quiet)
+    });
     let offers = !view.acts(status).is_empty();
     let menu = offers.then(|| {
         let opened = account.clone();
@@ -248,6 +279,7 @@ fn actions(
         .items_center()
         .gap(space::XS)
         .children(again)
+        .children(rename)
         .children(menu)
 }
 
@@ -265,7 +297,7 @@ fn row(
         .w(space::XL)
         .text_color(theme.muted)
         .child((place + 1).to_string());
-    let identity = identity(view, status, theme, ladder);
+    let identity = identity(view, status, cx, theme, ladder);
     let state = state(status, theme, ladder);
     let usage = usage(status, theme, ladder);
     let actions = actions(view, status, cx, theme, ladder);
@@ -298,7 +330,7 @@ fn row(
             .gap(space::LG)
             .py(space::MD)
             .child(ordinal)
-            .child(identity.flex_1().min_w(design::rem(width::COLUMN)))
+            .child(identity.flex_none().w(design::rem(width::SIDE)))
             .child(state.flex_none().w(design::rem(width::COLUMN)))
             .child(usage.flex_1().min_w(design::rem(width::SIDE)))
             .child(actions),
@@ -663,7 +695,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
             .when(ladder.touch, |line| line.px(space::BLOCK))
             .child(problem)
     });
-    let about = [ABOUT, ORDER].map(|words| caption(words, &theme, ladder));
+    let about = caption(ABOUT, &theme, ladder);
     let list = list(view, cx, &theme, ladder);
     let page = match ladder.touch {
         true => {
@@ -673,7 +705,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .flex_col()
                 .gap(space::SM)
                 .p(space::BLOCK)
-                .children(about)
+                .child(about)
                 .children(add);
             let scroller = div()
                 .id("models-scroll")
@@ -698,7 +730,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .flex_col()
                 .gap(space::HAIR)
                 .child(design::heading("models-title", "Models", 1, &theme))
-                .children(about);
+                .child(about);
             let head = div()
                 .flex()
                 .flex_wrap()

@@ -8,6 +8,8 @@ mod tests;
 mod ui;
 mod words;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 use view::methods::{Session, Submitted};
 use view::prelude::*;
@@ -15,6 +17,10 @@ use view::prelude::*;
 use accounts::{AccountsDraft, Press};
 
 pub(crate) const MENU: &str = "account-menu";
+
+const KEPT: &str = "logins";
+
+type Kept = Vec<(model::Registered, String)>;
 
 pub(crate) type Item = (&'static str, &'static str, Act, bool);
 
@@ -27,8 +33,6 @@ pub(crate) struct RowMenu {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Act {
-    Rename,
-    Login,
     Move(u64),
     Remove,
 }
@@ -60,6 +64,12 @@ pub struct Models {
     removing: Option<model::Registered>,
     #[serde(skip)]
     logins: Vec<Login>,
+    #[serde(skip)]
+    kept_read: Option<Task<()>>,
+    #[serde(skip)]
+    names: BTreeMap<u64, String>,
+    #[serde(skip)]
+    naming: BTreeSet<u64>,
 }
 
 pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, String> {
@@ -105,6 +115,7 @@ impl View for Models {
         Capability::Chain,
         Capability::Key,
         Capability::Lane,
+        Capability::Store,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -134,6 +145,7 @@ impl Models {
         self.me = session.account;
         self.signer = signer;
         self.logins.clear();
+        self.read_kept(cx);
         self.read_accounts(cx);
         cx.notify();
     }
@@ -159,15 +171,7 @@ impl Models {
 
     pub(crate) fn acts(&self, status: &model::AccountStatus) -> Vec<Item> {
         let [up, down] = self.moves_of(&registered(status));
-        let mine = self.me == Some(status.account.owner);
-        let names_login = mine && status.account.kind == model::Kind::Grant;
         let mut acts = Vec::new();
-        if mine {
-            acts.push(("rename", "Rename…", Act::Rename, false));
-        }
-        if names_login {
-            acts.push(("login", "Show sign-in email", Act::Login, false));
-        }
         if let Some(at) = up {
             acts.push(("up", "Move up", Act::Move(at), false));
         }
@@ -225,21 +229,22 @@ impl Models {
         };
         self.close_menu(window, cx);
         let account = menu.account;
-        let Some(status) = self.status(&account).cloned() else {
-            return;
-        };
         match act {
-            Act::Rename => {
-                let name = TextField::new(status.label.unwrap_or_default());
-                self.renaming = Some(Renaming { account, name });
-            }
-            Act::Login => self.ask_login(account, status.account.node, cx),
             Act::Move(at) => {
                 let press = Press::Move(account.provider, account.name, at);
                 self.press_account(press, cx);
             }
             Act::Remove => self.removing = Some(account),
         }
+        cx.notify();
+    }
+
+    pub(crate) fn start_rename(&mut self, account: model::Registered, cx: &mut Context<Self>) {
+        let Some(status) = self.status(&account) else {
+            return;
+        };
+        let name = TextField::new(status.label.clone().unwrap_or_default());
+        self.renaming = Some(Renaming { account, name });
         cx.notify();
     }
 
@@ -298,7 +303,12 @@ impl Models {
         });
     }
 
-    fn ask_login(&mut self, account: model::Registered, node: Vec<u8>, cx: &mut Context<Self>) {
+    pub(crate) fn ask_login(
+        &mut self,
+        account: model::Registered,
+        node: Vec<u8>,
+        cx: &mut Context<Self>,
+    ) {
         let asking = |held: &Login| held.account == account && held.asking.is_some();
         if self.logins.iter().any(asking) {
             return;
@@ -321,7 +331,12 @@ impl Models {
                 let key = account.clone();
                 let task = cx.land(work, move |view, done, cx| {
                     let said = |error: Error| login::Shown::Failed(design::sentence(&error));
-                    view.show_login(key, done.unwrap_or_else(said), None);
+                    let shown = done.unwrap_or_else(said);
+                    let named = matches!(shown, login::Shown::Named(_));
+                    view.show_login(key, shown, None);
+                    if named {
+                        view.keep_logins(cx);
+                    }
                     cx.notify();
                 });
                 (login::Shown::Asking, Some(task))
@@ -332,6 +347,65 @@ impl Models {
         };
         self.show_login(account, shown, task);
         cx.notify();
+    }
+
+    fn read_kept(&mut self, cx: &mut Context<Self>) {
+        self.kept_read = None;
+        if self.me.is_none() {
+            return;
+        }
+        let read = cx.store().secret_get::<Kept>(KEPT);
+        let task = cx.land(read, |view, read, cx| match read {
+            Ok(kept) => {
+                for (account, login) in kept.unwrap_or_default() {
+                    if view.login_of(&account).is_none() {
+                        view.show_login(account, login::Shown::Named(login), None);
+                    }
+                }
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the sign-in emails kept here", &refusal),
+        });
+        self.kept_read = Some(task);
+    }
+
+    fn keep_logins(&mut self, cx: &mut Context<Self>) {
+        let named = self.logins.iter().filter_map(|held| match &held.shown {
+            login::Shown::Named(login) => Some((held.account.clone(), login.clone())),
+            _ => None,
+        });
+        let kept: Kept = named.collect();
+        let write = cx.store().secret_set(KEPT, Some(&kept));
+        cx.land(write, |_, written, cx| {
+            if let Err(refusal) = written {
+                cx.log_refused("keeping the sign-in email", &refusal);
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
+        let owners: BTreeSet<u64> = self.held().iter().map(|held| held.account.owner).collect();
+        for owner in owners {
+            let known = self.me == Some(owner) || self.names.contains_key(&owner);
+            if known || !self.naming.insert(owner) {
+                continue;
+            }
+            let read = cx.host().query(identity::ask::Get { number: owner });
+            cx.land(read, move |view, read, cx| {
+                view.naming.remove(&owner);
+                match read {
+                    Ok(account) => {
+                        let name = account.map(|account| account.card.name);
+                        let name = name.unwrap_or_else(|| "a removed account".to_owned());
+                        view.names.insert(owner, name);
+                        cx.notify();
+                    }
+                    Err(refusal) => cx.log_refused("who added an account", &refusal),
+                }
+            })
+            .detach();
+        }
     }
 }
 

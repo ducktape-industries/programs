@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use model::login::{Answer, Drawn, Request, sealed};
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
-use view::methods::{CallLane, ChainStorage, HostRandom, KeySign};
+use view::methods::{CallLane, ChainStorage, HostRandom, KeySign, StoreSecretGet, StoreSecretSet};
 use view::testing::TestAppContext;
 
 use super::*;
@@ -131,6 +131,21 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
             other => panic!("unexpected halo query: {other:?}"),
         })
     });
+    cx.host().handle::<Query<identity::Identity>>(|query| {
+        Ok(match query {
+            identity::Query::Get { number } => identity::Reply::Account(Some(identity::Account {
+                number,
+                card: identity::Card {
+                    name: "Mina".into(),
+                    avatar: None,
+                    bio: None,
+                    updated_at: 0,
+                },
+                control: identity::Control::User { keys: Vec::new() },
+            })),
+            other => panic!("unexpected identity query: {other:?}"),
+        })
+    });
     cx.host().handle::<ChainStorage>(|_| {
         Err(view::host::Error::new(
             view::methods::refusal::UNKNOWN_REQUEST,
@@ -162,13 +177,13 @@ fn each_account_shows_its_name_its_standing_and_the_usage_model_holds() {
     let shown = cx.texts();
     let says = |text: &str| shown.iter().any(|said| said.contains(text));
     assert!(says("Eddy's Max"), "{shown:?}");
-    assert!(says("Added by you · node 0c0c · claude-18-1"), "{shown:?}");
+    assert!(says("Added by you · claude-18-1"), "{shown:?}");
     assert!(says("Ready"), "{shown:?}");
     assert!(says("5 hours"), "{shown:?}");
     assert!(says("37% used"), "{shown:?}");
-    assert!(says("from a call's reply · no use since"), "{shown:?}");
-    assert!(says("Sign-in lapsed"), "{shown:?}");
-    assert!(says(why), "{shown:?}");
+    assert!(says("As of "), "{shown:?}");
+    assert!(says("Signed out"), "{shown:?}");
+    assert!(!says(why), "{shown:?}");
     assert!(says("Usage unknown"), "{shown:?}");
     assert!(says("Sign in again to read it."), "{shown:?}");
     assert!(!says("0% used"), "{shown:?}");
@@ -177,12 +192,9 @@ fn each_account_shows_its_name_its_standing_and_the_usage_model_holds() {
 }
 
 #[test]
-fn a_rename_from_the_menu_is_sent_as_models_label_for_that_registration() {
+fn a_rename_from_the_row_is_sent_as_models_label_for_that_registration() {
     let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
-    tap(&mut cx, &format!("account-more-{ROW}"));
-    cx.simulate_bounds("account-menu-anchor", (20., 100.), (24., 24.));
-    cx.run_until_parked();
-    tap(&mut cx, "account-menu/rename");
+    tap(&mut cx, &format!("account-rename-{ROW}"));
     cx.simulate_input("account-rename-name", "Eddy's Max");
     tap(&mut cx, "account-rename-save");
     let account = model::Registered {
@@ -231,13 +243,48 @@ fn the_account_that_added_a_login_is_shown_the_name_its_node_sealed_to_it() {
         let named = sealed(&asked.to, &asked.account, EDDY, "eddy@example.com", &drawn);
         Ok(borsh::to_vec(&Answer::Named(named.unwrap())).unwrap())
     });
-    cx.simulate_touch(true);
-    cx.run_until_parked();
-    tap(&mut cx, &format!("account-more-{ROW}"));
-    tap(&mut cx, "account-sheet-login");
+    tap(&mut cx, &format!("account-email-{ROW}"));
     let shown = cx.texts();
     let named = "eddy@example.com · only you see this";
     assert!(shown.iter().any(|said| said == named), "{shown:?}");
+    assert!(cx.find(&format!("account-email-{ROW}")).is_none());
+    assert_eq!(cx.host().requests::<StoreSecretSet>().len(), 1);
+}
+
+#[test]
+fn an_email_told_once_is_kept_on_this_device_and_shown_without_a_press() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    let account = model::Registered {
+        provider: "anthropic".into(),
+        name: "claude-18-1".into(),
+        number: Some(4),
+    };
+    let kept = borsh::to_vec(&vec![(account, "eddy@example.com".to_owned())]).unwrap();
+    cx.host()
+        .handle::<StoreSecretGet>(move |_| Ok(Some(kept.clone())));
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(EDDY),
+        signer: "cd".repeat(32),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    let named = "eddy@example.com · only you see this";
+    assert!(cx.has_text(named), "{:?}", cx.texts());
+    assert!(cx.find(&format!("account-email-{ROW}")).is_none());
+}
+
+#[test]
+fn a_limited_account_says_when_its_limit_ends_once() {
+    let mut limited = held("claude-18-1", None, State::Ready);
+    limited.observations.periods = vec![seen("seven_day", 1_000_000)];
+    limited.restricted_until = Some(NOON + HOUR);
+    limited.refusal_until = Some(NOON + HOUR);
+    let (cx, _) = seated(vec![limited]);
+    let at = words::when(NOON + HOUR, NOON);
+    let shown = cx.texts();
+    let times = shown.iter().filter(|said| said.contains(&at)).count();
+    assert_eq!(times, 1, "{shown:?}");
+    assert!(cx.has_text("Limited"), "{shown:?}");
 }
 
 #[test]
@@ -245,6 +292,9 @@ fn one_who_did_not_add_an_account_is_offered_neither_its_name_nor_its_login() {
     let mut theirs = held("claude-16-1", None, State::Ready);
     theirs.account.owner = 16;
     let (mut cx, _) = seated(vec![theirs]);
+    assert!(cx.has_text("Added by Mina"), "{:?}", cx.texts());
+    assert!(cx.find("account-rename-anthropic-claude-16-1").is_none());
+    assert!(cx.find("account-email-anthropic-claude-16-1").is_none());
     cx.simulate_touch(true);
     cx.run_until_parked();
     tap(&mut cx, "account-more-anthropic-claude-16-1");
@@ -253,6 +303,4 @@ fn one_who_did_not_add_an_account_is_offered_neither_its_name_nor_its_login() {
         "{:?}",
         cx.texts()
     );
-    assert!(cx.find("account-sheet-rename").is_none());
-    assert!(cx.find("account-sheet-login").is_none());
 }

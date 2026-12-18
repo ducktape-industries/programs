@@ -1,4 +1,4 @@
-use model::{Account, Observations, UsageWindow};
+use model::{Account, Observation, Observations, OriginOfReading, UsageWindow};
 
 use super::*;
 
@@ -45,32 +45,38 @@ fn seen(name: &str, used: u64, revision: u64) -> Observation {
 }
 
 #[test]
-fn an_account_is_called_what_its_registrant_named_it_and_keeps_its_key_beside() {
+fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_name() {
     let mut held = status(State::Ready);
+    let names = BTreeMap::from([(18, "eddy".to_owned())]);
     assert_eq!(title(&held), "claude-18-1");
-    assert_eq!(caption(&held, Some(18)), "Added by you · node 0c6f");
+    assert_eq!(key_name(&held), None);
+    assert_eq!(added_by(&held, Some(18), &names), "Added by you");
+    assert_eq!(added_by(&held, Some(15), &names), "Added by eddy");
+    let unread = added_by(&held, Some(15), &BTreeMap::new());
+    assert_eq!(unread, "Added by another account");
     held.label = Some("Eddy's Max".into());
     assert_eq!(title(&held), "Eddy's Max");
-    assert_eq!(
-        caption(&held, Some(15)),
-        "Added by account 18 · node 0c6f · claude-18-1"
-    );
+    assert_eq!(key_name(&held), Some("claude-18-1"));
 }
 
 #[test]
 fn usage_nobody_read_is_said_as_unread_and_draws_no_bar() {
     let mut held = status(State::Ready);
     assert!(bars(&held).is_empty());
+    assert_eq!(read_at(&held), None);
     assert_eq!(unread(&held), "Not read yet.");
     held.checking = true;
     assert_eq!(unread(&held), "Reading it now.");
     held.checking = false;
     held.last_check = Some((NOON, Reading::Unread("its provider answered 500".into())));
-    assert!(unread(&held).ends_with("failed: its provider answered 500"));
+    assert_eq!(
+        unread(&held),
+        format!("The read at {} failed.", when(NOON, NOON))
+    );
     held.account.kind = Kind::Key;
     assert_eq!(
         unread(&held),
-        "Only a subscription sign-in's usage is read."
+        "Usage is read only for subscription sign-ins."
     );
 }
 
@@ -89,46 +95,46 @@ fn an_account_wide_window_is_a_bar_and_a_narrower_one_a_line() {
     let lines = narrower(&held);
     assert_eq!(lines.len(), 1);
     assert!(lines[0].starts_with("7 days, Opus: 12% used."), "{lines:?}");
+    held.as_of = NOON + 2 * HOUR;
+    assert!(bars(&held)[0].note.ends_with(", not read since"));
 }
 
 #[test]
-fn a_reading_says_where_it_came_from_and_what_happened_since() {
+fn a_reading_says_when_it_was_read_and_whether_the_account_was_used_since() {
     let mut held = status(State::Ready);
     held.observations.periods = vec![seen("primary_window", 0, 3), seen("secondary_window", 0, 3)];
-    let said = readings(&held);
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].starts_with("Usage read "), "{said:?}");
-    assert!(
-        said[0].ends_with("from a call's reply · no use since"),
-        "{said:?}"
-    );
+    let at = when(NOON - HOUR, NOON);
+    assert_eq!(read_at(&held), Some(format!("As of {at}")));
     held.observations.last_use = Some(5);
-    held.observations.periods[1].revision = 6;
-    let said = readings(&held);
-    assert_eq!(said.len(), 2, "{said:?}");
-    assert!(said[0].starts_with("Primary read "), "{said:?}");
-    assert!(said[0].ends_with("used since"), "{said:?}");
-    assert!(said[1].ends_with("no use since"), "{said:?}");
+    assert_eq!(read_at(&held), Some(format!("As of {at} · used since")));
 }
 
 #[test]
-fn a_limit_says_when_it_ends_or_that_nobody_said() {
+fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
+    let words = ["Ready", "Limited", "Waiting", "Signed out", "Not running"];
     let mut held = status(State::Ready);
-    assert_eq!(standing(&held).word, "Ready");
-    assert_eq!(standing(&held).tone, Tone::Good);
-    held.restricted_until = Some(NOON + HOUR);
-    let limited = standing(&held);
-    assert!(
-        limited.word.starts_with("Limited until "),
-        "{}",
-        limited.word
+    assert_eq!(
+        (standing(&held).word, standing(&held).tone),
+        ("Ready", Tone::Good)
     );
-    assert_eq!(limited.tone, Tone::Warning);
-    held.restricted_until = Some(u64::MAX);
+    held.restricted_until = Some(NOON + HOUR);
+    held.refusal_until = Some(NOON + HOUR);
     let limited = standing(&held);
-    assert_eq!(limited.word, "Limited");
-    assert!(limited.note.is_some());
-    let lapsed = standing(&status(State::Lapsed("the token URL answered 400".into())));
-    assert_eq!(lapsed.word, "Sign-in lapsed");
-    assert_eq!(lapsed.note.as_deref(), Some("the token URL answered 400"));
+    assert_eq!((limited.word, limited.tone), ("Limited", Tone::Warning));
+    let until = format!("Until {}", when(NOON + HOUR, NOON));
+    assert_eq!(limited.note, Some(until));
+    held.observations.periods = vec![seen("seven_day", FULL, 3)];
+    assert_eq!(standing(&held).note, None);
+    held.restricted_until = Some(u64::MAX);
+    assert_eq!(standing(&held).word, "Limited");
+    assert!(standing(&held).note.is_some());
+    let revoked = "the model answered 401, authentication_error";
+    let lapsed = standing(&status(State::Lapsed(revoked.into())));
+    assert_eq!(lapsed.word, "Signed out");
+    assert!(!lapsed.note.unwrap_or_default().contains("401"));
+    let failed = standing(&status(State::Failed("no slot".into())));
+    let waiting = standing(&status(State::Waiting));
+    for word in [lapsed.word, failed.word, waiting.word, limited.word] {
+        assert!(words.contains(&word), "{word}");
+    }
 }
