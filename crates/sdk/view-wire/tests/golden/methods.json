@@ -277,6 +277,47 @@
     }
   },
   {
+    "kind": "invite.device",
+    "reply": {
+      "key": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "text": "ducktape-access:x"
+    },
+    "request": null
+  },
+  {
     "kind": "program.changes",
     "reply": {
       "height": 9,

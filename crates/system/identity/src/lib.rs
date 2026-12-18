@@ -12,6 +12,7 @@
 //! `docs/roles.md` at the repository root.
 mod devices;
 mod groups;
+mod invites;
 mod program;
 mod rules;
 #[cfg(test)]
@@ -283,6 +284,44 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("epoch", Value::Text(epoch.to_string())),
             ],
         ),
+        Op::Invite { key } => (
+            "Invite a device".into(),
+            vec![field("invite", Value::Key(key.clone()))],
+        ),
+        Op::WithdrawInvite { key } => (
+            "Withdraw invite".into(),
+            vec![field("invite", Value::Key(key.clone()))],
+        ),
+        Op::CreateInvited {
+            name,
+            scheme: s,
+            invite,
+            ..
+        } => (
+            format!("Create · {name}"),
+            vec![
+                field("name", Value::text(name)),
+                scheme(s),
+                field("invite", Value::Key(invite.clone())),
+            ],
+        ),
+        Op::AddKeyInvited {
+            scheme: s,
+            label,
+            consent,
+            invite,
+            ..
+        } => (
+            "Add key".into(),
+            vec![
+                scheme(s),
+                field("label", optional(label)),
+                field("key", Value::Key(consent.key.clone())),
+                account(&consent.account),
+                field("expires at", Value::Time(consent.expires_at)),
+                field("invite", Value::Key(invite.clone())),
+            ],
+        ),
         Op::NodeAccount { key, active } => (
             "Node account".into(),
             vec![
@@ -328,6 +367,10 @@ fn op_variants_only_append() {
             "SetAccountMlsKey",
             "ShareSecret",
             "NodeAccount",
+            "Invite",
+            "WithdrawInvite",
+            "CreateInvited",
+            "AddKeyInvited",
         ]
     );
 }
@@ -372,6 +415,8 @@ fn query_and_reply_variants_only_append() {
             "SharedSecret",
             "Departed",
             "Departures",
+            "Invite",
+            "Invites",
         ]
     );
     assert_eq!(
@@ -405,6 +450,7 @@ fn query_and_reply_variants_only_append() {
             "Departed",
             "SharedSecret",
             "Departures",
+            "Invites",
         ]
     );
 }

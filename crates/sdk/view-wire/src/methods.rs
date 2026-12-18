@@ -408,6 +408,15 @@ pub struct Invite {
     pub invite: String,
     pub notes: Vec<crate::Error>,
 }
+/// `invite.device`'s answer: the text a device opens the node in hand with from anywhere (its
+/// access info, carrying a fresh invite's secret) and the secret's 32-byte public key, which
+/// identity's `Invite` keeps until a device uses it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct DeviceInvite {
+    pub key: Vec<u8>,
+    pub text: String,
+}
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -2397,6 +2406,9 @@ methods! {
     StoreScan, "store.scan", (String, Option<String>, u64), (Vec<(String, Vec<u8>)>, Option<String>);
     /// `slot.trails`: the slot's view hands the host, for items the panes of its network show, the names of what each sits within, which the host draws before the item's title; replacing the rows it handed before. `unknown_request` before.
     SetSlotTrails, "slot.trails", SlotTrails, ();
+    /// `invite.device`: a fresh device invite to the node in hand, once (never retried); refused
+    /// `invite_unsupported` by a host that holds no access info for it.
+    InviteDevice, "invite.device", (), DeviceInvite;
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.

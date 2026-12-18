@@ -128,6 +128,21 @@ impl Program for Identity {
                 epoch,
                 sealed,
             } => crate::groups::share_secret(ctx, program, name, generation, epoch, sealed),
+            Op::Invite { key } => crate::invites::invite(ctx, key),
+            Op::WithdrawInvite { key } => crate::invites::withdraw(ctx, key),
+            Op::CreateInvited {
+                name,
+                scheme,
+                invite,
+                proof,
+            } => crate::invites::create_invited(ctx, name, scheme, invite, proof),
+            Op::AddKeyInvited {
+                scheme,
+                label,
+                consent,
+                invite,
+                proof,
+            } => crate::invites::add_key_invited(ctx, scheme, label, consent, invite, proof),
             Op::NodeAccount { key, active } => crate::rules::node_account(ctx, key, active),
         }
     }
@@ -172,6 +187,10 @@ impl Program for Identity {
 
     fn read(ctx: &QueryCtx, read: carrier::Read) -> Result<carrier::Answer, Error> {
         use carrier::identity::{Answer, Read};
+        if let carrier::Read::Identity(Read::Invite(key)) = read {
+            let made = crate::invites::maker(ctx, &key)?;
+            return Ok(carrier::Answer::Identity(Answer::Invited(made)));
+        }
         let account = match read {
             carrier::Read::Identity(Read::Account(key)) => of_key(ctx, &key)?,
             carrier::Read::Identity(Read::OfProgram(program)) => OF_PROGRAM.get(ctx, &program)?,
@@ -288,6 +307,10 @@ impl Program for Identity {
             }
             Query::Departures { accounts } => {
                 Reply::Departures(crate::groups::departures(ctx, &accounts)?)
+            }
+            Query::Invite { key } => Reply::Number(crate::invites::maker(ctx, &key)?),
+            Query::Invites { maker, page } => {
+                Reply::Invites(crate::invites::made_by(ctx, maker, &page)?)
             }
         })
     }

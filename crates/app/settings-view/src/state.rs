@@ -49,6 +49,20 @@ pub struct Settings {
     pub(crate) reads_files: bool,
     #[serde(skip)]
     pub(crate) shows_add_device: bool,
+    #[serde(skip)]
+    pub(crate) device: DeviceInviting,
+}
+
+/// Invites' device invites: the text of the one just made, for Copy; a page of the invites this
+/// account made that still stand on identity, each withdrawn by its key; a make or a withdraw out,
+/// the sentence that refused one, and the copy.
+#[derive(Default)]
+pub(crate) struct DeviceInviting {
+    pub(crate) made: Option<DeviceInvite>,
+    pub(crate) standing: Loadable<identity::PageResponse<Vec<u8>>>,
+    pub(crate) busy: bool,
+    pub(crate) problem: Option<String>,
+    pub(crate) copied: Loadable<()>,
 }
 
 /// The agent the desk's Agents pane shows: the first, one by number, or the form that connects one.

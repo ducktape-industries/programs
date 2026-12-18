@@ -1,5 +1,6 @@
-//! What the reader's presses do: reads again, each form's submit, and the
-//! invite. A refusal lands on the form it came from.
+//! What the reader's presses do: reads again, each form's submit, the node
+//! invite and the device invite (the host's text, kept on identity until a
+//! device uses it or it is withdrawn). A refusal lands on the form it came from.
 use view::prelude::*;
 
 use crate::queries::Found;
@@ -15,6 +16,9 @@ impl Settings {
         self.session = session;
         self.policies_reseated(cx);
         self.read_account(cx);
+        if self.section == Section::Invites {
+            self.read_device_invites(cx);
+        }
     }
 
     pub(crate) fn select_section(&mut self, section: Section, cx: &mut Context<Self>) {
@@ -24,6 +28,9 @@ impl Settings {
         self.close_policy_sheet(cx);
         if section == Section::Policies {
             self.refresh_policies(cx);
+        }
+        if section == Section::Invites {
+            self.read_device_invites(cx);
         }
     }
 
@@ -509,6 +516,103 @@ impl Settings {
         });
         self.invite = Loadable::Idle;
         cx.load(self, ask, |view| &mut view.invite);
+    }
+
+    pub(crate) fn make_device_invite(&mut self, cx: &mut Context<Self>) {
+        if self.device.busy {
+            return;
+        }
+        self.device.busy = true;
+        self.device.made = None;
+        self.device.problem = None;
+        self.device.copied = Loadable::Idle;
+        cx.notify();
+        let ask = cx.host().ask::<InviteDevice>(());
+        cx.land(ask, |view, made, cx| match made {
+            Ok(made) => view.stand_device_invite(made, cx),
+            Err(refusal) => {
+                view.device.busy = false;
+                view.device.problem = Some(design::sentence(&refusal));
+                cx.notify();
+            }
+        })
+        .detach();
+    }
+
+    fn stand_device_invite(&mut self, made: DeviceInvite, cx: &mut Context<Self>) {
+        let op = identity::Op::Invite {
+            key: made.key.clone(),
+        };
+        let ask = cx.host().ask::<Submit<Identity>>(op);
+        cx.land(ask, move |view, result, cx| {
+            view.device.busy = false;
+            match design::failure(&result) {
+                None => {
+                    view.device.made = Some(made);
+                    view.read_device_invites(cx);
+                }
+                Some(said) => view.device.problem = Some(said),
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn read_device_invites(&mut self, cx: &mut Context<Self>) {
+        self.device_invites_after(None, cx);
+    }
+
+    pub(crate) fn more_device_invites(&mut self, cx: &mut Context<Self>) {
+        let next = (self.device.standing.ready()).and_then(|page| page.next.clone());
+        if next.is_some() {
+            self.device_invites_after(next, cx);
+        }
+    }
+
+    fn device_invites_after(&mut self, after: Option<Vec<u8>>, cx: &mut Context<Self>) {
+        let Some(maker) = self.session.account else {
+            return;
+        };
+        let host = cx.host();
+        let page = identity::PageRequest { after, limit: None };
+        let work = async move { host.query(identity::ask::Invites { maker, page }).await };
+        self.device.standing = Loadable::Idle;
+        cx.load(self, work, |view| &mut view.device.standing);
+    }
+
+    pub(crate) fn withdraw_device_invite(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        if self.device.busy {
+            return;
+        }
+        let op = identity::Op::WithdrawInvite { key: key.clone() };
+        self.device.busy = true;
+        cx.notify();
+        let ask = cx.host().ask::<Submit<Identity>>(op);
+        cx.land(ask, move |view, result, cx| {
+            view.device.busy = false;
+            match design::failure(&result) {
+                None => {
+                    let was_made = (view.device.made.as_ref()).is_some_and(|made| made.key == key);
+                    if was_made {
+                        view.device.made = None;
+                        view.device.copied = Loadable::Idle;
+                    }
+                    view.read_device_invites(cx);
+                }
+                Some(said) => view.device.problem = Some(said),
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn copy_device_invite(&mut self, cx: &mut Context<Self>) {
+        let Some(made) = self.device.made.as_ref() else {
+            return;
+        };
+        let ask = cx.host().ask::<ClipboardWrite>(made.text.clone());
+        self.device.copied = Loadable::Idle;
+        cx.load(self, ask, |view| &mut view.device.copied);
     }
 
     pub(crate) fn copy_invite(&mut self, cx: &mut Context<Self>) {

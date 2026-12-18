@@ -1120,6 +1120,10 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::PublishDeviceKeyPackages { .. }
         | Op::SetAccountMlsKey { .. }
         | Op::ShareSecret { .. }
+        | Op::Invite { .. }
+        | Op::WithdrawInvite { .. }
+        | Op::CreateInvited { .. }
+        | Op::AddKeyInvited { .. }
         | Op::NodeAccount { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }

@@ -94,6 +94,8 @@ pub fn agreements_needed_to_remove_a_senior_key(keys_held: usize) -> usize {
 /// What a key signs to consent to a key joining an account ([`Admission`]).
 pub const CONSENT_NAMESPACE: &[u8] = b"ducktape:identity:consent";
 
+pub const INVITE_NAMESPACE: &[u8] = b"ducktape:identity:invite";
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Key {
     pub scheme: Scheme,
@@ -416,6 +418,19 @@ impl Admission {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct InviteUse {
+    pub network: Vec<u8>,
+    pub scheme: Scheme,
+    pub key: Vec<u8>,
+}
+
+impl InviteUse {
+    pub fn preimage(&self) -> Vec<u8> {
+        abi::encode(self)
+    }
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -558,6 +573,25 @@ pub enum Op {
     },
     #[tool_op(description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account and is no reader key a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. A key on an account halo does not manage, a reader key and a key that held an account before change nothing, and the same state twice changes nothing. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
     NodeAccount { key: Vec<u8>, active: bool },
+    #[tool_op(description = "Make an invite: key is the 32-byte Ed25519 public key of the secret a device of yours made and hands, with the node's access info, to whom it invites. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
+    Invite { key: Vec<u8> },
+    #[tool_op(description = "Withdraw an invite before it is used. The account that made it alone.", example = examples::withdraw_invite)]
+    WithdrawInvite { key: Vec<u8> },
+    #[tool_op(description = "Create as Create does, using up the invite key names in the same op: refused unless it stands and proof is the invite secret's Ed25519 signature, under INVITE_NAMESPACE, over InviteUse { network, scheme, the signing key }. Returns the new account's number.", returns = AccountNumber, example = examples::create_invited)]
+    CreateInvited {
+        name: String,
+        scheme: Scheme,
+        invite: Vec<u8>,
+        proof: Vec<u8>,
+    },
+    #[tool_op(description = "Add a key as AddKey does, using up the invite key names in the same op: refused unless it stands and proof is the invite secret's Ed25519 signature, under INVITE_NAMESPACE, over InviteUse { network, scheme, the signing key }.", example = examples::add_key_invited)]
+    AddKeyInvited {
+        scheme: Scheme,
+        label: Option<String>,
+        consent: Consent,
+        invite: Vec<u8>,
+        proof: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -761,6 +795,16 @@ pub enum Query {
     #[reads(tables::DEPARTED)]
     #[tool_query(description = "Departed for each of accounts, in their order, in one read: what a program that keeps a group of several accounts' devices compares with the numbers it kept at that group's last commit.", example = examples::departures)]
     Departures { accounts: Vec<AccountNumber> },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[reads(tables::INVITES)]
+    #[tool_query(description = "The account that made the invite key names, while it stands; null once it is used or withdrawn, or if it was never made.", example = examples::invite_of)]
+    Invite { key: Vec<u8> },
+    #[ask(Reply::Invites(PageResponse<Vec<u8>>))]
+    #[tool_query(description = "The keys of the invites maker made that still stand, a page at a time: what its maker lists to withdraw one.", example = examples::invites)]
+    Invites {
+        maker: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -804,6 +848,7 @@ pub enum Reply {
     Departed(u64),
     SharedSecret(Option<SharedSecret>),
     Departures(Vec<u64>),
+    Invites(PageResponse<Vec<u8>>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -902,6 +947,7 @@ pub mod tables {
     pub const ACCOUNT_MLS_KEYS: Map<(ProgramId, AccountNumber), AccountMlsKey> =
         Map::new("account-mls-key/");
     pub const DEVICE_OFFERS: Map<(ProgramId, AccountNumber), u64> = Map::new("device-offers/");
+    pub const INVITES: Map<Vec<u8>, AccountNumber> = Map::new("invite/");
 }
 
 pub mod written {

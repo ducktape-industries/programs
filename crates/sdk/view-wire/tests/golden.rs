@@ -272,6 +272,13 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 }],
             },
         ),
+        exchange::<methods::InviteDevice>(
+            (),
+            methods::DeviceInvite {
+                key: vec![5; 32],
+                text: "ducktape-access:x".into(),
+            },
+        ),
         exchange::<methods::Changes<Golden>>(
             (),
             Some(methods::Change {

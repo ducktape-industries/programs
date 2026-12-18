@@ -35,9 +35,15 @@ pub(super) fn screen(
         Section::Account => account_pane(view, cx, ladder, theme),
         Section::Agents => agents::pane(view, cx, ladder, theme),
         Section::Policies => crate::ui::policies::pane(view, cx, ladder, theme),
-        Section::Invites => {
-            quiet("settings/invite/unsupported", NO_INVITES, ladder, theme).into_any_element()
-        }
+        Section::Invites => column("settings/invites")
+            .child(quiet(
+                "settings/invite/unsupported",
+                NO_INVITES,
+                ladder,
+                theme,
+            ))
+            .child(crate::ui::device_invite(view, cx, theme, ladder))
+            .into_any_element(),
     };
     let page = design::page(PAGE, "Account", Nav::Child, ladder, theme);
     let page = match words::network(&view.session) {

@@ -65,6 +65,7 @@ host.unfloat None () -> ()
 host.visible None () -> bool
 host.widget None TypeName("WidgetCommand") -> Unit tree
 invite.create None CreateInvite -> Invite
+invite.device None () -> DeviceInvite
 key.mls None KeysAsk -> Vec<u8>
 key.mls_turn None String -> ()
 key.sign None Signing -> Vec<u8>
@@ -258,6 +259,7 @@ Delivery__Banner = Struct { fields: Empty }
 Delivery__Blocked = Struct { fields: Empty }
 Delivery__Logged = Struct { fields: Empty }
 Description = Struct { fields: NamedFields([("title", "String"), ("fields", "Vec<Field>")]) }
+DeviceInvite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("text", "String")]) }
 Disk = Struct { fields: NamedFields([("total_bytes", "u64"), ("free_bytes", "u64"), ("available_bytes", "u64")]) }
 EgressCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u64"), ("response_heads", "u64"), ("completed", "u64"), ("failed", "u64"), ("cancelled", "u64"), ("client_errors", "u64"), ("server_errors", "u64"), ("bytes_sent", "u64"), ("bytes_received", "u64")]) }
 EgressPage = Struct { fields: NamedFields([("total", "EgressCounts"), ("rows", "Vec<EgressRow>"), ("next", "Option<String>")]) }

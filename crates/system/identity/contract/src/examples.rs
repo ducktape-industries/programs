@@ -37,6 +37,52 @@ pub(crate) fn add_key() -> Op {
     }
 }
 
+pub(crate) fn invite() -> Op {
+    Op::Invite { key: key() }
+}
+
+pub(crate) fn withdraw_invite() -> Op {
+    Op::WithdrawInvite { key: key() }
+}
+
+pub(crate) fn create_invited() -> Op {
+    Op::CreateInvited {
+        name: "Ada".into(),
+        scheme: Scheme::Ed25519,
+        invite: key(),
+        proof: vec![0; 64],
+    }
+}
+
+pub(crate) fn add_key_invited() -> Op {
+    let Op::AddKey {
+        scheme,
+        label,
+        consent,
+    } = add_key()
+    else {
+        unreachable!("add_key is an AddKey")
+    };
+    Op::AddKeyInvited {
+        scheme,
+        label,
+        consent,
+        invite: key(),
+        proof: vec![0; 64],
+    }
+}
+
+pub(crate) fn invite_of() -> Query {
+    Query::Invite { key: key() }
+}
+
+pub(crate) fn invites() -> Query {
+    Query::Invites {
+        maker: 21,
+        page: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn remove_key() -> Op {
     Op::RemoveKey {
         account: 21,

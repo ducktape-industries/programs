@@ -5,6 +5,7 @@ mod devices;
 mod foreign;
 mod founder;
 mod groups;
+mod invites;
 mod labels;
 mod listed;
 mod managers;

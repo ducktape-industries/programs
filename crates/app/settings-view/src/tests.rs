@@ -116,6 +116,13 @@ fn respond(cx: &TestAppContext) {
                 items: vec![(12, identity::Ownership::Owner)],
                 next: None,
             }),
+            identity::Query::Invites { maker: 7, .. } => {
+                identity::Reply::Invites(identity::PageResponse {
+                    height: 42,
+                    items: Vec::new(),
+                    next: None,
+                })
+            }
             q => panic!("unexpected query: {q:?}"),
         })
     });
@@ -397,6 +404,50 @@ fn invite_ttl_copy_and_refusal() {
     assert!(fixture("invite-refused", false).has_text("This node does not allow minting invites."));
     assert!(fixture("invite-loading", false).has_text("Minting invite…"));
 }
+#[test]
+fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
+    let mut cx = fixture("invite-ready", false);
+    let earlier = vec![0x5a; 32];
+    let standing = std::rc::Rc::new(std::cell::RefCell::new(vec![earlier.clone()]));
+    let listed = standing.clone();
+    cx.host().handle::<Query<Identity>>(move |q| {
+        Ok(match q {
+            identity::Query::Invites { maker: 7, page } => {
+                assert_eq!(page.after, None);
+                identity::Reply::Invites(identity::PageResponse {
+                    height: 43,
+                    items: listed.borrow().clone(),
+                    next: None,
+                })
+            }
+            identity::Query::Get { number } => {
+                identity::Reply::Account(Some(maya(number, "Laptop key")))
+            }
+            q => panic!("unexpected query: {q:?}"),
+        })
+    });
+    cx.simulate_click("settings/nav/account");
+    cx.simulate_click("settings/nav/invites");
+    cx.run_until_parked();
+    assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
+    assert!(cx.has_text("5a5a5a5a5a5a…"), "{:?}", cx.texts());
+    let withdrawn = standing.clone();
+    let key = earlier.clone();
+    cx.host().handle::<Submit<Identity>>(move |op| {
+        assert_eq!(op, identity::Op::WithdrawInvite { key: key.clone() });
+        withdrawn.borrow_mut().clear();
+        Ok(view::testing::applied(Vec::new()))
+    });
+    cx.simulate_click("settings/device-invites/5a5a5a5a5a5a/withdraw");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
+    assert!(
+        cx.has_text("No invite of yours stands unused."),
+        "{:?}",
+        cx.texts()
+    );
+}
+
 #[test]
 fn the_invite_lifetime_checks_the_next_choice_on_an_arrow() {
     let mut cx = fixture("invite-ready", false);

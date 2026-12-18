@@ -9,6 +9,23 @@ The kernel alone registers and renames these accounts. A direct system request c
 identity role’s inner ask and a dedicated kernel request use the same rules. Registering an
 existing program again leaves its account unchanged.
 
+## Invites
+
+A device that holds no key of an account yet reaches a node from outside only if the node's halo
+takes it, and the node takes such a stranger only on an invite (spec page 1795990001, D6 and D7).
+`Invite { key }` keeps the 32-byte Ed25519 public key of a secret one of your devices made under
+your account; the secret travels with the node's access info to the device invited, which proves
+it over the node's key and its own (`node_seal::reach`). The node reads the invite through the
+carrier (`Read::Invite`, answered `Invited(Option<AccountNumber>)`) and takes the device while it
+stands. `CreateInvited` and `AddKeyInvited` do what `Create` and `AddKey` do and remove the invite
+in the same op, so it is used once, and only by whoever holds its secret: their `proof` is the
+secret's Ed25519 signature under `INVITE_NAMESPACE` over `InviteUse { network, scheme, key }`, the
+key being the op's signer, which identity verifies before the invite goes (the key alone is public:
+it is in the `Invite` op and its reads). `WithdrawInvite` is its maker's alone; `Invite { key }`
+(the query) answers its maker while it stands, and `Invites { maker, page }` pages the keys of the
+invites a maker made that still stand, so a maker always finds one to withdraw. Nothing expires an
+invite.
+
 ## Custom status
 
 `SetStatus { account, text }` sets a custom status independently of avatar and

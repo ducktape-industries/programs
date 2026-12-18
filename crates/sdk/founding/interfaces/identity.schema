@@ -970,6 +970,26 @@
               28,
               "NodeAccount",
               "Op__NodeAccount"
+            ],
+            [
+              29,
+              "Invite",
+              "Op__Invite"
+            ],
+            [
+              30,
+              "WithdrawInvite",
+              "Op__WithdrawInvite"
+            ],
+            [
+              31,
+              "CreateInvited",
+              "Op__CreateInvited"
+            ],
+            [
+              32,
+              "AddKeyInvited",
+              "Op__AddKeyInvited"
             ]
           ]
         }
@@ -992,6 +1012,37 @@
               [
                 "consent",
                 "Consent"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AddKeyInvited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "label",
+                "Option<String>"
+              ],
+              [
+                "consent",
+                "Consent"
+              ],
+              [
+                "invite",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1087,6 +1138,33 @@
       }
     ],
     [
+      "Op__CreateInvited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "invite",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Foreign",
       {
         "struct": {
@@ -1164,6 +1242,21 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Invite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1534,6 +1627,21 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WithdrawInvite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2088,6 +2196,29 @@
       }
     ],
     [
+      "PageResponse<Vec<u8>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -2334,6 +2465,16 @@
               34,
               "Departures",
               "Query__Departures"
+            ],
+            [
+              35,
+              "Invite",
+              "Query__Invite"
+            ],
+            [
+              36,
+              "Invites",
+              "Query__Invites"
             ]
           ]
         }
@@ -2676,6 +2817,40 @@
               [
                 "number",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Invite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Invites",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "maker",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3236,6 +3411,11 @@
               27,
               "Departures",
               "Reply__Departures"
+            ],
+            [
+              28,
+              "Invites",
+              "Reply__Invites"
             ]
           ]
         }
@@ -3392,6 +3572,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<HomeCard>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Invites",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Vec<u8>>"
             ]
           }
         }
@@ -3627,6 +3819,10 @@
               [
                 "NodeAccount",
                 "Option<u64>"
+              ],
+              [
+                "CreateInvited",
+                "u64"
               ]
             ]
           }
