@@ -550,6 +550,19 @@ program the resource names (the kernel's origin of the frame), as it finishes th
 (task, as a task is done), it closes them whatever the bound agents' lists say, with no
 access need and no write of their claimed rows; from anyone else each closes under
 `Close`'s own check. A refusal of any refuses them all.
+`CloseQuiet { agent, before, limit }` closes an agent's quiet conversations in one call: each
+open one opened bound to a place (never its canonical one, nor one kept outside harness) whose
+turn is idle, with no tool call out and no input unseen, and that has not moved since block
+`before` (its newest frame, or its opening when it has none, is below it). Any account may send
+it; each conversation closes, through the path `Close` takes, only if `gate::admits` admits the
+sender for it (the agent, its manager or whom the thread's list names, an owners-group member,
+and a claimed row's policy), and the rest stay open. It reads at most `limit` of the agent's open
+conversations (`open-by-agent/`) a block, newest first, keeps its cursor, its sender and the block
+and scheduler entry of its next booked run under `quieting/`, and books itself for that block until
+it has read them all. A run goes on as the sweep only when its cause is that very entry
+(`Cause::Scheduled`); every other send, an agent's tool call included (which reaches harness from
+harness itself), starts one. A start while that booked run is still to come is refused; once the
+block has passed and the run did not go on (it was refused), anyone may start afresh.
 `Give { resource, agent, by }` is its opening counterpart, sent by the program the resource
 names as itself (task, as it tells a task's owner of a step): it opens a conversation for `agent`
 bound to the resource's conversation, as `OpenThread` (open to any account) would, and starts

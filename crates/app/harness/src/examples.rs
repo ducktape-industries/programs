@@ -26,6 +26,14 @@ pub(crate) fn close_bound() -> Op {
     }
 }
 
+pub(crate) fn close_quiet() -> Op {
+    Op::CloseQuiet {
+        agent: 56,
+        before: 5_200_000,
+        limit: 64,
+    }
+}
+
 pub(crate) fn give() -> Op {
     Op::Give {
         resource: ::conversations::Resource::new("ducktape-industries/task", "task", "1104"),

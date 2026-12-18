@@ -334,7 +334,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
 
 // a closed conversation withdraws the model call it waits on, and its turn ends once that call
 // answers withdrawn
-async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
+pub(crate) async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
     if thread.closed {
         return Err(wrong_state(format!("conversation {id} is closed already")));

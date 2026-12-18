@@ -62,6 +62,7 @@ mod recode;
 mod retired;
 pub use post_facts::{FactsWritten, PostDetails, PostFacts, PostTurn, post_facts_written};
 mod queries;
+mod quiet;
 mod readers;
 mod reading;
 mod refusals;
@@ -433,6 +434,12 @@ mod op {
             description = "From harness itself only, as a turn ends in a conversation carrying given work: once the posts and calls that turn made are heard, tells that conversation it rests when nothing is left to wake it, once until it hears something new."
         )]
         Rested { thread: u64 } = 92,
+        #[tool_op(description = "Close agent's quiet conversations: each open one opened bound to a place (a task's, a change's, a page's or a room's conversation; never its canonical one, nor one kept outside harness) whose turn is idle, with no tool call out and no input unseen, and that has not moved since block before (its newest frame, or its opening when it has none, is below before). Each one the sender may close as Close judges it (the agent, its manager or whom the conversation's write list names, a member of the owners group, and once claimed only as the claimed row's policy admits) closes as Close would; the rest stay open. It reads at most limit of the agent's open conversations a block, newest first, and books itself for the next block until it has read them all. Refused with a zero limit, and while a close of the same agent's quiet conversations has a booked run still to come; once its booked run has passed without going on, anyone may start afresh.", example = examples::close_quiet)]
+        CloseQuiet {
+            agent: AccountNumber,
+            before: u64,
+            limit: u64,
+        } = 93,
     }
 }
 pub use op::Op;
@@ -2597,6 +2604,17 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Tell conversation {thread} if it rests with given work"),
             vec![field("thread", Value::count(*thread))],
         ),
+        Op::CloseQuiet {
+            agent,
+            before,
+            limit,
+        } => (
+            format!("Close agent {agent}'s bound conversations quiet since block {before}"),
+            vec![
+                field("agent", Value::count(*agent)),
+                field("limit", Value::count(*limit)),
+            ],
+        ),
         Op::Carried { carried, .. } => (
             format!(
                 "Send an op to {} as account {} from workspace call {}",
@@ -2765,6 +2783,7 @@ fn op_variants_only_append() {
             "WithdrawResumeNotices",
             "RespellPlaceKeys",
             "Rested",
+            "CloseQuiet",
         ]
     );
 }

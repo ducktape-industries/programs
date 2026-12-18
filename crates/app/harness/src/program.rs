@@ -342,6 +342,11 @@ impl Awaiting for Harness {
             } => crate::model_change::request(&ctx, thread, expected, destination, compact),
             Op::Close { thread } => close(&ctx, thread).await,
             Op::CloseBound { resource } => crate::agents::close_bound(&ctx, resource).await,
+            Op::CloseQuiet {
+                agent,
+                before,
+                limit,
+            } => crate::quiet::close_quiet(&ctx, agent, before, limit).await,
             Op::Give {
                 resource,
                 agent,

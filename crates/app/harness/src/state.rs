@@ -608,4 +608,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::respelled::RESPELLING.table(),
     crate::resumed_lines::WITHDRAWN.table(),
     crate::resumed_lines::WITHDRAW_DONE.table(),
+    crate::quiet::QUIETING.table(),
 ];

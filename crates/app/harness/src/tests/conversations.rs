@@ -2034,3 +2034,87 @@ fn a_chat_place_written_as_its_rooms_resource_keys_as_the_place_itself() {
     };
     assert_eq!(place.key(), task.key());
 }
+
+#[test]
+fn close_quiet_closes_for_its_sender_each_bound_conversation_idle_since_a_block_a_page_a_block() {
+    let world = world();
+    let chain = &world.chain;
+    let canonical = answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    room(&world, "j-b");
+    room(&world, "j-c");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let b = bind(&world, ADA, in_room("j-b")).unwrap();
+    for thread in [a, b] {
+        let owner = ::program::Ownership::Owner;
+        set_list(chain, ADA, PROGRAM, crate::thread_key(thread), owner);
+    }
+    chain.at(6, 0);
+    let c = bind(&world, ADA, in_room("j-c")).unwrap();
+    let quiet = |limit| Op::CloseQuiet {
+        agent: world.agent,
+        before: 5,
+        limit,
+    };
+
+    assert!(chain.submit(signed(ADA), PROGRAM, &quiet(0)).is_err());
+    chain.submit(signed(BO), PROGRAM, &quiet(64)).unwrap();
+    assert!(
+        !thread_row(chain, a).closed,
+        "a stranger's sweep closes none it may not close"
+    );
+    assert!(!thread_row(chain, b).closed);
+
+    chain.submit(signed(ADA), PROGRAM, &quiet(1)).unwrap();
+    let refused = chain.submit(signed(BO), PROGRAM, &quiet(64)).unwrap_err();
+    assert!(refused.message.contains("under way"), "{}", refused.message);
+    chain.at(12, 0);
+    assert!(thread_row(chain, a).closed);
+    assert!(thread_row(chain, b).closed);
+    assert!(
+        !thread_row(chain, c).closed,
+        "it was opened since the block"
+    );
+    assert!(
+        !thread_row(chain, canonical).closed,
+        "the canonical conversation stays"
+    );
+    assert_eq!(bound(chain, world.agent), [c]);
+    chain
+        .submit(signed(BO), PROGRAM, &quiet(64))
+        .expect("once the sweep has read them all, another may start");
+}
+
+#[test]
+fn an_agents_own_close_quiet_from_a_tool_call_starts_a_sweep_and_closes_its_quiet_conversations() {
+    use super::schedule::{schemed, succeeded, turn};
+    let world = schemed();
+    let chain = &world.chain;
+    let canonical = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    chain.at(6, 0);
+    world.post(
+        ADA,
+        "general",
+        "m2",
+        &format!("<@{}> close what is quiet", world.agent),
+    );
+    let sweep = json!({
+        "program": PROGRAM,
+        "op": { "close_quiet": { "agent": world.agent, "before": 5, "limit": 64 } },
+    });
+    turn(&world, 7, &[("q1", "network_call", sweep)]);
+    succeeded(chain, canonical, "q1");
+    assert!(
+        thread_row(chain, a).closed,
+        "the agent's own send, arriving from harness, starts the sweep"
+    );
+    assert!(!thread_row(chain, canonical).closed);
+}

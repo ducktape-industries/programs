@@ -4953,6 +4953,11 @@
               92,
               "Rested",
               "Op__Rested"
+            ],
+            [
+              93,
+              "CloseQuiet",
+              "Op__CloseQuiet"
             ]
           ]
         }
@@ -5246,6 +5251,29 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CloseQuiet",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "before",
+                "u64"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -10855,6 +10883,33 @@
       }
     ],
     [
+      "Quieting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "booked_at",
+                "u64"
+              ],
+              [
+                "entry",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ran",
       {
         "struct": {
@@ -14290,6 +14345,10 @@
               [
                 "resume-lines-done",
                 "bool"
+              ],
+              [
+                "quieting/",
+                "Quieting"
               ]
             ]
           }
