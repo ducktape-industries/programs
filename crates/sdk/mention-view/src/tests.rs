@@ -12,6 +12,7 @@ fn person(label: &str) -> MentionChoice {
         sigil: '@',
         typed: false,
         group: None,
+        network: None,
     }
 }
 

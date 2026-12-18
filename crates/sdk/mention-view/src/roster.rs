@@ -12,6 +12,7 @@ pub struct MentionChoice {
     pub label: String,
     pub principal: Principal,
     pub offered: bool,
+    pub network: Option<String>,
 }
 
 impl MentionChoice {
@@ -25,6 +26,7 @@ impl MentionChoice {
             sigil: '@',
             typed: false,
             group: None,
+            network: self.network.clone(),
         }
     }
 }
@@ -39,6 +41,7 @@ pub fn mention_choices(names: &Names, members: &[Principal]) -> Vec<MentionChoic
             choices.push(MentionChoice {
                 label: names.mention(&principal)[1..].to_string(),
                 offered: offered(names, &principal),
+                network: names.network(&principal).map(str::to_owned),
                 principal,
             });
         }

@@ -266,7 +266,11 @@ fn mention_row(
         .role(Role::Button)
         .aria_label(name.clone())
         .focusable()
-        .children(account.map(|_| face(&choice.label, agent, picture, ladder.avatar_inline, theme)))
+        .children(account.map(|_| {
+            let face = face(&choice.label, agent, picture, ladder.avatar_inline, theme);
+            let network = choice.network.as_deref();
+            design::network_badge(face, network, ladder.avatar_inline.side, theme)
+        }))
         .children(choice.picture.as_ref().map(|blob| {
             let height = crate::custom::height(ladder.body);
             crate::custom::picture(&choice.shown(), blob, height)

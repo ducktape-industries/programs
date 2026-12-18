@@ -38,7 +38,17 @@ where
             break;
         }
     }
-    let names = Names::from_accounts(rows);
+    named(rows, link).await
+}
+
+pub async fn named<G>(
+    accounts: Vec<identity::Account>,
+    link: impl Fn(crosspond::ask::Link) -> G,
+) -> Result<Names, Error>
+where
+    G: Future<Output = Result<Option<crosspond::Link>, Error>>,
+{
+    let names = Names::from_accounts(accounts);
     let mut links = BTreeMap::new();
     for held in names.links() {
         if let Some(row) = link(crosspond::ask::Link { link: held }).await? {
@@ -83,6 +93,7 @@ pub struct Names {
     revoked: BTreeSet<u64>,
     handles: BTreeMap<u64, String>,
     issued: BTreeMap<(LinkId, u64), u64>,
+    networks: BTreeMap<u64, String>,
 }
 
 impl Names {
@@ -92,6 +103,7 @@ impl Names {
             revoked: BTreeSet::new(),
             handles: BTreeMap::new(),
             issued: BTreeMap::new(),
+            networks: BTreeMap::new(),
         }
     }
 
@@ -134,8 +146,10 @@ impl Names {
         };
         for profile in self.profiles.values() {
             if let Kind::Foreign { link, .. } = profile.kind {
-                let handle = format!("{}/{}", network(link), profile.name);
+                let home = network(link);
+                let handle = format!("{home}/{}", profile.name);
                 self.handles.insert(profile.number, handle);
+                self.networks.insert(profile.number, home);
             }
         }
         self
@@ -204,6 +218,10 @@ impl Names {
         handle
             .map(String::as_str)
             .or_else(|| self.profile(principal).map(|profile| profile.name.as_str()))
+    }
+
+    pub fn network(&self, principal: &Principal) -> Option<&str> {
+        self.networks.get(&principal.account()?).map(String::as_str)
     }
 
     pub fn author(&self, principal: &Principal) -> String {

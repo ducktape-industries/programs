@@ -1321,6 +1321,10 @@ fn menu_item(
         label,
         hint,
         picture,
+        network: match choice {
+            Choice::Person(person) => person.network.clone(),
+            _ => None,
+        },
         selected,
         on_click: Some(on_click),
     }

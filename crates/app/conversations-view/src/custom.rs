@@ -82,6 +82,7 @@ impl Custom {
             sigil: ':',
             typed: false,
             group: None,
+            network: None,
         });
         let unicode = emoji::coded(typed, tone)
             .into_iter()
@@ -94,6 +95,7 @@ impl Custom {
                 sigil: ':',
                 typed: true,
                 group: None,
+                network: None,
             });
         custom.chain(unicode).collect()
     }

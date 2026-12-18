@@ -120,11 +120,16 @@ pub(super) fn row(
                         .w(ladder.avatar.side)
                         .flex()
                         .items_center()
-                        .child(face(
-                            &message.author,
-                            message.agent,
-                            picture,
-                            ladder.avatar,
+                        .child(design::network_badge(
+                            face(
+                                &message.author,
+                                message.agent,
+                                picture,
+                                ladder.avatar,
+                                theme,
+                            ),
+                            message.network.as_deref(),
+                            ladder.avatar.side,
                             theme,
                         ));
                     profile(avatar, message, pane, cx, theme, ladder)
@@ -191,7 +196,12 @@ pub(super) fn still_face(
     div()
         .w(ladder.avatar.side)
         .flex_none()
-        .child(face(&name, agent, picture, ladder.avatar, theme))
+        .child(design::network_badge(
+            face(&name, agent, picture, ladder.avatar, theme),
+            chat.names.ready().and_then(|names| names.network(author)),
+            ladder.avatar.side,
+            theme,
+        ))
         .into_any_element()
 }
 

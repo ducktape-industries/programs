@@ -45,6 +45,7 @@ pub struct ChatMessage {
     /// what the author is beside a person, by its name: "Agent · managed
     /// by Dev", "Program · forge" ([`Names::badge`])
     pub badge: Option<String>,
+    pub network: Option<String>,
     pub height: u64,
     pub time: Option<u64>,
     pub reactions: Vec<Reaction>,
@@ -182,6 +183,7 @@ pub fn chat_message(
         initial: design::initial(&names.member(&row.author)),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
+        network: names.network(&row.author).map(str::to_owned),
         from: row.author,
         height: row.height,
         time,

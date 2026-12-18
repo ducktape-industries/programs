@@ -180,5 +180,6 @@ pub(crate) async fn names(host: Host) -> Result<(Names, conversations::view::Nam
         .iter()
         .map(|account| (account.number, account.card.name.clone()))
         .collect();
-    Ok((shown, conversations::view::Names::from_accounts(accounts)))
+    let roster = conversations::view::named(accounts, |ask| host.query(ask)).await?;
+    Ok((shown, roster))
 }

@@ -42,6 +42,7 @@ fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
             sigil: '@',
             typed: false,
             group: None,
+            network: None,
         })
 }
 
@@ -98,6 +99,7 @@ impl Conversation {
                 sigil: '@',
                 typed: false,
                 group: None,
+                network: choice.network,
             });
         room_mention_choices().chain(people).collect()
     }

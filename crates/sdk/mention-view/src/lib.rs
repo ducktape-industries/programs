@@ -32,6 +32,8 @@ pub struct MentionChoice {
     pub typed: bool,
     #[serde(default)]
     pub group: Option<String>,
+    #[serde(default)]
+    pub network: Option<String>,
 }
 
 impl MentionChoice {

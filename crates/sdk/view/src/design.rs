@@ -2815,6 +2815,35 @@ pub fn agent_avatar(
     agent_tint(avatar_with(name, picture, size, theme), pictured, theme)
 }
 
+pub fn network_tile(network: &str, side: Rems, theme: &Theme) -> Div {
+    div()
+        .size(side)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme.foreground)
+        .text_color(theme.background)
+        .text_size(Rems(side.0 * 0.6))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(initial(network))
+}
+
+pub fn network_badge(
+    face: impl IntoElement,
+    network: Option<&str>,
+    side: Rems,
+    theme: &Theme,
+) -> Div {
+    let tile = network.map(|network| {
+        network_tile(network, Rems(side.0 / 2.), theme)
+            .absolute()
+            .right_0()
+            .bottom_0()
+    });
+    div().relative().flex_none().child(face).children(tile)
+}
+
 const STEP: f32 = 8.;
 
 /// The line between two panes, dragged to move it: `drag` takes the

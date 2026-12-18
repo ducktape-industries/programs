@@ -568,8 +568,12 @@ fn avatar(
         .aria_label(format!("Open {}’s card", message.author))
         .on_click(open)
         .consumes_click();
-    cell(&id, true, design::item(face, view::Role::Button, active))
+    let face = cell(&id, true, design::item(face, view::Role::Button, active));
+    let network = message.network.as_deref();
+    design::network_badge(face, network, FACE, theme).into_any_element()
 }
+
+const FACE: view::Rems = design::rem(28.);
 
 // the face over a draft, as a post's author wears it, with nothing to press
 pub(super) fn still_face(
@@ -598,17 +602,17 @@ pub(super) fn still_face(
         true => design::agent_tint(face, picture.is_some(), theme),
         false => face,
     };
-    match picture {
-        Some(picture) => face
-            .child(
-                img(picture)
-                    .size_full()
-                    .rounded(design::space::XS)
-                    .object_fit(ObjectFit::Cover),
-            )
-            .into_any_element(),
-        None => face.child(initial).into_any_element(),
-    }
+    let face = match picture {
+        Some(picture) => face.child(
+            img(picture)
+                .size_full()
+                .rounded(design::space::XS)
+                .object_fit(ObjectFit::Cover),
+        ),
+        None => face.child(initial),
+    };
+    let network = chat.names.ready().and_then(|names| names.network(author));
+    design::network_badge(face, network, FACE, theme).into_any_element()
 }
 
 fn action_strip(

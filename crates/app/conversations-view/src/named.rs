@@ -74,6 +74,7 @@ impl Conversation {
                     sigil: '#',
                     typed: true,
                     group: room.group.clone(),
+                    network: None,
                 }
             })
             .collect()

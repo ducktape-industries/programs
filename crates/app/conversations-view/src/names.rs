@@ -131,6 +131,18 @@ mod tests {
         assert_eq!(names.mention(&chief), "@there/chief");
         assert!(names.pickable(&chief));
         assert_eq!(mention_token(&chief), format!("<@{number}>"));
+        assert_eq!(names.network(&chief), Some("there"));
+        assert_eq!(names.network(&Principal::Account(1)), None);
+        let choices = mention_choices(&names, std::slice::from_ref(&chief));
+        let network = |principal: &Principal| {
+            let choice = choices.iter().find(|choice| &choice.principal == principal);
+            choice.and_then(|choice| choice.network.clone())
+        };
+        assert_eq!(network(&chief).as_deref(), Some("there"));
+        assert_eq!(network(&Principal::Account(1)), None);
+        let picked = choices.iter().find(|choice| choice.principal == chief);
+        let menu = picked.map(|choice| choice.menu_choice().network);
+        assert_eq!(menu, Some(Some("there".to_owned())));
     }
 
     #[test]

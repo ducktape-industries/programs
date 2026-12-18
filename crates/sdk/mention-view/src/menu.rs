@@ -70,6 +70,7 @@ pub struct Item {
     pub label: SharedString,
     pub hint: Option<SharedString>,
     pub picture: Option<String>,
+    pub network: Option<String>,
     pub selected: bool,
     pub on_click: Option<Click>,
 }
@@ -79,6 +80,8 @@ impl RenderOnce for Item {
         let theme = *cx.global::<Theme>();
         let line = height(design::Type::size(design::text::BODY));
         let picture = (self.picture.as_ref()).map(|blob| picture(&self.label, blob, line));
+        let network =
+            (self.network.as_deref()).map(|network| design::network_tile(network, line, &theme));
         let glyph = (self.glyph.as_ref()).map(|glyph| {
             design::icon(glyph, line)
                 .flex_none()
@@ -125,6 +128,7 @@ impl RenderOnce for Item {
                     .gap_2()
                     .children(glyph)
                     .children(picture)
+                    .children(network)
                     .child(self.label),
             )
             .children(hint);
@@ -230,6 +234,7 @@ pub fn menu(
                         label: choice.shown().into(),
                         hint: choice.hint.clone().map(Into::into),
                         picture: choice.picture.clone(),
+                        network: choice.network.clone(),
                         selected: index == selected,
                         on_click,
                     }
