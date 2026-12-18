@@ -141,7 +141,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_its_command_and_a_pack_step() 
         "keep": {"outputs": "blobs"},
     });
     let run = read(body).unwrap();
-    let steps = steps::steps("9-1".into(), &run, 7, "pond#0a1b2c3d", &offer()).unwrap();
+    let steps = steps::steps("9-1".into(), &run, 7, &offer()).unwrap();
     let lines: Vec<(&str, &str)> = (steps.lines.iter())
         .map(|line| (line.name.as_str(), line.at.as_str()))
         .collect();
@@ -156,10 +156,8 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_its_command_and_a_pack_step() 
     let [fetch, main, pack] = &steps.steps[..] else {
         panic!("{:?}", steps.steps);
     };
-    let link = "duck://pond-0a1b2c3d/@ducktape-industries/forge/core";
     let tail = [
         "work/core",
-        link,
         COMMIT,
         "1",
         "git/core.git",
@@ -170,6 +168,9 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_its_command_and_a_pack_step() 
     ];
     assert_eq!(&fetch.argv[..2], ["sh", "-c"]);
     assert_eq!(&fetch.argv[4..], tail);
+    let link = "duck://${DUCKTAPE_NETWORK}/@ducktape-industries/forge/core";
+    assert_eq!(fetch.env, [("FORGE_URL".to_owned(), link.to_owned())]);
+    assert!(fetch.argv[2].contains("url=$FORGE_URL"));
     assert_eq!(
         fetch.lines,
         [LineUse {
@@ -221,7 +222,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_its_command_and_a_pack_step() 
 fn a_run_with_no_cache_writes_its_requesters_own_line_and_one_with_no_forge_input_sees_no_git_line()
 {
     let run = read(json!({"command": ["true"]})).unwrap();
-    let steps = steps::steps("1-1".into(), &run, 12, "pond-0a1b2c3d", &offer()).unwrap();
+    let steps = steps::steps("1-1".into(), &run, 12, &offer()).unwrap();
     let names: Vec<&str> = steps.lines.iter().map(|line| line.name.as_str()).collect();
     assert_eq!(names, ["12"]);
     assert_eq!(steps.steps.len(), 2);
@@ -347,7 +348,6 @@ fn only_a_passed_run_whose_pack_step_ran_last_writes_where_compute_keeps_packs()
         "1-1".into(),
         &read(json!({"command": ["true"]})).unwrap(),
         1,
-        "pond-0a1b2c3d",
         &offer(),
     )
     .unwrap();
@@ -365,7 +365,6 @@ fn a_halo_takes_steps_only_where_process_takes_names_their_tag() {
             "1-1".into(),
             &read(json!({"command": ["true"]})).unwrap(),
             1,
-            "pond-0a1b2c3d",
             &offer(),
         )
         .unwrap(),

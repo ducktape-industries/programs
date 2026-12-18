@@ -1,6 +1,6 @@
 //! A run's body read as the Steps its halo runs: its files and blobs placed in the tree, each forge
-//! input fetched by a step of its own through a git line no other step sees, the requester's command
-//! on its build line, then a step packing the commits the run lists in `out/commits`.
+//! input fetched by a step of its own from the network its halo names, through a git line no other
+//! step sees, the requester's command on its build line, then a step packing `out/commits`' commits.
 use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, ProcessAsk, Step, Steps};
 use compute::Offer;
 use program::BlobId;
@@ -11,6 +11,8 @@ use crate::inputs::blob_of;
 pub const OUTPUT: &str = "output";
 pub const LENT: &str = "git-remote-duck";
 pub const GIT_LINE: &str = "git";
+pub const NETWORK: &str = "${DUCKTAPE_NETWORK}";
+const URL: &str = "FORGE_URL";
 const WORK: &str = "work";
 const OUT: &str = "out";
 const PACKS: &str = "packs";
@@ -20,7 +22,7 @@ const HANDED: &str = "handed";
 const OBJECT_ID: &str = "full object id in lowercase hex";
 
 const FETCH: &str = r#"set -eu
-at=$1 url=$2 commit=$3 depth=$4 store=$5 pack=$6 branch=$7 target=$8 tdepth=$9
+at=$1 commit=$2 depth=$3 store=$4 pack=$5 branch=$6 target=$7 tdepth=$8 url=$FORGE_URL
 here=$(pwd)
 fetched() {
   if [ -n "$2" ]; then
@@ -151,15 +153,7 @@ impl Workload {
     }
 }
 
-pub fn steps(
-    name: String,
-    run: &Workload,
-    requester: u64,
-    chain: &str,
-    offer: &Offer,
-) -> Result<Steps, String> {
-    let chain: ducklink::ChainId =
-        (chain.parse()).map_err(|_| format!("this network's id {chain:?} names no chain"))?;
+pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Result<Steps, String> {
     let (line, writes) = match &run.cache {
         Some((line, writes)) => (format!("{requester} {line}"), *writes),
         None => (requester.to_string(), true),
@@ -184,7 +178,7 @@ pub fn steps(
                         at
                     }
                 };
-                let url = forge::repo_link(&chain.authority(), &asked.repo)
+                let url = forge::repo_link(NETWORK, &asked.repo)
                     .ok_or("forge's id is no link segment")?;
                 steps.push(fetch(&input.at, &url, asked, &pack));
             }
@@ -285,7 +279,6 @@ fn fetch(at: &str, url: &str, asked: &Forge, pack: &str) -> Step {
     let target = asked.target.as_ref();
     let args = vec![
         at.to_owned(),
-        url.to_owned(),
         asked.commit.clone(),
         count(asked.depth),
         format!("{GIT}/{}.git", asked.repo),
@@ -302,7 +295,10 @@ fn fetch(at: &str, url: &str, asked: &Forge, pack: &str) -> Step {
         line: 1,
         writes: true,
     };
-    shell(FETCH, "fetch", args, vec![git])
+    Step {
+        env: vec![(URL.into(), url.to_owned())],
+        ..shell(FETCH, "fetch", args, vec![git])
+    }
 }
 
 fn env_pair(name: &str, value: &Value) -> Result<(String, String), String> {

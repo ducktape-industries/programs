@@ -12,7 +12,6 @@ borsh = { workspace = true }
 # what compute answers, beside the program that answers it
 compute = { path = "../chain" }
 blob = { workspace = true }
-ducklink = { path = "../../sdk/ducklink" }
 forge = { package = "forge-contract", path = "../../app/forge/contract" }
 files = { path = "../../app/files" }
 halo-queue = { path = "../../lib/halo-queue" }

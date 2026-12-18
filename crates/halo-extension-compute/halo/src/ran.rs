@@ -207,9 +207,8 @@ pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<()
         let why = "a run takes no secret: its body's inject is retired".to_owned();
         return said.refused(ctx, why).await;
     }
-    let chain = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     let read = steps::Workload::read(&workload)
-        .and_then(|read| steps::steps(named(&row), &read, run.account, &chain, &offer));
+        .and_then(|read| steps::steps(named(&row), &read, run.account, &offer));
     let asked = match read {
         Ok(asked) => asked,
         Err(why) => return said.refused(ctx, why).await,
