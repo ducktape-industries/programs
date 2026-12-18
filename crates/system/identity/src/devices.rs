@@ -1,5 +1,6 @@
-//! Device records: each signing key's entries, one per program that keeps device keys on it, and
-//! the removal log of every record or entry that went (`Removals`).
+//! Device records: each signing key's entries, one per program that keeps device keys on it (a
+//! renamed program's ids are one program, `Device::entry_for`), and the removal log of every record
+//! or entry that went (`Removals`).
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized};
 use store::{Item, Map, Set};
 
@@ -71,13 +72,27 @@ pub(crate) fn publish(
         kind: kind.clone(),
         entries: Vec::new(),
     });
-    let replaced = device.entries.iter().any(|entry| entry.program == program);
-    if replaced {
-        log(ctx, &key, number, Some(program.clone()))?;
-        crate::groups::departed(ctx, number, &key, [program.clone()])?;
+    let mut kept = Vec::new();
+    let mut left = Vec::new();
+    for entry in std::mem::take(&mut device.entries) {
+        if !ctx.same_program(&entry.program, &program)? {
+            kept.push(entry);
+            continue;
+        }
+        let same_keys =
+            entry.agreement_key == agreement_key && entry.mls_signature_key == mls_signature_key;
+        if !same_keys {
+            left.push(entry.program);
+        }
+    }
+    for gone in &left {
+        log(ctx, &key, number, Some(gone.clone()))?;
+    }
+    if !left.is_empty() {
+        crate::groups::departed(ctx, number, &key, left)?;
     }
     device.kind = kind;
-    device.entries.retain(|entry| entry.program != program);
+    device.entries = kept;
     device.entries.push(DeviceEntry {
         program,
         agreement_key,
@@ -95,15 +110,24 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
     let Some(mut device) = DEVICES.get(ctx, &key)? else {
         return Err(not_found("this frame's key holds no device record"));
     };
-    let held = device.entries.iter().any(|entry| entry.program == program);
-    if !held {
+    let mut kept = Vec::new();
+    let mut gone = Vec::new();
+    for entry in std::mem::take(&mut device.entries) {
+        match ctx.same_program(&entry.program, &program)? {
+            true => gone.push(entry.program),
+            false => kept.push(entry),
+        }
+    }
+    if gone.is_empty() {
         return Err(not_found(format!(
             "this frame's key holds no entry of {program}"
         )));
     }
-    device.entries.retain(|entry| entry.program != program);
-    log(ctx, &key, number, Some(program.clone()))?;
-    crate::groups::departed(ctx, number, &key, [program])?;
+    device.entries = kept;
+    for name in &gone {
+        log(ctx, &key, number, Some(name.clone()))?;
+    }
+    crate::groups::departed(ctx, number, &key, gone)?;
     if device.entries.is_empty() {
         DEVICES.remove(ctx, &key);
         DEVICES_OF.remove(ctx, &(number, key));
@@ -145,6 +169,29 @@ fn log(
 
 pub(crate) fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {
     DEVICES.get(ctx, &key.to_vec())
+}
+
+pub(crate) fn entry_of(ctx: &QueryCtx, key: &[u8], program: &str) -> Result<Option<Device>, Error> {
+    let Some(device) = device(ctx, key)? else {
+        return Ok(None);
+    };
+    let serving = serving(ctx, device, program)?;
+    Ok((!serving.entries.is_empty()).then_some(serving))
+}
+
+pub(crate) fn entries_of(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    program: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<Device>, Error> {
+    devices_of(ctx, number, page)?.try_map(|device| serving(ctx, device, program))
+}
+
+fn serving(ctx: &QueryCtx, mut device: Device, program: &str) -> Result<Device, Error> {
+    let entry = device.entry_for(ctx, program)?.cloned();
+    device.entries = entry.into_iter().collect();
+    Ok(device)
 }
 
 pub(crate) fn keys_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {

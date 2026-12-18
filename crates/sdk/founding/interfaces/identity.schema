@@ -2475,6 +2475,16 @@
               36,
               "Invites",
               "Query__Invites"
+            ],
+            [
+              37,
+              "DeviceEntry",
+              "Query__DeviceEntry"
+            ],
+            [
+              38,
+              "DeviceEntries",
+              "Query__DeviceEntries"
             ]
           ]
         }
@@ -2572,6 +2582,48 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeviceEntries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeviceEntry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
               ]
             ]
           }

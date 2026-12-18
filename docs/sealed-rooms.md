@@ -26,7 +26,9 @@ program that keeps device keys on it: `PublishDeviceEntry { kind, program, agree
 mls_signature_key, signature }`. `signature` is the device key's own signature, under
 `ducktape/view-sign/v1`, over `device_entry_statement(program, chain id, account, key,
 agreement_key, mls_signature_key)`: what a view's `key.sign` signs for its own program, so only
-chat's view publishes chat's entry. Publishing again replaces the entry. `RetireDeviceEntry`
+chat's view publishes chat's entry. Publishing again replaces the entry, under chat's current
+id or one it was renamed from (identity's `Device::entry_for`); `DeviceEntry` and
+`DeviceEntries` read the one entry that serves chat across renames. `RetireDeviceEntry`
 drops one; `remove_key` and `revoke` drop the whole record. Each drop raises the account's
 `Departed` count in identity in the same op, which chat reads at every post (The group, below). `Devices { account, page }` lists an account's
 records; `Device { key }` reads one.

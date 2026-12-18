@@ -417,6 +417,8 @@ fn query_and_reply_variants_only_append() {
             "Departures",
             "Invite",
             "Invites",
+            "DeviceEntry",
+            "DeviceEntries",
         ]
     );
     assert_eq!(

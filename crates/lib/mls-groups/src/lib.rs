@@ -423,10 +423,7 @@ pub fn entry<R: Registry>(
     if !acts_for_its_account {
         return Ok(None);
     }
-    let own_entry = record
-        .entries
-        .iter()
-        .find(|entry| &entry.program == program);
+    let own_entry = record.entry_for(ctx, program)?;
     Ok(own_entry.map(|entry| (record.account, entry.mls_signature_key)))
 }
 

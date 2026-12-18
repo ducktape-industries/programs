@@ -40,13 +40,14 @@ fn refused(sentence: impl Into<String>) -> Error {
 
 async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [u8; 32])>, Error> {
     for leaf in sealed.group.leaves.iter().flatten() {
-        let asked = identity::ask::Device {
+        let asked = identity::ask::DeviceEntry {
             key: leaf.device.clone(),
+            program: files::PROGRAM.into(),
         };
         let Some(record) = host.query(asked).await? else {
             continue;
         };
-        let entry = (record.entries.iter()).find(|entry| entry.program == files::PROGRAM);
+        let entry = record.entries.first();
         let live = entry.filter(|entry| entry.mls_signature_key == leaf.mls_signature_key);
         match (record.kind, live) {
             (identity::DeviceKind::Node, Some(entry)) => {

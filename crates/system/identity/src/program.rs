@@ -312,6 +312,14 @@ impl Program for Identity {
             Query::Invites { maker, page } => {
                 Reply::Invites(crate::invites::made_by(ctx, maker, &page)?)
             }
+            Query::DeviceEntry { key, program } => {
+                Reply::Device(crate::devices::entry_of(ctx, &key, &program)?)
+            }
+            Query::DeviceEntries {
+                account,
+                program,
+                page,
+            } => Reply::Devices(crate::devices::entries_of(ctx, account, &program, &page)?),
         })
     }
 }

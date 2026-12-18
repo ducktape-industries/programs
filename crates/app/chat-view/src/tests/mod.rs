@@ -224,6 +224,8 @@ fn knowing(cx: &TestAppContext, roster: impl IntoIterator<Item = identity::Accou
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
         identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
         identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
+        identity::Query::DeviceEntry { .. } => Ok(identity::Reply::Device(None)),
+        identity::Query::DeviceEntries { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         query => panic!("unexpected identity query: {query:?}"),
     });
 }
@@ -412,6 +414,8 @@ fn owned(
             identity::Query::Narrowed { .. } => none_narrowed(),
             identity::Query::Device { .. } => identity::Reply::Device(None),
             identity::Query::Devices { .. } => identity::Reply::Devices(page(Vec::new())),
+            identity::Query::DeviceEntry { .. } => identity::Reply::Device(None),
+            identity::Query::DeviceEntries { .. } => identity::Reply::Devices(page(Vec::new())),
             query => panic!("unexpected identity query: {query:?}"),
         })
     });

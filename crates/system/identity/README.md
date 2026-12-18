@@ -49,6 +49,15 @@ as that program's view signs with `key.sign`, so anyone can check it again. `Ret
 takes one entry off the frame's own key. `Device { key }` and `Devices { account, page }` read
 them to anyone.
 
+A renamed program is one program under each of its ids (`QueryCtx::same_program`, the programs
+role's renames), and its view signs only under the id it runs under now. So the one rule that
+matches an entry to a program, `Device::entry_for`, takes the newest entry of that program under
+any of its ids, and every reader goes through it. A publish replaces each such entry: one with
+other keys goes into the removal log and raises `Departed` under its own id (the id device groups
+are kept under); one with the same keys goes quietly, since nothing stopped acting.
+`DeviceEntry { key, program }` and `DeviceEntries { account, program, page }` answer each record
+with only that entry, so no view compares ids itself.
+
 The removal log numbers, from 1, each record that went with its key (`RemoveKey`, `Revoke`,
 `RevokeMany`; `program` null) and each entry that was replaced or retired (`program` names it).
 `Removals { after, limit }` reads it with its head. Programs whose MLS groups hold leaves

@@ -242,17 +242,15 @@ pub async fn is_live<G: Program>(
 ) -> Result<bool, Error> {
     let held = ready(host, slot, me).await?;
     let keys = held.keys(host);
-    let asked = identity::ask::Device {
+    let asked = identity::ask::DeviceEntry {
         key: signer.to_vec(),
+        program: G::PROGRAM.into(),
     };
     let Some(record) = host.query(asked).await? else {
         return Ok(false);
     };
     let (key, agreement) = (keys.signature_key().await?, keys.agreement().await?);
-    let entry = record
-        .entries
-        .iter()
-        .find(|entry| entry.program == G::PROGRAM);
+    let entry = record.entries.first();
     let live = entry
         .is_some_and(|entry| entry.mls_signature_key == key && entry.agreement_key == agreement);
     if live {
@@ -278,17 +276,15 @@ pub async fn targets_of<G: Program>(
         let mut held = Vec::new();
         let mut page = identity::PageRequest::first(u64::from(PAGE));
         loop {
-            let asked = identity::ask::Devices {
+            let asked = identity::ask::DeviceEntries {
                 account,
+                program: G::PROGRAM.into(),
                 page: page.clone(),
             };
             let answered = host.query(asked).await?;
             for device in answered.items {
                 let wanted = kinds.contains(&device.kind);
-                let entry = device
-                    .entries
-                    .iter()
-                    .find(|entry| entry.program == G::PROGRAM);
+                let entry = device.entries.first();
                 if let Some(entry) = entry.filter(|_| wanted) {
                     held.push(Target {
                         device: device.key.clone(),

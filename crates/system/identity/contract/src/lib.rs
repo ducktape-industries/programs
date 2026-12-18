@@ -168,6 +168,23 @@ pub struct Device {
     pub entries: Vec<DeviceEntry>,
 }
 
+impl Device {
+    pub fn entry_for(
+        &self,
+        ctx: &::program::QueryCtx,
+        program: &str,
+    ) -> Result<Option<&DeviceEntry>, ::program::Error> {
+        let mut serving: Option<&DeviceEntry> = None;
+        for entry in &self.entries {
+            let newer = serving.is_none_or(|held| entry.added_at >= held.added_at);
+            if newer && ctx.same_program(&entry.program, program)? {
+                serving = Some(entry);
+            }
+        }
+        Ok(serving)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Removed {
     pub seq: u64,
@@ -520,7 +537,7 @@ pub enum Op {
         account: AccountNumber,
         name: String,
     },
-    #[tool_op(description = "Put one program's entry on the device record of the key that signs this frame, a key your account holds: that program's X25519 agreement key and Ed25519 MLS signature key, signed by this key under VIEW_SIGN (ducktape/view-sign/v1) over device_entry_statement (borsh of program, device-entry/v1 and borsh(chain id, account, key, agreement key, MLS signature key)), as that program's view signs with key.sign. kind says whether the device is a person's or a node's. An entry the program already had is replaced, and the one replaced goes into the removal log.", example = examples::publish_device_entry)]
+    #[tool_op(description = "Put one program's entry on the device record of the key that signs this frame, a key your account holds: that program's X25519 agreement key and Ed25519 MLS signature key, signed by this key under VIEW_SIGN (ducktape/view-sign/v1) over device_entry_statement (borsh of program, device-entry/v1 and borsh(chain id, account, key, agreement key, MLS signature key)), as that program's view signs with key.sign. kind says whether the device is a person's or a node's. An entry the program already had, under this id or one the program was renamed from or to, is replaced: one with other keys goes into the removal log and raises Departed under its own id, and one with the same keys goes quietly.", example = examples::publish_device_entry)]
     PublishDeviceEntry {
         kind: DeviceKind,
         program: ProgramId,
@@ -528,7 +545,7 @@ pub enum Op {
         mls_signature_key: [u8; 32],
         signature: Vec<u8>,
     },
-    #[tool_op(description = "Take one program's entry off the device record of the key that signs this frame, into the removal log; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
+    #[tool_op(description = "Take one program's entry, under any id the program had across renames, off the device record of the key that signs this frame, into the removal log; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
     RetireDeviceEntry { program: ProgramId },
     #[tool_op(description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with the card that network's packet carries: its name, its picture, when it changed there and what it is (a person, an agent with its standing, or a program's own account). A card older at home than the one kept changes nothing. Its picture must be readable on this network, and identity holds it on the account's own line; a card naming a picture this network can't read is refused. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign_card)]
     ForeignCard {
@@ -803,6 +820,16 @@ pub enum Query {
     #[tool_query(description = "The keys of the invites maker made that still stand, a page at a time: what its maker lists to withdraw one.", example = examples::invites)]
     Invites {
         maker: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Device(Option<Device>))]
+    #[tool_query(description = "A signing key's device record with only the entry that serves program: the newest under program's id or one it was renamed from or to; null when the key keeps no such entry.", example = examples::device_entry)]
+    DeviceEntry { key: Vec<u8>, program: ProgramId },
+    #[ask(Reply::Devices(PageResponse<Device>))]
+    #[tool_query(description = "An account's device records, a page at a time, each with only the entry that serves program across renames (none where it keeps none).", example = examples::device_entries)]
+    DeviceEntries {
+        account: AccountNumber,
+        program: ProgramId,
         page: PageRequest,
     },
 }

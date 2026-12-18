@@ -358,6 +358,21 @@ pub(crate) fn devices() -> Query {
     }
 }
 
+pub(crate) fn device_entry() -> Query {
+    Query::DeviceEntry {
+        key: key(),
+        program: "chat".into(),
+    }
+}
+
+pub(crate) fn device_entries() -> Query {
+    Query::DeviceEntries {
+        account: 21,
+        program: "chat".into(),
+        page: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn removals() -> Query {
     Query::Removals {
         after: 0,

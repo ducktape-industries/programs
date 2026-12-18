@@ -31,6 +31,8 @@ fn pictured(touch: bool) -> (TestAppContext, Entity<Chat>) {
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
         identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
         identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
+        identity::Query::DeviceEntry { .. } => Ok(identity::Reply::Device(None)),
+        identity::Query::DeviceEntries { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         query => panic!("unexpected identity query: {query:?}"),
     });
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));

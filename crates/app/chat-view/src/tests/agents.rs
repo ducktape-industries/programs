@@ -76,6 +76,8 @@ fn agents() -> (TestAppContext, Entity<Chat>) {
             }),
             identity::Query::Device { .. } => identity::Reply::Device(None),
             identity::Query::Devices { .. } => identity::Reply::Devices(page(Vec::new())),
+            identity::Query::DeviceEntry { .. } => identity::Reply::Device(None),
+            identity::Query::DeviceEntries { .. } => identity::Reply::Devices(page(Vec::new())),
             query => panic!("unexpected identity query: {query:?}"),
         })
     });

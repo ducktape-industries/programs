@@ -183,3 +183,99 @@ fn a_revoked_agent_takes_its_records_with_it_into_the_log() {
     assert_eq!(device(&store, BOT), None);
     assert_eq!(removals(&store, 0), (vec![(BOT.to_vec(), None)], 1));
 }
+
+fn departed(store: &MockHost, account: u64) -> u64 {
+    match query(store, Query::Departed { account }) {
+        Reply::Departed(count) => count,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn serving(store: &MockHost, key: &[u8], program: &str) -> Option<Vec<ProgramId>> {
+    let asked = Query::DeviceEntry {
+        key: key.to_vec(),
+        program: program.into(),
+    };
+    match query(store, asked) {
+        Reply::Device(device) => device.map(|device| {
+            device
+                .entries
+                .into_iter()
+                .map(|entry| entry.program)
+                .collect()
+        }),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_entry_serves_its_program_under_every_id_a_rename_gave_it() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let as_alice = signed(&store, ALICE);
+    run(&store, &as_alice, entry(ALICE, alice, "chat", 1)).unwrap();
+    run(&store, &as_alice, entry(ALICE, alice, "files", 3)).unwrap();
+    store.renamed("chat", "o/chat");
+    assert_eq!(serving(&store, ALICE, "o/chat"), Some(vec!["chat".into()]));
+    assert_eq!(serving(&store, ALICE, "o/sketch"), None);
+
+    let before = departed(&store, alice);
+    run(&store, &as_alice, entry(ALICE, alice, "o/chat", 1)).unwrap();
+    assert_eq!(
+        programs_of(&store, ALICE),
+        ["files", "o/chat"],
+        "the new id's entry replaces the old id's"
+    );
+    assert_eq!(
+        departed(&store, alice),
+        before,
+        "the same keys left nothing"
+    );
+    assert_eq!(removals(&store, 0), (vec![], 0));
+
+    run(&store, &as_alice, entry(ALICE, alice, "o/chat", 5)).unwrap();
+    assert_eq!(departed(&store, alice), before + 1, "other keys departed");
+    assert_eq!(
+        removals(&store, 0),
+        (vec![(ALICE.to_vec(), Some("o/chat".into()))], 1)
+    );
+    let asked = Query::DeviceEntries {
+        account: alice,
+        program: "chat".into(),
+        page: crate::PageRequest::first(10),
+    };
+    let listed = match query(&store, asked) {
+        Reply::Devices(page) => page.items,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].entries.len(), 1);
+    assert_eq!(listed[0].entries[0].agreement_key, [5; 32]);
+
+    run(&store, &as_alice, retire("chat")).unwrap();
+    assert_eq!(programs_of(&store, ALICE), ["files"]);
+}
+
+#[test]
+fn a_key_keeping_both_ids_of_a_renamed_program_serves_the_newest() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let as_alice = signed(&store, ALICE);
+    run(&store, &as_alice, entry(ALICE, alice, "o/chat", 7)).unwrap();
+    run(&store, &as_alice, entry(ALICE, alice, "chat", 1)).unwrap();
+    assert_eq!(programs_of(&store, ALICE), ["o/chat", "chat"]);
+    store.renamed("chat", "o/chat");
+    let newest = device(&store, ALICE).unwrap();
+    let asked = Query::DeviceEntry {
+        key: ALICE.to_vec(),
+        program: "o/chat".into(),
+    };
+    let Reply::Device(Some(served)) = query(&store, asked) else {
+        panic!("no entry serves o/chat");
+    };
+    let expected = (newest.entries.iter())
+        .max_by_key(|entry| entry.added_at)
+        .unwrap()
+        .clone();
+    assert_eq!(served.entries, [expected]);
+}
