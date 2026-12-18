@@ -342,6 +342,14 @@ pub(crate) fn in_room() -> Query {
     }
 }
 
+pub(crate) fn nameable() -> Query {
+    Query::Nameable {
+        kind: crate::discussed::ROOM.into(),
+        id: room(),
+        accounts: vec![15, FOREIGN + 18],
+    }
+}
+
 pub(crate) fn held() -> Query {
     Query::Held { limit: 200 }
 }

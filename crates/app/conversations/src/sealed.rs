@@ -68,6 +68,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Register { .. }
         | Op::RegisterHearing { .. }
         | Op::RegisterMembers { .. }
+        | Op::RegisterNaming { .. }
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::Switch { .. }

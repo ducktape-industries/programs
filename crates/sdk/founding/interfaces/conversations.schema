@@ -1853,6 +1853,11 @@
               49,
               "RegisterMembers",
               "Op__RegisterMembers"
+            ],
+            [
+              50,
+              "RegisterNaming",
+              "Op__RegisterNaming"
             ]
           ]
         }
@@ -2453,6 +2458,21 @@
             "named_fields": [
               [
                 "members",
+                "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterNaming",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "naming",
                 "Tags"
               ]
             ]
@@ -7209,6 +7229,10 @@
               ],
               [
                 "membership/",
+                "Tags"
+              ],
+              [
+                "naming/",
                 "Tags"
               ],
               [

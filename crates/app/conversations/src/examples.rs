@@ -279,6 +279,15 @@ pub(crate) fn register_members() -> Op {
     }
 }
 
+pub(crate) fn register_naming() -> Op {
+    Op::RegisterNaming {
+        naming: Tags {
+            query: 69,
+            reply: 68,
+        },
+    }
+}
+
 pub(crate) fn label() -> Query {
     Query::Label { resource: room() }
 }

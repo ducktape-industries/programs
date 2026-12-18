@@ -147,7 +147,7 @@ fn store_placed(
     in_timeline: bool,
 ) -> Result<(), Error> {
     let thread = rooted(ctx, &root_key, thread)?;
-    let blocks = resolve_typed(ctx, blocks)?;
+    let blocks = resolve_typed(ctx, &root_key, blocks)?;
     let row = place(
         ctx,
         sender,
@@ -391,7 +391,7 @@ pub(crate) fn edit(
     rules::no_notice(&blocks)?;
     let sources = crate::citations::sources(&old.blocks);
     let blocks = crate::citations::normalize(&blocks, &sources);
-    let blocks = resolve_typed(ctx, blocks)?;
+    let blocks = resolve_typed(ctx, root_key, blocks)?;
     let row = MsgRow {
         blocks,
         rev: old.rev + 1,

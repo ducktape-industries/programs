@@ -152,6 +152,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::FillDiscussions { .. }
         | Op::RegisterHearing { .. }
         | Op::RegisterMembers { .. }
+        | Op::RegisterNaming { .. }
         | Op::Switch { .. }
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }

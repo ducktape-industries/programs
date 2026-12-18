@@ -318,6 +318,14 @@ pub enum Query {
         id: String,
         accounts: Vec<AccountNumber>,
     } = 68,
+    #[ask(Reply::Nameable(Vec<AccountNumber>))]
+    #[reads(state::PEERS)]
+    #[tool_query(description = "For conversations: of accounts, in the order asked, those a message in a room may mention: every account of this network, and a user of another network only in a channel linked to another network.", example = examples::nameable)]
+    Nameable {
+        kind: String,
+        id: String,
+        accounts: Vec<AccountNumber>,
+    } = 69,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -345,6 +353,7 @@ pub enum Reply {
     Hearing(Option<conversations::Hearing>) = 65,
     DeliveredOver(Vec<(String, LinkId)>) = 66,
     InRoom(Vec<AccountNumber>) = 67,
+    Nameable(Vec<AccountNumber>) = 68,
 }
 
 #[derive(

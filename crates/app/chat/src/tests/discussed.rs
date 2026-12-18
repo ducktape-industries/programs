@@ -238,7 +238,10 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
     let members = conversations::Op::RegisterMembers {
         members: crate::discussed::members_tags(),
     };
-    assert_eq!(chat.sent(), vec![register, hearing, members]);
+    let naming = conversations::Op::RegisterNaming {
+        naming: crate::discussed::naming_tags(),
+    };
+    assert_eq!(chat.sent(), vec![register, hearing, members, naming]);
 }
 
 #[test]
@@ -254,7 +257,10 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
     let members = conversations::Op::RegisterMembers {
         members: crate::discussed::members_tags(),
     };
-    assert_eq!(chat.sent(), vec![register, hearing, members]);
+    let naming = conversations::Op::RegisterNaming {
+        naming: crate::discussed::naming_tags(),
+    };
+    assert_eq!(chat.sent(), vec![register, hearing, members, naming]);
     let hooks = crate::discussed::hooks();
     let discussable = Query::Discussable {
         kind: String::new(),
@@ -327,4 +333,20 @@ fn a_room_counts_each_account_holding_a_seat_in_it_as_taking_part() {
     chat.ok(&ADA, seat);
     assert_eq!(in_room(&chat, "general"), vec![3, 1]);
     assert_eq!(in_room(&chat, "absent"), Vec::<u64>::new());
+}
+
+#[test]
+fn a_room_lets_a_message_name_this_networks_accounts_and_another_networks_only_once_linked() {
+    let chat = Chat::with_channel(PostPolicy::Open);
+    let afar = crate::FOREIGN + 7;
+    let nameable = |chat: &Chat, kind: &str| match chat.ask(Query::Nameable {
+        kind: kind.into(),
+        id: "general".into(),
+        accounts: vec![3, afar, 1],
+    }) {
+        Reply::Nameable(accounts) => accounts,
+        other => panic!("Nameable answers accounts, not {other:?}"),
+    };
+    assert_eq!(nameable(&chat, crate::discussed::ROOM), vec![3, 1]);
+    assert_eq!(nameable(&chat, "page"), Vec::<u64>::new());
 }

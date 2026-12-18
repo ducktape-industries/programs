@@ -357,7 +357,7 @@ fn a_number_at_a_linked_network_resolves_and_a_name_there_only_when_one_account_
 }
 
 #[test]
-fn a_typed_name_at_a_linked_network_is_refused_in_an_unlinked_room_and_lands_in_a_linked_one() {
+fn a_typed_name_at_a_linked_network_stays_text_unless_the_room_is_linked() {
     let afar = chain();
     let chain = &afar.chain;
     let create = Op::CreateChannel {
@@ -366,9 +366,16 @@ fn a_typed_name_at_a_linked_network_is_refused_in_an_unlinked_room_and_lands_in_
         post_policy: PostPolicy::Open,
     };
     chain.submit(signed(ADA), crate::PROGRAM, &create).unwrap();
-    for text in ["ask @chief@there", "ask @18@there"] {
-        let refused = post(chain, ADA, "quiet", "q1", text);
-        assert_eq!(code_of(refused), code::UNAUTHORIZED, "{text}");
+    let typed = [
+        ("q1", "ask @chief@there"),
+        ("q2", "ask @18@there"),
+        ("q3", "ask @there/chief"),
+    ];
+    for (id, text) in typed {
+        post(chain, ADA, "quiet", id, text).unwrap();
+        let row = by_id(chain, id);
+        assert_eq!(mentions(&row), Vec::<(Principal, String)>::new(), "{text}");
+        assert_eq!(row.text, text);
     }
     post(chain, ADA, "general", "g1", "ask @chief@there").unwrap();
     assert_eq!(

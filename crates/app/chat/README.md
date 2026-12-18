@@ -16,7 +16,8 @@ mentions and sends the write over the room's link, `Link` reads a `chat/<room>` 
 `Label` answers a room's name and its path `[room]`, `Hearing` (registered with
 `RegisterHearing`) states that a direct room's one agent peer hears it whole, `InRoom` (registered
 with `RegisterMembers`) answers which of the accounts asked hold a seat in a room, so a person's
-`@agents` there calls only seated agents, and `Held` and `Handed` hand the
+`@agents` there calls only seated agents, `Nameable` (registered with `RegisterNaming`) answers
+which of the accounts asked a message in a room may mention, and `Held` and `Handed` hand the
 messages chat kept before conversations over to it (`Move`). While chat still holds a room's
 own old rows it answers that room as moving; the room opens as soon as they move, and the search
 index and derived rows chat kept are let go after every room is open, at the stream's end. And `Holds` tells conversations which message ids
@@ -177,14 +178,16 @@ them `unauthorized`, so they write only in a channel linked to their network. Th
 them as it takes any account: an open room lets them post, a members-only room once its owner
 seats them with `SetMembership`, and a message they post is theirs, so they edit and delete it and
 the room's owner deletes it. A local write names a user of another network only in a linked
-channel: a post or an edit whose blocks mention one, typed or marked, and a `SetMembership` that
-seats one, are refused `unauthorized` in any other channel. Their names are identity's, and
+channel: `Nameable` answers every account of this network and a user of another network only in a
+channel linked to another network, so in any other channel conversations keeps a typed name of one
+as its text and a marked mention of one as plain text, and the post or edit lands; a
+`SetMembership` that seats one is refused `unauthorized` there. Their names are identity's, and
 chat-view and harness write them `name@link`, with the name crosspond holds for the link.
 
 A typed `@18@network` is the account identity issued for account 18 of the network linked under
 that name, and `@chief@network` the one account identity issued under that name over that link, if
-exactly one; a network name that no link or several links hold, or a name no account or several
-hold, stays text. The network is this one's own name (`Env.chain_id`) for this network's accounts:
+exactly one; a network name that no link or several links hold, a name no account or several
+hold, or an account the room may not name, stays text. The network is this one's own name (`Env.chain_id`) for this network's accounts:
 `@18@net` is `<@18>` here. The stored span is the mention of the account here, `<@N>`.
 
 ## Linked channels

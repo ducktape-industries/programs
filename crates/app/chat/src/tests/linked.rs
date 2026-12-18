@@ -685,8 +685,19 @@ fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network()
 fn a_local_write_names_a_user_of_another_network_only_in_a_linked_channel() {
     let chain = chain();
     let naming_chief = || vec![Block::Paragraph(vec![naming(CHIEF, "<@chief>")])];
-    let refused = write(&chain, ADA, &posted("quiet", "q1", naming_chief()));
-    assert_eq!(code_of(refused), code::UNAUTHORIZED);
+    let mentioned = |id: &str| -> Vec<AccountNumber> {
+        let row = by_id(&chain, id);
+        (conversations::every_block(&row.blocks))
+            .flat_map(Block::spans)
+            .flat_map(|span| span.marks.clone())
+            .filter_map(|mark| match mark {
+                Mark::Mention(Principal::Account(number)) => Some(number),
+                _ => None,
+            })
+            .collect()
+    };
+    write(&chain, ADA, &posted("quiet", "q1", naming_chief())).unwrap();
+    assert_eq!(mentioned("q1"), Vec::<AccountNumber>::new());
     let seat = Op::SetMembership {
         channel_id: "quiet".into(),
         principal: Principal::Account(CHIEF),
@@ -701,8 +712,10 @@ fn a_local_write_names_a_user_of_another_network_only_in_a_linked_channel() {
         blocks: naming_chief(),
         base_rev: None,
     };
-    assert_eq!(code_of(write(&chain, ADA, &edit)), code::UNAUTHORIZED);
+    write(&chain, ADA, &edit).unwrap();
+    assert_eq!(mentioned("q2"), Vec::<AccountNumber>::new());
     write(&chain, ADA, &posted("general", "g1", naming_chief())).unwrap();
+    assert_eq!(mentioned("g1"), vec![CHIEF]);
 }
 
 #[test]

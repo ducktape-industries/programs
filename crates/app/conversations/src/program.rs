@@ -257,6 +257,7 @@ impl Program for Conversations {
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
             Op::RegisterMembers { members } => crate::members::register(ctx, members),
+            Op::RegisterNaming { naming } => crate::naming::register(ctx, naming),
             Op::RegisterPartLabel { part_label } => {
                 crate::opened::register_part_label(ctx, part_label)
             }

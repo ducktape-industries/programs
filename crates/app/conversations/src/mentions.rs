@@ -1,7 +1,6 @@
-//! A typed `@name` in a message chat stores: as the message is posted or edited, `@channel`,
-//! `@all`, `@here` and `@agents` become room mentions, a name one account holds its mention,
-//! and `@network/name`, or the older `@name@network` and `@18@network`, that of a user of a
-//! network crosspond links.
+//! A typed `@name` as a message is posted or edited: `@channel`, `@all`, `@here` and `@agents`
+//! become room mentions, a name one account holds or `@network/name` (`@name@network`, `@18@network`)
+//! its mention, and only where the place's program lets that account be named; else it stays text.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, QueryCtx};
@@ -36,11 +35,24 @@ impl Mention {
             text: format!("@{}", mention.word()),
         }
     }
+
+    fn account_number(&self) -> Option<AccountNumber> {
+        match &self.mark {
+            Mark::Mention(Principal::Account(number)) => Some(*number),
+            _ => None,
+        }
+    }
 }
 
-pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Block>, Error> {
+pub(crate) fn resolve_typed(
+    ctx: &QueryCtx,
+    root_key: &str,
+    blocks: Vec<Block>,
+) -> Result<Vec<Block>, Error> {
     let wanted = typed_names(&blocks);
-    if wanted.is_empty() {
+    let marked = marked_accounts(&blocks);
+    let nothing_names_anyone = wanted.is_empty() && marked.is_empty();
+    if nothing_names_anyone {
         return Ok(blocks);
     }
     let here = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
@@ -76,7 +88,64 @@ pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Bl
             resolved.insert(typed, Mention::account(account));
         }
     }
+    let mut named = marked.clone();
+    named.extend(resolved.values().filter_map(Mention::account_number));
+    let nameable: BTreeSet<AccountNumber> =
+        crate::naming::of(ctx, root_key, named.into_iter().collect())?
+            .into_iter()
+            .collect();
+    resolved.retain(|_, mention| {
+        (mention.account_number()).is_none_or(|number| nameable.contains(&number))
+    });
+    let mut unnamed = BTreeMap::new();
+    for number in marked.difference(&nameable) {
+        let text = match crate::foreign::foreign_handle(ctx, *number)? {
+            Some(handle) => format!("@{handle}"),
+            None => format!("<@{number}>"),
+        };
+        unnamed.insert(*number, text);
+    }
+    let blocks = unmarked(blocks, &unnamed);
     Ok(resolve(blocks, &resolved))
+}
+
+fn marked_accounts(blocks: &[Block]) -> BTreeSet<AccountNumber> {
+    crate::every_block(blocks)
+        .flat_map(|block| block.spans())
+        .flat_map(|span| &span.marks)
+        .filter_map(|mark| match mark {
+            Mark::Mention(Principal::Account(number)) => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
+fn unmarked(blocks: Vec<Block>, unnamed: &BTreeMap<AccountNumber, String>) -> Vec<Block> {
+    if unnamed.is_empty() {
+        return blocks;
+    }
+    let unmark = |span: Span| -> Span {
+        let said = span.marks.iter().find_map(|mark| match mark {
+            Mark::Mention(Principal::Account(number)) => unnamed.get(number),
+            _ => None,
+        });
+        let Some(said) = said else {
+            return span;
+        };
+        let marks = (span.marks.iter())
+            .filter(|mark| !matches!(mark, Mark::Mention(_)))
+            .cloned()
+            .collect();
+        Span {
+            text: said.clone(),
+            marks,
+        }
+    };
+    let mut respan = |spans: Vec<Span>| -> Vec<Span> { spans.into_iter().map(&unmark).collect() };
+    blocks
+        .into_iter()
+        .map(|block| block.respanned(&mut respan))
+        .collect()
 }
 
 fn resolved_here(

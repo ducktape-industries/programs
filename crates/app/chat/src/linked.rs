@@ -119,6 +119,11 @@ pub(crate) fn admitted(ctx: &QueryCtx, sender: &Principal, op: &Op) -> Result<()
     }
 }
 
+pub(crate) fn nameable(ctx: &QueryCtx, channel_id: &str, account: AccountNumber) -> bool {
+    let linked = PEERS.has(ctx, &channel_id.to_owned());
+    !is_foreign(account) || linked
+}
+
 fn confined(ctx: &QueryCtx, channel_id: &str) -> Result<(), Error> {
     match PEERS.has(ctx, &channel_id.to_owned()) {
         true => Ok(()),
@@ -658,7 +663,7 @@ pub(crate) fn delivered_over(
 
 pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), Error> {
     if !foreign_principal(&told.author) {
-        fenced(ctx, room, told)?;
+        fenced(ctx, told)?;
     }
     let Some(sending) = sending(ctx, &told.author, &room.id)? else {
         return Ok(());
@@ -750,21 +755,18 @@ fn local_mentions(blocks: &[Block]) -> Vec<AccountNumber> {
     about
 }
 
-fn fenced(ctx: &QueryCtx, room: &ChannelRow, told: &Told) -> Result<(), Error> {
-    let blocks = match &told.event {
-        Event::Posted { blocks, .. } | Event::Edited { blocks, .. } => blocks,
-        Event::Deleted | Event::Reacted { .. } => return Ok(()),
-    };
+fn fenced(ctx: &QueryCtx, told: &Told) -> Result<(), Error> {
+    let posted = matches!(told.event, Event::Posted { .. });
+    if !posted {
+        return Ok(());
+    }
     let kept = crate::discussed::kept(ctx)?;
-    if matches!(told.event, Event::Posted { .. }) && copied(&kept, &told.message_id).is_some() {
-        return Err(unauthorized(format!(
+    match copied(&kept, &told.message_id) {
+        Some(_) => Err(unauthorized(format!(
             "{} names a message another network sent: only a linked channel's peer writes one",
             told.message_id
-        )));
-    }
-    match mentions(blocks).any(foreign_principal) {
-        true => confined(ctx, &room.id),
-        false => Ok(()),
+        ))),
+        None => Ok(()),
     }
 }
 

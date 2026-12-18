@@ -221,6 +221,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::InRoom { kind, id, accounts } => {
             Reply::InRoom(crate::discussed::in_room(ctx, &kind, &id, accounts))
         }
+        Query::Nameable { kind, id, accounts } => {
+            Reply::Nameable(crate::discussed::nameable(ctx, &kind, &id, accounts))
+        }
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

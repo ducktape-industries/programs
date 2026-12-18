@@ -21,6 +21,7 @@ pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
 pub const MEMBERSHIP: Map<String, crate::Tags> = Map::new("membership/");
+pub const NAMING: Map<String, crate::Tags> = Map::new("naming/");
 pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
 pub const HANDING: Set<String> = Set::new("handing/");
@@ -74,6 +75,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HOOKS.table(),
     HEARING.table(),
     MEMBERSHIP.table(),
+    NAMING.table(),
     PART_LABELS.table(),
     PLACES_OF.table(),
     HANDING.table(),

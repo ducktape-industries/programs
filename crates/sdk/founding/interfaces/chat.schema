@@ -3584,6 +3584,11 @@
               68,
               "InRoom",
               "Query__InRoom"
+            ],
+            [
+              69,
+              "Nameable",
+              "Query__Nameable"
             ]
           ]
         }
@@ -3924,6 +3929,29 @@
       }
     ],
     [
+      "Query__Nameable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Names",
       {
         "struct": {
@@ -4164,6 +4192,11 @@
               67,
               "InRoom",
               "Reply__InRoom"
+            ],
+            [
+              68,
+              "Nameable",
+              "Reply__Nameable"
             ]
           ]
         }
@@ -4380,6 +4413,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<MemberRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Nameable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }

@@ -33,6 +33,7 @@ mod listen;
 mod live;
 mod members;
 mod mentions;
+mod naming;
 mod watchers;
 pub use mentions::names_an_account;
 mod moved;
@@ -311,6 +312,8 @@ pub enum Op {
     RetireTurns { limit: u64 } = 48,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which accounts take part in one of its resources and of the reply it answers (those of the accounts asked that it counts as the resource's members), asked with the resource's kind and id and the accounts. A person's top-level @agents then calls only the agents among the resource's listeners and followers that it counts. A program that registers none counts every account asked.", example = examples::register_members)]
     RegisterMembers { members: Tags } = 49,
+    #[tool_op(description = "From a program, as itself: name the tags of the query that says which accounts may be named in one of its resources and of the reply it answers (those of the accounts asked that a message there may mention), asked with the resource's kind and id and the accounts. As a message is posted or edited there, a typed name that resolves to an account it does not answer stays text and a marked mention of one becomes plain text, so the message lands. A program that registers none lets every account be named.", example = examples::register_naming)]
+    RegisterNaming { naming: Tags } = 50,
 }
 
 #[derive(
@@ -1309,6 +1312,7 @@ fn op_variants_only_append() {
             "-",
             "RetireTurns",
             "RegisterMembers",
+            "RegisterNaming",
         ]
     );
 }

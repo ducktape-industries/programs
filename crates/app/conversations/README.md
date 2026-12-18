@@ -66,6 +66,14 @@ taking part in it is not called; a program that registered none counts every acc
 rule gives each called agent its turn, so the `agents` relation and the turn read one owner. Each
 registration replaces the program's whole one.
 
+A program may also say who may be named in its resources with `RegisterNaming { naming }`, sent as
+itself: the tags of its query asked with a resource's kind and id and a list of accounts, answering
+those of them a message there may mention (chat answers every account of this network, and a user
+of another network only in a channel linked to another network). As a message is posted or edited,
+conversations asks it once for the accounts the message names: a typed name that resolves to one it
+does not answer stays text, and a marked mention of one becomes plain text, its handle, so the
+message lands either way. A program that registered none lets every account be named.
+
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it
 never turned reads as its default, which is how conversations behaved before switches. Both are

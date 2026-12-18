@@ -149,12 +149,25 @@ pub(crate) fn members_tags() -> Tags {
     )
 }
 
+pub(crate) fn naming_tags() -> Tags {
+    tags(
+        &Query::Nameable {
+            kind: String::new(),
+            id: String::new(),
+            accounts: vec![],
+        },
+        &Reply::Nameable(vec![]),
+    )
+}
+
 pub(crate) fn register(ctx: &ExecCtx) {
     send(ctx, &conversations::Op::Register { hooks: hooks() });
     let hearing = hearing_tags();
     send(ctx, &conversations::Op::RegisterHearing { hearing });
     let members = members_tags();
     send(ctx, &conversations::Op::RegisterMembers { members });
+    let naming = naming_tags();
+    send(ctx, &conversations::Op::RegisterNaming { naming });
 }
 
 pub(crate) fn in_room(
@@ -170,6 +183,20 @@ pub(crate) fn in_room(
         MEMBERS.has(ctx, &(id.to_owned(), Principal::Account(*account)))
     };
     accounts.into_iter().filter(seated).collect()
+}
+
+pub(crate) fn nameable(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    accounts: Vec<::program::AccountNumber>,
+) -> Vec<::program::AccountNumber> {
+    if kind != ROOM {
+        return Vec::new();
+    }
+    let may_be_named =
+        |account: &::program::AccountNumber| crate::linked::nameable(ctx, id, *account);
+    accounts.into_iter().filter(may_be_named).collect()
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
