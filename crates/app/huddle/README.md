@@ -67,9 +67,11 @@ The code before this one judged a call by a seat clock (a seat unheard for
 600 seconds was gone; a call with fewer than two heard and no ring, knock
 or wait standing was over) and never wrote that such a call ended.
 `crates/app/huddle/src/legacy.rs` judges each call it left open once by
-that clock, at the time of the first op this code ran (the switched row):
-one it finds over ends then, and the rest keep those it still heard and
-are marked carried. Every op on such a call does this first, and reads
-judge it the same way, so none comes back and no one is dropped later.
+that clock, at the time of the first op this code applied (the switched
+row): one it finds over ends then, and the rest keep those it still heard
+and are marked carried. Every op on such a call checks against that
+judgement and keeps it only once it goes through, since a refused op
+writes nothing; reads judge it the same way, so none comes back and no
+one is dropped later.
 Migrate walks every call, a limit at a time from where it stopped (the
 migrated row), and returns whether it is done. Anyone may send Migrate.

@@ -1,11 +1,22 @@
 //! The calls the code before this one left open. It judged a call by a seat clock; this code by
 //! Join and Leave alone. Each such call is judged once by that clock, at the time of the first op
-//! this code ran, then ended or carried on with those its clock still heard in it.
+//! this code applied, then ended or carried on with those its clock still heard in it.
 use ::program::{Error, ExecCtx, QueryCtx};
 
 use crate::rules::{close, stand};
 use crate::state::{ASKS, CALLS, CARRIED, MIGRATED, PUBLIC, SEEN, SWITCHED, WAITS};
 use crate::{Asking, Call, OLD_CLOCK_SECONDS};
+
+pub(crate) struct Settle {
+    id: String,
+    left: Left,
+}
+
+enum Left {
+    No,
+    Ends { call: Call, at: u64 },
+    Carried { call: Call, unheard: Vec<u64> },
+}
 
 pub(crate) fn switch(ctx: &ExecCtx, now: u64) -> Result<(), Error> {
     if SWITCHED.get(ctx)?.is_none() {
@@ -28,18 +39,25 @@ pub(crate) fn present(ctx: &QueryCtx, id: &str, call: &Call, now: u64) -> Result
     }
 }
 
-pub(crate) fn settle(ctx: &ExecCtx, id: &str, mut call: Call, now: u64) -> Result<Call, Error> {
-    if !left_open(ctx, id, &call)? {
-        return Ok(call);
+pub(crate) fn settle(
+    ctx: &QueryCtx,
+    id: &str,
+    call: Call,
+    now: u64,
+) -> Result<(Call, Settle), Error> {
+    let id = id.to_owned();
+    if !left_open(ctx, &id, &call)? {
+        let left = Left::No;
+        return Ok((call, Settle { id, left }));
     }
     let at = judged_at(ctx, now)?;
-    let over = clock_over(ctx, id, &call, at)?;
-    let heard = heard(ctx, id, &call, at)?;
-    forget_clock(ctx, id)?;
-    let ends_at_switch = over || heard.is_empty();
-    if ends_at_switch {
-        close(ctx, id, &mut call, at)?;
-        return Ok(call);
+    let over = clock_over(ctx, &id, &call, at)?;
+    let heard = heard(ctx, &id, &call, at)?;
+    if over || heard.is_empty() {
+        let mut judged = call.clone();
+        judged.ended = Some(at);
+        let left = Left::Ends { call, at };
+        return Ok((judged, Settle { id, left }));
     }
     let unheard: Vec<u64> = call
         .joined
@@ -47,20 +65,39 @@ pub(crate) fn settle(ctx: &ExecCtx, id: &str, mut call: Call, now: u64) -> Resul
         .copied()
         .filter(|account| !heard.contains(account))
         .collect();
-    call.joined = heard;
-    for account in unheard {
-        stand(ctx, id, &call, account);
+    let mut judged = call;
+    judged.joined = heard;
+    let left = Left::Carried {
+        call: judged.clone(),
+        unheard,
+    };
+    Ok((judged, Settle { id, left }))
+}
+
+impl Settle {
+    pub(crate) fn keep(self, ctx: &ExecCtx) -> Result<(), Error> {
+        let Settle { id, left } = self;
+        match left {
+            Left::No => return Ok(()),
+            Left::Ends { mut call, at } => close(ctx, &id, &mut call, at)?,
+            Left::Carried { call, unheard } => {
+                for account in unheard {
+                    stand(ctx, &id, &call, account);
+                }
+                CALLS.put(ctx, &id, &call);
+                CARRIED.insert(ctx, &id);
+            }
+        }
+        forget_clock(ctx, &id)
     }
-    CALLS.put(ctx, &id.to_owned(), &call);
-    CARRIED.insert(ctx, &id.to_owned());
-    Ok(call)
 }
 
 pub(crate) fn migrate(ctx: &ExecCtx, limit: u64, now: u64) -> Result<(), Error> {
     let after = MIGRATED.get(ctx)?;
     let walked = CALLS.batch(ctx, after.as_deref(), limit)?;
     for (id, call) in &walked.rows {
-        settle(ctx, id, call.clone(), now)?;
+        let (_, settled) = settle(ctx, id, call.clone(), now)?;
+        settled.keep(ctx)?;
         forget_clock(ctx, id)?;
     }
     if let Some((id, _)) = walked.rows.last() {

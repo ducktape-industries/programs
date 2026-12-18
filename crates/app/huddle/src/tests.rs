@@ -139,10 +139,12 @@ impl Line {
     }
 
     /// Whether the call is over at the chain's time, as the program reads
-    /// it: not among its caller's calls.
+    /// it: among none of its people's calls.
     fn over(&self) -> bool {
         let call = self.call();
-        !self.mine(call.caller).contains(&CALL.to_owned())
+        !call
+            .people()
+            .any(|account| self.mine(account).contains(&CALL.to_owned()))
     }
 
     fn knocks(&self) -> Vec<Knocking> {

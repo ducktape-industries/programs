@@ -28,8 +28,7 @@ impl Program for Huddle {
         // a call is between accounts: a key that holds none calls no one
         let me = || ctx.sender_account();
         let now = seconds(&ctx.env());
-        switch(ctx, now)?;
-        match op {
+        let applied = match op {
             Op::Start { call, invited } => start(ctx, me()?, call, invited, now),
             Op::StartPublic { call, title } => start_public(ctx, me()?, call, title, now),
             Op::Invite { call, accounts } => invite(ctx, me()?, call, accounts, now),
@@ -52,7 +51,9 @@ impl Program for Huddle {
                 height,
             } => run_out(ctx, call, account, Ask { asking, height }, now),
             Op::Migrate { limit } => migrate(ctx, limit, now),
-        }
+        };
+        applied?;
+        switch(ctx, now)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
