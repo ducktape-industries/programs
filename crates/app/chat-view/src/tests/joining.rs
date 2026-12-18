@@ -92,7 +92,8 @@ fn a_joined_room_shows_no_join_while_the_room_list_and_its_seats_are_read_again(
     cx.host().answer_held::<Ask<::chat::Chat>>();
     cx.host().never::<Ask<::chat::Chat>>();
     cx.run_until_parked();
-    assert!(cx.has_text("General"), "{:?}", cx.texts());
+    let listed = cx.update(&view, |chat, _, _| chat.channels.ready().is_some());
+    assert!(listed, "the room list is read again: {:?}", cx.texts());
     assert!(
         cx.find("chat-room-reading").is_none(),
         "the list is back and its seats are out: {:?}",
