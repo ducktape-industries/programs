@@ -36,7 +36,7 @@ async fn arrived(ctx: &Ctx, lane: &str, arrived: Arrived) -> Result<(), Error> {
     }
     match arrived {
         Arrived::Opened { stream, from, meta } => served::serve(ctx, stream, &from, &meta).await,
-        Arrived::Datagrams { .. } => Ok(()),
+        Arrived::Datagrams { .. } | Arrived::Http { .. } => Ok(()),
     }
 }
 

@@ -1,0 +1,22 @@
+[package]
+name = "halo-extension-connect-halo"
+version.workspace = true
+edition.workspace = true
+
+# connect's placed code: the HTTP door on lane ducktape-industries/connect/mcp where a node that
+# places connect answers OAuth and MCP for outside agent products.
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# the network tools MCP serves, in the words every harness uses
+borsh-json = { path = "../../lib/borsh-json" }
+connect = { path = "../../app/connect" }
+# whether a connection's approval was declined
+approvals = { path = "../../app/approvals" }
+program = { path = "../../sdk/program" }
+# the code each program runs, whose sections network_schema reads
+programs-contract = { path = "../../system/programs/contract" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }

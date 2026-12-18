@@ -50,6 +50,7 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/app/files](crates/app/files/README.md)
 - [crates/app/files-view](crates/app/files-view/README.md)
 - [crates/app/attribution](crates/app/attribution/README.md)
+- [crates/app/connect](crates/app/connect/README.md)
 - [crates/app/wake](crates/app/wake/README.md)
 - [crates/app/egress](crates/app/egress/README.md)
 - [crates/halo-extension-speech/chain](crates/halo-extension-speech/chain/README.md)

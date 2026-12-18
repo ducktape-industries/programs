@@ -1,0 +1,497 @@
+//! connect on a MockChain with identity, access and awaits, a fake halo that places connect on one
+//! node, a fake approvals that numbers each ask, and a probe that records who acted on it.
+use ::program::{
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
+};
+use borsh::BorshDeserialize;
+use halo_contract::Placement;
+use identity_contract::Control;
+use store::Item;
+
+use crate::*;
+
+const NODE: [u8; 32] = [7; 32];
+const STRANGER: [u8; 32] = [8; 32];
+const OTHER_DOOR: [u8; 32] = [9; 32];
+const EDDY: &[u8] = b"eddy-key";
+const ORTHORY: &[u8] = b"orthory-key";
+const PROBE: &str = "probe";
+const REDIRECT: &str = "https://claude.ai/api/mcp/auth_callback";
+const RESOURCE: &str = "https://pond.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp";
+const CHALLENGE: &str = "DcCmVyM9vkjrwLt2pmcVWdlPtRh-zqDTyVJ8CIy_kBA";
+const VERIFIER: &str = "dBjftJeZ4CVP-mJ0kVZ3E1HBSSCl6QRNz6PLzmIb8qE";
+const CLIENT: &str = "dcr-1";
+
+const WHYS: Item<Vec<String>> = Item::new("whys");
+const SENDERS: Item<Vec<AccountNumber>> = Item::new("senders");
+
+struct FakeHalo;
+
+impl Program for FakeHalo {
+    const NAME: &'static str = halo_contract::PROGRAM;
+    type Op = halo_contract::Op;
+    type Query = halo_contract::Query;
+    type Reply = halo_contract::Reply;
+
+    fn execute(_: &ExecCtx, _: halo_contract::Op) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, query: halo_contract::Query) -> Result<halo_contract::Reply, Error> {
+        use halo_contract::{Query as Q, Reply as R};
+        match query {
+            Q::Lane { .. } => Ok(R::Lane(None)),
+            Q::SlotOf { program, node } => {
+                let placed = [NODE, OTHER_DOOR].iter().any(|door| node == door.to_vec());
+                Ok(R::SlotOf(placed.then(|| placement(program, node))))
+            }
+            other => Err(invalid(format!("{other:?}"))),
+        }
+    }
+}
+
+fn placement(program: String, node: Vec<u8>) -> Placement {
+    Placement {
+        id: 1,
+        node,
+        program,
+        code: abi::BlobId::Sha256([0; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: 0,
+        since: 0,
+    }
+}
+
+struct FakeApprovals;
+
+impl Program for FakeApprovals {
+    const NAME: &'static str = approvals::PROGRAM;
+    type Op = approvals::Op;
+    type Query = ();
+    type Reply = Vec<String>;
+
+    fn execute(ctx: &ExecCtx, op: approvals::Op) -> Result<(), Error> {
+        let approvals::Op::Ask { why, .. } = op else {
+            return Err(invalid("the fake takes asks alone"));
+        };
+        let mut whys = WHYS.get(ctx)?.unwrap_or_default();
+        whys.push(why);
+        WHYS.put(ctx, &whys);
+        ctx.set_return_data(abi::encode(&(whys.len() as u64)));
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<String>, Error> {
+        Ok(WHYS.get(ctx)?.unwrap_or_default())
+    }
+}
+
+struct Probe;
+
+impl Program for Probe {
+    const NAME: &'static str = PROBE;
+    type Op = ();
+    type Query = ();
+    type Reply = Vec<AccountNumber>;
+
+    fn execute(ctx: &ExecCtx, (): ()) -> Result<(), Error> {
+        let mut senders = SENDERS.get(ctx)?.unwrap_or_default();
+        senders.push(ctx.sender_account()?);
+        SENDERS.put(ctx, &senders);
+        ctx.set_return_data(b"probed".to_vec());
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<AccountNumber>, Error> {
+        Ok(SENDERS.get(ctx)?.unwrap_or_default())
+    }
+}
+
+fn chain() -> MockChain {
+    let roles = MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
+    let mut chain = MockChain::founded(roles);
+    chain.seat::<identity::Identity>(identity_contract::PROGRAM);
+    chain.seat::<access::Access>("access");
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<FakeHalo>(halo_contract::PROGRAM);
+    chain.seat::<FakeApprovals>(approvals::PROGRAM);
+    chain.seat::<Probe>(PROBE);
+    chain.seat_awaiting::<Connect>(PROGRAM);
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: PROGRAM.into(),
+    };
+    chain
+        .kernel(
+            identity_contract::PROGRAM,
+            abi::kernel::Ask::Identity(register),
+        )
+        .unwrap();
+    for (key, name) in [(EDDY, "Eddy"), (ORTHORY, "Orthory")] {
+        let create = identity_contract::Op::Create {
+            name: name.into(),
+            scheme: Scheme::Ed25519,
+        };
+        chain
+            .submit(
+                Origin::Signed(key.to_vec()),
+                identity_contract::PROGRAM,
+                &create,
+            )
+            .unwrap();
+    }
+    chain.init(PROGRAM, &()).unwrap();
+    chain
+}
+
+fn account_of(chain: &MockChain, key: &[u8]) -> AccountNumber {
+    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
+    let identity_contract::Reply::Number(Some(number)) =
+        chain.query(identity_contract::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the key holds an account")
+    };
+    number
+}
+
+fn hash(byte: u8) -> Vec<u8> {
+    vec![byte; 32]
+}
+
+fn sent<T: BorshDeserialize>(chain: &MockChain, key: &[u8], op: &Op) -> Result<T, Error> {
+    let output = chain.submit(Origin::Signed(key.to_vec()), PROGRAM, op)?;
+    Ok(abi::decode(&output).unwrap())
+}
+
+fn done(chain: &MockChain, key: &[u8], op: &Op) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, op)
+}
+
+fn register(chain: &MockChain) -> String {
+    let op = Op::RegisterClient {
+        name: "Claude".into(),
+        redirect_uris: vec![REDIRECT.into()],
+    };
+    sent(chain, &NODE, &op).unwrap()
+}
+
+fn asking(user: AccountNumber, agent: Agent, code: u8) -> Asking {
+    Asking {
+        client: Client::Registered { id: CLIENT.into() },
+        redirect_uri: REDIRECT.into(),
+        user,
+        agent,
+        challenge: CHALLENGE.into(),
+        code: hash(code),
+        confirm: "428913".into(),
+        resource: RESOURCE.into(),
+    }
+}
+
+fn duet() -> Agent {
+    Agent::New {
+        name: "Duet".into(),
+        bio: Some("Eddy's assistant from Claude".into()),
+    }
+}
+
+fn request(chain: &MockChain, asking: Asking) -> Result<u64, Error> {
+    sent(chain, &NODE, &Op::Request(asking))
+}
+
+fn approve(chain: &MockChain, key: &[u8], id: u64) -> Result<AccountNumber, Error> {
+    sent(chain, key, &Op::Approve { id })
+}
+
+fn issuing(request: u64, code: u8, access: u8, refresh: u8) -> Issuing {
+    Issuing {
+        request,
+        code: hash(code),
+        client: CLIENT.into(),
+        redirect_uri: REDIRECT.into(),
+        verifier: VERIFIER.into(),
+        access: hash(access),
+        refresh: hash(refresh),
+    }
+}
+
+fn issue(chain: &MockChain, issuing: Issuing) -> Result<Vec<u8>, Error> {
+    done(chain, &NODE, &Op::Issue(issuing))
+}
+
+fn act(chain: &MockChain, by: &[u8], token: u8) -> Result<Vec<u8>, Error> {
+    let op = Op::Act {
+        token: hash(token),
+        resource: RESOURCE.into(),
+        target: PROBE.into(),
+        payload: abi::encode(&()),
+    };
+    done(chain, by, &op)
+}
+
+fn connected(chain: &MockChain) -> (AccountNumber, AccountNumber) {
+    register(chain);
+    let eddy = account_of(chain, EDDY);
+    let id = request(chain, asking(eddy, duet(), 1)).unwrap();
+    let agent = approve(chain, EDDY, id).unwrap();
+    issue(chain, issuing(id, 1, 2, 3)).unwrap();
+    (eddy, agent)
+}
+
+fn refused<T>(outcome: Result<T, Error>) -> String {
+    match outcome {
+        Ok(_) => panic!("it was refused"),
+        Err(error) => error.code.to_string(),
+    }
+}
+
+#[test]
+fn an_approved_connection_acts_as_its_own_agent_account() {
+    let chain = chain();
+    let (eddy, agent) = connected(&chain);
+    assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
+    let senders: Vec<AccountNumber> = chain.query(PROBE, &()).unwrap();
+    assert_eq!(senders, vec![agent]);
+    let asked = identity_contract::Query::Get { number: agent };
+    let identity_contract::Reply::Account(Some(found)) =
+        chain.query(identity_contract::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the agent account exists")
+    };
+    let Control::Program {
+        manager,
+        script: Some(script),
+        ..
+    } = found.control
+    else {
+        panic!("the agent is a program account with a script")
+    };
+    assert_eq!((manager, script.calls.as_str()), (eddy, PROGRAM));
+    let Reply::Token(Some(view)) = chain
+        .query(PROGRAM, &Query::Token { hash: hash(2) })
+        .unwrap()
+    else {
+        panic!("the access token is live")
+    };
+    assert_eq!(view.account, agent);
+    let Reply::Token(refresh) = chain
+        .query(PROGRAM, &Query::Token { hash: hash(3) })
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(refresh, None);
+}
+
+#[test]
+fn the_card_names_the_verified_host_and_the_confirm_code() {
+    let chain = chain();
+    register(&chain);
+    let eddy = account_of(&chain, EDDY);
+    request(&chain, asking(eddy, duet(), 1)).unwrap();
+    let whys: Vec<String> = chain.query(approvals::PROGRAM, &()).unwrap();
+    assert!(whys[0].contains("Claude at claude.ai"));
+    assert!(whys[0].contains("428913"));
+    let Reply::Request(Some(row)) = chain.query(PROGRAM, &Query::Request { id: 1 }).unwrap() else {
+        panic!("the request is kept")
+    };
+    assert_eq!((row.host.as_str(), row.approval), ("claude.ai", 1));
+    assert_eq!(row.door, NODE.to_vec());
+}
+
+#[test]
+fn a_redirect_uri_the_client_did_not_register_is_refused() {
+    let chain = chain();
+    register(&chain);
+    let eddy = account_of(&chain, EDDY);
+    let mut astray = asking(eddy, duet(), 1);
+    astray.redirect_uri = "https://claude.ai.example.net/callback".into();
+    assert_eq!(refused(request(&chain, astray)), code::INVALID_INPUT);
+}
+
+#[test]
+fn only_a_node_that_places_connect_registers_or_acts() {
+    let chain = chain();
+    let op = Op::RegisterClient {
+        name: "Claude".into(),
+        redirect_uris: vec![REDIRECT.into()],
+    };
+    assert_eq!(refused(done(&chain, &STRANGER, &op)), code::UNAUTHORIZED);
+    connected(&chain);
+    assert_eq!(refused(act(&chain, &STRANGER, 2)), code::UNAUTHORIZED);
+    assert_eq!(refused(act(&chain, EDDY, 2)), code::UNAUTHORIZED);
+}
+
+#[test]
+fn only_the_requests_user_approves_it() {
+    let chain = chain();
+    register(&chain);
+    let eddy = account_of(&chain, EDDY);
+    let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
+    assert_eq!(refused(approve(&chain, ORTHORY, id)), code::UNAUTHORIZED);
+    approve(&chain, EDDY, id).unwrap();
+    assert_eq!(refused(approve(&chain, EDDY, id)), code::WRONG_STATE);
+}
+
+#[test]
+fn a_code_is_used_once_and_only_with_its_verifier() {
+    let chain = chain();
+    register(&chain);
+    let eddy = account_of(&chain, EDDY);
+    let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
+    approve(&chain, EDDY, id).unwrap();
+    let mut guessed = issuing(id, 1, 2, 3);
+    guessed.verifier = "another verifier".into();
+    assert_eq!(refused(issue(&chain, guessed)), code::UNAUTHORIZED);
+    let mut public = issuing(id, 1, 2, 3);
+    public.verifier = CHALLENGE.into();
+    assert_eq!(refused(issue(&chain, public)), code::UNAUTHORIZED);
+    assert_eq!(
+        refused(issue(&chain, issuing(id, 9, 2, 3))),
+        code::UNAUTHORIZED
+    );
+    issue(&chain, issuing(id, 1, 2, 3)).unwrap();
+    assert_eq!(
+        refused(issue(&chain, issuing(id, 1, 4, 5))),
+        code::WRONG_STATE
+    );
+}
+
+#[test]
+fn disconnect_voids_every_token_and_unused_code_and_reconnecting_reuses_the_account() {
+    let chain = chain();
+    let (_, agent) = connected(&chain);
+    let again = asking(
+        account_of(&chain, EDDY),
+        Agent::Existing { account: agent },
+        6,
+    );
+    let unissued = request(&chain, again.clone()).unwrap();
+    assert_eq!(approve(&chain, EDDY, unissued).unwrap(), agent);
+    let disconnect = Op::Disconnect { account: agent };
+    assert_eq!(
+        refused(done(&chain, ORTHORY, &disconnect)),
+        code::UNAUTHORIZED
+    );
+    done(&chain, EDDY, &disconnect).unwrap();
+    assert_eq!(refused(act(&chain, &NODE, 2)), code::UNAUTHORIZED);
+    let Reply::Token(voided) = chain
+        .query(PROGRAM, &Query::Token { hash: hash(2) })
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(voided, None);
+    assert_eq!(
+        refused(issue(&chain, issuing(unissued, 6, 4, 5))),
+        code::STALE
+    );
+    let reconnect = request(&chain, again).unwrap();
+    assert_eq!(approve(&chain, EDDY, reconnect).unwrap(), agent);
+    issue(&chain, issuing(reconnect, 6, 7, 8)).unwrap();
+    assert_eq!(act(&chain, &NODE, 7).unwrap(), b"probed");
+}
+
+#[test]
+fn reconnecting_names_only_an_account_its_user_manages() {
+    let chain = chain();
+    let (_, agent) = connected(&chain);
+    let orthory = account_of(&chain, ORTHORY);
+    let id = request(
+        &chain,
+        asking(orthory, Agent::Existing { account: agent }, 6),
+    )
+    .unwrap();
+    assert_eq!(refused(approve(&chain, ORTHORY, id)), code::UNAUTHORIZED);
+}
+
+#[test]
+fn refresh_swaps_the_pair_and_revoke_drops_both() {
+    let chain = chain();
+    connected(&chain);
+    let refresh = |refresh: u8, client: &str| Op::Refresh {
+        refresh: hash(refresh),
+        client: client.into(),
+        access: hash(4),
+        new_refresh: hash(5),
+    };
+    assert_eq!(
+        refused(done(&chain, &NODE, &refresh(3, "dcr-9"))),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        refused(done(&chain, &NODE, &refresh(2, CLIENT))),
+        code::UNAUTHORIZED
+    );
+    done(&chain, &NODE, &refresh(3, CLIENT)).unwrap();
+    assert_eq!(refused(act(&chain, &NODE, 2)), code::UNAUTHORIZED);
+    assert_eq!(act(&chain, &NODE, 4).unwrap(), b"probed");
+    done(&chain, &NODE, &Op::Revoke { token: hash(5) }).unwrap();
+    assert_eq!(refused(act(&chain, &NODE, 4)), code::UNAUTHORIZED);
+    assert_eq!(
+        refused(done(&chain, &NODE, &refresh(5, CLIENT))),
+        code::UNAUTHORIZED
+    );
+}
+
+#[test]
+fn only_the_node_that_took_a_request_uses_its_code_and_tokens() {
+    let chain = chain();
+    let (eddy, agent) = connected(&chain);
+    let again = asking(eddy, Agent::Existing { account: agent }, 6);
+    let unissued = request(&chain, again).unwrap();
+    approve(&chain, EDDY, unissued).unwrap();
+    let stolen = Op::Issue(issuing(unissued, 6, 4, 5));
+    assert_eq!(
+        refused(done(&chain, &OTHER_DOOR, &stolen)),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(refused(act(&chain, &OTHER_DOOR, 2)), code::UNAUTHORIZED);
+    let refresh = Op::Refresh {
+        refresh: hash(3),
+        client: CLIENT.into(),
+        access: hash(4),
+        new_refresh: hash(5),
+    };
+    assert_eq!(
+        refused(done(&chain, &OTHER_DOOR, &refresh)),
+        code::UNAUTHORIZED
+    );
+    let revoke = Op::Revoke { token: hash(2) };
+    assert_eq!(
+        refused(done(&chain, &OTHER_DOOR, &revoke)),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
+    issue(&chain, issuing(unissued, 6, 4, 5)).unwrap();
+}
+
+#[test]
+fn the_tags_only_append() {
+    let ops = [
+        crate::examples::register_client(),
+        crate::examples::request(),
+        crate::examples::approve(),
+        crate::examples::issue(),
+        crate::examples::refresh(),
+        crate::examples::act(),
+        crate::examples::disconnect(),
+        crate::examples::revoke(),
+    ];
+    let tags: Vec<u8> = ops.iter().map(|op| abi::encode(op)[0]).collect();
+    assert_eq!(tags, [0, 1, 2, 3, 4, 5, 6, 7]);
+    let queries = [
+        crate::examples::client(),
+        crate::examples::request_of(),
+        crate::examples::token(),
+    ];
+    let tags: Vec<u8> = queries.iter().map(|query| abi::encode(query)[0]).collect();
+    assert_eq!(tags, [0, 1, 2]);
+    let replies = [
+        Reply::Client(None),
+        Reply::Request(None),
+        Reply::Token(None),
+    ];
+    let tags: Vec<u8> = replies.iter().map(|reply| abi::encode(reply)[0]).collect();
+    assert_eq!(tags, [0, 1, 2]);
+}

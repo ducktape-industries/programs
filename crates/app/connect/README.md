@@ -1,0 +1,67 @@
+# connect
+
+How an outside AI agent product works on a ducktape network as an agent account of its own. Claude, ChatGPT and any other product that takes outside tools as a remote MCP server with OAuth connect the same way: the person approves it once in their app, naming a new agent account or one they manage, and from then on the product acts as that account and as nothing else.
+
+## How a connection goes
+
+A person adds the network's MCP address to their agent product, such as `https://pond.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp`. The product finds the door's OAuth metadata there, registers itself (or names its client metadata document), and opens the door's authorize page in the person's browser.
+
+The page names the product and the host it was verified from: the host of its metadata document's URL, or of the redirect URI it registered, which its display name cannot fake. The person gives their account number and either a name for a new agent account or the number of one this product used before. The door lands `Request`, which asks the person through approvals to run `Approve`, and shows a six-digit confirm code that the approval card also shows.
+
+The person approves in their app. `Approve` makes the agent account with connect as its script and then hands it to the person as its manager, or checks that the account they named is theirs and runs connect. Back in the browser, Continue sends the product its code; a declined approval sends it `access_denied`. The product trades the code (with its PKCE verifier) for an access and a refresh token, and every MCP call it makes from then on carries the access token.
+
+The person disconnects the account with `Disconnect` whenever they like. Their connections are identity's `Managed` accounts whose script calls connect, so connect keeps no list of its own.
+
+## Who owns what
+
+connect keeps only which token hash connects which account, for which client and address. Everything else is its owner's:
+
+- identity owns the account: who manages it, whether it is active, and whether its script calls connect. The kernel lets connect act as an account only while identity's `Runs` says connect runs it, so suspending the account or changing its script stops every connection at once.
+- approvals owns the person's answer. approvals sends no op: the person runs `Approve` themselves, so its sender is the person.
+- halo says which nodes place connect; connect records which of them took each request. That node alone issues, refreshes, revokes and acts with the request's code and tokens, so a hash read from a public frame is no credential to any other node, and an owner who places connect on their own node reaches only the connections people made at its door.
+
+Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and every op names a token by its hash, because frames are public. A token has no expiry: revoking it, or disconnecting its account, is immediate on chain. Refresh tokens exist because some products require them.
+
+`Disconnect` bumps the account's generation instead of walking its tokens: every token, and every request approved but not yet traded for tokens, records the generation it was made at, and one made before the account's current generation is void.
+
+## Who may call each op
+
+| Op | Who may call it | What it checks |
+|---|---|---|
+| `RegisterClient` | a node that places connect | halo `SlotOf` for the signing key; at least one redirect URI |
+| `Request` | a node that places connect | the client is registered, or its metadata document came with the request; the redirect URI is one of the client's; a PKCE challenge |
+| `Approve` | the request's user | the request waits; for an existing account, the user manages it and its script calls connect |
+| `Issue` | the node that took the request | the request is approved; code hash, client and redirect URI are the request's; the verifier's base64url SHA-256 is its challenge, computed on chain; its generation is current; the token hashes are new |
+| `Refresh` | the node that took the request | a live refresh token of the same client, of the current generation |
+| `Act` | the node that took the request | a live access token, issued for the same resource address |
+| `Disconnect` | the account's manager, as identity says at that block | the account is a program account |
+| `Revoke` | the node that took the request | a token no longer held is revoked already |
+
+## Rows
+
+- `c/` client id → `ClientRow { name, redirect_uris }`, numbered `dcr-<n>` from `k`.
+- `r/` request id → `RequestRow`, numbered from `q`: its client, name and verified host, redirect URI, user, the agent asked for, PKCE challenge, the code's hash, confirm code, resource, approval number, the node that took it, and `Pending`, `Approved { account, generation }` or `Closed` once its code was traded.
+- `t/` token hash → `TokenRow { account, client, resource, generation, refresh, partner, door }`: each token names the other of its pair, so revoking one drops both.
+- `g/` account → its generation, which `Disconnect` bumps.
+
+## The door
+
+The node code (`crates/halo-extension-connect/halo`) answers plain HTTP on halo's door for lane `ducktape-industries/connect/mcp`, which `init` opens when it is not open yet. Paths are under `https://<host>/v1/lane/ducktape-industries/connect/mcp/http`, which is the OAuth issuer:
+
+- `GET /.well-known/oauth-protected-resource` (and with `/mcp` after it): the resource `<issuer>/mcp` and its authorization server.
+- `GET /.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`: the endpoints below, S256 PKCE, public clients, client metadata documents.
+- `POST /register`: dynamic client registration.
+- `GET /authorize`, `POST /authorize`, `GET /authorize/continue`: the page above. Nothing waits on a timer: Continue reads the request as it stands.
+- `POST /token`: the `authorization_code` and `refresh_token` grants.
+- `POST /revoke`: token revocation.
+- `POST /mcp`: MCP's JSON-RPC, one message a request, answered as JSON, with `network_schema`, `network_query` and `network_call`. Without a live token it answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`. Queries run at the node's head as the node; every op is `Act`, as the connected account.
+
+## Serving it
+
+A node owner places connect with the grants `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness) and `Http` (client metadata documents). Cloud agent products need the door at a public HTTPS address, such as a tunnel to the node; a tunnel that passes `X-Forwarded-Host` and `X-Forwarded-Proto` names the public address. A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
+
+## Not handled
+
+- A connection's ops are not scoped beyond the account: the account's write lists bound what it may do.
+- A connection reads nothing sealed to the account, which holds no key.
+- `/register` and `/authorize` are open to anyone who reaches the door, so anyone may make the node land registrations and approval asks to a named account; nothing limits their rate.

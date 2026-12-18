@@ -1,0 +1,12 @@
+[package]
+name = "connect-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+connect = { path = ".." }
+halo-extension-connect-halo = { path = "../../../halo-extension-connect/halo" }
+program = { path = "../../../sdk/program" }
