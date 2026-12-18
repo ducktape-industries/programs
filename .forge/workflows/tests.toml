@@ -1,10 +1,12 @@
 # Every test of every workspace crate but harness (gates.toml#harness runs it on the merge line), and
 # the check that no test file names the live node (tests found their own local network), run on each
-# push to main, so a red test anywhere fails the push. Neither is a merge-line status.
+# push to main, so a red test anywhere fails the push. Neither is a merge-line status. A newer push
+# replaces the older push's run, started jobs included, so main's red or green is its newest commit's.
 name = "tests"
 
 [on]
 push = ["main"]
+supersede = "latest"
 
 [[jobs]]
 id = "crates"

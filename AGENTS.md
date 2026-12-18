@@ -35,7 +35,7 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
 - This repository lives on duckpond's forge as `programs`, and forge's `main`
   is its one branch of record. Its CI (`.forge/workflows`) runs the
-  interfaces check, rustfmt, clippy, the harness tests and the wasm build,
+  interfaces check, rustfmt and clippy (`lint.toml`), the harness tests and the wasm build,
   every program and view built and packed as the founding does but with the
   fast profile (`make WASM_PROFILE=fast wasm-founding`, `gates.toml`; release
   bytes are built once where they ship, by a deploy's `make wasm-program` and
@@ -43,10 +43,12 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   every crate's tests with the check that no test file names the live node,
   since tests found a local network (`tests.toml`). Every job that builds runs
   cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
-  line keeps only the units its build used. A push to a change runs
-  none of them: forge's merge line runs the required `gates.toml` jobs and
-  `interfaces.toml#schema` once on the change's squash before it lands, and a
-  push to `main` runs `tests.toml` and `release-pack-development.toml`, the
+  line keeps only the units its build used. A change opened or given a new
+  head runs `lint.toml` alone, so its author sees a format or lint failure
+  before asking to merge; forge's merge line runs the required `lint.toml` and
+  `gates.toml` jobs and `interfaces.toml#schema` once on the change's squash
+  before it lands; and a push to `main` runs `tests.toml`, a newer push
+  replacing the older push's run, and `release-pack-development.toml`, the
   development channel's programs pack. Its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
   Nothing is mirrored to GitHub, and nobody opens a pull request or an issue
