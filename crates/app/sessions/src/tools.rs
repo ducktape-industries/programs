@@ -32,7 +32,7 @@ fn town() -> Session {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Fast live rooms (games, shared cursors, real-time play) that run off chain on a node and settle back on chain. A room program uses it; read sessions to see what is live. The sessions role: a room program declares its rooms' sessions, a member node leads one off chain from the room program's own code and commits each period's log (kept as a blob), and anyone settles a tick whose root the node forged or an input no key signed.";
+    const ABOUT: &'static str = "Fast live rooms, such as a game or a shared space people move around in, that run off chain on a node and settle back on chain. A room program uses it; read sessions to see what is live. The sessions role: a room program declares its rooms' sessions, a member node leads one off chain from the room program's own code and commits each period's log (kept as a blob), and anyone settles a tick whose root the node forged or an input no key signed.";
 
     fn tools() -> Vec<Tool> {
         vec![
