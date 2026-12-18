@@ -19,10 +19,13 @@ pub(super) fn history(view: &Files, marked: Option<BlobId>, cx: Cx, k: &Kit) -> 
             return reading("files-history-reading", words::READING_HISTORY, k);
         }
     };
+    let refusal = view.history.refused();
+    let again = refusal.map(|why| refused("files-history", why, cx, k));
     div()
         .id("files-history")
         .flex()
         .flex_col()
+        .children(again)
         .child(snapshots(view, history, marked, cx, k))
         .child(heading(
             "files/pins-head",

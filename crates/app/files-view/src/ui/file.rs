@@ -42,12 +42,15 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
             ))
             .into_any_element();
     };
+    let refusal = view.file.refused();
+    let again = refusal.map(|why| refused("files-file", why, cx, k));
     let under = format!(
         "{} · {}",
         words::kind(&entry.node, file.holds(view.shows)),
         view::design::byte_size(file.size())
     );
     page.child(title("files-file-title", name_of(path), Some(under), k))
+        .children(again)
         .children(page_actions(view, cx, k))
         .children(crate::policies::row(view, cx, &k.ladder, &k.theme))
         .children(shown_as(view, file, cx, k))

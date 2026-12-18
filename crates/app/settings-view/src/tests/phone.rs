@@ -597,6 +597,14 @@ fn back_goes_with_the_sheet_a_failed_read_took() {
     cx.host()
         .refuse::<Query<Identity>>("unavailable", "Account query refused.");
     identity_moves(&mut cx, 50);
+    assert!(cx.back_handler().is_some(), "a refused read again keeps it");
+    let session = Session {
+        signer: "abcd".into(),
+        account: Some(7),
+        ..Session::default()
+    };
+    cx.host().stream::<HostSession>().send(session);
+    cx.run_until_parked();
     assert!(cx.find("settings/agents/12/sheet").is_none());
     assert_eq!(cx.back_handler(), None);
 }

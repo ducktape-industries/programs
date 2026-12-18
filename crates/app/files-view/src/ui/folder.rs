@@ -62,6 +62,8 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .writes
             .then(|| crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme))
             .flatten();
+        let refusal = view.folder.refused();
+        let again = refusal.map(|why| refused("files-folder", why, cx, k));
         return page
             .children(badge)
             .children(stands)
@@ -69,6 +71,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .children(writes)
             .children(seal)
             .children(policy)
+            .children(again)
             .child(entries(view, folder, &listing, cx, k))
             .into_any_element();
     }

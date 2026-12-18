@@ -14,7 +14,15 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let body = match view.folder_at(path) {
         Some(folder) => {
             let writable = view.reader.writes(&folder.children());
-            entries(&folder.entries, writable, folder.sealed.is_some(), cx, k)
+            let refusal = view.folder.refused();
+            let again = refusal.map(|why| refused("files-folder", why, cx, k));
+            let listed = entries(&folder.entries, writable, folder.sealed.is_some(), cx, k);
+            div()
+                .flex()
+                .flex_col()
+                .children(again)
+                .child(listed)
+                .into_any_element()
         }
         None => match view.folder.failed() {
             Some(refusal) => refused("files-folder", refusal, cx, k),

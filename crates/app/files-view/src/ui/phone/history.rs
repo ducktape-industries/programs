@@ -11,6 +11,8 @@ use super::*;
 use crate::state::{History, PIN_GLYPH, SNAPSHOT_GLYPH};
 
 pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
+    let refusal = view.history.refused();
+    let again = refusal.map(|why| refused("files-history", why, cx, k));
     let body = match &*view.history {
         Loadable::Ready(history) | Loadable::Reloading(history, _) => listed(view, history, cx, k),
         Loadable::Failed(refusal) => refused("files-history", refusal, cx, k),
@@ -19,7 +21,7 @@ pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         }
     };
     page("files-history", words::HISTORY, view, cx, k)
-        .child(scroller("files-page").child(body))
+        .child(scroller("files-page").children(again).child(body))
         .into_any_element()
 }
 

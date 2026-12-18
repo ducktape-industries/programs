@@ -742,7 +742,9 @@ for something only the view can judge.
   lands on a network that writes every block. A value on screen is never taken
   away by a refused read again: it stays `Ready`, and `slot.refused()` holds
   the refusal until the next answer lands, so one lost answer on a flaky link
-  blanks nothing. `slot.failed()` is only a read that never landed a value.
+  blanks nothing. `slot.failed()` is only a read that never landed a value; a
+  view that says why its read was refused draws `slot.refused()` beside the
+  value it keeps, as the example view's agents do.
 - `cx.watch(ask, |view, pushed, cx| ..)` stands a typed question on the node
   (`program.watch`, the bytes `host.query` sends): the node answers it at
   once and again on each block that moves the answer, until the `Standing`

@@ -11,7 +11,17 @@ use view::file_preview::Preview;
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = page("files-file", name_of(path).to_owned(), view, cx, k).caption(path.to_owned());
     let body = match view.file_at(path) {
-        Some(file) => opened(view, file, cx, k),
+        Some(file) => {
+            let refusal = view.file.refused();
+            let again = refusal.map(|why| refused("files-file", why, cx, k));
+            let shown = opened(view, file, cx, k);
+            div()
+                .flex()
+                .flex_col()
+                .children(again)
+                .child(shown)
+                .into_any_element()
+        }
         None => match view.file.failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
             None => quiet("files-file-reading", words::READING_FILE, k),

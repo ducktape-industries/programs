@@ -186,6 +186,11 @@ impl Render for Agents {
                 )
                 .into_any_element(),
         };
+        let shown = self.agents.ready().is_some();
+        let again = self.agents.refused().filter(|_| shown).map(|refusal| {
+            let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.reread(cx));
+            design::refused("agents", design::sentence(refusal), ladder, &theme, retry)
+        });
         div()
             .size_full()
             .flex()
@@ -207,6 +212,7 @@ impl Render for Agents {
                     .clone()
                     .map(|why| div().text_color(theme.danger).child(why)),
             )
+            .children(again)
             .child(agents)
     }
 }
@@ -322,6 +328,7 @@ mod tests {
         cx.host().stream::<Changes<Identity>>().send(None);
         cx.run_until_parked();
         assert!(cx.has_text("The node is away."), "{:?}", cx.texts());
+        assert!(cx.has_text("Scout"), "{:?}", cx.texts());
         cx.host().handle::<Query<Identity>>(|_| Ok(managed_by_7()));
         cx.simulate_click("agents-retry");
         cx.run_until_parked();
