@@ -3,6 +3,7 @@ mod compact_at;
 mod listen;
 mod opens_with;
 mod server_tools;
+mod settings;
 mod single_conversation;
 mod splice;
 mod thinking;

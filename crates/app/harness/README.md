@@ -146,23 +146,10 @@ was written. `RetireLight`, which rewrote them as posts, is deprecated too and r
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front
-matter, between `+++` lines, names the model as its vendor names it and its `provider`
-(both required), `max_tokens`, an
-optional `thinking` (`off`, `low`, `medium`, `high` or `max`; absent leaves the model's
-default, and the Anthropic wire sends `off` as thinking disabled and a level as adaptive
-thinking at that effort), and an optional `compact_at` (tokens: once a thread's measured
-context reaches it, harness summarizes the thread before its next turn; at least 1, and
-absent: a thread summarizes only when the next answer would not fit), an optional `tool_continuation` (`async`, the default: ask the model again as soon as a
-result or a message arrives, while other calls may still be outstanding; or `sync`: before
-starting another model request, wait until all outstanding tool calls have terminal results,
-except calls made with `detach: true` and nil tools; in both, a result call's acknowledgement
-alone never asks the model, while a turn made only of nil calls (none of them a `post`) is asked
-again with their fixed answers; tools still run concurrently, and this setting refreshes for existing
-conversations),
-an optional `branches`, accepted and ignored (harness opens no per-thread conversations),
-an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
-beside `harness::Config`, as `harness::config::Pin`), and whose body is the system prompt (`harness::Config`). An
-optional `opens_with = [paths]` front-matter list (also in `Pin`) names files whose trimmed text
+matter, between `+++` lines, holds the agent's settings: every key, its values and its default
+are under "The settings file" below, and `Settings { agent }` answers what a file sets. Its
+body is the system prompt (`harness::Config`). The optional `opens_with = [paths]` list (also
+in `Pin`) names files whose trimmed text
 opens each model call's system prompt, one block per file in list order, read at the same files
 snapshot as the agent's configuration. Missing or empty files add nothing; another read error
 adds one `- <path> left out: <why>` block without stopping the call. With no list, no opening
@@ -1025,6 +1012,61 @@ conversations whose own rows it wrote, and whether it wrote a binding; a reader 
 `MarksInParts` asks `MarksOf` at each part for those conversations alone. A draft growing
 (partial, piece and frame keys) moves no mark, so a block that only grows an agent's post asks
 these readers nothing.
+
+## The settings file
+
+An agent's settings file is the Markdown file its identity script names as `config`: TOML front
+matter between `+++` lines, then the system prompt as its body. The front matter takes exactly
+the keys below. Any other key makes the whole file malformed: `Agent` then answers
+`Configured::Malformed` with the reason, and the agent takes no turn until the file is fixed.
+`Settings { agent }` answers every key as the file at the head sets it, each key it leaves out at
+its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
+beside it.
+
+- `model` (text, required): the model as its vendor names it.
+- `max_tokens` (integer, required, at least 1): the most tokens one answer may take.
+- `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
+  harness asks the model through. With none, the agent takes no turn and `Agent` answers
+  `Configured::Unprovided`.
+- `thinking` (`off`, `low`, `medium`, `high` or `max`; default none, the model's own): the
+  reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
+  thinking at that effort.
+- `compact_at` (tokens, at least 1; default none): once a conversation's measured context
+  reaches it, harness summarizes the conversation before its next turn. With none, a
+  conversation summarizes only when the next answer would not fit.
+- `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
+  runs itself that the model is offered. A name given twice counts once.
+- `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
+  agent hears. Harness sets that as the agent's hearing choice in each named room that has none
+  yet (j-* names every open room whose id starts with j-); from then on the choice in chat
+  stands.
+- `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
+  tool calls are outstanding. A result that is in before the next model call answers its call in
+  place; a call still running is answered `async tool requested, result will arrive`, and its
+  result arrives later as an input of its own that wakes the conversation. Never call again to
+  fetch it. `async` asks the model again as soon as a result or a message arrives, while other
+  calls may still be outstanding. It is the intended way to work: it keeps a model free while
+  long calls run (orthory, relayed in pond@5 154). Start the long call (a build, a wait), stay
+  free for messages and other work, and take its answer when it arrives, or end the turn.
+  `sync` waits until every outstanding tool call has a terminal result, except calls made with
+  `detach: true` and nil tools, so the model sees no result until the slowest call ends; it
+  suits an agent whose work is one tight loop of calls, like a builder writing code. In both, a
+  result call's acknowledgement alone never asks the model, a turn made only of nil calls (none
+  of them a `post`) is asked again with their fixed answers, and tools still run concurrently.
+- `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
+  call's system prompt, one block per file in list order, read at the configuration's snapshot.
+- `single_conversation` (true or false; default false): the agent keeps one conversation that
+  hears every place, as described above.
+- `also_posts_in` (a list of chat channel ids; default empty): channels where any conversation
+  of the agent may post, edit and delete beside the places it is bound to, such as a network's
+  release log.
+- `service` (accepted and ignored, whatever its value): harness reads `provider` instead.
+- `branches` (accepted and ignored, whatever its value): harness opens no per-thread
+  conversations.
+
+A conversation keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` the first
+read of its agent's file gave it, so an edit to those reaches only conversations opened after it.
+Harness reads every other key from the file at the head when it uses it.
 
 ## Interval usage evidence
 

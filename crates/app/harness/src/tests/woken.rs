@@ -227,7 +227,7 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
         deliver: crate::streamed_batch_as(thread),
     };
     assert_eq!(request.delivery, deliver);
-    let asked = provider_body(chain, &request).to_string();
+    let asked = provider_body(chain, &request)["messages"].to_string();
     let reads_it = asked.contains("harness wake-over wake=1\\n#ops is clear");
     assert!(
         reads_it && !asked.contains(Body::RECEIPT),

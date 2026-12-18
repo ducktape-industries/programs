@@ -100,7 +100,7 @@ mod woken;
 
 pub use ::program::{BlobId, Principal};
 pub use attribution::Change;
-pub use config::{Config, Malformed, Pin, ServerTool, Thinking};
+pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use identity_contract::{AccountNumber, Standing};
 pub use model::Event;
 pub use program::Harness;
@@ -1468,7 +1468,7 @@ pub enum Wake {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Agent(Option<AgentSetup>))]
-    #[tool_query(description = "What harness resolves for an agent: its manager, standing, config path, the config and its model or what is wrong with them, and its current conversation.", example = examples::agent)]
+    #[tool_query(description = "What harness resolves for an agent: its manager, standing, config path, the config and its model or what is wrong with them, and its current conversation. The config holds the keys harness routes on; Settings answers every key the configuration file sets.", example = examples::agent)]
     Agent { agent: AccountNumber },
     #[ask(Reply::Thread(Option<ThreadRow>))]
     #[reads(state::THREADS)]
@@ -2109,6 +2109,9 @@ pub enum Query {
         messages: Vec<String>,
         page: PageRequest,
     },
+    #[ask(Reply::Settings(Option<Settings>))]
+    #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets, as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
+    Settings { agent: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2179,6 +2182,7 @@ pub enum Reply {
     Carried(PageResponse<CarriedOp>),
     Owed(PageResponse<Owed>),
     PostDetails(PageResponse<PostDetails>),
+    Settings(Option<Settings>),
 }
 
 pub use owed::Owed;
@@ -2830,6 +2834,7 @@ fn query_variants_only_append() {
             "Carried",
             "Owed",
             "PostDetails",
+            "Settings",
         ]
     );
 }

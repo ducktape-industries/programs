@@ -541,6 +541,10 @@ pub(crate) fn post_details() -> Query {
     }
 }
 
+pub(crate) fn settings() -> Query {
+    Query::Settings { agent: 21 }
+}
+
 pub(crate) fn tool() -> Query {
     Query::Tool {
         thread: 7,

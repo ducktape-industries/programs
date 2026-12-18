@@ -228,6 +228,9 @@ impl Program for Harness {
                 crate::public_activity::tools(ctx, conversation, &page)?,
             )),
             Query::Agent { agent } => Ok(Reply::Agent(setup(ctx, agent)?)),
+            Query::Settings { agent } => {
+                Ok(Reply::Settings(crate::agents::settings_of(ctx, agent)?))
+            }
             Query::Thread { thread } => Ok(Reply::Thread(queries::thread(ctx, thread)?)),
             Query::Threads { agent, page } => {
                 Ok(Reply::Threads(queries::threads(ctx, agent, &page)?))

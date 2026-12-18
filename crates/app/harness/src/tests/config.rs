@@ -186,6 +186,35 @@ fn harness_registers_with_attribution_at_its_init() {
 }
 
 #[test]
+fn the_settings_query_answers_every_key_the_agents_file_sets_at_the_head() {
+    let world = world();
+    let chain = &world.chain;
+    let settings = |agent| {
+        let asked = Query::Settings { agent };
+        let Reply::Settings(settings) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!()
+        };
+        settings
+    };
+    let plain = settings(world.agent).expect("the agent's file reads as settings");
+    assert_eq!((plain.model.as_str(), plain.max_tokens), (MODEL, 1024));
+    assert_eq!(plain.provider.as_deref(), Some(PROVIDER));
+    assert_eq!(
+        plain.tool_continuation,
+        crate::config::ToolContinuation::Async
+    );
+    let sync = md(&scout()).replacen("+++\n", "+++\ntool_continuation = \"sync\"\n", 1);
+    commit(chain, ADA, CONFIG, &sync);
+    assert_eq!(
+        settings(world.agent).map(|read| read.tool_continuation),
+        Some(crate::config::ToolContinuation::Sync)
+    );
+    commit(chain, ADA, CONFIG, "+++\nmodel = 1\n+++\nhi\n");
+    assert_eq!(settings(world.agent), None, "a malformed file answers none");
+    assert_eq!(settings(world.bo), None, "a user is no agent");
+}
+
+#[test]
 fn a_card_is_the_setup_without_its_system_prompt() {
     let world = world();
     let chain = &world.chain;

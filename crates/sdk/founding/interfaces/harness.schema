@@ -6780,6 +6780,26 @@
       }
     ],
     [
+      "Option<Settings>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Settings"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Spoken>",
       {
         "enum": {
@@ -9319,6 +9339,11 @@
               92,
               "PostDetails",
               "Query__PostDetails"
+            ],
+            [
+              93,
+              "Settings",
+              "Query__Settings"
             ]
           ]
         }
@@ -10253,6 +10278,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Settings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
               ]
             ]
           }
@@ -11323,6 +11363,11 @@
               78,
               "PostDetails",
               "Reply__PostDetails"
+            ],
+            [
+              79,
+              "Settings",
+              "Reply__Settings"
             ]
           ]
         }
@@ -11839,6 +11884,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Session>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Settings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Settings>"
             ]
           }
         }
@@ -12942,6 +12999,61 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Settings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "String"
+              ],
+              [
+                "max_tokens",
+                "u32"
+              ],
+              [
+                "provider",
+                "Option<String>"
+              ],
+              [
+                "thinking",
+                "Option<Thinking>"
+              ],
+              [
+                "compact_at",
+                "Option<u64>"
+              ],
+              [
+                "server_tools",
+                "Vec<ServerTool>"
+              ],
+              [
+                "listen",
+                "Vec<String>"
+              ],
+              [
+                "tool_continuation",
+                "ToolContinuation"
+              ],
+              [
+                "opens_with",
+                "Vec<String>"
+              ],
+              [
+                "single_conversation",
+                "bool"
+              ],
+              [
+                "also_posts_in",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -14537,6 +14649,42 @@
               "Tool__Key"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "ToolContinuation",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Async",
+              "ToolContinuation__Async"
+            ],
+            [
+              1,
+              "Sync",
+              "ToolContinuation__Sync"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolContinuation__Async",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ToolContinuation__Sync",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

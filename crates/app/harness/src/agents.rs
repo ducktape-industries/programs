@@ -249,6 +249,19 @@ pub(crate) fn harnessed_agent(
         .map(|(agent, _)| agent))
 }
 
+pub(crate) fn settings_of(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<crate::config::Settings>, Error> {
+    let Some(agent) = harnessed_agent(ctx, number)? else {
+        return Ok(None);
+    };
+    let Ok((_, bytes)) = read(ctx, &agent.path, None) else {
+        return Ok(None);
+    };
+    Ok(crate::config::Settings::parse(&bytes).ok())
+}
+
 pub(crate) fn agent_named(ctx: &QueryCtx, number: AccountNumber) -> Result<Agent, Error> {
     harnessed_agent(ctx, number)?.ok_or_else(|| {
         not_found(format!(
@@ -473,8 +486,15 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          `bound` lists them), which hears it naming this one and wakes.\n\
          - Writes: everything written here is written as account {number}, sent by harness, \
          and the network allows only what it allows that account or harness.\n\
-         - Tools: each tool call runs in a later block, and its result arrives before the next \
-         model call.\n\
+         - Tools: each tool call runs in a later block. A result in before your next model \
+         call answers its call in place; a call still running is answered \"{receipt}\", and \
+         its result arrives later as an input of its own that wakes this conversation: never \
+         call again to fetch it. Under the default tool_continuation = \"async\" you are asked \
+         again as soon as any result or message arrives, so start a long call (a build, a \
+         wait), stay free for messages and other work meanwhile, and take its answer when it \
+         comes, or end the turn. With \"sync\" in your settings you are asked again only once \
+         every call you wait on is answered (detach: true leaves a call out), which suits one \
+         tight loop of calls, like writing code.\n\
          - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
          it); reply_to puts the post in a thread. \
          A message citation links to {chat_link} \
@@ -510,6 +530,7 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
         conversation = conversation_words(title, bound, also),
         chat_link = link_to(chat::PROGRAM, "<channel-id>/<seq>"),
         code_link = link_to(forge::PROGRAM, CODE_TAIL),
+        receipt = Body::RECEIPT,
     )
 }
 

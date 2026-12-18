@@ -1,5 +1,5 @@
-//! Agent Markdown configuration: model settings and route metadata in TOML front matter, with the ordinary system prompt as the body. PromptConfig preserves the
-//! file-only settings beside the public Config.
+//! An agent's settings file: TOML front matter whose every key `Settings` reads, then the system
+//! prompt as its body. Config is the part harness routes on; PromptConfig is the whole file read.
 use std::fmt;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -36,7 +36,19 @@ pub struct PromptConfig {
     pub also_posts_in: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolContinuation {
     #[default]
@@ -146,30 +158,70 @@ impl fmt::Display for Malformed {
     }
 }
 
-#[derive(Deserialize)]
+pub const IGNORED: &[&str] = &["service", "branches"];
+
+// every key a settings file takes, each one the file leaves out at its default
+#[derive(
+    Clone, Debug, PartialEq, Eq, Deserialize, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
 #[serde(deny_unknown_fields)]
-struct FrontMatter {
-    model: String,
-    max_tokens: u32,
-    thinking: Option<Thinking>,
+pub struct Settings {
+    pub model: String,
+    pub max_tokens: u32,
+    pub provider: Option<String>,
+    pub thinking: Option<Thinking>,
+    pub compact_at: Option<u64>,
     #[serde(default)]
-    server_tools: Vec<ServerTool>,
+    pub server_tools: Vec<ServerTool>,
     #[serde(default)]
-    listen: Vec<String>,
-    compact_at: Option<u64>,
-    #[serde(default, rename = "service")]
-    _service: Option<String>,
-    provider: Option<String>,
+    pub listen: Vec<String>,
     #[serde(default)]
-    tool_continuation: ToolContinuation,
+    pub tool_continuation: ToolContinuation,
     #[serde(default)]
-    opens_with: Vec<String>,
-    #[serde(default, rename = "branches")]
-    _branches: Option<bool>,
+    pub opens_with: Vec<String>,
     #[serde(default)]
-    single_conversation: bool,
+    pub single_conversation: bool,
     #[serde(default)]
-    also_posts_in: Vec<String>,
+    pub also_posts_in: Vec<String>,
+}
+
+impl Settings {
+    pub fn parse(bytes: &[u8]) -> Result<Settings, Malformed> {
+        settings_and_body(bytes).map(|(settings, _)| settings)
+    }
+
+    fn from_front(front: &str) -> Result<Settings, Malformed> {
+        let malformed = |error: toml::de::Error| Malformed::FrontMatter(error.message().into());
+        let mut matter: toml::Table = toml::from_str(front).map_err(malformed)?;
+        for key in IGNORED {
+            matter.remove(*key);
+        }
+        let settings = <Settings as Deserialize>::deserialize(toml::Value::Table(matter))
+            .map_err(malformed)?;
+        if settings.max_tokens == 0 {
+            return Err(Malformed::NoTokens);
+        }
+        if settings.compact_at == Some(0) {
+            return Err(Malformed::NoCompactAt);
+        }
+        let mut server_tools: Vec<ServerTool> = Vec::new();
+        for tool in settings.server_tools {
+            if !server_tools.contains(&tool) {
+                server_tools.push(tool);
+            }
+        }
+        Ok(Settings {
+            provider: settings.provider.filter(|provider| !provider.is_empty()),
+            server_tools,
+            ..settings
+        })
+    }
+}
+
+fn settings_and_body(bytes: &[u8]) -> Result<(Settings, &str), Malformed> {
+    let text = std::str::from_utf8(bytes).map_err(|_| Malformed::NotText)?;
+    let [_, front, _, body] = front_matter_parts(text)?;
+    Ok((Settings::from_front(front)?, body))
 }
 
 fn fence(line: &str) -> bool {
@@ -188,43 +240,27 @@ impl Config {
 
 impl PromptConfig {
     pub fn parse(bytes: &[u8]) -> Result<Self, Malformed> {
-        let text = std::str::from_utf8(bytes).map_err(|_| Malformed::NotText)?;
-        let [_, front, _, body] = front_matter_parts(text)?;
-        let matter: FrontMatter = toml::from_str(front)
-            .map_err(|error| Malformed::FrontMatter(error.message().to_owned()))?;
-        if matter.max_tokens == 0 {
-            return Err(Malformed::NoTokens);
-        }
-        if matter.compact_at == Some(0) {
-            return Err(Malformed::NoCompactAt);
-        }
-        let mut server_tools: Vec<ServerTool> = Vec::new();
-        for tool in matter.server_tools {
-            if !server_tools.contains(&tool) {
-                server_tools.push(tool);
-            }
-        }
-        let named = |name: Option<String>| name.filter(|name| !name.is_empty());
+        let (settings, body) = settings_and_body(bytes)?;
         let pin = Pin {
-            provider: named(matter.provider),
-            opens_with: matter.opens_with,
+            provider: settings.provider,
+            opens_with: settings.opens_with,
         };
         let config = Config {
-            model: matter.model,
-            max_tokens: matter.max_tokens,
+            model: settings.model,
+            max_tokens: settings.max_tokens,
             wait: None,
-            thinking: matter.thinking,
-            server_tools,
-            listen: matter.listen,
-            compact_at: matter.compact_at,
+            thinking: settings.thinking,
+            server_tools: settings.server_tools,
+            listen: settings.listen,
+            compact_at: settings.compact_at,
             system: body.trim().to_owned(),
-            single_conversation: matter.single_conversation,
+            single_conversation: settings.single_conversation,
         };
         Ok(Self {
             config,
             pin,
-            tool_continuation: matter.tool_continuation,
-            also_posts_in: matter.also_posts_in,
+            tool_continuation: settings.tool_continuation,
+            also_posts_in: settings.also_posts_in,
         })
     }
 

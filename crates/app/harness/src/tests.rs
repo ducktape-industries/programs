@@ -1186,6 +1186,11 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
         )),
         "{manual}"
     );
+    assert!(manual.contains(crate::Body::RECEIPT), "{manual}");
+    assert!(
+        !manual.contains("arrives before the next model call"),
+        "an outstanding call's result can come after the next model call: {manual}"
+    );
     let list = system[2]["text"].as_str().unwrap();
     assert!(list.starts_with("ducktape network programs:"), "{list}");
     assert_eq!(system[2]["cache_control"]["type"], "ephemeral");
@@ -1620,7 +1625,7 @@ fn a_post_asks_with_the_open_calls_receipt_and_a_result_during_that_ask_follows_
     assert!(called(chain).is_empty(), "the receipt asks nothing");
     world.mention("m2", "and also");
     let [asked] = called(chain).try_into().unwrap();
-    let sent = provider_body(chain, &asked).to_string();
+    let sent = provider_body(chain, &asked)["messages"].to_string();
     assert!(sent.contains("and also"), "{sent}");
     assert!(sent.contains(Body::RECEIPT), "{sent}");
     assert!(held(chain, thread).is_empty());
