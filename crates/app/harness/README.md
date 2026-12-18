@@ -438,7 +438,7 @@ run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a ro
 (`Rules`), the network's context whole or what changed (`Context`, `ContextChanged`), the system
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
-(`Call`), text another conversation of the same agent handed it (`Handed`), and the messages a turn ended without answering (`Unanswered`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
+(`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), and that a conversation given work rests with nothing left to wake it (`Resting`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
 line, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
 It counts as heard input, as the posts it replaced did, and `Record` refuses it too. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
@@ -560,7 +560,10 @@ post passes no turn (`turn.rs`), so the handoff is the conversation's first inpu
 that keeps a single conversation or already has a conversation hearing that place (bound there,
 or bound to a resource that covers it), or an agent that does not answer `by` (identity `Hears`),
 the account whose act gave it (an agent always answers its own act, as when it opens a task for
-itself); from anyone else it is refused. An
+itself); from anyone else it is refused. The conversation hearing the place a `Give` names, the one
+it opens or one already there, carries that place as given work (`given/`, `given-at/`) until the
+program's `CloseBound` for the resource or the conversation's close; a conversation that takes a
+closed one's place takes it over (`given.rs`). An
 accepted Forge review request (`opened` or `requested`, from forge's message namespace at a
 change's conversation, concerning an account the change names as reviewer) opens or reuses that
 reviewer's conversation bound to the change's conversation, through the one opening `Give` takes
@@ -820,7 +823,8 @@ stream whose listening run a harness update cut off is still heard through its e
 egress no longer holds its stream (checked on new code's first run and at the stream's
 deadline, never by the deadline alone), harness ends it with a notice that its end went
 unheard and how to read its result. A wait (`wait_for`, `Op::Wait`) keeps its own number and row
-(`Query::Wait`, `Waits` and `Armed` read it, and `Wakes` lists it). `wait_list` lists
+(`Query::Wait`, `Waits` and `Armed` read it, and `Wakes` lists it, as it lists a tag that handed
+the turn to an agent whose answer comes back to this conversation). `wait_list` lists
 this conversation's open waits, or with `all` the agent's waits across conversations,
 ended ones included. Both views are oldest first, take `limit` (20 if omitted), and
 answer `next` to pass as `cursor` for the following page. For every event
@@ -828,7 +832,9 @@ but a chat message harness arms it as a wake for the agent (wake's `WakeOn`, sen
 agent, and `Unwait` sends `Cancel`): a height, a pod's end, a forge change (its source
 moving, a review filed on it, its close, its merge or its leaving a merge queue; `until`
 waits only for its close, merge or leaving a merge queue, never a push or a review) or
-ref, or a files path. The wake's end, heard through attribution, ends the wait as a
+ref, a check on a forge commit ending (`status`: the next status forge records on that commit that
+is not `Pending`, in one context or any; refused once every check it names has ended), or a files
+path. The wake's end, heard through attribution, ends the wait as a
 `WaitOver` notice (`harness wait-over wait=N`) in the conversation that armed it, even when it ends inside its own
 `WakeOn`; a wake the agent cancels itself drops the wait it backed. A chat message wait
 stays harness's, a filter on what harness already hears from chat; the message that ends it
@@ -862,7 +868,15 @@ nothing due, no failure unresolved, not closed or external) with a record it hol
 nothing to move it again (no wake but a wait for a height, and no message wait), harness tells the
 conversation once (`harness unanswered`, each record by its id, who and where), which starts a
 turn; when it ends that way again, harness posts an `ended-unanswered` notice as the agent where
-the message was said, tells the manager once in the manager report, and lets the record go. A
+the message was said, tells the manager once in the manager report, and lets the record go. A conversation that carries
+given work and whose turn ends the same way with nothing to wake it again (no wake but a wait on a
+files path, which nothing has to write, and no message wait; a tag that handed the turn to an agent
+whose answer comes back here is a wake, `Wake::Handed`, read from `handed-by/`) is told once (`harness resting`, each
+place it was given by `given=`), which starts a turn: it takes the work's next step, waits on the
+event of whoever owns it, or finishes it. It is told again only after it hears something new (a
+post, a heard input, or a notice of harness's other than this one); a record still owed is asked
+first. harness reads this in a message it sends itself as the turn ends (`Rested { thread }`, from
+harness alone), so the posts the turn made, and the turn each one handed on, are heard first. A
 record whose message is gone is let go. When the conversation closes first, harness
 hands what is still owed to the agent's live conversation for each place (a closed bound one's
 place goes to the canonical one, a fresh one if none is open), as one heard input holding each

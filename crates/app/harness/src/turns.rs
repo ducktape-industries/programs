@@ -65,6 +65,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     if body.input() {
         thread.last_input = seq;
     }
+    crate::given::heard(ctx, thread.id, &body);
     let frame = Frame {
         seq,
         height: ctx.env().height,
@@ -1038,7 +1039,8 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     crate::public_activity::settled(ctx, &row)?;
-    crate::owed::rested(ctx, id).await
+    crate::owed::rested(ctx, id).await?;
+    crate::given::rest(ctx, id)
 }
 
 pub(crate) type Calls = Vec<(u64, String)>;

@@ -28,6 +28,7 @@ mod failures;
 mod gate;
 mod gateways;
 mod gather;
+mod given;
 pub use envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 mod heard_text;
 mod hearing;
@@ -188,7 +189,7 @@ mod op {
             description = "From the program bound to the egress role only: one event of a watched tool call's stream."
         )]
         Heard { watch: u64, event: Event },
-        #[tool_op(description = "As an agent harness runs: wake thread once when the event happens (a height, a chat message, a forge change or ref, a files path, a chat place clearing); each but a chat message is a wake harness arms as the agent. Returns the wait's id.", returns = u64)]
+        #[tool_op(description = "As an agent harness runs: wake thread once when the event happens (a height, a chat message, a forge change or ref, a check on a forge commit ending, a files path); each but a chat message is a wake harness arms as the agent. Returns the wait's id.", returns = u64)]
         Wait { thread: u64, event: WaitFor } = 18,
         #[tool_op(description = "Cancel an open wait. The agent that made it.", example = examples::unwait)]
         Unwait { wait: u64 },
@@ -428,6 +429,10 @@ mod op {
             example = examples::respell_place_keys
         )]
         RespellPlaceKeys { limit: u64 } = 91,
+        #[tool_op(
+            description = "From harness itself only, as a turn ends in a conversation carrying given work: once the posts and calls that turn made are heard, tells that conversation it rests when nothing is left to wake it, once until it hears something new."
+        )]
+        Rested { thread: u64 } = 92,
     }
 }
 pub use op::Op;
@@ -1404,6 +1409,11 @@ pub enum WaitFor {
         n: u64,
         until: Until,
     },
+    Status {
+        repo: String,
+        commit: String,
+        context: Option<String>,
+    },
 }
 
 // how a change must end for a `Settled` wait to be over: merged, closed, or either
@@ -1443,13 +1453,31 @@ pub struct WaitsNotOver {
 pub enum Wake {
     Unseen,
     Turn,
-    Calls { open: u32 },
+    Calls {
+        open: u32,
+    },
     Flight,
-    Retry { at: u64 },
-    Wait { wait: u64 } = 6,
-    Stream { watch: u64 },
-    Booking { entry: u64 },
-    RetryAfter { at: u64, until: u64 },
+    Retry {
+        at: u64,
+    },
+    Wait {
+        wait: u64,
+    } = 6,
+    Stream {
+        watch: u64,
+    },
+    Booking {
+        entry: u64,
+    },
+    RetryAfter {
+        at: u64,
+        until: u64,
+    },
+    Handed {
+        taker: AccountNumber,
+        place: String,
+        thread: Option<u64>,
+    },
 }
 
 #[derive(
@@ -1591,7 +1619,7 @@ pub enum Query {
         state::BOOKED,
         state::BOOKINGS
     )]
-    #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking); none means nothing will.", example = examples::wakes)]
+    #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking, an agent it handed the turn to by a tag, whose answer hands it back); none means nothing will.", example = examples::wakes)]
     Wakes { thread: u64 },
     #[ask(Reply::AgentTools(AgentTools))]
     #[tool_query(description = "Every tool an agent gets on its next model call, each with where it comes from (harness's own, or a tool file's path and the snapshot it was read at), the shared tool files one of its own takes the place of, and why each tool file left out does not load.", example = examples::agent_tools)]
@@ -2565,6 +2593,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Move the rows keyed under a place's old spelling to the key harness reads".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::Rested { thread } => (
+            format!("Tell conversation {thread} if it rests with given work"),
+            vec![field("thread", Value::count(*thread))],
+        ),
         Op::Carried { carried, .. } => (
             format!(
                 "Send an op to {} as account {} from workspace call {}",
@@ -2732,6 +2764,7 @@ fn op_variants_only_append() {
             "Give",
             "WithdrawResumeNotices",
             "RespellPlaceKeys",
+            "Rested",
         ]
     );
 }
@@ -2852,7 +2885,7 @@ fn wait_for_variants_only_append() {
     assert_eq!(
         describe::variants::<WaitFor>(),
         [
-            "Height", "Pod", "Message", "Change", "Ref", "File", "Settled"
+            "Height", "Pod", "Message", "Change", "Ref", "File", "Settled", "Status"
         ]
     );
 }

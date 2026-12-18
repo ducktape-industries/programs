@@ -3138,6 +3138,11 @@
               14,
               "Unanswered",
               "HarnessNotice__Unanswered"
+            ],
+            [
+              15,
+              "Resting",
+              "HarnessNotice__Resting"
             ]
           ]
         }
@@ -3329,6 +3334,21 @@
               [
                 "height",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Resting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "given",
+                "Vec<String>"
               ]
             ]
           }
@@ -4928,6 +4948,11 @@
               91,
               "RespellPlaceKeys",
               "Op__RespellPlaceKeys"
+            ],
+            [
+              92,
+              "Rested",
+              "Op__Rested"
             ]
           ]
         }
@@ -5692,6 +5717,21 @@
             "named_fields": [
               [
                 "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Rested",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
                 "u64"
               ]
             ]
@@ -14224,6 +14264,22 @@
                 "u64"
               ],
               [
+                "handed-by/",
+                "()"
+              ],
+              [
+                "given/",
+                "()"
+              ],
+              [
+                "given-at/",
+                "()"
+              ],
+              [
+                "resting-told/",
+                "u64"
+              ],
+              [
                 "respelling",
                 "Respelling"
               ],
@@ -17141,6 +17197,11 @@
               6,
               "Settled",
               "WaitFor__Settled"
+            ],
+            [
+              7,
+              "Status",
+              "WaitFor__Status"
             ]
           ]
         }
@@ -17276,6 +17337,29 @@
       }
     ],
     [
+      "WaitFor__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "context",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "WaitRow",
       {
         "struct": {
@@ -17379,6 +17463,11 @@
               9,
               "RetryAfter",
               "Wake__RetryAfter"
+            ],
+            [
+              10,
+              "Handed",
+              "Wake__Handed"
             ]
           ]
         }
@@ -17419,6 +17508,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Wake__Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "taker",
+                "u64"
+              ],
+              [
+                "place",
+                "String"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

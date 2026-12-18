@@ -1,6 +1,6 @@
 //! Every table wake keeps: each wake and its account's index, what each kind of wake listens on
-//! while it is open (a scheduler entry, a pod's stream, a ref, change or path, a program's code), and
-//! for each ref, change or path the last wake an event of it reached.
+//! while it is open (a scheduler entry, a pod's stream, a ref, change, commit check or path, a
+//! program's code), and for each such key the last wake an event of it reached.
 use ::program::{AccountNumber, EntryId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use programs_contract::Entry;
@@ -34,6 +34,8 @@ pub const CHANGE_WAKES: Set<((String, u64), u64)> = Set::new("change/");
 pub const FORGE_COUNT: Item<u64> = Item::new("forge-count");
 pub const FILE_WAKES: Map<u64, FileWatch> = Map::new("file/");
 pub const PATH_WAKES: Set<(String, u64)> = Set::new("path/");
+pub type StatusKey = (String, String, Option<String>);
+pub const STATUS_WAKES: Set<(StatusKey, u64)> = Set::new("status/");
 pub const FIRED: Map<Vec<u8>, u64> = Map::new("fired/");
 pub const CLEAR_WAKES: Set<((String, Option<u64>), u64)> = Set::new("clear/");
 pub const CLEAR_BY: Set<((String, Option<u64>), AccountNumber, u64)> = Set::new("clear-by/");

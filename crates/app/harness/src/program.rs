@@ -400,6 +400,7 @@ impl Awaiting for Harness {
                 crate::resumed_lines::withdraw(&ctx, limit).await
             }
             Op::RespellPlaceKeys { limit } => crate::respelled::respell(&ctx, limit).await,
+            Op::Rested { thread } => crate::given::rested(&ctx, thread),
             Op::Covers {
                 resource,
                 place,

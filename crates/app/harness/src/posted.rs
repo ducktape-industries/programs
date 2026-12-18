@@ -6,15 +6,18 @@ use std::cell::RefCell;
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, unauthorized, unexpected_reply};
 use conversations::{Hearer, Hears, MsgRow, Posted, Resource};
 use identity_contract::{AccountNumber, Kind};
-use store::{Map, PageRequest};
+use store::{Map, PageRequest, Set};
 
 use crate::turn::{Answering, Place as _, Said, Turn, Who};
 
 pub const LAST_ANSWERED: Map<(String, Option<u64>), (AccountNumber, u64)> =
     Map::new("last-answered/");
 pub const HANDED: Map<(String, Option<u64>, AccountNumber), AccountNumber> = Map::new("handed/");
+pub type Handing = (AccountNumber, String, Option<u64>, AccountNumber);
+pub const HANDED_BY: Set<Handing> = Set::new("handed-by/");
 
 type Part = (String, Option<u64>);
+pub(crate) type Handoff = (String, Option<u64>, AccountNumber);
 
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
     let watch = ::conversations::Op::WatchPosts {
@@ -84,7 +87,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
     if let (true, Turn::Tagged(agent)) = (said.by_person, &turn) {
         hold(ctx, &part, row.seq, *agent)?;
     }
-    handed(ctx, &part, by_agent, &turn);
+    handed(ctx, &part, by_agent, &turn)?;
     crate::agents::posted(ctx, &row, &posted.author, turn.takers())
 }
 
@@ -140,20 +143,44 @@ pub(crate) fn took(
     part: &Part,
     agent: AccountNumber,
 ) -> Result<Option<AccountNumber>, Error> {
-    let key = (part.0.clone(), part.1, agent);
-    let handing = HANDED.get(ctx, &key)?;
-    HANDED.remove(ctx, &key);
+    let handing = HANDED.get(ctx, &(part.0.clone(), part.1, agent))?;
+    let_go(ctx, part, agent)?;
     Ok(handing)
 }
 
-pub(crate) fn handed(ctx: &ExecCtx, part: &Part, by_agent: Option<AccountNumber>, turn: &Turn) {
+pub(crate) fn handed(
+    ctx: &ExecCtx,
+    part: &Part,
+    by_agent: Option<AccountNumber>,
+    turn: &Turn,
+) -> Result<(), Error> {
     if let (Turn::Tagged(taker), Some(agent)) = (turn, by_agent) {
+        let_go(ctx, part, *taker)?;
         HANDED.put(ctx, &(part.0.clone(), part.1, *taker), &agent);
-        return;
+        HANDED_BY.insert(ctx, &(agent, part.0.clone(), part.1, *taker));
+        return Ok(());
     }
     for taker in turn.clone().takers() {
-        HANDED.remove(ctx, &(part.0.clone(), part.1, taker));
+        let_go(ctx, part, taker)?;
     }
+    Ok(())
+}
+
+fn let_go(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<(), Error> {
+    let key = (part.0.clone(), part.1, taker);
+    if let Some(hander) = HANDED.get(ctx, &key)? {
+        HANDED_BY.remove(ctx, &(hander, part.0.clone(), part.1, taker));
+    }
+    HANDED.remove(ctx, &key);
+    Ok(())
+}
+
+pub(crate) fn handed_by(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Handoff>, Error> {
+    let handing = HANDED_BY.scan(ctx, HANDED_BY.prefix_of(&agent))?;
+    Ok(handing
+        .into_iter()
+        .map(|(_, root_key, thread, taker)| (root_key, thread, taker))
+        .collect())
 }
 
 pub(crate) fn respell(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {

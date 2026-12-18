@@ -15,7 +15,7 @@ use programs_contract::Entry;
 use crate::state::{
     BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FILE_COUNT, FILE_WAKES,
     FIRED, FORGE_COUNT, FileWatch, LAST, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES,
-    SCHEDULED, TELLING, WAKE_REFS, WAKES,
+    SCHEDULED, STATUS_WAKES, TELLING, WAKE_REFS, WAKES,
 };
 use crate::{
     AccountNumber, Ended, Fired, Firing, KIND, Key, Op, PROGRAM, PageRequest, PageResponse, Until,
@@ -46,6 +46,14 @@ pub(crate) fn what(event: &WaitFor) -> String {
         WaitFor::Clear { channel_id, thread } => {
             format!("{} to clear", place_words(channel_id, *thread))
         }
+        WaitFor::Status {
+            repo,
+            commit,
+            context,
+        } => match context {
+            Some(context) => format!("{context} on commit {commit} in {repo} to end"),
+            None => format!("a check on commit {commit} in {repo} to end"),
+        },
     }
 }
 
@@ -80,6 +88,15 @@ fn normalized(event: WaitFor) -> Result<WaitFor, Error> {
         },
         WaitFor::File { path } => WaitFor::File {
             path: files::paths::join(&files::paths::segments(&path)?),
+        },
+        WaitFor::Status {
+            repo,
+            commit,
+            context,
+        } => WaitFor::Status {
+            repo,
+            commit: commit.to_ascii_lowercase(),
+            context,
         },
         other => other,
     })
@@ -150,6 +167,17 @@ pub(crate) async fn wake_on(ctx: &Ctx, event: WaitFor) -> Result<(), Error> {
             CLEAR_WAKES.insert(ctx, &(place.clone(), id));
             CLEAR_BY.insert(ctx, &(place, account, id));
             clear_wakes(ctx, true)?;
+        }
+        WaitFor::Status {
+            repo,
+            commit,
+            context,
+        } => {
+            known_repo(ctx, repo)?;
+            still_to_end(ctx, repo, commit, context.as_deref())?;
+            let key = (repo.clone(), commit.clone(), context.clone());
+            STATUS_WAKES.insert(ctx, &(key, id));
+            forge_wakes(ctx, true)?;
         }
     }
     let row = WakeRow {
@@ -245,6 +273,15 @@ fn disarm(ctx: &ExecCtx, row: &WakeRow) -> Result<(), Error> {
             CLEAR_WAKES.remove(ctx, &(place.clone(), row.id));
             CLEAR_BY.remove(ctx, &(place, row.account, row.id));
             clear_wakes(ctx, false)
+        }
+        WaitFor::Status {
+            repo,
+            commit,
+            context,
+        } => {
+            let key = (repo.clone(), commit.clone(), context.clone());
+            STATUS_WAKES.remove(ctx, &(key, row.id));
+            forge_wakes(ctx, false)
         }
         WaitFor::Height { .. }
         | WaitFor::Pod { .. }
@@ -552,10 +589,14 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
         }
         forge::Watched::Opened { .. }
         | forge::Watched::Dispatched { .. }
-        | forge::Watched::Status { .. }
         | forge::Watched::Edited { .. }
         | forge::Watched::Staged { .. }
         | forge::Watched::Head { .. } => Ok(()),
+        forge::Watched::Status {
+            repo,
+            commit,
+            status,
+        } => ended_check(ctx, repo, commit, status),
         forge::Watched::Left {
             repo,
             n,
@@ -619,6 +660,101 @@ fn ended_change(
         ending,
     };
     fire(ctx, key, fired)
+}
+
+fn ended_check(
+    ctx: &ExecCtx,
+    repo: String,
+    commit: String,
+    status: forge::CommitStatus,
+) -> Result<(), Error> {
+    if status.state == forge::CheckState::Pending {
+        return Ok(());
+    }
+    let how = check_words(&repo, &commit, &status);
+    for context in [Some(status.context.clone()), None] {
+        let key = Key::Status {
+            repo: repo.clone(),
+            commit: commit.clone(),
+            context,
+        };
+        let fired = Fired::Status {
+            repo: repo.clone(),
+            commit: commit.clone(),
+            how: how.clone(),
+        };
+        fire(ctx, key, fired)?;
+    }
+    Ok(())
+}
+
+fn check_words(repo: &str, commit: &str, status: &forge::CommitStatus) -> String {
+    let state = match &status.state {
+        forge::CheckState::Superseded { by: Some(by) } => {
+            format!("was superseded by the run on {by}")
+        }
+        forge::CheckState::Superseded { by: None } => "was superseded".to_owned(),
+        state => state.word().to_owned(),
+    };
+    let reporter = who(Some(&status.reporter));
+    let log = status
+        .url
+        .as_ref()
+        .map_or(String::new(), |url| format!(" ({url})"));
+    let context = &status.context;
+    format!("{context} on commit {commit} in {repo} {state}, reported by {reporter}{log}")
+}
+
+fn still_to_end(
+    ctx: &QueryCtx,
+    repo: &str,
+    commit: &str,
+    context: Option<&str>,
+) -> Result<(), Error> {
+    let mut named = Vec::new();
+    let mut page = PageRequest::every();
+    loop {
+        let asked = forge::Query::Statuses {
+            repo: repo.to_owned(),
+            commit: commit.to_owned(),
+            page,
+        };
+        let found = match ctx.query(forge::PROGRAM, &asked)? {
+            forge::Reply::Statuses { page, .. } => page,
+            other => return Err(unexpected_reply(forge::PROGRAM, "Statuses", &other)),
+        };
+        named.extend(
+            found
+                .items
+                .into_iter()
+                .filter(|status| context.is_none_or(|context| status.context == context)),
+        );
+        let Some(next) = found.next else {
+            break;
+        };
+        page = PageRequest {
+            after: Some(next),
+            ..PageRequest::every()
+        };
+    }
+    let still_checking = named
+        .iter()
+        .any(|status| status.state == forge::CheckState::Pending);
+    let Some(last) = named.iter().max_by_key(|status| status.height) else {
+        return Ok(());
+    };
+    if still_checking {
+        return Ok(());
+    }
+    let which = match context {
+        Some(context) => format!("{context} on commit {commit} in {repo} has"),
+        None => format!("every check on commit {commit} in {repo} has"),
+    };
+    Err(wrong_state(format!(
+        "{which} ended already, the last {} at block {}: read forge's Statuses, or wake on a check that is still to end",
+        last.state.word(),
+        last.height
+    )))
 }
 
 fn node_at(ctx: &QueryCtx, path: &str, at: Option<BlobId>) -> Result<Option<files::Node>, Error> {
@@ -795,6 +931,18 @@ fn first_in(ctx: &QueryCtx, key: &Key, lo: u64, hi: u64) -> Result<Option<u64>, 
                 .limit(1);
             CLEAR_WAKES.scan(ctx, range)?.first().map(|(_, id)| *id)
         }
+        Key::Status {
+            repo,
+            commit,
+            context,
+        } => {
+            let head = (repo.clone(), commit.clone(), context.clone());
+            let range = STATUS_WAKES
+                .prefix_of(&head)
+                .after(STATUS_WAKES.key(&(head, lo)))
+                .limit(1);
+            STATUS_WAKES.scan(ctx, range)?.first().map(|(_, id)| *id)
+        }
     };
     Ok(found.filter(|id| *id <= hi))
 }
@@ -841,6 +989,7 @@ fn fired_words(ctx: &QueryCtx, row: &WakeRow, fired: &Fired) -> Result<String, E
         Fired::LeftQueue { repo, n, how } | Fired::Reviewed { repo, n, how } => {
             format!("change {n} in {repo} {how}")
         }
+        Fired::Status { how, .. } => how.clone(),
     })
 }
 
@@ -851,7 +1000,8 @@ fn hears(row: &WakeRow, fired: &Fired) -> bool {
         | Fired::Ended { .. }
         | Fired::Filed(_)
         | Fired::Cleared { .. }
-        | Fired::LeftQueue { .. } => true,
+        | Fired::LeftQueue { .. }
+        | Fired::Status { .. } => true,
     }
 }
 

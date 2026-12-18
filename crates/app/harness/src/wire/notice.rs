@@ -122,6 +122,13 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             (keys, text.clone())
         }
         HarnessNotice::Unanswered { calls } => (Vec::new(), unanswered(calls)),
+        HarnessNotice::Resting { given } => (
+            given
+                .iter()
+                .map(|place| format!("given={}", super::heard::quoted(place)))
+                .collect(),
+            RESTING.to_owned(),
+        ),
     }
 }
 
@@ -194,6 +201,7 @@ const CALL_CLOSED_EARLY: &str =
     "The service that streamed it stopped before its end, as a restart there does.";
 const RENEWED: &str = "Its waits and unanswered messages are here now.";
 const UNANSWERED: &str = "Your turn ended without answering these messages, each of which gave you the turn. Answer each in its thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads), with post (or network_call) naming its owed id. If this turn ends with one still unanswered, harness closes it as unanswered and marks it so where it was said.";
+const RESTING: &str = "This conversation carries work given to you, and your turn ended with nothing left to wake it: no call open, no wait, no booked run (a wait on a files path counts for nothing, since nothing has to write it). Take the work's next step now, or wait for the event that brings it from whoever owns it: a change, a check on a forge commit (status), a ref, a run's end, or a message from whoever acts next; or hand it on by tagging the agent who acts next, whose answer wakes you. Finished or handed on, close it with the program that gave it. You are told this once until something new reaches this conversation.";
 const CALL_REPLACED: &str = "Its result is lost: run it again if you still need it.";
 const CALL_MAY_RUN: &str = "This is not its result: what it ran may still be running there, so check before running it again.";
 pub(crate) const SYSTEM_CHANGED: &str = "Until the next summary these changes apply in place of the system prompt this conversation was sent, and replace any earlier list of them:";

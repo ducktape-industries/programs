@@ -53,6 +53,14 @@ pub(crate) fn what(event: &WaitFor) -> String {
             };
             format!("change {n} in {repo} to {how}")
         }
+        WaitFor::Status {
+            repo,
+            commit,
+            context,
+        } => match context {
+            Some(context) => format!("{context} on commit {commit} in {repo} to end"),
+            None => format!("a check on commit {commit} in {repo} to end"),
+        },
     }
 }
 
@@ -103,6 +111,15 @@ fn waking(event: &WaitFor) -> Option<wake::WaitFor> {
             repo: repo.clone(),
             n: *n,
             until: until(how),
+        },
+        WaitFor::Status {
+            repo,
+            commit,
+            context,
+        } => wake::WaitFor::Status {
+            repo: repo.clone(),
+            commit: commit.clone(),
+            context: context.clone(),
         },
     })
 }
@@ -379,6 +396,10 @@ pub(crate) fn waiting_in(
 
 pub(crate) fn height_only(ctx: &QueryCtx, wait: u64) -> Result<bool, Error> {
     Ok(wait_row(ctx, wait)?.is_some_and(|row| matches!(row.event, WaitFor::Height { .. })))
+}
+
+pub(crate) fn on_a_file(ctx: &QueryCtx, wait: u64) -> Result<bool, Error> {
+    Ok(wait_row(ctx, wait)?.is_some_and(|row| matches!(row.event, WaitFor::File { .. })))
 }
 
 pub(crate) fn waits_for_a_message(

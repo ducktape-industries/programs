@@ -241,6 +241,11 @@
               5,
               "Reviewed",
               "Fired__Reviewed"
+            ],
+            [
+              6,
+              "Status",
+              "Fired__Status"
             ]
           ]
         }
@@ -374,6 +379,29 @@
       }
     ],
     [
+      "Fired__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "how",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Firing",
       {
         "struct": {
@@ -457,6 +485,11 @@
               4,
               "Review",
               "Key__Review"
+            ],
+            [
+              5,
+              "Status",
+              "Key__Status"
             ]
           ]
         }
@@ -547,6 +580,29 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Key__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "context",
+                "Option<String>"
               ]
             ]
           }
@@ -1428,6 +1484,11 @@
               8,
               "Clear",
               "WaitFor__Clear"
+            ],
+            [
+              9,
+              "Status",
+              "WaitFor__Status"
             ]
           ]
         }
@@ -1590,6 +1651,29 @@
               [
                 "until",
                 "Until"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WaitFor__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "context",
+                "Option<String>"
               ]
             ]
           }

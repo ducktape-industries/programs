@@ -13,13 +13,14 @@ Wakes an account once on one event, wherever it runs: a harness agent, a bridge 
 | `Settled { repo, n, until }` | forge's watchers: its close, its merge and its leaving a merge line without landing, never a review | as `Change`, with `, so it will not be merged` (or `closed`) when it ends the other way |
 | `Program { program }` | the programs role's `Scheduled`: armed only while a `Set`, `Publish` or `Remove` of that program is still to land, else refused. It keeps the program's entry when armed and books its own `Due` at the earliest such height; there it reads `Program` again | `program P's code changed at block H from <old> to <new>`, `was set at block H, code <new>`, `was set again … with new params`, `was removed`; a change that did not land books the next one, or says `did not land, and none is scheduled now` |
 | `Clear { channel_id, thread }` | conversations' `Holders` for the chat room's place (a channel's foot, or a thread by its root's seq), read at arming and again on each `Placed` (conversations' `PlaceEvent::Cleared` at a chat room, watched only while a clear wake is open). The place is clear when every hold and draft there belongs to an account that itself waits for it to clear (its own included), so two accounts waiting on each other both go free while a third one drafting keeps them waiting. Clear at arming ends at once | `#<channel> is clear`, `thread R of #<channel> is clear` |
+| `Status { repo, commit, context }` | forge's watchers (`Forged` of a `Status`): a status reported on that commit that is not `Pending` (`Passed`, `Failed`, `Errored` or `Superseded`), in that context (such as `stable#mirror`), or in any when `context` is none. A repository forge doesn't hold is refused, and so is a check that has ended already: forge's `Statuses` for the commit name the context (or, with none, name any) and none of those is `Pending`. A commit nothing has reported on yet is armed | `<context> on commit <oid> in <repo> passed, reported by …` (`failed`, `errored`, `was superseded by the run on <oid>`), with the status's url in brackets when it names one |
 | `Message { … }` | refused: attribution already tells an account each message for it | |
 
-An event ends its ref's, change's or path's wakes one scheduled frame each, never all in one op: the op that hears it ends the first open wake armed before it, then books `Fan` for the two halves of the ids left for the next block, and each `Fan` frame does the same with its half. One frame's work is one wake on any network, metered or not, and N wakes end within about log2 of the id span in blocks. Only wakes armed before the event are in its range (`fired/` keeps, per key, the last id an event reached), so a wake armed while the fan runs waits for the next event. A review fans over the change's wakes under a key of its own (`Key::Review`), ending only the `Change` ones, so a review never moves where a settled wake's close or merge starts.
+An event ends its ref's, change's or path's wakes one scheduled frame each, never all in one op: the op that hears it ends the first open wake armed before it, then books `Fan` for the two halves of the ids left for the next block, and each `Fan` frame does the same with its half. One frame's work is one wake on any network, metered or not, and N wakes end within about log2 of the id span in blocks. Only wakes armed before the event are in its range (`fired/` keeps, per key, the last id an event reached), so a wake armed while the fan runs waits for the next event. A review fans over the change's wakes under a key of its own (`Key::Review`), ending only the `Change` ones, so a review never moves where a settled wake's close or merge starts. A status fans over two keys, its context's and the any-context one (`Key::Status`), so the end of one context never moves where another context's wakes start.
 
 A program wake is booked at the earliest change scheduled when it is armed (or when the one it booked did not land): a change scheduled later for an earlier height is heard at the booked block, since the programs role tells no one of a new schedule.
 
-`WaitFor` lists harness's first seven variants in harness's order, then `Program` and `Clear`. harness appends its own `Clear` right after its seven, so it turns each of its events into wake's (`waits::waking`) rather than reusing the bytes.
+`WaitFor` lists harness's first seven variants in harness's order, then `Program`, `Clear` and `Status`. harness's own list goes on with its own variants after its seven (`Status` is its eighth), so it turns each of its events into wake's (`waits::waking`) rather than reusing the bytes.
 
 wake hears forge (`Watch { deliver: [5] }`) only while a forge wake is open, and files (`Watch { deliver: [6] }`) only while a file wake is open: the first such wake turns the watch on, the last one over turns it off with an empty `deliver`.
 
@@ -53,10 +54,11 @@ Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown w
 | `pod/` | id | a pod wake still open from when wake followed pods: removed as it ends, never written |
 | `ref/`, `wake-ref/` | (repo, ref, id) ↔ id | ref and change wakes by the ref they follow |
 | `change/` | (repo, n, id) | change and settled wakes |
-| `forge-count`, `file-count` | | how many forge and file wakes are open |
+| `forge-count`, `file-count` | | how many forge (ref, change, settled and status) and file wakes are open |
 | `file/` | id | a file wake's path and node when armed |
 | `path/` | (path, id) | file wakes by path |
-| `fired/` | borsh of a ref, change, review, path or place key | the last wake id an event of that key reached |
+| `status/` | (repo, commit, context, id) | status wakes by commit and context (none for any) |
+| `fired/` | borsh of a ref, change, review, path, place or status key | the last wake id an event of that key reached |
 | `program/` | id | a program wake's entry when armed |
 | `clear/`, `clear-by/` | (place, id), (place, account, id) | clear wakes by place, and by place and account |
 | `clear-count` | | how many clear wakes are open |
@@ -69,7 +71,7 @@ Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown w
 
 wakes an account once on one event, for an agent, a bridge or any client alike: a
 block's height, a forge ref or change (moving, or settling merged or
-closed), a files path, or a program's next scheduled code change (`WakeOn`, `Cancel`).
+closed), a check on a forge commit ending, a files path, or a program's next scheduled code change (`WakeOn`, `Cancel`).
 It hears each from the program that has it (the scheduler role, forge's and files'
 watchers, the programs role) and tells the account through
 attribution, as a `Result` on its object `wake/<id>`, so a follower of attribution's

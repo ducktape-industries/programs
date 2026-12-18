@@ -308,6 +308,13 @@ pub(crate) async fn close_bound(
     resource: ::conversations::Resource,
 ) -> Result<(), Error> {
     let its_own = crate::gate::from_its_program(ctx, &resource)?;
+    if its_own {
+        let place = crate::Place::Resource {
+            resource: resource.clone(),
+            root: None,
+        };
+        crate::given::ended(ctx, &place.key())?;
+    }
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
         match its_own {
             true => shut(ctx, id).await?,
@@ -339,6 +346,7 @@ async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::extensions::settled(ctx, thread.id)?;
     crate::routes::released(ctx, thread.id);
     crate::covers::released(ctx, thread.id)?;
+    crate::given::shut(ctx, thread.id)?;
     crate::owed::closing(ctx, id)?;
     crate::external::closing(ctx, &mut thread)?;
     let asking = thread.asking != crate::Asking::Idle;

@@ -38,6 +38,12 @@ enum EventArgs {
     File {
         path: String,
     },
+    Status {
+        repo: String,
+        commit: String,
+        #[serde(default)]
+        context: Option<String>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -90,6 +96,15 @@ fn waited(ctx: &ExecCtx, event: EventArgs) -> Result<WaitFor, Error> {
         },
         EventArgs::Ref { repo, reference } => WaitFor::Ref { repo, reference },
         EventArgs::File { path } => WaitFor::File { path },
+        EventArgs::Status {
+            repo,
+            commit,
+            context,
+        } => WaitFor::Status {
+            repo,
+            commit,
+            context,
+        },
     };
     Ok(event)
 }
@@ -107,7 +122,7 @@ fn repo_schema() -> Value {
 
 impl Tool for For {
     const NAME: &'static str = "wait_for";
-    const DESCRIPTION: &'static str = "Wake this conversation once when an event happens. The event comes as one message saying what happened. Events: a `message` in a chat channel (only from one account with `from`, only one that mentions you, writes to you directly or reacts to your message with `mentions_me`; a reaction on your message counts as a message here; whoever writes it, even someone you don't otherwise hear); a forge `change` whose source branch moves, that is reviewed, or that is closed or merged (one already closed or merged is refused), or with `until` only once it is merged, closed or either, its pushes heard by nothing (a change that ends the other way still ends the wait, saying so), and either kind ends when forge takes the change out of a merge queue, saying why; a forge `ref` that moves (a branch's name alone is its refs/heads/ ref); a block's `height` (later than the current one), or `in`, a number of blocks counted from the block this call runs in, which stays right however long the reply that makes the call took to come; a `file` of files that a commit changes (a file's bytes, mode or meta; anything below a directory; or the path being made or removed). A message said to you where another of your conversations is bound is that one's, and leaves the wait. A message that arrives first wakes you as usual, and the wait stays. Answers the wait's number, which wait_list shows and wait_cancel takes.";
+    const DESCRIPTION: &'static str = "Wake this conversation once when an event happens. The event comes as one message saying what happened. Events: a `message` in a chat channel (only from one account with `from`, only one that mentions you, writes to you directly or reacts to your message with `mentions_me`; a reaction on your message counts as a message here; whoever writes it, even someone you don't otherwise hear); a forge `change` whose source branch moves, that is reviewed, or that is closed or merged (one already closed or merged is refused), or with `until` only once it is merged, closed or either, its pushes heard by nothing (a change that ends the other way still ends the wait, saying so), and either kind ends when forge takes the change out of a merge queue, saying why; a forge `ref` that moves (a branch's name alone is its refs/heads/ ref); a forge commit's check that ends (`status`: passed, failed, errored or superseded), in one `context` as forge's statuses name it (like gates#tests) or in any, as a release or CI job reports its end (one whose checks have all ended is refused, so arm it after the push or dispatch that starts them); a block's `height` (later than the current one), or `in`, a number of blocks counted from the block this call runs in, which stays right however long the reply that makes the call took to come; a `file` of files that a commit changes (a file's bytes, mode or meta; anything below a directory; or the path being made or removed), which wakes you only if something writes it: wait on the event of what makes it, such as a run's end or a check, where there is one. A message said to you where another of your conversations is bound is that one's, and leaves the wait. A message that arrives first wakes you as usual, and the wait stays. Answers the wait's number, which wait_list shows and wait_cancel takes.";
     const WRITES: bool = true;
     type Args = ForArgs;
 
@@ -139,6 +154,14 @@ impl Tool for For {
             json!({ "path": { "type": "string", "description": "an absolute path, like /shared/tools/warm-pod" } }),
             &["path"],
         );
+        let status = object(
+            json!({
+                "repo": repo_schema(),
+                "commit": { "type": "string", "description": "the commit's full id, as the push or dispatch that starts its checks names it" },
+                "context": { "type": "string", "description": "one check's context, as forge's statuses name it (like gates#tests); any check's end if omitted" },
+            }),
+            &["repo", "commit"],
+        );
         let event = json!({
             "type": "object",
             "description": "exactly one of these",
@@ -146,6 +169,7 @@ impl Tool for For {
                 "message": message,
                 "change": change,
                 "ref": reference,
+                "status": status,
                 "height": { "type": "integer", "description": "the block to wake at, later than the current one" },
                 "in": { "type": "integer", "minimum": 1, "description": "instead of height: how many blocks to wait, counted from the block this call runs in" },
                 "file": file,
@@ -262,5 +286,5 @@ impl Tool for Cancel {
 fn clear_is_not_a_harness_wait() {
     let event = json!({"clear": {"channel": "general"}});
     assert!(serde_json::from_value::<EventArgs>(event).is_err());
-    assert!(abi::decode::<WaitFor>(&[7]).is_err());
+    assert!(abi::decode::<WaitFor>(&[8]).is_err());
 }

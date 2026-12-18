@@ -1,11 +1,12 @@
-//! What will wake a conversation again (`Query::Wakes`): each thing harness keeps that will, so
-//! an empty answer says nothing will, and the conversation sits until someone writes to it.
+//! What will wake a conversation again (`Query::Wakes`): each thing harness keeps that will, a tag
+//! that handed the turn on included, so an empty answer says nothing will, and the conversation
+//! sits until someone writes to it.
 use ::program::{Error, QueryCtx};
 
 use crate::agents::thread;
 use crate::bookings::{Reach, reach};
 use crate::state::{ARMED, BOOKED, BOOKINGS, FLIGHTS, MODEL_ASKS, RETRIES, STREAMING};
-use crate::{Asking, Wake};
+use crate::{Asking, Place, ThreadRow, Wake};
 
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
     let row = thread(ctx, id)?;
@@ -50,5 +51,31 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
             wakes.push(Wake::Booking { entry });
         }
     }
+    for (place, thread, taker) in crate::posted::handed_by(ctx, row.agent)? {
+        if handed_back_here(ctx, &row, &place, thread)? {
+            wakes.push(Wake::Handed {
+                taker,
+                place,
+                thread,
+            });
+        }
+    }
     Ok(wakes)
+}
+
+fn handed_back_here(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    root_key: &str,
+    thread: Option<u64>,
+) -> Result<bool, Error> {
+    let Some(place) = Place::of_key(root_key) else {
+        return Ok(false);
+    };
+    let places = crate::agents::places_of(&place.room(), thread)?;
+    let hearing = match crate::conversations::heard_at(ctx, row.agent, &places)? {
+        Some((found, _, _)) => Some(found),
+        None => crate::conversations::current(ctx, row.agent)?,
+    };
+    Ok(hearing.is_some_and(|found| found.id == row.id))
 }

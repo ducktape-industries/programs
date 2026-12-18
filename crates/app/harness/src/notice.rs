@@ -73,6 +73,8 @@ pub enum HarnessNotice {
     },
     /// The messages that gave the agent its turn and that its turn ended without answering.
     Unanswered { calls: Vec<UnansweredCall> },
+    /// A conversation given work ended its turn with nothing left to wake it: the places it was given.
+    Resting { given: Vec<String> },
 }
 
 /// A message owed an answer where it was said: its line, who said it and where.
@@ -150,6 +152,7 @@ impl HarnessNotice {
             HarnessNotice::LeftOut { .. } => "left-out",
             HarnessNotice::Handed { .. } => "handed",
             HarnessNotice::Unanswered { .. } => "unanswered",
+            HarnessNotice::Resting { .. } => "resting",
         }
     }
 

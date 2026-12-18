@@ -69,6 +69,7 @@ mod read_tools;
 mod reads;
 mod receipts;
 mod refusals;
+mod resting;
 mod results;
 mod resume;
 mod retire_waits;

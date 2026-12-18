@@ -22,6 +22,8 @@ const POD: &str = "duckpond-7";
 const REPOS: Item<Vec<String>> = Item::new("repos");
 const CHANGES: Item<Vec<(String, u64, bool, forge::Revision)>> = Item::new("changes");
 const WATCHING: Item<Vec<u8>> = Item::new("watching");
+type Reported = (String, String, forge::CommitStatus);
+const STATUSES: Item<Vec<Reported>> = Item::new("statuses");
 const RUNNING: Item<Vec<Entry>> = Item::new("running");
 const PLANNED: Item<Vec<programs::Pending>> = Item::new("planned");
 const RENAMED: Item<Vec<(String, String)>> = Item::new("renamed");
@@ -56,6 +58,28 @@ impl Program for ForgeStand {
                 CHANGES.put(ctx, &changes);
             }
             forge::Op::Watch { deliver } => WATCHING.put(ctx, &deliver),
+            forge::Op::Status {
+                repo,
+                commit,
+                context,
+                state,
+                url,
+            } => {
+                let mut statuses = STATUSES.get(ctx)?.unwrap_or_default();
+                statuses.retain(|(at, of, kept)| {
+                    let same = *at == repo && *of == commit && kept.context == context;
+                    !same
+                });
+                let status = forge::CommitStatus {
+                    reporter: Principal::Root,
+                    context,
+                    state,
+                    url,
+                    height: ctx.env().height,
+                };
+                statuses.push((repo, commit, status));
+                STATUSES.put(ctx, &statuses);
+            }
             _ => return Err(invalid("the forge stand-in opens and closes changes")),
         }
         Ok(())
@@ -107,8 +131,25 @@ impl Program for ForgeStand {
                     },
                 })
             }
+            forge::Query::Statuses { repo, commit, .. } => {
+                let items = STATUSES
+                    .get(ctx)?
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(at, of, _)| *at == repo && *of == commit)
+                    .map(|(_, _, status)| status)
+                    .collect();
+                Ok(forge::Reply::Statuses {
+                    height,
+                    page: PageResponse {
+                        height,
+                        items,
+                        next: None,
+                    },
+                })
+            }
             _ => Err(invalid(
-                "the forge stand-in answers repositories and changes",
+                "the forge stand-in answers repositories, changes and statuses",
             )),
         }
     }
@@ -1376,4 +1417,101 @@ fn a_review_ends_a_change_wake_and_leaves_a_settled_one_to_its_merge() {
     let merge_words =
         format!("Wake {merged} is over: change 1 in notes was merged by account {ada} as abc123.");
     assert_eq!(world.told(ada), [review_words, merge_words]);
+}
+
+fn check_on(commit: &str, context: Option<&str>) -> WaitFor {
+    WaitFor::Status {
+        repo: "notes".into(),
+        commit: commit.into(),
+        context: context.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_check_ending_ends_the_wakes_on_its_context_and_on_any_context_alone() {
+    let mut world = world();
+    let create = forge::Op::Create {
+        repo: "notes".into(),
+        hash: HashKind::Sha1,
+    };
+    world.forge_op(&create);
+    let commit = "ab".repeat(20);
+    let tests = world
+        .wake_on(ADA, check_on(&commit, Some("ci#tests")))
+        .unwrap();
+    let any = world.wake_on(BO, check_on(&commit, None)).unwrap();
+    let lint = world
+        .wake_on(ADA, check_on(&commit, Some("ci#lint")))
+        .unwrap();
+    let (ada, bo) = (world.ada, world.bo);
+    let reported = |state| forge::Watched::Status {
+        repo: "notes".into(),
+        commit: commit.clone(),
+        status: forge::CommitStatus {
+            reporter: Principal::Account(bo),
+            context: "ci#tests".into(),
+            state,
+            url: Some("/shared/ci/tests/log".into()),
+            height: 2,
+        },
+    };
+    world.forged(reported(forge::CheckState::Pending));
+    world.after(1_000);
+    world.after(0);
+    assert!(world.told(ada).is_empty(), "a pending check ends nothing");
+    assert!(world.told(bo).is_empty(), "a pending check ends nothing");
+    world.forged(reported(forge::CheckState::Passed));
+    world.after(1_000);
+    world.after(0);
+    let words = format!(
+        "ci#tests on commit {commit} in notes passed, reported by account {bo} (/shared/ci/tests/log)"
+    );
+    assert_eq!(world.told(ada), [format!("Wake {tests} is over: {words}.")]);
+    assert_eq!(world.told(bo), [format!("Wake {any} is over: {words}.")]);
+    let other_context = world.row(lint).expect("the lint wake is kept");
+    assert_eq!(
+        other_context.ended, None,
+        "another context's end is its own"
+    );
+}
+
+#[test]
+fn a_check_that_has_ended_is_refused_and_one_still_running_is_armed() {
+    let world = world();
+    let create = forge::Op::Create {
+        repo: "notes".into(),
+        hash: HashKind::Sha1,
+    };
+    world.forge_op(&create);
+    let commit = "cd".repeat(20);
+    let report = |context: &str, state| forge::Op::Status {
+        repo: "notes".into(),
+        commit: commit.clone(),
+        context: context.into(),
+        state,
+        url: None,
+    };
+    world.forge_op(&report("ci#tests", forge::CheckState::Failed));
+    let ended = world
+        .wake_on(ADA, check_on(&commit, Some("ci#tests")))
+        .unwrap_err();
+    assert_eq!(ended.code, code::WRONG_STATE, "{}", ended.message);
+    let every = world.wake_on(ADA, check_on(&commit, None)).unwrap_err();
+    assert_eq!(every.code, code::WRONG_STATE, "{}", every.message);
+    world.forge_op(&report("ci#lint", forge::CheckState::Pending));
+    world
+        .wake_on(ADA, check_on(&commit, None))
+        .expect("a check still running is waited on");
+    world
+        .wake_on(ADA, check_on(&commit, Some("ci#lint")))
+        .expect("its own context too");
+    world
+        .wake_on(ADA, check_on(&"ef".repeat(20), Some("ci#tests")))
+        .expect("a commit no check has reported on yet is waited on");
+    let elsewhere = WaitFor::Status {
+        repo: "nowhere".into(),
+        commit,
+        context: None,
+    };
+    assert!(world.wake_on(ADA, elsewhere).is_err());
 }

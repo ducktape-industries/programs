@@ -266,6 +266,7 @@ pub(crate) fn open(
 
 fn took_over(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
     HEIRS.put(ctx, &from, &to);
+    crate::given::carried(ctx, from, to)?;
     crate::waits::carried(ctx, from, to)
 }
 
@@ -285,6 +286,7 @@ pub(crate) fn carry_to_heir(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let Some(taken_by) = heir(ctx, id)? else {
         return Ok(());
     };
+    crate::given::carried(ctx, id, taken_by.id)?;
     crate::waits::carried(ctx, id, taken_by.id)
 }
 
@@ -416,14 +418,16 @@ pub(crate) fn given(
         root: None,
     };
     let key = place.key();
-    if heard_at(ctx, agent.number, std::slice::from_ref(&key))?.is_some() {
+    if let Some((row, _, _)) = heard_at(ctx, agent.number, std::slice::from_ref(&key))? {
+        crate::given::given(ctx, row.id, &key);
         return Ok(None);
     }
     let by = Principal::Account(by);
-    let Some((mut row, key, _)) = given_at(ctx, &agent, place, &by)? else {
+    let Some((mut row, heard_at_key, _)) = given_at(ctx, &agent, place, &by)? else {
         return Ok(None);
     };
-    crate::agents::start_given(ctx, &mut row, resource, &by, key)?;
+    crate::given::given(ctx, row.id, &key);
+    crate::agents::start_given(ctx, &mut row, resource, &by, heard_at_key)?;
     Ok(Some(row.id))
 }
 

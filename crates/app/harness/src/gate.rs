@@ -188,6 +188,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Register
         | Op::WithdrawResumeNotices { .. }
         | Op::RespellPlaceKeys { .. }
+        | Op::Rested { .. }
         | Op::IndexChannels { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed
