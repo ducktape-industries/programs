@@ -37,6 +37,14 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   The view lists an item with a newer unread post than it listed before, and dots each row whose
   item is here: the centre owns read, so a read anywhere on the device takes the dot away. A host
   before level 65 refuses it `unknown_request`, and no row is dotted or listed by a notice.
+  Pressing a row, in Desk or Workspace, reads every notice its item holds (`read.rs`): for each
+  unread row the centre files under it, the view asks the oldest unread link (`slot.oldest_unread`),
+  and tells that link's conversation read through its own newest message (conversations' `Newest`
+  for a resource's conversation, `PartHeads` for a part's, such as a page block's comments;
+  `host.shown` with `since` and `read_to` at it), every thread included, until none is left in a
+  conversation not yet told. A notice linked to no conversation is read as the pressed item's pane
+  comes to the front; that changes the centre's unread, and the press goes on from there until
+  nothing the item holds is unread. The press reads; it does not close or move any pane.
 - `slot.rail`: the programs the app offers, with their labels, groups and unread badges.
 - `slot.findable`: the view hands the host its rows, which Search shows under Items.
 - `slot.trails` (level 85): the view hands the host, for each item a pane shows that sits within

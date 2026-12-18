@@ -3,6 +3,7 @@
 //! and the reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
 mod model;
 mod notifier;
+mod read;
 mod render;
 mod resources;
 mod shape;
@@ -76,6 +77,8 @@ pub struct Sidebar {
     rail: SlotRail,
     #[serde(skip)]
     unread: Option<SlotUnread>,
+    #[serde(skip)]
+    pressed: BTreeMap<(String, String), read::Pressed>,
     #[serde(skip)]
     listed: BTreeSet<String>,
     #[serde(skip)]
@@ -416,6 +419,7 @@ impl View for Sidebar {
                 view.unread = Some(unread);
                 view.settle_items(cx);
                 view.settle(cx);
+                view.walk_pressed(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the slot's unread items", &refused),
@@ -1074,11 +1078,17 @@ impl Sidebar {
         self.picked = Some(spot.clone());
         match spot {
             Spot::Row(key) => {
+                if let Some(item) = self.rows.open.get(key).cloned() {
+                    self.read_notices(&item.program, &item.item, cx);
+                }
                 let link = (self.rows.open.get(key)).and_then(|item| self.item_link(item));
                 self.open(link, cx);
             }
             Spot::Folder(folder) => self.toggle_held(Holder::Folder(*folder), cx),
             Spot::Filed(address) => {
+                if let Some((program, item)) = workspace::resource(address) {
+                    self.read_notices(&program, &item, cx);
+                }
                 let link = ducklink::on_chain(&self.chain, address);
                 self.look(link, cx);
             }
@@ -1101,6 +1111,66 @@ impl Sidebar {
             Spot::Refused => self.refused = None,
         }
         cx.notify();
+    }
+
+    fn read_notices(&mut self, program: &str, item: &str, cx: &mut Context<Self>) {
+        let key = (program.to_owned(), item.to_owned());
+        self.pressed.entry(key.clone()).or_default();
+        self.walk(key, cx);
+    }
+
+    fn walk_pressed(&mut self, cx: &mut Context<Self>) {
+        let keys: Vec<(String, String)> = self.pressed.keys().cloned().collect();
+        for key in keys {
+            self.walk(key, cx);
+        }
+    }
+
+    fn walk(&mut self, key: (String, String), cx: &mut Context<Self>) {
+        let held = self.rows.unread_held(&key.0, &key.1);
+        let Some(pressed) = self.pressed.get_mut(&key) else {
+            return;
+        };
+        if pressed.walking {
+            pressed.again = true;
+            return;
+        }
+        if held.is_empty() {
+            self.pressed.remove(&key);
+            return;
+        }
+        pressed.walking = true;
+        pressed.again = false;
+        let host = cx.host();
+        let reading = async move { read::read_through(&host, held).await };
+        cx.land(reading, move |view, read, cx| view.walked(key, read, cx))
+            .detach();
+    }
+
+    fn walked(
+        &mut self,
+        key: (String, String),
+        read: Result<read::Walked, view::host::Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let waiting = match read {
+            Ok(walked) => walked == read::Walked::Waiting,
+            Err(refused) => {
+                cx.log_refused("reading the pressed item's notices", &refused);
+                false
+            }
+        };
+        if !waiting {
+            self.pressed.remove(&key);
+            return;
+        }
+        let Some(pressed) = self.pressed.get_mut(&key) else {
+            return;
+        };
+        pressed.walking = false;
+        if std::mem::take(&mut pressed.again) {
+            self.walk(key, cx);
+        }
     }
 
     fn key_down(

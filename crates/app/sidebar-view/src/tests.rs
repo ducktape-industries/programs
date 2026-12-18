@@ -1900,6 +1900,177 @@ fn a_room_with_unread_posts_wears_the_dot_in_workspace_as_in_the_open_list() {
 }
 
 #[test]
+fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
+    use conversations::Conversations;
+    use std::cell::RefCell;
+    use view::methods::{SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread, refusal};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.host().never::<Asked<Programs>>();
+    let path = ["@ducktape-industries", "chat", "room", "notes", "7"];
+    let reply = ducklink::mint(
+        "testnet#0a1b2c3d",
+        "ducktape-industries/conversations",
+        &path,
+    )
+    .expect("a reply's link");
+    let links = Rc::new(RefCell::new(vec![reply]));
+    let held = links.clone();
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let heard = asked.clone();
+    cx.host().handle::<SlotOldestUnread>(move |item: SlotItem| {
+        heard.borrow_mut().push(item);
+        Ok(held.borrow_mut().pop())
+    });
+    cx.host().handle::<TellShown>(|_| Ok(()));
+    cx.host()
+        .handle::<Asked<Conversations>>(|query| match query {
+            conversations::Query::Newest { resources } => {
+                let heads = resources.into_iter().map(|resource| (resource, 9, false));
+                Ok(conversations::Reply::Newest(heads.collect()))
+            }
+            _ => Err(view::host::Error::new(
+                refusal::UNKNOWN_REQUEST,
+                "not asked here",
+            )),
+        });
+    let _view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    centre.send(unread(&[("chat", "notes", 3)]));
+    cx.run_until_parked();
+    assert!(
+        cx.find("unread-filed-chat/notes").is_some(),
+        "the reply lights the room"
+    );
+
+    cx.simulate_click("filed-chat/notes");
+    cx.run_until_parked();
+    let told = cx.host().requests::<TellShown>();
+    let notes = "@ducktape-industries/chat/room/notes";
+    assert!(
+        told.iter()
+            .any(|place| place.conversation == notes && place.since == 9 && place.read_to == 9),
+        "the room is read through its newest message, its unopened thread too: {told:?}"
+    );
+    let items: Vec<(String, String)> = (asked.borrow().iter())
+        .map(|item| (item.program.clone(), item.item.clone()))
+        .collect();
+    let notes = ("chat".to_owned(), "notes".to_owned());
+    assert_eq!(
+        items,
+        [notes.clone(), notes],
+        "asked until the centre has none left"
+    );
+}
+
+#[test]
+fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
+    use conversations::Conversations;
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use view::methods::{SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread, refusal};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.host().never::<Asked<Programs>>();
+    let chain = "testnet#0a1b2c3d";
+    let step = ducklink::mint(chain, "ducktape-industries/task", &["task", "5"]);
+    let step = step.expect("a task step's link");
+    let path = [
+        "@ducktape-industries",
+        "pages",
+        "page",
+        "p1",
+        "block:b2",
+        "4",
+    ];
+    let comment = ducklink::mint(chain, "ducktape-industries/conversations", &path);
+    let comment = comment.expect("a block comment's link");
+    let links = Rc::new(RefCell::new(VecDeque::from([step])));
+    let held = links.clone();
+    cx.host().handle::<SlotOldestUnread>(move |_: SlotItem| {
+        let mut held = held.borrow_mut();
+        let oldest = held.front().cloned();
+        if oldest
+            .as_deref()
+            .is_some_and(|link| link.contains("/conversations/"))
+        {
+            held.pop_front();
+        }
+        Ok(oldest)
+    });
+    cx.host().handle::<TellShown>(|_| Ok(()));
+    cx.host()
+        .handle::<Asked<Conversations>>(|query| match query {
+            conversations::Query::PartHeads { parts, .. } => {
+                let heads = parts.into_iter().map(|anchor| conversations::PartHead {
+                    anchor,
+                    count: 1,
+                    head: 4,
+                });
+                Ok(conversations::Reply::Parts(conversations::PageResponse {
+                    height: 0,
+                    items: heads.collect(),
+                    next: None,
+                }))
+            }
+            _ => Err(view::host::Error::new(
+                refusal::UNKNOWN_REQUEST,
+                "not asked here",
+            )),
+        });
+    let _view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    centre.send(unread(&[("chat", "notes", 2)]));
+    cx.run_until_parked();
+
+    cx.simulate_click("filed-chat/notes");
+    cx.run_until_parked();
+    assert!(
+        cx.host().requests::<TellShown>().is_empty(),
+        "a task step is the pane's to read"
+    );
+
+    let mut queued = links.borrow_mut();
+    queued.clear();
+    queued.push_back(comment);
+    drop(queued);
+    centre.send(unread(&[("chat", "notes", 1)]));
+    cx.run_until_parked();
+    let told = cx.host().requests::<TellShown>();
+    let block = "@ducktape-industries/pages/page/p1/block:b2";
+    assert!(
+        told.iter()
+            .any(|place| place.conversation == block && place.since == 4 && place.read_to == 4),
+        "the walk resumes and reads the block through its head: {told:?}"
+    );
+}
+
+#[test]
+fn pressing_an_unlit_row_reads_nothing() {
+    use view::methods::{SlotOldestUnread, TellShown};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Asked<Programs>>();
+    let _view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_click("filed-chat/notes");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<SlotOldestUnread>().is_empty());
+    assert!(cx.host().requests::<TellShown>().is_empty());
+}
+
+#[test]
 fn the_item_in_front_wears_the_raised_row_in_workspace_as_in_the_open_list() {
     use view::methods::WatchSlotWindows;
     let mut cx = TestAppContext::new();

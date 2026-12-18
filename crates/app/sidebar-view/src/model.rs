@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use view::methods::{ItemOf, ListRow, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
+use view::methods::{
+    ItemOf, ListRow, SlotItem, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows,
+};
 
 use crate::workspace;
 
@@ -397,6 +399,25 @@ impl Rows {
 
     pub(crate) fn is_unread(&self, program: &str, item: &str) -> bool {
         self.unread.contains(&self.key(program, item))
+    }
+
+    pub(crate) fn unread_held(&self, program: &str, item: &str) -> Vec<SlotItem> {
+        let key = self.key(program, item);
+        let held_here = |row: &&SlotUnreadItem| {
+            let program = self.current(&row.program);
+            match self.belongs(&program, &row.item) {
+                Some(Belongs::To(item)) => open_key(&program, &item) == key,
+                _ => false,
+            }
+        };
+        (self.listed_unread.iter())
+            .filter(|row| row.unread > 0)
+            .filter(held_here)
+            .map(|row| SlotItem {
+                program: row.program.clone(),
+                item: row.item.clone(),
+            })
+            .collect()
     }
 
     pub(crate) fn settled(&self, windows: &SlotWindows, unread: Option<&SlotUnread>) -> Writes {
