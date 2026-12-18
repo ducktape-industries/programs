@@ -453,6 +453,14 @@ impl Described for Ops {
                     role: "crosspond/release".into(),
                 },
             ),
+            op(
+                "Period",
+                "Bound how long, in ms of this network's block time, a link trusts a validator set of its network: once this network's block time is more than period past the time of the other network's block that last moved the trust (or of the Open or Repin that pinned it), the link takes no header until a Repin; null (every link's default) removes the bound. A link with a period and no known baseline takes no header either. The validators' vote, or the holder it named; not_found for no link.",
+                Op::Period {
+                    link: LINK,
+                    period: Some(14 * 24 * 60 * 60 * 1000),
+                },
+            ),
         ]
     }
 }
@@ -638,6 +646,11 @@ impl Described for Queries {
                     after: None,
                     limit: Some(8),
                 },
+            ),
+            query(
+                "Trust",
+                "How long a link trusts its validator set: period, the bound Period set in ms (null for none, the default), and since, the block time in ms the trust counts from (the other network's block that last moved it, or the Open or Repin that pinned it; null when not known yet); null for a handle no link has.",
+                Query::Trust { link: LINK },
             ),
         ]
     }

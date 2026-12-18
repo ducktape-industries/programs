@@ -464,3 +464,17 @@ fn the_relay_refuses_a_join_pinning_other_validators_than_its_newest_close_names
     );
     submit(&chain, STRANGER, &op).unwrap();
 }
+
+#[test]
+fn a_joined_link_trusts_from_the_block_its_join_header_was_signed_in() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    join(&chain, &built).unwrap();
+    let trust = ask(&chain, &Query::Trust { link: LINK }, |reply| match reply {
+        Reply::Trust(trust) => Some(trust),
+        _ => None,
+    });
+    let since = trust.and_then(|trust| trust.since);
+    assert_eq!(since, Some(1_000 + EPOCH_LENGTH));
+}

@@ -1,7 +1,8 @@
 //! The near end: on each head, for every link whose relays have an address, what this network owes,
 //! its acks and the pictures the other end's cards wait for, landed there, and what it is owed
-//! fetched back when no halo of ours has an address; a link without a peer confirms or joins.
-use abi::prove::{Asked, Found, Prove};
+//! fetched back when no halo of ours has an address; a frame under a set the receiving link does not
+//! trust goes after the headers of the set changes between; a link without a peer confirms or joins.
+use abi::prove::{Asked, Change, Changes, Found, Prove};
 use abi::{AccountNumber, BlobId, NetworkId};
 use crosspond::{Genesis, placed};
 use crosspond_contract::{
@@ -83,26 +84,30 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     let reads_cards = level.is_some_and(|level| level >= READS_CARDS);
     let still: Vec<u64> = owed.iter().map(|packet| packet.seq).collect();
     let unsent = unsent(ctx, link, theirs.next_in)?;
-    let delivering = delivery(ctx, link, peer, &ours, &theirs, unsent, reads_cards).await?;
-    if let Some(op) = delivering {
-        land(ctx, &mut there, op).await?;
-    }
+    let mut due = Vec::new();
+    due.extend(delivery(ctx, link, peer, &ours, &theirs, unsent, reads_cards).await?);
     if !answered.is_empty() {
         let outstanding = their_outbound(ctx, &mut there).await?;
-        let due = acks(ctx, link, peer, &ours, &theirs, answered, outstanding).await?;
-        if let Some(op) = due {
-            land(ctx, &mut there, op).await?;
-        }
+        due.extend(acks(ctx, link, peer, &ours, &theirs, answered, outstanding).await?);
     }
+    let page = async |_: &mut Stream, after: Option<u64>| hosted::changes(ctx, after).await;
+    let header = async |there: &mut Stream, header: Header| {
+        land(ctx, there, Op::Header { link: peer, header }).await
+    };
+    let landing = async |there: &mut Stream, op: Op| land(ctx, there, op).await;
+    let mut trusting = Trusting::of(&theirs);
+    let pushed = carry(&mut there, &mut trusting, due, page, header, landing).await?;
     if reads_cards {
         bring_pictures(ctx, &mut there, peer, &ours).await?;
     }
-    if fetches {
-        fetch(ctx, &mut there, link, &ours, still, reads_cards).await?;
-    }
+    let fetched = match fetches {
+        true => fetch(ctx, &mut there, link, &ours, still, reads_cards).await?,
+        false => Ok(()),
+    };
     carried::tell(ctx, &mut there, link, peer, &theirs).await?;
     carried::hear(ctx, &mut there, link, &ours).await?;
-    hosted::finish(ctx, there.id).await
+    hosted::finish(ctx, there.id).await?;
+    pushed.and(fetched)
 }
 
 async fn fetch(
@@ -112,7 +117,7 @@ async fn fetch(
     ours: &Link,
     still: Vec<u64>,
     reads_cards: bool,
-) -> Result<(), Error> {
+) -> Result<Result<(), Error>, Error> {
     let mut asks = vec![
         Ask::Deliveries {
             theirs: Box::new(ours.clone()),
@@ -128,13 +133,14 @@ async fn fetch(
             asks.push(Ask::Pictures { wanted });
         }
     }
+    let mut due = Vec::new();
     for ask in asks {
-        let Told::Due(due) = there.ask(ctx, &ask).await? else {
+        let Told::Due(owed) = there.ask(ctx, &ask).await? else {
             return Err(program::wrong_state(
                 "the relay answered a fetch with another",
             ));
         };
-        let Some(op) = due else {
+        let Some(op) = owed else {
             continue;
         };
         if !landable(&op, link) {
@@ -142,9 +148,140 @@ async fn fetch(
                 "the relay answered a fetch with an op for another link",
             ));
         }
-        hosted::submit(ctx, &op).await?;
+        due.push(*op);
     }
-    Ok(())
+    let page =
+        async |there: &mut Stream, after: Option<u64>| changes_there(ctx, there, after).await;
+    let header = async |_: &mut Stream, header: Header| {
+        hosted::land(ctx, &Op::Header { link, header }).await
+    };
+    let submit = async |_: &mut Stream, op: Op| hosted::submit(ctx, &op).await;
+    let mut trusting = Trusting::of(ours);
+    carry(there, &mut trusting, due, page, header, submit).await
+}
+
+async fn changes_there(
+    ctx: &Ctx,
+    there: &mut Stream,
+    after: Option<u64>,
+) -> Result<Changes, Error> {
+    match there.ask(ctx, &Ask::Changes { after }).await? {
+        Told::Changes(changes) => Ok(changes),
+        _ => Err(program::wrong_state(
+            "the relay answered Changes with another",
+        )),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trusting {
+    pub epoch: u64,
+    pub validators: Vec<Vec<u8>>,
+}
+
+impl Trusting {
+    pub fn of(link: &Link) -> Trusting {
+        Trusting {
+            epoch: link.trusted,
+            validators: seated(&link.validators),
+        }
+    }
+}
+
+fn seated(validators: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut seated = validators.to_vec();
+    seated.sort();
+    seated
+}
+
+fn carried_header(op: &Op) -> Option<&Header> {
+    match op {
+        Op::DeliverProven { header, .. } => header.as_ref(),
+        Op::Acked { acked, .. } => acked.header.as_ref(),
+        Op::DeliverCarded { header, .. }
+        | Op::PeerReads { header, .. }
+        | Op::Heard { header, .. } => header.as_ref(),
+        Op::Open { .. }
+        | Op::Repin { .. }
+        | Op::Close { .. }
+        | Op::Port { .. }
+        | Op::Send { .. }
+        | Op::SendFor { .. }
+        | Op::Header { .. }
+        | Op::Hold { .. }
+        | Op::Relays { .. }
+        | Op::Join { .. }
+        | Op::Door { .. }
+        | Op::Confirm { .. }
+        | Op::Halos { .. }
+        | Op::Genesis { .. }
+        | Op::Link { .. }
+        | Op::Introduce { .. }
+        | Op::Connect { .. }
+        | Op::Discovered { .. }
+        | Op::DiscoveryFailed { .. }
+        | Op::Period { .. }
+        | Op::SendAbout { .. }
+        | Op::DeliverPictures { .. }
+        | Op::Spoken { .. }
+        | Op::Offer { .. }
+        | Op::Withdraw { .. }
+        | Op::Request { .. }
+        | Op::Claim { .. }
+        | Op::Serve { .. }
+        | Op::Received { .. }
+        | Op::Failed { .. }
+        | Op::Cancel { .. }
+        | Op::Said { .. }
+        | Op::Unspoken { .. } => None,
+    }
+}
+
+pub fn rotated(op: &Op, trusting: &Trusting) -> bool {
+    carried_header(op).is_some_and(|header| seated(&header.validators) != trusting.validators)
+}
+
+pub async fn catch_up<T>(
+    through: &mut T,
+    trusting: &mut Trusting,
+    mut page: impl AsyncFnMut(&mut T, Option<u64>) -> Result<Changes, Error>,
+    mut land: impl AsyncFnMut(&mut T, Header) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut after = Some(trusting.epoch);
+    loop {
+        let Changes { changes, next } = page(through, after).await?;
+        for Change { epoch, header } in changes {
+            let validators = seated(&header.validators);
+            let trusted_already = validators == trusting.validators;
+            if trusted_already {
+                continue;
+            }
+            land(through, header).await?;
+            *trusting = Trusting { epoch, validators };
+        }
+        let Some(next) = next else {
+            return Ok(());
+        };
+        after = Some(next);
+    }
+}
+
+pub async fn carry<T>(
+    through: &mut T,
+    trusting: &mut Trusting,
+    due: Vec<Op>,
+    page: impl AsyncFnMut(&mut T, Option<u64>) -> Result<Changes, Error>,
+    header: impl AsyncFnMut(&mut T, Header) -> Result<(), Error>,
+    mut land: impl AsyncFnMut(&mut T, Op) -> Result<(), Error>,
+) -> Result<Result<(), Error>, Error> {
+    let caught = match due.iter().any(|op| rotated(op, trusting)) {
+        true => catch_up(through, trusting, page, header).await,
+        false => Ok(()),
+    };
+    for op in due {
+        land(through, op).await?;
+    }
+    Ok(caught)
 }
 
 pub(crate) async fn due_deliveries(

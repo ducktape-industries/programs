@@ -80,7 +80,8 @@ impl Program for Heard {
             | role::Query::Offers { .. }
             | role::Query::Carriage { .. }
             | role::Query::Open { .. }
-            | role::Query::Claimed { .. } => return Err(Error::new(code::UNSUPPORTED, "not here")),
+            | role::Query::Claimed { .. }
+            | role::Query::Trust { .. } => return Err(Error::new(code::UNSUPPORTED, "not here")),
         })
     }
 }

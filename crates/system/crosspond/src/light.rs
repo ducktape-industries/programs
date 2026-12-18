@@ -34,6 +34,7 @@ pub(crate) fn genesis(ctx: &QueryCtx, name: &[u8], time: u64) -> NetworkId {
 pub(crate) struct Checked {
     pub(crate) trusted: Trusted,
     pub(crate) header: Accepted,
+    pub(crate) time: u64,
 }
 
 pub(crate) fn check(ctx: &QueryCtx, link: &LinkRow, header: &Header) -> Result<Checked, Error> {
@@ -145,6 +146,7 @@ fn ed25519_simplex_finalize(
             height: settled.height,
             root,
         },
+        time: block.time,
     })
 }
 
@@ -454,6 +456,7 @@ impl Finalized {
 
 struct Block<'a> {
     height: u64,
+    time: u64,
     last: Option<&'a [u8]>,
 }
 
@@ -467,7 +470,7 @@ impl<'a> Block<'a> {
         let mut rest = bytes;
         let height = uint(&mut rest)?;
         array::<32>(&mut rest)?;
-        uint(&mut rest)?;
+        let time = uint(&mut rest)?;
         let frames = uint(&mut rest)?;
         let mut last = None;
         for _ in 0..frames {
@@ -478,7 +481,7 @@ impl<'a> Block<'a> {
         if !rest.is_empty() {
             return Err(invalid("the block runs on past its frames"));
         }
-        Ok(Block { height, last })
+        Ok(Block { height, time, last })
     }
 
     fn settled(&self) -> Result<Settled, Error> {

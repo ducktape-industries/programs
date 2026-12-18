@@ -355,6 +355,20 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Stop waiting to hear {role} from another network"),
             vec![link(id)],
         ),
+        Op::Period {
+            link: id,
+            period: Some(period),
+        } => (
+            "Bound how long a link trusts a validator set".to_owned(),
+            vec![link(id), field("period (ms)", Value::count(*period))],
+        ),
+        Op::Period {
+            link: id,
+            period: None,
+        } => (
+            "Let a link trust its validator set with no time bound".to_owned(),
+            vec![link(id)],
+        ),
     };
     describe::Description { title, fields }
 }

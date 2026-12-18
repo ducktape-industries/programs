@@ -60,6 +60,7 @@ pub(crate) struct Admitted {
     pub(crate) row: LinkRow,
     pub(crate) relays: Vec<Relay>,
     pub(crate) pairing: Pairing,
+    pub(crate) since: u64,
 }
 
 pub(crate) fn hex(id: &NetworkId) -> String {
@@ -142,7 +143,11 @@ pub(crate) fn admitted(
         closed: false,
         asked: None,
     };
-    let Checked { trusted, header } = light::check(ctx, &row, &header)?;
+    let Checked {
+        trusted,
+        header,
+        time,
+    } = light::check(ctx, &row, &header)?;
     let expected = Opened {
         network: held.home,
         peer: None,
@@ -162,5 +167,6 @@ pub(crate) fn admitted(
         row,
         relays,
         pairing,
+        since: time,
     })
 }

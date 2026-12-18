@@ -9,15 +9,15 @@ use crate::admit::Joining;
 use crate::queries::{
     cards, carriage, claimed, door as door_of, genesis, halos as halos_of, heard, holder, home,
     link_row, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
-    ports, receipts, relays, speaking, spoken, status, to, waiting,
+    ports, receipts, relays, speaking, spoken, status, to, trust_period, waiting,
 };
 #[cfg(feature = "light")]
 use crate::rules::carriage::{Hearing, Requesting};
 #[cfg(feature = "light")]
 use crate::rules::{
     Opening, Proving, Sending, acked, close, confirm, deliver, deliver_carded, deliver_pictures,
-    door, halos, hold, init, join, open, open_offered, peer_reads, port, relays as set_relays,
-    repin, replied, send, send_for, take_genesis, take_header,
+    door, halos, hold, init, join, open, open_offered, peer_reads, period as set_period, port,
+    relays as set_relays, repin, replied, send, send_for, take_genesis, take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 use abi::carrier;
@@ -125,6 +125,7 @@ impl Program for Crosspond {
                 let (carriages, next) = claimed(ctx, key, after, limit)?;
                 Ok(Reply::Carriages { carriages, next })
             }
+            Query::Trust { link } => Ok(Reply::Trust(trust_period(ctx, link)?)),
         }
     }
 }
@@ -299,6 +300,7 @@ impl Awaiting for Crosspond {
             Op::DiscoveryFailed { attempt, why } => {
                 crate::rules::introduction::failed(&ctx, attempt, why)
             }
+            Op::Period { link, period } => set_period(&ctx, link, period),
             Op::Discovered {
                 attempt,
                 header,

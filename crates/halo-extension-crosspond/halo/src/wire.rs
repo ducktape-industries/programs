@@ -1,5 +1,6 @@
 //! What two networks' relays say on a `crosspond/relay` stream: each ask and its answer, framed
 //! as a big-endian u32 length and the borsh bytes, at most a block's bytes.
+use abi::prove::Changes;
 use abi::role::halo::StreamId;
 use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -45,6 +46,9 @@ pub enum Ask {
     Carry {
         asking: Box<Asking>,
     },
+    Changes {
+        after: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -88,6 +92,7 @@ pub enum Told {
     Spoken(Option<Box<Speech>>),
     Carrying(Result<(String, u64), Refusal>),
     Part(Vec<u8>),
+    Changes(Changes),
 }
 
 pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {

@@ -1038,6 +1038,11 @@
               38,
               "Unspoken",
               "Op__Unspoken"
+            ],
+            [
+              39,
+              "Period",
+              "Op__Period"
             ]
           ]
         }
@@ -1584,6 +1589,25 @@
       }
     ],
     [
+      "Op__Period",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "period",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Port",
       {
         "struct": {
@@ -2119,6 +2143,26 @@
       }
     ],
     [
+      "Option<TrustPeriod>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "TrustPeriod"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<(u64, HomeCard)>>",
       {
         "enum": {
@@ -2567,6 +2611,11 @@
               29,
               "Claimed",
               "Query__Claimed"
+            ],
+            [
+              30,
+              "Trust",
+              "Query__Trust"
             ]
           ]
         }
@@ -2971,6 +3020,21 @@
       }
     ],
     [
+      "Query__Trust",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Waiting",
       {
         "struct": {
@@ -3165,6 +3229,11 @@
               28,
               "Carriages",
               "Reply__Carriages"
+            ],
+            [
+              30,
+              "Trust",
+              "Reply__Trust"
             ]
           ]
         }
@@ -3465,6 +3534,18 @@
       }
     ],
     [
+      "Reply__Trust",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<TrustPeriod>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Waiting",
       {
         "struct": {
@@ -3736,6 +3817,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "TrustPeriod",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "period",
+                "Option<u64>"
+              ],
+              [
+                "since",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

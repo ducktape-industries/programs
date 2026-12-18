@@ -1,6 +1,6 @@
 use super::*;
 
-fn votes() -> [Op; 5] {
+fn votes() -> [Op; 6] {
     [
         opening(&[1, 2, 3, 4], Some(THERE_LINK)),
         Op::Repin {
@@ -20,6 +20,10 @@ fn votes() -> [Op; 5] {
                 key: vec![5; 32],
                 at: "relay.there:9100".into(),
             }],
+        },
+        Op::Period {
+            link: LINK,
+            period: Some(1_000),
         },
     ]
 }

@@ -40,6 +40,7 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("Cancel", 36),
     ("Said", 37),
     ("Unspoken", 38),
+    ("Period", 39),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
@@ -71,6 +72,7 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("Carriage", 27),
     ("Open", 28),
     ("Claimed", 29),
+    ("Trust", 30),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];

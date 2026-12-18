@@ -17,8 +17,8 @@ use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
     CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK,
-    OFFERED, OPENED, OUTBOX, PAIRED, PEER_READS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS,
-    REPLIES, SETTLED, STATUSES, Step, TO, TOLD, Trusted, WAITING,
+    OFFERED, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS,
+    RELAYS, REPLIES, SETTLED, SINCE, STATUSES, Step, TO, TOLD, Trusted, WAITING,
 };
 use crate::{
     AccountNumber, Acked, Anchor, BORSH_LENGTH, Carded, Cards, CertificateKind, Changed, Delivery,
@@ -137,7 +137,7 @@ fn open_to(ctx: &QueryCtx, network: NetworkId) -> Result<Option<LinkId>, Error> 
 
 fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<LinkId, Error> {
     let (row, relays, ports) = offered_link(anchor)?;
-    keep_anchored(ctx, row, relays, ports)
+    keep_anchored(ctx, row, relays, ports, ctx.env().time)
 }
 
 fn offered_link(anchor: Anchor) -> Result<(LinkRow, Vec<Relay>, Vec<String>), Error> {
@@ -158,9 +158,10 @@ fn keep_anchored(
     row: LinkRow,
     relays: Vec<Relay>,
     ports: Vec<String>,
+    since: u64,
 ) -> Result<LinkId, Error> {
     let id = next_link(ctx)?;
-    keep(ctx, id, &row)?;
+    keep(ctx, id, &row, since)?;
     if !relays.is_empty() {
         RELAYS.put(ctx, &id, &relays);
     }
@@ -244,6 +245,52 @@ fn ours(ctx: &QueryCtx) -> Result<[u8; 32], Error> {
     }
 }
 
+fn fresh(ctx: &QueryCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
+    let (Some(period), Some(since)) = (PERIODS.get(ctx, &id)?, SINCE.get(ctx, &id)?) else {
+        return Ok(());
+    };
+    let now = ctx.env().time;
+    let lapsed = now.saturating_sub(since) > period;
+    if lapsed {
+        return Err(wrong_state(format!(
+            "the link to {} trusts a set from {since}, past its trust period of {period} ms at {now}: repin it",
+            row.name
+        )));
+    }
+    Ok(())
+}
+
+fn verified(ctx: &ExecCtx, id: LinkId, row: &LinkRow, header: &Header) -> Result<Checked, Error> {
+    fresh(ctx, id, row)?;
+    light::check(ctx, row, header)
+}
+
+fn trust(ctx: &ExecCtx, id: LinkId, row: &mut LinkRow, checked: Checked) {
+    let Checked {
+        trusted,
+        header,
+        time,
+    } = checked;
+    row.trusted = trusted;
+    row.header = Some(header);
+    SINCE.put(ctx, &id, &time);
+}
+
+pub(crate) fn period(ctx: &ExecCtx, id: LinkId, period: Option<u64>) -> Result<(), Error> {
+    steward(ctx)?;
+    link(ctx, id)?;
+    match period {
+        Some(period) => {
+            PERIODS.put(ctx, &id, &period);
+            if SINCE.get(ctx, &id)?.is_none() {
+                SINCE.put(ctx, &id, &ctx.env().time);
+            }
+        }
+        None => PERIODS.remove(ctx, &id),
+    }
+    Ok(())
+}
+
 fn pin(ctx: &ExecCtx, id: LinkId, row: &LinkRow) {
     let opened = Opened {
         network: row.network,
@@ -268,11 +315,12 @@ fn pair(
     Ok(())
 }
 
-fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
+fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Error> {
     introduction::finish(ctx, row.network)?;
     LINKED.insert(ctx, &(row.name.clone(), id));
     TO.insert(ctx, &(row.network, id));
     LINKS.put(ctx, &id, row);
+    SINCE.put(ctx, &id, &since);
     pin(ctx, id, row);
     Ok(())
 }
@@ -300,7 +348,7 @@ fn opened(ctx: &ExecCtx, opening: Opening) -> Result<LinkId, Error> {
     if let Some(peer) = row.peer {
         pair(ctx, row.network, peer, &row.trusted.validators, id)?;
     }
-    keep(ctx, id, &row)?;
+    keep(ctx, id, &row, ctx.env().time)?;
     Ok(id)
 }
 
@@ -346,10 +394,11 @@ pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
         row,
         relays,
         pairing,
+        since,
     } = admitted(ctx, joining, held, paired)?;
     let id = next_link(ctx)?;
     PAIRED.put(ctx, &pairing, &id);
-    keep(ctx, id, &row)?;
+    keep(ctx, id, &row, since)?;
     JOINED.put(ctx, &id, &door.roles);
     RELAYS.put(ctx, &id, &relays);
     let welcomed = door.welcome.and_then(|Welcome { role, op }| {
@@ -377,22 +426,21 @@ pub(crate) fn confirm(
             "link {id} is confirmed already, with the other end's link {held}"
         )));
     }
-    let Checked { trusted, header } = light::check(ctx, &row, &header)?;
+    let checked = verified(ctx, id, &row, &header)?;
     let expected = Opened {
         network: home(ctx)?,
         peer: Some(id),
         validators: ours(ctx)?,
     };
-    light::opened(&header.root, peer, &expected, &opened)?;
-    pair(ctx, row.network, peer, &trusted.validators, id)?;
+    light::opened(&checked.header.root, peer, &expected, &opened)?;
+    pair(ctx, row.network, peer, &checked.trusted.validators, id)?;
     row.peer = Some(peer);
     let newer = row
         .header
         .as_ref()
-        .is_none_or(|held| header.height > held.height);
+        .is_none_or(|held| checked.header.height > held.height);
     if newer {
-        row.trusted = trusted;
-        row.header = Some(header);
+        trust(ctx, id, &mut row, checked);
     }
     LINKS.put(ctx, &id, &row);
     pin(ctx, id, &row);
@@ -423,6 +471,7 @@ pub(crate) fn repin(
     row.kind = kind;
     row.trusted = Trusted { epoch, validators };
     LINKS.put(ctx, &id, &row);
+    SINCE.put(ctx, &id, &ctx.env().time);
     pin(ctx, id, &row);
     Ok(())
 }
@@ -710,26 +759,20 @@ fn proving_root(
             row.name
         )));
     }
-    let Checked {
-        trusted,
-        header: carried,
-    } = light::check(ctx, row, header)?;
-    if carried.height != height {
+    let checked = verified(ctx, id, row, header)?;
+    let carried = checked.header.height;
+    if carried != height {
         return Err(invalid(format!(
-            "the frame is proven at height {height}, and its header proves height {}",
-            carried.height
+            "the frame is proven at height {height}, and its header proves height {carried}"
         )));
     }
-    let newer = row
-        .header
-        .as_ref()
-        .is_none_or(|held| carried.height > held.height);
+    let root = checked.header.root;
+    let newer = row.header.as_ref().is_none_or(|held| carried > held.height);
     if newer {
-        row.trusted = trusted;
-        row.header = Some(carried.clone());
+        trust(ctx, id, row, checked);
         pin(ctx, id, row);
     }
-    Ok(carried.root)
+    Ok(root)
 }
 
 fn lowered(ctx: &ExecCtx, id: LinkId, next_out: u64) -> Result<(), Error> {
@@ -753,17 +796,17 @@ fn lowered(ctx: &ExecCtx, id: LinkId, next_out: u64) -> Result<(), Error> {
 
 pub(crate) fn take_header(ctx: &ExecCtx, id: LinkId, header: Header) -> Result<(), Error> {
     let mut row = open_link(ctx, id)?;
-    let Checked { trusted, header } = light::check(ctx, &row, &header)?;
+    let checked = verified(ctx, id, &row, &header)?;
+    let height = checked.header.height;
     let held = row.header.as_ref().map(|held| held.height);
-    if let Some(held) = held.filter(|held| header.height < *held) {
+    if let Some(held) = held.filter(|held| height < *held) {
         return Err(stale(format!(
-            "the link to {} holds a header proving height {held}, and this one proves height {}: send a later one",
-            row.name, header.height
+            "the link to {} holds a header proving height {held}, and this one proves height {height}: send a later one",
+            row.name
         )));
     }
-    if held != Some(header.height) {
-        row.trusted = trusted;
-        row.header = Some(header);
+    if held != Some(height) {
+        trust(ctx, id, &mut row, checked);
         LINKS.put(ctx, &id, &row);
         pin(ctx, id, &row);
     }

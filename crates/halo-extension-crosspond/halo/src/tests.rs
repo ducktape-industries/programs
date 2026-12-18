@@ -3,7 +3,15 @@ use crosspond_contract::{
     CertificateKind, Header, Link, LinkId, Op, Packet, Proven, Relay, StateProof, max_packet,
 };
 
-use crate::relay::{carried, delivered, dialable, fitted, undialable};
+use std::pin::pin;
+use std::task::{Context, Poll, Waker};
+
+use abi::prove::{Change, Changes};
+use program::Error;
+
+use crate::relay::{
+    Trusting, carried, carry, catch_up, delivered, dialable, fitted, rotated, undialable,
+};
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
@@ -93,6 +101,7 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
             theirs: Box::new(link(None)),
             still: vec![2, 3],
         },
+        Ask::Changes { after: Some(3) },
     ];
     let bytes: Vec<u8> = asks.iter().flat_map(framed).collect();
     let mut frames = Frames::default();
@@ -110,6 +119,10 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
     for told in [
         Told::Due(None),
         Told::Due(Some(Box::new(deliver(Vec::new())))),
+        Told::Changes(Changes {
+            changes: vec![change(4, &[1, 2])],
+            next: Some(4),
+        }),
     ] {
         frames.push(&framed(&told));
         assert_eq!(frames.next::<Told>().unwrap(), Some(told));
@@ -258,6 +271,170 @@ fn a_delivery_is_cut_to_what_one_frame_to_the_far_network_carries() {
         proof: proof(1),
     }];
     assert!(fitted("far", whole, deliver).is_err());
+}
+
+fn seats(keys: &[u8]) -> Vec<Vec<u8>> {
+    keys.iter().map(|key| vec![*key; 32]).collect()
+}
+
+fn change(epoch: u64, keys: &[u8]) -> Change {
+    Change {
+        epoch,
+        header: Header {
+            validators: seats(keys),
+            ..header()
+        },
+    }
+}
+
+fn trusting(epoch: u64, keys: &[u8]) -> Trusting {
+    Trusting {
+        epoch,
+        validators: seats(keys),
+    }
+}
+
+fn under(keys: &[u8]) -> Op {
+    Op::DeliverProven {
+        link: FAR,
+        height: 9,
+        header: Some(change(0, keys).header),
+        low: None,
+        packets: Vec::new(),
+    }
+}
+
+fn ready<T>(future: impl Future<Output = T>) -> T {
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+    match future.as_mut().poll(&mut context) {
+        Poll::Ready(value) => value,
+        Poll::Pending => panic!("a catch-up over answers already in hand waited"),
+    }
+}
+
+#[test]
+fn only_a_carried_header_of_another_set_than_the_trusted_one_needs_the_changes_between() {
+    let trusted = trusting(3, &[1, 2]);
+    assert!(!rotated(&deliver(Vec::new()), &trusted));
+    assert!(!rotated(&under(&[2, 1]), &trusted));
+    assert!(rotated(&under(&[1, 3]), &trusted));
+}
+
+#[test]
+fn a_catch_up_lands_each_new_set_in_epoch_order_page_by_page() {
+    let mut trusted = trusting(3, &[1, 2]);
+    let mut asked = Vec::new();
+    let mut landed = Vec::new();
+    let page = async |_: &mut (), after: Option<u64>| {
+        asked.push(after);
+        let changes = match after {
+            Some(3) => Changes {
+                changes: vec![change(5, &[1, 3]), change(6, &[3, 1])],
+                next: Some(6),
+            },
+            _ => Changes {
+                changes: vec![change(9, &[3, 4])],
+                next: None,
+            },
+        };
+        Ok::<_, Error>(changes)
+    };
+    let land = async |_: &mut (), header: Header| {
+        landed.push(header.validators);
+        Ok::<_, Error>(())
+    };
+    ready(catch_up(&mut (), &mut trusted, page, land)).unwrap();
+    assert_eq!(asked, vec![Some(3), Some(6)]);
+    assert_eq!(landed, vec![seats(&[1, 3]), seats(&[3, 4])]);
+    assert_eq!(trusted, trusting(9, &[3, 4]));
+}
+
+#[test]
+fn a_refused_change_stops_the_catch_up_at_the_last_set_it_took() {
+    let mut trusted = trusting(3, &[1, 2]);
+    let page = async |_: &mut (), _: Option<u64>| {
+        Ok::<_, Error>(Changes {
+            changes: vec![change(5, &[1, 3]), change(7, &[5, 6])],
+            next: None,
+        })
+    };
+    let land = async |_: &mut (), header: Header| match header.validators == seats(&[5, 6]) {
+        true => Err(program::wrong_state("no signer of the set before")),
+        false => Ok(()),
+    };
+    assert!(ready(catch_up(&mut (), &mut trusted, page, land)).is_err());
+    assert_eq!(trusted, trusting(5, &[1, 3]));
+}
+
+#[test]
+fn the_changes_between_go_before_the_frames_and_only_for_a_frame_under_another_set() {
+    let page = async |landed: &mut Vec<&str>, _: Option<u64>| {
+        landed.push("changes");
+        Ok::<_, Error>(Changes {
+            changes: vec![change(5, &[1, 3])],
+            next: None,
+        })
+    };
+    let header = async |landed: &mut Vec<&str>, _: Header| {
+        landed.push("header");
+        Ok::<_, Error>(())
+    };
+    let land = async |landed: &mut Vec<&str>, _: Op| {
+        landed.push("frame");
+        Ok::<_, Error>(())
+    };
+    let mut trusted = trusting(3, &[1, 2]);
+    let mut landed = Vec::new();
+    let due = vec![deliver(Vec::new()), under(&[1, 3])];
+    let caught = ready(carry(&mut landed, &mut trusted, due, page, header, land)).unwrap();
+    assert!(caught.is_ok());
+    assert_eq!(landed, ["changes", "header", "frame", "frame"]);
+    assert_eq!(trusted, trusting(5, &[1, 3]));
+}
+
+#[test]
+fn frames_under_a_trusted_set_ask_no_changes() {
+    let page = async |landed: &mut Vec<&str>, _: Option<u64>| {
+        landed.push("changes");
+        Ok::<_, Error>(Changes {
+            changes: Vec::new(),
+            next: None,
+        })
+    };
+    let header = async |_: &mut Vec<&str>, _: Header| Ok::<_, Error>(());
+    let land = async |landed: &mut Vec<&str>, _: Op| {
+        landed.push("frame");
+        Ok::<_, Error>(())
+    };
+    let mut trusted = trusting(3, &[1, 2]);
+    let mut landed = Vec::new();
+    let due = vec![deliver(Vec::new()), under(&[2, 1])];
+    let caught = ready(carry(&mut landed, &mut trusted, due, page, header, land)).unwrap();
+    assert!(caught.is_ok());
+    assert_eq!(landed, ["frame", "frame"]);
+}
+
+#[test]
+fn frames_still_land_when_the_other_end_answers_no_changes() {
+    let page = async |_: &mut Vec<&str>, _: Option<u64>| {
+        Err::<Changes, _>(program::wrong_state("the other end answers no Changes"))
+    };
+    let header = async |landed: &mut Vec<&str>, _: Header| {
+        landed.push("header");
+        Ok::<_, Error>(())
+    };
+    let land = async |landed: &mut Vec<&str>, _: Op| {
+        landed.push("frame");
+        Ok::<_, Error>(())
+    };
+    let mut trusted = trusting(3, &[1, 2]);
+    let mut landed = Vec::new();
+    let due = vec![under(&[1, 3]), deliver(Vec::new())];
+    let caught = ready(carry(&mut landed, &mut trusted, due, page, header, land)).unwrap();
+    assert!(caught.is_err());
+    assert_eq!(landed, ["frame", "frame"]);
+    assert_eq!(trusted, trusting(3, &[1, 2]));
 }
 
 #[test]

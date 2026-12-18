@@ -184,7 +184,7 @@ pub(crate) fn discovered(
     }
     row.header = Some(checked.header);
     row.trusted = checked.trusted;
-    let id = super::keep_anchored(ctx, row, relays, ports)?;
+    let id = super::keep_anchored(ctx, row, relays, ports, checked.time)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(())
 }

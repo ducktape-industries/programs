@@ -472,6 +472,10 @@ pub enum Op {
         link: LinkId,
         role: String,
     } = 38,
+    Period {
+        link: LinkId,
+        period: Option<u64>,
+    } = 39,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -590,6 +594,9 @@ pub enum Query {
         after: Option<u64>,
         limit: Option<u32>,
     } = 29,
+    Trust {
+        link: LinkId,
+    } = 30,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -639,6 +646,13 @@ pub enum Reply {
         carriages: Vec<(u64, Carriage)>,
         next: Option<u64>,
     } = 28,
+    Trust(Option<TrustPeriod>) = 30,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TrustPeriod {
+    pub period: Option<u64>,
+    pub since: Option<u64>,
 }
 
 pub const PROGRAM: &str = "crosspond";

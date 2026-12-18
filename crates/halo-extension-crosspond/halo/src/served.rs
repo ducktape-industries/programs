@@ -105,7 +105,8 @@ async fn pairings(
             | Ask::Waiting { .. }
             | Ask::Pictures { .. }
             | Ask::Spoken { .. }
-            | Ask::Carry { .. } => break,
+            | Ask::Carry { .. }
+            | Ask::Changes { .. } => break,
         }
     }
     hosted::finish(ctx, stream.id).await
@@ -191,6 +192,7 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
             reason::UNAUTHORIZED,
             "a request is served once, as the first ask of its stream that is a Carry",
         )))),
+        Ask::Changes { after } => hosted::changes(ctx, after).await.map(Told::Changes),
     }
 }
 
@@ -261,7 +263,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Failed { .. }
         | Op::Cancel { .. }
         | Op::Said { .. }
-        | Op::Unspoken { .. } => false,
+        | Op::Unspoken { .. }
+        | Op::Period { .. } => false,
     }
 }
 

@@ -1,12 +1,12 @@
 //! The host calls the relay makes: its lane's streams (`lane`), proofs of this network's rows
-//! (`prove`), the node's own ops, pooled (`submit`) or applied (`land`), the node it runs on
-//! (`placement`), its run's locks and the blobs it puts.
+//! (`prove`), the set changes its node kept (`prove.changes`), the node's own ops, pooled (`submit`)
+//! or applied (`land`), the node it runs on (`placement`), its run's locks and the blobs it puts.
 use abi::BlobId;
-use abi::prove::{Prove, Proved};
+use abi::prove::{Changes, Prove, ProveChanges, Proved};
 use abi::role;
 use abi::role::halo::{
-    BLOBS, BlobsAsk, LAND, LANE as LANE_TARGET, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, PROVE,
-    Placement, SUBMIT, StreamId,
+    BLOBS, BlobsAsk, LAND, LANE as LANE_TARGET, LOCK, LaneAsk, Lock, LockAsk, MAX_PAGE, PLACEMENT,
+    PROVE, PROVE_CHANGES, Placement, SUBMIT, StreamId,
 };
 use borsh::BorshDeserialize;
 use crosspond_contract::Op;
@@ -60,6 +60,16 @@ pub(crate) async fn finish(ctx: &Ctx, stream: StreamId) -> Result<(), Error> {
 
 pub(crate) async fn prove(ctx: &Ctx, asked: &Prove) -> Result<(u64, Proved), Error> {
     let answer = ctx.call_raw(PROVE, abi::encode(asked)).await?;
+    decoded(&answer)
+}
+
+pub(crate) async fn changes(ctx: &Ctx, after: Option<u64>) -> Result<Changes, Error> {
+    let asked = ProveChanges {
+        program: crosspond(ctx)?,
+        after,
+        limit: MAX_PAGE,
+    };
+    let answer = ctx.call_raw(PROVE_CHANGES, abi::encode(&asked)).await?;
     decoded(&answer)
 }
 

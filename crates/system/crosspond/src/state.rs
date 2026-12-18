@@ -7,7 +7,7 @@
 //! the cards taken from each link that wait for their pictures, the protocol versions each
 //! protocol role speaks here, those last told to each link and those each link proved it speaks
 //! at the height proven, the ported roles still to hear, the blobs offered over each link, and
-//! each blob requested from a link with the halo that claimed it and the requests served.
+//! each blob requested from a link with the halo that claimed it, the requests served, and how long each link trusts its set.
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
@@ -116,3 +116,5 @@ pub(crate) const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
 pub(crate) const CLAIMS: Set<(Vec<u8>, u64)> = Set::new("claims/");
 #[cfg(feature = "light")]
 pub(crate) const SERVED: Set<(LinkId, u64)> = Set::new("served/");
+pub(crate) const PERIODS: Map<LinkId, u64> = Map::new("trust-period/");
+pub(crate) const SINCE: Map<LinkId, u64> = Map::new("trusted-since/");

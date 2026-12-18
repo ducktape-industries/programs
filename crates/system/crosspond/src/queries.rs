@@ -6,12 +6,12 @@ use ::program::{Error, QueryCtx, unexpected_reply, wrong_state};
 
 use crate::state::{
     CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HOLDER, HOME, LINKED, LINKS, LOWS,
-    LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PORTS, RECEIPTS, RELAYS, SPOKEN, STATUSES, TO,
-    UNCLAIMED, WAITING,
+    LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RELAYS, SINCE, SPOKEN,
+    STATUSES, TO, UNCLAIMED, WAITING,
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Door, Genesis, Holder, HomeCard, Link, LinkId,
-    MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, Version,
+    MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version,
 };
 use abi::BlobId;
 
@@ -182,6 +182,16 @@ pub(crate) fn holder(ctx: &QueryCtx) -> Result<Holder, Error> {
 
 pub(crate) fn link_row(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Error> {
     Ok(LINKS.get(ctx, &link)?.map(link_of))
+}
+
+pub(crate) fn trust_period(ctx: &QueryCtx, link: LinkId) -> Result<Option<TrustPeriod>, Error> {
+    if LINKS.get(ctx, &link)?.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(TrustPeriod {
+        period: PERIODS.get(ctx, &link)?,
+        since: SINCE.get(ctx, &link)?,
+    }))
 }
 
 pub(crate) fn link_of(row: LinkRow) -> Link {

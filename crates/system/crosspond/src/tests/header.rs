@@ -308,3 +308,87 @@ fn a_first_delivery_may_carry_the_links_first_header() {
     deliver_carrying(&chain, &relayed, None, relayed.proven.clone()).unwrap();
     assert_eq!(held(&chain), Some(relayed.height));
 }
+
+fn trust_period(chain: &MockChain) -> Option<TrustPeriod> {
+    ask(chain, &Query::Trust { link: LINK }, |reply| match reply {
+        Reply::Trust(trust) => Some(trust),
+        _ => None,
+    })
+}
+
+fn bound(chain: &MockChain, period: Option<u64>) {
+    vote(chain, &Op::Period { link: LINK, period }).unwrap();
+}
+
+#[test]
+fn a_links_trust_counts_from_its_open_then_from_each_header_blocks_own_time() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    let opened = TrustPeriod {
+        period: None,
+        since: Some(0),
+    };
+    assert_eq!(trust_period(&chain), Some(opened));
+    chain.at(2, 50_000);
+    header(&chain, &epoch_of(&[1, 2, 3, 4])).unwrap();
+    let signed = TrustPeriod {
+        period: None,
+        since: Some(1_000 + EPOCH_LENGTH),
+    };
+    assert_eq!(trust_period(&chain), Some(signed));
+}
+
+#[test]
+fn a_link_with_no_period_takes_a_header_however_long_it_waited() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    chain.at(2, u64::MAX / 2);
+    header(&chain, &epoch_of(&[1, 2, 3, 4])).unwrap();
+    assert_eq!(trust(&chain), Some((1, Some(1))));
+}
+
+#[test]
+fn a_link_past_its_trust_period_takes_no_header_until_the_vote_repins_it() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    bound(&chain, Some(10_000));
+    let built = epoch_of(&[1, 2, 3, 4]);
+    chain.at(3, 10_001);
+    assert_eq!(code_of(header(&chain, &built)), code::WRONG_STATE);
+    assert_eq!(trust(&chain), Some((0, None)));
+    let repin = Op::Repin {
+        link: LINK,
+        epoch: 0,
+        kind: CertificateKind::Ed25519SimplexFinalize,
+        validators: seat_keys(&[1, 2, 3, 4]),
+    };
+    vote(&chain, &repin).unwrap();
+    header(&chain, &built).unwrap();
+    assert_eq!(trust(&chain), Some((1, Some(1))));
+}
+
+#[test]
+fn a_header_inside_the_period_is_taken_and_lifting_the_period_lets_a_lapsed_link_move() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    bound(&chain, Some(10_000));
+    chain.at(2, 10_000);
+    let built = there(vec![
+        Epoch::seated(&[1, 2, 3, 4], Vec::new()),
+        Epoch::seated(&[1, 2, 3, 4], Vec::new()),
+    ]);
+    header(&chain, &built[0]).unwrap();
+    chain.at(3, 1_000 + EPOCH_LENGTH + 10_001);
+    assert_eq!(code_of(header(&chain, &built[1])), code::WRONG_STATE);
+    bound(&chain, None);
+    header(&chain, &built[1]).unwrap();
+    assert_eq!(trust(&chain), Some((2, Some(2))));
+}
+
+#[test]
+fn a_period_set_on_a_link_keeps_the_time_its_trust_already_counts_from() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    chain.at(2, 5_000);
+    bound(&chain, Some(10_000));
+    let held = TrustPeriod {
+        period: Some(10_000),
+        since: Some(0),
+    };
+    assert_eq!(trust_period(&chain), Some(held));
+}
