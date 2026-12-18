@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, unauthorized, unexpected_reply};
 use conversations::{Hearer, Hears, MsgRow, Posted, Resource};
-use identity_contract::{AccountNumber, Kind};
+use identity_contract::{AccountNumber, Being};
 use store::{Map, PageRequest, Set};
 
 use crate::turn::{Answering, Place as _, Said, Turn, Who};
@@ -205,14 +205,7 @@ struct Gathered<'a> {
 
 impl crate::turn::Place for Gathered<'_> {
     fn who(&self, account: AccountNumber) -> Result<Who, Error> {
-        let Some(profile) = crate::agents::profile(self.ctx, account)? else {
-            return Ok(Who::Other);
-        };
-        Ok(match profile.kind {
-            Kind::User => Who::Person,
-            Kind::Program { .. } => Who::Agent(self.hears(account)?),
-            _ => Who::Other,
-        })
+        who_is(being(self.ctx, account)?, || self.hears(account))
     }
 
     fn listening(&self) -> Result<Vec<AccountNumber>, Error> {
@@ -249,6 +242,26 @@ impl crate::turn::Place for Gathered<'_> {
 
     fn answering(&self) -> Result<Answering, Error> {
         crate::answering::at(self.ctx, &self.row.root_key, self.row.thread)
+    }
+}
+
+fn who_is(
+    being: Option<Being>,
+    hears: impl FnOnce() -> Result<Hears, Error>,
+) -> Result<Who, Error> {
+    Ok(match being {
+        Some(Being::Person) => Who::Person,
+        Some(Being::Agent { .. }) => Who::Agent(hears()?),
+        Some(Being::Program) | None => Who::Other,
+    })
+}
+
+fn being(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Being>, Error> {
+    use identity_contract::{Query, Reply};
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query::<Query, Reply>(identity, &Query::Being { number })? {
+        Reply::Being(being) => Ok(being),
+        other => Err(unexpected_reply(identity, "Being", &other)),
     }
 }
 

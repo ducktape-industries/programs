@@ -141,6 +141,9 @@ fn answer(
         Query::OfForeign { link, account } => Reply::Number(book.foreign_for(link, account)?),
         Query::Profile { number } => Reply::Profile(profile_of(book, profiles, number)),
         Query::HomeCard { number } => Reply::HomeCard(home_card_of(book, profiles, number)),
+        Query::Being { number } => {
+            Reply::Being(home_card_of(book, profiles, number).map(|card| card.being))
+        }
         Query::Profiles { after, limit } => {
             let mut page: Vec<Profile> = every(book, profiles)
                 .into_iter()

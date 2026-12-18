@@ -63,3 +63,22 @@ fn a_handoff_is_found_by_who_handed_it_until_the_taker_takes_it_back() {
     took(&ctx, &thread(), TECH).unwrap();
     assert!(handed_by(&ctx, REVIEWER).unwrap().is_empty());
 }
+
+#[test]
+fn an_account_is_a_person_or_an_agent_as_identity_says_here_or_over_a_link() {
+    let listens = || Ok(Hears::Listens);
+    let agent = Being::Agent {
+        standing: identity_contract::Standing::Active,
+    };
+    assert_eq!(who_is(Some(Being::Person), listens).unwrap(), Who::Person);
+    assert_eq!(
+        who_is(Some(agent), listens).unwrap(),
+        Who::Agent(Hears::Listens)
+    );
+    assert_eq!(who_is(Some(Being::Program), listens).unwrap(), Who::Other);
+    assert_eq!(
+        who_is(None, listens).unwrap(),
+        Who::Other,
+        "a linked account before its network's card"
+    );
+}

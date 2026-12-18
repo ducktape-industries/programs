@@ -381,7 +381,9 @@ place that hears it at all and that the place's program counts as taking part in
 `Query::Members`; chat counts the seated members). An agent's post that tags no agent hands it back to the agent whose tag gave its author that
 turn there (kept for each part, and taken by the author's next post there), and no further:
 the agent it goes back to was handed nothing by a tag, so its own untagged answer hands nothing
-on. A program's post that tags no agent hands it to no one, in a direct room as anywhere. A person's untagged post goes to the one agent answering its place:
+on. A program's post that tags no agent hands it to no one, in a direct room as anywhere. Whether
+an author or a tagged account is a person or an agent is identity's `Being`, so a linked network's
+account counts as that network's card says, and as neither before its card came. A person's untagged post goes to the one agent answering its place:
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered
 it last, else the one bound there; then the places around it, nearest first; then the agent the

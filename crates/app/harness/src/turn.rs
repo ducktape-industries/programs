@@ -5,14 +5,15 @@ use ::conversations::Hears;
 use ::program::Error;
 use identity_contract::AccountNumber;
 
-/// What an account is, as the turn tells accounts apart.
+/// What an account is, as the turn tells accounts apart: identity's `Being`, which for a linked
+/// network's account is what that network's card says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Who {
-    /// A person: an account of kind user.
+    /// A person, here or on a linked network.
     Person,
-    /// An agent: an account with a manager, with what it hears in the place.
+    /// An agent, here or on a linked network, with what it hears in the place.
     Agent(Hears),
-    /// Anyone else: a program's own account, a foreign account, root.
+    /// Anyone else: a program's own account, an account identity says nothing of, root.
     Other,
 }
 
