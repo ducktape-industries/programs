@@ -145,6 +145,67 @@ fn an_approval_holds_after_the_target_moves() {
     }
 }
 
+fn squash_from(from: &str, target: &str) -> Op {
+    Op::SquashMerge {
+        repo: REPO.into(),
+        into: b"refs/heads/main".to_vec(),
+        from: reference("feature"),
+        expected_into: target.to_owned(),
+        expected_from: from.to_owned(),
+        message: Some("Reviewed delivery".into()),
+        change: Some(1),
+    }
+}
+
+fn approved_while_main_moves(rig: &mut Rig, story: &Story) {
+    submit(
+        rig,
+        story,
+        b"reviewer",
+        Verdict::Approve,
+        Some(story.root.clone()),
+    );
+    story.push_main_to_clean(rig);
+}
+
+#[test]
+fn an_approval_covers_a_commit_that_only_merges_the_target_in_cleanly() {
+    let (mut rig, mut story) = setup();
+    approved_while_main_moves(&mut rig, &story);
+    let clean = story.clean.clone();
+    let merged = story.push_merge(&mut rig, &clean, &[]);
+    rig.execute(&squash_from(&merged, &clean)).unwrap();
+}
+
+#[test]
+fn a_merge_that_writes_anything_of_its_own_needs_a_new_approval() {
+    let (mut rig, mut story) = setup();
+    approved_while_main_moves(&mut rig, &story);
+    let clean = story.clean.clone();
+    let merged = story.push_merge(&mut rig, &clean, &[("own.txt", b"own\n".as_slice())]);
+    let error = rig.refused(&squash_from(&merged, &clean));
+    assert_eq!(error.code, code::WRONG_STATE);
+    submit(
+        &mut rig,
+        &story,
+        b"reviewer",
+        Verdict::Approve,
+        Some(clean.clone()),
+    );
+    rig.execute(&squash_from(&merged, &clean)).unwrap();
+}
+
+#[test]
+fn a_merge_of_a_commit_the_target_does_not_hold_needs_a_new_approval() {
+    let (mut rig, mut story) = setup();
+    approved_while_main_moves(&mut rig, &story);
+    let (root, clean) = (story.root.clone(), story.clean.clone());
+    let side = story.push_branch(&mut rig, "side", &root, "side.txt", b"side\n");
+    let merged = story.push_merge(&mut rig, &side, &[]);
+    let error = rig.refused(&squash_from(&merged, &clean));
+    assert_eq!(error.code, code::WRONG_STATE);
+}
+
 #[test]
 fn a_later_decision_revokes_approval_but_a_comment_does_not() {
     let (mut rig, story) = setup();

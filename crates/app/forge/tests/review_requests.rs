@@ -57,6 +57,27 @@ fn a_review_is_asked_at_the_head_until_it_is_given_there() {
 }
 
 #[test]
+fn a_review_stays_given_through_a_clean_merge_of_the_target() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut story = Story::pushed(&mut rig);
+    let n = opened(&mut rig, &story.open("Feature"));
+    reviewed(&mut rig, &story, Verdict::Approve);
+    story.push_main_to_clean(&mut rig);
+    let clean = story.clean.clone();
+    story.push_merge(&mut rig, &clean, &[]);
+    assert!(
+        asked(&rig, Principal::Account(2), 8).is_empty(),
+        "only the target came in"
+    );
+    story.push_follow_up(&mut rig, "follow-up.txt", b"follow-up\n");
+    assert_eq!(
+        asked(&rig, Principal::Account(2), 8),
+        [n],
+        "a line of its own"
+    );
+}
+
+#[test]
 fn a_page_holds_the_readers_own_changes_never_everyone_elses() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

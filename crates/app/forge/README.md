@@ -17,8 +17,9 @@ only.
   inspecting objects. `SquashMerge` builds the result itself in consensus: one
   squash commit on the target's head, under the same CAS. A repository can opt into `RequireReview`: both merge
   operations then require an open change and an `Approve` by a named reviewer
-  other than the author, with `commit_oid` equal to the source; the target may
-  have moved since the review. Each reviewer's latest non-comment decision controls;
+  other than the author that covers the source (its own `commit_oid`, or one the source
+  reached only by merging the target in cleanly; see the merge operations below); the
+  target may have moved since the review. Each reviewer's latest non-comment decision controls;
   a later comment does not revoke it. Repositories default to no review gate. A repository
   can also `RequireStatus`: its changes then merge through their target's merge line
   (`MergeAsk`), which lands a change's squash only once that commit carries each required
@@ -61,8 +62,9 @@ only.
   ownership role records it as theirs. A review is one immutable operation: verdict, body, pinned head and base, and
   its line comments. An anchor is `(path, side, line)`;
   `Old` addresses `base_oid`, `New` addresses `commit_oid`. Both are retained.
-  Compare the review's head to `Change.source_head` to show outdated; never move
-  positions. A stale draft may be submitted against its original pin.
+  Compare the review's head to `Change.source_head` to show that it was pinned at
+  another commit; whether it still covers the head is forge's to answer (the merge gate and
+  `ReviewRequests`, below). Never move positions. A stale draft may be submitted against its original pin.
 - All UI lists take `cursor` and `limit`; all UI replies, including refusals,
   carry the answering `height`. No unbounded nested review history is returned.
 
@@ -199,8 +201,8 @@ does not make the conversation or review history unreadable.
 `ChangeFilter` combines optional state, author and involved account with AND.
 Involvement means author, requested reviewer, or submitted reviewer. A reviewer
 taken off the request stays involved only if they submitted a review.
-A review request clears when that account submits any verdict at the current
-source head, and returns when the head moves. Replies under anyone's line are
+A review request clears when that account's newest review, of any verdict, covers the
+current source head, and returns when the head moves past what it covers. Replies under anyone's line are
 chat's to tell: forge reads no chat table to answer a query. Read/unread markers
 and dismissals are local view state, not notification records or new operations.
 Authors, reviewers and filters are accounts (`Principal`), never keys:
@@ -345,10 +347,19 @@ the target ref when the repository does not require review.
 
 With `RequireReview { required: true }`, both merge APIs require `change: Some(n)`
 and an open change whose endpoints match. A current named reviewer other than
-its author must have an `Approve` at `commit_oid = expected_from`; its
+its author must have an `Approve` that covers `expected_from`; its
 `base_oid` records the target the reviewer saw and does not bind the merge.
 Each reviewer's latest non-comment decision controls; neither a `Comment`
-saying PASS nor an approval of a different source permits the merge. A head
+saying PASS nor an approval that does not cover the source permits the merge.
+
+A review covers the commit it is pinned at (`commit_oid`) and each commit after it that only
+merges the change's target in: a commit with two parents, the first the commit before it on the
+source and the second one the target's current head holds, whose tree is exactly the clean
+three-way merge of those parents from their merge base (`gitcore::merge::trees`, no conflict).
+A merge that resolves a conflict, writes anything of its own or takes in a commit the target
+does not hold covers nothing, so the next review is needed as after any other push. The walk
+keeps to `Bounds.log_walk` commits and `Bounds.merge_cost`; past them the review does not cover
+the head. `src/covers.rs` decides it for the merge gate and the review requests alike. A head
 that moves between reading `expected_into`/`expected_from` and the merge
 retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
@@ -374,7 +385,8 @@ An author opens with `reviewers` naming who should review; Forge sends those
 reviewers `Opened`, which forge tells them in the change's conversation. A passing reviewer submits `ReviewSubmit` with
 `verdict: Approve`, `commit_oid` set to the reviewed source and `base_oid` set
 to the reviewed target. The author then merges that source onto the target's
-current head; a moved source needs a new review, a moved target does not. A
+current head; a moved source needs a new review unless its new commits only merge the
+target in cleanly, and a moved target does not. A
 prose PASS submitted as `Comment` is discussion, not permission to
 merge. The author owns any subsequent deployment and live verification within
 their existing authority; repository opt-in changes no deployment authority.
@@ -654,7 +666,7 @@ conversations is `Reply::Wanted`: a refusal never fails forge's write.
 
 With each `Opened`, `Edited`, `Reviewed`, `Head`, `Closed` and `Merged` event forge works out the
 accounts the change still asks to review it, as `ReviewRequests` reads them: its reviewers while
-it is open, less each one whose newest review is of its current source head. When that set
+it is open, less each one whose newest review covers its current source head. When that set
 differs from the one that program holds for the change (its `Relations`), forge reports it, at
 the next revision, to the program seated at the `notifications` role, in the interface `crates/app/attribution/contract` holds: the object
 of kind `change` and id `<repo>:<n>`, the change itself, each asked account for the reason

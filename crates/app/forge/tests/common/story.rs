@@ -267,6 +267,82 @@ impl Story {
         tip.to_hex()
     }
 
+    pub fn push_main_to_clean(&self, rig: &mut Rig) {
+        rig.execute(&Op::Push {
+            repo: REPO.into(),
+            request: push_request(&[(
+                Oid::from_hex(Hash::Sha1, &self.root).unwrap(),
+                Oid::from_hex(Hash::Sha1, &self.clean).unwrap(),
+                "refs/heads/main",
+            )]),
+            pack: None,
+        })
+        .unwrap();
+    }
+
+    pub fn push_branch(
+        &mut self,
+        rig: &mut Rig,
+        branch: &str,
+        parent: &str,
+        name: &str,
+        content: &[u8],
+    ) -> String {
+        let parent = Oid::from_hex(Hash::Sha1, parent.as_bytes()).unwrap();
+        let s = &mut self.objects;
+        let parent_tree = tree_of(s, &parent);
+        let body = s.get(&parent_tree).unwrap().unwrap().body;
+        let mut tree = Tree::parse(&body, Hash::Sha1).unwrap();
+        let file = blob(s, content);
+        tree.entries.push(entry(Mode::Regular, name, file));
+        let new_tree = put_tree(s, tree.entries);
+        let tip = commit(s, new_tree, &[parent], TIME as i64, name);
+        let pack = held_blob(
+            &rig.sandbox,
+            forge::PACK_KIND,
+            &pack_of(s, &[file, new_tree, tip]),
+        );
+        let reference = format!("refs/heads/{branch}");
+        rig.execute(&Op::Push {
+            repo: REPO.into(),
+            request: push_request(&[(Oid::Sha1([0; 20]), tip, reference.as_str())]),
+            pack: Some(pack),
+        })
+        .unwrap();
+        forget(&rig.sandbox, pack);
+        tip.to_hex()
+    }
+
+    pub fn push_merge(&mut self, rig: &mut Rig, theirs: &str, extra: &[(&str, &[u8])]) -> String {
+        let ours = Oid::from_hex(Hash::Sha1, self.feature.as_bytes()).unwrap();
+        let theirs = Oid::from_hex(Hash::Sha1, theirs.as_bytes()).unwrap();
+        let held: BTreeSet<Oid> = self.objects.ids().copied().collect();
+        let merged = clean_merge(&self.objects, &ours, &theirs);
+        let s = &mut self.objects;
+        for object in merged.objects.values() {
+            s.put(object.kind, &object.body).unwrap();
+        }
+        let root = s.get(&merged.tree).unwrap().unwrap().body;
+        let mut tree = Tree::parse(&root, Hash::Sha1).unwrap();
+        for (name, content) in extra {
+            let file = blob(s, content);
+            tree.entries.push(entry(Mode::Regular, name, file));
+        }
+        let tree = put_tree(s, tree.entries);
+        let tip = commit(s, tree, &[ours, theirs], TIME as i64, "Merge main");
+        let fresh: Vec<Oid> = s.ids().filter(|id| !held.contains(id)).copied().collect();
+        let pack = held_blob(&rig.sandbox, forge::PACK_KIND, &pack_of(s, &fresh));
+        rig.execute(&Op::Push {
+            repo: REPO.into(),
+            request: push_request(&[(ours, tip, "refs/heads/feature")]),
+            pack: Some(pack),
+        })
+        .unwrap();
+        forget(&rig.sandbox, pack);
+        self.feature = tip.to_hex();
+        tip.to_hex()
+    }
+
     pub fn open(&self, title: &str) -> Op {
         Op::ChangeOpen {
             repo: REPO.into(),
@@ -277,6 +353,22 @@ impl Story {
             reviewers: vec![Principal::Account(2)],
         }
     }
+}
+
+fn tree_of(store: &MemoryObjects, id: &Oid) -> Oid {
+    Commit::parse(&store.get(id).unwrap().unwrap().body, Hash::Sha1)
+        .unwrap()
+        .tree
+}
+
+fn clean_merge(store: &MemoryObjects, ours: &Oid, theirs: &Oid) -> gitcore::merge::Merge {
+    let base = gitcore::walk::merge_base(store, ours, theirs, 1024)
+        .unwrap()
+        .unwrap();
+    let [base, ours, theirs] = [base, *ours, *theirs].map(|id| tree_of(store, &id));
+    let merged = gitcore::merge::trees(store, Some(&base), &ours, &theirs, 1024).unwrap();
+    assert!(merged.conflicts.is_empty(), "{:?}", merged.conflicts);
+    merged
 }
 
 pub fn reference(name: &str) -> Revision {

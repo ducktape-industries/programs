@@ -277,7 +277,6 @@ pub(crate) fn require_review(
         return Ok(());
     }
     let change = change.ok_or_else(|| wrong_state("this repository requires a reviewed change"))?;
-    let source = source.to_hex();
     for reviewer in &change.reviewers {
         if reviewer == &change.author {
             continue;
@@ -292,14 +291,17 @@ pub(crate) fn require_review(
             if review.draft.verdict == Verdict::Comment {
                 continue;
             }
-            if review.draft.verdict == Verdict::Approve && review.draft.commit_oid == source {
-                return Ok(());
+            if review.draft.verdict == Verdict::Approve {
+                let reviewed = &review.draft.commit_oid;
+                if crate::covers::review_covers(ctx, repo, &change.into, reviewed, &source)? {
+                    return Ok(());
+                }
             }
             break;
         }
     }
     Err(wrong_state(
-        "merge requires an Approve from a named reviewer other than the author at the source head",
+        "merge requires an Approve from a named reviewer other than the author that covers the source head",
     ))
 }
 

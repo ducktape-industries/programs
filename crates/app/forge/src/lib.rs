@@ -29,6 +29,7 @@ mod checks;
 mod ci;
 mod collect;
 mod conflicts;
+mod covers;
 mod description;
 mod diffs;
 mod halo;

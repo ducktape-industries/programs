@@ -102,8 +102,15 @@ pub(crate) fn asks_review(
         return Ok(true);
     };
     let (source, _) = crate::change_heads::load(ctx, repo, change)?;
+    let Some(source) = source else {
+        return Ok(true);
+    };
     let review = load_review(ctx, repo, change.n, newest)?;
-    Ok(source.as_ref() != Some(&review.draft.commit_oid))
+    let hash = crate::state::repo_hash(&load_repo(ctx, repo)?);
+    let head = crate::state::parse_oid(hash, &source)?;
+    let reviewed = &review.draft.commit_oid;
+    let covered = crate::covers::review_covers(ctx, repo, &change.into, reviewed, &head)?;
+    Ok(!covered)
 }
 
 fn summary(repo: &str, change: &Change) -> ChangeSummary {
