@@ -7,7 +7,21 @@ use view::prelude::*;
 use crate::model::OpenItem;
 
 impl crate::Sidebar {
-    pub(super) fn fold_renamed(
+    pub(super) fn follow_renames(&mut self, read: u64, cx: &mut Context<Self>) {
+        let host = cx.host().clone();
+        let rows = self.rows.open.clone();
+        cx.spawn(async move |this, cx| {
+            let now = current_ids(&host, &rows).await;
+            let _ = this.update(cx, |view, cx| {
+                if view.reads == read {
+                    view.fold_renamed(now, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn fold_renamed(
         &mut self,
         now: Result<BTreeMap<String, String>, Error>,
         cx: &mut Context<Self>,
@@ -22,7 +36,7 @@ impl crate::Sidebar {
     }
 }
 
-pub(super) async fn current_ids(
+async fn current_ids(
     host: &Host,
     rows: &BTreeMap<String, OpenItem>,
 ) -> Result<BTreeMap<String, String>, Error> {

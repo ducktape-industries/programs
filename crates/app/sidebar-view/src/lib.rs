@@ -484,13 +484,11 @@ impl Sidebar {
         self.reads += 1;
         let read = self.reads;
         let store = cx.store();
-        let host = cx.host().clone();
         cx.spawn(async move |this, cx| {
             let shape = Shape::read(&store).await;
             let open = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
             let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
-            let now = desk::current_ids(&host, &open).await;
             for retired in RETIRED {
                 for key in store.list(retired).await.unwrap_or_default() {
                     store.remove(&key);
@@ -509,10 +507,10 @@ impl Sidebar {
                 view.rows.handled = handled;
                 view.rows.arrived = arrived;
                 view.loaded = true;
-                view.fold_renamed(now, cx);
                 view.settle(cx);
                 view.ask_titles(cx);
                 view.settle_items(cx);
+                view.follow_renames(read, cx);
             });
         })
         .detach();
