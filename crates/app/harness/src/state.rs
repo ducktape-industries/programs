@@ -600,6 +600,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::owed::RECORD_COUNT.table(),
     crate::answering::ANSWERS.table(),
     crate::posted::LAST_ANSWERED.table(),
+    crate::posted::HANDED.table(),
+    crate::respelled::RESPELLING.table(),
     crate::resumed_lines::WITHDRAWN.table(),
     crate::resumed_lines::WITHDRAW_DONE.table(),
 ];

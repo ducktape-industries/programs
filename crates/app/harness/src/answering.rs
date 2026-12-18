@@ -60,6 +60,23 @@ pub(crate) fn at(ctx: &QueryCtx, root_key: &str, thread: Option<u64>) -> Result<
     })
 }
 
+pub(crate) fn respell(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let batch = ANSWERS.range(ctx, page)?;
+    for ((key, root, agent), height) in batch.items {
+        let spelled = crate::place_names::root_key(ctx, &key)?;
+        if spelled == key {
+            continue;
+        }
+        ANSWERS.remove(ctx, &(key, root, agent));
+        let moved = (spelled, root, agent);
+        let first = ANSWERS
+            .get(ctx, &moved)?
+            .map_or(height, |held| held.min(height));
+        ANSWERS.put(ctx, &moved, &first);
+    }
+    Ok(batch.next)
+}
+
 fn in_the_order_they_said_so(
     ctx: &QueryCtx,
     part: (String, Option<u64>),

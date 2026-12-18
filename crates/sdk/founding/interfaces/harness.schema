@@ -4923,6 +4923,11 @@
               90,
               "WithdrawResumeNotices",
               "Op__WithdrawResumeNotices"
+            ],
+            [
+              91,
+              "RespellPlaceKeys",
+              "Op__RespellPlaceKeys"
             ]
           ]
         }
@@ -5672,6 +5677,21 @@
             "named_fields": [
               [
                 "manager",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RespellPlaceKeys",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -12178,6 +12198,80 @@
       }
     ],
     [
+      "Respelling",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "LastAnswered",
+              "Respelling__LastAnswered"
+            ],
+            [
+              1,
+              "Answers",
+              "Respelling__Answers"
+            ],
+            [
+              2,
+              "Records",
+              "Respelling__Records"
+            ],
+            [
+              3,
+              "Done",
+              "Respelling__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Respelling__Answers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Respelling__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Respelling__LastAnswered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Respelling__Records",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Retry",
       {
         "struct": {
@@ -14012,6 +14106,14 @@
               [
                 "last-answered/",
                 "(u64, u64)"
+              ],
+              [
+                "handed/",
+                "u64"
+              ],
+              [
+                "respelling",
+                "Respelling"
               ],
               [
                 "resume-lines-after",

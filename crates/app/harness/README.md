@@ -41,10 +41,14 @@ heard input names the `at` to answer it with, as its `post=` key. Harness keys e
 place through its own `Place`: a chat room's timeline by its channel id, any other place by `/`
 and its conversations root key; a `/` place that names no conversations place is refused.
 Every place is keyed under the name conversations keeps its program's conversations under
-(conversations `KeptAs`), not the name the program runs under now: `place_names` turns each place
-a conversations reply, an op or a tool write names into that name where it enters harness, so a
-binding, an owed answer or a wait made before a program's rename still matches what is heard
-after it. Harness tells one program from another by identity through the programs role's
+(conversations `KeptAs`), not the name the program runs under now, save chat, keyed by its
+contract's id (`chat::PROGRAM`): `place_names` turns each place a conversations reply, an op or a
+tool write names into that name where it enters harness, so a binding, an owed answer or a wait
+made before a program's rename still matches what is heard after it. A change to how
+`place_names` spells a key moves the rows kept under the old spelling in the same change:
+`RespellPlaceKeys { limit }` (anyone) moves each part's last answerer, the places agents answer
+and the answers agents owe from chat's kept name to its contract's id, at most `limit` rows a
+block, booking itself until none is left. Harness tells one program from another by identity through the programs role's
 renames (`same_program`), never by how its name is spelled.
 
 `post` accepts optional `citations`: entries with `reference` and optional
@@ -369,8 +373,10 @@ registrations are made at init, and a Set runs no init: a harness Set over code 
 hears no post until `Register`, which anyone may send, makes them again. A tag hands it to the
 first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
 place that hears it at all and that the place's program counts as taking part in it (conversations
-`Query::Members`; chat counts the seated members). An agent's or a program's post that tags no agent hands it to no one,
-in a direct room as anywhere. A person's untagged post goes to the one agent answering its place:
+`Query::Members`; chat counts the seated members). An agent's post that tags no agent hands it back to the agent whose tag gave its author that
+turn there (kept for each part, and taken by the author's next post there), and no further:
+the agent it goes back to was handed nothing by a tag, so its own untagged answer hands nothing
+on. A program's post that tags no agent hands it to no one, in a direct room as anywhere. A person's untagged post goes to the one agent answering its place:
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered
 it last, else the one bound there; then the places around it, nearest first; then the agent the
@@ -378,7 +384,8 @@ place's program says hears it whole (a direct room's agent peer, a quickchat's a
 text tags; its concerns only say whom it concerns. Each agent with a message wait on the channel
 has the wait ended by a post there. A relation from outside chat (a mention in a page's notes)
 wakes the agent through attribution as before. `@channel`, `@all` and `@here` tag no one. An
-agent's `post` has no `ends`: a post that tags no agent hands the turn to no one. A wake
+agent's `post` has no `ends`: a post that tags no agent hands the turn back to the agent that
+handed it by a tag, if one did, and to no one else. A wake
 continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@link (account N)`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place and

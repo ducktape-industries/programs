@@ -112,6 +112,7 @@ fn top(author: AccountNumber) -> Said<'static> {
         in_room: true,
         tags: &[],
         calls_agents: false,
+        handed_the_turn_by: None,
     }
 }
 
@@ -142,7 +143,7 @@ fn a_dm_agent_peer_takes_a_persons_word_and_an_agents_untagged_word_goes_nowhere
     assert_eq!(
         turn(top(CHIEF), &between_agents),
         Turn::Nobody,
-        "an agent ending its word untagged hands the turn to no one"
+        "an agent no agent handed the turn, ending its word untagged, hands it to no one"
     );
     let tagging = [TECH];
     let said = Said {
@@ -378,7 +379,7 @@ fn in_a_discussion_a_tag_and_an_agents_call_still_decide_over_who_answered_last(
     assert_eq!(
         turn(in_discussion(TECH), &place),
         Turn::Nobody,
-        "an agent's untagged word wakes no one"
+        "an agent's untagged word no agent handed it wakes no one"
     );
 }
 
@@ -473,4 +474,57 @@ fn an_agent_answering_there_takes_no_tag_of_another_no_agents_word_and_nothing_o
         .hears(TECH, Hears::Off)
         .answered_last(REVIEWER);
     assert_eq!(turn(reply(PERSON), &off), Turn::One(REVIEWER));
+}
+
+#[test]
+fn an_agents_untagged_word_hands_the_turn_back_to_the_agent_whose_tag_gave_it_and_no_further() {
+    let place = Fake::new().listens(CHIEF).answered_last(REVIEWER);
+    let answering_grace = Said {
+        handed_the_turn_by: Some(GRACE),
+        ..reply(TECH)
+    };
+    assert_eq!(turn(answering_grace, &place), Turn::One(GRACE));
+    let at_the_top = Said {
+        handed_the_turn_by: Some(GRACE),
+        ..top(TECH)
+    };
+    assert_eq!(turn(at_the_top, &place), Turn::One(GRACE));
+    assert_eq!(
+        turn(reply(GRACE), &place),
+        Turn::Nobody,
+        "grace's untagged answer back was handed no turn by a tag, so it hands none"
+    );
+}
+
+#[test]
+fn a_tag_in_an_agents_word_still_decides_over_the_agent_that_handed_it_the_turn() {
+    let tags = [REVIEWER];
+    let tagging = Said {
+        tags: &tags,
+        handed_the_turn_by: Some(GRACE),
+        ..reply(TECH)
+    };
+    assert_eq!(turn(tagging, &Fake::new()), Turn::Tagged(REVIEWER));
+}
+
+#[test]
+fn a_handing_agent_cut_to_mentions_or_off_takes_no_untagged_word_back() {
+    for hears in [Hears::Mentions, Hears::Off] {
+        let place = Fake::new().hears(GRACE, hears);
+        let answering_grace = Said {
+            handed_the_turn_by: Some(GRACE),
+            ..reply(TECH)
+        };
+        assert_eq!(turn(answering_grace, &place), Turn::Nobody, "{hears:?}");
+    }
+}
+
+#[test]
+fn a_persons_untagged_word_is_passed_as_before_whoever_handed_the_turn() {
+    let place = Fake::new().answered_last(TECH);
+    let by_person = Said {
+        handed_the_turn_by: Some(GRACE),
+        ..reply(PERSON)
+    };
+    assert_eq!(turn(by_person, &place), Turn::One(TECH));
 }

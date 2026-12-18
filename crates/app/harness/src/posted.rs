@@ -1,6 +1,6 @@
 //! Every post on the network, as conversations tells harness: the facts turn.rs decides whose move
-//! it passes from, read here, the place's last answerer it keeps, and what the post answers by
-//! being said where it is. agents.rs delivers the move and ends the waits the post matches.
+//! it passes from, read here, with the place's last answerer and the agent that handed each agent
+//! its turn there, kept here. agents.rs delivers the move and ends the waits the post matches.
 use std::cell::RefCell;
 
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, unauthorized, unexpected_reply};
@@ -12,6 +12,9 @@ use crate::turn::{Answering, Place as _, Said, Turn, Who};
 
 pub const LAST_ANSWERED: Map<(String, Option<u64>), (AccountNumber, u64)> =
     Map::new("last-answered/");
+pub const HANDED: Map<(String, Option<u64>, AccountNumber), AccountNumber> = Map::new("handed/");
+
+type Part = (String, Option<u64>);
 
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
     let watch = ::conversations::Op::WatchPosts {
@@ -50,9 +53,18 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
         Some(account) => place.who(account)?,
         None => Who::Other,
     };
-    if let (Some(agent), Who::Agent(_)) = (author, by) {
-        answered(ctx, agent, &row, threads)?;
-    }
+    let part = (row.root_key.clone(), discussion(&row, threads));
+    let by_agent = match by {
+        Who::Agent(_) => author,
+        _ => None,
+    };
+    let handed_the_turn_by = match by_agent {
+        Some(agent) => {
+            answered(ctx, agent, &row, threads)?;
+            took(ctx, &part, agent)?
+        }
+        None => None,
+    };
     let mut tags = Vec::new();
     for account in posted.mentions {
         if !tags.contains(&account) {
@@ -66,11 +78,13 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
         in_room: row.thread.is_none() && threads,
         tags: &tags,
         calls_agents: ::conversations::attributed::calls_agents(&row),
+        handed_the_turn_by,
     };
     let turn = crate::turn::passed(&said, &place)?;
     if let (true, Turn::Tagged(agent)) = (said.by_person, &turn) {
-        hold(ctx, &row, discussion(&row, threads), *agent)?;
+        hold(ctx, &part, row.seq, *agent)?;
     }
+    handed(ctx, &part, by_agent, &turn);
     crate::agents::posted(ctx, &row, &posted.author, turn.takers())
 }
 
@@ -97,9 +111,14 @@ pub(crate) fn said(
 }
 
 fn answered(ctx: &ExecCtx, agent: AccountNumber, row: &MsgRow, threads: bool) -> Result<(), Error> {
-    hold(ctx, row, discussion(row, threads), agent)?;
+    hold(
+        ctx,
+        &(row.root_key.clone(), discussion(row, threads)),
+        row.seq,
+        agent,
+    )?;
     if row.thread.is_none() && threads {
-        hold(ctx, row, None, agent)?;
+        hold(ctx, &(row.root_key.clone(), None), row.seq, agent)?;
     }
     crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)
 }
@@ -108,18 +127,46 @@ fn discussion(row: &MsgRow, threads: bool) -> Option<u64> {
     threads.then(|| row.thread.unwrap_or(row.seq))
 }
 
-fn hold(
-    ctx: &ExecCtx,
-    row: &MsgRow,
-    thread: Option<u64>,
-    agent: AccountNumber,
-) -> Result<(), Error> {
-    let part = (row.root_key.clone(), thread);
-    let newest = (LAST_ANSWERED.get(ctx, &part)?).is_none_or(|(_, seq)| seq < row.seq);
+fn hold(ctx: &ExecCtx, part: &Part, seq: u64, agent: AccountNumber) -> Result<(), Error> {
+    let newest = (LAST_ANSWERED.get(ctx, part)?).is_none_or(|(_, held)| held < seq);
     if newest {
-        LAST_ANSWERED.put(ctx, &part, &(agent, row.seq));
+        LAST_ANSWERED.put(ctx, part, &(agent, seq));
     }
     Ok(())
+}
+
+pub(crate) fn took(
+    ctx: &ExecCtx,
+    part: &Part,
+    agent: AccountNumber,
+) -> Result<Option<AccountNumber>, Error> {
+    let key = (part.0.clone(), part.1, agent);
+    let handing = HANDED.get(ctx, &key)?;
+    HANDED.remove(ctx, &key);
+    Ok(handing)
+}
+
+pub(crate) fn handed(ctx: &ExecCtx, part: &Part, by_agent: Option<AccountNumber>, turn: &Turn) {
+    if let (Turn::Tagged(taker), Some(agent)) = (turn, by_agent) {
+        HANDED.put(ctx, &(part.0.clone(), part.1, *taker), &agent);
+        return;
+    }
+    for taker in turn.clone().takers() {
+        HANDED.remove(ctx, &(part.0.clone(), part.1, taker));
+    }
+}
+
+pub(crate) fn respell(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let batch = LAST_ANSWERED.range(ctx, page)?;
+    for ((key, thread), (agent, seq)) in batch.items {
+        let spelled = crate::place_names::root_key(ctx, &key)?;
+        if spelled == key {
+            continue;
+        }
+        LAST_ANSWERED.remove(ctx, &(key, thread));
+        hold(ctx, &(spelled, thread), seq, agent)?;
+    }
+    Ok(batch.next)
 }
 
 struct Gathered<'a> {
@@ -223,3 +270,6 @@ impl Gathered<'_> {
         Ok(hearers)
     }
 }
+
+#[cfg(test)]
+mod tests;

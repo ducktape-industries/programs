@@ -1,6 +1,6 @@
-//! A place crosses into harness named as conversations keeps it (chat, whose rooms harness keys by its
-//! own tag, by its contract's id), so a key harness writes before a program's rename is the key it
-//! reads after one. Every reply and op crosses here once, before its access check and run read it.
+//! A place crosses into harness named as conversations keeps it (chat by its contract's id), once, so
+//! a key harness writes before a program's rename is the key it reads after one. A change to how a
+//! key is spelled here moves the rows kept under the old spelling in the same change (respelled.rs).
 use ::program::{Error, QueryCtx, unexpected_reply};
 use conversations::{Address, MsgRow, Query, Reply, Resource};
 use store::PageResponse;

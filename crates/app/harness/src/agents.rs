@@ -491,7 +491,7 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          mentioned in when it answers you (it follows a message that tagged you or that you \
          wrote, passing over a call, a message of only tags). The top level of a place whose \
          program carries it as a thread, such as a page, wakes the agent that answered last \
-         there. An agent's untagged message wakes no one, so tag whoever should answer next. A \
+         there. An agent's untagged message wakes only the agent whose tag gave its author that turn there, and no further, so tag whoever else should answer next. A \
          message that tags you after another agent waits until that agent tags you, then comes \
          with the handoff. Direct messages always reach you, and a message wait still ends with its message; a reaction \
          only ends a message wait (from its reactor, or mentions_me).\n\

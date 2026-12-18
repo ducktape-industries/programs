@@ -394,6 +394,7 @@ impl Awaiting for Harness {
             Op::WithdrawResumeNotices { limit } => {
                 crate::resumed_lines::withdraw(&ctx, limit).await
             }
+            Op::RespellPlaceKeys { limit } => crate::respelled::respell(&ctx, limit).await,
             Op::Covers {
                 resource,
                 place,

@@ -232,6 +232,21 @@ fn let_go(ctx: &ExecCtx, id: u64, record: &Record) {
     }
 }
 
+pub(crate) fn respell(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let batch = RECORDS.range(ctx, page)?;
+    for (id, mut record) in batch.items {
+        let spelled = crate::place_names::root_key(ctx, &record.root_key)?;
+        if spelled == record.root_key {
+            continue;
+        }
+        let at = (record.agent, record.root_key.clone(), record.seq, id);
+        RECORDS_AT.remove(ctx, &at);
+        record.root_key = spelled;
+        keep(ctx, id, &record);
+    }
+    Ok(batch.next)
+}
+
 pub(crate) fn answered(
     ctx: &ExecCtx,
     agent: AccountNumber,

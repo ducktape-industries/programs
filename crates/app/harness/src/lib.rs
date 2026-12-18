@@ -66,6 +66,7 @@ mod reading;
 mod refusals;
 mod relined;
 mod replies;
+mod respelled;
 mod resume;
 mod resumed_lines;
 mod room_rules;
@@ -396,7 +397,7 @@ mod op {
             carried: workspace::Carried,
         } = 84,
         #[tool_op(
-            description = "From conversations only: a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word to no one; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
+            description = "From conversations only: a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word back to the agent whose tag gave it that turn there, and no further; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
         )]
         Posted(::conversations::Posted) = 85,
         #[tool_op(description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one.", example = examples::answered)]
@@ -422,6 +423,11 @@ mod op {
             description = "Delete the lines harness once wrote in the place a conversation is bound to each time it picked a cut turn up again (message ids harness-resume-<conversation>-<block>, found through conversations' TextSearch for the words they said, turn resumed after block), at most limit search hits a block, continuing in later blocks until the search ends. Anyone may: it deletes only harness's own such lines, in the places harness may read."
         )]
         WithdrawResumeNotices { limit: u64 } = 90,
+        #[tool_op(
+            description = "Move each row harness keyed by a place under a spelling of its program that harness no longer reads (chat's kept name, from before harness named chat by its contract's id) to the key it reads now: each part's last answerer, the places agents answer and the answers agents owe, at most limit rows a block, continuing in later blocks until none is left. Anyone may; once done it changes nothing.",
+            example = examples::respell_place_keys
+        )]
+        RespellPlaceKeys { limit: u64 } = 91,
     }
 }
 pub use op::Op;
@@ -2551,6 +2557,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Delete the resumed-turn lines harness wrote in bound places".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::RespellPlaceKeys { limit } => (
+            "Move the rows keyed under a place's old spelling to the key harness reads".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::Carried { carried, .. } => (
             format!(
                 "Send an op to {} as account {} from workspace call {}",
@@ -2717,6 +2727,7 @@ fn op_variants_only_append() {
             "Register",
             "Give",
             "WithdrawResumeNotices",
+            "RespellPlaceKeys",
         ]
     );
 }

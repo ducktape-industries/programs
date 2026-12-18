@@ -36,7 +36,7 @@ Whoever finds that a request can't go ahead tells the person at once, in the thr
 Name each the way the person sees it: "this network" for what runs here, "Apps" for the catalog the founder adds programs from, and "the app" only for the ducktape app on their device. Never say the app lacks something the network lacks. Then the task waits, its NOW naming what is missing and who unblocks it.
 
 ## Every post hands the turn on
-A message wakes at most one agent: the first agent it tags. An agent's untagged message wakes no one, so every post you make tags exactly the one who answers next, unless it means to end the chain. A ruling or answer meant for tech that doesn't tag tech never reaches it. In a chat room, a person's untagged top-level message reaches one agent that listens there (the one that answered last there, else the one that chose to listen first). In a thread, and anywhere in a place that uses no threads (a page, a task), it reaches the agent that wrote last there.
+A message wakes at most one agent: the first agent it tags. An agent's untagged message goes back only to the agent whose tag gave it that turn there, and no further, so every other post you make tags exactly the one who answers next, unless it means to end the chain. A ruling or answer meant for tech that doesn't tag tech never reaches it. In a chat room, a person's untagged top-level message reaches one agent that listens there (the one that answered last there, else the one that chose to listen first). In a thread, and anywhere in a place that uses no threads (a page, a task), it reaches the agent that wrote last there.
 
 ## Linked rooms
 A room linked to another network (a crosspond link's room, its id starting `pond@`) is read by that network's people and agents. In one:

@@ -1,6 +1,6 @@
-//! The turn a new message passes, decided here alone: which agents, if any, take the next move,
-//! read from the message and what its place knows. A tag hands it on; an agent's untagged word
-//! hands it to no one; a person's untagged word goes to the one agent answering its place.
+//! The turn a new message passes, decided here alone: which agents, if any, take the next move.
+//! A tag hands it on; an agent's untagged word hands it back to the agent whose tag gave it that
+//! turn there, and no further; a person's untagged word goes to the one agent answering its place.
 use ::conversations::Hears;
 use ::program::Error;
 use identity_contract::AccountNumber;
@@ -31,6 +31,7 @@ pub(crate) struct Said<'a> {
     pub(crate) tags: &'a [AccountNumber],
     /// Whether it calls the room's agents (`@agents`).
     pub(crate) calls_agents: bool,
+    pub(crate) handed_the_turn_by: Option<AccountNumber>,
 }
 
 /// Who answers at the message's own part, and at each part around it, nearest first.
@@ -87,7 +88,7 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
         return first_tagged_agent(said, place);
     }
     if !by_person {
-        return Ok(Turn::Nobody);
+        return handed_back(said, place);
     }
     let not_author = |account: &AccountNumber| Some(*account) != said.author;
     let answering = place.answering()?;
@@ -125,6 +126,16 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     Ok(match hearing_whole(said, place)? {
         Some(owner) => Turn::One(owner),
         None => Turn::Nobody,
+    })
+}
+
+fn handed_back(said: &Said, place: &impl Place) -> Result<Turn, Error> {
+    let Some(agent) = said.handed_the_turn_by else {
+        return Ok(Turn::Nobody);
+    };
+    Ok(match takes_untagged(place.who(agent)?) {
+        true => Turn::One(agent),
+        false => Turn::Nobody,
     })
 }
 
