@@ -56,7 +56,7 @@ impl Chat {
             self.settle_opened(cx);
         }
         if at(M::PLACE | M::CHANNELS | M::VIEWPORT | M::SESSION | M::READS) {
-            self.settle_reads(self.layout.touch, cx);
+            self.settle_reads(cx);
             self.settle_showing(cx);
         }
         if at(M::CHANNELS | M::SESSION) {

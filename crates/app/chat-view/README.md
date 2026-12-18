@@ -176,7 +176,9 @@ before the host's places land is kept and applied once they do; while chat's pan
 tell reads nothing. A room's mark compares ids and counts no message: it is lit while the host holds
 unread notices linked into it (`host.notice_counts`), whose number it shows, or while the room's
 head (conversations' `Newest`) is past the furthest of its read position and the head it was last
-on screen at (`read-seen/<signer>`) and the reader did not write that head.
+on screen at (`read-seen/<signer>`) and the reader did not write that head. The place the pane
+shows (`host.showing`: the room, or the room and the root of the thread beside it) is named whether
+or not the pane is on screen; visibility gates reading alone, and the app reopens the pane there.
 
 Chat's manifest takes `chat/room` (`View::TAKES`), so the app opens a conversations link to a chat
 room here rather than in conversations' view. It arrives as `manifest::Taken`'s route, which

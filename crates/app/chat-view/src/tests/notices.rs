@@ -1,7 +1,23 @@
 //! The pane's side of notices: it posts none and counts no badge, tells the
 //! host where each room was read (`host.shown`) and reads it back
-//! (`host.read_places`), and names the room on screen to the host.
+//! (`host.read_places`), and names the room it shows to the host, on screen or not.
 use super::*;
+
+#[test]
+fn the_room_stays_named_while_the_pane_is_off_screen() {
+    use view::methods::{HostShowing, HostVisible};
+    let (mut cx, _view) = opened();
+    assert_eq!(
+        cx.host().requests::<HostShowing>().last().unwrap(),
+        "general"
+    );
+    cx.host().stream::<HostVisible>().send(false);
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostShowing>().last().unwrap(),
+        "general"
+    );
+}
 
 #[test]
 fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {

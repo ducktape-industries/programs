@@ -1082,6 +1082,10 @@ of the program, a pane, set in the store they share: a read cursor moved)
 and `host.screen` (the routes the program's views show on screen, each
 named by its view with `host.showing`: what the person is looking at gets
 no notice). `testing::TestNotifier` drives one against a `FakeHost`.
+A view names its place with `host.showing` whether or not it is on screen:
+the host pairs it with `host.visible` itself, and the app keeps it as the
+place the pane reopens at, so a view that blanks it off screen reopens at
+its root.
 
 ## Testing
 

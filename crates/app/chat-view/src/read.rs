@@ -2,7 +2,7 @@
 //! room (`conversations::frame::Shown`), its timeline and each thread apart, and the room's position
 //! moves to it while the pane is visible. The host keeps where each room was read
 //! (`host.read_places`); the pane tells it each place it moves (`host.shown`).
-use crate::{Chat, state::Page};
+use crate::Chat;
 use conversations::ReadPosition;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -30,8 +30,6 @@ pub(crate) struct Places {
     counting: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) notices: BTreeMap<String, u32>,
-    #[serde(skip)]
-    pub(crate) screen: String,
     #[serde(skip)]
     early: BTreeMap<String, conversations::frame::Shown>,
 }
@@ -236,22 +234,7 @@ impl Chat {
         places.seen_written = Some(places.seen.clone());
     }
 
-    pub(crate) fn settle_reads(&mut self, touch: bool, cx: &mut Context<Self>) {
-        let page = *self.pages().top();
-        let timeline = !touch || page == Page::Room;
-        let thread_visible = !touch || page == Page::Thread;
-        self.reads.places.screen = self
-            .room
-            .as_ref()
-            .filter(|_| self.reads.visible)
-            .map(
-                |room| match self.thread_beside().filter(|_| thread_visible) {
-                    Some(root) => format!("{}/{root}", room.id),
-                    None if timeline => room.id.clone(),
-                    None => String::new(),
-                },
-            )
-            .unwrap_or_default();
+    pub(crate) fn settle_reads(&mut self, cx: &mut Context<Self>) {
         if !self.reads.places.loaded {
             return;
         }
