@@ -22,6 +22,9 @@ pub(crate) enum Said {
 pub(crate) async fn target(host: &Host, target: &Target) -> Said {
     let (program, vote, bytes) = match target {
         Target::Op { program, payload } => (program.clone(), None, payload.clone()),
+        Target::Choice {
+            program, approve, ..
+        } => (program.clone(), None, approve.clone()),
         Target::Vote { role, op } => match role_program(host, role).await {
             Ok(program) => (program, Some(role.clone()), op.clone()),
             Err(why) => return Said::Unread(why),

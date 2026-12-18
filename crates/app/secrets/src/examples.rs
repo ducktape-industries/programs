@@ -221,3 +221,7 @@ pub(crate) fn label() -> Query {
         id: "0".into(),
     }
 }
+
+pub(crate) fn index_choices() -> Op {
+    Op::IndexChoices { page: first_page() }
+}

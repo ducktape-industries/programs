@@ -16,11 +16,26 @@ bytes are kept as asked and never change: a different op is a new request. A req
 of `approvals` itself, or one naming no signer, is refused. `Target::sent` is the one place that
 says which program a signer sends to and the op's bytes.
 
+A program that needs a person's yes or no on something of its own asks
+`Target::Choice { program, key, approve, decline }` itself, as a message it emits: `key` is its
+own name for the thing (secrets uses an ask's number), and `approve` and `decline` are two of its
+own ops. One choice per program and key is open at a time. A signer answers by sending one of the
+two ops to `program` from their own app, and `program`, in the frame where that op applies, sends
+`Settle { key, by, approved }`, which records `by`'s answer as `Approved` or `Declined` and closes
+the request. So the program that acts on the decision is the one place that says what was
+decided: the signer sending the op without the card settles it the same way, and an op the
+program refuses leaves the request open. `Ran` and `Decline` are refused on a choice.
+`WithdrawChoice { key }` is the program's take-back when the thing goes, as `Withdraw` is an
+asker's. Both are total for a key with no open choice: it is already settled or taken back, so
+they write nothing and answer Ok. The asking program's own state then never waits on a row of
+approvals, even after the role is filled by another program or a choice closed by a path the
+program did not take.
+
 A request is `Open` until its answers are in, then `Closed`, or `Withdrawn` by its asker. A
 request for an op closes on its first answer, ran or declined; a vote closes once every signer
 answered, each signer casting their own vote. Every answer is kept on the request as
-`Answer { by, height, answered }`, where `answered` is `Ran` (the signer says they ran the op)
-or `Declined`. `Sent`, `Applied { height }` and `Failed { why }` are retired: they told what an
+`Answer { by, height, answered }`, where `answered` is `Ran` (the signer says they ran the op),
+`Approved` (a choice its program settled) or `Declined`. `Sent`, `Applied { height }` and `Failed { why }` are retired: they told what an
 op approvals sent itself did, and approvals no longer sends one.
 
 Each answer is also listed under the account that gave it as it lands, so `History` reads one
@@ -34,8 +49,14 @@ request stays open though the op ran.
 ## Who may call each op
 
 - `Ask`: any account; the asker is the sender.
-- `Ran { n }`: a signer of `n` who has not answered, while `n` is open.
-- `Decline { n }`: a signer of `n` who has not answered, while `n` is open.
+- `Ask` with `Target::Choice`: only `program` itself, as a message it emits; refused
+  `unauthorized` from anyone else, and `wrong_state` while that program's choice `key` is open.
+- `Ran { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice.
+- `Decline { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice.
+- `Settle { key, by, approved }`: only a program, as a message it emits, for a `by` among the
+  signers of its open choice `key` still to answer; with no open choice `key`, nothing and Ok.
+- `WithdrawChoice { key }`: only a program, as a message it emits; with no open choice `key`,
+  nothing and Ok.
 - `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay.
 - `Approve { n }`: retired, always refused `invalid_input`.
 - `IndexHistory { page }`: anyone. Walks every request in number order, `page.limit` requests a
@@ -51,7 +72,7 @@ strength of an account's addressed act, since a request names its signers: the
 asker as its author, each signer still to answer as mentioned, and, once the request closes on
 its answers, the asker with a `Result` whose detail names every answer in order, each as its
 word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`). Each change names as its actor the account whose op made it (the asker for `Ask`
-and `Withdraw`, the signer for `Ran` and `Decline`), so the signers hear an ask and the asker
+and `Withdraw`, the signer for `Ran` and `Decline`, the `by` a `Settle` names), so the signers hear an ask and the asker
 hears the outcome from the account that gave it; an agent harness runs is woken by both.
 
 ## Answering without the app
@@ -86,12 +107,13 @@ that:
   which a reader describes by that program's schema.
 - `LinkStatus { path }`: how the request stands once answered, as
   `program::preview::LinkStatus { word, tone }`: `Ran` (good) or `Declined` (danger) for a
-  request for an op, `Answered` (quiet) for a vote every signer answered, `Withdrawn` (quiet);
+  request for an op, `Approved` (good) or `Declined` (danger) for a choice, `Answered` (quiet) for a vote every signer answered, `Withdrawn` (quiet);
   null while it is open. A reader shows it as a badge.
 - `LinkActions { path, reader }`: what `reader` may do from the link now, as
   `program::preview::LinkAction { label, sends }`, the ops a reader sends in order, each once
   the one before it applied. For a signer still to answer an open request: Approve, which sends
-  the request's op to its program and then `Ran { n }` here, and Decline. Withdraw for its
+  the request's op to its program and then `Ran { n }` here, and Decline; for a choice, Approve sends
+  its `approve` op and Decline its `decline` op, to its program alone, which settles it. Withdraw for its
   asker while open. None otherwise.
 
 ## View

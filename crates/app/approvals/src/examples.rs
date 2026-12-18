@@ -35,6 +35,18 @@ pub(crate) fn index_history() -> Op {
     }
 }
 
+pub(crate) fn settle() -> Op {
+    Op::Settle {
+        key: "7".into(),
+        by: 15,
+        approved: true,
+    }
+}
+
+pub(crate) fn withdraw_choice() -> Op {
+    Op::WithdrawChoice { key: "7".into() }
+}
+
 pub(crate) fn approval() -> Query {
     Query::Approval { n: 1 }
 }

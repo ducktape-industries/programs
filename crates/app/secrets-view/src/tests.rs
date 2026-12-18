@@ -1,8 +1,9 @@
 //! The secrets view against a fake host: a value sealed to the vault's node opens there as
-//! (secrets, value), an ask routed from its notice is answered once, and the routes it opens.
+//! (secrets, value), an ask routed from its notice sends its owner to approvals, and the routes it
+//! opens.
 use secrets::{AskEntry, AskRow, AskState, For, PageResponse, Query, Reply, To};
 use view::methods::{HostRoute, Session};
-use view::prelude::{Changes, Query as Asked, Submit};
+use view::prelude::{Query as Asked, Submit};
 use view::testing::TestAppContext;
 
 use super::*;
@@ -98,36 +99,16 @@ fn routed(route: &str) -> TestAppContext {
 }
 
 #[test]
-fn an_ask_opened_from_its_notice_is_allowed_once() {
-    let mut cx = routed("ask/7");
+fn an_ask_opened_from_its_notice_offers_no_verb_and_points_to_approvals() {
+    let cx = routed("ask/7");
     assert!(
         cx.has_text("account 17 asks for github on a device"),
         "{:?}",
         cx.texts()
     );
-    cx.host()
-        .handle::<Submit<secrets::Secrets>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.simulate_click("ask-7-once");
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Submit<secrets::Secrets>>(),
-        [secrets::Op::Approve { id: 7 }]
-    );
-    cx.host().stream::<Changes<secrets::Secrets>>().send(None);
-    cx.run_until_parked();
-}
-
-#[test]
-fn an_ask_declined_sends_decline_and_nothing_else() {
-    let mut cx = routed("ask/7");
-    cx.host()
-        .handle::<Submit<secrets::Secrets>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.simulate_click("ask-7-decline");
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Submit<secrets::Secrets>>(),
-        [secrets::Op::Decline { id: 7 }]
-    );
+    assert!(cx.has_text(words::ANSWER_IN_APPROVALS), "{:?}", cx.texts());
+    assert!(!cx.has_text("Allow once"), "{:?}", cx.texts());
+    assert!(cx.host().requests::<Submit<secrets::Secrets>>().is_empty());
 }
 
 #[test]

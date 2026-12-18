@@ -1,6 +1,6 @@
 //! Secrets: the reader's secrets, each one's value as the vault keeps it and the asks waiting for
-//! its owner, answered here once or not; and a secret asked for and opened on this device. A value
-//! typed here leaves it only sealed to the vault's node.
+//! its owner, who answers them in approvals; and a secret asked for and opened on this device. A
+//! value typed here leaves it only sealed to the vault's node.
 mod act;
 mod read;
 mod sealing;
@@ -222,16 +222,6 @@ impl Secrets {
             view.putting = false;
             view.value.reset("");
         });
-    }
-
-    fn approve(&mut self, id: u64, cx: &mut Context<Self>) {
-        let work = act::approve(cx.host(), id);
-        self.act(cx, work, |_| {});
-    }
-
-    fn decline(&mut self, id: u64, cx: &mut Context<Self>) {
-        let work = act::decline(cx.host(), id);
-        self.act(cx, work, |_| {});
     }
 
     fn ask_here(&mut self, name: String, cx: &mut Context<Self>) {
@@ -553,17 +543,6 @@ impl Secrets {
             .border_color(theme.border)
             .bg(theme.surface)
             .child(div().font_weight(FontWeight::SEMIBOLD).child(title));
-        let decline =
-            cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| view.decline(id, cx));
-        let decline = design::button(
-            SharedString::from(format!("ask-{id}-decline")),
-            words::DECLINE,
-            ladder,
-            theme,
-            decline,
-        )
-        .kind(design::Kind::Quiet)
-        .busy(busy);
         if waiting.lost {
             let name = waiting.name.clone();
             return card
@@ -575,22 +554,9 @@ impl Secrets {
                     theme.warning_soft,
                 ))
                 .child(self.value_box(&name, true, busy, ladder, theme, cx))
-                .child(decline);
+                .child(design::quiet(words::ANSWER_IN_APPROVALS, theme));
         }
-        let once =
-            cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| view.approve(id, cx));
-        let verbs = div().flex().flex_wrap().gap(design::space::XS).child(
-            design::button(
-                SharedString::from(format!("ask-{id}-once")),
-                words::ONCE,
-                ladder,
-                theme,
-                once,
-            )
-            .kind(design::Kind::Primary)
-            .busy(busy),
-        );
-        card.child(verbs.child(decline))
+        card.child(design::quiet(words::ANSWER_IN_APPROVALS, theme))
     }
 
     fn here_box(

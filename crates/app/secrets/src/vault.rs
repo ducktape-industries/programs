@@ -5,6 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 use halo_contract::{Placement, Query as Halo, Reply as Halos};
 
 use crate::asks::{ask_row, put_ask};
+use crate::chosen;
 use crate::rules::stored;
 use crate::state::{ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, Key, Name, STORED, STORED_FOR};
 use crate::{AskRow, AskState, PageRequest, PageResponse, SecretRef, Stored, StoredRow};
@@ -115,8 +116,10 @@ fn follow_value(ctx: &ExecCtx, name: &Name, held: bool) -> Result<(), Error> {
         let Some(state) = moved(&row, held) else {
             continue;
         };
+        let before = row.clone();
         row.state = state;
         put_ask(ctx, id, &row)?;
+        chosen::ask(ctx, id, Some(&before), &row)?;
     }
     Ok(())
 }

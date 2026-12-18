@@ -1,28 +1,14 @@
-//! What secrets tells the notifications role and conversations about each ask: its owner while it
-//! waits for them, withdrawn once it does not, and the label its notice reads.
+//! What secrets tells the notifications role and conversations about each ask: the owner notice an
+//! ask kept before its owner answered it as a choice, withdrawn once, and the label it reads.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use borsh::BorshSerialize;
 use conversations::{Hooks, Label, Tags};
-use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
+use notifications_contract::{Actor, Object, Report};
 
 use crate::asks::ask_row;
-use crate::{AskRow, AskState, Query, Reply};
+use crate::{AskRow, Query, Reply};
 
 pub const ASK: &str = "ask";
-pub const ASKED: &str = "Waiting for you";
-
-fn waiting(row: &AskRow) -> bool {
-    matches!(row.state, AskState::WaitingOwner | AskState::WaitingValue)
-}
-
-pub fn relations(row: &AskRow) -> Vec<Relation> {
-    let owner = Relation {
-        recipient: row.owner,
-        reason: Reason::Defined(ASKED.into()),
-        detail: Vec::new(),
-    };
-    waiting(row).then_some(owner).into_iter().collect()
-}
 
 fn actor(ctx: &ExecCtx) -> Result<Actor, Error> {
     match ctx.sender_account() {
@@ -31,34 +17,23 @@ fn actor(ctx: &ExecCtx) -> Result<Actor, Error> {
     }
 }
 
-fn send(ctx: &ExecCtx, id: u64, revision: u64, relations: Vec<Relation>) -> Result<(), Error> {
+pub(crate) fn clear(ctx: &ExecCtx, id: u64, revision: u64) -> Result<(), Error> {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
         return Ok(());
     };
-    let actor = actor(ctx)?;
-    let made = Strength::of_act_by(&actor, true);
-    let told = relations.into_iter();
     let report = Report {
         object: Object {
             kind: ASK.into(),
             id: id.to_string(),
         },
         revision,
-        actor,
-        relations: told.map(|related| related.noted(Some(made))).collect(),
+        actor: actor(ctx)?,
+        relations: Vec::new(),
         transfers: Vec::new(),
     };
     let op = notifications_contract::Op::Report(report);
     ctx.emit(&seat, &op, ::program::Reply::None);
     Ok(())
-}
-
-pub(crate) fn report(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error> {
-    send(ctx, id, row.revision, relations(row))
-}
-
-pub(crate) fn withdraw(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error> {
-    send(ctx, id, row.revision + 1, Vec::new())
 }
 
 fn tag(value: &impl BorshSerialize) -> u8 {
@@ -95,7 +70,7 @@ pub(crate) fn register(ctx: &ExecCtx) {
     ctx.emit(conversations::PROGRAM, &op, ::program::Reply::None);
 }
 
-fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
+pub(crate) fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
     let asked = identity_contract::Query::Get { number };
     match ctx.query(identity_contract::PROGRAM, &asked)? {
         identity_contract::Reply::Account(Some(account)) => Ok(account.card.name),

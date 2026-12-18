@@ -1,5 +1,5 @@
 //! Every table secrets keeps: each owner's secrets, owned rows keyed by (owner, name), the offers
-//! made of them, which vault slot holds each value, and the asks.
+//! made of them, which vault slot holds each value, and the asks with each one's open choice.
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{AccountNumber, AskRow, SecretRow, Stored};
@@ -25,6 +25,7 @@ pub const ASKS: Map<(Key, u64), AskRow> = Map::new("a/");
 pub const ASK_KEY: Map<u64, Key> = Map::new("k/");
 pub const NEXT_ASK: Item<u64> = Item::new("n");
 pub const ASKS_OF_SECRET: Set<(AccountNumber, String, u64)> = Set::new("e/");
+pub const CHOSEN: Set<u64> = Set::new("c/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     SECRETS.table(),
@@ -39,4 +40,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     NEXT_ASK.table(),
     ASKS_OF_SECRET.table(),
     HOLDERS.table(),
+    CHOSEN.table(),
 ];

@@ -14,7 +14,7 @@ Opened with no request named, the view draws two tabs as the canvas draws them
   not answered, oldest first. A row is the request's why and who asked it.
 - **History**: approvals' `History { signer }`, the reader's own answers, newest first. A row
   is the request's why, who asked it and the block of the answer, with what that answer was as
-  a status: Ran, Declined, or Sent, Applied or Failed for an answer the retired self-sending
+  a status: Ran, Approved, Declined, or Sent, Applied or Failed for an answer the retired self-sending
   code kept. A request holding two answers by the reader is two rows.
 
 Each list is read a page at a time as it is scrolled (`view::Paged`), says that it is empty
@@ -42,7 +42,8 @@ stacked full width under a finger.
 A verb sends its `LinkOp`s in order through the host's `op.submit`, so the reader's own app
 signs each behind its usual confirm, and the next goes only once the one before it applied.
 Approve sends the request's op to its program and then `Ran { n }` to approvals; Decline and
-Withdraw are one approvals op each. A refused or unsent op stops the verb and the card says why.
+Withdraw are one approvals op each. On a choice a program asked, Approve and Decline each send
+that program's own op alone, and the program settles the request in the frame it applies. A refused or unsent op stops the verb and the card says why.
 One verb is out at a time and it stays with its request: while the reader looks at the lists or
 at another request no second verb starts, and back on that request's card the verb is still
 busy, or the card says why it stopped. The view reads the request again when approvals changes,

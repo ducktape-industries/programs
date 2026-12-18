@@ -1,9 +1,9 @@
 //! Asks for a secret and the one judgement each takes: a person's device asks for a value as its
-//! own account, and the ask is refused, waits for the value, or waits for its owner to answer.
+//! own account, and the ask is refused, waits for the value, or waits for its owner's choice.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 
-use crate::noticed;
-use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, Key, NEXT_ASK, Name, SECRETS};
+use crate::chosen;
+use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, CHOSEN, HELD, Key, NEXT_ASK, Name, SECRETS};
 use crate::vault::holder;
 use crate::{AskEntry, AskRow, AskState, For, PageRequest, PageResponse, To};
 
@@ -30,7 +30,10 @@ fn judged(ctx: &QueryCtx, name: &Name, sender: Option<AccountNumber>) -> Result<
         ));
     };
     let Some(secret) = SECRETS.get(ctx, name)? else {
-        return Ok(AskState::WaitingValue);
+        return Err(not_found(format!(
+            "account {} has made no secret {}",
+            name.0, name.1
+        )));
     };
     if !admits(ctx, secret.access.read, name.0, account)? {
         return Err(invalid(format!(
@@ -56,7 +59,7 @@ pub(crate) fn put_ask(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error>
         ..row.clone()
     };
     ASKS.put(ctx, &(row.key.clone(), id), &row);
-    noticed::report(ctx, id, &row)
+    Ok(())
 }
 
 pub(crate) fn asked(ctx: &QueryCtx, id: u64) -> Result<AskRow, Error> {
@@ -67,6 +70,7 @@ pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Err
     let key = ctx.env().signer()?;
     let sender = ctx.sender_account().ok();
     let state = judged(ctx, &name, sender)?;
+    chosen::seated(ctx)?;
     let id = NEXT_ASK.get(ctx)?.unwrap_or_default();
     NEXT_ASK.put(ctx, &(id + 1));
     ASKS_OF_SECRET.insert(ctx, &(name.0, name.1.clone(), id));
@@ -82,14 +86,15 @@ pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Err
         at: ctx.env().height,
         revision: 0,
     };
-    put_ask(ctx, id, &row)
+    put_ask(ctx, id, &row)?;
+    chosen::ask(ctx, id, None, &row)
 }
 
 fn forget(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error> {
     ASKS_OF_SECRET.remove(ctx, &(row.owner, row.name.clone(), id));
     ASK_KEY.remove(ctx, &id);
     ASKS.remove(ctx, &(row.key.clone(), id));
-    noticed::withdraw(ctx, id, row)
+    chosen::withdraw(ctx, id, row)
 }
 
 fn owners(ctx: &ExecCtx, id: u64) -> Result<AskRow, Error> {
@@ -107,8 +112,10 @@ pub(crate) fn approve(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let mut row = owners(ctx, id)?;
     match row.state {
         AskState::WaitingOwner | AskState::WaitingValue => {
+            let waited = row.clone();
             row.state = AskState::Admitted;
-            put_ask(ctx, id, &row)
+            put_ask(ctx, id, &row)?;
+            chosen::settle(ctx, id, &waited, true)
         }
         AskState::Admitted => Ok(()),
         AskState::Answered { .. } => Err(invalid(format!("ask {id} is already answered"))),
@@ -117,9 +124,16 @@ pub(crate) fn approve(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    let mut row = owners(ctx, id)?;
-    row.state = AskState::Declined;
-    put_ask(ctx, id, &row)
+    let waited = owners(ctx, id)?;
+    let row = AskRow {
+        state: AskState::Declined,
+        ..waited.clone()
+    };
+    put_ask(ctx, id, &row)?;
+    match chosen::waiting(&waited.state) {
+        true => chosen::settle(ctx, id, &waited, false),
+        false => Ok(()),
+    }
 }
 
 pub(crate) fn answer(ctx: &ExecCtx, id: u64, sealed: Vec<u8>) -> Result<(), Error> {
@@ -151,6 +165,28 @@ pub(crate) fn forget_secret(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
             forget(ctx, id, &row)?;
         }
     }
+    Ok(())
+}
+
+pub(crate) fn index_choices(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
+    let walked = ASK_KEY.range(ctx, page)?;
+    for (id, key) in &walked.items {
+        let Some(row) = ASKS.get(ctx, &(key.clone(), *id))? else {
+            continue;
+        };
+        let unasked = chosen::waiting(&row.state) & !CHOSEN.has(ctx, id);
+        if !unasked {
+            continue;
+        }
+        match SECRETS.has(ctx, &(row.owner, row.name.clone())) {
+            true => {
+                put_ask(ctx, *id, &row)?;
+                chosen::ask(ctx, *id, Some(&row), &row)?;
+            }
+            false => forget(ctx, *id, &row)?,
+        }
+    }
+    ctx.set_return_data(abi::encode(&walked.next));
     Ok(())
 }
 

@@ -71,6 +71,11 @@
               4,
               "Ran",
               "Answered__Ran"
+            ],
+            [
+              5,
+              "Approved",
+              "Answered__Approved"
             ]
           ]
         }
@@ -119,6 +124,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Answered__Approved",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -315,6 +328,16 @@
               5,
               "IndexHistory",
               "Op__IndexHistory"
+            ],
+            [
+              6,
+              "Settle",
+              "Op__Settle"
+            ],
+            [
+              7,
+              "WithdrawChoice",
+              "Op__WithdrawChoice"
             ]
           ]
         }
@@ -404,6 +427,29 @@
       }
     ],
     [
+      "Op__Settle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "approved",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Withdraw",
       {
         "struct": {
@@ -412,6 +458,21 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WithdrawChoice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "String"
               ]
             ]
           }
@@ -1203,6 +1264,10 @@
               [
                 "answered/",
                 "()"
+              ],
+              [
+                "choice/",
+                "u64"
               ]
             ]
           }
@@ -1224,8 +1289,40 @@
               1,
               "Vote",
               "Target__Vote"
+            ],
+            [
+              2,
+              "Choice",
+              "Target__Choice"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Target__Choice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ],
+              [
+                "approve",
+                "Vec<u8>"
+              ],
+              [
+                "decline",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1457,6 +1554,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

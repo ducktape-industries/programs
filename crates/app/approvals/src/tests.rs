@@ -15,6 +15,7 @@ const ASKER: AccountNumber = 21;
 const ORTHORY: AccountNumber = 15;
 const EDDY: AccountNumber = 18;
 const STRANGER: AccountNumber = 99;
+const PROBE: AccountNumber = 903;
 
 fn key(account: AccountNumber) -> Vec<u8> {
     vec![account as u8; 32]
@@ -35,6 +36,7 @@ fn chain() -> MockChain {
     chain.seat::<Attribution>(attribution::PROGRAM);
     chain.register(PROGRAM, 900);
     chain.register(attribution::PROGRAM, 902);
+    chain.register("probe", PROBE);
     for account in [ASKER, ORTHORY, EDDY, STRANGER] {
         chain.hold(key(account), account);
     }
@@ -46,6 +48,35 @@ fn probe() -> Target {
     Target::Op {
         program: "probe".into(),
         payload: vec![1],
+    }
+}
+
+fn choice(key: &str) -> Target {
+    Target::Choice {
+        program: "probe".into(),
+        key: key.into(),
+        approve: vec![1],
+        decline: vec![2],
+    }
+}
+
+fn asked_choice(key: &str) -> Op {
+    Op::Ask {
+        target: choice(key),
+        why: "a phone asks for github".into(),
+        signers: vec![ORTHORY],
+    }
+}
+
+fn from_probe(chain: &MockChain, op: &Op) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Program("probe".into()), PROGRAM, op)
+}
+
+fn settled(by: AccountNumber) -> Op {
+    Op::Settle {
+        key: "7".into(),
+        by,
+        approved: true,
     }
 }
 
@@ -417,7 +448,76 @@ fn op_variants_only_append() {
             "Decline",
             "Withdraw",
             "Ran",
-            "IndexHistory"
+            "IndexHistory",
+            "Settle",
+            "WithdrawChoice"
         ]
     );
+}
+
+#[test]
+fn only_its_program_asks_a_choice_and_one_at_a_time_a_key() {
+    let chain = chain();
+    let refused = chain.submit(signed(STRANGER), PROGRAM, &asked_choice("7"));
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    from_probe(&chain, &asked_choice("7")).unwrap();
+    let again = from_probe(&chain, &asked_choice("7")).unwrap_err();
+    assert_eq!(again.code, code::WRONG_STATE);
+}
+
+type Offered = Vec<(String, Vec<(String, Vec<u8>)>)>;
+
+#[test]
+fn a_choice_offers_its_programs_two_ops_and_that_program_settles_it() {
+    let chain = chain();
+    let n: u64 = abi::decode(&from_probe(&chain, &asked_choice("7")).unwrap()).unwrap();
+    let offered: Offered = actions(&chain, n, ORTHORY)
+        .into_iter()
+        .map(|action| {
+            let sends = action.sends.into_iter().map(|sent| (sent.program, sent.op));
+            (action.label, sends.collect())
+        })
+        .collect();
+    let probe = |op: u8| vec![("probe".to_owned(), vec![op])];
+    assert_eq!(
+        offered,
+        [
+            ("Approve".to_owned(), probe(1)),
+            ("Decline".to_owned(), probe(2))
+        ]
+    );
+    let refused = |by, op| answer(&chain, by, op).unwrap_err().code;
+    assert_eq!(refused(ORTHORY, Op::Ran { n }), code::INVALID_INPUT);
+    assert_eq!(refused(ORTHORY, Op::Decline { n }), code::INVALID_INPUT);
+    assert_eq!(refused(ORTHORY, settled(ORTHORY)), code::UNAUTHORIZED);
+    let by_stranger = from_probe(&chain, &settled(STRANGER)).unwrap_err();
+    assert_eq!(by_stranger.code, code::UNAUTHORIZED);
+    from_probe(&chain, &settled(ORTHORY)).unwrap();
+    assert_eq!(approval(&chain, n).state, State::Closed);
+    assert_eq!(answered(&chain, n), [(ORTHORY, Answered::Approved)]);
+    assert!(listed(&chain, waiting(ORTHORY)).is_empty());
+    let status = Query::LinkStatus {
+        path: vec![n.to_string()],
+    };
+    match chain.query(PROGRAM, &status).unwrap() {
+        Reply::LinkStatus(Some(status)) => assert_eq!(status.word, "Approved"),
+        other => panic!("{other:?}"),
+    }
+    from_probe(&chain, &settled(ORTHORY)).unwrap();
+    assert_eq!(answered(&chain, n), [(ORTHORY, Answered::Approved)]);
+    from_probe(&chain, &asked_choice("7")).unwrap();
+}
+
+#[test]
+fn its_program_takes_back_a_choice() {
+    let chain = chain();
+    let n: u64 = abi::decode(&from_probe(&chain, &asked_choice("7")).unwrap()).unwrap();
+    let taken_back = Op::WithdrawChoice { key: "7".into() };
+    from_probe(&chain, &taken_back).unwrap();
+    assert_eq!(approval(&chain, n).state, State::Withdrawn);
+    assert!(listed(&chain, waiting(ORTHORY)).is_empty());
+    from_probe(&chain, &taken_back).unwrap();
+    assert_eq!(approval(&chain, n).state, State::Withdrawn);
+    let unasked = Op::WithdrawChoice { key: "8".into() };
+    from_probe(&chain, &unasked).unwrap();
 }

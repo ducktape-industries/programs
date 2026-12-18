@@ -2,6 +2,7 @@
 //! and the asks a person's device makes for one, which one judge rules. No value lands here in
 //! the clear; the vault, this program's halo code, keeps them (README.md).
 mod asks;
+mod chosen;
 mod examples;
 pub mod lane;
 mod noticed;
@@ -254,16 +255,16 @@ pub enum Op {
     } = 8,
     #[tool_op(description = "The node holding these secrets says their values are gone from it; each then waits for its owner to put it in again. Signed by that node alone.", example = crate::examples::dropped)]
     Dropped { secrets: Vec<SecretRef> } = 9,
-    #[tool_op(description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (an account the read policy does not admit), or sets it waiting for the value or for the owner, who approves or declines it.", example = crate::examples::ask)]
+    #[tool_op(description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (a secret its owner has not made, an account the read policy does not admit, a network whose approvals role no program fills), or sets it waiting for the value or for the owner, whom approvals asks to approve or decline it as a choice.", example = crate::examples::ask)]
     Ask {
         owner: AccountNumber,
         name: String,
         to: To,
         why: For,
     } = 10,
-    #[tool_op(description = "The secret's owner admits one ask, once.", example = crate::examples::approve)]
+    #[tool_op(description = "The secret's owner admits one ask, once: the op their approvals choice sends, which settles that choice.", example = crate::examples::approve)]
     Approve { id: u64 } = 11,
-    #[tool_op(description = "The secret's owner declines one ask, in any state: its asker then closes it.", example = crate::examples::decline)]
+    #[tool_op(description = "The secret's owner declines one ask, in any state: its asker then closes it. Declining a waiting ask settles its approvals choice.", example = crate::examples::decline)]
     Decline { id: u64 } = 12,
     #[tool_op(description = "The node holding the value answers an admitted delivery with the value sealed to the device. Signed by that node alone.", example = crate::examples::answer)]
     Answer { id: u64, sealed: Vec<u8> } = 13,
@@ -276,6 +277,8 @@ pub enum Op {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
     } = 16,
+    #[tool_op(description = "Ask the owner of each ask that waited before secrets asked choices, through approvals, and withdraw the notice it kept: a walk over every ask in number order, page.limit asks a call. An ask of a secret its owner never made is dropped. Answers the cursor to pass as page.after for the next call, null once every ask is walked. Anyone: an ask already asked is passed over, so walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_choices)]
+    IndexChoices { page: PageRequest } = 17,
 }
 
 #[derive(
@@ -424,6 +427,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Lose the values of an unplaced node".to_owned(),
             vec![field("secrets", Value::count(secrets.len() as u64))],
         ),
+        Op::IndexChoices { .. } => (
+            "Ask the owners of asks that waited before choices".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -449,7 +456,8 @@ fn op_variants_only_append() {
             "Answer",
             "Close",
             "Register",
-            "Unplaced"
+            "Unplaced",
+            "IndexChoices"
         ]
     );
 }

@@ -2,7 +2,7 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::asks::{answer, approve, ask, ask_row, asks, asks_of, close, decline};
+use crate::asks::{answer, approve, ask, ask_row, asks, asks_of, close, decline, index_choices};
 use crate::noticed::{label, register};
 use crate::rules::{
     create, offer, offered, offered_to, refs, relabel, remove, secret, set_access, withdraw,
@@ -70,6 +70,7 @@ impl Program for Secrets {
                 Ok(())
             }
             Op::Unplaced { node, secrets } => unplaced(ctx, node, secrets),
+            Op::IndexChoices { page } => index_choices(ctx, &page),
         }
     }
 

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use ::program::{Env, Error, ExecCtx, MockHost, Program, QueryCtx, code};
 use halo_contract::Placement;
 
+use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, NEXT_ASK};
 use crate::*;
 
 const ORTHORY: u64 = 15;
@@ -108,6 +109,29 @@ impl Program for FakeOwnership {
     }
 }
 
+struct FakeIdentity;
+
+impl Program for FakeIdentity {
+    const NAME: &'static str = identity_contract::PROGRAM;
+    type Op = ();
+    type Query = identity_contract::Query;
+    type Reply = identity_contract::Reply;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(
+        _: &QueryCtx,
+        query: identity_contract::Query,
+    ) -> Result<identity_contract::Reply, Error> {
+        match query {
+            identity_contract::Query::Get { .. } => Ok(identity_contract::Reply::Account(None)),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 fn slot(node: [u8; 32], id: u64) {
     let placed = (PROGRAM.to_owned(), node.to_vec(), id);
     WORLD.with_borrow_mut(|world| world.slots.push(placed));
@@ -120,13 +144,18 @@ fn world() -> MockHost {
     let host = MockHost::default();
     host.sibling::<FakeHalo>(halo_contract::PROGRAM, &MockHost::default());
     host.sibling::<FakeOwnership>(ownership_contract::PROGRAM, &MockHost::default());
+    host.sibling::<FakeIdentity>(identity_contract::PROGRAM, &MockHost::default());
     host
 }
 
 fn env() -> Env {
     Env {
         time: 1_800_000_000_000,
-        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+        roles: MockHost::roles_and(
+            MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+            abi::role::APPROVALS,
+            approvals::PROGRAM,
+        ),
         ..MockHost::env(PROGRAM)
     }
 }
@@ -324,20 +353,20 @@ fn a_secret_path_reads_back_and_a_foreign_one_reads_as_none() {
 }
 
 #[test]
-fn a_missing_value_waits_and_every_ask_of_it_waits_for_its_owner_once_held() {
+fn a_secret_not_made_is_refused_and_every_ask_of_a_missing_value_waits_for_its_owner_once_held() {
     let host = world();
-    signed(&host, &PHONE, Some(ORTHORY), delivery("nope")).unwrap();
-    assert_eq!(state(&host, 0), AskState::WaitingValue);
+    let unmade = signed(&host, &PHONE, Some(ORTHORY), delivery("nope")).unwrap_err();
+    assert_eq!(unmade.code, code::NOT_FOUND);
+    assert!(asks(&host).is_empty());
     github(&host);
     deliver(&host, PHONE).unwrap();
     deliver(&host, TABLET).unwrap();
     let waiting = (AskState::WaitingValue, AskState::WaitingValue);
-    assert_eq!((state(&host, 1), state(&host, 2)), waiting);
+    assert_eq!((state(&host, 0), state(&host, 1)), waiting);
     stored(&host, VAULT).unwrap();
     held(&host, VAULT, None).unwrap();
     let owners = (AskState::WaitingOwner, AskState::WaitingOwner);
-    assert_eq!((state(&host, 1), state(&host, 2)), owners);
-    assert_eq!(state(&host, 0), AskState::WaitingValue);
+    assert_eq!((state(&host, 0), state(&host, 1)), owners);
 }
 
 #[test]
@@ -496,48 +525,161 @@ fn removing_a_secret_takes_its_value_and_its_asks_with_it() {
     assert!(asks(&host).is_empty());
     assert_eq!(holder(&host), None);
     assert!(held_by(&host, VAULT).is_empty());
-    deliver(&host, PHONE).unwrap();
-    assert_eq!(state(&host, 1), AskState::WaitingValue);
+    let gone = deliver(&host, PHONE).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
 }
 
-fn attributed(host: &MockHost) -> Vec<notifications_contract::Report> {
-    let to = ::program::ProgramId::from(attribution::PROGRAM);
-    host.take_emitted()
-        .into_iter()
-        .filter(|emitted| emitted.message.target == to)
-        .filter_map(|emitted| match abi::decode(&emitted.message.payload) {
-            Ok(notifications_contract::Op::Report(update)) => Some(update),
-            _ => None,
+fn told(host: &MockHost) -> (Vec<approvals::Op>, Vec<notifications_contract::Report>) {
+    let to_approvals = ::program::ProgramId::from(approvals::PROGRAM);
+    let to_attribution = ::program::ProgramId::from(attribution::PROGRAM);
+    let mut choices = Vec::new();
+    let mut reports = Vec::new();
+    for emitted in host.take_emitted() {
+        let payload = &emitted.message.payload;
+        if emitted.message.target == to_approvals {
+            let choice: Result<approvals::Op, _> = abi::decode(payload);
+            choices.push(choice.unwrap());
+        }
+        if emitted.message.target == to_attribution {
+            let report: Result<notifications_contract::Op, _> = abi::decode(payload);
+            if let Ok(notifications_contract::Op::Report(report)) = report {
+                reports.push(report);
+            }
+        }
+    }
+    (choices, reports)
+}
+
+fn choices_alone(host: &MockHost) -> Vec<approvals::Op> {
+    let (choices, reports) = told(host);
+    assert_eq!(reports.len(), 0);
+    choices
+}
+
+fn cleared(reports: &[notifications_contract::Report]) -> Vec<(String, u64)> {
+    reports
+        .iter()
+        .map(|report| {
+            assert!(report.relations.is_empty());
+            (report.object.id.clone(), report.revision)
         })
         .collect()
 }
 
+fn asked_of(id: u64) -> approvals::Op {
+    approvals::Op::Ask {
+        target: approvals::Target::Choice {
+            program: PROGRAM.into(),
+            key: id.to_string(),
+            approve: abi::encode(&Op::Approve { id }),
+            decline: abi::encode(&Op::Decline { id }),
+        },
+        why: "account 15 asks for github on a device".into(),
+        signers: vec![ORTHORY],
+    }
+}
+
+fn settled(id: u64, approved: bool) -> approvals::Op {
+    approvals::Op::Settle {
+        key: id.to_string(),
+        by: ORTHORY,
+        approved,
+    }
+}
+
+fn asked_before_choices(host: &MockHost, name: &str, state: AskState) -> u64 {
+    let ctx = host.exec(env());
+    let id = NEXT_ASK.get(&ctx).unwrap().unwrap_or_default();
+    NEXT_ASK.put(&ctx, &(id + 1));
+    ASKS_OF_SECRET.insert(&ctx, &(ORTHORY, name.to_owned(), id));
+    ASK_KEY.put(&ctx, &id, &PHONE.to_vec());
+    let row = AskRow {
+        owner: ORTHORY,
+        name: name.into(),
+        to: To::Device { recipient: [8; 32] },
+        why: For::Deliver,
+        key: PHONE.to_vec(),
+        by: Some(ORTHORY),
+        state,
+        at: 1,
+        revision: 1,
+    };
+    ASKS.put(&ctx, &(PHONE.to_vec(), id), &row);
+    id
+}
+
 #[test]
-fn an_ask_is_its_owners_in_attribution_while_it_waits_for_them() {
+fn an_ask_waits_on_one_choice_its_owner_settles_by_approving_or_declining() {
     let host = world();
     github(&host);
     stored(&host, VAULT).unwrap();
     held(&host, VAULT, None).unwrap();
-    attributed(&host);
+    told(&host);
     deliver(&host, PHONE).unwrap();
-    let asked = attributed(&host);
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].object.kind, noticed::ASK);
-    assert_eq!(asked[0].object.id, "0");
-    assert_eq!(asked[0].revision, 1);
-    let owners: Vec<u64> = asked[0].relations.iter().map(|it| it.recipient).collect();
-    assert_eq!(owners, [ORTHORY]);
+    assert_eq!(choices_alone(&host), [asked_of(0)]);
     by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
-    let approved = attributed(&host);
-    assert_eq!(approved.len(), 1);
-    assert_eq!(approved[0].revision, 2);
-    assert!(approved[0].relations.is_empty());
-    assert_eq!(approved[0].actor, attribution::Actor::Account(ORTHORY));
+    assert_eq!(choices_alone(&host), [settled(0, true)]);
+    by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
+    assert!(choices_alone(&host).is_empty());
+    by_node(&host, VAULT, Op::Dropped { secrets: ours() }).unwrap();
+    assert_eq!(choices_alone(&host), [asked_of(0)]);
+    by(&host, ORTHORY, Op::Decline { id: 0 }).unwrap();
+    assert_eq!(choices_alone(&host), [settled(0, false)]);
     signed(&host, &PHONE, Some(ORTHORY), Op::Close { id: 0 }).unwrap();
-    let closed = attributed(&host);
-    assert_eq!(closed.len(), 1);
-    assert_eq!(closed[0].revision, 3);
-    assert!(closed[0].relations.is_empty());
+    assert!(choices_alone(&host).is_empty());
+}
+
+#[test]
+fn an_ask_closed_while_it_waits_takes_its_choice_back() {
+    let host = world();
+    github(&host);
+    told(&host);
+    deliver(&host, PHONE).unwrap();
+    assert_eq!(choices_alone(&host), [asked_of(0)]);
+    signed(&host, &PHONE, Some(ORTHORY), Op::Close { id: 0 }).unwrap();
+    let withdrawn = approvals::Op::WithdrawChoice { key: "0".into() };
+    assert_eq!(choices_alone(&host), [withdrawn]);
+}
+
+#[test]
+fn an_ask_is_refused_where_no_program_fills_the_approvals_role() {
+    let host = world();
+    github(&host);
+    let unseated = Env {
+        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+        ..env()
+    }
+    .signed(PHONE.to_vec(), Some(ORTHORY));
+    let refused = host
+        .attempt(|| Secrets::execute(&host.exec(unseated), delivery("github")))
+        .unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(asks(&host).is_empty());
+}
+
+#[test]
+fn asks_that_waited_before_choices_are_each_asked_once_and_their_old_notice_withdrawn() {
+    let host = world();
+    github(&host);
+    let waited = asked_before_choices(&host, "github", AskState::WaitingOwner);
+    let unmade = asked_before_choices(&host, "nope", AskState::WaitingValue);
+    let answered = asked_before_choices(&host, "github", AskState::WaitingOwner);
+    told(&host);
+    by(&host, ORTHORY, Op::Approve { id: answered }).unwrap();
+    let (choices, reports) = told(&host);
+    assert!(choices.is_empty());
+    assert_eq!(cleared(&reports), [(answered.to_string(), 2)]);
+    let index = Op::IndexChoices { page: page() };
+    by(&host, STRANGER, index.clone()).unwrap();
+    let (choices, reports) = told(&host);
+    assert_eq!(choices, [asked_of(waited)]);
+    let withdrawn = [(waited.to_string(), 2), (unmade.to_string(), 2)];
+    assert_eq!(cleared(&reports), withdrawn);
+    assert_eq!(asks(&host).len(), 2);
+    by(&host, STRANGER, index).unwrap();
+    let (choices, reports) = told(&host);
+    assert!(choices.is_empty());
+    assert!(reports.is_empty());
 }
 
 #[test]

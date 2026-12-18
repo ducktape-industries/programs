@@ -1,5 +1,6 @@
 //! The `approvals` program: an account suggests one exact op, kept as it was asked, for named
-//! people to run themselves; each request keeps who ran or declined it.
+//! people to run themselves, or a program asks a choice of two of its own ops and settles it; each
+//! request keeps who answered it.
 mod examples;
 mod program;
 mod rules;
@@ -28,6 +29,13 @@ pub enum Target {
     },
     /// An op of the program bound to a role, through the validators' vote: each signer casts their own vote.
     Vote { role: String, op: Vec<u8> },
+    /// Two ops of the program that asked, which a signer sends one of and that program settles.
+    Choice {
+        program: ProgramId,
+        key: String,
+        approve: Vec<u8>,
+        decline: Vec<u8>,
+    },
 }
 
 impl Target {
@@ -37,6 +45,9 @@ impl Target {
     ) -> Result<(ProgramId, Vec<u8>), E> {
         match self {
             Target::Op { program, payload } => Ok((program.clone(), payload.clone())),
+            Target::Choice {
+                program, approve, ..
+            } => Ok((program.clone(), approve.clone())),
             Target::Vote { role, op } => {
                 let vote = valset_contract::Op::Vote(valset_contract::Motion::Role {
                     role: role.clone(),
@@ -72,6 +83,8 @@ pub enum Answered {
     Declined,
     /// The signer says they ran the op: approvals does not see it, so the asker checks their frame.
     Ran,
+    /// The program that asked a choice says the signer's approve op applied.
+    Approved,
 }
 
 /// One signer's answer to a request.
@@ -109,10 +122,10 @@ pub struct AnsweredRequest {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here: the signer sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Approval requests: an account suggests one exact op, kept as it was asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
+    "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here: the signer sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Approval requests: an account suggests one exact op, kept as it was asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. A program asks a choice for a person's yes or no on something of its own: two of its own ops, of which the person sends one, and it settles the request as that op applies. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
 )]
 pub enum Op {
-    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op for signers to run themselves: target is {op: {program, payload}} for an op of a program, or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own. why says what it is for. Any account; refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op for signers to run themselves: target is {op: {program, payload}} for an op of a program, or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own; a program asks {choice: {program, key, approve, decline}} itself, as program, for two of its own ops, of which a signer sends one and the program settles it. why says what it is for. Any account (a choice only from its program, one open choice per key); refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
     Ask {
         target: Target,
         why: String,
@@ -120,14 +133,22 @@ pub enum Op {
     },
     #[tool_op(description = "Retired, always refused: approvals sends no op. A signer runs the request's op themself and records it with ran.", example = crate::examples::approve)]
     Approve { n: u64 },
-    #[tool_op(description = "Decline request n: only a signer who has not answered, while it is open. It closes a request for an op.", example = crate::examples::decline)]
+    #[tool_op(description = "Decline request n: only a signer who has not answered, while it is open. It closes a request for an op. Refused for a choice, which its program settles.", example = crate::examples::decline)]
     Decline { n: u64 },
     #[tool_op(description = "Take back request n while it is open: its asker only. Answers already given stay.", example = crate::examples::withdraw)]
     Withdraw { n: u64 },
-    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op; a vote closes once every signer answered.", example = crate::examples::ran)]
+    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. Refused for a choice, which its program settles. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op; a vote closes once every signer answered.", example = crate::examples::ran)]
     Ran { n: u64 },
     #[tool_op(description = "List under each account the answers it gave before approvals kept that list, which History reads: a walk over every request in number order, page.limit requests a call (20 when null). Answers the cursor to pass as page.after for the next call, null once every request is walked. Anyone: it writes only what the requests' answers already say, and walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { page: PageRequest },
+    #[tool_op(description = "From the program that asked choice key, in the frame where a signer's own approve or decline op applied to it: record by's answer (approved, or declined), which closes the request. Refused from any other sender, or for a by who is no signer still to answer it. A key with no open choice is already settled: nothing is written and it answers Ok.", example = crate::examples::settle)]
+    Settle {
+        key: String,
+        by: AccountNumber,
+        approved: bool,
+    },
+    #[tool_op(description = "From the program that asked choice key: take it back while it is open, as withdraw does for an asker. Refused from any sender but a program. A key with no open choice is already taken back: nothing is written and it answers Ok.", example = crate::examples::withdraw_choice)]
+    WithdrawChoice { key: String },
 }
 
 #[derive(
@@ -171,14 +192,14 @@ pub enum Query {
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here) and Decline; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
+    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
     LinkActions {
         path: Vec<String>,
         reader: AccountNumber,
     },
     #[ask(Reply::LinkStatus(Option<LinkStatus>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "How the request a link names [n] stands once answered: Ran (good) or Declined (danger) for a request for an op, Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
+    #[tool_query(description = "How the request a link names [n] stands once answered: Ran (good) or Declined (danger) for a request for an op, Approved (good) or Declined (danger) for a choice, Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
     LinkStatus { path: Vec<String> },
     #[ask(Reply::History(PageResponse<AnsweredRequest>))]
     #[reads(state::ANSWERED, state::APPROVALS)]
@@ -211,6 +232,7 @@ pub fn describe(op: &Op) -> describe::Description {
             let sends = match target {
                 Target::Op { program, .. } => format!("an op of {program}"),
                 Target::Vote { role, .. } => format!("a vote on the {role} role's program"),
+                Target::Choice { program, .. } => format!("a choice of {program}"),
             };
             (
                 format!("Suggest {sends}"),
@@ -228,6 +250,17 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
         Op::Ran { n } => (format!("Record that you ran request {n}"), Vec::new()),
         Op::IndexHistory { .. } => ("Index each account's answers".to_owned(), Vec::new()),
+        Op::Settle { key, by, approved } => {
+            let answer = match approved {
+                true => "approved",
+                false => "declined",
+            };
+            (
+                format!("Settle choice {key}: {answer}"),
+                vec![field("by", Value::Account(*by))],
+            )
+        }
+        Op::WithdrawChoice { key } => (format!("Withdraw choice {key}"), Vec::new()),
     };
     describe::Description { title, fields }
 }

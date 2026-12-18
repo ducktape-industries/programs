@@ -43,14 +43,6 @@ pub(crate) async fn put(host: Host, name: String, value: String) -> Done {
     send(&host, Op::Store { name, node, sealed }).await
 }
 
-pub(crate) async fn approve(host: Host, id: u64) -> Done {
-    send(&host, Op::Approve { id }).await
-}
-
-pub(crate) async fn decline(host: Host, id: u64) -> Done {
-    send(&host, Op::Decline { id }).await
-}
-
 pub(crate) async fn ask_here(host: Host, owner: u64, name: String) -> Done {
     let device = read::device(&host).await.map_err(said)?;
     let op = Op::Ask {

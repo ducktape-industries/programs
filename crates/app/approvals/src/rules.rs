@@ -1,11 +1,13 @@
-//! Each op and query of approvals: who may ask, record a run, decline or withdraw a request,
+//! Each op and query of approvals: who may ask, record a run, decline, settle or withdraw a request,
 //! what each answer tells the asker through the notifications role, and what a request's link shows and
 //! offers.
 use ::program::preview::PreviewBody;
-use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state};
+use ::program::{
+    Error, ExecCtx, Origin, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state,
+};
 use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
 
-use crate::state::{ANSWERED, APPROVALS, ASKED, NEXT, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, NEXT, WAITING};
 use crate::{
     AccountNumber, Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus,
     OBJECT, Op, PageRequest, PageResponse, Preview, ProgramId, State, Target, Tone,
@@ -21,6 +23,7 @@ pub(crate) fn ask(
     let names_approvals_itself = match &target {
         Target::Op { program, .. } => *program == ctx.env().program,
         Target::Vote { .. } => false,
+        Target::Choice { program, .. } => *program == ctx.env().program,
     };
     if names_approvals_itself {
         return Err(invalid(
@@ -32,6 +35,7 @@ pub(crate) fn ask(
     if signers.is_empty() {
         return Err(invalid("a request names at least one signer"));
     }
+    let choice = choice_key(ctx, &target)?;
     let n = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(n + 1));
     let approval = Approval {
@@ -48,6 +52,9 @@ pub(crate) fn ask(
         WAITING.insert(ctx, &(*signer, n));
     }
     ASKED.insert(ctx, &(asker, n));
+    if let Some(held) = choice {
+        CHOICES.put(ctx, &held, &n);
+    }
     keep(ctx, &approval, asker);
     ctx.set_return_data(abi::encode(&n));
     Ok(())
@@ -89,6 +96,39 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval);
     keep(ctx, &approval, sender);
+    Ok(())
+}
+
+pub(crate) fn settle(
+    ctx: &ExecCtx,
+    key: String,
+    by: AccountNumber,
+    approved: bool,
+) -> Result<(), Error> {
+    let Some(mut approval) = open_choice(ctx, key)? else {
+        return Ok(());
+    };
+    let n = approval.n;
+    if !may_answer(&approval, by) {
+        return Err(unauthorized(format!(
+            "account {by} is no signer of request {n} still to answer it"
+        )));
+    }
+    let answered = match approved {
+        true => Answered::Approved,
+        false => Answered::Declined,
+    };
+    answer(ctx, &mut approval, by, answered);
+    Ok(())
+}
+
+pub(crate) fn withdraw_choice(ctx: &ExecCtx, key: String) -> Result<(), Error> {
+    let Some(mut approval) = open_choice(ctx, key)? else {
+        return Ok(());
+    };
+    approval.state = State::Withdrawn;
+    stop_waiting(ctx, &approval);
+    keep(ctx, &approval, ctx.sender_account()?);
     Ok(())
 }
 
@@ -177,6 +217,10 @@ pub(crate) fn status(ctx: &QueryCtx, path: &[String]) -> Result<Option<LinkStatu
             status("Declined", Tone::Danger)
         }
         (State::Closed, Target::Op { .. }, _) => status("Ran", Tone::Good),
+        (State::Closed, Target::Choice { .. }, Some(Answered::Declined)) => {
+            status("Declined", Tone::Danger)
+        }
+        (State::Closed, Target::Choice { .. }, _) => status("Approved", Tone::Good),
     })
 }
 
@@ -201,14 +245,31 @@ pub(crate) fn actions(
         sends,
     };
     let as_a_signer = match may_answer(&approval, reader) {
-        true => {
-            let (program, op) = sent_op(ctx, &approval.target)?;
-            let run = LinkOp { program, op };
-            vec![
-                action("Approve", vec![run, here(Op::Ran { n })]),
-                action("Decline", vec![here(Op::Decline { n })]),
-            ]
-        }
+        true => match &approval.target {
+            Target::Choice {
+                program,
+                approve,
+                decline,
+                ..
+            } => {
+                let sent = |op: &Vec<u8>| LinkOp {
+                    program: program.clone(),
+                    op: op.clone(),
+                };
+                vec![
+                    action("Approve", vec![sent(approve)]),
+                    action("Decline", vec![sent(decline)]),
+                ]
+            }
+            _ => {
+                let (program, op) = sent_op(ctx, &approval.target)?;
+                let run = LinkOp { program, op };
+                vec![
+                    action("Approve", vec![run, here(Op::Ran { n })]),
+                    action("Decline", vec![here(Op::Decline { n })]),
+                ]
+            }
+        },
         false => Vec::new(),
     };
     let as_the_asker = match reader == approval.asker {
@@ -254,7 +315,44 @@ fn open_to_answer(ctx: &ExecCtx, n: u64) -> Result<(Approval, AccountNumber), Er
             "account {signer} is no signer of request {n} still to answer it"
         )));
     }
+    if let Target::Choice { program, .. } = &approval.target {
+        return Err(invalid(format!(
+            "request {n} is a choice {program} settles once its approve or decline op applies"
+        )));
+    }
     Ok((approval, signer))
+}
+
+fn choice_key(ctx: &ExecCtx, target: &Target) -> Result<Option<(ProgramId, String)>, Error> {
+    let Target::Choice { program, key, .. } = target else {
+        return Ok(None);
+    };
+    let asked_by_it = matches!(&ctx.env().origin, Origin::Program(sender) if sender == program);
+    if !asked_by_it {
+        return Err(unauthorized(format!(
+            "only {program} asks a choice of its own ops"
+        )));
+    }
+    let held = (program.clone(), key.clone());
+    if CHOICES.get(ctx, &held)?.is_some() {
+        return Err(wrong_state(format!(
+            "{program} already waits on choice {key}"
+        )));
+    }
+    Ok(Some(held))
+}
+
+fn open_choice(ctx: &ExecCtx, key: String) -> Result<Option<Approval>, Error> {
+    let Origin::Program(program) = &ctx.env().origin else {
+        return Err(unauthorized(
+            "only the program that asked a choice settles it",
+        ));
+    };
+    let held = (program.clone(), key);
+    let Some(n) = CHOICES.get(ctx, &held)? else {
+        return Ok(None);
+    };
+    found(ctx, n).map(Some)
 }
 
 fn sent_op(ctx: &QueryCtx, target: &Target) -> Result<(ProgramId, Vec<u8>), Error> {
@@ -273,6 +371,7 @@ fn answer(ctx: &ExecCtx, approval: &mut Approval, by: AccountNumber, answered: A
     let every_signer_answered = approval.answers.len() == approval.signers.len();
     let closes = match approval.target {
         Target::Op { .. } => true,
+        Target::Choice { .. } => true,
         Target::Vote { .. } => every_signer_answered,
     };
     match closes {
@@ -317,6 +416,9 @@ fn answered_request(
 fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {
     for signer in &approval.signers {
         WAITING.remove(ctx, &(*signer, approval.n));
+    }
+    if let Target::Choice { program, key, .. } = &approval.target {
+        CHOICES.remove(ctx, &(program.clone(), key.clone()));
     }
 }
 
@@ -384,6 +486,7 @@ fn outcome_word(answered: &Answered) -> String {
         Answered::Failed { .. } => "failed",
         Answered::Declined => "declined",
         Answered::Ran => "ran",
+        Answered::Approved => "approved",
     }
     .to_owned()
 }
@@ -402,6 +505,7 @@ fn standing(approval: &Approval) -> String {
             }
             Answered::Declined => format!("declined by account {}", answer.by),
             Answered::Ran => format!("run by account {}", answer.by),
+            Answered::Approved => format!("approved by account {}", answer.by),
         },
     }
 }

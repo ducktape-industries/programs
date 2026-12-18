@@ -47,6 +47,7 @@ pub fn answered_at(asker: u64, height: u64) -> String {
 pub fn answered(answered: &Answered) -> (&'static str, Tone) {
     match answered {
         Answered::Ran => ("Ran", Tone::Good),
+        Answered::Approved => ("Approved", Tone::Good),
         Answered::Declined => ("Declined", Tone::Danger),
         Answered::Sent => ("Sent", Tone::Quiet),
         Answered::Applied { .. } => ("Applied", Tone::Good),
