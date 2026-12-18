@@ -1,10 +1,10 @@
-//! Every table the workspace keeps: folders by number and the next number, entries by address, each
-//! level's folders and entries in one order, folders by name, and each filed entry's arrival both
-//! ways with the last one taken.
-use ::program::Range;
+//! Every table the workspace keeps: folders, entries and each level's order, folders by name, each
+//! filed entry's arrival, and what programs register: by address, Ungrouped, per member, and which
+//! programs register every resource of theirs.
+use ::program::{AccountNumber, Range};
 use store::{Item, KeyCodec, Map, Set};
 
-use crate::{Child, Entry, Folder, FolderId};
+use crate::{Child, Entry, Folder, FolderId, Registered};
 
 pub const NEXT: Item<FolderId> = Item::new("next");
 pub const FOLDERS: Map<FolderId, Folder> = Map::new("f/");
@@ -14,6 +14,11 @@ pub const LAST_ARRIVAL: Item<u64> = Item::new("arrived");
 pub const ARRIVED: Map<u64, String> = Map::new("a/");
 pub const ARRIVAL: Map<(String, String), u64> = Map::new("r/");
 pub const ORDER: Set<(Holder, Vec<u8>, Child)> = Set::new("o/");
+pub const REGISTERED: Map<(String, String), Registered> = Map::new("g/");
+pub const LAST_REGISTERED: Item<u64> = Item::new("registered");
+pub const UNGROUPED: Set<(String, String)> = Set::new("u/");
+pub const PERSONAL: Set<(AccountNumber, u64, String)> = Set::new("p/");
+pub const REGISTERS: Set<String> = Set::new("s/");
 
 pub const FOLDER_ROW: u8 = 0;
 pub const ENTRY_ROW: u8 = 1;
@@ -31,6 +36,11 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ARRIVED.table(),
     ARRIVAL.table(),
     ORDER.table(),
+    REGISTERED.table(),
+    LAST_REGISTERED.table(),
+    UNGROUPED.table(),
+    PERSONAL.table(),
+    REGISTERS.table(),
 ];
 
 /// What a level's rows sit under, as their key: an entry by its program and the rest of its address.
@@ -46,6 +56,12 @@ pub enum Holder {
 
 pub(crate) fn held_by_entries_of(program: &str) -> Range {
     ORDER.prefix_of(&(ENTRY, program.to_owned()))
+}
+
+pub(crate) fn beneath(mut key: Vec<u8>) -> Range {
+    let terminator = 2;
+    key.truncate(key.len() - terminator);
+    Range::prefix(key)
 }
 
 impl KeyCodec for Holder {

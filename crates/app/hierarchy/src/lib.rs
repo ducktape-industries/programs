@@ -6,10 +6,13 @@ mod examples;
 mod now;
 mod order;
 mod program;
+mod registered;
 mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_registered;
 
 pub use ::program::AccountNumber;
 pub use order::between;
@@ -125,6 +128,21 @@ pub struct Arrivals {
     pub last: u64,
 }
 
+/// A resource its own program registers: its address, the accounts it is for alone (none: everyone's), and what it goes under last where the shared hierarchy holds it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Registration {
+    pub address: String,
+    pub members: Vec<AccountNumber>,
+    pub under: Option<Parent>,
+}
+
+/// What the workspace keeps of a registration: the accounts it is for alone, and the number its registering took.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Registered {
+    pub members: Vec<AccountNumber>,
+    pub number: u64,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -152,9 +170,9 @@ pub enum Op {
         parent: Option<FolderId>,
         spot: Spot,
     },
-    #[tool_op(description = "Delete a folder that holds no folder; one that does is refused. The entries it held are Ungrouped, and filing one again places it anew. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
+    #[tool_op(description = "Delete a folder that holds no folder; one that does is refused. The entries it held are taken out, so they are Ungrouped, and filing one again places it anew. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
     DeleteFolder { folder: FolderId },
-    #[tool_op(description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among what sits there, folders and entries alike; one already filed moves. An address not in its one spelling, a folder that does not exist, or an entry put under itself or an entry it holds refuses the whole. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
+    #[tool_op(description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among what sits there, folders and entries alike; one already filed moves. An address not in its one spelling, a folder that does not exist, an entry put under itself or an entry it holds, a resource registered for its members alone, or, of a program that registers every resource, an address or entry parent no registration covers refuses the whole. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
     File { filings: Vec<Filing> },
     #[tool_op(description = "Take resources out of the hierarchy: each is Ungrouped again, and the entries filed under it stay under it. One not filed writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile)]
     Unfile { addresses: Vec<String> },
@@ -165,6 +183,16 @@ pub enum Op {
     },
     #[tool_op(description = "Retired, and refused: it once moved each level's rows, kept with the folders apart from the entries, into the one order of folders and entries; its place is kept so its number is never reused.", example = crate::examples::migrate_order)]
     MigrateOrder,
+    #[tool_op(description = "Register resources of the sending program's own as it makes them: each address names that program, and members are the accounts a resource is for alone (none: it is everyone's). One for everyone and filed nowhere is Ungrouped; one for its members alone is never placed in the shared hierarchy, is taken out if it was, and is listed by personal for each member. Registering again replaces the members. under, when given, files a resource for everyone that is filed nowhere last under that parent where File would take it; where File would refuse (a deleted folder, a parent for its members alone, of a program that registers every resource a parent no registration covers, an account of a linked network), it stays Ungrouped and the registration still stands. An under entry not in its one spelling refuses the whole. Only the program each address names.", example = crate::examples::register)]
+    Register { resources: Vec<Registration> },
+    #[tool_op(description = "End resources of the sending program's own as it removes them: each address and every address under it (its path followed by /) is no longer registered, each filed one among them is taken out, and the entries filed right under them are Ungrouped, keeping what sits under those. Only the program each address names.", example = crate::examples::end)]
+    End { addresses: Vec<String> },
+    #[tool_op(description = "Say the sending program registers every resource of its own, the ones made before included: from then on an address of it, or an entry parent of it, is filed only while a registration for everyone covers it (its own, or one of an address above it), and sweep ends its entries no registration covers. Only a program, for itself.", example = crate::examples::registers_all)]
+    RegistersAll,
+    #[tool_op(description = "Clean up a program that registers every resource of its own: a walk over its filed entries in address order, page.limit a call (the store's page when null), ending each that no registration covers (removed before its program ended what it removes) and taking out each left in a deleted folder. Answers the cursor to pass as page.after for the next call, null once every entry is walked. Anyone: it writes only what the program's registrations already say. A program that has not said it registers every resource is refused.", returns = Option<Vec<u8>>, example = crate::examples::sweep)]
+    Sweep { program: String, page: PageRequest },
+    #[tool_op(description = "Carry resources of the sending program's own as it moves them: for each (from, to), whatever is at to and under its path is ended first, as end ends it; then from and every address under its path (from followed by /) take the new path, keeping where each is filed, its place, what is filed under it and its registration. Both addresses name the sending program, and only it sends this.", example = crate::examples::moved)]
+    Moved { moves: Vec<(String, String)> },
 }
 
 #[derive(
@@ -204,6 +232,17 @@ pub enum Query {
     #[reads(state::ENTRIES, state::FOLDERS)]
     #[tool_query(description = "Where each address asked sits, in the order asked: every folder (with its name) and entry it is within, from the top down, the one it sits right under last; empty for one filed at the top, null for one that is Ungrouped. An entry filed under an Ungrouped entry answers from that entry down.", example = crate::examples::trails)]
     Trails { addresses: Vec<String> },
+    #[ask(Reply::Ungrouped(PageResponse<String>))]
+    #[reads(state::UNGROUPED)]
+    #[tool_query(description = "A page of a program's resources that it registered for everyone and that are filed nowhere, by address in order.", example = crate::examples::ungrouped)]
+    Ungrouped { program: String, page: PageRequest },
+    #[ask(Reply::Personal(PageResponse<String>))]
+    #[reads(state::PERSONAL)]
+    #[tool_query(description = "A page of the resources registered for an account among their few members alone (a direct room), newest registered first, by address.", example = crate::examples::personal)]
+    Personal {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -214,6 +253,15 @@ pub enum Reply {
     Holds(Vec<(String, bool)>),
     Arrivals(Arrivals),
     Trails(Vec<(String, Option<Vec<Step>>)>),
+    Ungrouped(PageResponse<String>),
+    Personal(PageResponse<String>),
+}
+
+pub fn tell_the_workspace(ctx: &::program::ExecCtx, op: &Op) {
+    let Ok(workspace) = ctx.env().role(ROLE).cloned() else {
+        return;
+    };
+    ctx.emit(workspace, op, ::program::Reply::None);
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -255,6 +303,26 @@ pub fn describe(op: &Op) -> describe::Description {
             "Move the workspace's order into one list per level".to_owned(),
             vec![],
         ),
+        Op::Register { resources } => (
+            "Register resources in the workspace".to_owned(),
+            vec![field("resources", Value::count(resources.len() as u64))],
+        ),
+        Op::End { addresses } => (
+            "End resources in the workspace".to_owned(),
+            vec![field("resources", Value::count(addresses.len() as u64))],
+        ),
+        Op::RegistersAll => (
+            "Say every resource of this program is registered in the workspace".to_owned(),
+            vec![],
+        ),
+        Op::Sweep { program, .. } => (
+            format!("Clean up the workspace entries of {program}"),
+            vec![],
+        ),
+        Op::Moved { moves } => (
+            "Move resources in the workspace".to_owned(),
+            vec![field("resources", Value::count(moves.len() as u64))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -272,7 +340,12 @@ fn op_variants_only_append() {
             "File",
             "Unfile",
             "FileByPath",
-            "MigrateOrder"
+            "MigrateOrder",
+            "Register",
+            "End",
+            "RegistersAll",
+            "Sweep",
+            "Moved"
         ]
     );
 }
@@ -281,11 +354,29 @@ fn op_variants_only_append() {
 fn query_and_reply_variants_only_append() {
     assert_eq!(
         describe::variants::<Query>(),
-        ["Level", "Where", "Folder", "Holds", "Arrivals", "Trails"]
+        [
+            "Level",
+            "Where",
+            "Folder",
+            "Holds",
+            "Arrivals",
+            "Trails",
+            "Ungrouped",
+            "Personal"
+        ]
     );
     assert_eq!(
         describe::variants::<Reply>(),
-        ["Level", "Where", "Folder", "Holds", "Arrivals", "Trails"]
+        [
+            "Level",
+            "Where",
+            "Folder",
+            "Holds",
+            "Arrivals",
+            "Trails",
+            "Ungrouped",
+            "Personal"
+        ]
     );
     assert_eq!(describe::variants::<Step>(), ["Folder", "Entry"]);
     assert_eq!(describe::variants::<Parent>(), ["Top", "Folder", "Entry"]);

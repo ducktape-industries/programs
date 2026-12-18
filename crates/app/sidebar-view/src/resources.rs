@@ -9,6 +9,8 @@ use view::{AnyElement, Div, Point, Stateful};
 
 use crate::workspace::Holder;
 
+const UNGROUPED: &str = "Ungrouped";
+
 /// One line of Workspace or Resources.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Line {
@@ -53,6 +55,10 @@ pub(crate) enum Line {
         words: String,
         more: bool,
     },
+    Ungrouped {
+        program: String,
+        unfolded: bool,
+    },
 }
 
 impl Line {
@@ -68,13 +74,14 @@ impl Line {
             Line::Naming => "folder-naming".to_owned(),
             Line::Refused(_) => "workspace-refused".to_owned(),
             Line::End { program, .. } => format!("fold-end-{program}"),
+            Line::Ungrouped { program, .. } => format!("ungrouped-{program}"),
         }
     }
 
     pub(crate) fn opens_a_group(&self) -> bool {
         matches!(
             self,
-            Line::Shelf { .. } | Line::Folder { .. } | Line::Naming
+            Line::Shelf { .. } | Line::Folder { .. } | Line::Ungrouped { .. } | Line::Naming
         )
     }
 }
@@ -178,6 +185,15 @@ pub(crate) fn line(
         Line::Folder { name, unfolded, .. } => {
             folder(id.clone(), name, *unfolded, depth, active, ladder, theme)
         }
+        Line::Ungrouped { unfolded, .. } => folder(
+            id.clone(),
+            UNGROUPED,
+            *unfolded,
+            depth,
+            active,
+            ladder,
+            theme,
+        ),
         Line::Program {
             label,
             icon,
@@ -239,6 +255,18 @@ pub(crate) fn line(
         Line::Entry { title, icon, .. } => item(
             &id, at, icon, title, wears, depth, active, ladder, theme, raise,
         ),
+        Line::Held(_, words, true)
+        | Line::End {
+            words, more: true, ..
+        } => more_row(
+            indented(
+                design::sidebar_row(id.clone(), active, ladder, theme),
+                depth,
+            ),
+            words,
+            ladder,
+            theme,
+        ),
         Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
@@ -258,6 +286,7 @@ pub(crate) fn line(
         Line::Filed { title, .. } | Line::Entry { title, .. } => title.clone(),
         Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => words.clone(),
         Line::Head(_, label) => (*label).to_owned(),
+        Line::Ungrouped { .. } => UNGROUPED.to_owned(),
         Line::Naming => String::new(),
     };
     let (pressed, hovered, drawn, menu) =
@@ -296,6 +325,18 @@ pub(crate) fn line(
         false => row,
     };
     design::item(row, view::Role::ListBoxOption, active).into_any_element()
+}
+
+pub(crate) fn more_row<E: ParentElement>(
+    into: E,
+    words: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> E {
+    let icon = design::icon("chevron-down", ladder.icon_row);
+    let words = design::sidebar_title(words.to_owned(), false, theme);
+    into.child(design::sidebar_lead(icon, false, theme))
+        .child(words.flex_1().min_w_0())
 }
 
 fn marked<E: Styled>(line: E, landing: Option<Mark>, theme: &Theme) -> E {

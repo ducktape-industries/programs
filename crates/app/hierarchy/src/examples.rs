@@ -1,6 +1,6 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Child, Filing, Op, PageRequest, Parent, Query, Spot};
+use crate::{Child, Filing, Op, PageRequest, Parent, Query, Registration, Spot};
 
 pub(crate) fn create_folder() -> Op {
     Op::CreateFolder {
@@ -117,4 +117,70 @@ pub(crate) fn trails() -> Query {
 
 pub(crate) fn migrate_order() -> Op {
     Op::MigrateOrder
+}
+
+pub(crate) fn register() -> Op {
+    Op::Register {
+        resources: vec![
+            Registration {
+                address: "chat/design".into(),
+                members: vec![],
+                under: None,
+            },
+            Registration {
+                address: "chat/dm-15-18".into(),
+                members: vec![15, 18],
+                under: None,
+            },
+        ],
+    }
+}
+
+pub(crate) fn end() -> Op {
+    Op::End {
+        addresses: vec!["@ducktape-industries/pages/7".into()],
+    }
+}
+
+pub(crate) fn registers_all() -> Op {
+    Op::RegistersAll
+}
+
+pub(crate) fn sweep() -> Op {
+    Op::Sweep {
+        program: "ducktape-industries/pages".into(),
+        page: PageRequest {
+            after: None,
+            limit: Some(50),
+        },
+    }
+}
+
+pub(crate) fn moved() -> Op {
+    Op::Moved {
+        moves: vec![(
+            "@ducktape-industries/files/shared/jobs/1565/draft.md".into(),
+            "@ducktape-industries/files/shared/jobs/1565/build.md".into(),
+        )],
+    }
+}
+
+pub(crate) fn ungrouped() -> Query {
+    Query::Ungrouped {
+        program: "ducktape-industries/task".into(),
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
+pub(crate) fn personal() -> Query {
+    Query::Personal {
+        account: 18,
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
 }

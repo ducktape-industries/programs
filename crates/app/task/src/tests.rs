@@ -2157,61 +2157,98 @@ fn open_under(parent: &str) -> Op {
 }
 
 #[test]
-fn a_task_opened_under_a_parent_is_filed_last_under_it_as_task_through_the_hierarchy_role() {
+fn a_task_opened_under_a_parent_is_registered_as_task_with_that_parent_to_file_it_under() {
     let host = host_numbered_from(1590);
     send(&host, ORTHORY, open_under(ASKED_IN)).unwrap();
-    let filed: Vec<_> = host
-        .take_emitted()
-        .into_iter()
+    let told: Vec<_> = (host.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == WORKSPACE)
         .collect();
-    assert_eq!(
-        filed.len(),
-        1,
-        "one File, to the program filling the hierarchy role"
-    );
     assert!(
-        filed[0].as_its_emitter(),
-        "task files as itself, never as its opener"
+        told.iter().all(|told| told.as_its_emitter()),
+        "task registers as itself, never as its opener"
     );
-    assert!(
-        !filed[0].message.reply,
-        "the workspace refusing the filing refuses the open"
-    );
-    let op: hierarchy::Op = abi::decode(&filed[0].message.payload).unwrap();
-    let filing = hierarchy::Filing {
-        address: "@ducktape-industries/task/1590".into(),
-        parent: hierarchy::Parent::Entry(ASKED_IN.into()),
-        spot: hierarchy::Spot::Last,
-    };
+    let ops: Vec<hierarchy::Op> = (told.iter())
+        .map(|told| abi::decode(&told.message.payload).unwrap())
+        .collect();
+    let under = hierarchy::Parent::Entry(ASKED_IN.into());
     assert_eq!(
-        op,
-        hierarchy::Op::File {
-            filings: vec![filing]
-        }
+        ops,
+        [registered_under(1590, under)],
+        "where it sits is the workspace's to decide, so the open never waits on it"
     );
     assert_eq!(task(&host, 1590).title, "file tasks where they were asked");
 }
 
-#[test]
-fn a_task_opened_with_no_parent_is_filed_nowhere() {
-    let host = host_numbered_from(1590);
-    open(&host, "no parent").unwrap();
-    assert!(sent_to(&host, WORKSPACE).is_empty());
+fn registered_under(task: u32, under: hierarchy::Parent) -> hierarchy::Op {
+    let resources = vec![hierarchy::Registration {
+        address: format!("@ducktape-industries/task/{task}"),
+        members: Vec::new(),
+        under: Some(under),
+    }];
+    hierarchy::Op::Register { resources }
 }
 
 #[test]
-fn a_network_filling_no_hierarchy_role_refuses_an_open_under_a_parent_and_writes_nothing() {
+fn a_task_opened_with_no_parent_is_registered_and_filed_nowhere() {
+    let host = host_numbered_from(1590);
+    open(&host, "no parent").unwrap();
+    assert_eq!(told_the_workspace(&host), [registered(&[1590])]);
+}
+
+fn registered(tasks: &[u32]) -> hierarchy::Op {
+    let resources = (tasks.iter())
+        .map(|task| hierarchy::Registration {
+            address: format!("@ducktape-industries/task/{task}"),
+            members: Vec::new(),
+            under: None,
+        })
+        .collect();
+    hierarchy::Op::Register { resources }
+}
+
+fn told_the_workspace(host: &MockHost) -> Vec<hierarchy::Op> {
+    (host.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == WORKSPACE)
+        .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+        .collect()
+}
+
+fn register_existing(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let list = PageRequest {
+        after,
+        limit: Some(2),
+    };
+    send(host, ORTHORY, Op::RegisterExisting { list }).unwrap();
+    abi::decode(&host.borrow().output).unwrap()
+}
+
+#[test]
+fn the_tasks_opened_before_are_registered_a_page_at_a_time_then_task_registers_all() {
+    let host = host_numbered_from(1590);
+    for title in ["one", "two", "three"] {
+        open(&host, title).unwrap();
+    }
+    told_the_workspace(&host);
+    let next = register_existing(&host, None);
+    assert!(next.is_some());
+    assert_eq!(told_the_workspace(&host), [registered(&[1590, 1591])]);
+    assert_eq!(register_existing(&host, next), None);
+    assert_eq!(
+        told_the_workspace(&host),
+        [registered(&[1592]), hierarchy::Op::RegistersAll]
+    );
+}
+
+#[test]
+fn a_network_filling_no_hierarchy_role_opens_a_task_under_a_parent_and_tells_no_one() {
     let host = host_numbered_from(1590);
     let env = Env {
         roles: roles_filling_no_workspace(),
         ..env()
     }
     .signed(b"key-15".to_vec(), Some(ORTHORY));
-    let refused = host.refused(|| Task::execute(&host.exec(env), open_under(ASKED_IN)));
-    assert!(format!("{refused:?}").contains("hierarchy"), "{refused:?}");
-    assert!(matches!(
-        ask(&host, Query::Task { task: 1590 }),
-        Reply::Task(None)
-    ));
+    host.attempt(|| Task::execute(&host.exec(env), open_under(ASKED_IN)))
+        .unwrap();
+    assert_eq!(told_the_workspace(&host), Vec::<hierarchy::Op>::new());
+    assert_eq!(task(&host, 1590).title, "file tasks where they were asked");
 }

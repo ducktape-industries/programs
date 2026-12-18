@@ -111,6 +111,18 @@ lists it, an `.html` or `.htm` page by its `<title>` as the first 64 KiB the vie
 hold it, anything else by its name. It reads them again each time `files` writes, so a page
 rewritten at the same path is titled anew.
 
+## The workspace
+
+A commit that moves a path tells the program filling the hierarchy role
+(`crates/app/hierarchy/README.md`) `Moved` with the old and new addresses, as files itself, so an
+entry filed for the path, and what is filed under it, follows the file to its new path. A commit
+that removes a path tells it `End` with that path's address, so an entry filed for a path that
+names nothing any more leaves the workspace, with what sits under it Ungrouped. files registers nothing, since a path is not a resource the workspace lists as
+Ungrouped, and on a network filling no hierarchy role nothing is sent. It tells them in the
+commit's step order, one `End` or `Moved` for each run of steps of the same kind, so removing
+`a/f` and then moving `a` ends `a/f` before carrying `a`, and moving `a` to `c` and then removing
+`c/f` carries `a` before ending `c/f`.
+
 ## Sealed folders
 
 An empty folder that keeps a guard of its own is sealed with `SealFolder { path, read,

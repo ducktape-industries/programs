@@ -26,7 +26,10 @@ mod tests_markdown;
 mod tests_search;
 #[cfg(test)]
 mod tests_tree;
+#[cfg(test)]
+mod tests_workspace;
 pub mod text;
+mod workspace;
 pub mod written;
 
 pub mod tables {
@@ -500,6 +503,8 @@ pub enum Op {
     IndexWords { list: PageRequest } = 16,
     #[tool_op(description = "Give a removed row of its own to each page that a removed page above it hid before a page counted as removed by its own row alone: a walk over every page in id order, list.limit pages a call (20 when null), each live page with a removed page above it in pages' parent rows, removed while a removal still took the pages under it (a removal since then is kept in alone and counts for its page alone), marked removed with that removal's account and height. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it writes only what a removal already said.", returns = Option<Vec<u8>>, example = crate::examples::index_removed)]
     IndexRemoved { list: PageRequest } = 17,
+    #[tool_op(description = "Register with the program filling the hierarchy role the pages made before pages registered each page it makes: a walk over every page in id order, list.limit pages a call (20 when null), each live page registered for everyone; the call that reaches the end also says pages registers every page of its own, so the workspace may end the entries of pages removed before. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it says only what pages already holds.", returns = Option<Vec<u8>>, example = crate::examples::register_existing)]
+    RegisterExisting { list: PageRequest } = 18,
 }
 
 #[derive(
@@ -772,6 +777,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Mark removed the pages a removed page hid".to_owned(),
             Vec::new(),
         ),
+        Op::RegisterExisting { .. } => (
+            "Register the pages made before with the workspace".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -798,7 +807,8 @@ fn op_variants_only_append() {
             "Handed",
             "WriteMarkdown",
             "IndexWords",
-            "IndexRemoved"
+            "IndexRemoved",
+            "RegisterExisting"
         ]
     );
 }

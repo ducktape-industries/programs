@@ -20,6 +20,7 @@ mod previews;
 mod sealed;
 mod tags;
 mod watchers;
+mod workspace;
 
 fn profile(number: u64, name: &str) -> Profile {
     Profile {

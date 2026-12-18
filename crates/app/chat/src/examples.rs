@@ -262,6 +262,15 @@ pub(crate) fn open_pond() -> Op {
     Op::OpenPond { link: 3 }
 }
 
+pub(crate) fn register_existing() -> Op {
+    Op::RegisterExisting {
+        list: crate::PageRequest {
+            after: None,
+            limit: Some(50),
+        },
+    }
+}
+
 pub(crate) fn deliveries() -> Query {
     Query::Deliveries {
         channel_id: room(),

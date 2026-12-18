@@ -47,6 +47,7 @@ impl Program for Pages {
             } => {
                 create_page(ctx, page, place, parent, title)?;
                 follow(ctx, page, ctx.sender_account()?);
+                crate::workspace::register(ctx, &[page]);
                 Ok(())
             }
             Op::Edit { page, tag, edits } => edit(ctx, page, tag, edits),
@@ -55,6 +56,7 @@ impl Program for Pages {
             Op::RemovePage { page } => {
                 remove_page(ctx, page)?;
                 retell(ctx, page);
+                crate::workspace::end(ctx, page);
                 Ok(())
             }
             Op::IndexHistory { list } => index_history(ctx, list),
@@ -75,6 +77,7 @@ impl Program for Pages {
             } => write_markdown(ctx, page, (parent, after), tag, &text),
             Op::IndexWords { list } => index_words(ctx, list),
             Op::IndexRemoved { list } => index_removed(ctx, list),
+            Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
         }
     }
 

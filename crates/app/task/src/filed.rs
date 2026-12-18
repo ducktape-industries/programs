@@ -1,39 +1,56 @@
-//! Where a task opened under a parent sits in the workspace: task files it, as itself, last under
-//! the parent's address, through the program that fills the hierarchy role.
-use ::program::{Error, ExecCtx, ProgramId, Reply, invalid};
-use hierarchy::{Filing, Op, Parent, Spot};
+//! What task tells the program filling the hierarchy role: each task opened is registered for
+//! everyone, one opened under a parent with that parent for the workspace to file it under where it
+//! may, and the tasks opened before are registered a page at a time.
+use ::program::{Error, ExecCtx, invalid};
+use hierarchy::{Op, Parent, Registration};
 
-use crate::TaskId;
+use crate::state::TASKS;
+use crate::{PageRequest, TaskId};
 
-pub(crate) struct Placing {
-    workspace: ProgramId,
-    filing: Filing,
-}
-
-pub(crate) fn placing_in_workspace(
-    ctx: &ExecCtx,
-    task: TaskId,
-    parent: String,
-) -> Result<Placing, Error> {
-    let workspace = ctx.env().role(hierarchy::ROLE)?.clone();
+fn address_of(ctx: &ExecCtx, task: TaskId) -> Result<String, Error> {
     let program = &ctx.env().program;
     let number = task.to_string();
-    let address = ducklink::path(program, &[number.as_str()]).ok_or_else(|| {
+    ducklink::path(program, &[number.as_str()]).ok_or_else(|| {
         invalid(format!(
             "{program} spells no workspace address for task {task}"
         ))
-    })?;
-    let filing = Filing {
-        address,
-        parent: Parent::Entry(parent),
-        spot: Spot::Last,
-    };
-    Ok(Placing { workspace, filing })
+    })
 }
 
-pub(crate) fn file_in_workspace(ctx: &ExecCtx, placing: Placing) {
-    let op = Op::File {
-        filings: vec![placing.filing],
-    };
-    ctx.emit(placing.workspace, &op, Reply::None);
+fn registration(ctx: &ExecCtx, task: TaskId, under: Option<Parent>) -> Result<Registration, Error> {
+    Ok(Registration {
+        address: address_of(ctx, task)?,
+        members: Vec::new(),
+        under,
+    })
+}
+
+fn tell(ctx: &ExecCtx, resources: Vec<Registration>) {
+    if resources.is_empty() {
+        return;
+    }
+    hierarchy::tell_the_workspace(ctx, &Op::Register { resources });
+}
+
+pub(crate) fn register_opened(
+    ctx: &ExecCtx,
+    task: TaskId,
+    parent: Option<String>,
+) -> Result<(), Error> {
+    let under = parent.map(Parent::Entry);
+    tell(ctx, vec![registration(ctx, task, under)?]);
+    Ok(())
+}
+
+pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let walked = TASKS.range(ctx, &list)?;
+    let resources = (walked.items.iter())
+        .map(|(task, _)| registration(ctx, *task, None))
+        .collect::<Result<Vec<_>, Error>>()?;
+    tell(ctx, resources);
+    if walked.next.is_none() {
+        hierarchy::tell_the_workspace(ctx, &Op::RegistersAll);
+    }
+    ctx.set_return_data(abi::encode(&walked.next));
+    Ok(())
 }

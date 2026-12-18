@@ -1,0 +1,101 @@
+//! What pages tells the program filling the hierarchy role: a made page registered for everyone, a
+//! removed page ended, and the pages made before registered a page at a time, then registers_all.
+use ::program::{Env, Error, MockHost, Program};
+use store::PageRequest;
+
+use crate::*;
+
+const WORKSPACE: &str = "workspace-tree";
+const ORTHORY: u64 = 15;
+
+fn env() -> Env {
+    let signed = MockHost::env(PROGRAM).signed([ORTHORY as u8; 32], Some(ORTHORY));
+    let roles = (signed.roles.iter())
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+        .collect();
+    Env {
+        height: 77,
+        roles,
+        ..signed
+    }
+}
+
+fn send(host: &MockHost, op: Op) -> Result<(), Error> {
+    host.attempt(|| Pages::execute(&host.exec(env()), op))
+}
+
+fn make(page: PageId) -> Op {
+    Op::CreatePage {
+        page,
+        place: Place::Shared,
+        parent: None,
+        title: format!("page {page}"),
+    }
+}
+
+fn told(host: &MockHost) -> Vec<hierarchy::Op> {
+    (host.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == WORKSPACE)
+        .map(|emitted| {
+            assert!(
+                emitted.as_its_emitter(),
+                "pages tells the workspace as itself"
+            );
+            abi::decode(&emitted.message.payload).unwrap()
+        })
+        .collect()
+}
+
+fn registered(addresses: &[&str]) -> hierarchy::Op {
+    let resources = (addresses.iter())
+        .map(|address| hierarchy::Registration {
+            address: (*address).into(),
+            members: Vec::new(),
+            under: None,
+        })
+        .collect();
+    hierarchy::Op::Register { resources }
+}
+
+fn walk(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let list = PageRequest {
+        after,
+        limit: Some(2),
+    };
+    send(host, Op::RegisterExisting { list }).unwrap();
+    abi::decode(&host.borrow().output).unwrap()
+}
+
+#[test]
+fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended() {
+    let host = MockHost::default();
+    send(&host, make(7)).unwrap();
+    assert_eq!(told(&host), [registered(&["@ducktape-industries/pages/7"])]);
+    send(&host, Op::RemovePage { page: 7 }).unwrap();
+    let ended = hierarchy::Op::End {
+        addresses: vec!["@ducktape-industries/pages/7".into()],
+    };
+    assert_eq!(told(&host), [ended]);
+}
+
+#[test]
+fn the_pages_made_before_are_registered_a_page_at_a_time_then_pages_registers_all() {
+    let host = MockHost::default();
+    for page in [7, 8, 9] {
+        send(&host, make(page)).unwrap();
+    }
+    send(&host, Op::RemovePage { page: 8 }).unwrap();
+    told(&host);
+    let next = walk(&host, None);
+    assert!(next.is_some());
+    assert_eq!(told(&host), [registered(&["@ducktape-industries/pages/7"])]);
+    assert_eq!(walk(&host, next), None);
+    assert_eq!(
+        told(&host),
+        [
+            registered(&["@ducktape-industries/pages/9"]),
+            hierarchy::Op::RegistersAll
+        ]
+    );
+}

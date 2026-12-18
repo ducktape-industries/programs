@@ -1,6 +1,6 @@
 //! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened, what
 //! was pushed to them and what arrived in the workspace; then Workspace, the network's one hierarchy
-//! with Ungrouped below, or Resources, every program on the rail and its list. A row opens its item.
+//! and the reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
 mod model;
 mod notifier;
 mod render;
@@ -65,6 +65,8 @@ pub struct Sidebar {
     #[serde(skip)]
     signer: Option<String>,
     #[serde(skip)]
+    account: Option<u64>,
+    #[serde(skip)]
     reads: u64,
     #[serde(skip)]
     renames_asked: u64,
@@ -104,10 +106,6 @@ pub struct Sidebar {
     previewing: Option<Previewing>,
     #[serde(skip)]
     levels: BTreeMap<Holder, Held>,
-    #[serde(skip)]
-    unfiled: BTreeMap<String, Live<Placings>>,
-    #[serde(skip)]
-    unfiled_holds: BTreeMap<String, Live<Vec<(String, bool)>>>,
     #[serde(skip)]
     refused: Option<String>,
     #[serde(skip)]
@@ -156,12 +154,10 @@ struct DeskSpan {
     most: f32,
 }
 
-type Placings = Vec<(String, Option<hierarchy::Parent>)>;
-
 const UNLISTED: &str = "This program keeps no list now.";
 const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading…";
-const MORE: &str = "More";
+const MORE: &str = "Show more";
 const NOT_HEARD: &str = "The item's view did not answer.";
 const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
@@ -194,7 +190,7 @@ impl Mode {
     const ALL: [Mode; 2] = [Mode::Workspace, Mode::Resources];
 }
 
-/// What unfolds in Resources: a rail group, or a program's list.
+/// What unfolds in Resources: a rail group, a program's list, or what a program holds Ungrouped.
 #[derive(
     Clone,
     Debug,
@@ -210,6 +206,7 @@ impl Mode {
 pub(crate) enum Node {
     Shelf(String),
     Level(Level),
+    Ungrouped(String),
 }
 
 /// A row the sidebar can pick, whichever way it shows: an item's row, or a line of Workspace or
@@ -226,6 +223,7 @@ pub(crate) enum Spot {
     End(Level),
     DeskMore,
     Refused,
+    Ungrouped(String),
 }
 
 /// The open menu: what it was opened on, where it shows once that is known, and its active item.
@@ -253,6 +251,7 @@ pub(crate) enum Offer {
     Desk,
     Star,
     Act(usize),
+    File,
 }
 
 /// What a name being written is for: a new folder under a folder or the top, or a folder's new
@@ -379,7 +378,7 @@ impl View for Sidebar {
                 if moved {
                     view.read_renames(cx);
                 }
-                view.seated(session.signer, cx);
+                view.seated(session.signer, session.account, cx);
                 view.offer_findable(cx);
                 cx.notify();
             }
@@ -485,9 +484,14 @@ impl View for Sidebar {
 }
 
 impl Sidebar {
-    fn seated(&mut self, signer: String, cx: &mut Context<Self>) {
+    fn seated(&mut self, signer: String, account: Option<u64>, cx: &mut Context<Self>) {
         let moved = self.signer.as_ref().is_some_and(|read| *read != signer);
         self.signer = Some(signer);
+        if self.account != account {
+            self.account = account;
+            self.levels.remove(&Holder::Direct);
+            self.follow_workspace(cx);
+        }
         if moved {
             self.loaded = false;
             self.shaped(Shape::default(), cx);
@@ -704,6 +708,13 @@ impl Sidebar {
                         link,
                     });
                 }
+            }
+        }
+        for (program, item) in self.workspace_entries() {
+            let title = self.entry_titles.get(&(program.clone(), item.clone()));
+            let title = title.cloned().unwrap_or_else(|| item.clone());
+            if let Some(link) = self.listed_link(&program, &item) {
+                rows.push(Findable { title, link });
             }
         }
         cx.host().notify::<SetSlotFindable>(SlotFindable { rows });
@@ -978,6 +989,7 @@ impl Sidebar {
                 let writes = self.rows.titled(program, &titles.rows);
                 self.write(writes, cx);
                 self.hand_trails(cx);
+                self.offer_findable(cx);
                 cx.notify();
             }
             Err(refused) => cx.log_refused("a program's titles", &refused),
@@ -1075,7 +1087,7 @@ impl Sidebar {
                 let link = self.link(program, &[]);
                 self.open(link, cx);
             }
-            Spot::Shelf(_) | Spot::Program(_) => {
+            Spot::Shelf(_) | Spot::Program(_) | Spot::Ungrouped(_) => {
                 if let Some(node) = self.node_of(spot) {
                     self.toggle(node, cx);
                 }
@@ -1127,9 +1139,10 @@ impl Sidebar {
     }
 
     fn step_right(&mut self, spot: &Spot, next: Option<&Spot>, cx: &mut Context<Self>) {
-        let opened = match self.mode {
-            Mode::Workspace => (self.held_of(spot)).map(|holder| self.fold_held(holder, true, cx)),
-            Mode::Resources => (self.node_of(spot)).map(|node| self.fold_node(node, true, cx)),
+        let opened = match (self.node_of(spot), self.held_of(spot)) {
+            (Some(node), _) => Some(self.fold_node(node, true, cx)),
+            (None, Some(holder)) => Some(self.fold_held(holder, true, cx)),
+            (None, None) => None,
         };
         if opened == Some(false) {
             let inside = next.filter(|next| self.parent_spot(next).as_ref() == Some(spot));
@@ -1140,13 +1153,12 @@ impl Sidebar {
     }
 
     fn step_left(&mut self, spot: &Spot, cx: &mut Context<Self>) {
-        let closed = match self.mode {
-            Mode::Workspace => (self.held_of(spot))
-                .filter(|holder| self.opened.contains(holder))
-                .map(|holder| self.fold_held(holder, false, cx)),
-            Mode::Resources => (self.node_of(spot))
-                .filter(|node| self.unfolded.contains(node))
-                .map(|node| self.fold_node(node, false, cx)),
+        let node = (self.node_of(spot)).filter(|node| self.unfolded.contains(node));
+        let holder = (self.held_of(spot)).filter(|holder| self.opened.contains(holder));
+        let closed = match (node, holder) {
+            (Some(node), _) => Some(self.fold_node(node, false, cx)),
+            (None, Some(holder)) => Some(self.fold_held(holder, false, cx)),
+            (None, None) => None,
         };
         let parent = closed.is_none().then(|| self.parent_spot(spot)).flatten();
         if let Some(parent) = parent {
@@ -1158,7 +1170,7 @@ impl Sidebar {
         match spot {
             Spot::Folder(folder) => Some(Holder::Folder(*folder)),
             Spot::Filed(address) => {
-                let holds = (self.workspace_lines().into_iter()).any(|(_, line)| {
+                let holds = (self.mode_lines().into_iter()).any(|(_, line)| {
                     matches!(line, Line::Filed { address: held, holds: true, .. } if held == *address)
                 });
                 holds.then(|| Holder::Entry(address.clone()))
@@ -1233,10 +1245,14 @@ impl Sidebar {
         };
         let held = (self.rows.open).contains_key(&self.rows.key(&item.program, &item.item));
         let desk = (!held).then_some(Offer::Desk);
+        let files = self.ungrouped_here(item).then_some(Offer::File);
         let acts = (self.actables.rows.iter().enumerate())
             .filter(|(_, row)| row.program == item.program)
             .map(|(at, _)| Offer::Act(at));
-        desk.into_iter().chain([Offer::Star]).chain(acts).collect()
+        (desk.into_iter().chain(files))
+            .chain([Offer::Star])
+            .chain(acts)
+            .collect()
     }
 
     fn run_offer(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
@@ -1277,6 +1293,18 @@ impl Sidebar {
                 self.put_on_desk(&item, cx);
                 window.focus(LIST);
             }
+            (Offer::File, Target::Item(item)) => {
+                let filings = (workspace::address(&item.program, &item.item).into_iter())
+                    .map(|address| hierarchy::Filing {
+                        address,
+                        parent: hierarchy::Parent::Top,
+                        spot: hierarchy::Spot::Last,
+                    })
+                    .collect();
+                self.file(filings, cx);
+                self.pick_mode(0, cx);
+                window.focus(LIST);
+            }
             (Offer::Star, Target::Item(item)) => {
                 self.star(&item.program, &item.item, &item.title, cx);
                 window.focus(LIST);
@@ -1292,9 +1320,9 @@ impl Sidebar {
 
     fn folder_row(&self, folder: u64) -> Option<&hierarchy::Folder> {
         let rows = self.levels.values().filter_map(|level| level.rows.ready());
-        rows.flat_map(|rows| rows.placed.iter())
+        rows.flat_map(|rows| rows.rows.iter())
             .find_map(|row| match row {
-                hierarchy::Placed::Folder(row) if row.id == folder => Some(row),
+                workspace::Row::Folder(row) if row.id == folder => Some(row),
                 _ => None,
             })
     }
@@ -1514,6 +1542,7 @@ impl Sidebar {
     fn node_of(&self, spot: &Spot) -> Option<Node> {
         match spot {
             Spot::Shelf(name) => Some(Node::Shelf(name.clone())),
+            Spot::Ungrouped(program) => Some(Node::Ungrouped(program.clone())),
             Spot::Program(program) => {
                 let lists = self.by_level(program).is_some();
                 lists.then(|| Node::Level((program.clone(), None)))
@@ -1572,13 +1601,7 @@ impl Sidebar {
             Mode::Resources => (self.resource_lines().into_iter())
                 .filter_map(|(_, line)| self.followed_by(line))
                 .collect(),
-            Mode::Workspace => (self.rail.rows.iter())
-                .filter(|row| shelved(row))
-                .filter_map(|row| {
-                    let by_level = self.by_level(&row.program)?;
-                    Some(((row.program.clone(), None), by_level))
-                })
-                .collect(),
+            Mode::Workspace => BTreeMap::new(),
         };
         let held = self.followed.len();
         self.followed.retain(|level, _| wanted.contains_key(level));
@@ -1592,6 +1615,7 @@ impl Sidebar {
                 self.follow_level(level, by_level, self.fits.max(1), cx);
             }
         }
+        self.follow_workspace(cx);
     }
 
     fn followed_by(&self, line: Line) -> Option<(Level, bool)> {
@@ -1691,7 +1715,6 @@ impl Sidebar {
         }
         self.offer_findable(cx);
         self.follow_unfolded(cx);
-        self.stand_unfiled(&level.0, cx);
         cx.notify();
     }
 
@@ -1746,6 +1769,7 @@ impl Sidebar {
             },
         ));
         if unfolded {
+            self.ungrouped_lines(&program, depth + 1, lines);
             self.level_lines(&level, depth + 1, lines);
         }
     }
@@ -1797,6 +1821,7 @@ fn spot_of(line: &Line) -> Option<Spot> {
         Line::Entry { program, item, .. } => Spot::Entry(program.clone(), item.clone()),
         Line::Held(holder, ..) => Spot::Held(holder.clone()),
         Line::Refused(_) => Spot::Refused,
+        Line::Ungrouped { program, .. } => Spot::Ungrouped(program.clone()),
         Line::Head(..) | Line::Naming => return None,
         Line::End {
             program, folder, ..

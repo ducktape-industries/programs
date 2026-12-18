@@ -12,6 +12,8 @@ ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
+# each room made is registered with the program filling the hierarchy role
+hierarchy = { path = "../hierarchy" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { path = "../../sdk/ducklink" }
 attribution = { path = "../attribution" }

@@ -117,6 +117,7 @@ impl Program for Chat {
             Op::Handed { through } => crate::held::handed(ctx, through),
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),
             Op::OpenPond { link } => crate::linked::open_pond(ctx, link),
+            Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
         }
     }
 

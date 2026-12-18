@@ -12,6 +12,10 @@ access = { path = "../../system/access" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+# a path's address as the workspace names it
+ducklink = { path = "../../sdk/ducklink" }
+# the program filling the hierarchy role hears each path a commit removes or moves away from
+hierarchy = { path = "../hierarchy" }
 mls-groups = { path = "../../lib/mls-groups" }
 ownership = { path = "../../system/ownership" }
 program = { path = "../../sdk/program" }

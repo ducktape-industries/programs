@@ -1468,6 +1468,8 @@ struct Tree {
     asked_holds: std::cell::RefCell<std::collections::BTreeSet<String>>,
     held: std::cell::RefCell<Vec<Shot>>,
     arrived: std::cell::RefCell<Vec<String>>,
+    ungrouped: std::cell::RefCell<Vec<String>>,
+    personal: std::cell::RefCell<Vec<String>>,
 }
 
 impl Tree {
@@ -1532,7 +1534,9 @@ impl Tree {
             }
             hierarchy::Query::Folder { .. }
             | hierarchy::Query::Arrivals { .. }
-            | hierarchy::Query::Trails { .. } => None,
+            | hierarchy::Query::Trails { .. }
+            | hierarchy::Query::Ungrouped { .. }
+            | hierarchy::Query::Personal { .. } => None,
         };
         let held = self.held.borrow();
         let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
@@ -1604,7 +1608,27 @@ impl Tree {
                     last: arrived.len() as u64,
                 })
             }
+            hierarchy::Query::Ungrouped { program, .. } => {
+                let of_program = (self.ungrouped.borrow().iter())
+                    .filter(|address| {
+                        crate::workspace::resource(address).is_some_and(|(of, _)| of == program)
+                    })
+                    .cloned()
+                    .collect();
+                hierarchy::Reply::Ungrouped(listed(of_program, height))
+            }
+            hierarchy::Query::Personal { .. } => {
+                hierarchy::Reply::Personal(listed(self.personal.borrow().clone(), height))
+            }
         }
+    }
+}
+
+fn listed(items: Vec<String>, height: u64) -> hierarchy::PageResponse<String> {
+    hierarchy::PageResponse {
+        items,
+        next: None,
+        height,
     }
 }
 
@@ -1770,19 +1794,19 @@ fn chat_rooms(rooms: &[&str]) -> view::methods::FolderListing {
 }
 
 #[test]
-fn workspace_draws_the_shared_folders_folded_and_ungrouped_holds_what_nothing_files() {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+fn workspace_draws_the_shared_folders_folded_and_reads_no_programs_list() {
+    use view::methods::{WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
     let rail = cx.host().stream::<WatchSlotRail>();
     let listed = cx.host().stream::<WatchSlotListed>();
     let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     cx.host().never::<Asked<Programs>>();
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
@@ -1790,13 +1814,10 @@ fn workspace_draws_the_shared_folders_folded_and_ungrouped_holds_what_nothing_fi
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    assert_eq!(
-        levels_asked(&cx),
-        [("chat".to_owned(), None)],
-        "Ungrouped reads each program's own first level"
+    assert!(
+        levels_asked(&cx).is_empty(),
+        "Workspace reads no program's own list"
     );
-    levels.send(chat_rooms(&["general", "infra", "notes"]));
-    cx.run_until_parked();
     assert!(cx.find("folder-1").is_some());
     assert!(
         cx.find("filed-chat/notes").is_some(),
@@ -1806,16 +1827,14 @@ fn workspace_draws_the_shared_folders_folded_and_ungrouped_holds_what_nothing_fi
         cx.find("filed-chat/infra").is_none(),
         "a folder starts folded"
     );
-    assert!(cx.find("head-ungrouped").is_some());
     assert!(
-        cx.find("entry-chat/general").is_some(),
-        "a room nothing files is Ungrouped"
+        cx.find("head-ungrouped").is_none(),
+        "Workspace holds no Ungrouped"
     );
     assert!(
-        cx.find("entry-chat/infra").is_none(),
-        "a filed room is not Ungrouped"
+        cx.find("filed-chat/general").is_none(),
+        "a room nothing files stays out of Workspace"
     );
-    assert!(cx.find("entry-chat/notes").is_none());
 
     cx.simulate_click("folder-1");
     cx.run_until_parked();
@@ -1825,54 +1844,39 @@ fn workspace_draws_the_shared_folders_folded_and_ungrouped_holds_what_nothing_fi
     );
     assert!(view.read(|sidebar| sidebar.opened.contains(&Holder::Folder(1))));
 
-    tree.put(Parent::Top, filed("chat/general", Parent::Top));
+    tree.refile("chat/general", Parent::Top);
     node.moved();
     cx.run_until_parked();
     assert!(
         cx.find("filed-chat/general").is_some(),
         "the shared hierarchy moving moves the sidebar"
     );
-    assert!(cx.find("entry-chat/general").is_none());
 }
 
 #[test]
 fn a_room_with_unread_posts_wears_the_dot_in_workspace_as_in_the_open_list() {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed, WatchSlotUnread};
+    use view::methods::WatchSlotUnread;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/general", Parent::Top));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     let centre = cx.host().stream::<WatchSlotUnread>();
     cx.host().never::<Asked<Programs>>();
     let _view = cx.open::<Sidebar>();
     cx.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["general", "infra", "notes"]));
-    cx.run_until_parked();
     assert!(cx.find("filed-chat/notes").is_some());
-    assert!(cx.find("entry-chat/general").is_some());
     assert!(cx.find("unread-filed-chat/notes").is_none());
 
-    centre.send(unread(&[("chat", "notes", 3), ("chat", "general", 4)]));
+    centre.send(unread(&[("chat", "notes", 3)]));
     cx.run_until_parked();
     assert!(
         cx.find("unread-filed-chat/notes").is_some(),
         "a filed room with unread posts wears the dot"
     );
     assert!(
-        cx.find("unread-entry-chat/general").is_some(),
-        "so does an Ungrouped one"
-    );
-    assert!(
-        cx.find("unread-entry-chat/infra").is_none(),
+        cx.find("unread-filed-chat/general").is_none(),
         "a read room wears none"
     );
 
@@ -1882,30 +1886,20 @@ fn a_room_with_unread_posts_wears_the_dot_in_workspace_as_in_the_open_list() {
         cx.find("unread-filed-chat/notes").is_none(),
         "read anywhere, the dot goes"
     );
-    assert!(cx.find("unread-entry-chat/general").is_none());
 }
 
 #[test]
 fn the_item_in_front_wears_the_raised_row_in_workspace_as_in_the_open_list() {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed, WatchSlotWindows};
+    use view::methods::WatchSlotWindows;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/general", Parent::Top));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     let shown = cx.host().stream::<WatchSlotWindows>();
     cx.host().never::<Asked<Programs>>();
     let _view = cx.open::<Sidebar>();
-    cx.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["general", "infra", "notes"]));
     cx.run_until_parked();
     assert_eq!(
         cx.interactivity("filed-chat/notes").aria.selected,
@@ -1920,16 +1914,16 @@ fn the_item_in_front_wears_the_raised_row_in_workspace_as_in_the_open_list() {
         "the filed room in front wears its row raised"
     );
     assert_eq!(
-        cx.interactivity("entry-chat/general").aria.selected,
+        cx.interactivity("filed-chat/general").aria.selected,
         Some(false)
     );
 
     shown.send(windows(1, 1, &[(1, "chat", "general")]));
     cx.run_until_parked();
     assert_eq!(
-        cx.interactivity("entry-chat/general").aria.selected,
+        cx.interactivity("filed-chat/general").aria.selected,
         Some(true),
-        "so does an Ungrouped one, and the mark follows the front"
+        "the mark follows the front"
     );
     assert_eq!(
         cx.interactivity("filed-chat/notes").aria.selected,
@@ -1972,11 +1966,12 @@ fn an_entry_folds_only_when_something_is_filed_under_it() {
 }
 
 #[test]
-fn an_ungrouped_room_let_go_on_a_folder_is_filed_in_it() {
+fn resources_folds_a_programs_ungrouped_and_its_menu_adds_one_to_workspace() {
     use view::methods::{SlotFolderList, Submit, WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -1985,33 +1980,56 @@ fn an_ungrouped_room_let_go_on_a_folder_is_filed_in_it() {
     let by_level = cx.host().stream::<WatchSlotFolderListed>();
     let levels = cx.host().stream::<SlotFolderList>();
     cx.host().never::<Asked<Programs>>();
-    cx.open::<Sidebar>();
+    let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    levels.send(chat_rooms(&["general"]));
+    cx.simulate_click("mode-resources");
     cx.run_until_parked();
-    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 26.));
-    cx.simulate_bounds("bounds-entry-chat/general", (0., 100.), (200., 26.));
-    let at = |y: f32| view::Point {
-        x: view::px(100.),
-        y: view::px(y),
-    };
-    cx.simulate_mouse_down("entry-chat/general", press(at(110.)));
-    cx.simulate_mouse_move("folder-1", moved(at(50.)));
-    cx.simulate_mouse_up("folder-1", release(at(50.)));
+    cx.simulate_click("program-chat");
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["general", "notes"]));
+    cx.run_until_parked();
+    assert!(
+        cx.find("ungrouped-chat").is_some(),
+        "a program holding what is filed nowhere shows its Ungrouped"
+    );
+    assert!(cx.find("filed-chat/general").is_none(), "folded at first");
+    cx.simulate_click("ungrouped-chat");
+    cx.run_until_parked();
+    assert!(
+        cx.find("filed-chat/general").is_some(),
+        "it holds what hierarchy answers Ungrouped"
+    );
+    assert!(cx.find("filed-chat/notes").is_none(), "and nothing filed");
+
+    right_press(&mut cx, "entry-chat/notes");
+    assert!(
+        cx.find("sidebar-menu/file").is_none(),
+        "an item filed somewhere is not offered"
+    );
+    cx.simulate_click("sidebar-menu/star");
+    cx.run_until_parked();
+    right_press(&mut cx, "filed-chat/general");
+    cx.simulate_click("sidebar-menu/file");
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
         [hierarchy::Op::File {
             filings: vec![hierarchy::Filing {
                 address: "chat/general".to_owned(),
-                parent: Parent::Folder(1),
+                parent: Parent::Top,
                 spot: hierarchy::Spot::Last,
             }]
-        }]
+        }],
+        "Add to Workspace files it last at the top"
+    );
+    assert_eq!(
+        view.read(|sidebar| sidebar.mode),
+        crate::Mode::Workspace,
+        "and shows Workspace, where it landed"
     );
 }
 
@@ -2055,7 +2073,7 @@ fn the_per_device_group_keys_are_removed_on_load() {
 }
 
 #[test]
-fn an_ungrouped_room_with_something_filed_under_it_unfolds_to_show_it() {
+fn an_ungrouped_room_with_something_filed_under_it_unfolds_in_resources() {
     use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
     let page = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
@@ -2064,6 +2082,7 @@ fn an_ungrouped_room_with_something_filed_under_it_unfolds_to_show_it() {
         Parent::Entry("chat/general".to_owned()),
         filed(page, Parent::Entry("chat/general".to_owned())),
     );
+    tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let rail = cx.host().stream::<WatchSlotRail>();
@@ -2077,15 +2096,17 @@ fn an_ungrouped_room_with_something_filed_under_it_unfolds_to_show_it() {
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    levels.send(chat_rooms(&["general", "notes"]));
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    cx.simulate_click("program-chat");
+    cx.run_until_parked();
+    levels.send(chat_rooms(&["general"]));
+    cx.run_until_parked();
+    cx.simulate_click("ungrouped-chat");
     cx.run_until_parked();
     assert!(
         cx.find("filed-chat/general-folds").is_some(),
         "an Ungrouped room something is filed under has a fold"
-    );
-    assert!(
-        cx.find("entry-chat/notes").is_some(),
-        "an Ungrouped room nothing is filed under stays a plain entry"
     );
     assert!(cx.find(&format!("filed-{page}")).is_none());
     cx.simulate_click("filed-chat/general-folds");
@@ -2098,12 +2119,11 @@ fn an_ungrouped_room_with_something_filed_under_it_unfolds_to_show_it() {
 
 #[test]
 fn a_filing_the_hierarchy_refuses_shows_its_refusal_until_pressed() {
-    use view::methods::{
-        SlotFolderList, Submit, Submitted, WatchSlotFolderListed, WatchSlotListed,
-    };
+    use view::methods::{Submit, Submitted};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, filed("chat/general", Parent::Top));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().handle::<Submit<Hierarchy>>(|_| {
@@ -2113,30 +2133,13 @@ fn a_filing_the_hierarchy_refuses_shows_its_refusal_until_pressed() {
             refusal: view::prelude::Error::new("invalid_input", "folder 1 is not yours to file in"),
         })
     });
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     cx.host().never::<Asked<Programs>>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["general"]));
-    cx.run_until_parked();
     assert!(cx.find("workspace-refused").is_none());
     cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 26.));
-    cx.simulate_bounds("bounds-entry-chat/general", (0., 100.), (200., 26.));
-    let at = |y: f32| view::Point {
-        x: view::px(100.),
-        y: view::px(y),
-    };
-    cx.simulate_mouse_down("entry-chat/general", press(at(110.)));
-    cx.simulate_mouse_move("folder-1", moved(at(50.)));
-    cx.simulate_mouse_up("folder-1", release(at(50.)));
-    cx.run_until_parked();
+    cx.simulate_bounds("bounds-filed-chat/general", (0., 100.), (200., 26.));
+    let_go(&mut cx, ("filed-chat/general", 110.), ("folder-1", 50.));
     assert!(
         cx.find("workspace-refused").is_some(),
         "the refusal shows where the drag let go"
@@ -2153,132 +2156,6 @@ fn drawn_after(cx: &TestAppContext, earlier: &str, later: &str) -> bool {
     let texts = cx.texts();
     let at = |text: &str| texts.iter().position(|drawn| drawn == text);
     matches!((at(earlier), at(later)), (Some(earlier), Some(later)) if earlier < later)
-}
-
-fn a_listing_grows_by_a_room_the_top_holds_while(held: &[Question]) {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
-    let notes = "chat/notes";
-    let under_notes = Parent::Entry(notes.to_owned());
-    let mut cx = TestAppContext::new();
-    let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed(notes, Parent::Top));
-    tree.put(under_notes.clone(), filed("chat/minutes", under_notes));
-    shared(&cx, &tree);
-    let node = cx.host().stand::<Hierarchy>();
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
-    cx.host().never::<Asked<Programs>>();
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["general"]));
-    cx.run_until_parked();
-    assert!(cx.find("entry-chat/general").is_some());
-    assert!(cx.find("filed-chat/notes").is_some());
-
-    for question in held {
-        tree.hold(question.clone());
-    }
-    levels.send(chat_rooms(&["general", "notes"]));
-    cx.run_until_parked();
-    assert!(
-        cx.find("filed-chat/notes").is_some(),
-        "the top draws the room it holds"
-    );
-    assert!(
-        !cx.has_text("#notes"),
-        "Ungrouped draws no second copy while its answers are behind"
-    );
-
-    for question in held {
-        tree.let_go(question);
-    }
-    node.moved();
-    cx.run_until_parked();
-    assert!(cx.find("filed-chat/notes").is_some());
-    assert!(!cx.has_text("#notes"), "nor once they land");
-    assert!(cx.find("entry-chat/general").is_some());
-}
-
-#[test]
-fn a_room_listed_before_where_names_it_is_drawn_once() {
-    a_listing_grows_by_a_room_the_top_holds_while(&[Question::Where]);
-}
-
-#[test]
-fn a_room_listed_before_holds_names_it_is_drawn_once() {
-    a_listing_grows_by_a_room_the_top_holds_while(&[Question::Holds]);
-}
-
-#[test]
-fn a_room_listed_before_either_answer_lands_is_drawn_once() {
-    a_listing_grows_by_a_room_the_top_holds_while(&[Question::Where, Question::Holds]);
-}
-
-fn a_room_filed_out_of_ungrouped_while(held: Question, drawn_while_held: bool) {
-    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
-    let general = "chat/general";
-    let under_general = Parent::Entry(general.to_owned());
-    let mut cx = TestAppContext::new();
-    let tree = Rc::new(Tree::default());
-    tree.put(
-        under_general.clone(),
-        filed("@ducktape-industries/pages/8", under_general),
-    );
-    shared(&cx, &tree);
-    let node = cx.host().stand::<Hierarchy>();
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
-    cx.host().never::<Asked<Programs>>();
-    cx.open::<Sidebar>();
-    cx.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["general"]));
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("#general"),
-        "Ungrouped draws the room nothing files"
-    );
-
-    tree.hold(held.clone());
-    tree.refile(general, Parent::Top);
-    node.moved();
-    cx.run_until_parked();
-    assert!(
-        !cx.has_text("#general"),
-        "Ungrouped lets go of a room a level holds or where files"
-    );
-    assert_eq!(
-        cx.find("filed-chat/general").is_some(),
-        drawn_while_held,
-        "the top draws it once its own read holds it"
-    );
-
-    tree.let_go(&held);
-    node.moved();
-    cx.run_until_parked();
-    assert!(cx.find("filed-chat/general").is_some());
-    assert!(!cx.has_text("#general"));
-}
-
-#[test]
-fn a_room_filed_at_the_top_before_where_says_so_is_drawn_once() {
-    a_room_filed_out_of_ungrouped_while(Question::Where, true);
-}
-
-#[test]
-fn a_room_filed_at_the_top_before_the_top_reads_it_is_drawn_once() {
-    a_room_filed_out_of_ungrouped_while(Question::Level(Parent::Top), false);
 }
 
 fn an_entry_moved_between_two_open_folders_while(held: Parent, drawn_while_held: bool) {
@@ -2344,7 +2221,7 @@ fn let_go(cx: &mut TestAppContext, from: (&str, f32), onto: (&str, f32)) {
 
 #[test]
 fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
-    use view::methods::{SlotFolderList, Submit, WatchSlotFolderListed, WatchSlotListed};
+    use view::methods::Submit;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
@@ -2353,23 +2230,12 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     cx.host().never::<Asked<Programs>>();
     let view = cx.open::<Sidebar>();
-    cx.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["notes"]));
     cx.run_until_parked();
     cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
     cx.simulate_bounds("bounds-folder-2", (0., 80.), (200., 40.));
     cx.simulate_bounds("bounds-filed-chat/notes", (0., 120.), (200., 40.));
-    cx.simulate_bounds("bounds-head-ungrouped", (0., 160.), (200., 40.));
     let at = |y: f32| view::Point {
         x: view::px(100.),
         y: view::px(y),
@@ -2388,7 +2254,6 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
     let_go(&mut cx, ("filed-chat/notes", 140.), ("folder-1", 45.));
     let_go(&mut cx, ("folder-1", 60.), ("filed-chat/notes", 150.));
     let_go(&mut cx, ("folder-1", 60.), ("folder-2", 100.));
-    let_go(&mut cx, ("folder-1", 60.), ("head-ungrouped", 180.));
     let_go(&mut cx, ("folder-2", 100.), ("folder-2", 101.));
     let notes = hierarchy::Child::Entry("chat/notes".to_owned());
     assert_eq!(
@@ -2422,7 +2287,7 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
 
 #[test]
 fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
-    use view::methods::{SlotFolderList, Submit, WatchSlotFolderListed, WatchSlotListed};
+    use view::methods::Submit;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
@@ -2431,18 +2296,8 @@ fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
-    let rail = cx.host().stream::<WatchSlotRail>();
-    let listed = cx.host().stream::<WatchSlotListed>();
-    let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     cx.host().never::<Asked<Programs>>();
     cx.open::<Sidebar>();
-    cx.run_until_parked();
-    rail.send(chat_on_the_rail());
-    listed.send(chat_listed());
-    by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["infra", "notes"]));
     cx.run_until_parked();
     cx.simulate_click("folder-1");
     cx.run_until_parked();
@@ -2512,19 +2367,18 @@ struct Workspace {
 
 fn notes_filed() -> Workspace {
     use view::methods::{
-        HostSession, Session, SlotFolderList, WatchSlotActables, WatchSlotFolderListed,
-        WatchSlotListed,
+        HostSession, Session, WatchSlotActables, WatchSlotFolderListed, WatchSlotListed,
     };
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/general", Parent::Top));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let session = cx.host().stream::<HostSession>();
     let rail = cx.host().stream::<WatchSlotRail>();
     let listed = cx.host().stream::<WatchSlotListed>();
     let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let levels = cx.host().stream::<SlotFolderList>();
     let actables = cx.host().stream::<WatchSlotActables>();
     let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
@@ -2537,8 +2391,6 @@ fn notes_filed() -> Workspace {
     rail.send(chat_on_the_rail());
     listed.send(chat_listed());
     by_level.send(chat_listed());
-    cx.run_until_parked();
-    levels.send(chat_rooms(&["general", "notes"]));
     cx.run_until_parked();
     Workspace {
         cx,
@@ -2581,7 +2433,7 @@ fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
         view.read(move |sidebar| sidebar.rows.open.contains_key(&held)),
         "an opening from anywhere else adds its row as before"
     );
-    cx.simulate_clicks("entry-chat/general-opens", 2);
+    cx.simulate_clicks("filed-chat/general-opens", 2);
     cx.run_until_parked();
     let general = open_key("chat", "general");
     let shown = view.read(|sidebar| (sidebar.rows.open.keys().cloned()).collect::<Vec<_>>());
@@ -3215,6 +3067,86 @@ fn an_item_kept_under_both_ids_shows_one_row_starred_if_either_was() {
     assert_eq!(rows.open.len(), 1);
     let kept = &rows.open[&open_key("ducktape-industries/chat", "general")];
     assert_eq!((kept.place, kept.favourite), (0, true));
+}
+
+#[test]
+fn the_readers_direct_rooms_show_under_direct_messages_and_never_drop_into_the_tree() {
+    use view::methods::{HostSession, Session, Submit};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    let session = cx.host().stream::<HostSession>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert!(
+        cx.find("head-direct").is_none(),
+        "with no account seated there are no direct rooms to read"
+    );
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(7),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("head-direct").is_some());
+    assert!(
+        cx.find("filed-chat/dm-7-9").is_some(),
+        "the reader's direct room shows at once, filed nowhere"
+    );
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 26.));
+    cx.simulate_bounds("bounds-filed-chat/dm-7-9", (0., 100.), (200., 26.));
+    let_go(&mut cx, ("filed-chat/dm-7-9", 110.), ("folder-1", 50.));
+    assert!(
+        cx.host().requests::<Submit<Hierarchy>>().is_empty(),
+        "a direct room is never put in the shared tree"
+    );
+}
+
+#[test]
+fn a_filed_line_let_go_on_move_to_ungrouped_is_unfiled() {
+    use view::methods::Submit;
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert!(
+        cx.find("head-ungrouped").is_none(),
+        "Move to Ungrouped shows only while a filed line is held"
+    );
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 80.), (200., 40.));
+    let at = |y: f32| view::Point {
+        x: view::px(100.),
+        y: view::px(y),
+    };
+    cx.simulate_mouse_down("filed-chat/notes", press(at(100.)));
+    cx.run_until_parked();
+    assert!(cx.find("head-ungrouped").is_some());
+    cx.simulate_bounds("bounds-head-ungrouped", (0., 120.), (200., 40.));
+    cx.simulate_mouse_move("head-ungrouped", moved(at(140.)));
+    cx.simulate_mouse_up("head-ungrouped", release(at(140.)));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<Hierarchy>>(),
+        [hierarchy::Op::Unfile {
+            addresses: vec!["chat/notes".to_owned()]
+        }]
+    );
+    assert!(
+        cx.find("head-ungrouped").is_none(),
+        "and goes once the line is let go"
+    );
 }
 
 #[test]

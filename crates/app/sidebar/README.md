@@ -174,11 +174,12 @@ move it a step; the wheel over it moves nothing. Each grows or shrinks
 Desk from the height it is drawn at, never below its head and one row nor past the column less the
 line and the mode picker, and keeps the height set in the store; a column
 grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
-Desk draws as many rows as the column fits, and More that many more. With no rows it is not
+Desk draws as many rows as the column fits, and Show more that many more. With no rows it is not
 drawn. Each row has a star and a ×. Below the picker the view shows
 one of two ways, picked there and kept in the store (a view state saved with the Linear way this
 view once had reads as Workspace). An item line of either opens its menu by a right press or the
-Menu key: Put on Desk while Desk holds no row of it, Star or Unstar, then each action its
+Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
+Ungrouped (filed last at the top, and Workspace shows), Star or Unstar, then each action its
 program's view declares (`slot.actables`, such as Rename and Delete), which `slot.act` hands that
 view to do; what the view refuses shows as one line at the top until it is pressed:
 
@@ -188,21 +189,21 @@ view to do; what the view refuses shows as one line at the top until it is press
   notifier tells; a press opens its item for a look (`link.open_from`, which the host names back
   on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
-  `Level` read for as many lines as the column fits, More reading that many more, and a row two
+  `Level` read for as many lines as the column fits, Show more reading that many more, and a row two
   shown levels both hold is drawn only under the one hierarchy read at the later block; folders and
   entries start folded, and which ones the user unfolded is kept in the store, per device, network
-  and account. Ungrouped follows:
-  each program's own first level (`slot.folder_list`, as Resources reads it), a row showing there
-  only once the standing `Where` over the addresses listed names it unfiled and no shown level
-  holds it, so a new network is never empty and no row shows twice; an Ungrouped entry something is filed under folds as a filed one does
-  (one standing `Holds` over the same addresses). A line or a folder's head dragged and let go lands
+  and account. Direct Messages follows: the reader's own direct rooms, one standing `Personal` read
+  for the seated account, newest first, shown at once and never filed in the shared tree. Workspace
+  holds no Ungrouped and reads no program's own list; what is filed nowhere is found in Resources.
+  A line or a folder's head dragged and let go lands
   where the pointer is: on a folder's head, its top quarter right before that folder, its bottom
   quarter right after it (first inside it when it is unfolded, as the line under it is its first),
   and in between last inside it; on an entry, its top half right before it and its bottom half right
   after it, in the level it sits in; the quarters are the Pages tree's
   (`crates/app/pages-view/src/tree.rs`). An entry is filed there (`File`) and a folder moved there
-  (`MoveFolder`); a line let go on Ungrouped's head or an Ungrouped line is taken out (`Unfile`). A
-  folder shows no landing in itself, in a folder it holds, under an entry or in Ungrouped. Only the
+  (`MoveFolder`); while a filed line is held a Move to Ungrouped line shows last, and the line let
+  go on it is taken out (`Unfile`). A folder shows no landing in itself, in a folder it holds or under
+  an entry, and a direct room lands nowhere in the tree. Only the
   top level is spaced: a gap opens above each top-level folder and above the first top-level line
   after a folder's lines, and nothing nested gets one (the view SDK's `design::sidebar_gaps`, which
   chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
@@ -216,7 +217,9 @@ view to do; what the view refuses shows as one line at the top until it is press
   shows a fold, and pressing it unfolds its first level under it in place, flat, without folders,
   every line above and below staying as it was; any other opens its own view. An unfolded list
   follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many
-  rows as the column fits, and More follows that many more. Any number of lists stay unfolded at
+  rows as the column fits, and Show more follows that many more. Above its list an unfolded program
+  shows Ungrouped, folded, while the hierarchy's `Ungrouped` holds any of its resources: what it
+  registered that is filed nowhere, read the same way, each unfolding what is filed under it. Any number of lists stay unfolded at
   once; the view keeps which ones in the store, follows each while it shows, and Search offers
   their rows beside the user's rows. A list that fails or whose notifier stops says so at its end.
 
@@ -242,7 +245,7 @@ read before go, and closes when the pointer leaves the sidebar or a row is opene
 The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
 what the store holds, what each opening, retitle, notice and placing adds, which section each row
 is in, and the order the rows show in. `crates/app/sidebar-view/src/workspace.rs` reads the
-Workspace (each unfolded level, which entries hold something, what Ungrouped leaves out), decides where a held line or folder lands, and
+Workspace (each unfolded level, the reader's direct rooms, each unfolded program's Ungrouped, which entries hold something), decides where a held line or folder lands, and
 sends its ops; it keeps nothing of the hierarchy but what it last read.
 `crates/app/sidebar-view/src/resources.rs` draws Resources from what the view hands it and holds
 nothing. `slot.windows` says which row is in front and which copy files notices: the copy in the focused

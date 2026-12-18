@@ -1958,6 +1958,11 @@
               78,
               "SeatsDelivered",
               "Op__SeatsDelivered"
+            ],
+            [
+              79,
+              "RegisterExisting",
+              "Op__RegisterExisting"
             ]
           ]
         }
@@ -2270,6 +2275,21 @@
               [
                 "link",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterExisting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
               ]
             ]
           }
@@ -4461,6 +4481,10 @@
               [
                 "UnjoinRevoked",
                 "bool"
+              ],
+              [
+                "RegisterExisting",
+                "Option<Vec<u8>>"
               ]
             ]
           }

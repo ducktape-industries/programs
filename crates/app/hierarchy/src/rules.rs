@@ -7,9 +7,10 @@ use ::program::{
 
 use crate::address::{self, Address};
 use crate::order::between;
+use crate::registered::{self, moved_rest, unplaceable};
 use crate::state::{
-    ARRIVAL, ARRIVED, ENTRIES, FOLDERS, Holder, LAST_ARRIVAL, NAMED, NEXT, ORDER,
-    held_by_entries_of,
+    ARRIVAL, ARRIVED, ENTRIES, FOLDERS, Holder, LAST_ARRIVAL, NAMED, NEXT, ORDER, REGISTERED,
+    UNGROUPED, beneath, held_by_entries_of,
 };
 use crate::{
     Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
@@ -55,7 +56,7 @@ fn under(parent: Option<FolderId>) -> Parent {
     }
 }
 
-fn holder(parent: &Parent) -> Result<Holder, Error> {
+pub(crate) fn holder(parent: &Parent) -> Result<Holder, Error> {
     Ok(match parent {
         Parent::Top => Holder::Top,
         Parent::Folder(folder) => Holder::Folder(*folder),
@@ -277,6 +278,11 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
             "workspace folder {folder} holds folders: move or delete them first"
         )));
     }
+    for (_, _, child) in ORDER.scan(ctx, ORDER.prefix_of(&Holder::Folder(folder)))? {
+        if let Child::Entry(held) = child {
+            take_out(ctx, &held)?;
+        }
+    }
     lift(
         ctx,
         &under(row.parent),
@@ -288,24 +294,48 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
     Ok(())
 }
 
-fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
-    let filed = address::read(&filing.address)?;
+fn refusal(ctx: &QueryCtx, filing: &Filing) -> Result<Option<Error>, Error> {
+    if let Some(refused) = unplaceable(ctx, &filing.address)? {
+        return Ok(Some(refused));
+    }
     match &filing.parent {
-        Parent::Top => {}
-        Parent::Folder(folder) => {
-            stored_folder(ctx, *folder)?;
-        }
+        Parent::Top => Ok(None),
+        Parent::Folder(folder) => Ok((!FOLDERS.has(ctx, folder))
+            .then(|| not_found(format!("there is no workspace folder {folder}")))),
         Parent::Entry(holder) => {
-            address::read(holder)?;
-            if entry_holds(ctx, &filing.address, holder)? {
-                return Err(invalid(format!(
+            if let Some(refused) = unplaceable(ctx, holder)? {
+                return Ok(Some(refused));
+            }
+            let into_itself = entry_holds(ctx, &filing.address, holder)?;
+            Ok(into_itself.then(|| {
+                invalid(format!(
                     "{} does not go under itself or an entry it holds",
                     filing.address
-                )));
-            }
+                ))
+            }))
         }
     }
-    let key = filed.key();
+}
+
+fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
+    if let Some(refused) = refusal(ctx, filing)? {
+        return Err(refused);
+    }
+    put_in_place(ctx, by, filing)
+}
+
+pub(crate) fn file_where_it_may(ctx: &ExecCtx, filing: &Filing) -> Result<(), Error> {
+    let Ok(by) = writer(ctx) else {
+        return Ok(());
+    };
+    match refusal(ctx, filing)? {
+        Some(_) => Ok(()),
+        None => put_in_place(ctx, by, filing),
+    }
+}
+
+fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
+    let key = address::read(&filing.address)?.key();
     let child = Child::Entry(filing.address.clone());
     let was = ENTRIES.get(ctx, &key)?;
     if let Some(was) = &was {
@@ -319,6 +349,7 @@ fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Err
         changed: stamp(ctx, by),
     };
     ENTRIES.put(ctx, &key, &row);
+    UNGROUPED.remove(ctx, &key);
     match was {
         Some(_) => Ok(()),
         None => arrive(ctx, &key, &filing.address),
@@ -334,18 +365,26 @@ pub(crate) fn file(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
 
 pub(crate) fn unfile(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
     writer(ctx)?;
-    for filed in addresses {
-        let key = address::read(filed)?.key();
-        if let Some(was) = ENTRIES.get(ctx, &key)? {
-            lift(
-                ctx,
-                &was.parent,
-                &was.position,
-                &Child::Entry(filed.clone()),
-            )?;
-            ENTRIES.remove(ctx, &key);
-            depart(ctx, &key)?;
-        }
+    addresses.iter().try_for_each(|filed| take_out(ctx, filed))
+}
+
+pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
+    let key = address::read(filed)?.key();
+    let Some(was) = ENTRIES.get(ctx, &key)? else {
+        return Ok(());
+    };
+    lift(
+        ctx,
+        &was.parent,
+        &was.position,
+        &Child::Entry(was.address.clone()),
+    )?;
+    ENTRIES.remove(ctx, &key);
+    depart(ctx, &key)?;
+    let registered_for_everyone =
+        (REGISTERED.get(ctx, &key)?).is_some_and(|row| row.members.is_empty());
+    if registered_for_everyone {
+        UNGROUPED.insert(ctx, &key);
     }
     Ok(())
 }
@@ -462,9 +501,84 @@ fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), E
     Ok(())
 }
 
+pub(crate) fn move_entries(
+    ctx: &ExecCtx,
+    program: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), Error> {
+    let at = (program.to_owned(), from.to_owned());
+    let below = (program.to_owned(), format!("{from}/"));
+    let mut rows: Vec<_> = (ENTRIES.get(ctx, &at)?.into_iter())
+        .map(|row| (at.clone(), row))
+        .collect();
+    rows.extend(ENTRIES.scan(ctx, beneath(ENTRIES.key(&below)))?);
+    for (before, row) in rows {
+        let Some(rest) = moved_rest(&before.1, from, to) else {
+            continue;
+        };
+        let Some(now) = address::spelled(program, &rest) else {
+            continue;
+        };
+        let after = (program.to_owned(), rest);
+        lift(
+            ctx,
+            &row.parent,
+            &row.position,
+            &Child::Entry(row.address.clone()),
+        )?;
+        let in_order = (
+            holder(&row.parent)?,
+            row.position.clone(),
+            Child::Entry(now.clone()),
+        );
+        ORDER.insert(ctx, &in_order);
+        if let Some(number) = ARRIVAL.get(ctx, &before)? {
+            ARRIVAL.remove(ctx, &before);
+            ARRIVAL.put(ctx, &after, &number);
+            ARRIVED.put(ctx, &number, &now);
+        }
+        ENTRIES.remove(ctx, &before);
+        let row = Entry {
+            address: now,
+            ..row
+        };
+        ENTRIES.put(ctx, &after, &row);
+    }
+    let held_by_it = Holder::Entry(program.to_owned(), from.to_owned());
+    let held_below = Holder::Entry(program.to_owned(), format!("{from}/"));
+    let mut held = ORDER.scan(ctx, ORDER.prefix_of(&held_by_it))?;
+    held.extend(ORDER.scan(ctx, beneath(ORDER.key(&held_below)))?);
+    for (held_by, position, child) in held {
+        let Holder::Entry(_, rest) = &held_by else {
+            continue;
+        };
+        let Some(rest) = moved_rest(rest, from, to) else {
+            continue;
+        };
+        let Some(holder_now) = address::spelled(program, &rest) else {
+            continue;
+        };
+        ORDER.remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
+        let moved_holder = Holder::Entry(program.to_owned(), rest);
+        ORDER.insert(ctx, &(moved_holder, position, child.clone()));
+        let Child::Entry(held) = child else {
+            continue;
+        };
+        let key = address::read(&held)?.key();
+        let Some(mut row) = ENTRIES.get(ctx, &key)? else {
+            continue;
+        };
+        row.parent = Parent::Entry(holder_now);
+        ENTRIES.put(ctx, &key, &row);
+    }
+    Ok(())
+}
+
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     rename_entries(ctx, from, to)?;
-    rehome_what_entries_hold(ctx, from, to)
+    rehome_what_entries_hold(ctx, from, to)?;
+    registered::renamed(ctx, from, to)
 }
 
 pub(crate) fn folder(ctx: &QueryCtx, folder: FolderId) -> Result<Option<Folder>, Error> {
@@ -494,7 +608,7 @@ pub(crate) fn level(
         .try_map(|(_, _, child)| placed(ctx, child))
 }
 
-fn filed_under(ctx: &QueryCtx, filed: &str) -> Result<Option<Parent>, Error> {
+pub(crate) fn filed_under(ctx: &QueryCtx, filed: &str) -> Result<Option<Parent>, Error> {
     let Ok(filed) = address::read(filed) else {
         return Ok(None);
     };

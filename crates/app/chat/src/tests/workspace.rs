@@ -1,0 +1,97 @@
+//! What chat tells the program filling the hierarchy role: a room registered for everyone, a direct
+//! room for its two seats alone, and the rooms made before registered a page at a time.
+use ::program::{Env, ExecCtx};
+
+use super::*;
+
+const WORKSPACE: &str = "workspace-tree";
+
+impl Chat {
+    fn beside_a_workspace(&mut self, who: &Principal) -> ExecCtx {
+        self.height += 1;
+        let env = self.env(signer(who), Some(who.clone()));
+        let roles = (env.roles.iter())
+            .map(|(role, program)| (role.to_owned(), program.clone()))
+            .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+            .collect();
+        self.store.exec(Env { roles, ..env })
+    }
+
+    fn told_the_workspace(&self) -> Vec<hierarchy::Op> {
+        (self.store.take_emitted().into_iter())
+            .filter(|emitted| emitted.message.target == WORKSPACE)
+            .map(|emitted| {
+                assert!(
+                    emitted.as_its_emitter(),
+                    "chat tells the workspace as itself"
+                );
+                abi::decode(&emitted.message.payload).unwrap()
+            })
+            .collect()
+    }
+}
+
+fn registered(rooms: &[(&str, &[u64])]) -> hierarchy::Op {
+    let resources = (rooms.iter())
+        .map(|(room, members)| hierarchy::Registration {
+            address: ducklink::path(crate::PROGRAM, &[*room]).unwrap(),
+            members: members.to_vec(),
+            under: None,
+        })
+        .collect();
+    hierarchy::Op::Register { resources }
+}
+
+fn dm_with_bo() -> Op {
+    Op::CreateDmChannel {
+        counterpart: 2,
+        name: "ada and bo".into(),
+    }
+}
+
+#[test]
+fn a_room_is_registered_for_everyone_and_a_direct_room_for_its_two_seats_alone() {
+    let mut chat = Chat::default();
+    let ctx = chat.beside_a_workspace(&ADA);
+    crate::Chat::execute(&ctx, create("design", PostPolicy::Open)).unwrap();
+    let ctx = chat.beside_a_workspace(&ADA);
+    crate::Chat::execute(&ctx, dm_with_bo()).unwrap();
+    let dm = crate::dm_channel_id(1, 2);
+    assert_eq!(
+        chat.told_the_workspace(),
+        [
+            registered(&[("design", &[])]),
+            registered(&[(dm.as_str(), &[1, 2])])
+        ]
+    );
+}
+
+#[test]
+fn the_rooms_made_before_are_registered_a_page_at_a_time_then_chat_registers_all() {
+    let mut chat = Chat::default();
+    chat.ok(&ADA, create("design", PostPolicy::Open));
+    chat.ok(&ADA, create("general", PostPolicy::Open));
+    chat.ok(&ADA, dm_with_bo());
+    chat.store.take_emitted();
+    let walk = |chat: &mut Chat, after: Option<Vec<u8>>| -> Option<Vec<u8>> {
+        let list = PageRequest {
+            after,
+            limit: Some(2),
+        };
+        let ctx = chat.beside_a_workspace(&CY);
+        crate::Chat::execute(&ctx, Op::RegisterExisting { list }).unwrap();
+        abi::decode(&chat.store.borrow().output).unwrap()
+    };
+    let dm = crate::dm_channel_id(1, 2);
+    let next = walk(&mut chat, None);
+    assert!(next.is_some());
+    assert_eq!(
+        chat.told_the_workspace(),
+        [registered(&[("design", &[]), (dm.as_str(), &[1, 2])])]
+    );
+    assert_eq!(walk(&mut chat, next), None);
+    assert_eq!(
+        chat.told_the_workspace(),
+        [registered(&[("general", &[])]), hierarchy::Op::RegistersAll]
+    );
+}

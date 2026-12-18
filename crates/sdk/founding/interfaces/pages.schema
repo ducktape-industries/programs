@@ -2573,6 +2573,11 @@
               17,
               "IndexRemoved",
               "Op__IndexRemoved"
+            ],
+            [
+              18,
+              "RegisterExisting",
+              "Op__RegisterExisting"
             ]
           ]
         }
@@ -2751,6 +2756,21 @@
               [
                 "after",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterExisting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
               ]
             ]
           }
@@ -4992,6 +5012,10 @@
               ],
               [
                 "IndexRemoved",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "RegisterExisting",
                 "Option<Vec<u8>>"
               ]
             ]

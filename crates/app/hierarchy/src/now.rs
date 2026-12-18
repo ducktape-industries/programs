@@ -5,7 +5,7 @@ use ::program::{Error, QueryCtx};
 use programs_contract::renames::{ReadRenames as _, Renames};
 
 use crate::address;
-use crate::{Child, Filing, Op, Parent, Spot};
+use crate::{Child, Filing, Op, Parent, Registration, Spot};
 
 pub(crate) struct Now(Renames);
 
@@ -22,6 +22,10 @@ impl Now {
         address::spelled(now, &read.rest).ok_or_else(|| address::refused(&written))
     }
 
+    fn addresses(&self, written: Vec<String>) -> Result<Vec<String>, Error> {
+        written.into_iter().map(|one| self.address(one)).collect()
+    }
+
     fn asked_one(&self, asked: &str) -> String {
         match self.address(asked.to_owned()) {
             Ok(now) => now,
@@ -32,6 +36,10 @@ impl Now {
     pub(crate) fn asked(&self, addresses: &[String]) -> Vec<String> {
         let now = |asked: &String| self.asked_one(asked);
         addresses.iter().map(now).collect()
+    }
+
+    pub(crate) fn program(&self, program: String) -> String {
+        self.0.id(&program)
     }
 
     pub(crate) fn parent(&self, parent: Parent) -> Result<Parent, Error> {
@@ -64,6 +72,15 @@ impl Now {
         })
     }
 
+    fn registration(&self, registration: Registration) -> Result<Registration, Error> {
+        let under = registration.under.map(|under| self.parent(under));
+        Ok(Registration {
+            address: self.address(registration.address)?,
+            members: registration.members,
+            under: under.transpose()?,
+        })
+    }
+
     pub(crate) fn op(&self, op: Op) -> Result<Op, Error> {
         Ok(match op {
             Op::CreateFolder {
@@ -92,16 +109,34 @@ impl Now {
                     filings: filings.collect::<Result<_, _>>()?,
                 }
             }
-            Op::Unfile { addresses } => {
-                let addresses = addresses.into_iter().map(|filed| self.address(filed));
-                Op::Unfile {
-                    addresses: addresses.collect::<Result<_, _>>()?,
-                }
-            }
+            Op::Unfile { addresses } => Op::Unfile {
+                addresses: self.addresses(addresses)?,
+            },
             Op::FileByPath { address, folders } => Op::FileByPath {
                 address: self.address(address)?,
                 folders,
             },
+            Op::Register { resources } => {
+                let resources = resources.into_iter().map(|one| self.registration(one));
+                Op::Register {
+                    resources: resources.collect::<Result<_, _>>()?,
+                }
+            }
+            Op::End { addresses } => Op::End {
+                addresses: self.addresses(addresses)?,
+            },
+            Op::Sweep { program, page } => Op::Sweep {
+                program: self.program(program),
+                page,
+            },
+            Op::Moved { moves } => {
+                let moves = moves
+                    .into_iter()
+                    .map(|(from, to)| Ok((self.address(from)?, self.address(to)?)));
+                Op::Moved {
+                    moves: moves.collect::<Result<_, Error>>()?,
+                }
+            }
             other => other,
         })
     }

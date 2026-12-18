@@ -27,7 +27,8 @@ pub(crate) fn create_channel(
         return Err(already_exists(format!("channel {id} exists")));
     }
     open_room(ctx, sender, &id, name, post_policy, meta);
-    seat(ctx, &id, sender.clone())
+    seat(ctx, &id, sender.clone())?;
+    crate::workspace::made(ctx, &id)
 }
 
 fn open_room(
@@ -101,7 +102,7 @@ pub(crate) fn open_dm(
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
-    Ok(())
+    crate::workspace::made(ctx, &id)
 }
 
 pub(crate) fn open_foreign_dm(
@@ -139,7 +140,10 @@ pub(crate) fn open_pond(
             CHANNELS.put(ctx, &reshaped.id, &reshaped);
             crate::discussed::retell(ctx, id);
         }
-        None => open_room(ctx, owner, id, name, PostPolicy::Open, BTreeMap::new()),
+        None => {
+            open_room(ctx, owner, id, name, PostPolicy::Open, BTreeMap::new());
+            crate::workspace::made(ctx, id)?;
+        }
     }
     match owner {
         Principal::Account(_) => seat(ctx, id, owner.clone()),
@@ -174,7 +178,7 @@ fn open_direct(
     seat(ctx, &channel.id, Principal::Account(account))?;
     seat(ctx, &channel.id, Principal::Account(afar))?;
     PEERS.put(ctx, &channel.id, &peer);
-    Ok(())
+    crate::workspace::made(ctx, &channel.id)
 }
 
 pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error> {

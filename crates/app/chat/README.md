@@ -132,6 +132,17 @@ harness's: every runtime and every person reads the same meta through `Query::Ch
 - chat-view shows them in the room's details, where they are set and cleared, and says "This room
   has rules" over the composer.
 
+## The workspace
+
+chat registers each room it makes with the program filling the hierarchy role
+(`crates/app/hierarchy/README.md`) in the op that makes it, as itself: a room for everyone, so it
+is Ungrouped until someone files it, and a direct room (`dm-`, or one linked to another network)
+for its two seats alone, so it shows in each one's Direct Messages and is never placed in the shared
+tree. No op removes a room, so chat ends nothing; archiving keeps a room registered.
+`RegisterExisting { list }` (anyone) walks the rooms made before in id order, `list.limit` a
+call, registers each the same way and, on the call that reaches the end, sends `RegistersAll`.
+On a network filling no hierarchy role nothing is sent.
+
 ## Names
 
 `Query::Names { ids }` answers the name of each room `ids` names, as `(id, name)` in the order

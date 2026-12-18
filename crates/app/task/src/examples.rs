@@ -277,6 +277,10 @@ pub(crate) fn kinded_links_of() -> Query {
     }
 }
 
+pub(crate) fn register_existing() -> Op {
+    Op::RegisterExisting { list: first_page() }
+}
+
 pub(crate) fn open_under() -> Op {
     Op::OpenUnder {
         title: "File a new task under the room it was asked in".into(),

@@ -220,9 +220,8 @@ impl Sidebar {
         }
         if more {
             let active = Some(rows.len()) == at;
-            let line = design::sidebar_row("desk-more", active, ladder, theme)
-                .cursor_pointer()
-                .child(design::sidebar_caption(MORE, theme))
+            let line = design::sidebar_row("desk-more", active, ladder, theme).cursor_pointer();
+            let line = resources::more_row(line, MORE, ladder, theme)
                 .on_click(cx.listener(|view, _, _, cx| view.more_desk(cx)));
             let line = design::item(line, view::Role::ListBoxOption, active);
             children.push(line.into_any_element());
@@ -645,6 +644,11 @@ impl Sidebar {
                 Offer::Describe => ("describe".to_owned(), "Describe".to_owned(), "info"),
                 Offer::Delete => ("delete".to_owned(), "Delete".to_owned(), "trash-2"),
                 Offer::Desk => ("desk".to_owned(), "Put on Desk".to_owned(), "plus"),
+                Offer::File => (
+                    "file".to_owned(),
+                    "Add to Workspace".to_owned(),
+                    "folder-plus",
+                ),
                 Offer::Star => match &menu.target {
                     Target::Item(item) if self.rows.is_starred(&item.program, &item.item) => {
                         ("star".to_owned(), "Unstar".to_owned(), "star-off")

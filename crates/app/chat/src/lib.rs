@@ -26,6 +26,7 @@ mod state;
 mod tests;
 mod unjoined;
 pub mod view;
+mod workspace;
 
 use std::collections::BTreeMap;
 
@@ -185,6 +186,8 @@ pub enum Op {
         after: AccountNumber,
         delivery: crosspond_contract::Delivery,
     } = 78,
+    #[tool_op(description = "Register with the program filling the hierarchy role the rooms made before chat registered each room it makes: a walk over every room in id order, list.limit rooms a call (the store's page when null), each registered for everyone, or a direct room for its two seats alone; the call that reaches the end also says chat registers every room of its own. Answers the cursor to pass as list.after for the next call, null once every room is walked. Anyone: it says only what chat already holds.", returns = Option<Vec<u8>>, example = examples::register_existing)]
+    RegisterExisting { list: PageRequest } = 79,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -637,6 +640,7 @@ fn op_variants_only_append() {
             "DeleteMessage",
             "OpenPond",
             "SeatsDelivered",
+            "RegisterExisting",
         ]
     );
 }

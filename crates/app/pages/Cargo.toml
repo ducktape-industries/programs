@@ -13,6 +13,8 @@ conversations = { path = "../conversations" }
 # the records of the keys conversations takes over as the notes move (ownership Offer)
 ownership = { path = "../../system/ownership" }
 describe = { path = "../../sdk/describe" }
+# the program filling the hierarchy role hears each page made and removed
+hierarchy = { path = "../hierarchy" }
 # the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
 ducklink = { path = "../../sdk/ducklink" }
 # the name a markdown mention shows: the mentioned account's card

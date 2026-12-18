@@ -626,6 +626,11 @@
               19,
               "OpenUnder",
               "Op__OpenUnder"
+            ],
+            [
+              20,
+              "RegisterExisting",
+              "Op__RegisterExisting"
             ]
           ]
         }
@@ -880,6 +885,21 @@
           "fields": {
             "unnamed_fields": [
               "Posted"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterExisting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -2452,6 +2472,10 @@
               [
                 "OpenUnder",
                 "u32"
+              ],
+              [
+                "RegisterExisting",
+                "Option<Vec<u8>>"
               ]
             ]
           }

@@ -110,6 +110,7 @@ impl Program for Task {
             Op::Posted(event) => posted(ctx, event),
             Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
             Op::Index { limit } => index(ctx, limit).map(|_| ()),
+            Op::RegisterExisting { list } => crate::filed::register_existing(ctx, list),
             Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
             Op::FileByStatus { limit } => file_by_status(ctx, limit).map(|_| ()),
             Op::SetThreads { on } => set_threads(ctx, on),

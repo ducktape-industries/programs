@@ -2,9 +2,11 @@
 
 `ducktape-industries/hierarchy`, shown to people as Workspace, keeps the one hierarchy every account of the network shares: folders,
 and entries that name resources, each placed under the top, a folder or another entry, in its own
-place among its siblings. Everyone sees the same hierarchy. A resource no entry names is Ungrouped;
-the views find Ungrouped by asking `where` about the resources their own program lists, a page at a
-time. Its id ends in its crate's name, `crates/app/hierarchy`, as founding maps every id to its crate
+place among its siblings. Everyone sees the same hierarchy. Each program registers the resources it
+makes and ends the ones it removes, so the workspace knows what exists without reading any program:
+a resource registered for everyone and filed nowhere is Ungrouped (`ungrouped`), and one registered
+for its few members alone, a direct room, is listed for each of them (`personal`) and never
+placed in the shared hierarchy. Its id ends in its crate's name, `crates/app/hierarchy`, as founding maps every id to its crate
 (`ducktape-industries/workspace` is the agent tool-call program's, `crates/halo-extension-workspace`). The program
 names itself by `ctx.env().program`.
 
@@ -14,6 +16,8 @@ names itself by `ctx.env().program`.
   the folder it sits in (or the top), its position, and who changed it last in which block.
 - **Entries**, by address: the folder or entry it sits under (or the top), its position, and who
   filed it last in which block. Any entry may hold entries, as a sub-page sits under its page.
+- **Registrations**, by address: the accounts a resource is for alone (none: everyone's) and the
+  number its registering took; which programs register every resource of theirs.
 - **Levels**: under each parent, its folders and entries in one order, as they were placed: a folder
   may sit before or after an entry. A position is a byte string strictly between its neighbours' (`crates/app/hierarchy/src/order.rs`), so placing a row writes that
   row alone and never renumbers its siblings.
@@ -31,7 +35,8 @@ by its program and the rest of its path, so a program's rename finds its entries
 An address whose program the programs role has renamed is read under the id it runs as now (its
 `Renames`) in every op and query, before any rule sees it, so an address written with the former
 id after the rename lands on the key the rename moved that program's entries to; `where`, `holds`
-and `trails` answer each address as it was asked.
+and `trails` answer each address as it was asked. A registration's address and `under`, the
+addresses `end` and `moved` name, and the program `sweep` and `ungrouped` name are read the same way.
 
 ## Ops
 
@@ -43,16 +48,38 @@ Every op is for any account of this network. An account of a linked network (its
 - `rename_folder {folder, name}`, `describe_folder {folder, description}`: the same text writes
   nothing.
 - `move_folder {folder, parent, spot}`: never into itself or a folder it holds.
-- `delete_folder {folder}`: refused while it holds a folder. The entries it held answer Ungrouped
-  from then on, and filing one again places it anew; nothing walks them.
+- `delete_folder {folder}`: refused while it holds a folder. The entries it held are taken out, so
+  they are Ungrouped, and filing one again places it anew.
 - `file {filings}`: each `{address, parent, spot}` in order, the parent the top, a folder or an
   entry; an address already filed moves. An address not in its one spelling, a folder that does not
-  exist, or an entry put under itself or an entry it holds refuses the whole op.
+  exist, an entry put under itself or an entry it holds, a resource registered for its members
+  alone, or, of a program that registers every resource, an address or an entry parent that no
+  registration for everyone covers (its own or one of an address above it, as a page covers its
+  blocks' addresses) refuses the whole op.
 - `unfile {addresses}`: each is Ungrouped again; the entries under it stay under it.
 - `file_by_path {address, folders}`: files the address last in the folder the names lead to from
   the top, making each missing folder last among its siblings, where a name taken twice leads to
   the folder made first. With no names it files at the top. A view's create dialog and an agent use
   it to place a new resource whose name a person wrote with `/`.
+- `register {resources}`: each `{address, members, under}`, sent by the program the address names
+  and no one else, as it makes the resource. Registering again replaces the members. With `under`,
+  a resource for everyone that is filed nowhere is filed last under that parent where `file` would
+  take it; where `file` would refuse (a deleted folder, a parent for its members alone, a parent no
+  registration covers, an account of a linked network) it stays Ungrouped and the registration
+  still stands, so the program's own op never fails on where the workspace places it. An `under`
+  entry not in its one spelling refuses the op.
+- `end {addresses}`: sent by the program each address names as it removes the resource. The
+  address and every address under its path stop being registered and are taken out, and the
+  entries filed right under them are Ungrouped, keeping what sits under those.
+- `moved {moves}`: each `(from, to)`, both naming the sending program and sent by it alone, as it
+  moves a resource. Whatever was at `to` and under its path is ended first, as `end` ends it; then
+  `from` and every address under its path take the new path, keeping where each is filed, its
+  place, what is filed under it and its registration.
+- `registers_all`: the sending program says every resource of its own is registered, the ones made
+  before included, which turns on the filing check above and `sweep` for it.
+- `sweep {program, page}`: anyone, a page at a time: ends each entry of a program that registers
+  all that no registration covers (left by a removal made before its program ended what it
+  removes) and takes out each left in a deleted folder. Answers the next cursor, null at the end.
 - `migrate_order`: retired, and refused. It once moved each level's rows, kept with the folders
   apart from the entries, into the one order; its place is kept so its number is never reused.
 
@@ -65,10 +92,16 @@ new folder made last goes after the entries already there.
 The program fills the `hierarchy` role (`hierarchy::ROLE`). A founding founds it in that role
 (`crates/sdk/founding/founding.toml`): chat, pages, task and the sidebar read it, so the founding
 catalog names it among their needs. On a network founded without it, the validators' vote gives it
-the role by publishing it with that role. A program that files resources of its own reaches it through
-`ctx.env().role(hierarchy::ROLE)`, never by its id, and its messages file as that program's own
-account, as any account's ops do. task files a task opened under a parent this way
-(`crates/app/task/README.md`).
+the role by publishing it with that role. A program that registers, ends or files resources of its
+own reaches it through `ctx.env().role(hierarchy::ROLE)`, never by its id, and its messages file as
+that program's own account, as any account's ops do. task registers a task opened under a parent
+with `under` this way (`crates/app/task/README.md`).
+
+A program that keeps resources people place registers each one in the same op that makes it and
+ends it in the same op that removes it, then walks what it made before with an op of its own that
+registers a page at a time and sends `registers_all` at the end. pages, task and chat do;
+files registers nothing, ends the paths a commit removes and sends `moved` for the paths it moves,
+in the commit's step order.
 
 ## Queries
 
@@ -86,6 +119,10 @@ account, as any account's ops do. task files a task opened under a parent this w
   time.
 - `holds {addresses}`: for each address asked, in order, whether any entry is filed under it, so
   a view draws a fold only on an entry that has something to unfold.
+- `ungrouped {program, page}`: a page of a program's resources registered for everyone and filed
+  nowhere, by address in order. Resources lists them under each program.
+- `personal {account, page}`: a page of the resources registered for an account among their few
+  members alone, newest registered first. Workspace lists the reader's as Direct Messages.
 - `arrivals {after, limit}`: the entries filed since arrival number `after`, oldest first, at most
   `limit` of them (the store's page if omitted), and `last`, the number the newest arrival took.
   An entry's first filing takes the next number; moving it keeps it; unfiling drops it, and filing
@@ -98,11 +135,14 @@ When the roster renames a program, the kernel calls `renamed(from, to)`: every e
 names `from` takes the same path under `to`, keeping its place, and every entry under an entry that names
 `from` moves under its new address, whether that entry is filed or not: a level keys its rows'
 holder entry by program and rest of path, so one prefix scan finds them all. Each moved entry keeps
-its arrival number under its new address.
+its arrival number under its new address. Its registrations move the same way, and a program that
+registered all still does under its new name.
 
 ## Tables
 
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
 level's rows in one order (holder, position, child), `n/` folders by parent and name, `arrived` the last
 arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
-number by program and rest of path.
+number by program and rest of path, `g/` registrations by program and rest of path, `registered`
+the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
+resources by account and newest number, `s/` the programs that register every resource.

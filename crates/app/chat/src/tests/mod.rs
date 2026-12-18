@@ -21,6 +21,7 @@ mod readers;
 mod room_names;
 mod rooms;
 mod wired;
+mod workspace;
 
 const ADA: Principal = Principal::Account(1);
 const BO: Principal = Principal::Account(2);

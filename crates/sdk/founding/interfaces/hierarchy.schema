@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(String, bool)",
       {
         "tuple": {
@@ -257,6 +268,31 @@
               8,
               "MigrateOrder",
               "Op__MigrateOrder"
+            ],
+            [
+              9,
+              "Register",
+              "Op__Register"
+            ],
+            [
+              10,
+              "End",
+              "Op__End"
+            ],
+            [
+              11,
+              "RegistersAll",
+              "Op__RegistersAll"
+            ],
+            [
+              12,
+              "Sweep",
+              "Op__Sweep"
+            ],
+            [
+              13,
+              "Moved",
+              "Op__Moved"
             ]
           ]
         }
@@ -317,6 +353,21 @@
               [
                 "description",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
               ]
             ]
           }
@@ -389,6 +440,44 @@
       }
     ],
     [
+      "Op__Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "moves",
+                "Vec<(String, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Register",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resources",
+                "Vec<Registration>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegistersAll",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op__RenameFolder",
       {
         "struct": {
@@ -401,6 +490,25 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Sweep",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -565,6 +673,29 @@
       }
     ],
     [
+      "PageResponse<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Parent",
       {
         "enum": {
@@ -700,6 +831,16 @@
               5,
               "Trails",
               "Query__Trails"
+            ],
+            [
+              6,
+              "Ungrouped",
+              "Query__Ungrouped"
+            ],
+            [
+              7,
+              "Personal",
+              "Query__Personal"
             ]
           ]
         }
@@ -774,6 +915,25 @@
       }
     ],
     [
+      "Query__Personal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Trails",
       {
         "struct": {
@@ -789,6 +949,25 @@
       }
     ],
     [
+      "Query__Ungrouped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Where",
       {
         "struct": {
@@ -797,6 +976,48 @@
               [
                 "addresses",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Registered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "members",
+                "Vec<u64>"
+              ],
+              [
+                "number",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Registration",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "members",
+                "Vec<u64>"
+              ],
+              [
+                "under",
+                "Option<Parent>"
               ]
             ]
           }
@@ -838,6 +1059,16 @@
               5,
               "Trails",
               "Reply__Trails"
+            ],
+            [
+              6,
+              "Ungrouped",
+              "Reply__Ungrouped"
+            ],
+            [
+              7,
+              "Personal",
+              "Reply__Personal"
             ]
           ]
         }
@@ -892,12 +1123,36 @@
       }
     ],
     [
+      "Reply__Personal",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Trails",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Vec<(String, Option<Vec<Step>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Ungrouped",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<String>"
             ]
           }
         }
@@ -924,6 +1179,10 @@
               [
                 "CreateFolder",
                 "u64"
+              ],
+              [
+                "Sweep",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1151,6 +1410,26 @@
               [
                 "o/",
                 "()"
+              ],
+              [
+                "g/",
+                "Registered"
+              ],
+              [
+                "registered",
+                "u64"
+              ],
+              [
+                "u/",
+                "()"
+              ],
+              [
+                "p/",
+                "()"
+              ],
+              [
+                "s/",
+                "()"
               ]
             ]
           }
@@ -1175,6 +1454,19 @@
       {
         "sequence": {
           "elements": "(String, Option<Vec<Step>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, String)>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1236,6 +1528,19 @@
       }
     ],
     [
+      "Vec<Registration>",
+      {
+        "sequence": {
+          "elements": "Registration",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Step>",
       {
         "sequence": {
@@ -1253,6 +1558,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

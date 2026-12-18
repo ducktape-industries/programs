@@ -230,7 +230,7 @@ pub enum Op {
     },
     #[tool_op(description = "Delete, as task and from where the last call stopped, the notices task once sent for posts: of up to limit more steps, each one that records a post has its notice at task/<n> deleted in conversations, where one still stands; no other notice is touched and no step is written. Returns whether the walk has passed every step: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::withdraw_post_notices)]
     WithdrawPostNotices { limit: u32 },
-    #[tool_op(description = "Open a task as Open does and file it in the workspace under the resource it was made in. parent is that resource's address as the workspace files it: its duck:// path on this network without duck:// and the network, such as chat/<room id>, @ducktape-industries/pages/<id> or @ducktape-industries/task/<n>. task sends the program filling the hierarchy role File, as itself, with the new task last under parent; the task then sits wherever its parent sits and moves with it, and a parent filed nowhere yet holds it in Ungrouped. A network that fills no hierarchy role, or a parent the workspace refuses (not in its one spelling), refuses the whole open. Returns its number. Anyone.", returns = u32, example = crate::examples::open_under)]
+    #[tool_op(description = "Open a task as Open does and file it in the workspace under the resource it was made in. parent is that resource's address as the workspace files it: its duck:// path on this network without duck:// and the network, such as chat/<room id>, @ducktape-industries/pages/<id> or @ducktape-industries/task/<n>. task registers the new task with the program filling the hierarchy role, as itself, with parent as what it goes under: the workspace files it last under parent where it holds a filing there and leaves it Ungrouped where it does not (a direct room, a removed resource); the task then sits wherever its parent sits and moves with it, and a parent filed nowhere yet holds it in Ungrouped. A parent not in its one spelling refuses the whole open; on a network that fills no hierarchy role the task opens and nothing is told. Returns its number. Anyone.", returns = u32, example = crate::examples::open_under)]
     OpenUnder {
         title: String,
         owner: Option<AccountNumber>,
@@ -240,6 +240,8 @@ pub enum Op {
         brief: String,
         parent: String,
     },
+    #[tool_op(description = "Register with the program filling the hierarchy role the tasks opened before task registered each task it opens: a walk over every task in number order, list.limit tasks a call (the store's page when null), each registered for everyone; the call that reaches the end also says task registers every task of its own. Answers the cursor to pass as list.after for the next call, null once every task is walked. Anyone: it says only what task already holds.", returns = Option<Vec<u8>>, example = crate::examples::register_existing)]
+    RegisterExisting { list: PageRequest },
 }
 
 #[derive(
@@ -463,6 +465,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("parent", Value::text(parent.clone())),
             ],
         ),
+        Op::RegisterExisting { .. } => (
+            "Register the tasks opened before with the workspace".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -491,7 +497,8 @@ fn op_variants_only_append() {
             "SetThreads",
             "Hand",
             "WithdrawPostNotices",
-            "OpenUnder"
+            "OpenUnder",
+            "RegisterExisting"
         ]
     );
 }

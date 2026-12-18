@@ -23,6 +23,7 @@ mod state;
 mod tests;
 mod tree;
 mod watchers;
+mod workspace;
 
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 pub use files_contract::*;

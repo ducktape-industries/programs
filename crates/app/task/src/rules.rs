@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, wrong_sta
 
 use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, tell, wake};
-use crate::filed::{file_in_workspace, placing_in_workspace};
+use crate::filed::register_opened;
 use crate::heard::{hear_link, hear_links, unhear_link};
 use crate::state::{
     BRIEFS, BY_STATUS, COUNTS, FILING, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
@@ -167,10 +167,6 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         .collect::<Result<Vec<_>, Error>>()?;
     let at = stamp(ctx)?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
-    let placed_under_parent = opening
-        .parent
-        .map(|parent| placing_in_workspace(ctx, id, parent))
-        .transpose()?;
     NEXT.put(ctx, &(id + 1));
     let mut task = TaskRow {
         id,
@@ -219,9 +215,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     }
     kept(ctx, &task, at, &opened)?;
     report(ctx, &task);
-    if let Some(placing) = placed_under_parent {
-        file_in_workspace(ctx, placing);
-    }
+    register_opened(ctx, id, opening.parent)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }

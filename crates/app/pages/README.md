@@ -122,7 +122,9 @@ this one.
 - `CreatePage { page, place, parent, title }` — any account into `Shared`; into `Home(a)`, only
   account `a`. The id is the caller's; a taken one is refused. A `parent` is kept in pages' own
   rows for the readers of `Tree` alone: which page sits under which is the workspace's
-  (`ducktape-industries/hierarchy`), which files a sub-page under the page it belongs to.
+  (`ducktape-industries/hierarchy`), which files a sub-page under the page it belongs to. The new
+  page is registered for everyone with the program filling the hierarchy role
+  (`crates/app/hierarchy/README.md`), so it is Ungrouped until someone files it.
 - `Edit { page, tag, edits }` — any account on a `Shared` page; on a `Home(a)` page, only `a`. The
   edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
   `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). An `Embed { link, show }` block
@@ -152,8 +154,9 @@ this one.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
   `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else; the page alone leaves `Placed` and `Behind` (the pages the
   workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
-  refused, and conversations is told to read the page's access again,
-  which closes its conversation to posts. There is no
+  refused, conversations is told to read the page's access again,
+  which closes its conversation to posts, and the program filling the hierarchy role is told it
+  ended, so it leaves the workspace and the entries filed under it are Ungrouped. There is no
   restore, and nothing is erased: blocks, threads and history still read, and the chain keeps
   every write.
 - `IndexHistory { list }` — anyone. Walks every page's runs (`latest/` from its last key, so a
@@ -180,6 +183,10 @@ this one.
   page counts as removed by its own row alone, so this keeps removed the pages an earlier
   removal took with it; a removal made since is in `alone/` and the walk passes over it. Answers
   the cursor for `list.after`, null once the walk is done.
+- `RegisterExisting { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and
+  registers each live page for everyone with the program filling the hierarchy role; the call that
+  reaches the end also sends `RegistersAll`, so the workspace may sweep the entries of pages
+  removed before. Answers the cursor for `list.after`, null once the walk is done.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
   there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
   and the hand stream while pages holds notes from before; its switches: `NotifyParent` on, so a

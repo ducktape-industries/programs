@@ -316,6 +316,12 @@ pub(crate) fn index_removed() -> Op {
     }
 }
 
+pub(crate) fn register_existing() -> Op {
+    Op::RegisterExisting {
+        list: PageRequest::first(50),
+    }
+}
+
 pub(crate) fn pages_of() -> Query {
     Query::PagesOf {
         place: Place::Shared,

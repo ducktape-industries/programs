@@ -5,6 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::now::Now;
+use crate::registered::{end, moved, personal, register, registers_all, sweep, ungrouped};
 use crate::rules::{
     arrivals, create_folder, delete_folder, describe_folder, file, file_by_path, folder, holding,
     level, migrate_order, move_folder, rename_folder, renamed, trails, unfile, where_filed,
@@ -59,6 +60,11 @@ impl Program for Hierarchy {
             Op::Unfile { addresses } => unfile(ctx, &addresses),
             Op::FileByPath { address, folders } => file_by_path(ctx, &address, &folders),
             Op::MigrateOrder => migrate_order(),
+            Op::Register { resources } => register(ctx, &resources),
+            Op::End { addresses } => end(ctx, &addresses),
+            Op::RegistersAll => registers_all(ctx),
+            Op::Sweep { program, page } => sweep(ctx, &program, &page),
+            Op::Moved { moves } => moved(ctx, &moves),
         }
     }
 
@@ -82,6 +88,11 @@ impl Program for Hierarchy {
                 let now = Now::read(ctx)?.asked(&addresses);
                 Reply::Trails(as_asked(addresses, trails(ctx, &now)?))
             }
+            Query::Ungrouped { program, page } => {
+                let program = Now::read(ctx)?.program(program);
+                Reply::Ungrouped(ungrouped(ctx, &program, &page)?)
+            }
+            Query::Personal { account, page } => Reply::Personal(personal(ctx, account, &page)?),
         })
     }
 }

@@ -199,6 +199,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("link", Value::text(link.to_string()))],
             };
         }
+        Op::RegisterExisting { .. } => {
+            return Description {
+                title: "Register the rooms made before with the workspace".into(),
+                fields: Vec::new(),
+            };
+        }
         Op::Told(told) => (
             "Hear a write in a room",
             &told.id,

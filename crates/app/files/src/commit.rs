@@ -18,6 +18,7 @@ use crate::state::{
     newest_first, recorded_since,
 };
 use crate::tree::{TreeEdit, node_at};
+use crate::workspace::Told;
 use crate::{Change, Content, DiffEntry, DiffKind, Node, SnapshotRow};
 
 enum Step {
@@ -92,6 +93,13 @@ pub(crate) fn commit(
             hold_chunks(ctx, chunks, COMMIT_CHUNKS)?;
         }
     }
+    let told: Vec<Told> = (steps.iter())
+        .filter_map(|step| match step {
+            Step::Remove(segments) => Some(Told::Ended(segments.clone())),
+            Step::Rename { from, to } => Some(Told::Moved(from.clone(), to.clone())),
+            Step::Put { .. } | Step::Mkdir(_) | Step::Symlink { .. } => None,
+        })
+        .collect();
     let mut edit = TreeEdit::over(head.as_ref().map(|row| row.root));
     let mut named = BTreeSet::new();
     let mut entries = Vec::new();
@@ -118,6 +126,7 @@ pub(crate) fn commit(
     let id = put_snapshot(ctx, &snapshot)?;
     let row = record(ctx, id, snapshot, &named, entries, personal)?;
     crate::watchers::tell(ctx, &row)?;
+    crate::workspace::tell(ctx, &told);
     ctx.set_return_data(abi::encode(&id));
     Ok(())
 }
