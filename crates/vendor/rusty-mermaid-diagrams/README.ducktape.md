@@ -28,5 +28,12 @@ the measurer is passed down to each helper that measured, and each
   `render_to_scene_with(input, theme, measurer)`, which lays out with `layout_with_measurer` where a
   kind has one and draws with `to_scene_with` where a kind measures.
 
+`src/flowchart/parser.rs` reads mermaid's `&` node lists: the published parser takes one node on
+each side of an edge, so `A --> B & C` fails at the `&`. `parse_node_edge_statement` reads each
+side with a new `parse_node_group` (nodes joined by `&`, spaces around it optional) and pushes an
+edge from every node of the left group to every node of the right one, left node first, as mermaid
+does; a chain (`A --> B & C --> D`) carries the right group on as the next left one.
+
 `Cargo.toml` is as published. On a bump, reapply the delta and grep `src` for
-`SimpleTextMeasure::measure_raw` and `len() as f64 *`: none may size text.
+`SimpleTextMeasure::measure_raw` and `len() as f64 *`: none may size text. pages-view's
+`diagrams/layout/tests.rs` fails if a bump loses the `&` reading.

@@ -191,6 +191,29 @@ fn a_label_is_measured_as_the_words_it_draws() {
 }
 
 #[test]
+fn a_flowchart_joins_every_node_on_each_side_of_an_ampersand() {
+    let source = "flowchart LR\n  A & B --> C & D --> E";
+    let diagram = rusty_mermaid_diagrams::flowchart::parser::parse(source)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let edges: Vec<String> = diagram
+        .edges
+        .iter()
+        .map(|edge| format!("{}{}", edge.src, edge.dst))
+        .collect();
+    assert_eq!(edges.join(" "), "AC AD BC BD CE DE");
+    let theme = mermaid::Theme::light();
+    let source = "flowchart TD\n  A[Start] --> B[One]&C[Two] -.-> D[End]";
+    let mut sizes = Sizes::new();
+    if let Laid::Missing(runs) = lay_out(source, &theme, &sizes) {
+        told_sizes(&runs, &mut sizes);
+    }
+    match lay_out(source, &theme, &sizes) {
+        Laid::Drawn(drawing) => assert!(!drawing.pieces.is_empty(), "{drawing:?}"),
+        other => panic!("measured, it draws: {other:?}"),
+    }
+}
+
+#[test]
 fn a_source_no_kind_reads_fails_in_the_parsers_words() {
     let failed = lay_out("not a diagram", &mermaid::Theme::light(), &Sizes::new());
     assert!(

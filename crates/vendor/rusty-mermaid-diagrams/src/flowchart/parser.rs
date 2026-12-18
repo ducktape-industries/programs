@@ -190,11 +190,10 @@ fn parse_node_edge_statement(
     diagram: &mut FlowDiagram,
     subgraph_id: Option<&str>,
 ) -> ModalResult<()> {
-    // Parse first node
-    let first_id = parse_node_ref(input, diagram, subgraph_id)?;
+    // Parse first node group: `A` or `A & B`
+    let mut prev_ids = parse_node_group(input, diagram, subgraph_id)?;
 
-    // Check for chained edges: `A --> B --> C`
-    let mut prev_id = first_id;
+    // Check for chained edges: `A --> B --> C`, each side a group
     loop {
         ws.parse_next(input)?;
 
@@ -202,19 +201,23 @@ fn parse_node_edge_statement(
         let checkpoint = *input;
         if let Ok((label, stroke, start_arrow, end_arrow, minlen)) = parse_edge_operator(input) {
             ws.parse_next(input)?;
-            let next_id = parse_node_ref(input, diagram, subgraph_id)?;
+            let next_ids = parse_node_group(input, diagram, subgraph_id)?;
 
-            diagram.edges.push(FlowEdge {
-                src: prev_id.clone(),
-                dst: next_id.clone(),
-                label,
-                stroke,
-                start_arrow,
-                end_arrow,
-                minlen,
-            });
+            for src in &prev_ids {
+                for dst in &next_ids {
+                    diagram.edges.push(FlowEdge {
+                        src: src.clone(),
+                        dst: dst.clone(),
+                        label: label.clone(),
+                        stroke,
+                        start_arrow,
+                        end_arrow,
+                        minlen,
+                    });
+                }
+            }
 
-            prev_id = next_id;
+            prev_ids = next_ids;
         } else {
             *input = checkpoint;
             break;
@@ -222,6 +225,26 @@ fn parse_node_edge_statement(
     }
 
     Ok(())
+}
+
+/// Parse nodes joined by `&`: `A`, `A & B[Label] & C`. Returns their IDs in order.
+fn parse_node_group(
+    input: &mut &str,
+    diagram: &mut FlowDiagram,
+    subgraph_id: Option<&str>,
+) -> ModalResult<Vec<String>> {
+    let mut ids = vec![parse_node_ref(input, diagram, subgraph_id)?];
+    loop {
+        let checkpoint = *input;
+        ws.parse_next(input)?;
+        if !input.starts_with('&') {
+            *input = checkpoint;
+            return Ok(ids);
+        }
+        *input = &input[1..];
+        ws.parse_next(input)?;
+        ids.push(parse_node_ref(input, diagram, subgraph_id)?);
+    }
 }
 
 /// Parse a node reference: `A`, `A[Label]`, `A{Label}`, `A[(Label)]`, etc.
