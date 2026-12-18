@@ -112,7 +112,9 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Publish {} sealed files to {path}", changes.len()),
             Vec::new(),
         ),
-        Op::SealPersonal { path, .. } => (format!("Seal {path} for your devices"), Vec::new()),
+        Op::SealPersonal { path, .. } | Op::SealProgramPersonal { path, .. } => {
+            (format!("Seal {path} for your devices"), Vec::new())
+        }
         Op::RequestFolderKey { path, .. } => (format!("Request the key of {path}"), Vec::new()),
         Op::DeliverFolderKeys { path, answers, .. } => (
             format!("Deliver the key of {path} to {} devices", answers.len()),

@@ -99,7 +99,7 @@ sha2 = "0.10"
 # seal (crates/lib/seal): HPKE base mode and XChaCha20-Poly1305 bodies for sealed rooms,
 # on the RustCrypto releases the lock already holds
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
-mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "e1491b3c5581e4c4d3fabf3f3ed08bbdf11fd5cb", features = ["signer"] }
+mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "de7ec0557fd67a130c0edb91292bc682b63f6a35", features = ["signer"] }
 ml-kem = { version = "0.3.4", default-features = false }
 hkdf = "0.12"
 x25519-dalek = { version = "3", features = ["static_secrets"] }

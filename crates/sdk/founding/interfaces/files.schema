@@ -936,6 +936,11 @@
               22,
               "PublishPersonal",
               "Op__PublishPersonal"
+            ],
+            [
+              23,
+              "SealProgramPersonal",
+              "Op__SealProgramPersonal"
             ]
           ]
         }
@@ -1270,6 +1275,29 @@
             "named_fields": [
               [
                 "path",
+                "String"
+              ],
+              [
+                "key",
+                "FolderKey"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SealProgramPersonal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "program",
                 "String"
               ],
               [
@@ -2467,6 +2495,11 @@
               32,
               "PersonalApplied",
               "Query__PersonalApplied"
+            ],
+            [
+              33,
+              "ProgramPersonalOf",
+              "Query__ProgramPersonalOf"
             ]
           ]
         }
@@ -2997,6 +3030,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ProgramPersonalOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
               ]
             ]
           }
@@ -3759,6 +3811,10 @@
               [
                 "PublishPersonal",
                 "u64"
+              ],
+              [
+                "SealProgramPersonal",
+                "BlobId"
               ]
             ]
           }

@@ -31,7 +31,7 @@ markdown = { path = "../../sdk/markdown", features = ["parse"] }
 # as files-sealed reads them on every device
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
-files-sealed = { path = "../../sdk/files-sealed", features = ["view"] }
+files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 seal = { path = "../../lib/seal" }
 borsh.workspace = true
 futures.workspace = true

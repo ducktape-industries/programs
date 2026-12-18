@@ -33,6 +33,10 @@ fn pictured(touch: bool) -> (TestAppContext, Entity<Chat>) {
         identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         identity::Query::DeviceEntry { .. } => Ok(identity::Reply::Device(None)),
         identity::Query::DeviceEntries { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
+        identity::Query::Generation { .. } => Err(view::host::Error::new(
+            "unsupported",
+            "this network keeps no device generations",
+        )),
         query => panic!("unexpected identity query: {query:?}"),
     });
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));

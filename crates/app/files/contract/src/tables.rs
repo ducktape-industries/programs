@@ -22,6 +22,7 @@ pub const SEALED: Map<String, crate::SealedFolder> = Map::new("sealed/");
 pub const FOLDER_UPDATES: Map<(String, u64, String), ()> = Map::new("personal-updates/");
 pub const APPLIED: Map<(String, Vec<u8>, u64), u64> = Map::new("personal-applied/");
 pub const PERSONAL_OF: Map<u64, String> = Map::new("personal-of/");
+pub const PROGRAM_PERSONAL_OF: Map<(u64, String), String> = Map::new("program-personal-of/");
 pub const PERSONAL: Map<String, crate::delivery::Personal> = Map::new("personal/");
 pub const ESTABLISHED: Map<String, (crate::delivery::Admission, u64)> =
     Map::new("personal-established/");

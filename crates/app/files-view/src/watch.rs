@@ -23,12 +23,6 @@ impl Files {
             |view| &mut view.visits,
             |view, place, cx| view.return_to(place, cx),
         );
-        cx.follow::<view::methods::StoreChanges>((), |view, key, cx| match key {
-            Ok(key) if key == files_sealed::contents::CHANGED => view.read_page(cx),
-            Ok(_) => {}
-            Err(refusal) => cx.log_refused("the personal folder key", &refusal),
-        })
-        .detach();
         cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
             Ok(_) => view.read_all(cx),
             Err(refusal) => cx.log_refused("files' live heads", &refusal),

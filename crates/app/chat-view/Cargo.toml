@@ -26,6 +26,8 @@ conversations = { path = "../conversations", features = ["document"] }
 # the huddle live in a room and the rooms holding one: huddle's places
 huddle = { path = "../huddle" }
 files = { path = "../files" }
+# the closed folders and where threads open, sealed in the account's personal Files folder for chat
+files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
 canvas-files = { path = "../../lib/canvas-files" }
 unicode-normalization.workspace = true

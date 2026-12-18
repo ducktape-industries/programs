@@ -39,7 +39,6 @@ impl OpenItem {
 
 /// What the store holds at one key, as a change to it reads back.
 pub(crate) enum Kept {
-    Open(Option<OpenItem>),
     Handled(Option<u64>),
     Arrived(Option<u64>),
 }
@@ -630,14 +629,11 @@ impl Rows {
 
     pub(crate) fn kept(&mut self, key: &str, kept: Kept) {
         match kept {
-            Kept::Open(Some(item)) => {
-                self.open.insert(key.to_owned(), item);
-            }
             Kept::Handled(Some(posted)) => {
                 self.handled.insert(key.to_owned(), posted);
             }
             Kept::Arrived(point) => self.arrived = point,
-            Kept::Open(None) | Kept::Handled(None) => self.forget(key),
+            Kept::Handled(None) => self.forget(key),
         }
     }
 

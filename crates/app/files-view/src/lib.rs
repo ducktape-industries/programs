@@ -12,6 +12,7 @@ mod save;
 mod sealed;
 mod sealing;
 mod searching;
+mod sharing;
 mod state;
 mod ui;
 mod upload;

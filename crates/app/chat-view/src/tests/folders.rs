@@ -89,11 +89,20 @@ fn desk_with(
     (cx, pane)
 }
 
-// The folders last kept closed on the device.
+// The folders last kept closed in the shared settings this device keeps.
 fn kept(cx: &TestAppContext) -> Option<BTreeSet<u64>> {
+    use files_sealed::settings::{self, Declared, Kind, Values};
     let sets = cx.host().requests::<StoreSet>();
-    let (_, value) = sets.into_iter().rfind(|(key, _)| key == "folded")?;
-    Some(methods::decode(&value.expect("a set, not a removal")).unwrap())
+    let (_, value) = sets
+        .into_iter()
+        .rfind(|(key, _)| key == "files-settings/values")?;
+    let values: Values = methods::decode(&value.expect("a set, not a removal")).unwrap();
+    let declared = Declared::new(vec![settings::children("closed/", Kind::Flag)]).unwrap();
+    let keys = values.keys(&declared, "closed/").into_iter();
+    Some(
+        keys.filter_map(|key| key.strip_prefix("closed/")?.parse().ok())
+            .collect(),
+    )
 }
 
 fn lined(pane: &Entity<Chat>) -> Vec<String> {
@@ -416,5 +425,27 @@ fn the_phone_lists_the_same_workspace_folders() {
     assert_eq!(
         cx.interactivity("chat-rooms-folder-1").aria.expanded,
         Some(false)
+    );
+}
+
+#[test]
+fn a_first_pass_that_fails_still_watches_the_settings_folder() {
+    let (cx, _pane) = desk_with(&[], |cx| {
+        let _ = cx.host().stand::<Hierarchy>();
+        mixed(cx, Parent::Top, 8);
+    });
+    let watches = cx.host().requests::<view::methods::Watch<files::Files>>();
+    let generations = (cx.host().requests::<Ask<Identity>>().into_iter())
+        .filter(|asked| matches!(asked, identity::Query::Generation { .. }))
+        .count();
+    let logged = cx.host().requests::<view::methods::HostLog>();
+    assert_eq!(
+        generations, 1,
+        "the seated view's first pass asks once: {logged:?}"
+    );
+    assert_eq!(
+        cx.host().stand::<files::Files>().standing(),
+        1,
+        "identity refused the pass, and the folder is still watched for the next one: {watches:?} {logged:?}"
     );
 }

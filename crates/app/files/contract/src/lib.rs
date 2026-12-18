@@ -19,6 +19,8 @@ pub use text_reads::grep::Fold;
 
 pub const PROGRAM: &str = "ducktape-industries/files";
 
+pub const OWN_FOLDER: &str = "files";
+
 pub fn group_id(chain_id: &[u8], folder: &str) -> Vec<u8> {
     abi::encode(&(chain_id.to_vec(), PROGRAM.to_owned(), folder.to_owned()))
 }
@@ -102,7 +104,7 @@ pub enum Op {
     },
     #[tool_op(description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
     IndexExtensions { limit: u32 },
-    #[tool_op(description = "Create, guard and seal your account's personal folder at a free writable path. Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_personal)]
+    #[tool_op(description = "Create, guard and seal your account's own personal folder at a free writable path: the one PersonalOf finds, and ProgramPersonalOf names as program files. Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_personal)]
     SealPersonal {
         path: String,
         key: delivery::FolderKey,
@@ -131,6 +133,12 @@ pub enum Op {
         sequence: u64,
         mode: WriteMode,
         changes: Vec<Change>,
+    },
+    #[tool_op(description = "Create, guard and seal your account's personal folder for one program at a free writable path. program is the name that program's views keep their settings under; an account has one folder per program, and program files is its own folder (SealPersonal). Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_program_personal)]
+    SealProgramPersonal {
+        path: String,
+        program: String,
+        key: delivery::FolderKey,
     },
 }
 
@@ -555,7 +563,7 @@ pub enum Query {
     #[ask(Reply::PersonalFolder(Option<delivery::State>))]
     #[reads(tables::PERSONAL_OF, tables::PERSONAL, tables::ESTABLISHED)]
     #[reads(identity_contract::Contract: identity_contract::tables::DEPARTED)]
-    #[tool_query(description = "The personal folder of this account, null only before it is established. No key is returned.", example = examples::personal_of)]
+    #[tool_query(description = "The account's own personal folder, the one SealPersonal makes and ProgramPersonalOf names as program files, null only before it is established. No key is returned.", example = examples::personal_of)]
     PersonalOf { account: AccountNumber },
     #[ask(Reply::FolderRequest(Option<delivery::Request>))]
     #[reads(tables::REQUESTS)]
@@ -596,6 +604,19 @@ pub enum Query {
     PersonalApplied {
         path: String,
         device: delivery::Admission,
+    },
+    #[ask(Reply::PersonalFolder(Option<delivery::State>))]
+    #[reads(
+        tables::PERSONAL_OF,
+        tables::PROGRAM_PERSONAL_OF,
+        tables::PERSONAL,
+        tables::ESTABLISHED
+    )]
+    #[reads(identity_contract::Contract: identity_contract::tables::DEPARTED)]
+    #[tool_query(description = "The personal folder this account keeps for program, null only before it is established; program files is the account's own folder (PersonalOf). No key is returned.", example = examples::program_personal_of)]
+    ProgramPersonalOf {
+        account: AccountNumber,
+        program: String,
     },
 }
 
@@ -687,7 +708,8 @@ fn op_variants_only_append() {
             "RequestFolderKey",
             "DeliverFolderKeys",
             "RotateFolderKey",
-            "PublishPersonal"
+            "PublishPersonal",
+            "SealProgramPersonal"
         ]
     );
 }

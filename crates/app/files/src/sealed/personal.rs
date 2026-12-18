@@ -10,7 +10,9 @@ use crate::delivery::{
     Admission, FolderKey, Grant, Personal, REKEY, Recipient, Request, Rotation, State,
 };
 use crate::paths::join;
-use crate::state::{CHAIN, ESTABLISHED, GRANTS, PERSONAL, PERSONAL_OF, REQUESTS};
+use crate::state::{
+    CHAIN, ESTABLISHED, GRANTS, PERSONAL, PERSONAL_OF, PROGRAM_PERSONAL_OF, REQUESTS,
+};
 use crate::{PageRequest, PageResponse};
 
 fn identity(ctx: &QueryCtx, asked: Query) -> Result<Reply, Error> {
@@ -125,10 +127,52 @@ fn verified(ctx: &QueryCtx, key: &[u8], statement: Vec<u8>, proof: Vec<u8>) -> R
     Ok(())
 }
 
-pub(crate) fn create(ctx: &ExecCtx, path: String, key: FolderKey) -> Result<(), Error> {
+struct Of {
+    account: u64,
+    program: String,
+}
+
+impl Of {
+    fn path(&self, ctx: &QueryCtx) -> Result<Option<String>, Error> {
+        match self.program.as_str() {
+            crate::OWN_FOLDER => PERSONAL_OF.get(ctx, &self.account),
+            _ => PROGRAM_PERSONAL_OF.get(ctx, &(self.account, self.program.clone())),
+        }
+    }
+
+    fn keep(&self, ctx: &ExecCtx, path: String) {
+        match self.program.as_str() {
+            crate::OWN_FOLDER => PERSONAL_OF.put(ctx, &self.account, &path),
+            _ => PROGRAM_PERSONAL_OF.put(ctx, &(self.account, self.program.clone()), &path),
+        }
+    }
+}
+
+pub(crate) fn of(ctx: &QueryCtx, account: u64, program: String) -> Result<Option<State>, Error> {
+    let of = Of { account, program };
+    of.path(ctx)?
+        .map(|path| {
+            let personal = folder(ctx, &path)?;
+            state(ctx, path, personal)
+        })
+        .transpose()
+}
+
+pub(crate) fn create(
+    ctx: &ExecCtx,
+    path: String,
+    program: String,
+    key: FolderKey,
+) -> Result<(), Error> {
     let account = ctx.sender_account()?;
-    if PERSONAL_OF.has(ctx, &account) {
-        return Err(wrong_state("this account already has a personal folder"));
+    if program.is_empty() {
+        return Err(invalid("name the program this folder keeps settings for"));
+    }
+    let of = Of { account, program };
+    if of.path(ctx)?.is_some() {
+        return Err(wrong_state(
+            "this account already has a personal folder for this program",
+        ));
     }
     let changes = vec![crate::Change::Mkdir { path: path.clone() }];
     super::plain(ctx, &changes)?;
@@ -149,7 +193,7 @@ pub(crate) fn create(ctx: &ExecCtx, path: String, key: FolderKey) -> Result<(), 
         epoch: 0,
         verifier: key.verifier,
     };
-    PERSONAL_OF.put(ctx, &account, &path);
+    of.keep(ctx, path.clone());
     establish(ctx, path, state, device)?;
     crate::guards::touch(ctx, &segments)
 }

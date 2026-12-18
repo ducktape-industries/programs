@@ -54,6 +54,7 @@ fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_th
     net.seat::<conversations::Conversations>(conversations::PROGRAM);
     net.submit(net.me(), chat::PROGRAM, &Op::Discuss).unwrap();
     net.seat::<files::Files>(files::PROGRAM);
+    net.host(files::PROGRAM).borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
     net.seat::<ownership::Ownership>(ownership::PROGRAM);
     let me = net.me();
     let room = Op::CreateChannel {

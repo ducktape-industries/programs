@@ -46,6 +46,7 @@ fn serve_file(cx: &TestAppContext, held: Rc<RefCell<(u8, String)>>) {
                     meta: Default::default(),
                 }),
             },
+            files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
             query => panic!("unexpected files query: {query:?}"),
         })
     });

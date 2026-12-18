@@ -594,11 +594,6 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
         Ok(methods::LinkPress::encode_reply(
             &methods::Pressed::Preview { at: None },
         ))
-    } else if request.kind == methods::StorePersonal::KIND {
-        Err(Error::new(
-            methods::refusal::UNKNOWN_REQUEST,
-            "this test host has only a local store",
-        ))
     } else if request.kind == StoreGet::KIND {
         StoreGet::decode_request(payload)
             .map_err(malformed)

@@ -140,9 +140,11 @@ pub struct Chat {
     // session heard it: what `#` offers first
     #[serde(skip)]
     pub(crate) active: BTreeMap<String, u64>,
-    // the room list's workspace folders the reader closed; kept on the device
+    // the room list's workspace folders the reader closed, as the shared settings hold them
     #[serde(default)]
     pub(crate) folded: BTreeSet<u64>,
+    #[serde(skip)]
+    pub(crate) shared: files_sealed::settings::Shared,
     #[serde(skip)]
     pub(crate) opens_panes: bool,
     /// The room the arrows are on in the sidebar's list; the open room

@@ -1,14 +1,19 @@
-//! What chat keeps on this device between runs (`store`), per network by the host and per
-//! reader by the key: the workspace folders the reader closed, the rooms opened here, whether
-//! long messages fold and where threads open.
+//! What chat keeps between runs: which workspace folders the reader closed and where threads open,
+//! shared across the account's devices through files-sealed settings; on this device per reader,
+//! the rooms opened here and whether long messages fold.
 use std::collections::BTreeSet;
 
+use files_sealed::settings::{self, Kind, Seat, Shared, Sharing, WriteMode};
 use view::prelude::*;
 use view::store;
 
 use crate::Chat;
+use crate::threads_open::ThreadsOpen;
 
+const PROGRAM: &str = "chat";
+const CLOSED: &str = "closed/";
 const OPENED: &str = "opened";
+// what this device kept before settings followed the account: offered once as first values
 const FOLDED: &str = "folded";
 // the room list's own folders and order, cut from names and kept per device before the workspace
 // held where each room sits: removed as chat loads
@@ -16,6 +21,33 @@ const RETIRED_FOLDERS: &str = "folders";
 const RETIRED_ORDER: &str = "order";
 const FOLDING: &str = "fold";
 const THREADS_BELOW: &str = "threads-below";
+
+fn closed(folder: u64) -> String {
+    format!("{CLOSED}{folder}")
+}
+
+impl Sharing for Chat {
+    fn shared(&mut self) -> &mut Shared {
+        &mut self.shared
+    }
+
+    fn shared_changed(&mut self, keys: Vec<String>, cx: &mut Context<Self>) {
+        if keys.iter().any(|key| key.starts_with(CLOSED)) {
+            let kept = self.shared.keys(CLOSED).into_iter();
+            let closed = kept.filter(|key| self.shared.value::<bool>(key) == Some(true));
+            self.folded = closed
+                .filter_map(|key| key.strip_prefix(CLOSED)?.parse().ok())
+                .collect();
+        }
+        if keys.iter().any(|key| key == THREADS_BELOW) {
+            self.threads_open.open = match self.shared.value::<bool>(THREADS_BELOW) {
+                Some(true) => ThreadsOpen::BelowTheirMessage,
+                _ => ThreadsOpen::BesideTheRoom,
+            };
+        }
+        cx.notify();
+    }
+}
 
 impl Chat {
     fn reads_key(&self) -> Option<String> {
@@ -28,13 +60,34 @@ impl Chat {
             return;
         };
         store::remove(&cx.host(), &format!("{reads}/{RETIRED_ORDER}"));
+        let fields = vec![
+            settings::children(CLOSED, Kind::Flag),
+            settings::field(THREADS_BELOW, Kind::Flag),
+        ];
+        let seat = Seat::of(&self.session);
+        if let Err(refusal) = Shared::open(self, PROGRAM, fields, seat, cx) {
+            cx.log_refused("opening the shared chat settings", &refusal);
+        }
         let folded = store::get::<BTreeSet<u64>>(&cx.host(), FOLDED);
-        cx.land(folded, |chat, folded, cx| match folded {
-            Ok(folded) => {
-                chat.folded = folded.unwrap_or_default();
-                cx.notify();
+        let below = store::get::<bool>(&cx.host(), THREADS_BELOW);
+        let earlier = async move { Ok::<_, Error>((folded.await?, below.await?)) };
+        cx.land(earlier, |chat, earlier, cx| {
+            let (folded, below) = match earlier {
+                Ok(earlier) => earlier,
+                Err(refusal) => return cx.log_refused("the kept chat settings", &refusal),
+            };
+            let mut first: Vec<_> = (folded.unwrap_or_default().into_iter())
+                .map(|folder| (closed(folder), Some(settings::encode(&true))))
+                .collect();
+            if let Some(below) = below {
+                first.push((THREADS_BELOW.to_owned(), Some(settings::encode(&below))));
             }
-            Err(refusal) => cx.log_refused("the closed folders", &refusal),
+            if first.is_empty() {
+                return;
+            }
+            if let Err(refusal) = Shared::edit(chat, WriteMode::Initial, first, cx) {
+                cx.log_refused("offering the kept chat settings", &refusal);
+            }
         })
         .detach();
         let folding = store::get::<bool>(&cx.host(), FOLDING);
@@ -44,18 +97,6 @@ impl Chat {
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the fold setting", &refusal),
-        })
-        .detach();
-        let threads_below = store::get::<bool>(&cx.host(), THREADS_BELOW);
-        cx.land(threads_below, |chat, below, cx| match below {
-            Ok(below) => {
-                chat.threads_open.open = match below.unwrap_or(false) {
-                    true => crate::threads_open::ThreadsOpen::BelowTheirMessage,
-                    false => crate::threads_open::ThreadsOpen::BesideTheRoom,
-                };
-                cx.notify();
-            }
-            Err(refusal) => cx.log_refused("where threads open", &refusal),
         })
         .detach();
         self.load_opened(cx);
@@ -111,15 +152,26 @@ impl Chat {
         store::set(&cx.host(), &key, Some(&self.opened));
     }
 
-    pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), FOLDED, Some(&self.folded));
+    pub(crate) fn save_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
+        let value = self
+            .folded
+            .contains(&folder)
+            .then(|| settings::encode(&true));
+        let edit = vec![(closed(folder), value)];
+        if let Err(refusal) = Shared::edit(self, WriteMode::Edit, edit, cx) {
+            cx.log_refused("sharing a closed folder", &refusal);
+        }
     }
 
     pub(crate) fn save_folding(&self, cx: &mut Context<Self>) {
         store::set(&cx.host(), FOLDING, Some(&self.folds.on));
     }
 
-    pub(crate) fn save_threads_open(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), THREADS_BELOW, Some(&self.threads_open.below()));
+    pub(crate) fn save_threads_open(&mut self, cx: &mut Context<Self>) {
+        let below = settings::encode(&self.threads_open.below());
+        let edit = vec![(THREADS_BELOW.to_owned(), Some(below))];
+        if let Err(refusal) = Shared::edit(self, WriteMode::Edit, edit, cx) {
+            cx.log_refused("sharing where threads open", &refusal);
+        }
     }
 }

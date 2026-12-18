@@ -78,6 +78,12 @@ fn agents() -> (TestAppContext, Entity<Chat>) {
             identity::Query::Devices { .. } => identity::Reply::Devices(page(Vec::new())),
             identity::Query::DeviceEntry { .. } => identity::Reply::Device(None),
             identity::Query::DeviceEntries { .. } => identity::Reply::Devices(page(Vec::new())),
+            identity::Query::Generation { .. } => {
+                return Err(view::host::Error::new(
+                    "unsupported",
+                    "this network keeps no device generations",
+                ));
+            }
             query => panic!("unexpected identity query: {query:?}"),
         })
     });

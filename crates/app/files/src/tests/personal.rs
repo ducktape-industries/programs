@@ -6,6 +6,7 @@ use std::rc::Rc;
 mod updates;
 
 const PATH: &str = "/shared/ada/private";
+const SIDEBAR: &str = "sidebar";
 const ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const LAPTOP: &[u8] = b"laptop";
 const PHONE: &[u8] = b"phone";
@@ -59,8 +60,9 @@ impl Devices {
         devices
             .run(
                 LAPTOP,
-                Op::SealPersonal {
+                Op::SealProgramPersonal {
                     path: PATH.into(),
+                    program: SIDEBAR.into(),
                     key: FolderKey {
                         verifier: vec![1],
                         proof: vec![1],
@@ -237,16 +239,16 @@ fn requests_are_bound_to_the_key_and_admission_and_old_lookups_never_report_plai
 #[test]
 fn a_racing_device_finds_the_winner_and_its_own_pending_request() {
     let devices = Devices::new();
-    let competing = Op::SealPersonal {
+    let competing = Op::SealProgramPersonal {
         path: "/shared/other".into(),
+        program: SIDEBAR.into(),
         key: FolderKey {
             verifier: vec![2],
             proof: vec![2],
         },
     };
     assert!(devices.run(PHONE, competing).is_err());
-    let Reply::PersonalFolder(Some(state)) =
-        ask(&devices.host, Query::PersonalOf { account: 1 }).unwrap()
+    let Reply::PersonalFolder(Some(state)) = ask(&devices.host, personal_of(SIDEBAR)).unwrap()
     else {
         panic!()
     };
@@ -266,4 +268,79 @@ fn a_racing_device_finds_the_winner_and_its_own_pending_request() {
         ask(&devices.host, pending).unwrap(),
         Reply::FolderRequest(None)
     );
+}
+
+fn personal_of(program: &str) -> Query {
+    Query::ProgramPersonalOf {
+        account: 1,
+        program: program.into(),
+    }
+}
+
+#[test]
+fn each_program_of_an_account_keeps_its_own_folder() {
+    let devices = Devices::new();
+    let chat = Op::SealProgramPersonal {
+        path: "/shared/other".into(),
+        program: "chat".into(),
+        key: FolderKey {
+            verifier: vec![2],
+            proof: vec![2],
+        },
+    };
+    devices.run(PHONE, chat).unwrap();
+    for (program, folder) in [(SIDEBAR, PATH), ("chat", "/shared/other")] {
+        let Reply::PersonalFolder(Some(state)) = ask(&devices.host, personal_of(program)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(state.folder, folder);
+    }
+    let pages = ask(&devices.host, personal_of("pages")).unwrap();
+    assert!(matches!(pages, Reply::PersonalFolder(None)));
+    let unnamed = Op::SealProgramPersonal {
+        path: "/shared/third".into(),
+        program: String::new(),
+        key: FolderKey {
+            verifier: vec![3],
+            proof: vec![3],
+        },
+    };
+    assert!(devices.run(PHONE, unnamed).is_err());
+}
+
+#[test]
+fn the_accounts_own_folder_is_the_one_program_files_names() {
+    let devices = Devices::new();
+    let own = Op::SealPersonal {
+        path: "/shared/own".into(),
+        key: FolderKey {
+            verifier: vec![2],
+            proof: vec![2],
+        },
+    };
+    devices.run(PHONE, own).unwrap();
+    for asked in [
+        Query::PersonalOf { account: 1 },
+        personal_of(crate::OWN_FOLDER),
+    ] {
+        let Reply::PersonalFolder(Some(state)) = ask(&devices.host, asked).unwrap() else {
+            panic!()
+        };
+        assert_eq!(state.folder, "/shared/own");
+    }
+    let again = Op::SealProgramPersonal {
+        path: "/shared/again".into(),
+        program: crate::OWN_FOLDER.into(),
+        key: FolderKey {
+            verifier: vec![3],
+            proof: vec![3],
+        },
+    };
+    assert!(devices.run(PHONE, again).is_err());
+    let Reply::PersonalFolder(Some(state)) = ask(&devices.host, personal_of(SIDEBAR)).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(state.folder, PATH);
 }

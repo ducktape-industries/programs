@@ -166,6 +166,7 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
                     entry,
                 }
             }
+            files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
             query => panic!("unexpected files query: {query:?}"),
         })
     });

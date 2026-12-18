@@ -17,7 +17,9 @@ pub fn pin_key(name: &str) -> String {
 pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
         Op::Commit { changes, .. } | Op::SealedCommit { changes, .. } => commit_needs(changes),
-        Op::SealPersonal { path, .. } => vec![Need::write(path.clone())],
+        Op::SealPersonal { path, .. } | Op::SealProgramPersonal { path, .. } => {
+            vec![Need::write(path.clone())]
+        }
         Op::PublishPersonal { changes, .. } => commit_needs(changes),
         Op::Unpin { name } => vec![Need::delete(pin_key(name))],
         Op::Pin { .. }

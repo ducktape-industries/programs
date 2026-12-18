@@ -25,6 +25,8 @@ forge = { path = "../forge" }
 huddle = { path = "../huddle" }
 speech = { path = "../../halo-extension-speech/chain" }
 identity = { path = "../../system/identity" }
+# Desk's rows, sealed in the account's personal Files folder for the sidebar
+files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 borsh.workspace = true
 serde.workspace = true
 
@@ -35,3 +37,4 @@ view = { path = "../../sdk/view", features = ["scenario"] }
 [package.metadata.ducktape]
 ships = true
 rides = "sidebar"
+host_random = true

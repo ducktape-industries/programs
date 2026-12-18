@@ -48,7 +48,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   refresh the other reads when they no longer stand. Only the top level is spaced
   (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a folder's
   rooms. A closed folder
-  counts the unread rooms inside, and which are closed is kept on this device under `folded`. Where
+  counts the unread rooms inside. Which are closed (`closed/<folder>`) follows the reader across
+  the account's approved devices in chat's personal Files folder, through files-sealed's
+  `settings`; what this device kept under `folded` before is offered once as first values. Where
   a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
   new-channel form files a name typed with `/` once as the room is made (`FileByPath`), and the
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
@@ -57,8 +59,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   room's rules line (`rules.rs`), the joining strip (`ui/join.rs`), the archived
   line with Unarchive for whoever may change the room (`Chat::may_change_room`), and the tag
   filter chips a room's `filters` meta names (`filters.rs`).
-- A thread opens below its message or in the pane beside the room, as the reader set it on this
-  device (`threads_open.rs`, the Chat settings gear, `settings.rs`); beside, the pane (`ui/side.rs`;
+- A thread opens below its message or in the pane beside the room, as the reader set it
+  (`threads-below`, shared the same way; `threads_open.rs`, the Chat settings gear,
+  `settings.rs`); beside, the pane (`ui/side.rs`;
   the phone's thread page, `ui/phone/thread.rs`) is a second frame at the thread's address, which
   conversations-view draws alone. Fold long messages is the same gear's other switch (`folds.rs`).
 - On the phone a page over the room (its thread, its details) covers the room's page rather than

@@ -27,12 +27,10 @@ pub use program::Program;
 
 pub mod catalog;
 mod perf;
-mod personal;
 mod slow_blocks;
 pub mod storage;
 pub mod traffic;
 pub use perf::*;
-pub use personal::*;
 pub use slow_blocks::*;
 
 mod sealed {
@@ -2402,8 +2400,6 @@ methods! {
     HostNavigate, "host.navigate", Navigation, ();
     /// `host.return`: a subscription to the places the host returns this view to: each a place the view named in `host.navigate`, or the empty place, its root. One waits per view: a newer one replaces one the view has not read. `unknown_request` before.
     HostReturn, "host.return", (), Vec<u8>;
-    StorePersonal, "store.personal", PersonalCall, ();
-    StoreScan, "store.scan", (String, Option<String>, u64), (Vec<(String, Vec<u8>)>, Option<String>);
     /// `slot.trails`: the slot's view hands the host, for items the panes of its network show, the names of what each sits within, which the host draws before the item's title; replacing the rows it handed before. `unknown_request` before.
     SetSlotTrails, "slot.trails", SlotTrails, ();
     /// `invite.device`: a fresh device invite to the node in hand, once (never retried); refused

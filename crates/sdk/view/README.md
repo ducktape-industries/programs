@@ -625,26 +625,13 @@ set rewrites the program's whole file, so what changes often stays small.
 `unknown_request`, and a view reads that as nothing kept and goes on with
 its defaults. The test host keeps a store of its own (see Testing).
 
-### Personal preferences
+### Settings shared across an account's devices
 
-A view can opt selected preferences into its account's personal folder. Before reading them,
-call `Store::personal` with nonoverlapping `field` names or `children` prefixes ending in `/`,
-each declaring a flag, unsigned number, text or list of texts. `store.personal` takes no network,
-account or program argument. The host derives them from the connection, seated signer and caller.
-On `unknown_request` alone, use the original device-local store. Reopen on a session change;
-never forward an edit from the old opening to the new one.
-
-Opening carries this device's own value under each declared name, when it is of the declared
-type, as that field's first value: a view that keeps a preference under the same name needs
-no import. `Store::import` offers old values kept under other names, once, for names never
-recorded. `Preferences::save` sends
-only edited fields (including `None` to remove one); use separate fields for independent edits.
-Read with `get` or `scan` (`store.scan` resumes from the returned cursor). A `set` on a
-declared name is an edit of it. A field is its program, name and declared type: retyping a
-field starts it empty, and a value of another type is never read as this one. Follow `store.changes`
-before catch-up. An incoming key means reread the saved value, not repeat the gesture. An offline
-edit can land later and win for its own field. Keep navigation local. Facts a program acts on
-while no client is running belong to that program, not to preferences.
+The host keeps no preference of any view. A view that shares chosen settings across its
+account's devices declares them with files-sealed's `settings` (`field` names and `children`
+prefixes ending in `/`, each a flag, unsigned number, text or list of texts) and keeps them in
+its program's personal Files folder itself, sealed, over the generic methods: see the
+files-sealed README. Everything else a view keeps stays in `store` on this device.
 
 Where a list stood is kept the same way, through `view::scroll`: an
 `Anchor` (the id and seq of the row at the list's top, and how far into

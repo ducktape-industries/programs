@@ -271,6 +271,10 @@ fn roster(cx: &mut TestAppContext, accounts: Vec<identity::Account>) {
             items: Vec::new(),
             next: None,
         })),
+        identity::Query::Generation { .. } => Err(view::host::Error::new(
+            "unsupported",
+            "this network keeps no device generations",
+        )),
         query => panic!("unexpected identity query: {query:?}"),
     });
 }

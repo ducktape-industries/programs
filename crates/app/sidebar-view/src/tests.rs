@@ -647,6 +647,7 @@ fn release(position: view::Point<view::Pixels>) -> view::MouseUpEvent {
 #[test]
 fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
     let mut cx = TestAppContext::new();
+    cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     let openings = openings(&cx);
     let view = cx.open::<Sidebar>();
@@ -720,6 +721,7 @@ fn a_removed_row_closes_its_item_everywhere_as_the_slot_close_scenario_plays() {
     use view::wire::scenario::{self, Seat};
     let played = scenario::read("slot-close-showing").expect("the scenario reads");
     let mut cx = TestAppContext::new();
+    cx.host().never::<Asked<Programs>>();
     shared(&cx, &Rc::new(Tree::default()));
     let mut replay = Replay::new(&cx, &played, Seat::Slot);
     cx.open::<Sidebar>();
@@ -848,7 +850,7 @@ fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_th
     let key = open_key("pages", "7");
     assert!(cx.has_text("Spec, shipped"));
     assert_eq!(
-        cx.host().kept::<OpenItem>(&key).map(|item| item.title),
+        shared_row(&cx, &key).map(|item| item.title),
         Some("Spec, shipped".to_owned()),
         "the store keeps the title told, so the next launch shows it first"
     );
@@ -1231,7 +1233,7 @@ fn a_room_its_program_tells_ended_leaves_open_and_the_store() {
     cx.run_until_parked();
     assert!(!cx.has_text("#jobs-done"), "the row is gone from Open");
     assert_eq!(
-        cx.host().kept::<OpenItem>(&open_key("chat", "jobs")),
+        shared_row(&cx, &open_key("chat", "jobs")),
         None,
         "and from the store, so the next launch does not bring it back"
     );
@@ -2906,10 +2908,10 @@ fn a_program_slot_itemed_names_is_asked_its_rows_addresses_and_the_answer_folds_
         rows: vec![belongs("7", "7"), belongs("7/2", "7")],
     });
     cx.run_until_parked();
-    let kept = |item: &str| cx.host().kept::<OpenItem>(&open_key("pages", item));
+    let kept = |item: &str| shared_row(&cx, &open_key("pages", item));
     assert_eq!(kept("7/2"), None);
     assert!(kept("7").is_some());
-    let stray = cx.host().kept::<OpenItem>(&open_key("task", "channel-1"));
+    let stray = shared_row(&cx, &open_key("task", "channel-1"));
     assert!(
         stray.is_some(),
         "a program slot.itemed does not name keeps its rows"
@@ -2968,9 +2970,30 @@ fn rows_read_from_the_store_after_their_program_answered_fold_as_they_load() {
         asks,
         "the rows name no address Desk has not asked, so no answer comes again"
     );
-    let kept = |item: &str| cx.host().kept::<OpenItem>(&open_key("pages", item));
+    let kept = |item: &str| shared_row(&cx, &open_key("pages", item));
     assert_eq!(kept("7/2"), None);
     assert!(kept("7").is_some());
+}
+
+// The Desk row under `key` in the shared settings this device keeps.
+fn shared_row(cx: &TestAppContext, key: &str) -> Option<OpenItem> {
+    use files_sealed::settings::{Declared, Values};
+    let values = cx.host().kept::<Values>("files-settings/values")?;
+    let declared = Declared::new(crate::desk::fields()).unwrap();
+    let id = key.strip_prefix(crate::model::OPEN).unwrap_or(key);
+    let field = |prefix: &str| values.value(&declared, &format!("{prefix}{id}"));
+    let row: Vec<String> = view::methods::decode(&field("desk/row/")?).ok()?;
+    let [program, item, title] = <[String; 3]>::try_from(row).ok()?;
+    let favourite = field("desk/star/").and_then(|star| view::methods::decode(&star).ok());
+    let place = field("desk/place/").and_then(|place| view::methods::decode(&place).ok());
+    Some(OpenItem {
+        program,
+        item,
+        title,
+        favourite: favourite.unwrap_or_default(),
+        place: place.unwrap_or_default(),
+        pushed: false,
+    })
 }
 
 fn workspace_host(cx: &TestAppContext, tree: &Rc<Tree>) {

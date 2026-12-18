@@ -174,6 +174,12 @@ the reader opened keeps its root and the rows between it and the window; a comme
 keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once
 a session.
 
+The recent reactions (`emoji`, a list of texts) and the skin tone (`tone`, a number) follow the
+reader across the account's approved devices: the view keeps them in its program's personal
+Files folder through files-sealed's `settings` (see its README), and offers the values this
+device kept before as first values, which never replace what the account already holds. A
+changed list replaces the shown one without reacting or moving the open conversation.
+
 The view remembers an attachment’s file object id under its snapshot and full path in the
 host’s per-network, per-account view store. On a miss it asks conversations (`Attached`),
 then files (`Stat`) if the message holds no object. Only a match at the recorded snapshot

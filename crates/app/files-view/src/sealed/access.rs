@@ -32,6 +32,10 @@ pub(crate) enum Ready<'a> {
     Closed(Stands),
 }
 
+fn personal_of(account: u64) -> files::ask::PersonalOf {
+    files::ask::PersonalOf { account }
+}
+
 fn inside(folder: &str, path: &str) -> bool {
     path.strip_prefix(folder)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -47,7 +51,7 @@ impl Protection {
             return Ok(None);
         }
         if let Some(account) = reader
-            && let Some(state) = host.query(files::ask::PersonalOf { account }).await?
+            && let Some(state) = host.query(personal_of(account)).await?
             && inside(&state.folder, path)
         {
             return Ok(Some(Self::Personal(state)));

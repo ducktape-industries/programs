@@ -76,8 +76,9 @@ WASM_RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build --remap-path-prefix=$(CAR
 WASM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) build --target wasm32-unknown-unknown
 WASM_BUILD = $(WASM_CARGO) --profile $(WASM_PROFILE)
 # A view whose wasm supplies getrandom's custom backends from host.random says `host_random = true`
-# under `[package.metadata.ducktape]` (chat-view, files-view): those views build with getrandom's
-# custom cfg, every other crate with none, so no other artifact's bytes move.
+# under `[package.metadata.ducktape]`: every view that links mls-member, as files-sealed does, since
+# mls-member exports those backends. Those views build with getrandom's custom cfg, every other
+# crate with none, so no other artifact's bytes move.
 HOST_RANDOM := $(call crates_with,^host_random = true)
 HOST_RANDOM_CFG := --cfg getrandom_backend=\"custom\"
 HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown

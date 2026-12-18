@@ -1,0 +1,203 @@
+use files::WriteMode;
+use files::delivery::Admission;
+
+use super::*;
+
+fn device(name: &[u8]) -> Admission {
+    Admission {
+        signer: name.to_vec(),
+        generation: 1,
+    }
+}
+
+fn declared() -> Declared {
+    Declared::new(vec![
+        field("emoji/tone", Kind::Number),
+        children("desk/", Kind::Flag),
+    ])
+    .unwrap()
+}
+
+fn number(value: u64) -> Value {
+    Some(borsh::to_vec(&value).unwrap())
+}
+
+fn flag(value: bool) -> Value {
+    Some(borsh::to_vec(&value).unwrap())
+}
+
+fn entry(key: &str, kind: Kind) -> Entry {
+    Entry {
+        key: key.into(),
+        kind,
+    }
+}
+
+#[test]
+fn a_declaration_refuses_empty_overlapping_or_open_ended_families() {
+    assert!(Declared::new(vec![field("", Kind::Flag)]).is_err());
+    assert!(Declared::new(vec![field("a", Kind::Flag), field("a", Kind::Text)]).is_err());
+    assert!(Declared::new(vec![children("desk", Kind::Flag)]).is_err());
+    assert!(
+        Declared::new(vec![
+            children("desk/", Kind::Flag),
+            field("desk/a", Kind::Flag)
+        ])
+        .is_err()
+    );
+    let declared = declared();
+    assert_eq!(declared.entry("desk/a"), Some(entry("desk/a", Kind::Flag)));
+    assert_eq!(declared.entry("desk/a/b"), None);
+    assert_eq!(declared.entry("theme"), None);
+}
+
+#[test]
+fn an_edit_refuses_an_undeclared_field_or_a_value_of_another_kind() {
+    let mut values = Values::default();
+    let declared = declared();
+    let theme = [("theme".to_owned(), flag(true))];
+    assert!(values.keep(&declared, WriteMode::Edit, theme).is_err());
+    let text = [(
+        "emoji/tone".to_owned(),
+        Some(borsh::to_vec("light").unwrap()),
+    )];
+    assert!(values.keep(&declared, WriteMode::Edit, text).is_err());
+    assert_eq!(values, Values::default());
+}
+
+#[test]
+fn this_devices_first_values_never_replace_what_the_account_already_holds() {
+    let declared = declared();
+    let mut values = Values::default();
+    let held = Arrived::from([(
+        "id1".to_owned(),
+        Some((entry("emoji/tone", Kind::Number), number(3))),
+    )]);
+    assert_eq!(
+        values.arrive(&declared, 4, held, None),
+        vec!["emoji/tone".to_owned()]
+    );
+    let first = [
+        ("emoji/tone".to_owned(), number(1)),
+        ("desk/a".to_owned(), flag(true)),
+    ];
+    let changed = values.keep(&declared, WriteMode::Initial, first).unwrap();
+    assert_eq!(changed, vec!["desk/a".to_owned()]);
+    assert_eq!(values.value(&declared, "emoji/tone"), number(3));
+    let batch = values.stage(device(b"phone"), 0, 10).unwrap().unwrap();
+    assert_eq!(batch.mode, WriteMode::Initial);
+    assert_eq!(
+        batch
+            .values
+            .keys()
+            .map(|e| e.key.as_str())
+            .collect::<Vec<_>>(),
+        ["desk/a"]
+    );
+}
+
+#[test]
+fn an_edit_stays_visible_while_its_batch_flies_and_lands_as_the_received_value() {
+    let declared = declared();
+    let mut values = Values::default();
+    let edit = [("emoji/tone".to_owned(), number(5))];
+    values.keep(&declared, WriteMode::Edit, edit).unwrap();
+    let batch = values.stage(device(b"laptop"), 7, 10).unwrap().unwrap();
+    assert_eq!((batch.sequence, batch.mode), (8, WriteMode::Edit));
+    assert_eq!(
+        values.stage(device(b"laptop"), 7, 10).unwrap(),
+        Some(batch.clone())
+    );
+    assert_eq!(values.value(&declared, "emoji/tone"), number(5));
+    let landed = Arrived::from([(
+        "id1".to_owned(),
+        Some((entry("emoji/tone", Kind::Number), number(5))),
+    )]);
+    assert!(values.arrive(&declared, 9, landed, Some(&batch)).is_empty());
+    assert_eq!(values.flight(), None);
+    assert_eq!(values.through(), 9);
+    assert_eq!(values.value(&declared, "emoji/tone"), number(5));
+    assert_eq!(values.stage(device(b"laptop"), 8, 10).unwrap(), None);
+}
+
+#[test]
+fn another_devices_change_and_removal_reach_this_device_by_their_file_id() {
+    let declared = declared();
+    let mut values = Values::default();
+    let added = Arrived::from([(
+        "id1".to_owned(),
+        Some((entry("desk/a", Kind::Flag), flag(true))),
+    )]);
+    assert_eq!(
+        values.arrive(&declared, 1, added, None),
+        vec!["desk/a".to_owned()]
+    );
+    assert_eq!(
+        values.keys(&declared, "desk/"),
+        ["desk/a".to_owned()].into()
+    );
+    let removed = Arrived::from([("id1".to_owned(), None)]);
+    assert_eq!(
+        values.arrive(&declared, 2, removed, None),
+        vec!["desk/a".to_owned()]
+    );
+    assert!(values.keys(&declared, "desk/").is_empty());
+    let stranger = Arrived::from([(
+        "id2".to_owned(),
+        Some((entry("theme", Kind::Flag), flag(true))),
+    )]);
+    assert!(values.arrive(&declared, 3, stranger, None).is_empty());
+    assert!(values.keys(&declared, "").is_empty());
+}
+
+#[test]
+fn a_batch_another_registration_staged_returns_to_the_queue_when_released() {
+    let declared = declared();
+    let mut values = Values::default();
+    values
+        .keep(
+            &declared,
+            WriteMode::Edit,
+            [("desk/a".to_owned(), flag(true))],
+        )
+        .unwrap();
+    let batch = values.stage(device(b"old"), 0, 10).unwrap().unwrap();
+    values.release(&batch);
+    assert_eq!(values.flight(), None);
+    let again = values.stage(device(b"new"), 3, 10).unwrap().unwrap();
+    assert_eq!(
+        (again.sequence, again.device.signer.as_slice()),
+        (4, &b"new"[..])
+    );
+    assert_eq!(again.values, batch.values);
+}
+
+#[test]
+fn a_batch_carries_at_most_its_limit_and_the_rest_waits_for_the_next() {
+    let declared = declared();
+    let mut values = Values::default();
+    let edits = ["desk/a", "desk/b", "desk/c"].map(|key| (key.to_owned(), flag(true)));
+    values.keep(&declared, WriteMode::Edit, edits).unwrap();
+    let first = values.stage(device(b"laptop"), 0, 2).unwrap().unwrap();
+    assert_eq!(first.values.len(), 2);
+    let landed = first
+        .values
+        .iter()
+        .enumerate()
+        .map(|(n, (entry, value))| (format!("id{n}"), Some((entry.clone(), value.clone()))));
+    assert!(
+        values
+            .arrive(&declared, 1, landed.collect(), Some(&first))
+            .is_empty()
+    );
+    let second = values.stage(device(b"laptop"), 1, 2).unwrap().unwrap();
+    assert_eq!(
+        second
+            .values
+            .keys()
+            .map(|e| e.key.as_str())
+            .collect::<Vec<_>>(),
+        ["desk/c"]
+    );
+    assert!(values.stage(device(b"laptop"), 1, 0).is_ok());
+}

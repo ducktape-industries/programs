@@ -351,6 +351,17 @@ pub fn seal_personal() -> Op {
     }
 }
 
+pub fn seal_program_personal() -> Op {
+    Op::SealProgramPersonal {
+        path: PRIVATE.into(),
+        program: "sidebar".into(),
+        key: crate::delivery::FolderKey {
+            verifier: Vec::new(),
+            proof: Vec::new(),
+        },
+    }
+}
+
 pub fn request_folder_key() -> Op {
     Op::RequestFolderKey {
         path: PRIVATE.into(),
@@ -390,6 +401,13 @@ pub fn personal_folder() -> Query {
 
 pub fn personal_of() -> Query {
     Query::PersonalOf { account: 1 }
+}
+
+pub fn program_personal_of() -> Query {
+    Query::ProgramPersonalOf {
+        account: 1,
+        program: "sidebar".into(),
+    }
 }
 
 pub fn folder_request() -> Query {

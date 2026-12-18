@@ -151,12 +151,19 @@ logged, until the next block of programs or a reopened node link (`program.chang
 Openings, arrivals and stars still land meanwhile, each under the id Desk can read then, and fold
 once the renames are heard.
 
-The store holds four kinds of key:
+Desk's rows follow the reader across the account's approved devices. Each row is three fields
+of the sidebar's shared settings, kept sealed in the sidebar's personal Files folder through
+files-sealed's `settings` (see its README): `desk/row/<hex program>.<hex item>` (program, item
+and title, the title as its view, a notice or its program's notifier last gave it),
+`desk/star/…` and `desk/place/…`, so a star on one device never undoes a move on another. The
+rows this device kept under `open/<hex program>.<hex item>` before are offered once as first
+values, which never replace a row the account already holds. A row's dot is the centre's: it
+shows while `slot.unread` names the row's item.
 
-- `open/<hex program>.<hex item>`: an item the user opened or a notice listed, with its title as
-  its view, a notice or its program's notifier last gave it, its place and whether it is starred.
-  Its stored shape still holds a `pushed` flag from before the dot followed the centre; nothing
-  reads it. A row's dot is the centre's: it shows while `slot.unread` names the row's item.
+The device store keeps three kinds of key:
+
+- `open/<hex program>.<hex item>`: the rows kept here before Desk followed the account; read
+  only to offer them as first values, never written.
 - `pushed/<hex program>.<hex address>`: the newest unread post the view listed for the address a
   notice names (an item, or an address inside one), so a
   relaunch does not list it again and a row the user removed stays gone until a later post. It is

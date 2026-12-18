@@ -25,17 +25,11 @@ is a place this view named, to show again. `Back` needs a press or key (`needs_g
 `link.open` does. A host before this level answers both `unknown_request`: there a view steps
 back inside itself only.
 
-At wire level 85 a view can keep chosen preferences in its account's personal folder.
-`store.personal` opens them once per seat with typed `field` names and `children`
-prefixes (the host carries this device's value under a declared name of that type as its
-first value), offers old values kept under other names for names never recorded (`Import`)
-and sends only edited fields (`Edit`); the host derives the network, account and program
-itself. `store.scan` reads a prefix a page at a time from a cursor, on either store. Once
-opened, a declared name has one owner for every verb: `store.set` on it is an edit of it,
-refused `malformed` when the value is not the declared type. A field is its program, name
-and type, so a value another view version wrote under another type is another field: this
-reader sees nothing there, and no read fails over it. An older host refuses both methods
-with `unknown_request`, and the view keeps its device-local store.
+Wire level 85 carried `store.personal` and `store.scan`, which no published host answered;
+level 86 withdraws them. The host carries no preference of any view: a view that shares
+settings across its account's devices seals them into its program's personal Files folder
+itself, with files-sealed's `settings`, over the generic `store`, `store.secret`,
+`program.query`, `program.watch`, `op.put` and `op.submit` methods.
 
 At level 81 the sidebar asks each program which of its items an address belongs to.
 `slot.itemed` lists the programs whose notifier answers, an item at subscribe and one

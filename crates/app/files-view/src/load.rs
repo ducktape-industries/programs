@@ -154,6 +154,7 @@ impl Files {
         {
             return;
         }
+        self.share(files_sealed::settings::Seat::of(&session), cx);
         self.chain = session.chain_id;
         self.sealing = Default::default();
         self.sealing.signer = signer;

@@ -1,6 +1,7 @@
 //! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened, what
 //! was pushed to them and what arrived in the workspace; then Workspace, the network's one hierarchy
 //! and the reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
+mod desk;
 mod model;
 mod notifier;
 mod read;
@@ -67,6 +68,10 @@ pub struct Sidebar {
     signer: Option<String>,
     #[serde(skip)]
     account: Option<u64>,
+    #[serde(skip)]
+    shared: files_sealed::settings::Shared,
+    #[serde(skip)]
+    shared_seat: Option<Option<files_sealed::settings::Seat>>,
     #[serde(skip)]
     reads: u64,
     #[serde(skip)]
@@ -376,6 +381,7 @@ impl View for Sidebar {
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
+                view.share(files_sealed::settings::Seat::of(&session), cx);
                 let moved = !view.chain.is_empty() && view.chain != session.chain_id;
                 view.chain = session.chain_id;
                 if moved {
@@ -482,6 +488,7 @@ impl View for Sidebar {
             Err(refused) => cx.log_refused("what the slot's views make", &refused),
         })
         .detach();
+        self.share(None, cx);
         self.read_store(cx);
         self.follow_workspace(cx);
     }
@@ -509,7 +516,7 @@ impl Sidebar {
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let shape = Shape::read(&store).await;
-            let open = kept_under::<OpenItem>(&store, OPEN).await;
+            let kept = kept_under::<OpenItem>(&store, OPEN).await;
             let handled = kept_under::<u64>(&store, PUSHED).await;
             let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
             for retired in RETIRED {
@@ -526,7 +533,7 @@ impl Sidebar {
                     Read::Nothing => view.shape().keep(&store),
                     Read::Refused => {}
                 }
-                view.rows.open = open;
+                view.offer_kept_rows(kept, cx);
                 view.rows.handled = handled;
                 view.rows.arrived = arrived;
                 view.loaded = true;
@@ -568,7 +575,6 @@ impl Sidebar {
         cx.spawn(async move |this, cx| {
             let kept = match key.as_str() {
                 ARRIVED => Kept::Arrived(store.get(ARRIVED).await.ok().flatten()),
-                key if key.starts_with(OPEN) => Kept::Open(store.get(key).await.ok().flatten()),
                 key if key.starts_with(PUSHED) => {
                     Kept::Handled(store.get(key).await.ok().flatten())
                 }
@@ -653,18 +659,16 @@ impl Sidebar {
             return;
         }
         let store = cx.store();
-        for (key, item) in &writes.open {
-            store.set(key, item);
-        }
         for (key, posted) in &writes.handled {
             store.set(key, posted);
         }
-        for key in &writes.dropped {
+        for key in writes.dropped.iter().filter(|key| !key.starts_with(OPEN)) {
             store.remove(key);
         }
         if let Some(point) = writes.arrived {
             store.set(ARRIVED, &point);
         }
+        self.share_writes(&writes, cx);
         self.rows.apply(&writes);
         self.ask_titles(cx);
         self.settle_items(cx);

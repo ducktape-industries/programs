@@ -11,7 +11,7 @@ mod sealed;
 mod searching;
 
 use files::{Change, Content, Op, Ownership, Party};
-use view::methods::{HostSession, Session};
+use view::methods::{HostRandom, HostSession, Session};
 use view::rig::Network;
 use view::testing::TestAppContext;
 
@@ -215,6 +215,10 @@ pub(crate) fn file() -> files::Node {
 pub(crate) fn opened_as(net: &Network, session: Session, touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
     net.back(&cx.host());
+    cx.host().refuse::<HostRandom>(
+        "unsupported",
+        "this host draws no keys, so no folder is founded",
+    );
     let sessions = cx.host().stream::<HostSession>();
     cx.open::<Files>();
     cx.simulate_touch(touch);

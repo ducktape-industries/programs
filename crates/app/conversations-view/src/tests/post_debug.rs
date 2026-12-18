@@ -47,6 +47,11 @@ fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
         let (mut cx, _view, _) = open_on(talk, move |cx| {
             debug::with_agent(cx);
             let _ = cx.host().stand::<conversations::Conversations>();
+            let _ = cx.host().stand::<files::Files>();
+            cx.host().handle::<Ask<files::Files>>(|asked| match asked {
+                files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
+                _ => panic!("unexpected files question"),
+            });
             cx.host()
                 .handle::<Ask<harness::Harness>>(move |asked| match asked {
                     harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),

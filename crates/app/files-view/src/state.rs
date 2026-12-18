@@ -401,6 +401,10 @@ pub struct Files {
     pub(crate) watch_refused: Option<(BlobId, String)>,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
+    #[serde(skip)]
+    pub(crate) shared: files_sealed::settings::Shared,
+    #[serde(skip)]
+    pub(crate) folder_held: bool,
 }
 
 fn picture_zoom() -> f32 {
@@ -438,6 +442,8 @@ impl Default for Files {
             watching: None,
             watch_refused: None,
             labels: Default::default(),
+            shared: Default::default(),
+            folder_held: false,
         }
     }
 }

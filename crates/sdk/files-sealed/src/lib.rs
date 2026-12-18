@@ -10,6 +10,7 @@ mod in_view;
 pub mod index;
 #[cfg(any(feature = "personal", test))]
 pub mod personal;
+pub mod settings;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

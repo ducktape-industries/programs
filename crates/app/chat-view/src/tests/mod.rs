@@ -190,6 +190,11 @@ fn quiet_methods(cx: &mut TestAppContext) {
         });
     let _ = cx.host().stand::<harness::Harness>();
     let _ = cx.host().stand::<Identity>();
+    let _ = cx.host().stand::<files::Files>();
+    cx.host().handle::<Ask<files::Files>>(|asked| match asked {
+        files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
+        query => panic!("unexpected files query: {query:?}"),
+    });
     cx.host()
         .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {
             harness::Query::PostDetails { .. } => {
@@ -226,6 +231,10 @@ fn knowing(cx: &TestAppContext, roster: impl IntoIterator<Item = identity::Accou
         identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         identity::Query::DeviceEntry { .. } => Ok(identity::Reply::Device(None)),
         identity::Query::DeviceEntries { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
+        identity::Query::Generation { .. } => Err(view::host::Error::new(
+            "unsupported",
+            "this network keeps no device generations",
+        )),
         query => panic!("unexpected identity query: {query:?}"),
     });
 }

@@ -169,8 +169,14 @@ clients.
 
 ## A personal seal
 
-`SealPersonal` creates, guards and seals a new folder in one operation. `PersonalOf` finds it by
-account, not by a guessed home path. `PersonalFolder` identifies the seal at or above a path.
+`SealPersonal` creates, guards and seals the account's own personal folder in one operation, and
+`PersonalOf { account }` finds it. An account also keeps one folder per program, named by the
+`program` its views keep their settings under: `SealProgramPersonal` makes it and
+`ProgramPersonalOf { account, program }` finds it, not a guessed home path. Program `files`
+(`OWN_FOLDER`) names the account's own folder there, so the two pairs never keep two folders for
+it (`personal-of/` holds the own folder, `program-personal-of/` the others). `PersonalFolder` identifies
+the seal at or above a path. Each program's view holds its own folder's key through files-sealed's
+`settings` (founding, asking, handing over and rotating); the app carries only generic methods.
 The group query `Sealed` refuses a personal folder rather than telling an old reader that a
 clear write is safe. The same path and envelope checks apply to both kinds of seal.
 
@@ -188,14 +194,15 @@ account departure, even without an MLS entry, closes the epoch to edits, deletes
 and deliveries. Re-adding the same signing key does not inherit its grant. A remaining holder
 signs `RotateFolderKey` with both
 old and new folder keys. `Chain` carries separate sealed predecessors for ordinary files and for
-the root. The Files view gets only the ordinary-file key. Old copies cannot be recalled. Signing
+the root. The Files view opens user files with the ordinary-file key it derives from the key it
+holds for its own folder (`files`). Old copies cannot be recalled. Signing
 in without any surviving folder key does not reset the folder.
 
 `PublishPersonal` batches immediate children with a per-registration receipt (`PersonalApplied`).
 Initial writes skip any path ever touched, even if deleted. Replaying a received sequence does not
 apply it again. `PersonalUpdates` lists the latest touch of each child, including deletion, after a
 snapshot sequence. Finish the cursor pages before passing a sequence shared by multiple paths.
-The encrypted name and data hide which program or setting changed, not the account, outer folder,
+The encrypted name and data hide which setting changed, not the account, the folder's program,
 opaque file ids, file sizes, repetition or commit order. Files cannot validate the meaning of a
 sealed payload.
 

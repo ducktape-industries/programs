@@ -66,7 +66,12 @@ impl Program for Files {
                 mode,
                 changes,
             } => crate::sealed::updates::publish(ctx, path, epoch, sequence, mode, changes),
-            Op::SealPersonal { path, key } => crate::sealed::personal::create(ctx, path, key),
+            Op::SealPersonal { path, key } => {
+                crate::sealed::personal::create(ctx, path, crate::OWN_FOLDER.into(), key)
+            }
+            Op::SealProgramPersonal { path, program, key } => {
+                crate::sealed::personal::create(ctx, path, program, key)
+            }
             Op::RequestFolderKey {
                 path,
                 epoch,
@@ -232,16 +237,12 @@ impl Program for Files {
             Query::PersonalFolder { path } => Ok(Reply::PersonalFolder(
                 crate::sealed::personal_state(ctx, &path)?,
             )),
-            Query::PersonalOf { account } => {
-                let state = crate::state::PERSONAL_OF
-                    .get(ctx, &account)?
-                    .map(|path| {
-                        let folder = crate::sealed::personal::folder(ctx, &path)?;
-                        crate::sealed::personal::state(ctx, path, folder)
-                    })
-                    .transpose()?;
-                Ok(Reply::PersonalFolder(state))
-            }
+            Query::PersonalOf { account } => Ok(Reply::PersonalFolder(
+                crate::sealed::personal::of(ctx, account, crate::OWN_FOLDER.into())?,
+            )),
+            Query::ProgramPersonalOf { account, program } => Ok(Reply::PersonalFolder(
+                crate::sealed::personal::of(ctx, account, program)?,
+            )),
             Query::FolderRequest {
                 path,
                 epoch,
