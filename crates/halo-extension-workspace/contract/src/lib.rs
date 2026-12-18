@@ -13,7 +13,6 @@ pub use store::{PageRequest, PageResponse};
 mod examples;
 
 pub const PROGRAM: &str = "ducktape-industries/workspace";
-pub const HARNESS: &str = "ducktape-industries/harness";
 pub const SCREENSHOT: &str = "application/x-ducktape-screenshot";
 
 #[derive(
@@ -213,7 +212,7 @@ pub enum Op {
     End { id: u64, events: u64, end: End },
     #[tool_op(description = "workspace's own scheduled run alone: a call unanswered for its whole wait expires, refusing harness.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "From harness only: one tool call for the agent, queued until a placed node claims it whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. Unclaimed for its whole wait, it expires; claimed, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait.", example = crate::examples::route)]
+    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, queued until a placed node claims it whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. Unclaimed for its whole wait, it expires; claimed, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait.", example = crate::examples::route)]
     Route {
         want: Want,
         call: Call,
@@ -230,7 +229,7 @@ pub enum Op {
     } = 10,
     #[tool_op(description = "The program that made a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Route, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so; a call delivered whole is named by no delivery.", example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
-    #[tool_op(description = "From harness only: Route, for a call whose command may send ops as the agent while the call is open. carry is the op prefix the requester takes each such op under, the op's Carried appended.", example = crate::examples::route_carrying)]
+    #[tool_op(description = "From the program the agent's script calls only (harness): Route, for a call whose command may send ops as the agent while the call is open. carry is the op prefix the requester takes each such op under, the op's Carried appended.", example = crate::examples::route_carrying)]
     RouteCarrying {
         want: Want,
         call: Call,

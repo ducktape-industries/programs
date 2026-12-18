@@ -9,7 +9,8 @@ use std::collections::BTreeSet;
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, not_found, unauthorized, wrong_state,
+    Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, not_found, unauthorized,
+    unexpected_reply, wrong_state,
 };
 use abi::role::halo::Capability;
 use identity_contract::AccountNumber;
@@ -123,17 +124,15 @@ struct Routing {
 }
 
 async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Result<u64, Error> {
-    from_harness(ctx)?;
+    let agent = ctx.sender_account()?;
+    from_its_runner(ctx, agent)?;
     let Routing {
         want,
         call,
         delivery,
         wait,
     } = routing;
-    let calling = Calling {
-        agent: ctx.sender_account()?,
-        call,
-    };
+    let calling = Calling { agent, call };
     if !some_slot_takes(ctx, &want, &calling)? {
         return Err(wrong_state(format!(
             "no node on this network runs {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
@@ -196,14 +195,31 @@ fn forget(ctx: &ExecCtx, id: u64) {
     CARRIES.remove(ctx, &id);
 }
 
-fn from_harness(ctx: &QueryCtx) -> Result<(), Error> {
+fn from_its_runner(ctx: &QueryCtx, agent: AccountNumber) -> Result<(), Error> {
     let requester = ctx.env().sending_program()?;
-    match ctx.same_program(&requester, HARNESS)? {
+    let runs_it = match runner_of(ctx, agent)? {
+        Some(runner) => ctx.same_program(&requester, &runner)?,
+        None => false,
+    };
+    match runs_it {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "a workspace call is made by {HARNESS}, not {requester}"
+            "a workspace call is made for an agent by the program its script calls, and {requester} is not account {agent}'s"
         ))),
     }
+}
+
+fn runner_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ProgramId>, Error> {
+    use identity_contract::{Kind, Query, Reply};
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = Query::Profile { number: agent };
+    let Reply::Profile(profile) = ctx.query::<Query, Reply>(&identity, &asked)? else {
+        return Err(unexpected_reply(&identity, "Profile", &"another reply"));
+    };
+    let Some(Kind::Program { script, .. }) = profile.map(|profile| profile.kind) else {
+        return Ok(None);
+    };
+    Ok(script.map(|script| script.calls))
 }
 
 pub fn takes(

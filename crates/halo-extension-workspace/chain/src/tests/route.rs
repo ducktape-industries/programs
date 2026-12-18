@@ -1,12 +1,13 @@
 //! Route on a MockChain: harness's call for an agent waits queued until a placed node whose halo
 //! terms take its want and the agent, on a machine granting its tool, claims it, and its answer names
-//! that node; a claim by a node they do not take, or a call not made through harness, is refused.
+//! that node; a claim by a node they do not take, or a call not made by the program the agent's
+//! script calls (a fake harness seated under the bare name "harness"), is refused.
 use ::program::{Env, Error, MockChain, MockHost, Origin, code};
 use abi::carrier::{self, halo as carried};
 
 use ::identity;
 
-use super::{AccountNumber, Answers, Blobs, Fake, Harness, OTHER_KEY, OWNER_KEY, user};
+use super::{AccountNumber, Answers, Blobs, Fake, HARNESS, Harness, OTHER_KEY, OWNER_KEY, user};
 use crate::*;
 
 pub(super) const NODE_A: [u8; 32] = [7; 32];
@@ -355,6 +356,27 @@ fn a_routed_call_not_made_through_harness_is_refused() {
         )
         .unwrap_err();
     assert_eq!(direct.code, code::UNAUTHORIZED);
+    let unqueued = claimed(&chain, &NODE_A, 1).unwrap_err();
+    assert_eq!(unqueued.code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_routed_call_its_runner_makes_as_itself_rather_than_as_an_agent_is_refused() {
+    let World { chain, .. } = world();
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            HARNESS,
+            &Fake::CallAsItself(Box::new(wanting(&[], read()))),
+        )
+        .unwrap();
+    let [answer]: [_; 1] = chain
+        .query::<_, Answers>(HARNESS, &())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let refused = answer.unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
     let unqueued = claimed(&chain, &NODE_A, 1).unwrap_err();
     assert_eq!(unqueued.code, code::NOT_FOUND);
 }

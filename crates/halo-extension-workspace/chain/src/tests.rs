@@ -12,6 +12,7 @@ use crate::*;
 mod reach;
 mod route;
 
+const HARNESS: &str = "harness";
 const OWNER_KEY: &[u8] = b"owner-key";
 const OTHER_KEY: &[u8] = b"other-key";
 
@@ -19,6 +20,7 @@ const OTHER_KEY: &[u8] = b"other-key";
 enum Fake {
     CallAs(AccountNumber, Box<Op>),
     Carried(Carried),
+    CallAsItself(Box<Op>),
 }
 
 const CARRIED: u8 = 1;
@@ -44,6 +46,13 @@ impl Awaiting for Harness {
     async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
         match fake {
             Fake::CallAs(agent, op) => called_as(ctx, agent, *op).await,
+            Fake::CallAsItself(op) => {
+                let answer = ctx.call_raw(PROGRAM, abi::encode(&*op)).await;
+                let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
+                answers.push(answer);
+                ANSWERS.put(&ctx, &answers);
+                Ok(())
+            }
             Fake::Carried(carried) => {
                 let Carried {
                     call,
