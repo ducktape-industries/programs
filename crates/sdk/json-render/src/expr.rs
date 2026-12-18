@@ -1,5 +1,5 @@
-//! Dynamic values (`$state`, `$bindState`, `$bindItem`, `$item`, `$index`, `$cond`, `$template`)
-//! and visibility conditions, resolved against the state model and a repeat's item.
+//! Dynamic values (`$state`, `$bindState`, `$bindItem`, `$item`, `$index`, `$cond`, `$template`
+//! and the directives) and visibility conditions, resolved against the state model and an item.
 use serde_json::{Map, Value};
 
 use crate::pointer;
@@ -95,6 +95,9 @@ fn resolve_object(map: &Map<String, Value>, state: &Value, scope: &Scope) -> Val
     }
     if let Some(template) = text("$template") {
         return Value::String(interpolate(template, state, scope));
+    }
+    if let Some(value) = crate::directives::resolve(map, state, scope) {
+        return value;
     }
     if map.contains_key("$computed") {
         return Value::Null;
@@ -197,11 +200,18 @@ pub fn holds(condition: &Value, state: &Value, scope: &Scope) -> bool {
 
 fn single(map: &Map<String, Value>, state: &Value, scope: &Scope) -> bool {
     let text = |key: &str| map.get(key).and_then(Value::as_str);
-    let subject = match (text("$state"), text("$item"), map.contains_key("$index")) {
-        (Some(path), _, _) => read(state, path),
-        (None, Some(field), _) => item_field(scope, field),
-        (None, None, true) => index_of(scope),
-        (None, None, false) => return false,
+    let source = (
+        text("$state"),
+        text("$item"),
+        map.contains_key("$index"),
+        map.get("$value"),
+    );
+    let subject = match source {
+        (Some(path), _, _, _) => read(state, path),
+        (None, Some(field), _, _) => item_field(scope, field),
+        (None, None, true, _) => index_of(scope),
+        (None, None, false, Some(value)) => resolve(value, state, scope),
+        (None, None, false, None) => return false,
     };
     let operand = |key: &str| map.get(key).map(|value| resolve(value, state, scope));
     let ordered = |key: &str, test: fn(f64, f64) -> bool| {

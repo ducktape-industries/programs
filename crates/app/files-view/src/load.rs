@@ -162,6 +162,8 @@ impl Files {
         *self.folder = Loadable::Idle;
         *self.file = Loadable::Idle;
         self.reader.account = session.account;
+        self.screens = Default::default();
+        self.load_screens(cx);
         *self.reader.name = Loadable::Idle;
         self.sheet = None;
         self.note = None;

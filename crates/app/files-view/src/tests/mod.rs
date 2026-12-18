@@ -282,3 +282,9 @@ pub(crate) const GREETER: &str = r#"{"root":"card","elements":{
     "line":{"type":"Text","props":{"text":{"$template":"Said: ${/said}"}}},
     "go":{"type":"Button","props":{"label":"Wave"},"on":{"press":{"action":"setState","params":{"statePath":"/said","value":"hi"}}}}
 },"state":{"said":"nothing"}}"#;
+
+// A json-render spec whose button asks to send an op to a program the network does not run.
+pub(crate) const PINGER: &str = r#"{"root":"card","elements":{
+    "card":{"type":"Card","props":{"title":"Pinger"},"children":["send"]},
+    "send":{"type":"Button","props":{"label":"Ping"},"on":{"press":{"action":"op","params":{"program":"nothing","op":{"ping":{}}}}}}
+}}"#;

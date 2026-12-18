@@ -1,4 +1,4 @@
-//! A spec as json-render 0.21.3 writes it (`root`, flat `elements`, `state`), hydrated from a
+//! A spec as json-render 0.24.0 writes it (`root`, flat `elements`, `state`), hydrated from a
 //! whole or cut-off JSON text, from SpecStream JSONL patches as they stream, or from the nested
 //! tree a model may write instead.
 use std::collections::BTreeMap;

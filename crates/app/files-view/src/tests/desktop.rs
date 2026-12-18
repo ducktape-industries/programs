@@ -1918,3 +1918,32 @@ fn a_file_the_reader_cannot_write_still_offers_save() {
     assert!(cx.find("files/begin/edit").is_none(), "ada's alone");
     assert!(cx.find("files/save").is_some(), "{:?}", cx.texts());
 }
+
+// A screen's op waits for approval and is then sent as the reader: one to a program the network
+// does not run says so and is offered again.
+#[test]
+fn a_screens_op_is_sent_as_the_reader_once_approved() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    commit(
+        &net,
+        net.me(),
+        "A pinger",
+        vec![put(&net, "/home/dev/pinger.spec.json", PINGER.as_bytes())],
+    );
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/pinger.spec.json");
+    cx.run_until_parked();
+    cx.simulate_click("files-screen-/home/dev/pinger.spec.json-send");
+    cx.run_until_parked();
+    assert!(cx.has_text("Send an op to nothing?"), "{:?}", cx.texts());
+    cx.simulate_click("files-screen-/home/dev/pinger.spec.json-approval-approve");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("This network runs no program called nothing."),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!cx.has_text("This view sends no ops."));
+    assert!(cx.has_text("Reject"), "the op is offered again");
+}

@@ -1,6 +1,6 @@
 # json-render
 
-[json-render](https://json-render.dev) 0.21.3 drawn natively in GPUI, for any view: a model
+[json-render](https://json-render.dev) 0.24.0 drawn natively in GPUI, for any view: a model
 writes a spec, and the view draws it with the design kit on the desktop and the phone, light
 and dark, filling it in as the spec streams.
 
@@ -24,33 +24,63 @@ SpecStream), which Files draws as its screen (`Preview::Spec` in the view SDK's 
 
 ## What it does
 
-- Props resolve `$state`, `$bindState`, `$bindItem`, `$item`, `$index`, `$cond`/`$then`/`$else`
-  and `$template`. `$computed` names a host function this renderer has none of, and resolves to
+- Props resolve `$state`, `$bindState`, `$bindItem`, `$item`, `$index`, `$cond`/`$then`/`$else`,
+  `$template`, and the directives `@json-render/directives` ships. Each directive resolves its
+  inputs first, so directives nest inside-out over `$state` and over each other:
+  - `$format`: `currency` (`currency`, USD unless named), `number` (`notation: "compact"` writes
+    1.2M), `percent` and `date` (M/D/YYYY from an ISO date or epoch milliseconds, in UTC), as
+    Intl writes them in en-US. A view reads no clock, so `style: "relative"` writes the date.
+  - `$math`: `add`, `subtract`, `multiply`, `divide`, `mod`, `min`, `max`, `round`, `floor`,
+    `ceil`, `abs` over `a` and `b` (a unary one reads `a`); a non-number reads as 0, and
+    dividing by 0 gives 0.
+  - `$concat` (a list, each resolved and joined), `$count` (an array's or a string's length,
+    else 0), `$truncate` (`length`, 100 unless given, counted in code points, then `suffix`,
+    `...` unless given), `$pluralize` (`one`, `other`, and `zero` when given: "3 items",
+    "1 item", "no items") and `$join` (`separator`, `, ` unless given).
+  - `$t`: no host gives a message table, so the key is the text, its `{{param}}`s filled
+    literally from `params`.
+
+  `$computed` calls a function its host registers; no host registers one, so it resolves to
   null.
-- `visible` takes the documented forms: `$state`/`$item`/`$index` with `eq`, `neq`, `gt`, `gte`,
-  `lt`, `lte`, `not`, an array (all), `$and`, `$or`, `true`/`false`.
+- `visible` takes the documented forms: `$state`/`$item`/`$index`, or `$value` (any dynamic
+  value, directives included), with `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `not`, whose operands
+  are any dynamic value; an array (all), `$and`, `$or`, `true`/`false`.
 - `repeat` draws the children once per item of a state array.
 - Actions: `setState`, `pushState` (`$id`, `clearStatePath`), `removeState`, `validateForm`, and
   `op`, which sends a program op (`{"program": "chat", "op": {..}}`). An `op`, and any action
   with `confirm`, waits on an approval card in the drawn spec until the reader approves it; the
-  host view sends an approved op through `Hooks::submit`. `onSuccess.set` writes after an action.
+  host view sends an approved op through `Hooks::submit`. `onSuccess` and `onError` take a step
+  or an ordered list of steps, each a `set` (state writes) or an action: a built-in action's
+  `onSuccess` runs right after it, and an `op`'s `onSuccess` or `onError` once the host says its
+  send landed or did not (`Surface::sent`).
   An `op` settles by what it sends (its program and resolved op), not by where its button sits:
   a button whose press would send it shows Sending… once approved,
-  Approved once the host says it sent (`Surface::sent`; a failed send offers it again) and
+  Approved once the host says it sent (a failed send offers it again) and
   Cancelled once cancelled or rejected, instead of offering it again. Such a button sits at the
   right with a Reject beside it, which settles the op Cancelled without asking
-  (`Surface::reject`). A host keeps what settled (`Surface::settled_kept`, `Surfaces::settled`)
-  and gives it back (`Surface::keep_settled`); `Hooks::settled` hears a cancel or a reject.
+  (`Surface::reject`). `Hooks::settled` hears a cancel or a reject.
 - `watch` runs its actions when a watched state path changes.
 - Form checks: json-render's built-in check functions, shown under a field once it is touched
-  (on change, or for `blur` fields on Enter or `validateForm`).
+  (on change, or for `blur` fields on Enter or `validateForm`); `email` and `url` ignore the
+  whitespace around a value.
 - `validate` checks a spec against the catalog: unknown components, missing or mistyped props,
-  unknown actions, a missing root, and children that are not elements. A complete spec draws an
-  element with problems as its problems.
+  unknown actions (those an `onSuccess` or `onError` step runs too), a missing root, and
+  children that are not elements. A complete spec draws an element with problems as its
+  problems.
+
+## Sending ops
+
+`sending(surface, keep, cx)` gives a view the `Hooks` that send an approved op as the reader:
+`send_op` reads the program's interface from its live code's schema (`view::schema`), writes
+the op by it and sends it with `NamedSubmit`, and the card says what came back. `keep` runs
+whenever an op settles: a view keeps `Surfaces::kept` (a `KeptSettled`) on the device and
+gives it back with `Surfaces::keep`, so an op sent or cancelled stays so. Chat messages
+(conversations-view) and Files' `.spec.json` screens draw with it; a view that passes
+`Hooks::default()` sends nothing, and its card says so.
 
 ## The catalog
 
-`CATALOG` is `@json-render/shadcn/catalog` at 0.21.3, all 36 components with their props and
+`CATALOG` is `@json-render/shadcn/catalog` at 0.24.0, all 36 components with their props and
 events, plus `Metric` (a labelled figure, formatted as a number, currency or percent). Each is
 drawn through `view::design`.
 
@@ -60,6 +90,7 @@ A view keeps a `Surfaces` (a handle; `#[serde(skip)]` in its snapshot) and draws
 
 ```rust
 let surface = self.surfaces.get(&key);
+let hooks = json_render::sending(&surface, Self::keep_settled, cx);
 json_render::render(&surface, &key, &source, &ladder, &theme, &hooks, cx)
 ```
 

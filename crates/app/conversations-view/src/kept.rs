@@ -124,7 +124,7 @@ impl Conversation {
         .detach();
     }
 
-    pub(crate) fn save_settled(&self, cx: &mut Context<Self>) {
+    pub(crate) fn save_settled(&mut self, cx: &mut Context<Self>) {
         if let Some(key) = &self.specs.settled_kept {
             store::set(&cx.host(), key, Some(&self.specs.kept()));
         }

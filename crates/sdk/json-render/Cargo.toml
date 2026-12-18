@@ -4,9 +4,9 @@ edition.workspace = true
 version.workspace = true
 publish = false
 
-# json-render 0.21.3 drawn natively, for any view: a spec or the SpecStream patches that build
-# it, hydrated as it streams, its state model, checks and actions, and the shadcn catalog drawn
-# through the design kit.
+# json-render 0.24.0 drawn natively, for any view: a spec or the SpecStream patches that build
+# it, hydrated as it streams, its state model, directives, checks and actions, the shadcn catalog
+# drawn through the design kit, and an approved op sent as the reader.
 [dependencies]
 view = { path = "../view" }
 gpui.workspace = true

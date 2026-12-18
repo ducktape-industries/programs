@@ -166,16 +166,8 @@ fn length(spoken: &str) -> Option<gpui::Length> {
 
 fn grouped(whole: f64) -> String {
     let digits = format!("{:.0}", whole.abs().trunc());
-    let mut out = String::new();
-    for (at, digit) in digits.chars().enumerate() {
-        let from_end = digits.len() - at;
-        if (at > 0) & (from_end % 3 == 0) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
     let sign = if whole < 0.0 { "-" } else { "" };
-    format!("{sign}{out}")
+    format!("{sign}{}", crate::directives::grouped(&digits))
 }
 
 fn formatted(value: &Value, format: Option<&str>) -> String {

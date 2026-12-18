@@ -1,4 +1,4 @@
-//! The form checks json-render 0.21.3 builds in (`required`, `email`, `url`, `numeric`,
+//! The form checks json-render 0.24.0 builds in (`required`, `email`, `url`, `numeric`,
 //! `minLength`, `maxLength`, `min`, `max`, `pattern`, `matches`, `equalTo`, `lessThan`,
 //! `greaterThan`, `requiredIf`), run on a field's value with their args already resolved.
 use std::sync::LazyLock;
@@ -65,8 +65,8 @@ pub fn passes(kind: &str, value: &Value, args: &Value) -> bool {
         None => false,
     };
     match kind {
-        "email" => EMAIL.is_match(&text),
-        "url" => URL.is_match(&text),
+        "email" => EMAIL.is_match(text.trim()),
+        "url" => URL.is_match(text.trim()),
         "numeric" => number(value).is_some(),
         "minLength" => bound("min").is_none_or(|min| length >= min),
         "maxLength" => bound("max").is_none_or(|max| length <= max),

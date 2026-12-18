@@ -1,4 +1,4 @@
-//! The catalog: json-render 0.21.3's shadcn components (`@json-render/shadcn/catalog`), their
+//! The catalog: json-render 0.24.0's shadcn components (`@json-render/shadcn/catalog`), their
 //! props, events and children, plus `Metric`; and the check of a spec against it.
 use serde_json::Value;
 
@@ -554,6 +554,21 @@ fn action_issues(key: &str, bindings: &[Value], out: &mut Vec<Issue>) {
                 message: format!("action {action:?} is not in the catalog"),
             });
         }
+        for outcome in ["onSuccess", "onError"] {
+            let acting: Vec<Value> = follow_ups(binding, outcome)
+                .into_iter()
+                .filter(|step| step.get("action").is_some())
+                .collect();
+            action_issues(key, &acting, out);
+        }
+    }
+}
+
+pub(crate) fn follow_ups(binding: &Value, outcome: &str) -> Vec<Value> {
+    match binding.get(outcome) {
+        Some(Value::Array(steps)) => steps.clone(),
+        Some(step) => vec![step.clone()],
+        None => Vec::new(),
     }
 }
 

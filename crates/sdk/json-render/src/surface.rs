@@ -7,7 +7,7 @@ use std::rc::Rc;
 use serde_json::{Map, Value, json};
 use view::TextField;
 
-use crate::catalog::OP_ACTION;
+use crate::catalog::{OP_ACTION, follow_ups};
 use crate::checks;
 use crate::draw::OpRequest;
 use crate::expr::{self, Scope};
@@ -49,7 +49,35 @@ impl Surfaces {
             .filter(|(_, settled)| !settled.is_empty())
             .collect()
     }
+
+    pub fn keep(&self, kept: KeptSettled) {
+        for (key, settled) in kept {
+            let settled = settled.into_iter().map(|(asked, approved)| {
+                let settled = match approved {
+                    true => Settled::Approved,
+                    false => Settled::Cancelled,
+                };
+                (asked, settled)
+            });
+            self.get(&key).keep_settled(settled);
+        }
+    }
+
+    pub fn kept(&self) -> KeptSettled {
+        let surfaces = self.settled().into_iter();
+        surfaces
+            .map(|(key, settled)| {
+                let approved = settled
+                    .into_iter()
+                    .map(|(asked, settled)| (asked, settled == Settled::Approved));
+                (key, approved.collect())
+            })
+            .collect()
+    }
 }
+
+/// Each surface's ops sent (true) or cancelled (false), by the surface's key, as a host keeps them.
+pub type KeptSettled = BTreeMap<String, BTreeMap<String, bool>>;
 
 /// A change an event makes before its actions run.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +129,7 @@ struct Kept {
     touched: BTreeSet<String>,
     pending: Option<Pending>,
     settled: BTreeMap<String, Settled>,
+    following: BTreeMap<String, (Value, Scope)>,
     notice: Option<String>,
     minted: u64,
     revision: u64,
@@ -229,7 +258,9 @@ impl Kept {
             }
             other => self.notice = Some(format!("{other} is not an action this view knows")),
         }
-        self.succeeded(binding, scope);
+        if op.is_none() {
+            self.follow_up(binding, "onSuccess", scope);
+        }
         op
     }
 
@@ -252,14 +283,16 @@ impl Kept {
             .find_map(|binding| self.asks(binding, scope))
     }
 
-    fn succeeded(&mut self, binding: &Value, scope: &Scope) {
-        let succeeded = binding
-            .get("onSuccess")
-            .and_then(|success| success.get("set"));
-        if let Some(Value::Object(writes)) = succeeded {
-            for (path, value) in writes {
-                let value = expr::resolve(value, &self.state, scope);
-                self.set(path, value);
+    fn follow_up(&mut self, binding: &Value, outcome: &str, scope: &Scope) {
+        for step in &follow_ups(binding, outcome) {
+            if let Some(Value::Object(writes)) = step.get("set") {
+                for (path, value) in writes {
+                    let value = expr::resolve(value, &self.state, scope);
+                    self.set(path, value);
+                }
+            }
+            if step.get("action").is_some() {
+                let _ = self.run(std::slice::from_ref(step), scope);
             }
         }
     }
@@ -486,7 +519,8 @@ impl Surface {
         let mut ops: Vec<OpRequest> = match pending.sends {
             Some(shown) => {
                 kept.settled.insert(sends(&shown), Settled::Sending);
-                kept.succeeded(first, &pending.scope);
+                let follows = (first.clone(), pending.scope.clone());
+                kept.following.insert(sends(&shown), follows);
                 vec![shown]
             }
             None => kept.perform(first, &pending.scope).into_iter().collect(),
@@ -528,10 +562,21 @@ impl Surface {
     /// Whether the host sent the approved `op`: sent, it settles as approved; not, it is offered again.
     pub fn sent(&self, op: &OpRequest, sent: bool) {
         let mut kept = self.0.borrow_mut();
+        let asked = sends(op);
         match sent {
-            true => kept.settled.insert(sends(op), Settled::Approved),
-            false => kept.settled.remove(&sends(op)),
+            true => kept.settled.insert(asked.clone(), Settled::Approved),
+            false => kept.settled.remove(&asked),
         };
+        if let Some((binding, scope)) = kept.following.remove(&asked) {
+            let outcome = match sent {
+                true => "onSuccess",
+                false => "onError",
+            };
+            let before = kept.state.clone();
+            kept.follow_up(&binding, outcome, &scope);
+            let fired = kept.watchers(&before);
+            let _ = kept.run(&fired, &Scope::default());
+        }
         kept.revision += 1;
     }
 

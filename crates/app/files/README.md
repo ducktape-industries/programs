@@ -102,7 +102,8 @@ chunks by blob id, which never change), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
 files they name; an `.html` or `.htm` file drawn as its page, an artifact the host opens
 at once, and a `.spec.json` file drawn by the SDK's `json-render` as the screen it describes,
-its state kept per path and any op it asks refused, each with Preview and Code to show what it
+its state kept per path and any op it asks sent as the reader once they approve it (the ops
+settled kept on this device per reader), each with Preview and Code to show what it
 is written as), the history and its pins, who writes a path (the access program's
 `Writers`), and the writes the reader may make there (a new folder or a new text file,
 an edit, a rename or move, a removal), each one commit with a message; a new folder or

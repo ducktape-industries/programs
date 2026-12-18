@@ -407,6 +407,8 @@ pub struct Files {
     pub(crate) folder_held: bool,
     #[serde(skip)]
     pub(crate) screens: json_render::Surfaces,
+    #[serde(skip)]
+    pub(crate) screens_kept: Option<String>,
 }
 
 fn picture_zoom() -> f32 {
@@ -447,6 +449,7 @@ impl Default for Files {
             shared: Default::default(),
             folder_held: false,
             screens: Default::default(),
+            screens_kept: None,
         }
     }
 }
