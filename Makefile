@@ -47,7 +47,7 @@ VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 # The Cargo.toml profile every wasm build below comes out of: `release`, the
 # bytes a release ships (`make dl-stage CHANNEL=main`), or `fast`,
-# the edit loop's and garage's, the network that runs dev (`make dev` builds
+# the edit loop's, the merge line's (gates.toml#wasm) and garage's, the network that runs dev (`make dev` builds
 # with it; garage's code is `make wasm-modules WASM_PROFILE=fast`), whose
 # views wasm-opt skips. Each profile has its own output dir,
 # so fast bytes are never where release bytes are read from. Only the command

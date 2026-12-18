@@ -1,4 +1,4 @@
-# The development channel's programs pack: each push to main (each change that lands) packs that commit (tools/release-pack.sh) cold on a compute machine, and the signer's ducktape-mirror puts it under ducktape/development/, the pack core's development node founds from.
+# The development channel's programs pack: each push to main (each change that lands) builds that commit's founding cold, in a target folder of its own (`make wasm-founding`), packs it (tools/release-pack.sh), and the signer's ducktape-mirror puts it under ducktape/development/, the pack core's development node founds from.
 # A new push replaces the entire previous development pack run, including started builds; core ops/README.md § A ducktape release says how the channel is put together.
 name = "release-pack-development"
 
@@ -11,12 +11,7 @@ supersede = "latest"
 id = "programs"
 runs-on = ["pods"]
 image = "rust-1.96.1"
-steps = ["git config --global --add safe.directory '*'", "tools/release-pack.sh \"$OUT\""]
-
-[jobs.env]
-GIT_CONFIG_COUNT = "1"
-GIT_CONFIG_KEY_0 = "duck.duckpond-725bcad1.node"
-GIT_CONFIG_VALUE_0 = "https://duckpond.ducktape.industries"
+steps = ["git config --global --add safe.directory '*'", "target=$(mktemp -d) && CARGO_TARGET_DIR=\"$target\" make -j\"$(nproc)\" wasm-founding && tools/release-pack.sh \"$OUT\" \"$target/wasm32-unknown-unknown/release/founding\""]
 
 [[jobs]]
 id = "mirror"
