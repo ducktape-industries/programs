@@ -115,8 +115,10 @@ struct World {
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     messages: Rc<RefCell<BTreeMap<String, conversations::MsgRow>>>,
     down: Rc<Cell<bool>>,
+    live_down: Rc<Cell<bool>>,
     refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
     fanned: bool,
+    paged: bool,
 }
 
 impl World {
@@ -138,13 +140,24 @@ impl World {
         }
         let world = self.clone();
         host.handle::<Ask<Attribution>>(move |query| match query {
-            attribution::Query::LiveTo { .. } => {
+            attribution::Query::LiveTo { page, .. } => {
+                if world.live_down.get() {
+                    return Err(away());
+                }
                 let mut newest_first = world.live.borrow().clone();
                 newest_first.sort_by_key(|change| std::cmp::Reverse(change.seq));
+                let (items, next) = match world.paged {
+                    false => (newest_first, None),
+                    true => {
+                        let at = page.after.map_or(0, |after| after[0] as usize);
+                        let next = (at + 1 < newest_first.len()).then(|| vec![(at + 1) as u8]);
+                        (newest_first.into_iter().skip(at).take(1).collect(), next)
+                    }
+                };
                 Ok(attribution::Reply::Changes(PageResponse {
                     height: 1,
-                    items: newest_first,
-                    next: None,
+                    items,
+                    next,
                 }))
             }
             attribution::Query::ChangesToAfter { after, .. } => {
@@ -333,6 +346,72 @@ fn a_device_that_read_before_reads_its_standing_unaddressed_replies_once() {
     assert!(world.kept.borrow().contains_key(&swept_key(READER)));
     let again = started(&world);
     assert!(again.host().requests::<NotifyChange>().is_empty());
+}
+
+fn away() -> view::host::Error {
+    view::host::Error::new(refusal::NOT_CONNECTED, "the node is away")
+}
+
+fn handed_seqs(cx: &TestNotifier<SidebarNotices>) -> Vec<u64> {
+    let posted = cx.host().requests::<NotifyChange>();
+    posted.iter().map(|notice| notice.seq).collect()
+}
+
+#[test]
+fn the_sweep_goes_a_page_a_read_after_the_new_changes() {
+    let world = World {
+        paged: true,
+        ..World::default()
+    };
+    let kept = borsh::to_vec(&3u64).unwrap();
+    world.kept.borrow_mut().insert(since_key(READER), kept);
+    let standing = [
+        in_thread(1),
+        in_thread(2),
+        mention(3, Actor::Account(8), Kind::Added),
+    ];
+    world.live.borrow_mut().extend(standing);
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    let cx = started(&world);
+    let posted = cx.host().requests::<NotifyChange>();
+    let handed: Vec<(u64, bool)> = posted
+        .iter()
+        .map(|notice| (notice.seq, notice.fresh))
+        .collect();
+    assert_eq!(
+        handed,
+        [(6, true), (2, false), (1, false)],
+        "the new mention is not held behind the standing replies"
+    );
+    assert!(world.kept.borrow().contains_key(&swept_key(READER)));
+    assert!(!world.kept.borrow().contains_key(&sweep_at_key(READER)));
+}
+
+#[test]
+fn a_sweep_page_the_node_did_not_answer_keeps_its_place_and_the_new_changes_go() {
+    let world = World {
+        paged: true,
+        ..World::default()
+    };
+    let kept = borsh::to_vec(&3u64).unwrap();
+    world.kept.borrow_mut().insert(since_key(READER), kept);
+    world
+        .live
+        .borrow_mut()
+        .extend([in_thread(2), mention(3, Actor::Account(8), Kind::Added)]);
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    world.live_down.set(true);
+    let mut cx = started(&world);
+    assert_eq!(handed_seqs(&cx), [6]);
+    assert!(!world.kept.borrow().contains_key(&swept_key(READER)));
+    world.live_down.set(false);
+    world.heard(mention(7, Actor::Account(8), Kind::Added));
+    cx.host()
+        .stream::<Changes<Attribution>>()
+        .send(heads_to(&[7]));
+    cx.run_until_parked();
+    assert_eq!(handed_seqs(&cx), [6, 7, 2]);
+    assert!(world.kept.borrow().contains_key(&swept_key(READER)));
 }
 
 #[test]

@@ -31,7 +31,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   notice that concerns them); a reply in a thread the reader took part in, a listened room's
   post or a watched one lights nothing. Once per device and account, a notifier that read before
   hands the standing unaddressed ones as read, so the rows an earlier notifier filed for them go
-  dark; it marks the sweep done only once those are handed, so a failed read sweeps again.
+  dark: one page of `LiveTo` in each read that has no new change to hand, so a new notice never
+  waits behind it, keeping its place in the pages (`stream/<account>/addressed-at`) until the
+  last page marks it done. A page the node did not answer keeps that place for the reader's next
+  move and fails nothing else.
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
   The view dots each row whose item is here: the centre owns read, so a read anywhere on the

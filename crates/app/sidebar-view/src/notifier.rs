@@ -23,6 +23,10 @@ fn swept_key(account: u64) -> String {
     format!("stream/{account}/addressed")
 }
 
+fn sweep_at_key(account: u64) -> String {
+    format!("stream/{account}/addressed-at")
+}
+
 /// Sidebar's notifier: one reader per account it tells (the session's, or each `recipient.list` names).
 #[derive(Default)]
 pub struct SidebarNotices {
@@ -37,6 +41,16 @@ struct Reader {
     reading: bool,
     whole: bool,
     seqs: BTreeSet<u64>,
+    sweep: Sweep,
+    sweeps_on: bool,
+}
+
+#[derive(Clone, Default)]
+enum Sweep {
+    #[default]
+    Unread,
+    At(Option<Vec<u8>>),
+    Done,
 }
 
 /// What one read of a reader's stream takes up: everything since it last read (catching up), or these changes.
@@ -45,12 +59,14 @@ enum Wanted {
     Seqs(Vec<u64>),
 }
 
-/// What a read found: the newest change it passed, the notices to post, oldest first, and whether
-/// they hold the once-per-device sweep of unaddressed relations.
+/// What a read found: the newest change it passed, the notices to post, oldest first, and where
+/// the once-per-device sweep of unaddressed relations stands after it.
 struct Read {
     since: u64,
     notices: Vec<NoticeOfChange>,
-    swept: bool,
+    sweep: Sweep,
+    swept_a_page: bool,
+    held: bool,
 }
 
 impl Notifier for SidebarNotices {
@@ -132,7 +148,7 @@ impl SidebarNotices {
             return;
         };
         let idle = !reader.reading;
-        let has_work = reader.whole || !reader.seqs.is_empty();
+        let has_work = reader.whole || !reader.seqs.is_empty() || reader.sweeps_on;
         let starts = idle && has_work;
         if !starts {
             return;
@@ -142,11 +158,13 @@ impl SidebarNotices {
             false => Wanted::Seqs(std::mem::take(&mut reader.seqs).into_iter().collect()),
         };
         reader.reading = true;
+        reader.sweeps_on = false;
         let since = reader.since;
+        let sweep = reader.sweep.clone();
         let host = self.host_of(account, cx);
         let away = self.recipients.is_some();
         cx.spawn(async move |this, cx| {
-            let read = read_stream(&host, away, account, since, wanted).await;
+            let read = read_stream(&host, away, account, since, wanted, sweep).await;
             let _ = this.update(cx, |notices, cx| notices.read_ended(account, read, cx));
         })
         .detach();
@@ -158,6 +176,7 @@ impl SidebarNotices {
         read: Result<Read, view::host::Error>,
         cx: &mut Context<Self>,
     ) {
+        let host = self.host_of(account, cx);
         let Some(reader) = self.readers.get_mut(&account) else {
             return;
         };
@@ -165,14 +184,15 @@ impl SidebarNotices {
         match read {
             Ok(read) => {
                 reader.since = Some(read.since);
-                let host = self.host_of(account, cx);
+                reader.sweeps_on = matches!(read.sweep, Sweep::At(_)) && !read.held;
                 store::set(&host, &since_key(account), Some(&read.since));
                 for notice in read.notices {
                     host.notify::<NotifyChange>(notice);
                 }
-                if read.swept {
-                    store::set(&host, &swept_key(account), Some(&true));
+                if read.swept_a_page {
+                    keep_sweep(&host, account, &read.sweep);
                 }
+                reader.sweep = read.sweep;
             }
             Err(refused) => {
                 reader.whole = true;
@@ -212,22 +232,18 @@ async fn read_stream(
     account: u64,
     since: Option<u64>,
     wanted: Wanted,
+    sweep: Sweep,
 ) -> Result<Read, view::host::Error> {
-    let first_read = since.is_none();
     let since = match since {
         Some(since) => Some(since),
         None => store::get::<u64>(host, &since_key(account)).await?,
     };
     let first_run = since.is_none();
-    let sweeping = first_read
-        && !first_run
-        && store::get::<bool>(host, &swept_key(account))
-            .await?
-            .is_none();
-    let mut notices = match sweeping {
-        true => swept(host, account).await?,
-        false => Vec::new(),
+    let sweep = match sweep {
+        Sweep::Unread => kept_sweep(host, account, first_run).await?,
+        known => known,
     };
+    let mut notices = Vec::new();
     let passed = since.unwrap_or(0);
     let catching_up = matches!(wanted, Wanted::Whole);
     let changes = match (wanted, since) {
@@ -235,6 +251,7 @@ async fn read_stream(
         (Wanted::Whole, Some(since)) => changes_to_after(host, account, since).await?,
         (Wanted::Seqs(seqs), _) => changes_after(host, passed, seqs).await?,
     };
+    let quiet = changes.is_empty();
     let newest = changes.iter().map(|change| change.seq).max();
     for change in changes {
         let worded = notice_of(
@@ -253,10 +270,25 @@ async fn read_stream(
             Err(refused) => log_passed(host, change.seq, &refused),
         }
     }
+    let (sweep, swept_a_page, held) = match sweep {
+        Sweep::At(after) if quiet => match sweep_page(host, account, after.clone()).await {
+            Ok((swept, next)) => {
+                notices.extend(swept);
+                (next, true, false)
+            }
+            Err(failed) => {
+                log_sweep_held(host, &failed);
+                (Sweep::At(after), false, true)
+            }
+        },
+        pending => (pending, false, false),
+    };
     Ok(Read {
         since: newest.unwrap_or(passed).max(passed),
         notices,
-        swept: sweeping,
+        sweep,
+        swept_a_page,
+        held,
     })
 }
 
@@ -265,38 +297,67 @@ fn log_passed(host: &Host, seq: u64, refused: &view::host::Error) {
     host.log(format!("{name}: change {seq} passed: {refused}"));
 }
 
-async fn swept(host: &Host, account: u64) -> Result<Vec<NoticeOfChange>, view::host::Error> {
+async fn kept_sweep(
+    host: &Host,
+    account: u64,
+    first_run: bool,
+) -> Result<Sweep, view::host::Error> {
+    if first_run {
+        return Ok(Sweep::Done);
+    }
+    if store::get::<bool>(host, &swept_key(account))
+        .await?
+        .is_some()
+    {
+        return Ok(Sweep::Done);
+    }
+    let at = store::get::<Option<Vec<u8>>>(host, &sweep_at_key(account)).await?;
+    Ok(Sweep::At(at.flatten()))
+}
+
+async fn sweep_page(
+    host: &Host,
+    account: u64,
+    after: Option<Vec<u8>>,
+) -> Result<(Vec<NoticeOfChange>, Sweep), view::host::Error> {
+    let read = host
+        .query(attribution::ask::LiveTo {
+            recipient: account,
+            page: PageRequest { after, limit: None },
+        })
+        .await?;
     let mut notices = Vec::new();
-    for change in standing(host, account).await? {
-        match notice_of(host, true, account, &change, true, true).await {
+    for change in &read.items {
+        match notice_of(host, true, account, change, true, true).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
             Err(refused) => log_passed(host, change.seq, &refused),
         }
     }
-    Ok(notices)
+    let next = match read.next {
+        Some(next) => Sweep::At(Some(next)),
+        None => Sweep::Done,
+    };
+    Ok((notices, next))
 }
 
-async fn standing(host: &Host, account: u64) -> Result<Vec<Change>, view::host::Error> {
-    let mut page = PageRequest::default();
-    let mut changes = Vec::new();
-    loop {
-        let read = host
-            .query(attribution::ask::LiveTo {
-                recipient: account,
-                page,
-            })
-            .await?;
-        changes.extend(read.items);
-        let Some(next) = read.next else {
-            return Ok(changes);
-        };
-        page = PageRequest {
-            after: Some(next),
-            limit: None,
-        };
+fn keep_sweep(host: &Host, account: u64, sweep: &Sweep) {
+    match sweep {
+        Sweep::At(after) => store::set(host, &sweep_at_key(account), Some(after)),
+        Sweep::Done => {
+            store::set(host, &swept_key(account), Some(&true));
+            store::set::<Option<Vec<u8>>>(host, &sweep_at_key(account), None);
+        }
+        Sweep::Unread => {}
     }
+}
+
+fn log_sweep_held(host: &Host, held: &view::host::Error) {
+    let name = SidebarNotices::NAME;
+    host.log(format!(
+        "{name}: the sweep keeps its place in the standing relations: {held}"
+    ));
 }
 
 pub(crate) fn unanswered(failed: &view::host::Error) -> bool {
