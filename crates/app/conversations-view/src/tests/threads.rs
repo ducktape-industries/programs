@@ -216,6 +216,16 @@ pub(super) fn text_and_files_scroll_in_the_composers_share(
         "Some(Scroll)",
         "and scroll inside it"
     );
+    let children = cx.node(&format!("{key}/text")).children();
+    assert_eq!(children.len(), 2, "the field, then its staged files");
+    for child in children {
+        let shrinks = child.style().and_then(|id| cx.styles()[id].flex_shrink);
+        assert_eq!(
+            shrinks,
+            Some(0.),
+            "the field and the files keep their own heights and the column scrolls, so the text never runs under a file"
+        );
+    }
 }
 
 pub(super) fn room_of(chat_view: &Entity<Conversation>) -> String {

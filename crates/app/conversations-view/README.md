@@ -235,7 +235,9 @@ seven tenths of the viewport height the host tells the view, and the composer
 (`Conversation::composer_tallest`) at most the three tenths left. Its text and the files staged
 under it are one column that stands at most that share and scrolls inside it, so the messages
 above stay in sight however many files a draft holds: in a room, a thread below its message or
-alone, a frame, an edit and on a phone.
+alone, a frame, an edit and on a phone. The field and the files each keep their own height in
+that column and are never squeezed to fit it (`composer::text_and_files`), so the text never
+runs under a staged file's card.
 
 ## Gates
 

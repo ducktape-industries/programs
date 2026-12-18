@@ -583,7 +583,7 @@ pub(crate) fn field_box(
 pub(crate) fn text_and_files(
     key: &str,
     composer_tallest: Pixels,
-    field: impl IntoElement,
+    field: Textarea,
     files: Option<Div>,
 ) -> Stateful<Div> {
     div()
@@ -592,8 +592,8 @@ pub(crate) fn text_and_files(
         .flex_col()
         .max_h(composer_tallest)
         .overflow_y_scroll()
-        .child(field)
-        .children(files)
+        .child(field.flex_none())
+        .children(files.map(|files| files.flex_none()))
 }
 
 // Files the host holds, dropped on the composer, to `handle`.
