@@ -418,8 +418,17 @@ impl Sidebar {
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)));
         let icon = self.icon(&item.program);
-        let within = self.within(&item.program, &item.item);
-        let opens = resources::face(opens, key, &icon, &within, &title, wears, ladder, &theme);
+        let place = self.nearest_folder(&item.program, &item.item);
+        let opens = resources::face(
+            opens,
+            key,
+            &icon,
+            place.as_deref(),
+            &title,
+            wears,
+            ladder,
+            &theme,
+        );
         row = row.child(pressable(opens, title));
         if let Some(after) = self.landing(key) {
             let edged = match after {

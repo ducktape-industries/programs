@@ -1669,19 +1669,18 @@ fn trail_in(rows: &[(Parent, Placed)], address: &str) -> Option<Vec<hierarchy::S
 }
 
 #[test]
-fn desk_rows_and_the_panes_strips_name_where_each_item_sits_in_workspace() {
+fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trail() {
     use view::methods::{SetSlotTrails, Trail, WatchSlotWindows};
     let page = "@ducktape-industries/pages/7";
     let sub = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
+    let under_page = Parent::Entry(page.to_owned());
     tree.put(Parent::Top, folder(1, "Specs"));
-    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
-    tree.put(Parent::Folder(1), filed(page, Parent::Folder(1)));
-    tree.put(
-        Parent::Entry(page.to_owned()),
-        filed(sub, Parent::Entry(page.to_owned())),
-    );
+    tree.put(Parent::Folder(1), folder(2, "App"));
+    tree.put(Parent::Folder(2), filed(page, Parent::Folder(2)));
+    tree.put(under_page.clone(), filed("chat/notes", under_page.clone()));
+    tree.put(under_page.clone(), filed(sub, under_page));
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
     let shown = cx.host().stream::<WatchSlotWindows>();
@@ -1699,18 +1698,26 @@ fn desk_rows_and_the_panes_strips_name_where_each_item_sits_in_workspace() {
     shown.send(windows(1, 1, &panes));
     cx.run_until_parked();
 
-    let filed_row = format!(
-        "{:?}",
-        cx.node(&format!("row-{}", open_key("chat", "notes")))
-    );
-    assert!(filed_row.contains("Specs /"), "{filed_row}");
-    let ungrouped_row = format!(
-        "{:?}",
-        cx.node(&format!("row-{}", open_key("chat", "general")))
+    let notes_place = format!("place-{}", open_key("chat", "notes"));
+    let drawn = format!("{:?}", cx.node(&notes_place));
+    assert!(drawn.contains("App /"), "{drawn}");
+    assert!(
+        !drawn.contains("Specs"),
+        "only the nearest folder is drawn, not the ones above it: {drawn}"
     );
     assert!(
-        !ungrouped_row.contains("Specs"),
-        "an Ungrouped item draws its title alone: {ungrouped_row}"
+        !drawn.contains("7 /"),
+        "nor the entry the item sits under: {drawn}"
+    );
+    assert_eq!(
+        cx.style(&notes_place).flex_shrink,
+        Some(0.),
+        "the folder's name keeps its width, and the title gives way"
+    );
+    let general_place = format!("place-{}", open_key("chat", "general"));
+    assert!(
+        cx.find(&general_place).is_none(),
+        "an Ungrouped item draws its title alone"
     );
     let handed = cx.host().requests::<SetSlotTrails>();
     let last = handed.last().expect("the panes' trails go to the host");
@@ -1721,12 +1728,12 @@ fn desk_rows_and_the_panes_strips_name_where_each_item_sits_in_workspace() {
             Trail {
                 program: "chat".into(),
                 item: "notes".into(),
-                within: within(&["Specs"]),
+                within: within(&["Specs", "App", "7"]),
             },
             Trail {
                 program: "ducktape-industries/pages".into(),
                 item: "8".into(),
-                within: within(&["Specs", "7"]),
+                within: within(&["Specs", "App", "7"]),
             },
         ],
         "a folder is its name, an entry its title (its item while untitled), and an Ungrouped pane has no row"
@@ -1744,6 +1751,10 @@ fn desk_rows_and_the_panes_strips_name_where_each_item_sits_in_workspace() {
             .collect::<Vec<_>>(),
         ["8"],
         "an item moved to the top loses its names"
+    );
+    assert!(
+        cx.find(&notes_place).is_none(),
+        "and its Desk row draws its title alone"
     );
 }
 

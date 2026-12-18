@@ -37,9 +37,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.trails` (level 85): the view hands the host, for each item a pane shows that sits within
   something in Workspace, the names of what it sits within, outermost first, and the host draws
   them muted between the program's label and the item's title in the pane's title strip
-  (`Pages  Specs / Workspace / Title`). The view reads them from hierarchy's `trails` for every
-  item Desk or a pane shows, in one live read, and draws the same names muted ahead of each Desk
-  row's title: a folder by its name, an entry by its program's title. An Ungrouped item, or one
+  (`Pages  Specs / Workspace / Title`): a folder by its name, an entry by its program's title. The
+  view reads them from hierarchy's `trails` for every item Desk or a pane shows, in one live read.
+  A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted
+  and never cut, ahead of the title, and the title takes the width left. An Ungrouped item, or one
   filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
 - `slot.listed`: the programs on this network whose notifier answers lists.

@@ -205,7 +205,7 @@ pub(crate) fn line(
                 design::sidebar_row(id.clone(), active, ladder, theme),
                 depth,
             );
-            let row = titled(row, icon, &[], label, true, ladder, theme);
+            let row = titled(row, icon, None, label, true, ladder, theme);
             match lists {
                 true => row.aria_expanded(*unfolded).child(design::sidebar_fold(
                     format!("{id}-fold"),
@@ -245,7 +245,7 @@ pub(crate) fn line(
                     });
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
-                    .child(face(body, &id, icon, &[], title, wears, ladder, theme))
+                    .child(face(body, &id, icon, None, title, wears, ladder, theme))
                     .child(fold)
             }
             false => item(
@@ -385,7 +385,7 @@ fn item(
         opens(id, at, title, raise),
         id,
         icon,
-        &[],
+        None,
         title,
         wears,
         ladder,
@@ -434,14 +434,20 @@ pub(crate) fn face<E: ParentElement>(
     into: E,
     key: &str,
     icon: &Option<String>,
-    within: &[String],
+    place: Option<&str>,
     title: &str,
     wears: Wears,
     ladder: &Ladder,
     theme: &Theme,
 ) -> E {
     let strong = wears.front | wears.unread;
-    let into = titled(into, icon, within, title, strong, ladder, theme);
+    let place = place.map(|name| {
+        design::sidebar_title(format!("{name} /"), false, theme)
+            .id(SharedString::from(format!("place-{key}")))
+            .text_color(theme.faint)
+            .flex_none()
+    });
+    let into = titled(into, icon, place, title, strong, ladder, theme);
     match wears.unread {
         true => {
             let dot = SharedString::from(format!("unread-{key}"));
@@ -454,7 +460,7 @@ pub(crate) fn face<E: ParentElement>(
 pub(crate) fn titled<E: ParentElement>(
     into: E,
     icon: &Option<String>,
-    within: &[String],
+    place: Option<Stateful<Div>>,
     title: &str,
     strong: bool,
     ladder: &Ladder,
@@ -471,12 +477,9 @@ pub(crate) fn titled<E: ParentElement>(
         None => into,
     };
     let named = design::sidebar_title(title.to_owned(), strong, theme).min_w_0();
-    if within.is_empty() {
+    let Some(place) = place else {
         return into.child(named.flex_1());
-    }
-    let place = design::sidebar_title(format!("{} /", within.join(" / ")), false, theme)
-        .text_color(theme.faint)
-        .min_w_0();
+    };
     into.child(
         div()
             .flex_1()

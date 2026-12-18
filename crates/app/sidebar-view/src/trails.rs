@@ -1,6 +1,6 @@
-//! Where each item Desk or a pane shows sits in Workspace: hierarchy's trails for those items, read
-//! live in one standing, drawn ahead of each Desk row's title and handed to the host for each pane's
-//! title strip (`slot.trails`). A folder is named by its name, an entry by its program's title.
+//! Where each item Desk or a pane shows sits in Workspace, from hierarchy's trails in one live
+//! standing: a Desk row draws its nearest folder before its title, and a pane's title strip gets
+//! the whole trail (`slot.trails`), a folder by its name and an entry by its program's title.
 use std::collections::{BTreeMap, BTreeSet};
 
 use hierarchy::Step;
@@ -84,6 +84,15 @@ impl Sidebar {
         (steps.into_iter().flatten())
             .map(|step| self.step_name(step))
             .collect()
+    }
+
+    pub(crate) fn nearest_folder(&self, program: &str, item: &str) -> Option<String> {
+        let at = address(program, item)?;
+        let steps = self.trails.ready()?.get(&at)?.as_ref()?;
+        (steps.iter().rev()).find_map(|step| match step {
+            Step::Folder { name, .. } => Some(name.clone()),
+            Step::Entry(_) => None,
+        })
     }
 
     fn step_name(&self, step: &Step) -> String {
