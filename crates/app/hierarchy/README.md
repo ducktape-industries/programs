@@ -58,8 +58,10 @@ new folder made last goes after the entries already there.
 
 ## Its role
 
-The program fills the `hierarchy` role (`hierarchy::ROLE`), which the validators' vote gives it by
-publishing it with that role. A program that files resources of its own reaches it through
+The program fills the `hierarchy` role (`hierarchy::ROLE`). A founding founds it in that role
+(`crates/sdk/founding/founding.toml`): chat, pages, task and the sidebar read it, so the founding
+catalog names it among their needs. On a network founded without it, the validators' vote gives it
+the role by publishing it with that role. A program that files resources of its own reaches it through
 `ctx.env().role(hierarchy::ROLE)`, never by its id, and its messages file as that program's own
 account, as any account's ops do. task files a task opened under a parent this way
 (`crates/app/task/README.md`).

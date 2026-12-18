@@ -246,6 +246,34 @@ mod tests {
     }
 
     #[test]
+    fn the_shipped_founding_founds_the_workspace_tree_in_its_role_for_each_reader_that_needs_it() {
+        let programs = programs(&written(crate::CATALOG, crate::FOUNDING, true).unwrap());
+        let offer = |id: &str| {
+            programs
+                .iter()
+                .find(|program| program["id"].as_str() == Some(id))
+                .unwrap_or_else(|| panic!("the shipped catalog offers no {id}"))
+        };
+        let tree = offer(hierarchy::PROGRAM);
+        assert_eq!(tree["roles"][0].as_str(), Some(hierarchy::ROLE));
+        for reader in [
+            chat::PROGRAM,
+            pages::PROGRAM,
+            task::PROGRAM,
+            sidebar::PROGRAM,
+        ] {
+            let needs = offer(reader)["needs"].as_array().unwrap();
+            let needs_the_tree = needs
+                .iter()
+                .any(|need| need.as_str() == Some(hierarchy::PROGRAM));
+            assert!(
+                needs_the_tree,
+                "{reader} reads the workspace tree but does not need it"
+            );
+        }
+    }
+
+    #[test]
     fn the_written_catalog_takes_founding_tomls_roles_and_params_and_its_own_for_the_rest() {
         let programs = programs(&written(CATALOG, FOUNDING, true).unwrap());
         assert_eq!(programs[0]["roles"].as_array().unwrap().len(), 1);

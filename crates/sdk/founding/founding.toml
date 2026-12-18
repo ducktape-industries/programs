@@ -57,6 +57,11 @@ code = "ownership.wasm"
 roles = ["ownership"]
 
 [[programs]]
+id = "ducktape-industries/hierarchy"
+code = "hierarchy.wasm"
+roles = ["hierarchy"]
+
+[[programs]]
 id = "ducktape-industries/conversations"
 code = "conversations.wasm"
 params = "conversations.params"
