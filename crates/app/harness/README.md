@@ -123,8 +123,12 @@ Agent posts and edits go to chat as written: harness never refuses one over how
 it cites a message or how long a code block it holds (orthory, engineering 8891).
 The post description and the agent manual say how to link a message,
 `duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq>`, and code,
-`duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`;
-the manual mints both from chat's and forge's contract ids.
+`duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`.
+The manual names the network's id itself at each model call: the network's name (the
+kernel's `chain_id`) salted with the first four bytes of the genesis digest the `crosspond`
+role answers as `home` (ducklink `ChainId::of`), and mints both links on it from chat's and
+forge's contract ids. When that id does not read, the manual says so and that a link
+without its salt opens nothing; no network's prompts need to name it.
 
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
 payloads in blobs held by harness. Their state rows contain content identities; ordinary

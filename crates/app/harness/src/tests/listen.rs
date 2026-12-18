@@ -349,3 +349,30 @@ fn a_thread_reply_reaches_an_agent_that_answered_or_was_tagged_in_the_thread() {
     assert!(told("thanks").is_some());
     assert_eq!(world.threads().len(), 1, "no other conversation opens");
 }
+
+fn manual_of(world: &World) -> String {
+    world.opened("m-link", "link the request", Some(WINDOW));
+    let (request, _) = open_request(&world.chain);
+    provider_body(&world.chain, &request)["system"][1]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn the_manual_mints_links_on_the_networks_id_and_says_when_that_id_does_not_read() {
+    let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
+    let mut world = world_founded(PROGRAM, roles);
+    world.chain.seat::<Heard>("crosspond");
+    let manual = manual_of(&world);
+    let salted = "-11111111/@ducktape-industries/chat/<channel-id>/<seq>";
+    assert!(manual.contains("This network's id is "), "{manual}");
+    assert!(manual.contains(salted), "{manual}");
+    assert!(!manual.contains("<network-label>"), "{manual}");
+    let unread = manual_of(&world_founded(PROGRAM, MockHost::roles()));
+    assert!(
+        unread.contains("This network's id does not read now")
+            && unread.contains("a link without its salt opens nothing"),
+        "{unread}"
+    );
+}

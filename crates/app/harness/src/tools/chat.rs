@@ -852,15 +852,17 @@ impl Tool for React {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::{CODE_TAIL, chat_at, link_to};
+    use crate::agents::{ANY_NETWORK, CODE_TAIL, chat_at, link_to};
 
     #[test]
     fn the_post_tool_teaches_chat_and_forge_by_their_contract_ids() {
         let taught = [Post::DESCRIPTION.to_owned(), Post::schema().to_string()];
         let at = serde_json::to_string(&chat::room("<channel id>")).unwrap();
         assert_eq!(chat_at(), format!("{{\"resource\": {at}}}"));
-        assert!(Post::DESCRIPTION.contains(&link_to(chat::PROGRAM, "<channel-id>/<seq>")));
-        assert!(Post::DESCRIPTION.contains(&link_to(forge::PROGRAM, CODE_TAIL)));
+        let chat_link = link_to(ANY_NETWORK, chat::PROGRAM, "<channel-id>/<seq>");
+        assert!(Post::DESCRIPTION.contains(&chat_link));
+        let code_link = link_to(ANY_NETWORK, forge::PROGRAM, CODE_TAIL);
+        assert!(Post::DESCRIPTION.contains(&code_link));
         for text in taught {
             let named = format!("\\\"program\\\": \\\"{}\\\"", chat::PROGRAM);
             let spelled = format!("\"program\": \"{}\"", chat::PROGRAM);

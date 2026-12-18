@@ -445,9 +445,51 @@ pub(crate) fn chat_at() -> String {
     format!("{{\"resource\": {room}}}")
 }
 
-pub(crate) fn link_to(program: &str, tail: &str) -> String {
+pub(crate) const ANY_NETWORK: &str = "<network-label>-<salt>";
+
+pub(crate) fn link_to(network: &str, program: &str, tail: &str) -> String {
     let program = ducklink::path(program, &[]).unwrap_or_default();
-    format!("duck://<network-label>-<salt>/{program}/{tail}")
+    format!("duck://{network}/{program}/{tail}")
+}
+
+pub(crate) fn network(ctx: &QueryCtx) -> Result<String, Error> {
+    use crosspond_contract::{Query, Reply};
+    let crosspond = &ctx.env().role(abi::role::CROSSPOND)?.clone();
+    let home = match ctx.query::<Query, Reply>(crosspond, &Query::Home)? {
+        Reply::Home(home) => home,
+        other => return Err(unexpected_reply(crosspond, "Home", &other)),
+    };
+    let name = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
+    match ducklink::ChainId::of(&name, &home) {
+        Some(chain) => Ok(chain.authority()),
+        None => Err(wrong_state(format!(
+            "the network's name {name:?} is no chain label"
+        ))),
+    }
+}
+
+fn links(network: &Result<String, Error>) -> String {
+    let chat = |network: &str| link_to(network, chat::PROGRAM, "<channel-id>/<seq>");
+    let code = |network: &str| link_to(network, forge::PROGRAM, CODE_TAIL);
+    match network {
+        Ok(network) => format!(
+            "This network's id is {network}: a duck:// link to anything here starts \
+             duck://{network}/. A message citation links to {chat} (or uses that URL as a \
+             Markdown link target), from the channel id and seq already known; constructing a \
+             link needs no lookup. Code is cited as {code} with the full commit id from a \
+             forge read.",
+            chat = chat(network),
+            code = code(network),
+        ),
+        Err(error) => format!(
+            "This network's id does not read now ({}). A duck:// link names it whole, label \
+             and salt, as {chat} for a message and {code} for code; a link without its salt \
+             opens nothing.",
+            crate::calls::refusal(error),
+            chat = chat(ANY_NETWORK),
+            code = code(ANY_NETWORK),
+        ),
+    }
 }
 
 fn post_text_at(place: &conversations::Address, root: Option<u64>) -> String {
@@ -470,7 +512,13 @@ pub(crate) fn listed(places: &[&Place]) -> String {
     }
 }
 
-pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[Place]) -> String {
+pub(crate) fn manual(
+    agent: &Agent,
+    title: &str,
+    bound: Option<&Place>,
+    also: &[Place],
+    network: &Result<String, Error>,
+) -> String {
     // the topic itself stays out: the system prompt opens every request, and a line in it that
     // changed would miss the prompt cache from there on
     format!(
@@ -496,13 +544,7 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          every call you wait on is answered (detach: true leaves a call out), which suits one \
          tight loop of calls, like writing code.\n\
          - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
-         it); reply_to puts the post in a thread. \
-         A message citation links to {chat_link} \
-         (or uses that URL as a Markdown link target). Use the network id from your instructions \
-         and the channel id and seq already known; constructing a link needs no lookup. \
-         Code is cited as \
-         {code_link} with \
-         the full commit id from a forge read.\n\
+         it); reply_to puts the post in a thread. {links}\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
          default), Mentions (mentions only) or Off (nothing). A message wakes one agent at \
@@ -528,8 +570,7 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
         number = agent.number,
         manager = agent.manager,
         conversation = conversation_words(title, bound, also),
-        chat_link = link_to(chat::PROGRAM, "<channel-id>/<seq>"),
-        code_link = link_to(forge::PROGRAM, CODE_TAIL),
+        links = links(network),
         receipt = Body::RECEIPT,
     )
 }

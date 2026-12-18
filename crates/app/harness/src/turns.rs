@@ -1258,7 +1258,14 @@ fn plan(
     system.extend(config.paragraphs());
     let bound = binding(ctx, thread)?;
     let also = crate::conversations::also(ctx, thread.id)?;
-    system.push(manual(agent, &thread.title, bound.as_ref(), &also));
+    let network = crate::agents::network(ctx);
+    system.push(manual(
+        agent,
+        &thread.title,
+        bound.as_ref(),
+        &also,
+        &network,
+    ));
     system.push(crate::network_list::text(ctx));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
