@@ -5,6 +5,7 @@ use std::fmt;
 use borsh::schema::{BorshSchemaContainer, Declaration};
 use program::schema::{returned, roots};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::{Fault, declared_at, decode, encode, fits, shape, spelled, variant};
 
@@ -111,8 +112,6 @@ impl Interface {
         shape(&self.schema, &roots, returns.as_deref())
     }
 
-    // What the op `payload` of `program` output: nothing, JSON in the type the schema names for
-    // the op, else the output's bytes as hex and why they read as nothing more.
     pub fn returned(&self, program: &str, payload: &[u8], output: &[u8]) -> Value {
         if output.is_empty() {
             return json!({ "ok": true });
@@ -132,11 +131,11 @@ impl Interface {
         let Some(of) = declared else {
             let why = match &self.returns {
                 Some(_) => format!(
-                    "the schema of program {program} names no type for what {named} returns, so this is the output's bytes"
+                    "the schema of program {program} names no type for what {named} returns"
                 ),
-                None => format!(
-                    "the schema of program {program} names no type for what its ops return, so this is the output's bytes"
-                ),
+                None => {
+                    format!("the schema of program {program} names no type for what its ops return")
+                }
             };
             return unread(output, &why);
         };
@@ -152,7 +151,13 @@ impl Interface {
     }
 }
 
-// An output that reads as nothing more than its bytes, and why.
 pub fn unread(output: &[u8], why: &str) -> Value {
-    json!({ "ok": true, "returned": abi::hex(output), "unread": why })
+    let mut answer = unread_bytes(output, why);
+    answer["ok"] = json!(true);
+    answer
+}
+
+pub fn unread_bytes(bytes: &[u8], why: &str) -> Value {
+    let sha256 = abi::hex(Sha256::digest(bytes).as_slice());
+    json!({ "unread": why, "len": bytes.len(), "sha256": sha256 })
 }

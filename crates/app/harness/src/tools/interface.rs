@@ -270,8 +270,6 @@ pub(crate) fn reading(
     Box::new(move |output| Ok(interface.returned(&program, &payload, output)))
 }
 
-// What an op sent outside a tool call (a booked run) answered, read as network_call reads it,
-// else its bytes as hex and why.
 pub(crate) fn answered(ctx: &QueryCtx, program: &str, payload: &[u8], output: &[u8]) -> Value {
     let read = schema_of(ctx, program)
         .and_then(|interface| reading(ctx, program, interface, payload)(output));

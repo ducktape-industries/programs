@@ -471,16 +471,21 @@ fn committed(files_code: Vec<u8>) -> (Value, Value, BlobId) {
     (answer, shape, head(chain))
 }
 
-fn returned_bytes(answer: &Value) -> BlobId {
-    let bytes = design::unhex(answer["returned"].as_str().unwrap()).unwrap();
-    abi::decode(&bytes).unwrap()
+pub(super) fn reads_as_nothing_more_than(answer: &Value, output: &[u8]) {
+    let sha256 = abi::hex(<sha2::Sha256 as sha2::Digest>::digest(output).as_slice());
+    assert_eq!(
+        (&answer["len"], &answer["sha256"]),
+        (&json!(output.len()), &json!(sha256)),
+        "{answer}"
+    );
+    assert!(answer.get("returned").is_none(), "{answer}");
 }
 
 #[test]
-fn an_output_a_schema_from_before_returns_names_no_type_for_stays_hex_and_says_why() {
+fn an_output_a_schema_from_before_returns_names_no_type_for_says_why_with_its_length_and_sha256() {
     let before = before_returns(interface::<files::Files>());
     let (answer, shape, head) = committed(code_with(&before));
-    assert_eq!(returned_bytes(&answer), head);
+    reads_as_nothing_more_than(&answer, &abi::encode(&head));
     let unread = answer["unread"].as_str().unwrap();
     let why = format!(
         "the schema of program {} names no type for what its ops return",
@@ -491,9 +496,9 @@ fn an_output_a_schema_from_before_returns_names_no_type_for_stays_hex_and_says_w
 }
 
 #[test]
-fn an_op_whose_program_names_no_return_for_it_answers_hex_and_names_the_op() {
+fn an_op_whose_program_names_no_return_for_it_answers_its_length_and_sha256_and_names_the_op() {
     let (answer, shape, head) = committed(code_with(&interface::<Unsaid>()));
-    assert_eq!(returned_bytes(&answer), head);
+    reads_as_nothing_more_than(&answer, &abi::encode(&head));
     let unread = answer["unread"].as_str().unwrap();
     assert!(
         unread.contains("names no type for what its op commit returns"),
@@ -503,9 +508,9 @@ fn an_op_whose_program_names_no_return_for_it_answers_hex_and_names_the_op() {
 }
 
 #[test]
-fn an_output_that_does_not_read_as_its_declared_type_falls_back_to_hex_and_says_why() {
+fn an_output_that_does_not_read_as_its_declared_type_says_why_with_its_length_and_sha256() {
     let (answer, shape, head) = committed(code_with(&interface::<Misread>()));
-    assert_eq!(returned_bytes(&answer), head);
+    reads_as_nothing_more_than(&answer, &abi::encode(&head));
     let unread = answer["unread"].as_str().unwrap();
     let why = format!(
         "the output does not read as u8, the type the schema of program {} names for its op commit: ",
@@ -702,7 +707,7 @@ fn an_http_answer_egress_delivers_whole_reads_as_its_status_headers_and_body() {
     );
     assert!(raw.get("returned").is_none(), "{raw}");
     let broken = json_result(chain, thread, "h_broken");
-    assert_eq!(broken["returned"], abi::hex(b"no response"));
+    reads_as_nothing_more_than(&broken, b"no response");
     assert!(broken.get("status").is_none(), "{broken}");
     let unread = broken["unread"].as_str().unwrap();
     assert!(

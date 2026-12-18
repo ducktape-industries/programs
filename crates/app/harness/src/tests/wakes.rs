@@ -139,13 +139,13 @@ fn an_unnamed_booking_wakes_the_current_conversation_and_never_a_closed_one() {
         "height": 30, "target": PROGRAM, "payload": resume, "thread": null
     } } });
     turn(&world, 6, &[("b1", "network_call", book)]);
-    let returned = answered(chain, bound, "b1")["returned"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let entry: u64 = abi::decode(&design::unhex(&returned).unwrap()).unwrap();
-    let pending = Wake::Booking { entry };
-    assert!(wakes_of(chain, canonical).contains(&pending));
+    assert_eq!(answered(chain, bound, "b1")["len"], json!(8));
+    let woken = wakes_of(chain, canonical);
+    let pending = woken
+        .iter()
+        .find(|wake| matches!(wake, Wake::Booking { .. }))
+        .cloned()
+        .unwrap_or_else(|| panic!("the booking wakes the current conversation: {woken:?}"));
     assert!(!wakes_of(chain, bound).contains(&pending));
     chain.at(8, 0);
     model_says(

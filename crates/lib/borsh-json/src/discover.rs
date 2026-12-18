@@ -20,9 +20,9 @@ pub const CALL: &str = "network_call";
 
 pub const SCHEMA_DESCRIPTION: &str = "What a program's ops and queries are and how to write them, from the code it runs. With no program: every program that runs, each with what it is for (`about`). With a program alone: its index, `about` and each op and query by name with what it does. With a program and an `op` (or a `query`), a variant's name: what it does (`description`), an `example` to edit and send with network_call (or network_query), its `shape`, the shape of what it `returns` (what network_call reads an op's output as, a query's reply), and each type those name under `types`. With `whole`: every shape of the program at once (`op`, `query`, `reply`, `returns` and `types`). With `guide`: the headings of the guide the program's code carries, its manual. With a `heading` of it: that section of the guide, from the heading to the next of its level or a higher one. A shape is a type name; \"null\"; \"bool\"; \"string\"; an integer type such as \"u64\", written as a JSON number (u128 and i128 as decimal strings); \"hex\", bytes as hex ({\"hex\": N}: exactly N bytes), which an op or a query may also write as {\"utf8\": text} for bytes that are text, such as forge's ref names and paths (a reply always reads as hex); {\"option\": shape}, null or the value; {\"vec\": shape}, an array (with \"len\", exactly that many), and a map is a vec of [key, value] tuples; {\"tuple\": [shapes]}, an array; {\"struct\": {field: shape}}, an object, where a field that is an option may be left out; {\"enum\": {variant: shape}}, one variant by its name in snake_case, written \"variant\" when its shape is null and {\"variant\": value} otherwise.";
 
-pub const QUERY_DESCRIPTION: &str = "Ask a program a query, written in the query shape network_schema gives for it (network_schema with the program and the query's name gives an example to edit), and read its reply in its reply shape. A query changes nothing. An answer that is not the program's reply comes back as its bytes in hex, with why it did not read.";
+pub const QUERY_DESCRIPTION: &str = "Ask a program a query, written in the query shape network_schema gives for it (network_schema with the program and the query's name gives an example to edit), and read its reply in its reply shape. A query changes nothing. An answer that does not read as the program's reply comes back as `unread`, why it does not, with its length in bytes (`len`) and their `sha256`, never the bytes themselves.";
 
-pub const CALL_DESCRIPTION: &str = "Send a program an op, written in the op shape network_schema gives for it (network_schema with the program and the op's name gives an example to edit), as your own account. The op is yours: the program applies it where it allows your account and refuses it otherwise, with its reason. An HTTP request the program bound to the egress role answers whole comes back as the answer's `status`, `headers` and `body`: JSON where the body parses as JSON, else text where it is UTF-8, else hex, as `body_as` says. Any other output comes back in `returned`: as JSON in the shape network_schema's `returns` gives for the op, else as hex, and then `unread` says why it reads as nothing more.";
+pub const CALL_DESCRIPTION: &str = "Send a program an op, written in the op shape network_schema gives for it (network_schema with the program and the op's name gives an example to edit), as your own account. The op is yours: the program applies it where it allows your account and refuses it otherwise, with its reason. An HTTP request the program bound to the egress role answers whole comes back as the answer's `status`, `headers` and `body`: JSON where the body parses as JSON, else text where it is UTF-8, else hex, as `body_as` says. Any other output comes back in `returned` as JSON in the shape network_schema's `returns` gives for the op; output that does not read so comes back as `unread`, why it does not, with its length in bytes (`len`) and their `sha256`, never the bytes themselves.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required })
@@ -429,11 +429,10 @@ pub fn whole(program: &str, interface: &Interface) -> Result<Value, Refusal> {
     Ok(shape)
 }
 
-// What answers a query: its reply in the reply's shape, else its bytes and why they do not read.
 pub fn replied(interface: &Interface, answer: &[u8]) -> Value {
     match interface.decode_reply(answer) {
         Ok(reply) => json!({ "reply": reply }),
-        Err(fault) => json!({ "bytes": abi::hex(answer), "unread": fault.to_string() }),
+        Err(fault) => crate::interface::unread_bytes(answer, &fault.to_string()),
     }
 }
 
@@ -456,8 +455,8 @@ pub fn http_answer(output: &[u8]) -> Value {
     let response = match abi::decode::<http::Response>(output) {
         Ok(response) => response,
         Err(fault) => {
-            let unread = format!("the answer is no HTTP response: {}", fault.sentence);
-            return json!({ "ok": true, "returned": abi::hex(output), "unread": unread });
+            let why = format!("the answer is no HTTP response: {}", fault.sentence);
+            return crate::unread(output, &why);
         }
     };
     let (body_as, body) = body(response.body);

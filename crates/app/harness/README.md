@@ -703,7 +703,9 @@ program other than harness is asked through `$reads` itself, so harness is not o
 query's stack and the program may ask harness in turn; harness's `Replied` then reads the
 held reply back off the block path), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
-back to JSON where the schema names its type, and `network_encode` writes an op from JSON
+back to JSON where the schema names its type (an output, or a query's answer, that does not
+read so answers `unread`, why, with its `len` and `sha256`, never the bytes themselves), and
+`network_encode` writes an op from JSON
 the same way and answers its bytes as hex without sending it, for an op that carries
 another program's op as bytes (an approvals ask's payload, a validators' vote's role op). Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program

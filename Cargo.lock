@@ -748,6 +748,7 @@ dependencies = [
  "egress-contract",
  "program 0.1.0",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -3770,6 +3771,7 @@ dependencies = [
  "scheduler-contract",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "store 0.1.0",
  "text-reads",
  "toml 1.1.6+spec-1.1.0",

@@ -12,3 +12,5 @@ borsh = { workspace = true }
 # the interface a program's schema section packs (`program::schema`)
 program = { path = "../../sdk/program" }
 serde_json = { workspace = true }
+# the sha256 that stands in for bytes which read as nothing more
+sha2 = { workspace = true }

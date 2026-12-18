@@ -363,6 +363,8 @@ fn an_http_answer_reads_as_its_status_headers_and_body() {
     assert_eq!(answer(b"plain")["body_as"], json!("text"));
     assert_eq!(answer(&[0xff])["body"], json!("ff"));
     let broken = http_answer(b"no");
+    assert_eq!(broken["len"], json!(2));
+    assert!(broken.get("returned").is_none(), "{broken}");
     assert!(
         broken["unread"]
             .as_str()

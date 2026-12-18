@@ -80,7 +80,7 @@ fn ops_queries_and_replies_go_both_ways_through_the_interface() {
 }
 
 #[test]
-fn an_output_reads_in_the_type_its_op_returns_else_as_hex_and_why() {
+fn an_output_reads_in_the_type_its_op_returns_else_as_why_with_its_length_and_sha256() {
     let read = counter();
     let count = abi::encode(&Op::Count { by: 1 });
     assert_eq!(read.returned("counter", &count, &[]), json!({ "ok": true }));
@@ -90,17 +90,36 @@ fn an_output_reads_in_the_type_its_op_returns_else_as_hex_and_why() {
         json!({ "ok": true, "returned": 7 })
     );
     let short = read.returned("counter", &count, &[1, 2]);
-    assert_eq!(short["returned"], json!("0102"));
+    assert_eq!(
+        (&short["len"], &short["sha256"]),
+        (
+            &json!(2),
+            &json!("a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222")
+        )
+    );
+    assert!(short.get("returned").is_none(), "{short}");
     let why = short["unread"].as_str().unwrap();
     assert!(why.starts_with("the output does not read as u64, the type the schema of program counter names for its op count: "), "{why}");
     let name = abi::encode(&Op::Name("x".into()));
     let unnamed = read.returned("counter", &name, &[1]);
     assert_eq!(
         unnamed["unread"],
-        json!(
-            "the schema of program counter names no type for what its op name returns, so this is the output's bytes"
+        json!("the schema of program counter names no type for what its op name returns")
+    );
+}
+
+#[test]
+fn a_reply_that_does_not_read_answers_why_with_its_length_and_sha256_not_its_bytes() {
+    let replied = crate::discover::replied(&counter(), &[1, 2, 3]);
+    assert_eq!(
+        (&replied["len"], &replied["sha256"]),
+        (
+            &json!(3),
+            &json!("039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81")
         )
     );
+    assert!(replied["unread"].is_string(), "{replied}");
+    assert!(replied.get("bytes").is_none(), "{replied}");
 }
 
 #[test]

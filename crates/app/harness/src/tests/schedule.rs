@@ -1,7 +1,9 @@
 use ::program::schema::interface;
 use programs::Programs;
 
-use super::network::{Unsaid, head, http_answer, notes, pods_answer, pods_get, served};
+use super::network::{
+    Unsaid, head, http_answer, notes, pods_answer, pods_get, reads_as_nothing_more_than, served,
+};
 use super::*;
 use crate::schema::tests::{code_with, listed, module};
 
@@ -236,13 +238,12 @@ fn a_booked_op_answers_in_the_type_its_programs_schema_names_and_lists_so() {
 }
 
 #[test]
-fn a_booked_op_its_schema_names_no_return_for_answers_hex_and_says_why() {
+fn a_booked_op_its_schema_names_no_return_for_answers_why_with_its_length_and_sha256() {
     let world = schemed_with(code_with(&interface::<Unsaid>()));
     let chain = &world.chain;
     let (thread, entry) = committed_at_10(&world);
     let answer = answer_of(chain, thread, files::PROGRAM, entry);
-    let bytes = design::unhex(answer["returned"].as_str().unwrap()).unwrap();
-    assert_eq!(abi::decode::<BlobId>(&bytes).unwrap(), head(chain));
+    reads_as_nothing_more_than(&answer, &abi::encode(&head(chain)));
     let unread = answer["unread"].as_str().unwrap();
     let why = "names no type for what its op commit returns";
     assert!(unread.contains(why), "{unread}");
