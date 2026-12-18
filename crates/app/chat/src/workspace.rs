@@ -4,7 +4,7 @@
 use ::program::{Error, ExecCtx, QueryCtx};
 use hierarchy::{Op, Registration};
 
-use crate::state::{CHANNELS, MEMBERS, PEERS};
+use crate::state::{CHANNELS, MEMBERS};
 use crate::{PageRequest, Principal, is_direct};
 
 fn registration(ctx: &QueryCtx, room: &str) -> Result<Option<Registration>, Error> {
@@ -12,8 +12,7 @@ fn registration(ctx: &QueryCtx, room: &str) -> Result<Option<Registration>, Erro
         return Ok(None);
     };
     let room = room.to_owned();
-    let direct = is_direct(&room) || PEERS.has(ctx, &room);
-    let members = match direct {
+    let members = match is_direct(&room) {
         false => Vec::new(),
         true => (MEMBERS.scan(ctx, MEMBERS.prefix_of(&room))?.into_iter())
             .filter_map(|((_, seat), _)| match seat {

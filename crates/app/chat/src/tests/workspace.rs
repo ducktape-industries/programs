@@ -95,3 +95,31 @@ fn the_rooms_made_before_are_registered_a_page_at_a_time_then_chat_registers_all
         [registered(&[("general", &[])]), hierarchy::Op::RegistersAll]
     );
 }
+
+#[test]
+fn a_room_linked_to_another_network_is_registered_for_everyone_like_any_room() {
+    let mut chat = Chat::default();
+    chat.ok(&ADA, create("design", PostPolicy::Open));
+    chat.ok(&ADA, dm_with_bo());
+    chat.store.take_emitted();
+    let ctx = chat.beside_a_workspace(&ADA);
+    let peer = crate::Peer {
+        link: 1,
+        channel_id: "design".into(),
+    };
+    crate::state::PEERS.put(&ctx, &"design".to_owned(), &peer);
+    let list = PageRequest {
+        after: None,
+        limit: Some(10),
+    };
+    let ctx = chat.beside_a_workspace(&CY);
+    crate::Chat::execute(&ctx, Op::RegisterExisting { list }).unwrap();
+    let dm = crate::dm_channel_id(1, 2);
+    assert_eq!(
+        chat.told_the_workspace(),
+        [
+            registered(&[("design", &[]), (dm.as_str(), &[1, 2])]),
+            hierarchy::Op::RegistersAll
+        ]
+    );
+}
