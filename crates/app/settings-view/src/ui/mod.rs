@@ -239,15 +239,19 @@ pub(crate) fn device_invite(
         "settings/device-invite/make",
         "Invite a device",
         DEVICE_INVITE,
-        submit(
+        design::button(
             "settings/device-invite/button",
-            "Make invite",
-            "Making…",
-            device.busy,
-            true,
+            if device.busy {
+                "Making…"
+            } else {
+                "Make invite"
+            },
+            ladder,
             theme,
             make,
-        ),
+        )
+        .kind(design::Kind::Primary)
+        .busy(device.busy),
         ladder,
         theme,
     );
@@ -296,18 +300,30 @@ pub(crate) fn device_invite(
                         column("settings/device-invite/verbs")
                             .w_auto()
                             .child(
-                                button("settings/device-invite/copy", "Copy invite", theme)
-                                    .on_click(copy),
+                                design::button(
+                                    "settings/device-invite/copy",
+                                    "Copy invite",
+                                    ladder,
+                                    theme,
+                                    copy,
+                                )
+                                .kind(design::Kind::Outline),
                             )
-                            .child(submit(
-                                "settings/device-invite/withdraw",
-                                "Withdraw",
-                                "Withdrawing…",
-                                device.busy,
-                                false,
-                                theme,
-                                withdraw,
-                            )),
+                            .child(
+                                design::button(
+                                    "settings/device-invite/withdraw",
+                                    if device.busy {
+                                        "Withdrawing…"
+                                    } else {
+                                        "Withdraw"
+                                    },
+                                    ladder,
+                                    theme,
+                                    withdraw,
+                                )
+                                .kind(design::Kind::Outline)
+                                .busy(device.busy),
+                            ),
                     ),
             )
             .child(secondary("settings/device-invite/copied", copied, theme).text_color(tone))
@@ -359,15 +375,17 @@ fn standing_invites(
                         .text_size(design::text::SECONDARY)
                         .child(format!("{shown}…")),
                 )
-                .child(submit(
-                    &format!("{id}/withdraw"),
-                    "Withdraw",
-                    "Withdrawing…",
-                    busy,
-                    false,
-                    theme,
-                    withdraw,
-                ))
+                .child(
+                    design::button(
+                        format!("{id}/withdraw"),
+                        if busy { "Withdrawing…" } else { "Withdraw" },
+                        ladder,
+                        theme,
+                        withdraw,
+                    )
+                    .kind(design::Kind::Outline)
+                    .busy(busy),
+                )
         })
         .collect();
     let none = rows
@@ -375,7 +393,8 @@ fn standing_invites(
         .then(|| secondary("settings/device-invites/none", STANDING_NONE, theme));
     let more = page.next.as_ref().map(|_| {
         let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
-        button("settings/device-invites/more", "More", theme).on_click(more)
+        design::button("settings/device-invites/more", "More", ladder, theme, more)
+            .kind(design::Kind::Outline)
     });
     column("settings/device-invites")
         .py(design::space::MD)
