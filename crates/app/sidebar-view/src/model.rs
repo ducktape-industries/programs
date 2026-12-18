@@ -1,8 +1,9 @@
-//! Desk's rows as one state machine: what the store holds, what each opening, notice, arrival in
-//! the workspace, program's titles, endings and items, star, clear and placing by hand do to them,
-//! and the order they show in. The view hands it the host's events and writes what it answers.
+//! Desk's rows as one state machine: what the store holds, what each opening, notice the person was
+//! told, program's titles, endings and items, star, clear and placing by hand do to them, and the
+//! order they show in. The view hands it the host's events and writes what it answers.
 use std::collections::{BTreeMap, BTreeSet};
 
+use attribution::{Kind, Notice, Strength};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
@@ -10,12 +11,11 @@ use view::methods::{
     ItemOf, ListRow, SlotItem, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows,
 };
 
-use crate::workspace;
+use crate::notifier::Filed;
 
 pub(crate) const OPEN: &str = "open/";
-pub(crate) const PUSHED: &str = "pushed/";
-pub(crate) const ARRIVED: &str = "arrived";
-pub(crate) const RETIRED: [&str; 2] = ["group/", "in/"];
+pub(crate) const NOTICED: &str = "noticed";
+pub(crate) const RETIRED: [&str; 4] = ["group/", "in/", "pushed/", "arrived"];
 
 /// One row the user has: an item they opened, or one a notice pushed to them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
@@ -39,46 +39,28 @@ impl OpenItem {
 
 /// What the store holds at one key, as a change to it reads back.
 pub(crate) enum Kept {
-    Handled(Option<u64>),
-    Arrived(Option<u64>),
+    Noticed(Option<u64>),
 }
 
 pub(crate) fn open_key(program: &str, item: &str) -> String {
     format!("{OPEN}{}.{}", hex(program), hex(item))
 }
 
-pub(crate) fn pushed_key(program: &str, item: &str) -> String {
-    format!("{PUSHED}{}.{}", hex(program), hex(item))
-}
-
 fn hex(text: &str) -> String {
     text.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn pushed_of(key: &str) -> Option<(String, String)> {
-    let (program, item) = key.strip_prefix(PUSHED)?.split_once('.')?;
-    Some((unhex(program)?, unhex(item)?))
-}
-
-fn unhex(text: &str) -> Option<String> {
-    let pairs = (0..text.len()).step_by(2).map(|at| {
-        let pair = text.get(at..at + 2)?;
-        u8::from_str_radix(pair, 16).ok()
-    });
-    String::from_utf8(pairs.collect::<Option<Vec<u8>>>()?).ok()
-}
-
-/// The rows and the newest unread post each address was listed for, as the store holds them, the
-/// last workspace arrival taken in, what the centre holds unread (`slot.unread`) with the rows it
-/// dots, the item each program's notifier told an address belongs to (`slot.items_of`), the id
-/// each program renamed since runs under now, as the programs role's `Renames` say, and whether
-/// those were heard since Desk last asked for them.
+/// The rows and the last of the person's notices Desk has read, as the store holds them, whether
+/// Desk has read up to the newest since it loaded, what the centre holds unread (`slot.unread`)
+/// with the rows it dots, the item each program's notifier told an address belongs to
+/// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
+/// `Renames` say, and whether those were heard since Desk last asked for them.
 #[derive(Default)]
 pub(crate) struct Rows {
     pub(crate) open: BTreeMap<String, OpenItem>,
     pub(crate) unread: BTreeSet<String>,
-    pub(crate) handled: BTreeMap<String, u64>,
-    pub(crate) arrived: Option<u64>,
+    pub(crate) noticed: Option<u64>,
+    pub(crate) caught_up: bool,
     pub(crate) listed_unread: Vec<SlotUnreadItem>,
     pub(crate) itemed: BTreeSet<String>,
     pub(crate) told: BTreeMap<(String, String), String>,
@@ -99,25 +81,29 @@ pub(crate) enum Belongs {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Writes {
     pub(crate) open: Vec<(String, OpenItem)>,
-    pub(crate) handled: Vec<(String, u64)>,
     pub(crate) dropped: Vec<String>,
-    pub(crate) arrived: Option<u64>,
+    pub(crate) noticed: Option<u64>,
 }
 
 impl Writes {
     pub(crate) fn is_empty(&self) -> bool {
-        self.open.is_empty()
-            & self.handled.is_empty()
-            & self.dropped.is_empty()
-            & self.arrived.is_none()
+        self.open.is_empty() & self.dropped.is_empty() & self.noticed.is_none()
     }
 
     fn extend(&mut self, more: Writes) {
         self.open.extend(more.open);
-        self.handled.extend(more.handled);
         self.dropped.extend(more.dropped);
-        self.arrived = more.arrived.or(self.arrived);
+        self.noticed = more.noticed.or(self.noticed);
     }
+}
+
+pub(crate) fn raises_a_row(notice: &Notice, catching_up: bool) -> bool {
+    let told = match notice.strength {
+        Strength::Ring | Strength::Alert => true,
+        Strength::Present => !catching_up,
+        Strength::Quiet => false,
+    };
+    told & matches!(notice.change.kind, Kind::Added)
 }
 
 impl Rows {
@@ -376,20 +362,6 @@ impl Rows {
             taken.insert(onto, merged);
             writes.dropped.push(key.clone());
         }
-        let marks = self.handled.iter().filter(|_| self.heard_renames);
-        for (key, posted) in marks {
-            let Some((program, item)) = pushed_of(key) else {
-                continue;
-            };
-            let moved = pushed_key(&self.current(&program), &item);
-            if moved == *key {
-                continue;
-            }
-            if !self.handled.contains_key(&moved) {
-                writes.handled.push((moved, *posted));
-            }
-            writes.dropped.push(key.clone());
-        }
         writes.open = (taken.into_iter())
             .filter(|(key, row)| self.open.get(key) != Some(row))
             .collect();
@@ -419,87 +391,31 @@ impl Rows {
             .collect()
     }
 
-    pub(crate) fn settled(&self, windows: &SlotWindows, unread: Option<&SlotUnread>) -> Writes {
-        match (unread, self.heard_renames) {
-            (Some(unread), true) => self.unread_moved(windows, unread),
-            _ => Writes::default(),
+    pub(crate) fn started(&self, head: u64) -> Writes {
+        Writes {
+            noticed: self.noticed.is_none().then_some(head),
+            ..Writes::default()
         }
     }
 
-    pub(crate) fn unread_moved(&self, windows: &SlotWindows, unread: &SlotUnread) -> Writes {
+    pub(crate) fn noticed(
+        &self,
+        windows: &SlotWindows,
+        read: Option<u64>,
+        told: &[Filed],
+    ) -> Writes {
         let mut writes = Writes::default();
         if filer(windows) != Some(windows.here) {
             return writes;
         }
-        let items = unread.items.iter().filter(|row| !row.item.is_empty());
-        let listed: BTreeMap<String, (String, &SlotUnreadItem)> = items
-            .map(|row| {
-                let program = self.current(&row.program);
-                (pushed_key(&program, &row.item), (program, row))
-            })
-            .collect();
         let mut place = self.next_place();
-        for (key, (program, row)) in &listed {
-            let is_a_new_post = (self.handled.get(key)).is_none_or(|handled| row.posted > *handled);
-            if !is_a_new_post {
-                continue;
-            }
-            let Some(belongs) = self.belongs(program, &row.item) else {
-                continue;
+        for told in told {
+            let program = self.current(&told.program);
+            let item = match self.belongs(&program, &told.item) {
+                Some(Belongs::Nowhere) => continue,
+                Some(Belongs::To(item)) => item,
+                None => told.item.clone(),
             };
-            writes.handled.push((key.clone(), row.posted));
-            let Belongs::To(item) = belongs else {
-                continue;
-            };
-            let open = open_key(program, &item);
-            let held =
-                self.open.contains_key(&open) | writes.open.iter().any(|(at, _)| *at == open);
-            if held {
-                continue;
-            }
-            let item = OpenItem {
-                program: program.clone(),
-                item,
-                title: row.title.clone(),
-                place,
-                favourite: false,
-                pushed: false,
-            };
-            place += 1;
-            writes.open.push((open, item));
-        }
-        writes.dropped = self
-            .handled
-            .keys()
-            .filter(|key| !listed.contains_key(*key))
-            .cloned()
-            .collect();
-        writes
-    }
-
-    pub(crate) fn admitted(&self, windows: &SlotWindows, page: &hierarchy::Arrivals) -> Writes {
-        let mut writes = Writes::default();
-        if filer(windows) != Some(windows.here) {
-            return writes;
-        }
-        let Some(point) = self.arrived else {
-            writes.arrived = Some(page.last);
-            return writes;
-        };
-        let fresh: Vec<&hierarchy::Arrival> = (page.arrived.iter())
-            .filter(|arrival| arrival.number > point)
-            .collect();
-        let reached = match (page.arrived.is_empty(), fresh.last()) {
-            (true, _) => page.last.max(point),
-            (false, Some(arrival)) => arrival.number,
-            (false, None) => point,
-        };
-        let mut place = self.next_place();
-        for arrival in fresh {
-            let Some((program, item)) = workspace::resource(&arrival.address) else {
-                continue;
-            };
-            let program = self.current(&program);
             let key = open_key(&program, &item);
             let held = self.open.contains_key(&key) | writes.open.iter().any(|(at, _)| *at == key);
             if held {
@@ -508,7 +424,7 @@ impl Rows {
             let row = OpenItem {
                 program,
                 item,
-                title: String::new(),
+                title: told.title.clone(),
                 place,
                 favourite: false,
                 pushed: false,
@@ -516,9 +432,7 @@ impl Rows {
             place += 1;
             writes.open.push((key, row));
         }
-        if reached != point {
-            writes.arrived = Some(reached);
-        }
+        writes.noticed = read.filter(|read| self.noticed.is_none_or(|point| *read > point));
         writes
     }
 
@@ -611,29 +525,17 @@ impl Rows {
         for (key, item) in &writes.open {
             self.open.insert(key.clone(), item.clone());
         }
-        for (key, posted) in &writes.handled {
-            self.handled.insert(key.clone(), *posted);
-        }
         for key in &writes.dropped {
-            self.forget(key);
+            self.open.remove(key);
         }
-        if writes.arrived.is_some() {
-            self.arrived = writes.arrived;
+        if writes.noticed.is_some() {
+            self.noticed = writes.noticed;
         }
     }
 
-    fn forget(&mut self, key: &str) {
-        self.open.remove(key);
-        self.handled.remove(key);
-    }
-
-    pub(crate) fn kept(&mut self, key: &str, kept: Kept) {
+    pub(crate) fn kept(&mut self, kept: Kept) {
         match kept {
-            Kept::Handled(Some(posted)) => {
-                self.handled.insert(key.to_owned(), posted);
-            }
-            Kept::Arrived(point) => self.arrived = point,
-            Kept::Handled(None) => self.forget(key),
+            Kept::Noticed(point) => self.noticed = point,
         }
     }
 

@@ -34,9 +34,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   dark; it marks the sweep done only once those are handed, so a failed read sweeps again.
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
-  The view lists an item with a newer unread post than it listed before, and dots each row whose
-  item is here: the centre owns read, so a read anywhere on the device takes the dot away. A host
-  before level 65 refuses it `unknown_request`, and no row is dotted or listed by a notice.
+  The view dots each row whose item is here: the centre owns read, so a read anywhere on the
+  device takes the dot away. The list raises no row: a row comes from a notice the person was
+  told (below). A host before level 65 refuses it `unknown_request`, and no row is dotted.
   Pressing a row, in Desk or Workspace, reads every notice its item holds (`read.rs`): for each
   unread row the centre files under it, the view asks the oldest unread link (`slot.oldest_unread`),
   and tells that link's conversation read through its own newest message (conversations' `Newest`
@@ -106,8 +106,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`, or `slot.showing`
-from an app that predates it) other than the sidebar's own looks, a notice, an entry's arrival in the
-workspace, or a double click on an item line of Workspace, or Put on Desk or Star in an item
+from an app that predates it) other than the sidebar's own looks, a notice the person was told
+(below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
 line's menu, taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 stays, and the new item gets a row of its own), renamed only by a
@@ -118,6 +118,23 @@ the titles and the endings of the rows it holds of that program, asks afresh whe
 change, and lets the ask go when the program leaves
 `slot.titled`.
 
+A notice raises a row only where the person was told of it, as the notifications role
+(attribution) says, never where Desk judges some activity worth a row (orthory QA 6031/6032,
+task 1631). Only the copy that files notices (`slot.windows`, below) reads them: attribution's
+`Notices` to the session's account after Desk's point, a page at a time, as a standing question
+that the next block with a new notice answers again. A notice raises a row when it adds a
+relation at `ring` or `alert`, or at `present` while Desk follows as it happens, not on the pages
+it catches up on after it loads; a `quiet` one, a withdrawal or a transfer raises none. Its item
+is the one the sidebar's notifier files it under (`notifier::filed`: the program of the place its
+object sits at and the item that place's label names), read through the renames and folded by
+its program's items as any row is. A notice about an item already a row adds nothing, and after
+each page Desk moves its point to the page's last notice, so a row the person removed stays gone
+until a later notice. A notice the host or node did not answer keeps the point where it was for
+the next page, as the notifier keeps its place; one its program will not word is passed. With no
+point yet, Desk reads attribution's `Head` and starts after it, so a first launch takes in only
+what comes from then on. Nothing else raises a row by itself: not the centre's unread list, and
+not an entry filed in Workspace.
+
 Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and
 matches no title. It asks each program `slot.itemed` names (`slot.items_of`) about the address of
 every row it holds of that program, the address of every notice `slot.unread` lists for it, and
@@ -126,10 +143,10 @@ the notifier also names as an item of its own, folds into that item's row: the i
 title and place and is starred if either was, and where the item had no row the folded row takes
 its key. A row at an address that is none of the program's items is dropped. Desk folds whenever
 its rows, a notifier's answers or `slot.itemed` change, so a row read from the store after its
-program answered folds as it loads. A notice about an
-address of such a program lists no row until the notifier has answered, then the row of the item
-it belongs to, and that row carries the notice's dot. Rows of a program `slot.itemed` does not
-name stay as they were written.
+program answered folds as it loads. A notice about an address of such a program raises the row
+of the item the notifier says it belongs to, and that row carries the notice's dot; one the
+notifier has not answered yet raises a row at its address, which folds once it answers, and one
+of no item raises none. Rows of a program `slot.itemed` does not name stay as they were written.
 
 A row is kept under the id its program runs under now, which the programs role owns. A program
 renamed since (chat to `ducktape-industries/chat`) is still named by its former id in rows stored
@@ -137,19 +154,16 @@ before the rename, in panes a device kept since, and by another device or an old
 each of those would otherwise give one item a second row. Desk reads the role's `Renames` at its
 `Roster`'s height when it attaches, when its network changes and on every block that writes to
 programs (`program.changes`), so a rename that lands while the app runs is taken in as it lands.
-Every program id that reaches Desk (an opening, the front pane, a notice, a workspace arrival, a
-star, a program's titles, endings and items) is read through those renames before Desk keys a row
+Every program id that reaches Desk (an opening, the front pane, a notice, a star, a program's
+titles, endings and items) is read through those renames before Desk keys a row
 by it or asks a notifier about it. A row stored under a former id folds as rows fold by item, at
 every point Desk folds: into the same item's row under the current id, which keeps its title,
 takes the earlier place of the two with that row's rank, and is starred if either was; where there
-was none the folded row moves there with its place and rank. A `pushed/` mark kept under a former
-id moves to the current id, so a notice already taken in does not raise its row again. Desk
-marks the renames unheard each time it asks for them, and until the answer lands it takes no
-notice into rows and moves no `pushed/` mark: a mark stored under a former id waits for the
-renames instead of being taken for a new post and dropped. A refused read leaves them unheard,
-logged, until the next block of programs or a reopened node link (`program.changes`) asks again.
-Openings, arrivals and stars still land meanwhile, each under the id Desk can read then, and fold
-once the renames are heard.
+was none the folded row moves there with its place and rank. Desk marks the renames unheard each
+time it asks for them, and until the answer lands it reads no notices, so no notice raises a row
+under a former id. A refused read leaves them unheard, logged, until the next block of programs
+or a reopened node link (`program.changes`) asks again. Openings and stars still land meanwhile,
+each under the id Desk can read then, and fold once the renames are heard.
 
 Desk's rows follow the reader across the account's approved devices. Each row is three fields
 of the sidebar's shared settings, kept sealed in the sidebar's personal Files folder through
@@ -164,17 +178,8 @@ The device store keeps three kinds of key:
 
 - `open/<hex program>.<hex item>`: the rows kept here before Desk followed the account; read
   only to offer them as first values, never written.
-- `pushed/<hex program>.<hex address>`: the newest unread post the view listed for the address a
-  notice names (an item, or an address inside one), so a
-  relaunch does not list it again and a row the user removed stays gone until a later post. It is
-  dropped once the centre answers an unread list that no longer names the item; until the centre
-  answers one (or on a host that refuses `slot.unread`), none is dropped.
-- `arrived`: the last arrival number of the hierarchy's `Arrivals` that Desk has taken in. Only
-  the window that files notices (the first one listed) takes arrivals in: it stands `Arrivals`
-  after this point for a screenful, appends each arrived entry that is not a row yet, in order,
-  and moves the point to the end of the page it read, or to the answer's `last` when the page is
-  empty, then stands the next page. With no point yet it asks for none and starts at `last`, so a
-  first launch takes in only what arrives from then on.
+- `noticed`: Desk's point in the person's notices on this device, the number of the last one it
+  has read, so a relaunch reads on from there and raises no row twice.
 - `shape/…`: the sidebar's own shape, which every sidebar built anew (an app launch, another
   network, another account seated) reads back once as it starts: `shape/mode` the way picked below
   the picker, `shape/held/<hex>` each Workspace folder or entry left unfolded and
@@ -186,7 +191,8 @@ The device store keeps three kinds of key:
   host refuses neither applies nor writes anything.
 The per-device groups this view once kept (`group/` and `in/` keys) are removed as it loads: which
 folder a thing sits in is the network's one Workspace, the hierarchy program, and no title or
-device says it. A row's section is whether it is starred.
+device says it. So are the `pushed/` marks and the `arrived` point of the unread posts and
+Workspace arrivals that raised rows before only notices did. A row's section is whether it is starred.
 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, a row dragged onto another of its section
@@ -267,7 +273,7 @@ its caption and its words or lines. It follows the row the pointer moves to at o
 read before go, and closes when the pointer leaves the sidebar or a row is opened.
 
 The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
-what the store holds, what each opening, retitle, notice and placing adds, which section each row
+what the store holds, what each opening, retitle, notice the person was told and placing adds, which section each row
 is in, and the order the rows show in. `crates/app/sidebar-view/src/workspace.rs` reads the
 Workspace (each unfolded level, the reader's direct rooms, each unfolded program's Ungrouped, which entries hold something), decides where a held line or folder lands, and
 sends its ops; it keeps nothing of the hierarchy but what it last read.

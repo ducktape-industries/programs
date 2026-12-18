@@ -1,5 +1,5 @@
-//! The sidebar's rows over the host's events, natively: what an opening, a retitle, a notice, a
-//! star and a removal write, and the order the rows show in.
+//! The sidebar's rows over the host's events, natively: what an opening, a retitle, a notice the
+//! person was told, a star and a removal write, and the order the rows show in.
 use view::methods::{SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindow, SlotWindows};
 
 use abi::BlobId;
@@ -12,7 +12,8 @@ use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 use view::wire::manifest::Manifest;
 
-use crate::model::{OpenItem, Rows, Writes, open_key, pushed_key};
+use crate::model::{OpenItem, Rows, Writes, open_key, raises_a_row};
+use crate::notifier::Filed;
 use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
 use hierarchy::{Hierarchy, Parent, Placed};
@@ -113,88 +114,143 @@ fn shown_items(rows: &Rows) -> Vec<String> {
         .collect()
 }
 
-fn arrivals(arrived: &[(u64, &str)], last: u64) -> hierarchy::Arrivals {
-    hierarchy::Arrivals {
-        arrived: (arrived.iter())
-            .map(|(number, item)| hierarchy::Arrival {
-                number: *number,
-                address: crate::workspace::address("chat", item).expect("a chat address"),
-            })
-            .collect(),
-        last,
+fn notified(program: &str, item: &str) -> Filed {
+    Filed {
+        program: program.into(),
+        item: item.into(),
+        title: format!("#{item}"),
     }
 }
+
+fn notice(
+    seq: u64,
+    strength: attribution::Strength,
+    kind: attribution::Kind,
+) -> attribution::Notice {
+    attribution::Notice {
+        change: attribution::Change {
+            seq,
+            source: attribution::Source {
+                program: "pages".into(),
+                object: attribution::Object {
+                    kind: "page".into(),
+                    id: format!("p{seq}"),
+                },
+            },
+            revision: 0,
+            recipient: READER,
+            reason: attribution::Reason::Mention,
+            kind,
+            detail: Vec::new(),
+            actor: attribution::Actor::Account(8),
+            cause: attribution::Cause::Direct,
+            height: seq,
+        },
+        strength,
+    }
+}
+
+const READER: u64 = 7;
 
 fn filer_here() -> SlotWindows {
     windows(1, 1, &[(1, "chat", "x")])
 }
 
 #[test]
-fn desk_with_no_point_takes_in_no_arrival_and_starts_at_the_last() {
-    let writes = Rows::default().admitted(&filer_here(), &arrivals(&[], 7));
-    let started = Writes {
-        arrived: Some(7),
-        ..Writes::default()
-    };
-    assert_eq!(writes, started);
+fn a_notice_raises_a_row_only_where_its_strength_told_the_person() {
+    use attribution::{Kind, Strength};
+    let cases = [
+        (Strength::Ring, true, true),
+        (Strength::Alert, true, true),
+        (Strength::Present, true, false),
+        (Strength::Quiet, false, false),
+    ];
+    for (strength, followed_live, caught_up_on) in cases {
+        let added = notice(1, strength, Kind::Added);
+        assert_eq!(
+            raises_a_row(&added, false),
+            followed_live,
+            "{strength:?} as it happens"
+        );
+        assert_eq!(
+            raises_a_row(&added, true),
+            caught_up_on,
+            "{strength:?} caught up on"
+        );
+    }
+    let withdrawn = notice(1, Strength::Alert, Kind::Withdrawn);
+    assert!(
+        !raises_a_row(&withdrawn, false),
+        "a withdrawal raises nothing"
+    );
 }
 
 #[test]
-fn a_page_of_arrivals_appends_each_below_the_rows_and_moves_the_point_to_the_pages_end() {
+fn desk_with_no_point_starts_at_the_newest_notice_and_keeps_a_point_it_has() {
+    let started = Writes {
+        noticed: Some(7),
+        ..Writes::default()
+    };
+    assert_eq!(Rows::default().started(7), started);
+    let kept = Rows {
+        noticed: Some(3),
+        ..Rows::default()
+    };
+    assert!(kept.started(7).is_empty());
+}
+
+#[test]
+fn notices_append_a_row_each_below_the_rows_and_move_the_point_to_the_last_read() {
     let mut rows = Rows {
-        arrived: Some(3),
+        noticed: Some(3),
         ..Rows::default()
     };
     let writes = rows.opened(&opened(1, "pages", "7", "Plans"));
     applied(&mut rows, writes);
-    let writes = rows.admitted(&filer_here(), &arrivals(&[(4, "a"), (5, "b")], 9));
-    assert_eq!(
-        writes.arrived,
+    let writes = rows.noticed(
+        &filer_here(),
         Some(5),
-        "the next page starts after 5, not at last"
+        &[notified("chat", "a"), notified("chat", "b")],
     );
+    assert_eq!(writes.noticed, Some(5));
     applied(&mut rows, writes);
     assert_eq!(shown_items(&rows), ["7", "a", "b"]);
+    assert_eq!(rows.noticed, Some(5));
 }
 
 #[test]
-fn an_empty_page_of_arrivals_moves_the_point_to_last() {
-    let rows = Rows {
-        arrived: Some(3),
-        ..Rows::default()
-    };
-    let writes = rows.admitted(&filer_here(), &arrivals(&[], 6));
-    let moved = Writes {
-        arrived: Some(6),
-        ..Writes::default()
-    };
-    assert_eq!(writes, moved, "what arrived after 3 has left the workspace");
-}
-
-#[test]
-fn an_arrival_already_a_row_or_already_taken_in_adds_no_row() {
+fn a_notice_about_a_row_already_there_adds_none_and_the_point_never_moves_back() {
     let mut rows = Rows {
-        arrived: Some(4),
+        noticed: Some(6),
         ..Rows::default()
     };
     let writes = rows.opened(&opened(1, "chat", "a", "#a"));
     applied(&mut rows, writes);
-    let writes = rows.admitted(&filer_here(), &arrivals(&[(4, "z"), (5, "a"), (6, "b")], 6));
-    let added: Vec<&str> = (writes.open.iter())
-        .map(|(_, item)| item.item.as_str())
-        .collect();
-    assert_eq!(added, ["b"]);
-    assert_eq!(writes.arrived, Some(6));
+    let writes = rows.noticed(&filer_here(), Some(4), &[notified("chat", "a")]);
+    assert!(writes.is_empty());
+    let writes = rows.noticed(
+        &filer_here(),
+        Some(8),
+        &[notified("chat", "b"), notified("chat", "b")],
+    );
+    assert_eq!(
+        writes.open.len(),
+        1,
+        "two notices about one item raise one row"
+    );
 }
 
 #[test]
-fn only_the_filer_window_takes_arrivals_in() {
+fn only_the_filer_window_takes_notices_in() {
     let rows = Rows {
-        arrived: Some(1),
+        noticed: Some(1),
         ..Rows::default()
     };
     let other = windows(2, 1, &[(1, "chat", "x"), (2, "chat", "y")]);
-    assert!(rows.admitted(&other, &arrivals(&[(2, "a")], 2)).is_empty());
+    assert!(
+        rows.noticed(&other, Some(2), &[notified("chat", "a")])
+            .is_empty()
+    );
 }
 
 #[test]
@@ -343,39 +399,16 @@ fn a_title_lands_only_on_the_row_of_the_item_it_names() {
 }
 
 #[test]
-fn an_unread_item_lists_its_row_once_and_a_removed_row_stays_gone_until_a_later_post() {
+fn an_item_unread_in_the_centre_raises_no_row_and_the_row_a_notice_raised_wears_its_dot() {
     let mut rows = Rows::default();
-    let front = windows(1, 1, &[(1, "pages", "7")]);
-    let mention = unread(&[("chat", "general", 12)]);
-    let writes = rows.unread_moved(&front, &mention);
-    assert_eq!(writes.open.len(), 1);
-    assert_eq!(writes.handled, vec![(pushed_key("chat", "general"), 12)]);
-    applied(&mut rows, writes);
-    let removed = rows.removed(&open_key("chat", "general"));
-    applied(&mut rows, removed);
+    rows.heard_unread(&unread(&[("chat", "general", 12)]));
     assert!(
-        rows.unread_moved(&front, &mention).is_empty(),
-        "a post already listed never brings it back"
+        rows.open.is_empty(),
+        "the centre's unread list raises nothing"
     );
-    let later = unread(&[("chat", "general", 20)]);
-    assert_eq!(
-        rows.unread_moved(&front, &later).open.len(),
-        1,
-        "a later post lists it again"
-    );
-}
-
-#[test]
-fn only_the_filing_copy_lists_and_an_item_read_in_the_centre_drops_its_post() {
-    let mut rows = Rows::default();
-    let behind = windows(2, 1, &[(1, "pages", "7"), (2, "chat", "x")]);
-    let mention = unread(&[("chat", "general", 10)]);
-    assert!(rows.unread_moved(&behind, &mention).is_empty());
-    let front = windows(1, 1, &[(1, "pages", "7")]);
-    let listed = rows.unread_moved(&front, &mention);
-    applied(&mut rows, listed);
-    let read = rows.unread_moved(&front, &unread(&[]));
-    assert_eq!(read.dropped, vec![pushed_key("chat", "general")]);
+    let raised = rows.noticed(&filer_here(), Some(12), &[notified("chat", "general")]);
+    applied(&mut rows, raised);
+    assert!(rows.is_unread("chat", "general"));
 }
 
 #[test]
@@ -386,7 +419,7 @@ fn the_dot_is_the_centres_unread_wherever_it_was_read_and_a_row_already_there_st
     let elsewhere = windows(1, 1, &[(1, "pages", "7")]);
     let mention = unread(&[("chat", "dm", 12)]);
     rows.heard_unread(&mention);
-    let listed = rows.unread_moved(&elsewhere, &mention);
+    let listed = rows.noticed(&elsewhere, Some(12), &[notified("chat", "dm")]);
     assert!(
         listed.open.is_empty(),
         "the row already there is not written again"
@@ -409,11 +442,15 @@ fn with_no_window_focused_the_lowest_window_files_and_the_open_item_lights() {
         ..windows(here, 1, &[(1, "chat", "dm"), (2, "pages", "7")])
     };
     let mention = unread(&[("chat", "dm", 10)]);
+    let told = [notified("chat", "dm")];
     assert!(
-        rows.unread_moved(&unfocused(2), &mention).is_empty(),
+        rows.noticed(&unfocused(2), Some(10), &told).is_empty(),
         "one copy files"
     );
-    assert_eq!(rows.unread_moved(&unfocused(1), &mention).handled.len(), 1);
+    assert_eq!(
+        rows.noticed(&unfocused(1), Some(10), &told).noticed,
+        Some(10)
+    );
     rows.heard_unread(&mention);
     assert!(
         rows.unread.contains(&open_key("chat", "dm")),
@@ -425,7 +462,7 @@ fn with_no_window_focused_the_lowest_window_files_and_the_open_item_lights() {
 fn a_listed_item_keeps_its_place_when_opened_and_opening_it_reads_nothing_here() {
     let mut rows = Rows::default();
     let front = windows(1, 1, &[(1, "pages", "7")]);
-    let listed = rows.unread_moved(&front, &unread(&[("chat", "general", 10)]));
+    let listed = rows.noticed(&front, Some(10), &[notified("chat", "general")]);
     applied(&mut rows, listed);
     let renamed = rows.opened(&retitled(1, "chat", "general", "#lobby"));
     assert_eq!(renamed.open[0].1.title, "#lobby");
@@ -481,7 +518,7 @@ fn a_retitle_renames_its_row_keeping_its_star_and_an_empty_title_keeps_the_one_k
         "an empty title keeps the one kept"
     );
     let front = windows(1, 1, &[(1, "pages", "7")]);
-    let listed = rows.unread_moved(&front, &unread(&[("chat", "general", 10)]));
+    let listed = rows.noticed(&front, Some(10), &[notified("chat", "general")]);
     assert_eq!(listed.open[0].1.title, "#general");
 }
 
@@ -1178,35 +1215,110 @@ fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
 }
 
 #[test]
-fn desk_starts_at_the_last_arrival_then_appends_each_entry_filed_after() {
-    use view::methods::WatchSlotWindows;
+fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_the_person() {
+    use attribution::{Attribution, Kind, PageResponse, Strength};
+    use conversations::Conversations;
+    use std::cell::RefCell;
+    use view::methods::{HostSession, Session, WatchSlotUnread, WatchSlotWindows};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/old", Parent::Top));
     shared(&cx, &tree);
-    let node = cx.host().stand::<Hierarchy>();
+    let workspace = cx.host().stand::<Hierarchy>();
+    cx.host().handle::<Asked<Programs>>(|query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 10,
+                programs: Vec::new(),
+                views: Vec::new(),
+            },
+            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    let record = Rc::new(RefCell::new(vec![notice(2, Strength::Alert, Kind::Added)]));
+    let answering = record.clone();
+    cx.host().handle::<Asked<Attribution>>(move |query| {
+        Ok(match query {
+            attribution::Query::Head => attribution::Reply::Head(3),
+            attribution::Query::Notices {
+                recipient: READER,
+                after,
+                ..
+            } => attribution::Reply::Notices(PageResponse {
+                height: 1,
+                items: (answering.borrow().iter())
+                    .filter(|notice| notice.change.seq > after)
+                    .cloned()
+                    .collect(),
+                next: None,
+            }),
+            other => panic!("Desk asked attribution {other:?}"),
+        })
+    });
+    let notices = cx.host().stand::<Attribution>();
+    cx.host().handle::<Asked<Conversations>>(|query| {
+        Ok(match query {
+            conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
+            conversations::Query::Label { resource } => {
+                conversations::Reply::Label(Some(conversations::Label {
+                    title: format!("#{}", resource.id),
+                    path: vec![resource.id],
+                }))
+            }
+            other => panic!("Desk asked conversations {other:?}"),
+        })
+    });
+    let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
-    cx.host().never::<Asked<Programs>>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        signer: "aa01".into(),
+        account: Some(READER),
+        connected: true,
+        ..Session::default()
+    });
     slot_windows.send(windows(1, 1, &[(1, "chat", "x")]));
+    centre.send(unread(&[("chat", "general", 9)]));
+    cx.run_until_parked();
+    let row = |cx: &TestAppContext, program: &str, item: &str| {
+        cx.find(&format!("row-{}", open_key(program, item)))
+            .is_some()
+    };
+    assert!(
+        !row(&cx, "pages", "p2"),
+        "a notice from before Desk first read raises nothing"
+    );
+    assert_eq!(cx.host().kept::<u64>("noticed"), Some(3));
+    assert!(
+        !row(&cx, "chat", "general"),
+        "an item unread in the centre raises no row"
+    );
+
+    record.borrow_mut().extend([
+        notice(4, Strength::Quiet, Kind::Added),
+        notice(5, Strength::Alert, Kind::Added),
+        notice(6, Strength::Present, Kind::Added),
+    ]);
+    notices.moved();
+    cx.run_until_parked();
+    assert!(row(&cx, "pages", "p5"), "an alert raises its row");
+    assert!(
+        row(&cx, "pages", "p6"),
+        "a present notice heard as it happens raises its row"
+    );
+    assert!(!row(&cx, "pages", "p4"), "a quiet one raises none");
+    assert_eq!(cx.host().kept::<u64>("noticed"), Some(6));
+
+    tree.put(Parent::Top, filed("chat/later", Parent::Top));
+    workspace.moved();
     cx.run_until_parked();
     assert!(
-        cx.find(&format!("row-{}", open_key("chat", "old")))
-            .is_none(),
-        "what arrived before Desk first read arrivals stays out"
+        !row(&cx, "chat", "later"),
+        "an entry filed in Workspace raises no row"
     );
-    tree.put(Parent::Top, filed("chat/first", Parent::Top));
-    tree.put(Parent::Top, filed("chat/second", Parent::Top));
-    node.moved();
-    cx.run_until_parked();
-    for item in ["first", "second"] {
-        assert!(
-            cx.find(&format!("row-{}", open_key("chat", item)))
-                .is_some(),
-            "{item}, filed after, arrives in Desk"
-        );
-    }
 }
 
 #[test]
@@ -1342,27 +1454,6 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
     assert!(
         cx.find("sidebar-preview").is_none(),
         "leaving the sidebar closes it"
-    );
-}
-
-#[test]
-fn until_the_centre_answers_its_unread_list_no_listed_post_is_dropped() {
-    let mut rows = Rows::default();
-    rows.renames_heard(std::collections::BTreeMap::new());
-    let front = windows(1, 1, &[(1, "pages", "7")]);
-    let mention = unread(&[("chat", "general", 12)]);
-    let listed = rows.settled(&front, Some(&mention));
-    applied(&mut rows, listed);
-    let removed = rows.removed(&open_key("chat", "general"));
-    applied(&mut rows, removed);
-    assert!(
-        rows.settled(&front, None).is_empty(),
-        "an unread list not heard yet, or refused by an older host, drops nothing"
-    );
-    assert!(rows.handled.contains_key(&pushed_key("chat", "general")));
-    assert!(
-        rows.settled(&front, Some(&mention)).is_empty(),
-        "the removed row stays gone"
     );
 }
 
@@ -2816,40 +2907,38 @@ fn a_program_that_names_no_address_its_own_item_folds_nothing() {
 }
 
 #[test]
-fn a_notice_about_an_address_lists_its_items_row_once_told_and_a_removed_row_stays_gone() {
+fn a_notice_about_an_address_raises_its_items_row_and_one_of_no_item_raises_none() {
     let mut rows = Rows::default();
     rows.heard_itemed(vec!["pages".into(), "task".into()]);
     let front = windows(1, 1, &[(1, "chat", "x")]);
-    let mention = unread(&[("pages", "7/2", 12), ("task", "channel-1", 13)]);
-    rows.heard_unread(&mention);
-    assert!(
-        rows.unread_moved(&front, &mention).is_empty(),
-        "held until each program says whose the address is"
-    );
+    rows.heard_unread(&unread(&[("pages", "7/2", 12)]));
     told(&mut rows, "pages", &[("7/2", "7"), ("7", "7")]);
     told(&mut rows, "task", &[("channel-1", "")]);
-    let listed = rows.unread_moved(&front, &mention);
-    let handled = [
-        (pushed_key("pages", "7/2"), 12),
-        (pushed_key("task", "channel-1"), 13),
-    ];
-    assert_eq!(listed.handled, handled);
-    let keys: Vec<&String> = listed.open.iter().map(|(key, _)| key).collect();
+    let raised = rows.noticed(
+        &front,
+        Some(13),
+        &[notified("pages", "7/2"), notified("task", "channel-1")],
+    );
+    let keys: Vec<&String> = raised.open.iter().map(|(key, _)| key).collect();
     assert_eq!(
         keys,
         [&open_key("pages", "7")],
-        "an address of no item lists no row"
+        "an address of no item raises no row"
     );
-    applied(&mut rows, listed);
+    applied(&mut rows, raised);
     assert!(
         rows.is_unread("pages", "7"),
         "the item's row carries the dot of a notice about an address inside it"
     );
-    let removed = rows.removed(&open_key("pages", "7"));
-    applied(&mut rows, removed);
-    assert!(
-        rows.unread_moved(&front, &mention).is_empty(),
-        "a post already listed never brings the row back"
+    let raised = rows.noticed(&front, Some(14), &[notified("pages", "9/1")]);
+    applied(&mut rows, raised);
+    told(&mut rows, "pages", &[("9/1", "9"), ("9", "9")]);
+    let folded = rows.folded();
+    applied(&mut rows, folded);
+    assert_eq!(
+        shown_items(&rows),
+        ["7", "9"],
+        "an address its program had not placed yet folds into its item once told"
     );
 }
 
@@ -3238,7 +3327,6 @@ fn a_row_kept_under_a_programs_former_id_moves_to_the_id_it_runs_under_now() {
         kept_row("chat", "general", 0, true),
         kept_row("notes", "n1", 1, false),
     ]);
-    rows.handled.insert(pushed_key("chat", "general"), 7);
     assert!(
         rows.folded().is_empty(),
         "nothing moves before the renames are read"
@@ -3254,8 +3342,6 @@ fn a_row_kept_under_a_programs_former_id_moves_to_the_id_it_runs_under_now() {
         (now, 0, true)
     );
     assert!(rows.open.contains_key(&open_key("notes", "n1")));
-    assert_eq!(rows.handled.get(&pushed_key(now, "general")), Some(&7));
-    assert!(!rows.handled.contains_key(&pushed_key("chat", "general")));
     assert!(rows.folded().is_empty());
 }
 
@@ -3425,24 +3511,10 @@ fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lan
 }
 
 #[test]
-fn notices_wait_for_the_renames_so_a_mark_under_a_former_id_survives_the_first_load() {
+fn a_notice_under_a_programs_former_id_raises_its_row_under_the_id_it_runs_under_now() {
     let mut rows = Rows::default();
-    rows.handled.insert(pushed_key("chat", "general"), 7);
-    let front = windows(1, 1, &[(1, "pages", "7")]);
-    let now = "ducktape-industries/chat";
-    let listed = unread(&[(now, "general", 7)]);
-    assert!(
-        rows.settled(&front, Some(&listed)).is_empty(),
-        "a store read before the renames settles no notice"
-    );
-    assert!(rows.folded().is_empty(), "nor moves a mark");
     rows.renames_heard(chat_renamed());
-    let folded = rows.folded();
-    applied(&mut rows, folded);
-    assert_eq!(rows.handled.get(&pushed_key(now, "general")), Some(&7));
-    assert!(
-        rows.settled(&front, Some(&listed)).is_empty(),
-        "the moved mark keeps the removed row gone and drops nothing"
-    );
-    assert!(rows.open.is_empty());
+    let raised = rows.noticed(&filer_here(), Some(7), &[notified("chat", "general")]);
+    let keys: Vec<&String> = raised.open.iter().map(|(key, _)| key).collect();
+    assert_eq!(keys, [&open_key("ducktape-industries/chat", "general")]);
 }

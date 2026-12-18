@@ -299,7 +299,7 @@ async fn standing(host: &Host, account: u64) -> Result<Vec<Change>, view::host::
     }
 }
 
-fn unanswered(failed: &view::host::Error) -> bool {
+pub(crate) fn unanswered(failed: &view::host::Error) -> bool {
     let code = failed.code.as_str();
     let transport = [
         refusal::NOT_CONNECTED,
@@ -394,28 +394,16 @@ async fn notice_of(
     if raised_by_its_programs_own_notifier(change) {
         return Ok(None);
     }
-    let source = Resource {
-        program: change.source.program.to_string(),
-        kind: change.source.object.kind.clone(),
-        id: change.source.object.id.clone(),
-    };
-    let conversations_program = <Conversations as Program>::NAME;
-    let a_message = source.program == conversations_program
-        && source.kind == conversations::attributed::MESSAGE;
+    let source = source_of(change);
+    let a_message = is_a_message(&source);
     let addressed = !a_message || conversations::attributed::addressed(&change.reason);
     if addressed == sweeping {
         return Ok(None);
     }
-    let Some(place) = place_of(host, &source, a_message).await? else {
+    let Some(at) = filed(host, change).await? else {
         return Ok(None);
     };
-    let Some(named) = host
-        .query(conversations::ask::Label { resource: place })
-        .await?
-    else {
-        return Ok(None);
-    };
-    let (item, title) = (named.path.join("/"), named.title);
+    let (item, title) = (at.item, at.title);
     let no_account_made_it = matches!(change.actor, Actor::Program(_) | Actor::System);
     let fresh = !first_run && !sweeping && !no_account_made_it;
     let said = match a_message {
@@ -447,6 +435,49 @@ fn raised_by_its_programs_own_notifier(change: &Change) -> bool {
         _ => &[],
     };
     own.contains(&reason.as_str())
+}
+
+/// Where a change is filed: its place's program, and the item and title that place's label names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Filed {
+    pub(crate) program: String,
+    pub(crate) item: String,
+    pub(crate) title: String,
+}
+
+pub(crate) async fn filed(
+    host: &Host,
+    change: &Change,
+) -> Result<Option<Filed>, view::host::Error> {
+    let source = source_of(change);
+    let Some(place) = place_of(host, &source, is_a_message(&source)).await? else {
+        return Ok(None);
+    };
+    let program = place.program.clone();
+    let Some(named) = host
+        .query(conversations::ask::Label { resource: place })
+        .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(Filed {
+        program,
+        item: named.path.join("/"),
+        title: named.title,
+    }))
+}
+
+fn source_of(change: &Change) -> Resource {
+    Resource {
+        program: change.source.program.to_string(),
+        kind: change.source.object.kind.clone(),
+        id: change.source.object.id.clone(),
+    }
+}
+
+fn is_a_message(source: &Resource) -> bool {
+    source.program == <Conversations as Program>::NAME
+        && source.kind == conversations::attributed::MESSAGE
 }
 
 async fn place_of(

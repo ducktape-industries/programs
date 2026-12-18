@@ -1,6 +1,6 @@
-//! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened, what
-//! was pushed to them and what arrived in the workspace; then Workspace, the network's one hierarchy
-//! and the reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
+//! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened and
+//! what they were told of; then Workspace, the network's one hierarchy and the reader's direct
+//! rooms, or Resources, every program on the rail with its Ungrouped and list.
 mod desk;
 mod model;
 mod notifier;
@@ -19,6 +19,7 @@ view::export_notifier!(SidebarNotices);
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
+use attribution::{Notice, PageRequest, PageResponse};
 use borsh::{BorshDeserialize, BorshSerialize};
 use programs::Programs;
 use serde::{Deserialize, Serialize};
@@ -28,16 +29,15 @@ use view::methods::{
     FolderAsk, FolderListing, FolderPage, FolderRow, HostSession, Hosted, ItemsOf, ListAsk,
     Listing, Method, SetSlotFindable, SlotAct, SlotCreate, SlotEndings, SlotFindable,
     SlotFolderList, SlotItem, SlotItemsOf, SlotList, SlotRail, SlotRow, SlotShowing, SlotTitles,
-    SlotUnread, SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotActables,
-    WatchSlotCreatables, WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail,
-    WatchSlotShowing, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows,
-    refusal,
+    SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotActables, WatchSlotCreatables,
+    WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail, WatchSlotShowing,
+    WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
 use view::{Point, Task, TextField};
 
-use model::{ARRIVED, Kept, OPEN, OpenItem, PUSHED, RETIRED, Rows, Writes};
+use model::{Kept, NOTICED, OPEN, OpenItem, RETIRED, Rows, Writes};
 use resources::{Line, Mark, Picked};
 use shape::{Read, Shape};
 use workspace::{Held, Holder, Landing};
@@ -81,8 +81,6 @@ pub struct Sidebar {
     #[serde(skip)]
     rail: SlotRail,
     #[serde(skip)]
-    unread: Option<SlotUnread>,
-    #[serde(skip)]
     pressed: BTreeMap<(String, String), read::Pressed>,
     #[serde(skip)]
     listed: BTreeSet<String>,
@@ -121,7 +119,11 @@ pub struct Sidebar {
     #[serde(skip)]
     ended: BTreeSet<(String, String)>,
     #[serde(skip)]
-    arrivals: Live<hierarchy::Arrivals>,
+    notices: Live<(Vec<Notice>, bool)>,
+    #[serde(skip)]
+    reading_head: bool,
+    #[serde(skip)]
+    filing: Option<Task<()>>,
     #[serde(skip)]
     trails: Live<trails::Answers>,
     #[serde(default)]
@@ -422,7 +424,6 @@ impl View for Sidebar {
         cx.follow::<WatchSlotUnread>((), |view, unread, cx| match unread {
             Ok(unread) => {
                 view.rows.heard_unread(&unread);
-                view.unread = Some(unread);
                 view.settle_items(cx);
                 view.settle(cx);
                 view.walk_pressed(cx);
@@ -502,6 +503,7 @@ impl Sidebar {
             self.account = account;
             self.levels.remove(&Holder::Direct);
             self.follow_workspace(cx);
+            self.follow_notices(cx);
         }
         if moved {
             self.loaded = false;
@@ -517,8 +519,7 @@ impl Sidebar {
         cx.spawn(async move |this, cx| {
             let shape = Shape::read(&store).await;
             let kept = kept_under::<OpenItem>(&store, OPEN).await;
-            let handled = kept_under::<u64>(&store, PUSHED).await;
-            let arrived = store.get::<u64>(ARRIVED).await.ok().flatten();
+            let noticed = store.get::<u64>(NOTICED).await.ok().flatten();
             for retired in RETIRED {
                 for key in store.list(retired).await.unwrap_or_default() {
                     store.remove(&key);
@@ -534,8 +535,8 @@ impl Sidebar {
                     Read::Refused => {}
                 }
                 view.offer_kept_rows(kept, cx);
-                view.rows.handled = handled;
-                view.rows.arrived = arrived;
+                view.rows.noticed = noticed;
+                view.rows.caught_up = false;
                 view.loaded = true;
                 view.settle_items(cx);
                 view.settle(cx);
@@ -574,14 +575,11 @@ impl Sidebar {
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let kept = match key.as_str() {
-                ARRIVED => Kept::Arrived(store.get(ARRIVED).await.ok().flatten()),
-                key if key.starts_with(PUSHED) => {
-                    Kept::Handled(store.get(key).await.ok().flatten())
-                }
+                NOTICED => Kept::Noticed(store.get(NOTICED).await.ok().flatten()),
                 _ => return,
             };
             let _ = this.update(cx, |view, cx| {
-                view.rows.kept(&key, kept);
+                view.rows.kept(kept);
                 view.ask_titles(cx);
                 view.settle_items(cx);
                 view.offer_findable(cx);
@@ -596,62 +594,117 @@ impl Sidebar {
             for (opened, looked) in std::mem::take(&mut self.early) {
                 self.opened(opened, looked, cx);
             }
-            let listed = self.rows.settled(&self.windows, self.unread.as_ref());
-            self.write(listed, cx);
-            self.follow_arrivals(cx);
+            self.follow_notices(cx);
         }
         self.follow_trails(cx);
         cx.notify();
     }
 
-    fn follow_arrivals(&mut self, cx: &mut Context<Self>) {
-        let admits = self.loaded & (model::filer(&self.windows) == Some(self.windows.here));
-        if !admits {
-            self.arrivals = Live::default();
+    fn follow_notices(&mut self, cx: &mut Context<Self>) {
+        let reads_notices = self.loaded
+            & self.rows.heard_renames
+            & self.account.is_some()
+            & (model::filer(&self.windows) == Some(self.windows.here));
+        if !reads_notices {
+            self.notices = Live::default();
             return;
         }
-        let ask = self.arrivals_ask();
+        let Some(ask) = self.notices_ask() else {
+            return self.read_head(cx);
+        };
         cx.live_then(
             self,
-            |view| &mut view.arrivals,
+            |view| &mut view.notices,
             ask,
-            Some,
-            |view, cx| view.read_arrivals(cx),
-            |view, cx| view.arrivals_landed(cx),
+            |page| Some(notice_page(page)),
+            |view, cx| view.reread_notices(cx),
+            |view, cx| view.notices_landed(cx),
         );
     }
 
-    fn arrivals_ask(&self) -> hierarchy::ask::Arrivals {
-        let limit = match self.rows.arrived {
-            None => 0,
-            Some(_) => u64::from(self.fits.max(1)),
-        };
-        hierarchy::ask::Arrivals {
-            after: self.rows.arrived.unwrap_or(0),
-            limit: Some(limit),
+    fn notices_ask(&self) -> Option<attribution::ask::Notices> {
+        Some(attribution::ask::Notices {
+            recipient: self.account?,
+            after: self.rows.noticed?,
+            page: PageRequest::default(),
+        })
+    }
+
+    fn read_head(&mut self, cx: &mut Context<Self>) {
+        if self.reading_head {
+            return;
         }
-    }
-
-    fn read_arrivals(&mut self, cx: &mut Context<Self>) {
-        let ask = self.arrivals_ask();
-        cx.reread_then(
-            self,
-            |view| &mut *view.arrivals,
-            move |_, cx| {
-                let host = cx.host().clone();
-                async move { host.query(ask).await }
+        self.reading_head = true;
+        let host = cx.host().clone();
+        cx.land(
+            async move { host.query(attribution::ask::Head).await },
+            |view, head, cx| {
+                view.reading_head = false;
+                match head {
+                    Ok(head) => {
+                        let writes = view.rows.started(head);
+                        view.rows.caught_up = true;
+                        view.write(writes, cx);
+                    }
+                    Err(refused) => cx.log_refused("the newest notice", &refused),
+                }
             },
-            |view, cx| view.read_arrivals(cx),
-            |view, cx| view.arrivals_landed(cx),
-        );
+        )
+        .detach();
     }
 
-    fn arrivals_landed(&mut self, cx: &mut Context<Self>) {
-        let Some(page) = self.arrivals.ready().cloned() else {
+    fn reread_notices(&mut self, cx: &mut Context<Self>) {
+        let Some(ask) = self.notices_ask() else {
             return;
         };
-        let writes = self.rows.admitted(&self.windows, &page);
-        self.write(writes, cx);
+        cx.reread_then(
+            self,
+            |view| &mut *view.notices,
+            move |_, cx| {
+                let host = cx.host().clone();
+                async move { host.query(ask).await.map(notice_page) }
+            },
+            |view, cx| view.reread_notices(cx),
+            |view, cx| view.notices_landed(cx),
+        );
+    }
+
+    fn notices_landed(&mut self, cx: &mut Context<Self>) {
+        let Some((notices, last)) = self.notices.ready().cloned() else {
+            return;
+        };
+        let catching_up = !self.rows.caught_up;
+        let read = notices.last().map(|notice| notice.change.seq);
+        let raising: Vec<attribution::Change> = (notices.into_iter())
+            .filter(|notice| model::raises_a_row(notice, catching_up))
+            .map(|notice| notice.change)
+            .collect();
+        let host = cx.host().clone();
+        let filing = cx.spawn(async move |this, cx| {
+            let mut told = Vec::new();
+            for change in &raising {
+                match notifier::filed(&host, change).await {
+                    Ok(Some(filed)) => told.push(filed),
+                    Ok(None) => {}
+                    Err(failed) if notifier::unanswered(&failed) => {
+                        host.log(format!(
+                            "Sidebar: Desk keeps its place in the notices: {failed}"
+                        ));
+                        return;
+                    }
+                    Err(refused) => host.log(format!(
+                        "Sidebar: Desk passed notice {}: {refused}",
+                        change.seq
+                    )),
+                }
+            }
+            let _ = this.update(cx, |view, cx| {
+                let writes = view.rows.noticed(&view.windows, read, &told);
+                view.rows.caught_up |= last;
+                view.write(writes, cx);
+            });
+        });
+        self.filing = Some(filing);
     }
 
     fn write(&mut self, writes: Writes, cx: &mut Context<Self>) {
@@ -659,14 +712,11 @@ impl Sidebar {
             return;
         }
         let store = cx.store();
-        for (key, posted) in &writes.handled {
-            store.set(key, posted);
-        }
         for key in writes.dropped.iter().filter(|key| !key.starts_with(OPEN)) {
             store.remove(key);
         }
-        if let Some(point) = writes.arrived {
-            store.set(ARRIVED, &point);
+        if let Some(point) = writes.noticed {
+            store.set(NOTICED, &point);
         }
         self.share_writes(&writes, cx);
         self.rows.apply(&writes);
@@ -674,8 +724,8 @@ impl Sidebar {
         self.settle_items(cx);
         self.offer_findable(cx);
         self.follow_trails(cx);
-        if writes.arrived.is_some() {
-            self.follow_arrivals(cx);
+        if writes.noticed.is_some() {
+            self.follow_notices(cx);
         }
         cx.notify();
     }
@@ -1959,6 +2009,10 @@ fn blob_name(code: &BlobId) -> String {
         BlobId::Sha1(_) => "sha1",
     };
     format!("{hash}:{}", abi::hex(code.digest()))
+}
+
+fn notice_page(page: PageResponse<Notice>) -> (Vec<Notice>, bool) {
+    (page.items, page.next.is_none())
 }
 
 fn shelved(row: &SlotRow) -> bool {
