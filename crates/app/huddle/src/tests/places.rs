@@ -143,13 +143,21 @@ fn a_members_only_room_holds_one_live_call_that_its_members_join() {
 }
 
 #[test]
-fn a_call_over_without_a_write_leaves_its_place_to_the_next() {
+fn a_call_holds_its_place_until_it_ends() {
     let mut line = line();
     let team = at(TEAM, None);
     line.ok(BO, start_in("c1", &team));
-    line.now += WAIT_SECONDS;
-    assert_eq!(in_place(&line, &team), None);
-    assert_eq!(label(&line, "c1").as_deref(), Some("Huddle · ended"));
+    line.now += 100_000;
+    assert_eq!(
+        in_place(&line, &team).map(|placed| placed.call),
+        Some("c1".to_owned())
+    );
+    assert_eq!(
+        line.refused(ADA, start_in("c2", &team)),
+        code::ALREADY_EXISTS
+    );
+    line.ok(BO, Op::Leave { call: "c1".into() });
+    assert!(label(&line, "c1").is_some_and(|label| label.starts_with("Huddle · ended · ")));
     line.ok(ADA, start_in("c2", &team));
     assert_eq!(
         in_place(&line, &team).map(|placed| placed.call),
@@ -158,22 +166,18 @@ fn a_call_over_without_a_write_leaves_its_place_to_the_next() {
 }
 
 #[test]
-fn a_place_call_whose_people_go_unheard_leaves_its_place_to_the_next() {
+fn who_is_in_a_place_call_is_who_joined_and_has_not_left() {
     let mut line = line();
     let team = at(TEAM, None);
     line.ok(BO, start_in("c1", &team));
     line.ok(ADA, join("c1"));
-    line.now += WAIT_SECONDS / 2;
-    line.ok(ADA, join("c1"));
-    line.now += WAIT_SECONDS / 2;
-    assert_eq!(
-        in_place(&line, &team).map(|placed| placed.joined),
-        Some(1),
-        "Bo went unheard"
-    );
-    assert_eq!(label(&line, "c1").as_deref(), Some("Huddle · live · 1"));
-    line.now += WAIT_SECONDS / 2;
-    assert_eq!(in_place(&line, &team), None, "no one is heard");
+    line.now += 100_000;
+    assert_eq!(in_place(&line, &team).map(|placed| placed.joined), Some(2));
+    assert_eq!(label(&line, "c1").as_deref(), Some("Huddle · live · 2"));
+    line.ok(BO, Op::Leave { call: "c1".into() });
+    assert_eq!(in_place(&line, &team).map(|placed| placed.joined), Some(1));
+    line.ok(ADA, Op::Leave { call: "c1".into() });
+    assert_eq!(in_place(&line, &team), None);
     line.ok(ADA, start_in("c2", &team));
 }
 
@@ -190,7 +194,7 @@ fn joining_through_a_place_counts_toward_the_calls_room() {
 }
 
 #[test]
-fn joiners_gone_unheard_make_room_for_new_ones() {
+fn a_joiner_who_leaves_makes_room_for_a_new_one() {
     let mut line = line();
     let lobby = at(LOBBY, None);
     line.ok(ADA, start_in("c1", &lobby));
@@ -198,12 +202,12 @@ fn joiners_gone_unheard_make_room_for_new_ones() {
         line.ok(account, join("c1"));
     }
     assert_eq!(line.refused(99, join("c1")), code::CAPACITY);
-    line.now += WAIT_SECONDS / 2;
-    line.ok(ADA, join("c1"));
-    line.ok(100, join("c1"));
-    line.now += WAIT_SECONDS / 2;
+    line.ok(100, Op::Leave { call: "c1".into() });
     line.ok(99, join("c1"));
-    assert_eq!(in_place(&line, &lobby).map(|placed| placed.joined), Some(3));
+    assert_eq!(
+        in_place(&line, &lobby).map(|placed| placed.joined),
+        Some(MAX_PEOPLE as u64)
+    );
 }
 
 #[test]

@@ -7,8 +7,8 @@ use ::program::{Cause, Env, Error, MockHost, Program, QueryCtx, code};
 use std::cell::RefCell;
 
 use crate::{
-    Call, Door, Huddle, KNOCK_BLOCKS, Knock, Knocker, Knocking, Listed, MAX_PEOPLE, Op, PROGRAM,
-    Query, RING_BLOCKS, Reply, Standing, WAIT_SECONDS, seat,
+    Call, Door, Huddle, KNOCK_BLOCKS, Knock, Knocker, Knocking, LET_IN_BLOCKS, Listed, MAX_PEOPLE,
+    Op, PROGRAM, Query, RING_BLOCKS, Reply, Standing, seat,
 };
 
 mod places;
@@ -497,60 +497,127 @@ fn a_later_invitee_rings_on_their_own_clock() {
     );
 }
 
-/// A call no one answered waits for knocks past its rings, then is over:
-/// its caller alone, no one rung or knocking, its wait out. It still
-/// closes.
 #[test]
-fn a_call_no_one_answered_is_over_once_its_wait_runs_out_and_still_closes() {
+fn a_call_no_one_answered_stays_open_while_its_caller_is_in_it() {
     let mut line = Line::default();
     line.start(ADA, &[BO]);
-    line.now = RING_BLOCKS;
-    assert!(!line.over(), "rung out, but waiting for knocks");
-    line.now = WAIT_SECONDS - 1;
+    line.now = RING_BLOCKS * 100;
     assert!(!line.over());
-    line.now = WAIT_SECONDS;
-    assert!(line.over());
-    assert_eq!(line.mine(ADA), Vec::<String>::new());
-    assert_eq!(
-        line.refused(BO, Op::Join { call: CALL.into() }),
-        code::WRONG_STATE
-    );
-    // the caller's view leaves: the rows go
+    assert_eq!(line.ringing(BO), Vec::<String>::new(), "rung out");
+    assert_eq!(line.mine(ADA), [CALL]);
+    line.ok(BO, Op::Join { call: CALL.into() });
     line.ok(ADA, Op::Leave { call: CALL.into() });
-    assert_eq!(line.call().ended, Some(WAIT_SECONDS));
+    assert!(!line.over(), "Bo is in it");
+    line.ok(BO, Op::Leave { call: CALL.into() });
+    assert_eq!(line.call().ended, Some(RING_BLOCKS * 100));
     assert_eq!(line.row(CALL, Some(BO)), None);
 }
 
-/// A call from before there were knocks (no wait row) is over as it was:
-/// once its rings run out.
-#[test]
-fn an_old_shape_call_is_over_as_before() {
-    let mut line = Line::default();
-    line.start(ADA, &[BO]);
-    // as garage holds it: the call row alone
+fn as_left(line: &Line, heard: &[(u64, u64)], waits_until: Option<u64>) {
     let ctx = line.store.exec(line.env());
-    ctx.delete(crate::state::WAITS.key(&CALL.to_owned()));
-    assert!(!line.over());
-    line.now = RING_BLOCKS;
-    assert!(line.over(), "rung out, no wait");
+    crate::state::SWITCHED.remove(&ctx);
+    for (account, at) in heard {
+        crate::state::SEEN.put(&ctx, &(CALL.to_owned(), *account), at);
+    }
+    if let Some(until) = waits_until {
+        crate::state::WAITS.put(&ctx, &CALL.to_owned(), &until);
+    }
+}
+
+fn clock_rows_left(line: &Line, accounts: &[u64]) -> usize {
+    let reads = line.reads();
+    let seen = accounts
+        .iter()
+        .filter(|account| {
+            crate::state::SEEN
+                .get(&reads, &(CALL.to_owned(), **account))
+                .expect("a seen row decodes")
+                .is_some()
+        })
+        .count();
+    let waits = crate::state::WAITS
+        .get(&reads, &CALL.to_owned())
+        .expect("a wait row decodes")
+        .is_some();
+    seen + usize::from(waits)
+}
+
+#[test]
+fn a_call_the_clock_found_over_at_the_switch_ends_then_and_no_join_brings_it_back() {
+    let mut line = Line::default();
+    line.start(ADA, &[]);
+    line.now = 1_000;
+    as_left(&line, &[(ADA, 100)], Some(700));
+    assert!(line.over(), "read by the clock before this code ran an op");
+    line.now = 1_100;
     assert_eq!(
-        line.refused(DEE, Op::Knock { call: CALL.into() }),
+        line.refused(ADA, Op::Join { call: CALL.into() }),
         code::WRONG_STATE
     );
-    // its caller's Invite still rings again
+    line.ok(DEE, Op::Migrate { limit: 10 });
+    assert_eq!(line.call().ended, Some(1_100));
+    assert_eq!(line.mine(ADA), Vec::<String>::new());
+    assert_eq!(line.row(CALL, Some(ADA)), None);
+    assert_eq!(clock_rows_left(&line, &[ADA]), 0);
+}
+
+#[test]
+fn a_call_live_at_the_switch_keeps_those_its_clock_heard_and_no_clock_drops_them_after() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO, CY]);
+    line.ok(BO, Op::Join { call: CALL.into() });
+    line.ok(CY, Op::Join { call: CALL.into() });
+    line.now = 1_000;
+    as_left(&line, &[(ADA, 900), (BO, 900), (CY, 100)], Some(1_500));
+    line.ok(DEE, Op::Migrate { limit: 10 });
+    assert_eq!(line.call().joined, [ADA, BO]);
+    assert_eq!(line.row(CALL, Some(CY)), None, "unheard before the switch");
+    assert_eq!(line.mine(CY), Vec::<String>::new());
+    assert_eq!(clock_rows_left(&line, &[ADA, BO, CY]), 0);
+    line.now = 100_000;
+    assert!(!line.over());
+    assert_eq!(line.mine(ADA), [CALL]);
+    line.ok(ADA, Op::Leave { call: CALL.into() });
+    line.ok(BO, Op::Leave { call: CALL.into() });
+    assert_eq!(line.call().ended, Some(100_000));
+}
+
+#[test]
+fn a_call_left_open_is_judged_at_the_switch_however_late_it_is_carried() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO]);
+    line.ok(BO, Op::Join { call: CALL.into() });
+    line.now = 1_000;
+    as_left(&line, &[(ADA, 900), (BO, 900)], Some(1_500));
     line.ok(
-        ADA,
-        Op::Invite {
-            call: CALL.into(),
-            accounts: vec![CY],
+        CY,
+        Op::Start {
+            call: "other".into(),
+            invited: vec![],
         },
     );
-    assert!(!line.over());
-    line.now = RING_BLOCKS * 3;
-    assert!(line.over(), "Cy's ring ran out too");
-    // its caller, still in it, keeps it by Join: it waits as a call of now
+    line.now = 50_000;
+    assert!(!line.over(), "judged at the switch, not now");
     line.ok(ADA, Op::Join { call: CALL.into() });
-    assert!(!line.over());
+    assert_eq!(line.call().joined, [ADA, BO]);
+    line.ok(DEE, Op::Migrate { limit: 10 });
+    assert_eq!(line.call().joined, [ADA, BO]);
+    assert!(line.call().ended.is_none());
+}
+
+#[test]
+fn a_call_from_before_seats_were_heard_ends_at_the_switch() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO]);
+    line.now = 1_000;
+    as_left(&line, &[], None);
+    assert!(line.over());
+    line.ok(DEE, Op::Migrate { limit: 10 });
+    assert_eq!(line.call().ended, Some(1_000));
+    assert_eq!(
+        line.refused(ADA, Op::Join { call: CALL.into() }),
+        code::WRONG_STATE
+    );
 }
 
 /// The caller left alone in the room by a decline asks someone in again,
@@ -560,8 +627,7 @@ fn the_caller_alone_after_a_decline_can_invite() {
     let mut line = Line::default();
     line.start(ADA, &[BO]);
     line.ok(BO, Op::Decline { call: CALL.into() });
-    line.now = WAIT_SECONDS;
-    assert!(line.over());
+    assert!(!line.over());
     let invite = |accounts: Vec<u64>| Op::Invite {
         call: CALL.into(),
         accounts,
@@ -576,10 +642,8 @@ fn the_caller_alone_after_a_decline_can_invite() {
 
 // ---------- the door ----------
 
-/// A call starts with no one rung: its caller alone, waiting for knocks
-/// ten minutes from its start, and ten minutes from each knock after.
 #[test]
-fn a_call_starts_alone_and_waits_for_knocks() {
+fn a_call_started_alone_stays_open_for_knocks_while_its_caller_is_in_it() {
     let mut line = Line {
         now: 100,
         ..Line::default()
@@ -593,22 +657,11 @@ fn a_call_starts_alone_and_waits_for_knocks() {
     assert_eq!(line.row(CALL, Some(ADA)), Some(seat()));
     assert_eq!(line.row(CALL, None), None, "no `*` row");
     assert_eq!(line.mine(ADA), [CALL]);
-    line.now = 100 + WAIT_SECONDS - 1;
+    line.now = 100_000;
     assert!(!line.over());
-    // a knock at the last second keeps it open ten minutes more
     line.knock(BO).expect("a knock");
-    line.now = 100 + WAIT_SECONDS;
-    assert!(!line.over(), "someone is knocking");
-    line.now = 100 + WAIT_SECONDS + KNOCK_BLOCKS;
-    assert!(!line.over(), "the knock ran out, the wait from it runs");
-    line.now = 100 + WAIT_SECONDS - 1 + WAIT_SECONDS;
-    assert!(line.over());
-    assert_eq!(
-        line.refused(CY, Op::Knock { call: CALL.into() }),
-        code::WRONG_STATE,
-        "over: no more knocks"
-    );
-    // abandoned, it still closes by its caller's Leave
+    line.now = 100_000 + KNOCK_BLOCKS;
+    assert!(!line.over(), "the knock ran out; its caller is in it");
     line.ok(ADA, Op::Leave { call: CALL.into() });
     assert!(line.call().ended.is_some());
     assert_eq!(
@@ -616,56 +669,24 @@ fn a_call_starts_alone_and_waits_for_knocks() {
         Vec::<Knocking>::new(),
         "the door's rows went"
     );
-}
-
-/// One alone in a call keeps it waiting for knocks by Join, sent again
-/// inside the wait; over with no write since (their view asleep), their
-/// Join keeps it again. Once it has ended, it does not.
-#[test]
-fn one_alone_in_a_call_keeps_it_waiting_by_join() {
-    let mut line = Line::default();
-    line.start(ADA, &[]);
-    let join = || Op::Join { call: CALL.into() };
-    line.now = WAIT_SECONDS / 2;
-    line.ok(ADA, join());
-    line.now = WAIT_SECONDS;
-    assert!(!line.over(), "the wait runs from the Join");
-    line.knock(BO).expect("the door is open");
-    line.now = WAIT_SECONDS * 3;
-    assert!(line.over(), "nothing said for ten minutes");
     assert_eq!(
         line.refused(CY, Op::Knock { call: CALL.into() }),
-        code::WRONG_STATE
+        code::WRONG_STATE,
+        "ended: no more knocks"
     );
-    assert_eq!(line.refused(BO, join()), code::UNAUTHORIZED, "never asked");
-    line.ok(ADA, join());
-    assert!(!line.over(), "still there: kept");
-    line.knock(CY).expect("the door is open again");
-    line.ok(ADA, Op::End { call: CALL.into() });
-    assert_eq!(line.refused(ADA, join()), code::WRONG_STATE);
 }
 
-/// Whoever a Leave leaves in the call waits for knocks from then, however
-/// long the call ran.
 #[test]
-fn the_one_a_leave_leaves_waits_for_knocks() {
+fn the_one_a_leave_leaves_keeps_the_call() {
     let mut line = Line::default();
     line.start(ADA, &[BO]);
     line.ok(BO, Op::Join { call: CALL.into() });
-    for half in 1..=6 {
-        line.now = half * WAIT_SECONDS / 2;
-        line.ok(ADA, Op::Join { call: CALL.into() });
-        line.ok(BO, Op::Join { call: CALL.into() });
-    }
-    assert!(!line.over(), "two in it");
+    line.now = 100_000;
     line.ok(BO, Op::Leave { call: CALL.into() });
-    line.now = WAIT_SECONDS * 4 - 1;
     assert!(!line.over());
     line.knock(CY).expect("the door is open");
 }
 
-/// A call that let a knocker in is theirs to open until they join,
-/// withdraw or decline, or the wait from it runs out; no one else's.
 #[test]
 fn let_in_lists_a_call_that_let_its_knocker_in() {
     let mut line = Line::default();
@@ -684,15 +705,12 @@ fn let_in_lists_a_call_that_let_its_knocker_in() {
     line.now = 10;
     line.knock(BO).expect("a knock");
     line.admit(CY, BO).expect("admitted");
-    line.now = 10 + WAIT_SECONDS - 1;
+    line.now = 10 + LET_IN_BLOCKS - 1;
     assert_eq!(line.let_in(BO), [CALL]);
-    line.now = 10 + WAIT_SECONDS;
-    assert_eq!(line.let_in(BO), Vec::<String>::new(), "the wait ran out");
+    line.now = 10 + LET_IN_BLOCKS;
+    assert_eq!(line.let_in(BO), Vec::<String>::new(), "the let in ran out");
 }
 
-/// A call that let a knocker in is theirs to open only while it stands:
-/// over by the rule before their ten minutes are out, it is not; kept by
-/// a Join, it is again; ended, it is not.
 #[test]
 fn let_in_lists_a_call_only_while_it_stands() {
     let mut line = Line::default();
@@ -701,13 +719,9 @@ fn let_in_lists_a_call_only_while_it_stands() {
     line.knock(BO).expect("a knock");
     line.now = 510;
     line.admit(ADA, BO).expect("admitted");
-    line.now = 500 + WAIT_SECONDS - 1;
+    line.now = 510 + LET_IN_BLOCKS - 1;
+    assert!(!line.over());
     assert_eq!(line.let_in(BO), [CALL]);
-    line.now = 500 + WAIT_SECONDS;
-    assert!(line.over(), "nothing said for ten minutes from the knock");
-    assert_eq!(line.let_in(BO), Vec::<String>::new());
-    line.ok(ADA, Op::Join { call: CALL.into() });
-    assert_eq!(line.let_in(BO), [CALL], "kept");
     line.ok(ADA, Op::End { call: CALL.into() });
     assert_eq!(line.let_in(BO), Vec::<String>::new(), "ended");
 }

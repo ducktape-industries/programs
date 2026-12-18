@@ -111,7 +111,6 @@ fn bounded_candidate_pages_reach_all_active_rooms_after_empty_pages() {
         let ctx = line.store.exec(line.env());
         crate::state::PUBLIC.put(&ctx, &id, &None);
     }
-    line.now = WAIT_SECONDS + 1;
     for n in 40..80 {
         line.ok(
             ADA,
@@ -161,14 +160,10 @@ fn a_public_host_alone_stays_discoverable_and_joinable_past_private_waits() {
             title: None,
         },
     );
-    line.now = WAIT_SECONDS / 2;
-    line.ok(ADA, Op::Join { call: CALL.into() });
-    line.now = WAIT_SECONDS;
-    line.ok(ADA, Op::Join { call: CALL.into() });
-    line.now = WAIT_SECONDS + RING_BLOCKS + 1;
+    line.now = 100_000;
     assert!(
         room(&line, CALL).is_some(),
-        "public hosting must not expire like an unanswered private call"
+        "a public room stays listed while its host is in it"
     );
     assert!(
         rooms(&line, PageRequest::default())
@@ -181,7 +176,7 @@ fn a_public_host_alone_stays_discoverable_and_joinable_past_private_waits() {
 }
 
 #[test]
-fn a_public_host_gone_unheard_is_listed_no_more() {
+fn a_public_room_is_listed_until_its_last_one_leaves() {
     let mut line = Line::default();
     line.ok(
         ADA,
@@ -190,6 +185,8 @@ fn a_public_host_gone_unheard_is_listed_no_more() {
             title: None,
         },
     );
-    line.now = WAIT_SECONDS;
+    line.now = 100_000;
+    assert!(room(&line, CALL).is_some());
+    line.ok(ADA, Op::Leave { call: CALL.into() });
     assert!(room(&line, CALL).is_none());
 }

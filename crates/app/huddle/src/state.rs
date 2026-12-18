@@ -1,6 +1,6 @@
 //! The tables, beside the live grant rows (`live/<call>/<account>`) the
 //! rules write through `::program::live`.
-use store::{Map, Set};
+use store::{Item, Map, Set};
 
 use crate::{Ask, Call, Knock, Place};
 
@@ -19,10 +19,6 @@ pub const MINE: Set<(u64, u64, String)> = Set::new("mine/");
 /// call's end takes them all.
 pub const KNOCKS: Map<(String, u64), Knock> = Map::new("knock/");
 
-/// Until when each call waits for knocks, in the chain's seconds: written at
-/// its start, at each knock, at each Join and at a Leave that leaves someone
-/// in it, [`WAIT_SECONDS`](crate::WAIT_SECONDS) on. A call started before
-/// there were knocks has no row until one of those, and is over as it was.
 pub const WAITS: Map<String, u64> = Map::new("wait/");
 
 pub const PUBLIC: Map<String, Option<String>> = Map::new("public/");
@@ -39,6 +35,12 @@ pub const SEEN: Map<(String, u64), u64> = Map::new("seen/");
 
 pub const ASKS: Map<(String, u64), Ask> = Map::new("ask/");
 
+pub const SWITCHED: Item<u64> = Item::new("switched");
+
+pub const CARRIED: Set<String> = Set::new("carried/");
+
+pub const MIGRATED: Item<Vec<u8>> = Item::new("migrated");
+
 pub fn spot(place: &Place) -> (String, Option<u64>) {
     (place.channel.clone(), place.thread)
 }
@@ -53,4 +55,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HERE.table(),
     SEEN.table(),
     ASKS.table(),
+    SWITCHED.table(),
+    CARRIED.table(),
+    MIGRATED.table(),
 ];

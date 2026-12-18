@@ -1070,9 +1070,6 @@ fn a_ring_that_ran_out_is_no_card() {
     assert!(line.cx.find(&card).is_none(), "{:?}", line.cx.texts());
 }
 
-/// On a phone, a call that cannot go on says why in the room: here a link
-/// to a call that is over (its ring and its wait for knocks ran out), whose
-/// Join is refused.
 #[test]
 fn on_a_phone_the_room_says_why_a_call_did_not_go_on() {
     let mut line = line(true);
@@ -1083,7 +1080,7 @@ fn on_a_phone_the_room_says_why_a_call_did_not_go_on() {
             invited: vec![ME],
         },
     );
-    line.pass(1_000 + huddle::WAIT_SECONDS);
+    line.block(ADA, Op::End { call: ADAS.into() });
     line.route.send(format!("call/{ADAS}"));
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-leave").is_some(), "in the room");
@@ -1093,7 +1090,7 @@ fn on_a_phone_the_room_says_why_a_call_did_not_go_on() {
     );
     assert!(
         line.cx
-            .has_text("The call did not go through: call call-ada is over"),
+            .has_text("The call did not go through: call call-ada has ended"),
         "{:?}",
         line.cx.texts()
     );
@@ -1210,10 +1207,10 @@ fn a_note_in_the_room_gives_way_to_reconnecting_and_goes() {
             invited: vec![ME],
         },
     );
-    line.pass(1_000 + huddle::WAIT_SECONDS);
+    line.block(ADA, Op::End { call: ADAS.into() });
     line.route.send(format!("call/{ADAS}"));
     line.cx.run_until_parked();
-    let note = "The call did not go through: call call-ada is over";
+    let note = "The call did not go through: call call-ada has ended";
     assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
     let key = mic(&line);
     line.tell(&key, waiting());
@@ -1517,23 +1514,19 @@ fn start_a_call_alone_and_answer_the_knocks_at_its_door() {
     );
 }
 
-/// In a call, the view says you are still there every half wait, alone
-/// (so its link keeps working past the first) or not.
 #[test]
-fn in_a_call_you_say_you_are_still_there_every_half_wait() {
+fn in_a_call_the_view_joins_once_and_never_again_as_time_goes_by() {
     let mut line = line(false);
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-start");
     line.cx.run_until_parked();
     let joins = line.joins();
-    line.now.set(1_000 + huddle::WAIT_SECONDS / 2);
-    for _ in 0..huddle::WAIT_SECONDS / 2 {
+    for _ in 0..600 {
         line.second();
     }
-    assert_eq!(line.joins(), joins + 1, "{:?}", line.sent.borrow());
-    // past the wait from the start: the door is open still
-    line.now.set(1_000 + huddle::WAIT_SECONDS);
+    assert_eq!(line.joins(), joins, "{:?}", line.sent.borrow());
+    line.now.set(1_000_000);
     line.block(
         BO,
         Op::Knock {
@@ -1542,10 +1535,7 @@ fn in_a_call_you_say_you_are_still_there_every_half_wait() {
     );
     let tracks = line.tracks();
     line.arrives(&tracks, ADA);
-    for _ in 0..huddle::WAIT_SECONDS / 2 {
-        line.second();
-    }
-    assert_eq!(line.joins(), joins + 2, "not alone: still heard");
+    assert_eq!(line.joins(), joins, "the door is open with no Join since");
 }
 
 /// At one call's door, a link to another withdraws the knock at the
@@ -1769,10 +1759,7 @@ fn public_directory_join_uses_check_without_a_private_knock() {
             },
         );
         let start = line.now.get();
-        line.now.set(start + huddle::WAIT_SECONDS / 2);
-        line.block(ADA, Op::Join { call: ADAS.into() });
-        line.now
-            .set(start + huddle::WAIT_SECONDS + huddle::RING_BLOCKS + 1);
+        line.now.set(start + 100_000);
         line.cx
             .update(&line.view, |view, _, cx| view.leave_room(cx));
         line.cx.run_until_parked();

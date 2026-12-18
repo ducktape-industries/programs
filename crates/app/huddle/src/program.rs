@@ -1,8 +1,9 @@
 //! The program (its name and types, which a view names it by) and its
 //! dispatch: every op and every query, each handed to its function in
-//! `rules.rs` or `queries.rs`.
+//! `rules.rs`, `legacy.rs` or `queries.rs`.
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
+use crate::legacy::{migrate, switch};
 use crate::queries;
 use crate::rules::{
     admit, decline, end, invite, join, knock, leave, run_out, start, start_in, start_public,
@@ -27,17 +28,18 @@ impl Program for Huddle {
         // a call is between accounts: a key that holds none calls no one
         let me = || ctx.sender_account();
         let now = seconds(&ctx.env());
+        switch(ctx, now)?;
         match op {
             Op::Start { call, invited } => start(ctx, me()?, call, invited, now),
             Op::StartPublic { call, title } => start_public(ctx, me()?, call, title, now),
             Op::Invite { call, accounts } => invite(ctx, me()?, call, accounts, now),
             Op::Join { call } => join(ctx, me()?, call, now),
             Op::Leave { call } => leave(ctx, me()?, call, now),
-            Op::Decline { call } => decline(ctx, me()?, call),
+            Op::Decline { call } => decline(ctx, me()?, call, now),
             Op::End { call } => end(ctx, me()?, call, now),
             Op::Knock { call } => knock(ctx, me()?, call, now),
             Op::Admit { call, account } => admit(ctx, me()?, call, account, now),
-            Op::TurnAway { call, account } => turn_away(ctx, me()?, call, account),
+            Op::TurnAway { call, account } => turn_away(ctx, me()?, call, account, now),
             Op::StartIn {
                 call,
                 place,
@@ -48,7 +50,8 @@ impl Program for Huddle {
                 account,
                 asking,
                 height,
-            } => run_out(ctx, call, account, Ask { asking, height }),
+            } => run_out(ctx, call, account, Ask { asking, height }, now),
+            Op::Migrate { limit } => migrate(ctx, limit, now),
         }
     }
 

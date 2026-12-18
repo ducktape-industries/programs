@@ -355,6 +355,11 @@
               11,
               "RunOut",
               "Op__RunOut"
+            ],
+            [
+              12,
+              "Migrate",
+              "Op__Migrate"
             ]
           ]
         }
@@ -467,6 +472,21 @@
               [
                 "call",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -1330,7 +1350,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Migrate",
+                "bool"
+              ]
+            ]
           }
         }
       }
@@ -1482,6 +1507,18 @@
               [
                 "ask/",
                 "Ask"
+              ],
+              [
+                "switched",
+                "u64"
+              ],
+              [
+                "carried/",
+                "()"
+              ],
+              [
+                "migrated",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1629,6 +1666,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

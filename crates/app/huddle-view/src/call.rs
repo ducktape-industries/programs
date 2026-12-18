@@ -73,11 +73,6 @@ const SPEAKER_HOLD: u64 = 2;
 /// is reconnecting, in the view's seconds.
 const SLOW_START: u64 = 2;
 
-/// How often a call you are in hears you are still there, in the view's
-/// seconds: half the time huddle keeps one unheard, so a slow block never
-/// lets it run out under you.
-const STAY: u64 = huddle::WAIT_SECONDS / 2;
-
 /// How long the room says why an op of the call did not go through, in the
 /// view's seconds: the call goes on, and the line is the network's again.
 pub(crate) const NOTE_SECONDS: u64 = 5;
@@ -820,14 +815,6 @@ impl Huddle {
         let now = self.ticks;
         if let Some(call) = &mut self.call {
             call.hand_on(now);
-        }
-        if let Some(call) = &self.call
-            && now.is_multiple_of(STAY)
-        {
-            let op = Op::Join {
-                call: call.id.clone(),
-            };
-            self.send(op, cx);
         }
         if self.screen == Screen::Room && now >= self.noted + NOTE_SECONDS {
             self.call_note = None;

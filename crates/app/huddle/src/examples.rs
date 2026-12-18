@@ -149,3 +149,7 @@ pub(crate) fn run_out() -> Op {
         height: 4_200_000,
     }
 }
+
+pub(crate) fn migrate() -> Op {
+    Op::Migrate { limit: 100 }
+}

@@ -1,17 +1,14 @@
 //! One function per [`Query`](crate::Query), each named by [`Huddle::query`](crate::Huddle)'s
-//! match and each a bounded read of the tables in `state.rs`, at the
-//! chain's time `now` (seconds).
+//! match and each a bounded read of the tables in `state.rs`; `now` judges only a call
+//! `legacy.rs` has not carried yet.
 use ::program::{Error, QueryCtx, corrupt};
 
-use crate::rules::{asking, knocks, over, present, standing, waiting};
+use crate::legacy::{over, present};
+use crate::rules::{asking, knocks, standing, waiting};
 use crate::state::{CALLS, HERE, MINE, PLACES, PUBLIC, spot};
 use crate::{Asking, Call, Door, Knocking, Listed, Place, Placed};
 
 /// The most of an account's calls, newest first, a list reads.
-// ponytail: a call that went over with no write (no one answered, or
-// everyone left without Leave) keeps its row in MINE; past this many newer
-// ones an open call is not listed. Prune MINE in the op that finds a call
-// over if lists ever miss one.
 const NEWEST: u64 = 32;
 const PUBLIC_LISTED: u64 = 20;
 
