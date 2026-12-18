@@ -574,3 +574,25 @@ fn let_in_is_taken_down_when_joined_withdrawn_declined_ended_or_run_out() {
         assert_eq!(posts(&knocker).len(), 1, "{end}: nothing new");
     }
 }
+
+#[test]
+fn a_call_rings_each_listed_account_in_its_own_name() {
+    let world = World::default();
+    world.now.set(1_000);
+    let mut notifier = world.notifier();
+    let recipients = notifier.host().stream::<RecipientList>();
+    notifier.start();
+    let cy = Session {
+        signer: "0103".into(),
+        account: Some(CY),
+        ..session()
+    };
+    recipients.send(vec![session(), cy]);
+    notifier.run_until_parked();
+    world.block(&mut notifier, ADA, start(vec![BO, CY]));
+    let mut rung: Vec<(u64, String)> = (notifier.host().addressed::<NotifyPost>().into_iter())
+        .map(|(to, notice)| (to, notice.tag))
+        .collect();
+    rung.sort();
+    assert_eq!(rung, [(BO, tag("call-1")), (CY, tag("call-1"))]);
+}

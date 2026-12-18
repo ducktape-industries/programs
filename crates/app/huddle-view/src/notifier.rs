@@ -32,22 +32,26 @@
 //! (`notify.seen`).
 //!
 //! This is huddle's NOTIFIER: the host runs it once per network, whether or
-//! not a Huddle pane is open. It asks the program which calls ring the
-//! reader ([`huddle::Query::Ringing`]), which knocks wait at the doors of
+//! not a Huddle pane is open. Its readers are the session's account, or, on
+//! a host that carries many accounts' notices, each account
+//! `recipient.list` names, read and posted in that account's name
+//! (`Host::for_recipient`). For each reader it asks the program which calls
+//! ring them ([`huddle::Query::Ringing`]), which knocks wait at the doors of
 //! the calls they are in ([`huddle::Query::Doors`]) and which calls let
 //! them in ([`huddle::Query::LetIn`]) when it starts and when a block
 //! writes a call, a door or an ask of theirs; it reads no clock.
 //!
-//! What it posted it keeps under `rung/<signer>`: each tag with the chain
-//! second it was asked at. One asked again (a new second) is posted again;
-//! a run that starts withdraws what an earlier run left up that stands no
-//! more.
+//! What it posted for a reader it keeps under `rung/<signer>`: each tag
+//! with the chain second it was asked at. One asked again (a new second) is
+//! posted again; a run that starts withdraws what an earlier run left up
+//! that stands no more.
 use std::collections::BTreeMap;
 
 use huddle::{Door, Listed};
 use identity::Identity;
+use view::methods::{RecipientList, refusal};
 use view::prelude::*;
-use view::{Notifier, store};
+use view::{Entity, Notifier, store};
 
 use crate::words;
 
@@ -56,15 +60,20 @@ fn rung_key(signer: &str) -> String {
     format!("rung/{signer}")
 }
 
-/// Huddle's notifier: who reads, and what it posted.
+/// Huddle's notifier: a reader for each account it tells.
 #[derive(Default)]
 pub struct HuddleNotices {
+    fanned: bool,
+    readers: BTreeMap<(String, Option<u64>), Entity<Reader>>,
+}
+
+/// One reader: what it was asked, and what was posted for it.
+#[derive(Default)]
+pub struct Reader {
+    host: Host,
     session: Session,
-    /// Moves with every new reader: what lands for an earlier one is dropped.
     run: u64,
     posted: Option<BTreeMap<String, u64>>,
-    /// Moves with every ask: an answer to an older ask is dropped, so a
-    /// slow one never rings a call a newer one saw stop.
     asked: u64,
 }
 
@@ -75,29 +84,39 @@ impl Notifier for HuddleNotices {
         Capability::Host,
         Capability::Notify,
         Capability::Store,
+        Capability::Recipient,
     ];
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |notices, session, cx| match session {
-            Ok(session) => notices.session_changed(session, cx),
+            Ok(session) if !notices.fanned => notices.seat(vec![session], cx),
+            Ok(_) => {}
             Err(refusal) => log_refused(cx, "the session", &refusal),
         })
         .detach();
-        // a block that wrote a call of the reader's, or a door, asks again
+        cx.follow::<RecipientList>((), |notices, recipients, cx| match recipients {
+            Ok(recipients) => {
+                if !notices.fanned {
+                    notices.fanned = true;
+                    notices.readers.clear();
+                }
+                let recipients = (recipients.into_iter())
+                    .filter(|recipient| recipient.account.is_some())
+                    .collect();
+                notices.seat(recipients, cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the recipients", &refused),
+        })
+        .detach();
         cx.follow::<Changes<huddle::Huddle>>((), |notices, change, cx| match change {
             Ok(change) => {
-                let Some(account) = notices.session.account else {
-                    return;
-                };
-                let ringing = huddle::ask::Ringing { account };
-                let doors = huddle::ask::Doors { account };
-                let let_in = huddle::ask::LetIn { account };
-                if change.is_none_or(|change| {
-                    change.touches::<huddle::Huddle, _>(&ringing)
-                        || change.touches::<huddle::Huddle, _>(&doors)
-                        || change.touches::<huddle::Huddle, _>(&let_in)
-                }) {
-                    notices.ask(cx);
+                for reader in notices.readers.values() {
+                    reader.update(cx, |reader, cx| {
+                        if reader.touched(change.as_ref()) {
+                            reader.ask(cx);
+                        }
+                    });
                 }
             }
             Err(refusal) => log_refused(cx, "huddle's blocks", &refusal),
@@ -107,7 +126,7 @@ impl Notifier for HuddleNotices {
     }
 }
 
-fn log_refused(cx: &mut Context<HuddleNotices>, what: &str, refusal: &Error) {
+fn log_refused<T>(cx: &mut Context<T>, what: &str, refusal: &Error) {
     cx.host().log(format!(
         "{}: {what} refused: {refusal}",
         HuddleNotices::NAME
@@ -118,6 +137,34 @@ fn log_refused(cx: &mut Context<HuddleNotices>, what: &str, refusal: &Error) {
 type Postings = Vec<(String, u64, Notification)>;
 
 impl HuddleNotices {
+    fn seat(&mut self, sessions: Vec<Session>, cx: &mut Context<Self>) {
+        let wanted: BTreeMap<(String, Option<u64>), Session> = sessions
+            .into_iter()
+            .map(|session| ((session.signer.clone(), session.account), session))
+            .collect();
+        self.readers.retain(|seat, _| wanted.contains_key(seat));
+        for (seat, session) in wanted {
+            let reader = match self.readers.get(&seat) {
+                Some(reader) => reader.clone(),
+                None => {
+                    let host = match (self.fanned, session.account) {
+                        (true, Some(account)) => cx.host().for_recipient(account),
+                        _ => cx.host(),
+                    };
+                    let reader = cx.new(|_| Reader {
+                        host,
+                        ..Reader::default()
+                    });
+                    self.readers.insert(seat, reader.clone());
+                    reader
+                }
+            };
+            reader.update(cx, |reader, cx| reader.session_changed(session, cx));
+        }
+    }
+}
+
+impl Reader {
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
         let reader = (&next.signer, &next.chain_id, next.account, next.connected);
         let was = (
@@ -130,33 +177,47 @@ impl HuddleNotices {
             self.session = next;
             return;
         }
-        // another reader, network or account: nothing known carries over
         *self = Self {
+            host: self.host.clone(),
             session: next,
             run: self.run + 1,
             asked: self.asked,
             ..Self::default()
         };
-        if !self.session.connected
-            || self.session.signer.is_empty()
-            || self.session.account.is_none()
-        {
+        let reads = self.session.connected
+            && !self.session.signer.is_empty()
+            && self.session.account.is_some();
+        if !reads {
             return;
         }
-        let kept = store::get::<BTreeMap<String, u64>>(&cx.host(), &rung_key(&self.session.signer));
+        let kept = store::get::<BTreeMap<String, u64>>(&self.host, &rung_key(&self.session.signer));
         let run = self.run;
-        cx.land(kept, move |notices, kept, cx| {
-            if notices.run != run {
+        cx.land(kept, move |reader, kept, cx| {
+            if reader.run != run {
                 return;
             }
             let kept = kept.unwrap_or_else(|refusal| {
                 log_refused(cx, "what was posted", &refusal);
                 None
             });
-            notices.posted = Some(kept.unwrap_or_default());
-            notices.ask(cx);
+            reader.posted = Some(kept.unwrap_or_default());
+            reader.ask(cx);
         })
         .detach();
+    }
+
+    fn touched(&self, change: Option<&Change>) -> bool {
+        let Some(account) = self.session.account else {
+            return false;
+        };
+        let ringing = huddle::ask::Ringing { account };
+        let doors = huddle::ask::Doors { account };
+        let let_in = huddle::ask::LetIn { account };
+        change.is_none_or(|change| {
+            change.touches::<huddle::Huddle, _>(&ringing)
+                || change.touches::<huddle::Huddle, _>(&doors)
+                || change.touches::<huddle::Huddle, _>(&let_in)
+        })
     }
 
     /// What stands for the reader now: the calls ringing them and the
@@ -169,38 +230,39 @@ impl HuddleNotices {
         };
         self.asked += 1;
         let (run, asked) = (self.run, self.asked);
-        let postings = postings(cx.host(), account, self.session.chain_id.clone());
-        cx.land(postings, move |notices, postings, cx| {
-            if (notices.run, notices.asked) != (run, asked) {
+        let postings = postings(self.host.clone(), account, self.session.chain_id.clone());
+        cx.land(postings, move |reader, postings, cx| {
+            if (reader.run, reader.asked) != (run, asked) {
                 return;
             }
             match postings {
-                Ok(postings) => notices.settle(postings, cx),
+                Ok(postings) => reader.settle(postings),
                 Err(refusal) => log_refused(cx, "what stands", &refusal),
             }
         })
         .detach();
     }
 
-    fn settle(&mut self, postings: Postings, cx: &mut Context<Self>) {
+    fn settle(&mut self, postings: Postings) {
+        let host = self.host.clone();
         let Some(posted) = &mut self.posted else {
             return;
         };
         let before = posted.clone();
         for (tag, asked_at, notice) in &postings {
             if posted.insert(tag.clone(), *asked_at) != Some(*asked_at) {
-                cx.host().notify::<NotifyPost>(notice.clone());
+                host.notify::<NotifyPost>(notice.clone());
             }
         }
         posted.retain(|tag, _| {
             let stands = postings.iter().any(|(posting, ..)| posting == tag);
             if !stands {
-                cx.host().notify::<NotifySeen>(tag.clone());
+                host.notify::<NotifySeen>(tag.clone());
             }
             stands
         });
         if *posted != before {
-            store::set(&cx.host(), &rung_key(&self.session.signer), Some(&*posted));
+            store::set(&host, &rung_key(&self.session.signer), Some(&*posted));
         }
     }
 }
