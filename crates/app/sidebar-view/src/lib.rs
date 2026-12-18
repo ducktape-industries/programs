@@ -1,7 +1,6 @@
 //! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened, what
 //! was pushed to them and what arrived in the workspace; then Workspace, the network's one hierarchy
 //! with Ungrouped below, or Resources, every program on the rail and its list. A row opens its item.
-mod desk;
 mod model;
 mod notifier;
 mod render;
@@ -19,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSerialize};
+use programs::Programs;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
@@ -66,6 +66,8 @@ pub struct Sidebar {
     signer: Option<String>,
     #[serde(skip)]
     reads: u64,
+    #[serde(skip)]
+    renames_asked: u64,
     #[serde(skip)]
     windows: SlotWindows,
     #[serde(skip)]
@@ -372,7 +374,11 @@ impl View for Sidebar {
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
+                let moved = !view.chain.is_empty() && view.chain != session.chain_id;
                 view.chain = session.chain_id;
+                if moved {
+                    view.read_renames(cx);
+                }
                 view.seated(session.signer, cx);
                 view.offer_findable(cx);
                 cx.notify();
@@ -393,6 +399,12 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
         .detach();
+        cx.follow::<view::methods::Changes<Programs>>((), |view, change, cx| match change {
+            Ok(_) => view.read_renames(cx),
+            Err(refusal) => cx.log_refused("programs' changes", &refusal),
+        })
+        .detach();
+        self.read_renames(cx);
         let hosted = cx.host().hosted();
         cx.land(
             async move { Ok::<_, Error>(hosted.await) },
@@ -510,11 +522,35 @@ impl Sidebar {
                 view.rows.handled = handled;
                 view.rows.arrived = arrived;
                 view.loaded = true;
+                view.settle_items(cx);
                 view.settle(cx);
                 view.ask_titles(cx);
-                view.settle_items(cx);
-                view.follow_renames(read, cx);
             });
+        })
+        .detach();
+    }
+
+    fn read_renames(&mut self, cx: &mut Context<Self>) {
+        self.renames_asked += 1;
+        self.rows.heard_renames = false;
+        let asked = self.renames_asked;
+        let host = cx.host().clone();
+        let read = async move {
+            let (height, _, _) = host.query(programs::ask::Roster).await?;
+            host.query(programs::ask::Renames(height)).await
+        };
+        cx.land(read, move |view, renames, cx| {
+            if view.renames_asked != asked {
+                return;
+            }
+            match renames {
+                Ok(renames) => {
+                    view.rows.renames_heard(renames.into_iter().collect());
+                    view.settle_items(cx);
+                    view.settle(cx);
+                }
+                Err(refusal) => cx.log_refused("the programs role's renames", &refusal),
+            }
         })
         .detach();
     }
@@ -1195,7 +1231,7 @@ impl Sidebar {
             }
             Target::Item(item) => item,
         };
-        let held = (self.rows.open).contains_key(&model::open_key(&item.program, &item.item));
+        let held = (self.rows.open).contains_key(&self.rows.key(&item.program, &item.item));
         let desk = (!held).then_some(Offer::Desk);
         let acts = (self.actables.rows.iter().enumerate())
             .filter(|(_, row)| row.program == item.program)

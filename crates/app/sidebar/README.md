@@ -114,15 +114,25 @@ address of such a program lists no row until the notifier has answered, then the
 it belongs to, and that row carries the notice's dot. Rows of a program `slot.itemed` does not
 name stay as they were written.
 
-A row is kept under the id its program runs under now, which the programs role owns: a stored
-row names the program it was opened under, and a program renamed since (chat to
-`ducktape-industries/chat`) would otherwise leave one item two rows. Each time rows load from
-the store, and before the openings that arrived while loading are taken in, Desk asks
-`view::renamed::Names::now` afresh for each program they name (a rename can land while the app
-runs, so no answer is kept past one load). A row under a former id folds into the same item's row
-under the current id: that row keeps its title, takes the earlier place of the two with that row's
-rank, and is starred if either was; where there was none the folded row moves there with its place
-and rank, and its `pushed/` mark moves with it.
+A row is kept under the id its program runs under now, which the programs role owns. A program
+renamed since (chat to `ducktape-industries/chat`) is still named by its former id in rows stored
+before the rename, in panes a device kept since, and by another device or an older client, and
+each of those would otherwise give one item a second row. Desk reads the role's `Renames` at its
+`Roster`'s height when it attaches, when its network changes and on every block that writes to
+programs (`program.changes`), so a rename that lands while the app runs is taken in as it lands.
+Every program id that reaches Desk (an opening, the front pane, a notice, a workspace arrival, a
+star, a program's titles, endings and items) is read through those renames before Desk keys a row
+by it or asks a notifier about it. A row stored under a former id folds as rows fold by item, at
+every point Desk folds: into the same item's row under the current id, which keeps its title,
+takes the earlier place of the two with that row's rank, and is starred if either was; where there
+was none the folded row moves there with its place and rank. A `pushed/` mark kept under a former
+id moves to the current id, so a notice already taken in does not raise its row again. Desk
+marks the renames unheard each time it asks for them, and until the answer lands it takes no
+notice into rows and moves no `pushed/` mark: a mark stored under a former id waits for the
+renames instead of being taken for a new post and dropped. A refused read leaves them unheard,
+logged, until the next block of programs or a reopened node link (`program.changes`) asks again.
+Openings, arrivals and stars still land meanwhile, each under the id Desk can read then, and fold
+once the renames are heard.
 
 The store holds four kinds of key:
 

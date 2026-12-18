@@ -575,14 +575,7 @@ fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
                 }],
                 views: Vec::new(),
             },
-            programs::Query::Program(program) => programs::Reply::Program {
-                height: 10,
-                entry: Some(programs::Entry {
-                    program,
-                    code: BlobId::Sha256([1; 32]),
-                    params: Vec::new(),
-                }),
-            },
+            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -710,9 +703,14 @@ fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
     };
     rail.send(chat(0));
     cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Asked<Programs>>().len(),
+        2,
+        "the roster once for the renames and once for the rail's icons"
+    );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 1);
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 2);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 
@@ -1348,6 +1346,7 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
 #[test]
 fn until_the_centre_answers_its_unread_list_no_listed_post_is_dropped() {
     let mut rows = Rows::default();
+    rows.renames_heard(std::collections::BTreeMap::new());
     let front = windows(1, 1, &[(1, "pages", "7")]);
     let mention = unread(&[("chat", "general", 12)]);
     let listed = rows.settled(&front, Some(&mention));
@@ -1752,6 +1751,7 @@ fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
     let answering = tree.clone();
     cx.host()
         .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
+    cx.host().never::<Asked<Programs>>();
 }
 
 fn chat_rooms(rooms: &[&str]) -> view::methods::FolderListing {
@@ -3171,10 +3171,7 @@ fn kept_row(program: &str, item: &str, place: u64, favourite: bool) -> (String, 
 }
 
 fn chat_renamed() -> std::collections::BTreeMap<String, String> {
-    std::collections::BTreeMap::from([
-        ("chat".to_owned(), "ducktape-industries/chat".to_owned()),
-        ("notes".to_owned(), "notes".to_owned()),
-    ])
+    std::collections::BTreeMap::from([("chat".to_owned(), "ducktape-industries/chat".to_owned())])
 }
 
 #[test]
@@ -3185,7 +3182,12 @@ fn a_row_kept_under_a_programs_former_id_moves_to_the_id_it_runs_under_now() {
         kept_row("notes", "n1", 1, false),
     ]);
     rows.handled.insert(pushed_key("chat", "general"), 7);
-    let writes = rows.renamed(&chat_renamed());
+    assert!(
+        rows.folded().is_empty(),
+        "nothing moves before the renames are read"
+    );
+    rows.renames_heard(chat_renamed());
+    let writes = rows.folded();
     applied(&mut rows, writes);
     let now = "ducktape-industries/chat";
     assert!(!rows.open.contains_key(&open_key("chat", "general")));
@@ -3197,7 +3199,7 @@ fn a_row_kept_under_a_programs_former_id_moves_to_the_id_it_runs_under_now() {
     assert!(rows.open.contains_key(&open_key("notes", "n1")));
     assert_eq!(rows.handled.get(&pushed_key(now, "general")), Some(&7));
     assert!(!rows.handled.contains_key(&pushed_key("chat", "general")));
-    assert!(rows.renamed(&chat_renamed()).is_empty());
+    assert!(rows.folded().is_empty());
 }
 
 #[test]
@@ -3207,9 +3209,103 @@ fn an_item_kept_under_both_ids_shows_one_row_starred_if_either_was() {
         kept_row("chat", "general", 0, true),
         kept_row("ducktape-industries/chat", "general", 3, false),
     ]);
-    let writes = rows.renamed(&chat_renamed());
+    rows.renames_heard(chat_renamed());
+    let writes = rows.folded();
     applied(&mut rows, writes);
     assert_eq!(rows.open.len(), 1);
     let kept = &rows.open[&open_key("ducktape-industries/chat", "general")];
     assert_eq!((kept.place, kept.favourite), (0, true));
+}
+
+#[test]
+fn every_id_desk_is_told_reads_through_the_renames_before_it_keys_a_row() {
+    let mut rows = Rows::default();
+    rows.renames_heard(chat_renamed());
+    let now = "ducktape-industries/chat";
+    for program in ["chat", now] {
+        let writes = rows.opened(&opened(1, program, "general", "#general"));
+        applied(&mut rows, writes);
+    }
+    let starred = rows.starred("chat", "general", "");
+    applied(&mut rows, starred);
+    assert_eq!(
+        rows.open.keys().collect::<Vec<_>>(),
+        [&open_key(now, "general")]
+    );
+    assert!(rows.is_starred("chat", "general"));
+    rows.heard_unread(&unread(&[("chat", "general", 5)]));
+    assert!(rows.is_unread(now, "general"));
+}
+
+#[test]
+fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lands_later() {
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let openings = openings(&cx);
+    let changes = cx.host().stream::<view::methods::Changes<Programs>>();
+    let renamed = Rc::new(std::cell::Cell::new(false));
+    let landed = renamed.clone();
+    cx.host().handle::<Asked<Programs>>(move |query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 10,
+                programs: Vec::new(),
+                views: Vec::new(),
+            },
+            programs::Query::Renames(10) => {
+                let renames = match landed.get() {
+                    true => vec![("chat".to_owned(), "ducktape-industries/chat".to_owned())],
+                    false => Vec::new(),
+                };
+                programs::Reply::Renames(renames)
+            }
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    let keys = || view.read(|sidebar| sidebar.rows.open.keys().cloned().collect::<Vec<_>>());
+    openings.send(opened(0, "chat", "general", "#general"));
+    cx.run_until_parked();
+    assert_eq!(keys(), [open_key("chat", "general")]);
+    renamed.set(true);
+    changes.send(None);
+    cx.run_until_parked();
+    let now = open_key("ducktape-industries/chat", "general");
+    assert_eq!(
+        keys(),
+        std::slice::from_ref(&now),
+        "a rename landing while Desk runs moves its row"
+    );
+    openings.send(opened(0, "ducktape-industries/chat", "general", "#general"));
+    openings.send(opened(0, "chat", "general", "#general"));
+    cx.run_until_parked();
+    assert_eq!(
+        keys(),
+        [now],
+        "an opening under either id finds that one row"
+    );
+}
+
+#[test]
+fn notices_wait_for_the_renames_so_a_mark_under_a_former_id_survives_the_first_load() {
+    let mut rows = Rows::default();
+    rows.handled.insert(pushed_key("chat", "general"), 7);
+    let front = windows(1, 1, &[(1, "pages", "7")]);
+    let now = "ducktape-industries/chat";
+    let listed = unread(&[(now, "general", 7)]);
+    assert!(
+        rows.settled(&front, Some(&listed)).is_empty(),
+        "a store read before the renames settles no notice"
+    );
+    assert!(rows.folded().is_empty(), "nor moves a mark");
+    rows.renames_heard(chat_renamed());
+    let folded = rows.folded();
+    applied(&mut rows, folded);
+    assert_eq!(rows.handled.get(&pushed_key(now, "general")), Some(&7));
+    assert!(
+        rows.settled(&front, Some(&listed)).is_empty(),
+        "the moved mark keeps the removed row gone and drops nothing"
+    );
+    assert!(rows.open.is_empty());
 }

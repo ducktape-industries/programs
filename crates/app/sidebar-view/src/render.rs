@@ -10,7 +10,7 @@ use view::{
     relative,
 };
 
-use crate::model::{self, OpenItem};
+use crate::model::OpenItem;
 use crate::resources::{self, Line, Raise, Raised, Wears};
 use crate::workspace::Holder;
 use crate::{
@@ -204,7 +204,7 @@ impl Sidebar {
         let shows = self.desk_shows() as usize;
         let more = rows.len() > shows;
         let rows: Vec<(&String, &OpenItem)> = rows.into_iter().take(shows).collect();
-        let front = model::front(&self.windows);
+        let front = self.rows.front(&self.windows);
         let mut spots: Vec<Spot> = (rows.iter())
             .map(|(key, _)| Spot::Row((*key).clone()))
             .collect();
@@ -449,7 +449,7 @@ impl Sidebar {
     }
 
     fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
-        let key = model::open_key(program, item);
+        let key = self.rows.key(program, item);
         Wears {
             front: front == Some(key.as_str()),
             unread: self.rows.is_unread(program, item),
@@ -517,7 +517,7 @@ impl Sidebar {
                 }
             },
         ));
-        let front = model::front(&self.windows);
+        let front = self.rows.front(&self.windows);
         let gaps = design::sidebar_gaps(
             (lines.iter()).map(|(depth, line)| (*depth, line.opens_a_group())),
         );
