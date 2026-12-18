@@ -116,21 +116,24 @@ impl Forge {
             self.open_change(Some(n), cx);
             return;
         }
-        match route.split('/').collect::<Vec<_>>().as_slice() {
-            [name] if !name.is_empty() => self.open_repo((*name).to_owned(), cx),
-            [name, "blob" | "tree", first, rest @ ..] if !name.is_empty() => {
-                self.open_repo((*name).to_owned(), cx);
+        let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
+        let Some((name, rest)) = forge::repo_in(&segments) else {
+            return self.open_repos(cx);
+        };
+        match rest {
+            [] => self.open_repo(name, cx),
+            [kind, first, rest @ ..] if matches!(kind.as_str(), "blob" | "tree") => {
+                self.open_repo(name, cx);
                 self.nav.tab = RepoTab::Code;
                 let segments = std::iter::once(first).chain(rest);
-                self.nav.linked = Some(segments.map(|segment| (*segment).to_owned()).collect());
+                self.nav.linked = Some(segments.cloned().collect());
                 cx.notify();
                 self.sync(cx);
             }
-            [name, path @ ..] if !name.is_empty() && !path.is_empty() => {
-                self.open_repo((*name).to_owned(), cx);
+            path => {
+                self.open_repo(name, cx);
                 self.open_path(path.join("/").into_bytes(), cx);
             }
-            _ => self.open_repos(cx),
         }
     }
 

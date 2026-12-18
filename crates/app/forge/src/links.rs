@@ -41,7 +41,8 @@ pub fn line_range(segment: &str) -> Option<(u64, u64)> {
 }
 
 pub fn code_link(tail: &[String]) -> Option<CodeLink> {
-    let [repo, kind, commit, path @ .., lines] = tail else {
+    let (repo, rest) = crate::repo_in(tail)?;
+    let [kind, commit, path @ .., lines] = rest else {
         return None;
     };
     let names_a_commit = matches!(commit.len(), 40 | 64)
@@ -51,7 +52,7 @@ pub fn code_link(tail: &[String]) -> Option<CodeLink> {
     let names_a_file = kind == "blob" && !path.is_empty();
     let (first, last) = line_range(lines)?;
     (names_a_commit && names_a_file).then(|| CodeLink {
-        repo: repo.clone(),
+        repo,
         commit: commit.clone(),
         path: path.join("/"),
         first,
@@ -60,20 +61,21 @@ pub fn code_link(tail: &[String]) -> Option<CodeLink> {
 }
 
 pub fn change_link(tail: &[String]) -> Option<(String, u64)> {
-    let (repo, number) = match tail {
-        [repo, number] => (repo, number),
-        [repo, kind, number] if kind == crate::CHANGE_KIND => (repo, number),
+    let (repo, rest) = crate::repo_in(tail)?;
+    let number = match rest {
+        [number] => number,
+        [kind, number] if kind == crate::CHANGE_KIND => number,
         _ => return None,
     };
-    Some((repo.clone(), number.parse().ok()?))
+    Some((repo, number.parse().ok()?))
 }
 
 pub fn change_path(repo: &str, n: u64) -> Vec<String> {
-    vec![
-        repo.to_owned(),
-        crate::CHANGE_KIND.to_owned(),
-        n.to_string(),
-    ]
+    crate::repo_segments(repo)
+        .into_iter()
+        .map(str::to_owned)
+        .chain([crate::CHANGE_KIND.to_owned(), n.to_string()])
+        .collect()
 }
 
 #[cfg(test)]
@@ -140,5 +142,19 @@ mod tests {
         for not_a_change in ["programs/changes/1524", "programs/change/x", "programs"] {
             assert_eq!(change_link(&tail(not_a_change)), None, "{not_a_change}");
         }
+    }
+
+    #[test]
+    fn a_repository_in_a_space_is_two_segments_of_a_link() {
+        let commit = "26607f522099476177a45a8058a93108fba5a84d";
+        let link = code_link(&tail(&format!("~21/notes/blob/{commit}/src/lib.rs/L3")));
+        assert_eq!(
+            link.map(|link| (link.repo, link.path)),
+            Some(("~21/notes".into(), "src/lib.rs".into()))
+        );
+        let notes_4 = Some(("~21/notes".to_owned(), 4));
+        assert_eq!(change_link(&tail("~21/notes/4")), notes_4);
+        assert_eq!(change_link(&change_path("~21/notes", 4)), notes_4);
+        assert_eq!(change_path("~21/notes", 4), ["~21", "notes", "change", "4"]);
     }
 }

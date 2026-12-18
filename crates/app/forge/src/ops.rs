@@ -7,6 +7,7 @@ use ::program::{AccountNumber, BlobId, Error, HashKind, Need, Party, Resource};
 use ::program::{
     ExecCtx, QueryCtx, already_exists, capacity, decoded, invalid, not_found, stale, wrong_state,
 };
+use identity_contract::RequireAccount as _;
 use std::collections::BTreeMap;
 
 use gitcore::server::{Policy, RefUpdate};
@@ -57,8 +58,12 @@ pub(crate) fn create(
 ) -> Result<(), Error> {
     if !valid_repo_name(name) {
         return Err(invalid(format!(
-            "{name:?} is not a repository name: choose a repository name using letters, digits, dots, underscores or hyphens"
+            "{name:?} is not a repository name. {}",
+            crate::REPO_NAME_RULE
         )));
+    }
+    if let Some(account) = crate::space_of(name) {
+        ctx.require_account(account)?;
     }
     if repo_exists(ctx, name) {
         return Err(already_exists(format!(
@@ -228,8 +233,11 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             }
             needs
         }
-        Op::Create { .. }
-        | Op::ChangeOpen { .. }
+        Op::Create { repo, .. } => match crate::space_of(repo) {
+            Some(account) => vec![Need::write(crate::space_key(account))],
+            None => Vec::new(),
+        },
+        Op::ChangeOpen { .. }
         | Op::ReviewSubmit { .. }
         | Op::Watch { .. }
         | Op::Status { .. }
@@ -253,13 +261,26 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
 }
 
 pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
-    if let Some((repo, n)) = change_of(key) {
-        return change_resource(ctx, repo, n);
+    match crate::key_of(key) {
+        Some(crate::AccessKey::Change { repo, n }) => change_resource(ctx, &repo, n),
+        Some(crate::AccessKey::Space(account)) => space_resource(ctx, account),
+        Some(crate::AccessKey::Repo(name)) => repo_resource(ctx, &name, false),
+        Some(crate::AccessKey::Settings(name)) => repo_resource(ctx, &name, true),
+        None => Ok(Resource::default()),
     }
-    let (name, is_settings_key) = match key.strip_suffix("/settings") {
-        Some(name) => (name, true),
-        None => (key, false),
-    };
+}
+
+fn space_resource(ctx: &QueryCtx, account: AccountNumber) -> Result<Resource, Error> {
+    match ctx.holds_account(account)? {
+        true => Ok(Resource {
+            owner: Some(Party::Account(account)),
+            default: Some(::program::Ownership::Owner),
+        }),
+        false => Ok(Resource::default()),
+    }
+}
+
+fn repo_resource(ctx: &QueryCtx, name: &str, is_settings_key: bool) -> Result<Resource, Error> {
     if !repo_exists(ctx, name) {
         return Ok(Resource::default());
     }
@@ -557,11 +578,6 @@ pub fn refusal_of(error: GitError) -> Error {
         GitError::MissingObject(id) | GitError::MissingBase(id) => object_not_held(id),
         other => invalid(other.to_string()),
     }
-}
-
-fn change_of(key: &str) -> Option<(&str, u64)> {
-    let (repo, n) = key.split_once("/changes/")?;
-    Some((repo, n.parse().ok()?))
 }
 
 fn change_resource(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Resource, Error> {

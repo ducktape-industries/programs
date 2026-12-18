@@ -71,7 +71,7 @@ pub struct Repo {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Create a repository you own, with sha1 or sha256 objects. Its name is unique and every op names it.", example = crate::examples::create)]
+    #[tool_op(description = "Create a repository you own, with sha1 or sha256 objects. Its name is unique and every op names it: a plain name, or ~<account>/<name> in the space of an account the identity role holds, which needs write on the space's key ~<account> (that account alone unless it lists others there).", example = crate::examples::create)]
     Create { repo: String, hash: HashKind },
     #[tool_op(description = "Set a repository's settings: its head branch and whether pushes may force or delete refs. Whoever its policy admits (its owner by default).", example = crate::examples::configure)]
     Configure { repo: String, settings: Settings },
@@ -331,6 +331,74 @@ pub fn settings_key(repo: &str) -> String {
 
 pub fn change_key(repo: &str, n: u64) -> String {
     format!("{repo}/changes/{n}")
+}
+
+pub fn space_key(account: ::program::AccountNumber) -> String {
+    format!("~{account}")
+}
+
+pub fn space_named(segment: &str) -> Option<::program::AccountNumber> {
+    let digits = segment.strip_prefix('~')?;
+    let account: ::program::AccountNumber = digits.parse().ok()?;
+    let canonical = account.to_string() == digits;
+    canonical.then_some(account)
+}
+
+pub fn space_of(repo: &str) -> Option<::program::AccountNumber> {
+    let (space, _) = repo.split_once('/')?;
+    space_named(space)
+}
+
+pub fn repo_segments(repo: &str) -> Vec<&str> {
+    repo.split('/').collect()
+}
+
+pub fn repo_in(tail: &[String]) -> Option<(String, &[String])> {
+    let [first, rest @ ..] = tail else {
+        return None;
+    };
+    if valid_repo_name(first) {
+        return Some((first.clone(), rest));
+    }
+    let [name, rest @ ..] = rest else {
+        return None;
+    };
+    let spaced = format!("{first}/{name}");
+    valid_repo_name(&spaced).then_some((spaced, rest))
+}
+
+/// A key forge names in the access program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccessKey {
+    /// An account's space: who may create repositories in it.
+    Space(::program::AccountNumber),
+    /// A repository: who may push and merge.
+    Repo(String),
+    /// A repository's settings.
+    Settings(String),
+    /// A change of a repository.
+    Change { repo: String, n: u64 },
+}
+
+pub fn key_of(key: &str) -> Option<AccessKey> {
+    if valid_repo_name(key) {
+        return Some(AccessKey::Repo(key.to_owned()));
+    }
+    if let Some(account) = space_named(key) {
+        return Some(AccessKey::Space(account));
+    }
+    let settings = key
+        .strip_suffix("/settings")
+        .filter(|repo| valid_repo_name(repo));
+    if let Some(repo) = settings {
+        return Some(AccessKey::Settings(repo.to_owned()));
+    }
+    let (repo, n) = key.rsplit_once("/changes/")?;
+    let n = n.parse().ok()?;
+    valid_repo_name(repo).then(|| AccessKey::Change {
+        repo: repo.to_owned(),
+        n,
+    })
 }
 
 #[derive(
@@ -1517,7 +1585,19 @@ pub struct StagedMerge {
 
 pub const PACK_KIND: &str = "pack";
 
+pub const REPO_NAME_RULE: &str = "A repository name is letters, digits, dots, underscores or hyphens, not starting with a dot or ending in .git, alone or after the space ~<account>/ of an account the identity role holds.";
+
 pub fn valid_repo_name(name: &str) -> bool {
+    match name.split_once('/') {
+        None => plain_repo_name(name),
+        Some((space, name)) => {
+            let in_a_space = space_named(space).is_some();
+            in_a_space && plain_repo_name(name)
+        }
+    }
+}
+
+fn plain_repo_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .bytes()

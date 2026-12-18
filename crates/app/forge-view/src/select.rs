@@ -203,8 +203,9 @@ impl Forge {
     /// id (`<label>#<salt>`) and forge's contract id; a placeholder
     /// `duck://<network>/…` while no chain is known.
     pub(crate) fn repo_link(&self, name: &str) -> String {
-        self.link(forge::PROGRAM, &[name]).unwrap_or_else(|| {
-            let path = ducklink::path(forge::PROGRAM, &[name]).unwrap_or_default();
+        let segments = forge::repo_segments(name);
+        self.link(forge::PROGRAM, &segments).unwrap_or_else(|| {
+            let path = ducklink::path(forge::PROGRAM, &segments).unwrap_or_default();
             format!("duck://<network>/{path}")
         })
     }

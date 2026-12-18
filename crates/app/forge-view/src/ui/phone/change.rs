@@ -1139,23 +1139,27 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
     });
     let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.close_change(cx));
     // nothing to copy while no chain is known: the row waits for one
-    let copy = forge
-        .link(forge::PROGRAM, &[&forge.repo_name(), &change.n.to_string()])
-        .map(|link| {
-            let copy = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-                cx.host()
-                    .notify::<view::methods::ClipboardWrite>(link.clone());
-                forge.close_sheet(cx);
-            });
-            design::sheet_row(
-                id("forge-change-copy-link"),
-                "Copy link",
-                ladder,
-                theme,
-                copy,
-            )
-            .icon("link")
+    let repo = forge.repo_name();
+    let number = change.n.to_string();
+    let segments: Vec<&str> = forge::repo_segments(&repo)
+        .into_iter()
+        .chain([number.as_str()])
+        .collect();
+    let copy = forge.link(forge::PROGRAM, &segments).map(|link| {
+        let copy = cx.listener(move |forge, _: &ClickEvent, _, cx| {
+            cx.host()
+                .notify::<view::methods::ClipboardWrite>(link.clone());
+            forge.close_sheet(cx);
         });
+        design::sheet_row(
+            id("forge-change-copy-link"),
+            "Copy link",
+            ladder,
+            theme,
+            copy,
+        )
+        .icon("link")
+    });
     div()
         .flex()
         .flex_col()

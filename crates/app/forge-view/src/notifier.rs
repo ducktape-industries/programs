@@ -343,11 +343,15 @@ impl Reader {
 
     fn notice(&self, change: &ChangeSummary) -> Notification {
         let n = change.n.to_string();
+        let segments: Vec<&str> = forge::repo_segments(&change.repo)
+            .into_iter()
+            .chain([n.as_str()])
+            .collect();
         Notification {
             title: "Your review is requested".into(),
             body: format!("{} #{n}: {}", change.repo, change.title),
             tag: tag(&change.repo, change.n),
-            link: ducklink::mint(&self.session.chain_id, forge::PROGRAM, &[&change.repo, &n])
+            link: ducklink::mint(&self.session.chain_id, forge::PROGRAM, &segments)
                 .unwrap_or_default(),
             attention: true,
             ..Notification::default()

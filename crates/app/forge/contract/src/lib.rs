@@ -144,3 +144,59 @@ fn a_table_prefix_is_declared_once_and_no_retired_one_comes_back() {
         }
     }
 }
+
+#[test]
+fn a_repository_names_a_space_by_an_account_number() {
+    for good in ["app", "~21/app", "~0/x.y"] {
+        assert!(valid_repo_name(good), "{good}");
+    }
+    for bad in [
+        "~21",
+        "~021/app",
+        "~+21/app",
+        "~21/app/more",
+        "~x/app",
+        "21/app",
+        "~21/.app",
+        "~21/",
+        "/app",
+        "a~b",
+    ] {
+        assert!(!valid_repo_name(bad), "{bad}");
+    }
+    assert_eq!(space_of("~21/app"), Some(21));
+    assert_eq!(space_of("app"), None);
+}
+
+#[test]
+fn every_key_forge_names_reads_back_as_what_it_names() {
+    for repo in ["app", "~21/app", "~21/settings", "~21/changes"] {
+        assert_eq!(key_of(&repo_key(repo)), Some(AccessKey::Repo(repo.into())));
+        assert_eq!(
+            key_of(&settings_key(repo)),
+            Some(AccessKey::Settings(repo.into()))
+        );
+        assert_eq!(
+            key_of(&change_key(repo, 7)),
+            Some(AccessKey::Change {
+                repo: repo.into(),
+                n: 7,
+            })
+        );
+    }
+    assert_eq!(key_of(&space_key(21)), Some(AccessKey::Space(21)));
+    for stray in ["", "~021", "x/y", "app/changes/x"] {
+        assert_eq!(key_of(stray), None, "{stray}");
+    }
+}
+
+#[test]
+fn a_link_tail_opens_with_its_repository() {
+    let tail = |link: &str| link.split('/').map(str::to_owned).collect::<Vec<_>>();
+    let spaced = tail("~21/app/blob/x");
+    assert_eq!(repo_in(&spaced), Some(("~21/app".to_owned(), &spaced[2..])));
+    let plain = tail("app/7");
+    assert_eq!(repo_in(&plain), Some(("app".to_owned(), &plain[1..])));
+    assert_eq!(repo_in(&tail("~21")), None);
+    assert_eq!(repo_segments("~21/app"), ["~21", "app"]);
+}

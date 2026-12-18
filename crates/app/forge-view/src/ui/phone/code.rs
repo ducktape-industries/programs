@@ -128,7 +128,8 @@ fn file_page(
     let folder = if dir.is_empty() { repo.as_str() } else { dir };
     let caption = format!("{folder} · {}", ref_label(&forge.head_name()));
     let route = forge.blob_route(path);
-    let segments: Vec<&str> = std::iter::once(repo.as_str())
+    let segments: Vec<&str> = forge::repo_segments(&repo)
+        .into_iter()
         .chain(route.iter().map(String::as_str))
         .collect();
     let link = forge.link(forge::PROGRAM, &segments);

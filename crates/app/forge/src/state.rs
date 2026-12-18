@@ -39,7 +39,8 @@ pub fn repo_exists(ctx: &QueryCtx, name: &str) -> bool {
 pub fn load_repo(ctx: &QueryCtx, name: &str) -> Result<Repo, Error> {
     if !valid_repo_name(name) {
         return Err(invalid(format!(
-            "{name:?} is not a repository name: choose a repository name using letters, digits, dots, underscores or hyphens"
+            "{name:?} is not a repository name. {}",
+            crate::REPO_NAME_RULE
         )));
     }
     REPOS

@@ -283,6 +283,16 @@ whose custody row (`forge::tables::CUSTODY.key(repo)`) and settings row
 (ownership `Transfer`). Any account the group lists then manages both; to let a second group
 push, one of them makes the group a policy listing it (`CreateFor`) and relinks the custody row
 to it. The `owner` a repository's row keeps stays the account that created it.
+A repository may sit in a space: its name is ~account/name, where account is the number of an
+account the identity role holds (a person, an agent, a program's own account, an account of a
+linked network), so forge knows no kind of identity, only what the role's `Profile` answers.
+`Create` of such a name needs `forge::space_key(account)` (~account), which is that account's
+alone unless it sets a list there (`access::Op::Set`), and is refused for an account the identity
+role does not hold. The space decides only who creates there: the repository is its creator's,
+with its own key and owner default like any other. Plain names are unchanged and hold no ~.
+`forge::key_of` reads back every key forge names (a space, a repository, its settings, a
+change), and `forge::repo_in` takes the repository off a link's tail, where a name in a space is
+two segments (forge/~21/notes/change/4).
 `Status` needs no key: anyone reports a status under their own account.
 Reviews remain appendable on closed/merged changes.
 Closing is terminal; there is no reopen operation. Closing records the exact source
@@ -296,7 +306,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 
 | Operation example | Effect/output |
 | --- | --- |
-| `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
+| `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; a name in a space (~account/name) needs the space's key; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
 | `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |

@@ -144,7 +144,7 @@ impl Forge {
         };
         let name = form.name.text().trim().to_owned();
         if !valid_repo_name(&name) {
-            form.error = "A repository name is letters, digits, dot, dash or underscore".to_owned();
+            form.error = forge::REPO_NAME_RULE.to_owned();
             cx.notify();
             return;
         }
