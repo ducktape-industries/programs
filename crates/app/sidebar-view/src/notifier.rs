@@ -19,6 +19,10 @@ fn since_key(account: u64) -> String {
     format!("stream/{account}")
 }
 
+fn swept_key(account: u64) -> String {
+    format!("stream/{account}/addressed")
+}
+
 /// Sidebar's notifier: one reader per account it tells (the session's, or each `recipient.list` names).
 #[derive(Default)]
 pub struct SidebarNotices {
@@ -41,10 +45,12 @@ enum Wanted {
     Seqs(Vec<u64>),
 }
 
-/// What a read found: the newest change it passed, and the notices to post, oldest first.
+/// What a read found: the newest change it passed, the notices to post, oldest first, and whether
+/// they hold the once-per-device sweep of unaddressed relations.
 struct Read {
     since: u64,
     notices: Vec<NoticeOfChange>,
+    swept: bool,
 }
 
 impl Notifier for SidebarNotices {
@@ -164,6 +170,9 @@ impl SidebarNotices {
                 for notice in read.notices {
                     host.notify::<NotifyChange>(notice);
                 }
+                if read.swept {
+                    store::set(&host, &swept_key(account), Some(&true));
+                }
             }
             Err(refused) => {
                 reader.whole = true;
@@ -204,11 +213,21 @@ async fn read_stream(
     since: Option<u64>,
     wanted: Wanted,
 ) -> Result<Read, view::host::Error> {
+    let first_read = since.is_none();
     let since = match since {
         Some(since) => Some(since),
         None => store::get::<u64>(host, &since_key(account)).await?,
     };
     let first_run = since.is_none();
+    let sweeping = first_read
+        && !first_run
+        && store::get::<bool>(host, &swept_key(account))
+            .await?
+            .is_none();
+    let mut notices = match sweeping {
+        true => swept(host, account).await?,
+        false => Vec::new(),
+    };
     let passed = since.unwrap_or(0);
     let catching_up = matches!(wanted, Wanted::Whole);
     let changes = match (wanted, since) {
@@ -217,24 +236,67 @@ async fn read_stream(
         (Wanted::Seqs(seqs), _) => changes_after(host, passed, seqs).await?,
     };
     let newest = changes.iter().map(|change| change.seq).max();
-    let mut notices = Vec::new();
     for change in changes {
-        let worded = notice_of(host, away || catching_up, account, &change, first_run).await;
+        let worded = notice_of(
+            host,
+            away || catching_up,
+            account,
+            &change,
+            first_run,
+            false,
+        )
+        .await;
         match worded {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
-            Err(refused) => host.log(format!(
-                "{}: change {} passed: {refused}",
-                SidebarNotices::NAME,
-                change.seq
-            )),
+            Err(refused) => log_passed(host, change.seq, &refused),
         }
     }
     Ok(Read {
         since: newest.unwrap_or(passed).max(passed),
         notices,
+        swept: sweeping,
     })
+}
+
+fn log_passed(host: &Host, seq: u64, refused: &view::host::Error) {
+    let name = SidebarNotices::NAME;
+    host.log(format!("{name}: change {seq} passed: {refused}"));
+}
+
+async fn swept(host: &Host, account: u64) -> Result<Vec<NoticeOfChange>, view::host::Error> {
+    let mut notices = Vec::new();
+    for change in standing(host, account).await? {
+        match notice_of(host, true, account, &change, true, true).await {
+            Ok(Some(notice)) => notices.push(notice),
+            Ok(None) => {}
+            Err(failed) if unanswered(&failed) => return Err(failed),
+            Err(refused) => log_passed(host, change.seq, &refused),
+        }
+    }
+    Ok(notices)
+}
+
+async fn standing(host: &Host, account: u64) -> Result<Vec<Change>, view::host::Error> {
+    let mut page = PageRequest::default();
+    let mut changes = Vec::new();
+    loop {
+        let read = host
+            .query(attribution::ask::LiveTo {
+                recipient: account,
+                page,
+            })
+            .await?;
+        changes.extend(read.items);
+        let Some(next) = read.next else {
+            return Ok(changes);
+        };
+        page = PageRequest {
+            after: Some(next),
+            limit: None,
+        };
+    }
 }
 
 fn unanswered(failed: &view::host::Error) -> bool {
@@ -311,6 +373,7 @@ async fn notice_of(
     account: u64,
     change: &Change,
     first_run: bool,
+    sweeping: bool,
 ) -> Result<Option<NoticeOfChange>, view::host::Error> {
     let taken_away = matches!(change.kind, Kind::Withdrawn | Kind::TransferredOut { .. });
     if taken_away {
@@ -339,6 +402,10 @@ async fn notice_of(
     let conversations_program = <Conversations as Program>::NAME;
     let a_message = source.program == conversations_program
         && source.kind == conversations::attributed::MESSAGE;
+    let addressed = !a_message || conversations::attributed::addressed(&change.reason);
+    if addressed == sweeping {
+        return Ok(None);
+    }
     let Some(place) = place_of(host, &source, a_message).await? else {
         return Ok(None);
     };
@@ -350,7 +417,7 @@ async fn notice_of(
     };
     let (item, title) = (named.path.join("/"), named.title);
     let no_account_made_it = matches!(change.actor, Actor::Program(_) | Actor::System);
-    let fresh = !first_run && !no_account_made_it;
+    let fresh = !first_run && !sweeping && !no_account_made_it;
     let said = match a_message {
         true => said(host, &source.id).await?,
         false => None,

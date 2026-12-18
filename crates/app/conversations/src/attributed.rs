@@ -23,6 +23,14 @@ pub const HERE: &str = "here";
 pub const NOTICE: &str = "notice";
 pub const REACTION: &str = "reaction";
 
+pub fn addressed(reason: &Reason) -> bool {
+    match reason {
+        Reason::Mention => true,
+        Reason::Defined(reason) => [DIRECT, CHANNEL, HERE, NOTICE].contains(&reason.as_str()),
+        _ => false,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Reacted {
     pub message_id: String,
@@ -105,8 +113,9 @@ pub(crate) fn relations(
             }
             if let Some(called) = calls_people(row) {
                 for number in &room.people {
-                    let related = held.iter().any(|(account, _)| account == number);
-                    if !related {
+                    let called_already = (held.iter())
+                        .any(|(account, reason)| account == number && addressed(reason));
+                    if !called_already {
                         held.insert((*number, Reason::Defined(called.into())));
                     }
                 }
@@ -183,13 +192,8 @@ pub(crate) fn report(
 }
 
 fn noted(told: Relation, actor: &Actor) -> Noted {
-    let addressed = match &told.reason {
-        Reason::Mention => true,
-        Reason::Defined(reason) => [DIRECT, CHANNEL, HERE].contains(&reason.as_str()),
-        _ => false,
-    };
     let here = told.reason == Reason::Defined(HERE.into());
-    let strength = match (Strength::of_act_by(actor, addressed), here) {
+    let strength = match (Strength::of_act_by(actor, addressed(&told.reason)), here) {
         (Strength::Alert, true) => Strength::Present,
         (made, _) => made,
     };

@@ -1286,6 +1286,36 @@ fn a_place_that_uses_no_threads_is_one_discussion_told_to_who_wrote_there_before
 }
 
 #[test]
+fn a_call_reaches_a_person_who_took_part_before_as_a_call() {
+    let chain = chain();
+    open_general(&chain);
+    uses_no_threads(&chain);
+    let seat = Op::Follow {
+        resource: room("general"),
+        account: 3,
+        following: true,
+    };
+    chain.submit(signed(CY), crate::PROGRAM, &seat).unwrap();
+    post(&chain, CY, "general", "first", "a thought");
+    post(&chain, ADA, "general", "call", "@channel look");
+    let held = held(&chain, chat_source("call"));
+    assert!(held.contains(&(3, in_thread())), "{held:?}");
+    assert!(
+        held.contains(&(3, Reason::Defined(CHANNEL.into()))),
+        "{held:?}"
+    );
+}
+
+#[test]
+fn a_notice_addresses_the_accounts_it_concerns() {
+    use crate::attributed::{NOTICE, addressed};
+    assert!(addressed(&Reason::Defined(NOTICE.into())));
+    assert!(addressed(&Reason::Mention));
+    assert!(!addressed(&in_thread()));
+    assert!(!addressed(&listening()));
+}
+
+#[test]
 fn a_rooms_top_level_is_not_told_to_who_wrote_there() {
     let chain = chain();
     open_general(&chain);

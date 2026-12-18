@@ -454,7 +454,11 @@ Who takes part in each discussion is one table, `TAKING_PART`: (place, the threa
 none for a place that uses no threads, account) to the first seq they wrote or were tagged at
 there, noted as each message lands. The notifications role is told them as a message's thread people
 (`thread`), `Query::Concerned` answers them to a notifier, and `Query::Followed` reads a
-thread's from it. `FillDiscussions` (op 45) filled these facts in once for the messages kept
+thread's from it. A relation addresses its recipient only as a mention, a direct room's
+counterpart (`direct`), `@channel`/`@here`, or one a notice concerns (`notice`)
+(`attributed::addressed`); a call reaches a person who already took part as a call too. A thread's people,
+listeners, watchers and the agents a post calls are related without being addressed, and a
+reader tells a person of an addressed relation alone. `FillDiscussions` (op 45) filled these facts in once for the messages kept
 before them and is refused now, kept as a variant so its tag stays taken.
 
 ## Notices

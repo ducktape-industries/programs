@@ -26,7 +26,12 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   item that place's label names. A change its program will not word for the reader (it refuses
   the reader the place or the message) is passed and the reader's place moves past it; one the
   host or node did not answer, or that its program says is behind (`stale`, `not_yet`), keeps
-  the place for the next move.
+  the place for the next move. A message's change is a notice only when it addresses the reader
+  (`conversations::attributed::addressed`: a mention, a direct room, `@channel`, `@here`, or a
+  notice that concerns them); a reply in a thread the reader took part in, a listened room's
+  post or a watched one lights nothing. Once per device and account, a notifier that read before
+  hands the standing unaddressed ones as read, so the rows an earlier notifier filed for them go
+  dark; it marks the sweep done only once those are handed, so a failed read sweeps again.
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
   The view lists an item with a newer unread post than it listed before, and dots each row whose

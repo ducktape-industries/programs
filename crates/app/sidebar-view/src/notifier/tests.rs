@@ -42,6 +42,13 @@ fn mention(seq: u64, actor: Actor, kind: Kind) -> Change {
     }
 }
 
+fn in_thread(seq: u64) -> Change {
+    Change {
+        reason: Reason::Defined(conversations::attributed::THREAD.into()),
+        ..mention(seq, Actor::Account(8), Kind::Added)
+    }
+}
+
 fn block_mention(seq: u64) -> Change {
     Change {
         source: Source {
@@ -285,6 +292,47 @@ fn a_first_run_logs_what_is_live_without_a_banner_and_keeps_where_it_read_to() {
         world.kept.borrow().get(&since_key(READER)),
         Some(&borsh::to_vec(&6u64).unwrap())
     );
+}
+
+#[test]
+fn a_reply_in_a_thread_the_reader_took_part_in_is_no_notice() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    world.heard(in_thread(5));
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    cx.host()
+        .stream::<Changes<Attribution>>()
+        .send(heads_to(&[5, 6]));
+    cx.run_until_parked();
+    let posted = cx.host().requests::<NotifyChange>();
+    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
+    assert_eq!(seqs, [4, 6]);
+}
+
+#[test]
+fn a_device_that_read_before_reads_its_standing_unaddressed_replies_once() {
+    let world = World::default();
+    let kept = borsh::to_vec(&3u64).unwrap();
+    world.kept.borrow_mut().insert(since_key(READER), kept);
+    world
+        .live
+        .borrow_mut()
+        .extend([in_thread(2), mention(3, Actor::Account(8), Kind::Added)]);
+    let cx = started(&world);
+    let posted = cx.host().requests::<NotifyChange>();
+    let handed: Vec<(u64, bool)> = posted
+        .iter()
+        .map(|notice| (notice.seq, notice.fresh))
+        .collect();
+    assert_eq!(
+        handed,
+        [(2, false)],
+        "the reply is handed read, the mention left as it was"
+    );
+    assert!(world.kept.borrow().contains_key(&swept_key(READER)));
+    let again = started(&world);
+    assert!(again.host().requests::<NotifyChange>().is_empty());
 }
 
 #[test]
