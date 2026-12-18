@@ -17,6 +17,7 @@ None. Quickchats are numbered from 1.
 - `Open { agent }`, any account: the sender opens a quickchat with `agent`. It takes the next number, is listed for both, and the sender follows its conversation (conversations `Follow`). quickchat sends harness `OpenThread { agent, place: quickchat/<n> }`, so a conversation of the agent's own is bound to this quickchat alone, or, for an agent whose configuration keeps one conversation, that one conversation hears it as it hears every place. harness's refusal (an account that is no agent) refuses the open, so no quickchat stands without its agent. Returns the number.
 - `Ask { agent, message_id, blocks }`, any account: what `Open` does, and in the same run quickchat relays the sender's first message to conversations (`Relay { author: the sender, write: Post { blocks, message_id } }`). Either refusal (an account that is no agent, a message id conversations already holds) refuses the whole, so no quickchat stands without the message it was opened for, and a resend under the same message id is refused rather than opening a second quickchat. Returns the number.
 - `Retitle { quickchat, title }`, the quickchat's opener or its agent: names it. A blank title is refused. Once the opener has named it, the agent's `Retitle` is refused (`wrong_state`), so a name the person gave stays. Naming it as it is named writes nothing.
+- `Register`, anyone: sends conversations the same `Register`, `RegisterHearing` and `Switch` as init. init runs only when the program is first admitted and a Set swaps code without it, so a Set whose code registers something new is followed by one `Register`.
 
 An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries: after its first answer in a quickchat, and again only when the topic has clearly changed.
 
@@ -28,13 +29,14 @@ An agent learns when to name a quickchat from the program's `about`, which every
 
 ## Its conversation
 
-At init quickchat sends conversations `Register` with three hooks for kind `quickchat` and id `<n>`, and `Switch { Threads, on: false }`, so its conversations take no thread replies:
+At init quickchat sends conversations `Register` with three hooks for kind `quickchat` and id `<n>`, `RegisterHearing` with its hearing hook, and `Switch { Threads, on: false }`, so its conversations take no thread replies:
 
 - `Discussable` answers readers `Peers([opener, agent])` and posting `Asked`, so the conversation is the two's alone, as a direct room is.
 - `MayPost` answers whether the sender is the opener or the agent.
 - `Label` answers the title, `New quickchat` until it has one, and the path `[n]`.
+- `Hearing` answers `Hearing { owner: the agent, level: All }`: the agent hears its quickchat whole, as a chat direct room's agent peer does.
 
-The agent is woken by conversations handing a Peers conversation's turn to the other peer; quickchat adds nothing to who wakes.
+Who a message wakes is harness's turn: a person's untagged message goes to the agent answering its place, else to the agent its program says hears it whole. `OpenThread` makes the agent answer the quickchat only when it binds a conversation there; for an agent that keeps one conversation it binds nothing. The hearing hook is what makes every message the opener writes, the first one included, give the agent the turn whatever its configuration. Without it conversations would leave the quickchat heard by mentions alone.
 
 ## Its view
 

@@ -3,7 +3,7 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::discussed::{discussable, label, may_post, register};
+use crate::discussed::{discussable, hearing, label, may_post, register};
 use crate::rules::{ask, mine, open, quickchat, retitle, titles};
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -38,6 +38,10 @@ impl Program for Quickchat {
                 message_id,
                 blocks,
             } => ask(ctx, agent, message_id, blocks).map(|_| ()),
+            Op::Register => {
+                register(ctx);
+                Ok(())
+            }
         }
     }
 
@@ -51,6 +55,7 @@ impl Program for Quickchat {
                 Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
             }
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
+            Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
         })
     }
 }

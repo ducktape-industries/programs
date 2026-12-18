@@ -24,6 +24,10 @@ pub(crate) fn ask() -> Op {
     }
 }
 
+pub(crate) fn register() -> Op {
+    Op::Register
+}
+
 pub(crate) fn quickchat() -> Query {
     Query::Quickchat { quickchat: 7 }
 }
@@ -61,6 +65,13 @@ pub(crate) fn may_post() -> Query {
 
 pub(crate) fn label() -> Query {
     Query::Label {
+        kind: "quickchat".into(),
+        id: "7".into(),
+    }
+}
+
+pub(crate) fn hearing() -> Query {
+    Query::Hearing {
         kind: "quickchat".into(),
         id: "7".into(),
     }

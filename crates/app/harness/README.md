@@ -374,7 +374,7 @@ in a direct room as anywhere. A person's untagged post goes to the one agent ans
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered
 it last, else the one bound there; then the places around it, nearest first; then the agent the
-place's program says hears it whole (a direct room's agent peer). A notice passes the turn as its
+place's program says hears it whole (a direct room's agent peer, a quickchat's agent). A notice passes the turn as its
 text tags; its concerns only say whom it concerns. Each agent with a message wait on the channel
 has the wait ended by a post there. A relation from outside chat (a mention in a page's notes)
 wakes the agent through attribution as before. `@channel`, `@all` and `@here` tag no one. An
@@ -493,8 +493,10 @@ conversation, its canonical one: every input it hears goes there, whatever the p
 room another conversation is bound to, a Forge review request, a chat thread), and harness
 refuses `ForkThread` and `OpenWork` for it, and `NewThread` while it has a current
 conversation; `Renew` of that conversation starts it afresh. `OpenThread` for it binds
-nothing and answers that one conversation, opening it if the agent has none, so a place that
-opens a conversation for its agent (a quickchat) reaches it, and `Bind` leaves it as it is. A
+nothing and answers that one conversation, opening it if the agent has none, so what reaches
+the agent from a place that opens a conversation for it (a quickchat) goes there, and `Bind`
+leaves it as it is. Binding nothing, it makes the agent answer nothing there: a place whose
+untagged words are for its agent says so through its program's hearing hook (quickchat does). A
 conversation bound before the setting was turned on hears nothing more, and what it
 holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
 as the configuration's `single_conversation`.

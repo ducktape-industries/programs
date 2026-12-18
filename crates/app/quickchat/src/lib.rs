@@ -1,6 +1,6 @@
 //! The `quickchat` program: one row per quickchat (who opened it, its agent, its title and who
 //! titled it last), each account's quickchats newest first, and the hooks conversations asks of a
-//! quickchat's conversation at `quickchat/<n>` (README.md).
+//! quickchat's conversation at `quickchat/<n>`, its agent hearing it whole (README.md).
 mod discussed;
 mod examples;
 mod program;
@@ -83,6 +83,8 @@ pub enum Op {
         message_id: String,
         blocks: Vec<conversations::Block>,
     },
+    #[tool_op(description = "Send conversations quickchat's registrations again, as init does: its hooks, its hearing (each quickchat's agent hears it whole) and threads off. init runs only when the program is first admitted, so a Set whose code registers something new is followed by one Register. Anyone.", example = crate::examples::register)]
+    Register,
 }
 
 #[derive(
@@ -129,6 +131,10 @@ pub enum Query {
     #[reads(state::QUICKCHATS)]
     #[tool_query(description = "For conversations: a quickchat's title, New quickchat until it has one, and its link path, [n].", example = crate::examples::label)]
     Label { kind: String, id: String },
+    #[ask(Reply::Hearing(Option<conversations::Hearing>))]
+    #[reads(state::QUICKCHATS)]
+    #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so every message its opener writes there gives the agent the turn without a tag; none where there is no such quickchat.", example = crate::examples::hearing)]
+    Hearing { kind: String, id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -139,6 +145,7 @@ pub enum Reply {
     Discussable(Option<conversations::Access>),
     MayPost(bool),
     Label(Option<conversations::Label>),
+    Hearing(Option<conversations::Hearing>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -156,13 +163,17 @@ pub fn describe(op: &Op) -> describe::Description {
             "Ask in a new quickchat".to_owned(),
             vec![field("agent", Value::count(*agent))],
         ),
+        Op::Register => ("Register quickchat's hooks".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Open", "Retitle", "Ask"]);
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["Open", "Retitle", "Ask", "Register"]
+    );
 }
 
 #[test]
@@ -175,7 +186,8 @@ fn query_and_reply_variants_only_append() {
             "Titles",
             "Discussable",
             "MayPost",
-            "Label"
+            "Label",
+            "Hearing"
         ]
     );
     assert_eq!(
@@ -186,7 +198,8 @@ fn query_and_reply_variants_only_append() {
             "Titles",
             "Discussable",
             "MayPost",
-            "Label"
+            "Label",
+            "Hearing"
         ]
     );
     assert_eq!(describe::variants::<Titler>(), ["Opener", "Agent"]);

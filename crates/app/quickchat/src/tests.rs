@@ -105,17 +105,33 @@ fn may_post(host: &MockHost, quickchat: QuickchatId, sender: Principal) -> bool 
     }
 }
 
+fn sent_to_conversations(host: &MockHost) -> Vec<conversations::Op> {
+    sent_to(host, conversations::PROGRAM)
+        .iter()
+        .map(|(payload, _)| abi::decode(payload).unwrap())
+        .collect()
+}
+
+fn hearing(host: &MockHost, kind: &str, id: &str) -> Option<conversations::Hearing> {
+    let asked = Query::Hearing {
+        kind: kind.into(),
+        id: id.into(),
+    };
+    match ask(host, asked) {
+        Reply::Hearing(hearing) => hearing,
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
-fn init_registers_discussable_may_post_and_label_and_switches_threads_off() {
+fn init_registers_its_hooks_and_its_agents_hearing_and_switches_threads_off() {
     let host = MockHost::default();
     host.attempt(|| Quickchat::init(&host.exec(env()), &[]))
         .unwrap();
-    let sent: Vec<conversations::Op> = sent_to(&host, conversations::PROGRAM)
-        .iter()
-        .map(|(payload, _)| abi::decode(payload).unwrap())
-        .collect();
+    let sent = sent_to_conversations(&host);
     let [
         conversations::Op::Register { hooks },
+        conversations::Op::RegisterHearing { hearing },
         conversations::Op::Switch { switch, on },
     ] = sent.as_slice()
     else {
@@ -123,7 +139,33 @@ fn init_registers_discussable_may_post_and_label_and_switches_threads_off() {
     };
     assert!(hooks.may_post.is_some());
     assert!(hooks.label.is_some());
+    assert_eq!(*hearing, crate::discussed::hearing_tags());
     assert_eq!((*switch, *on), (conversations::Switch::Threads, false));
+}
+
+#[test]
+fn register_sends_what_init_sends_from_anyone() {
+    let host = MockHost::default();
+    host.attempt(|| Quickchat::init(&host.exec(env()), &[]))
+        .unwrap();
+    let at_init = sent_to_conversations(&host);
+    send(&host, EDDY, Op::Register).unwrap();
+    assert_eq!(sent_to_conversations(&host), at_init);
+}
+
+#[test]
+fn its_agent_hears_every_message_of_a_quickchat_and_no_other_resource_is_stated() {
+    let host = MockHost::default();
+    let quickchat = open(&host, ORTHORY, TECH);
+    assert_eq!(
+        hearing(&host, QUICKCHAT, &quickchat.to_string()),
+        Some(conversations::Hearing {
+            owner: Some(TECH),
+            level: conversations::Level::All,
+        })
+    );
+    assert_eq!(hearing(&host, QUICKCHAT, "2"), None);
+    assert_eq!(hearing(&host, "room", &quickchat.to_string()), None);
 }
 
 #[test]
@@ -135,6 +177,9 @@ fn the_hook_tags_are_the_variants_conversations_asks_by() {
     assert_eq!(asked[0], may_post.query);
     assert_eq!(abi::encode(&Reply::MayPost(true))[0], may_post.reply);
     assert_eq!(abi::encode(&crate::examples::label())[0], label.query);
+    let hearing = crate::discussed::hearing_tags();
+    assert_eq!(abi::encode(&crate::examples::hearing())[0], hearing.query);
+    assert_eq!(abi::encode(&Reply::Hearing(None))[0], hearing.reply);
     assert_eq!(
         abi::encode(&crate::examples::discussable())[0],
         hooks.discussable.query

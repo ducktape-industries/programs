@@ -1,10 +1,10 @@
 //! What quickchat answers conversations about a quickchat's conversation (its two peers read it
-//! and post in it, its title) and the ops it sends there and to harness: Register, Switch, Follow,
-//! Relay and OpenThread.
+//! and post in it, its agent hears it whole, its title) and the ops it sends there and to harness:
+//! Register, RegisterHearing, Switch, Follow, Relay and OpenThread.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
 use conversations::{
-    Access, Address, Block, Carried, Hooks, Label, Posting, Readers, Switch, Tags,
+    Access, Address, Block, Carried, Hearing, Hooks, Label, Level, Posting, Readers, Switch, Tags,
 };
 
 use crate::state::QUICKCHATS;
@@ -51,6 +51,16 @@ pub(crate) fn hooks() -> Hooks {
     }
 }
 
+pub(crate) fn hearing_tags() -> Tags {
+    tags(
+        &Query::Hearing {
+            kind: String::new(),
+            id: String::new(),
+        },
+        &Reply::Hearing(None),
+    )
+}
+
 pub fn resource(program: &str, quickchat: QuickchatId) -> conversations::Resource {
     conversations::Resource::new(program, QUICKCHAT, &quickchat.to_string())
 }
@@ -64,6 +74,13 @@ pub(crate) fn register(ctx: &ExecCtx) {
         ctx,
         CONVERSATIONS,
         &conversations::Op::Register { hooks: hooks() },
+    );
+    send(
+        ctx,
+        CONVERSATIONS,
+        &conversations::Op::RegisterHearing {
+            hearing: hearing_tags(),
+        },
     );
     let threads_off = conversations::Op::Switch {
         switch: Switch::Threads,
@@ -162,5 +179,15 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
     Ok(Some(Label {
         title: row.shown_title().to_owned(),
         path: vec![row.id.to_string()],
+    }))
+}
+
+pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hearing>, Error> {
+    let Some(row) = quickchat_of(ctx, kind, id)? else {
+        return Ok(None);
+    };
+    Ok(Some(Hearing {
+        owner: Some(row.agent),
+        level: Level::All,
     }))
 }
