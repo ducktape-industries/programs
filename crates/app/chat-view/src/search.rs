@@ -60,9 +60,12 @@ impl Chat {
             };
             if let Some(hits) = chat.search.hits.ready_mut() {
                 for row in rows {
-                    if !hits.rows.iter().any(|h| {
-                        crate::place::room_id(h) == crate::place::room_id(&row) && h.seq == row.seq
-                    }) {
+                    let key = (crate::place::of(&row), row.seq);
+                    if !hits
+                        .rows
+                        .iter()
+                        .any(|h| (crate::place::of(h), h.seq) == key)
+                    {
                         hits.rows.push(row);
                     }
                 }
@@ -110,9 +113,9 @@ impl Chat {
         };
     }
 
-    pub(crate) fn open_hit(&mut self, channel_id: String, seq: u64, cx: &mut Context<Self>) {
+    pub(crate) fn open_hit(&mut self, place: String, seq: u64, cx: &mut Context<Self>) {
         self.search_clear();
         self.create = None;
-        self.open_at(channel_id, seq, cx);
+        self.open_at(place, seq, cx);
     }
 }

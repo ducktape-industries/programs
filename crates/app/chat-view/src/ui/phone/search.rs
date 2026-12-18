@@ -232,14 +232,15 @@ fn hit(
     let names = chat.names.ready().unwrap_or(&empty);
     let author = names.author(&row.author);
     let agent = crate::names::agent(names, &row.author);
-    let (id, seq) = (crate::place::room_id(row), row.seq);
+    let (id, seq) = (crate::place::of(row), row.seq);
+    let key = format!("chat-search-hit-{id}-{seq}");
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.open_at(id.clone(), seq, cx)
     });
     let place = format!(
         " in {} · {}",
-        chat.room_name(&crate::place::room_id(row)),
+        chat.room_name(&crate::place::of(row)),
         design::day(row.time)
     );
     let title = div()
@@ -262,33 +263,29 @@ fn hit(
         .text_color(theme.muted)
         .child(marked(&row.text, &chat.search.query, theme));
     let picture = (row.author.account()).and_then(|account| chat.faces.of(account, cx));
-    design::row(
-        format!("chat-search-hit-{}-{seq}", crate::place::room_id(row)),
-        ladder,
-        theme,
-    )
-    .min_h(ladder.row_tall)
-    .role(Role::Button)
-    .aria_label(format!("{author}: {}", row.text))
-    .focusable()
-    .on_click(open)
-    .child(design::lead(face(
-        &author,
-        agent,
-        picture,
-        ladder.avatar,
-        theme,
-    )))
-    .child(
-        div()
-            .flex_1()
-            .min_w(px(0.))
-            .flex()
-            .flex_col()
-            .child(title)
-            .child(words),
-    )
-    .into_any_element()
+    design::row(key, ladder, theme)
+        .min_h(ladder.row_tall)
+        .role(Role::Button)
+        .aria_label(format!("{author}: {}", row.text))
+        .focusable()
+        .on_click(open)
+        .child(design::lead(face(
+            &author,
+            agent,
+            picture,
+            ladder.avatar,
+            theme,
+        )))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .child(title)
+                .child(words),
+        )
+        .into_any_element()
 }
 
 fn marked(body: &str, query: &str, theme: &Theme) -> StyledText {

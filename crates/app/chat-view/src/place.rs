@@ -1,10 +1,10 @@
-//! Where an open conversation sits: chat's place for its address (`chat::place`), a chat room by
-//! its channel id or another resource's place by `/` and its root key.
+//! Where a conversation sits: chat's place for its address (`chat::place`), a chat room by its
+//! channel id or another resource's place by `/` and its root key. A message row is known by its
+//! place (`of`) and its seq, whatever resource it was posted in.
 use conversations::{Address, Part, Resource};
 
-/// The room a message row was posted in, by its root key; empty for another resource's place.
-pub(crate) fn room_id(row: &conversations::MsgRow) -> String {
-    chat::room_of(&row.root_key).unwrap_or_default()
+pub(crate) fn of(row: &conversations::MsgRow) -> String {
+    of_root_key(&row.root_key)
 }
 
 pub(crate) fn of_root_key(root_key: &str) -> String {

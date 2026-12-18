@@ -97,7 +97,7 @@ fn saved_row(
     ladder: &Ladder,
 ) -> AnyElement {
     let message = &saved.message;
-    let (room, seq) = (crate::place::room_id(message), message.seq);
+    let (room, seq) = (crate::place::of(message), message.seq);
     let key = format!("desk-saved-{room}-{seq}");
     let names = desk.names.ready();
     let author = names.map_or_else(
@@ -237,7 +237,7 @@ fn removed_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let (room, seq) = (crate::place::room_id(&saved.message), saved.message.seq);
+    let (room, seq) = (crate::place::of(&saved.message), saved.message.seq);
     let key = format!("desk-saved-{room}-{seq}-removed");
     let undo = cx.listener(move |desk, _: &ClickEvent, _, cx| {
         desk.undo_unsave(&room, seq, cx);

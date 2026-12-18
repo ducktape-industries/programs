@@ -137,3 +137,54 @@ fn a_restored_search_keeps_its_hits_and_asks_no_search_again() {
     let hits = view.read(|chat| chat.search.hits.ready().map(|hits| hits.rows.len()));
     assert_eq!(hits, Some(2), "the restored view shows the hits it held");
 }
+
+// Hits at one seq in two pages' conversations and in a room: a row each, under its own place,
+// and a hit opens the place it was found in.
+#[test]
+fn hits_at_one_seq_in_different_places_are_each_a_row_that_opens_its_place() {
+    let (mut cx, view) = opened();
+    let page_key =
+        |id: &str| conversations::Resource::new("ducktape-industries/pages", "page", id).key();
+    let (first, second) = (page_key("7"), page_key("8"));
+    let hits = vec![
+        conversations::MsgRow {
+            root_key: first.clone(),
+            message_id: "p7-2".into(),
+            ..row(2, 7, "hello")
+        },
+        conversations::MsgRow {
+            root_key: second.clone(),
+            message_id: "p8-2".into(),
+            ..row(2, 8, "hello")
+        },
+        row(2, 7, "hello"),
+    ];
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                    Answer::Talk(conversations::Reply::TextHits(page(hits.clone())))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
+    home(&mut cx, &view);
+    cx.simulate_input("chat-sidebar-search", "hello");
+    cx.simulate_submit("chat-sidebar-search");
+    cx.run_until_parked();
+    let in_first = format!("chat-search-hit-{}-2", crate::place::of_root_key(&first));
+    let in_second = format!("chat-search-hit-{}-2", crate::place::of_root_key(&second));
+    for key in [
+        in_first.as_str(),
+        in_second.as_str(),
+        "chat-search-hit-general-2",
+    ] {
+        assert!(cx.find(key).is_some(), "{key}");
+    }
+    cx.simulate_click(&in_second);
+    cx.run_until_parked();
+    let opened = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()));
+    assert_eq!(opened, Some(crate::place::of_root_key(&second)));
+}

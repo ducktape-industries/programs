@@ -136,7 +136,7 @@ impl World {
     fn post(&self, notifier: &mut TestNotifier<ChatNotices>, rows: Vec<MsgRow>) {
         for row in rows {
             for info in self.rooms.borrow_mut().iter_mut() {
-                if info.channel.id == crate::place::room_id(&row) {
+                if info.channel.id == crate::place::of(&row) {
                     info.head_seq = info.head_seq.max(row.seq);
                 }
             }
