@@ -318,6 +318,11 @@ impl Conversation {
                 .filter(|post| post.facts.message == message.id)
                 .map(|post| crate::origins::origin(&post.facts, &message.from, names));
             message.post = post.cloned();
+            let delivery = message
+                .pending
+                .then(|| self.delivery_for(&message.id, message.thread));
+            message.failed = (delivery.flatten())
+                .is_some_and(|post| matches!(post.stage, crate::delivery::Stage::Failed(_)));
         }
         mark_message_groups(&mut messages, boundary);
         rows.drain(..context);

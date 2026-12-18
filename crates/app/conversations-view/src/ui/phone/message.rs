@@ -75,6 +75,8 @@ pub(super) fn row(
             crate::ui::accessory::pressed(chat, message, Slot::Gutter, pane, cx, (theme, ladder))
         }
     };
+    let drawn = crate::ui::message::in_gutter(chat, message, theme, ladder);
+    let gutter = drawn.or(gutter);
     let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
     let row = div()
         .id(format!("chat-message-{}-row", message.id))
@@ -210,11 +212,20 @@ fn content(
     };
     let mark = crate::ui::answering::mark(&message.id, &answering, theme)
         .map(|mark| mark.text_type(ladder.caption));
-    let beside = match message.show_author {
+    let beside: Vec<AnyElement> = match message.show_author {
         true => {
-            crate::ui::accessory::pressed(chat, message, Slot::Byline, pane, cx, (theme, ladder))
+            let sent = crate::ui::message::delivery(chat, message, cx, theme, ladder);
+            let accessory = crate::ui::accessory::pressed(
+                chat,
+                message,
+                Slot::Byline,
+                pane,
+                cx,
+                (theme, ladder),
+            );
+            sent.into_iter().chain(accessory).collect()
         }
-        false => None,
+        false => Vec::new(),
     };
     let saved = chat.is_saved(message.seq);
     div()
@@ -230,9 +241,6 @@ fn content(
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
-        .children(crate::ui::message::delivery(
-            chat, message, cx, theme, ladder,
-        ))
         .children(proposal_controls(chat, message, pane, cx, theme, ladder))
         .children(crate::ui::link_card::cards(chat, message, theme, ladder))
         .children(marks(chat, message, pane, cx, theme, ladder))
@@ -314,7 +322,7 @@ fn byline(
     message: &ChatMessage,
     pane: Pane,
     saved: bool,
-    beside: Option<AnyElement>,
+    beside: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,

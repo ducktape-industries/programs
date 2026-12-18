@@ -16,10 +16,13 @@ Each new post leaves the field with its target, quote, files and timeline choice
 mention handoff. The same delivery follows the host call across a snapshot. Pending rows are
 local to the chain, account and key; an indexed message replaces its row by id, author and
 place. Delivery is one state machine whatever program keeps the place: the view never names a
-program to decide it. Every conversation, a chat room as much as a Pages block, draws a pending
-post's status under it and keeps a failed post in the list: a post being sent shows the view
-SDK's in-progress mark (`design::in_progress`), beside the words while its files upload, and one
-not yet known says so.
+program to decide it. Every conversation, a chat room as much as a Pages block, marks a pending
+post beside it, never under it, so nothing below moves while the mark comes and goes. While the
+post is under way (sent, its files uploading, or its outcome still being checked) the view SDK's
+in-progress mark (`design::in_progress`) sits beside its time, or in the face column of a post
+that continues its author's run, where an embedder's own delivery mark sits. A failed post stays
+in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent, with the reason as its hint, and
+offers Send again (or Attach the file again) and Discard.
 Retry reuses the original post, and Discard removes only the local row. A missing upload must be
 picked again before retry. An outstanding call, a prediction and a lost reply do not offer retry.
 Embedded and sealed posts take the embedder’s outcome and fail in place the same way. Edits keep

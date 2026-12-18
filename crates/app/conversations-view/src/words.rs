@@ -338,6 +338,31 @@ pub(crate) fn not_up_because(why: &str, path: &str) -> String {
     why.replace(path, "this file")
 }
 
+pub(crate) const SENDING: &str = "Sending";
+pub(crate) const ATTACHING: &str = "Attaching files";
+pub(crate) const CHECKING: &str = "Checking it went through";
+pub(crate) const NOT_SENT: &str = "Not sent";
+pub(crate) const SEND_AGAIN: &str = "Send again";
+pub(crate) const DISCARD: &str = "Discard";
+pub(crate) const PICK_AGAIN: &str = "Choose the file again.";
+pub(crate) const STOPPED_BEFORE_SENDING: &str = "Sending stopped before the post went out.";
+pub(crate) const CUT_OFF: &str = "Sending was cut off partway.";
+pub(crate) const ATTACHED_SEND_AGAIN: &str = "The files are attached. Send it again.";
+pub(crate) const ACCOUNT_CHANGED: &str = "The account changed before the post went out.";
+pub(crate) const NOT_REGISTERED: &str = "The post wasn’t registered in time.";
+
+pub(crate) fn not_sent(why: &str) -> String {
+    format!("Not sent: {why}")
+}
+
+pub(crate) fn attach_again(name: &str) -> String {
+    format!("Attach {name} again")
+}
+
+pub(crate) fn pick_file(name: &str) -> String {
+    format!("Choose {name}.")
+}
+
 pub(crate) fn link_sized(status: u16, content_type: Option<&str>, total: Option<u64>) -> String {
     let kind = content_type.unwrap_or("Unknown type");
     let answered = (200..300).contains(&status);

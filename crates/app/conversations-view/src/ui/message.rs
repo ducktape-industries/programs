@@ -277,6 +277,8 @@ pub fn card(
             (theme, ladder),
         ),
     };
+    let drawn = in_gutter(chat, &message, theme, ladder);
+    let gutter = drawn.or(gutter);
     let card = div()
         .id(format!("chat-message-{id}-card"))
         .relative()
@@ -786,7 +788,6 @@ fn content(
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
-        .children(delivery(chat, &message, cx, theme, ladder))
         .children(proposal)
         .children(link_cards)
         .children(fold)
@@ -1150,6 +1151,8 @@ fn header(
                 }),
         );
     }
+    let sent = delivery(chat, message, cx, theme, ladder);
+    header = header.children(sent);
     if let Some(height) = block {
         let href = crate::links::block_link(height);
         let active = cells.push(Control::Height(href.clone()));
@@ -1478,12 +1481,34 @@ pub(crate) fn pending_delivery<'a>(
     chat.delivery_for(&message.id, message.thread)
 }
 
-fn sending(message: &ChatMessage, theme: &Theme) -> impl IntoElement {
-    design::in_progress(
-        format!("delivery-{}-sending", message.id),
-        "보내는 중",
-        theme,
-    )
+pub(crate) fn in_flight(
+    chat: &Conversation,
+    message: &ChatMessage,
+    theme: &Theme,
+) -> Option<Stateful<view::Img>> {
+    use crate::delivery::Stage;
+    let said = match &pending_delivery(chat, message)?.stage {
+        Stage::Registered | Stage::Failed(_) => return None,
+        Stage::Uploading | Stage::Replacing => words::ATTACHING,
+        Stage::Unknown(_) => words::CHECKING,
+        _ => words::SENDING,
+    };
+    let id = format!("delivery-{}-sending", message.id);
+    Some(design::in_progress(id, said, theme))
+}
+
+pub(crate) fn in_gutter(
+    chat: &Conversation,
+    message: &ChatMessage,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if message.show_author {
+        return None;
+    }
+    let mark = in_flight(chat, message, theme)?;
+    let line = div().flex().items_center().text_type(ladder.body);
+    Some(line.child("\u{200b}").child(mark).into_any_element())
 }
 
 pub(crate) fn delivery(
@@ -1492,55 +1517,47 @@ pub(crate) fn delivery(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<Div> {
+) -> Option<AnyElement> {
     use crate::delivery::{Control, Stage};
+    if let Some(mark) = in_flight(chat, message, theme) {
+        return Some(mark.into_any_element());
+    }
     let post = pending_delivery(chat, message)?;
-    let line = div()
-        .flex()
-        .items_center()
-        .flex_wrap()
-        .gap(design::space::MD)
-        .text_type(ladder.caption)
-        .text_color(theme.muted);
-    let why = match &post.stage {
-        Stage::Registered => return None,
-        Stage::Unknown(_) => return Some(line.child("전송 여부 미확인")),
-        Stage::Uploading | Stage::Replacing => {
-            return Some(line.child(sending(message, theme)).child("첨부 중"));
-        }
-        Stage::Failed(why) => why,
-        _ => return Some(line.child(sending(message, theme))),
+    let Stage::Failed(why) = &post.stage else {
+        return None;
     };
-    let button = |action: Control, label: &str, name: &str| {
+    let button = |action: Control, label: String, name: &str| {
         let attempt = post.attempt();
         let id = format!("delivery-{}-{name}", message.id);
         let click = cx.listener(move |chat, _: &ClickEvent, _, cx| {
             chat.control_send(&attempt, action.clone(), cx)
         });
-        design::button(id, label.to_owned(), ladder, theme, click)
+        design::button(id, label, ladder, theme, click).small()
     };
-    let mut line = line.child(div().text_color(theme.danger).child("전송 실패"));
     let missing = post.files.iter().find(|file| file.failed().is_some());
-    line = match missing {
-        Some(file) => line.child(button(
+    let again = match missing {
+        Some(file) => button(
             Control::Replace(file.id),
-            &format!("{} 다시 첨부", file.original),
+            words::attach_again(&file.original),
             "attach",
-        )),
-        None => line.child(button(Control::Retry, "다시 보내기", "retry")),
+        ),
+        None => button(Control::Retry, words::SEND_AGAIN.to_owned(), "retry"),
     };
-    let discard = button(Control::Discard, "버리기", "discard").kind(design::Kind::Quiet);
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap(design::space::XXS)
-            .child(line.child(discard))
-            .child(
-                div()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(why.clone()),
-            ),
-    )
+    let discard = button(Control::Discard, words::DISCARD.to_owned(), "discard");
+    let state = div()
+        .id(format!("delivery-{}-failed", message.id))
+        .role(view::Role::Label)
+        .whitespace_nowrap()
+        .text_type(ladder.caption)
+        .text_color(theme.danger)
+        .child(words::NOT_SENT);
+    let state = crate::ui::accessory::hinted(state, words::not_sent(why), theme);
+    let line = div()
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .child(state)
+        .child(again)
+        .child(discard.kind(design::Kind::Quiet));
+    Some(line.into_any_element())
 }

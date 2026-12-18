@@ -54,6 +54,7 @@ pub struct ChatMessage {
     pub origin: Option<Origin>,
     pub(crate) post: Option<std::rc::Rc<harness::PostDetails>>,
     pub joined: bool,
+    pub failed: bool,
 }
 
 /// The conversation an agent's post came from, as the label after its author's name says it.
@@ -189,6 +190,7 @@ pub fn chat_message(
         origin: None,
         post: None,
         joined: is_joined,
+        failed: false,
     }
 }
 
@@ -296,8 +298,9 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 }
 
 /// Slack-style grouping: a message shows its author header only when it
-/// opens a run. Deleted messages, the unread divider, another of an agent's
-/// conversations, and a quiet longer than [`GROUP_GAP_MS`] always break a run.
+/// opens a run. Deleted messages, a post its delivery failed, the unread divider,
+/// another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
+/// always break a run.
 /// A served row whose day differs from the served row above it (or that has
 /// none above) opens its day; pending rows carry no time and open nothing.
 pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) {
@@ -313,6 +316,8 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
             let above = &messages[i];
             this.deleted
                 || above.deleted
+                || this.failed
+                || above.failed
                 || above.from != this.from
                 || above.conversation() != this.conversation()
                 || unread == Some(this.seq)
@@ -909,6 +914,18 @@ mod tests {
         mark_message_groups(&mut messages, None);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false]);
+    }
+
+    #[test]
+    fn a_failed_post_opens_a_run_and_the_post_after_it_opens_another() {
+        let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0), at(0, 0)];
+        mark_message_groups(&mut messages, None);
+        let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
+        assert_eq!(heads, [true, false, false]);
+        messages[1].failed = true;
+        mark_message_groups(&mut messages, None);
+        let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
+        assert_eq!(heads, [true, true, true]);
     }
 
     #[test]

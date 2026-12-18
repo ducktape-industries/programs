@@ -135,12 +135,12 @@ impl Waiting {
             Stage::Uploading | Stage::Replacing | Stage::Minting => {
                 for file in &mut self.files {
                     if file.landed().is_none() {
-                        file.upload = Upload::Failed("파일을 다시 선택해 주세요.".into());
+                        file.upload = Upload::Failed(crate::words::PICK_AGAIN.into());
                     }
                 }
-                Stage::Failed("전송 전에 중단되었습니다.".into())
+                Stage::Failed(crate::words::STOPPED_BEFORE_SENDING.into())
             }
-            Stage::Embedded => Stage::Failed("전송이 중간에 끊겼습니다.".into()),
+            Stage::Embedded => Stage::Failed(crate::words::CUT_OFF.into()),
             _ => return,
         };
     }
@@ -238,7 +238,7 @@ impl Waiting {
             return None;
         }
         if self.stage == Stage::Replacing {
-            self.stage = Stage::Failed("첨부를 마쳤습니다. 다시 보내 주세요.".into());
+            self.stage = Stage::Failed(crate::words::ATTACHED_SEND_AGAIN.into());
             return None;
         }
         self.stage = Stage::Minting;
@@ -313,7 +313,7 @@ impl Conversation {
             return;
         };
         if !post.here {
-            post.stage = Stage::Failed("전송 전에 계정이 바뀌었습니다.".into());
+            post.stage = Stage::Failed(crate::words::ACCOUNT_CHANGED.into());
             return self.project(cx);
         }
         let op = match id.and_then(|id| {
@@ -614,7 +614,7 @@ impl Conversation {
                                 Waiting::refused(&error)
                             }
                             (false, Some(Evidence::Expired)) if missing => {
-                                Stage::Failed("전송 기한 안에 등록되지 않았습니다.".into())
+                                Stage::Failed(crate::words::NOT_REGISTERED.into())
                             }
                             (false, Some(Evidence::Pending(until))) => {
                                 chat.due = Some(chat.due.map_or(until, |other| other.min(until)));

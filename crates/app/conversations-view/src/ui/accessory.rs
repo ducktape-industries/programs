@@ -52,15 +52,19 @@ pub(crate) fn drawn(
     if hint.is_empty() {
         return Some(accessory);
     }
+    Some(hinted(accessory, hint, theme))
+}
+
+pub(crate) fn hinted(element: Stateful<Div>, hint: String, theme: &Theme) -> Stateful<Div> {
     let said: SharedString = hint.clone().into();
     let tip = *theme;
-    Some(accessory.aria_label(hint).tooltip(move |_, cx| {
+    element.aria_label(hint).tooltip(move |_, cx| {
         cx.new(|_| Hint {
             said: said.clone(),
             theme: tip,
         })
         .into()
-    }))
+    })
 }
 
 pub(crate) fn pressed(

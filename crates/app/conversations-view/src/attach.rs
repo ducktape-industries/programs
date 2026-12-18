@@ -156,10 +156,8 @@ impl Conversation {
                     .iter_mut()
                     .find(|file| file.id == id && file.failed().is_some())?;
                 if file.original != picked.name {
-                    post.stage = crate::delivery::Stage::Failed(format!(
-                        "{} 파일을 선택해 주세요.",
-                        file.original
-                    ));
+                    post.stage =
+                        crate::delivery::Stage::Failed(crate::words::pick_file(&file.original));
                     return None;
                 }
                 file.id = fresh;
