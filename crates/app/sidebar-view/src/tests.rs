@@ -1275,7 +1275,6 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     cx.run_until_parked();
     session.send(Session {
         chain_id: "testnet#0a1b2c3d".into(),
-        signer: "aa01".into(),
         account: Some(READER),
         connected: true,
         ..Session::default()
