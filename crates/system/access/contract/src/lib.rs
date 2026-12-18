@@ -61,7 +61,7 @@ pub const PROGRAM: &str = "access";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who may write each key another program names: each key's write list. A key's writers are the nearest list at or above it, else its program's default for its owner, else anyone."
+    "Write permissions for whatever a program keeps under a path: files folders, repositories, services and more. Use it to see who may write somewhere and why a write was refused, and to set a write list on what you own. Who may write each key another program names: each key's write list. A key's writers are the nearest list at or above it, else its program's default for its owner, else anyone."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

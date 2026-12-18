@@ -25,7 +25,7 @@ pub const WORKFLOWS: &str = ".forge/workflows";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "forge's CI: on a push, a change opened or its source head moved, a dispatch or a hand trigger it reads the repository's workflows in .forge/workflows at that commit, queues a check per job, offers each to the runners whose labels cover its runs-on, and records how the runner that claimed it says it ended, as a forge commit status."
+    "Continuous integration for forge's repositories: why a push or a change gets its checks run and a status on its commit. Look here when a change's checks are pending, failed or need a rerun, or to run a workflow by hand. forge's CI: on a push, a change opened or its source head moved, a dispatch or a hand trigger it reads the repository's workflows in .forge/workflows at that commit, queues a check per job, offers each to the runners whose labels cover its runs-on, and records how the runner that claimed it says it ended, as a forge commit status."
 )]
 pub enum Op {
     #[tool_op(description = "From forge only: one event it tells its watchers. A push starts the workflows that run on it and supersedes the branch's earlier runs, leaving one whose workflow sets on.supersede = \"unstarted\" to finish once a check of it has started and every one whose workflow sets on.supersede = \"never\" to finish; a dispatch does the same for its event type's earlier runs, and a change opened or whose source head moved does the same for the change's earlier runs, at its source head, for the workflows whose on.change names that event. Every other event changes nothing.", example = crate::examples::watched)]

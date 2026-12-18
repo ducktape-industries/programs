@@ -34,7 +34,7 @@ fn query(
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "The calls parked frames wait on: the kernel opens a ticket for each call a frame awaits, the called program resolves it with its answer, which resumes the frame, and the kernel closes what is left when the frame finishes.";
+    const ABOUT: &'static str = "Kernel bookkeeping that lets one program await another's answer. Agents rarely touch it; read a ticket to see why a call is still waiting. The calls parked frames wait on: the kernel opens a ticket for each call a frame awaits, the called program resolves it with its answer, which resumes the frame, and the kernel closes what is left when the frame finishes.";
 
     fn tools() -> Vec<Tool> {
         vec![

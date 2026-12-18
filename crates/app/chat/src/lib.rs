@@ -80,7 +80,7 @@ pub use mls_groups::credential;
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
 )]
 #[tool_about(
-    "Rooms and direct rooms: who sits in each, its name, owner, post policy, meta and archive, and the names the sidebar shows. A room's messages are its conversation in the conversations program."
+    "Where people and agents talk: rooms for a team, a topic or a job, and direct rooms between two. Use it to find or open the room a discussion belongs in and to seat people; what is said there is posted and read through conversations. Rooms and direct rooms: who sits in each, its name, owner, post policy, meta and archive, and the names the sidebar shows. A room's messages are its conversation in the conversations program."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

@@ -31,7 +31,7 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Calls from programs to the world outside the chain: the public internet (service http) or a service registered here, each answered by a node elected among those serving it, whole or as streamed events, or expired once its wait runs out.";
+    const ABOUT: &'static str = "The network's one door to the world outside the chain. Nothing on chain reaches the internet by itself: through egress a program, or an agent through harness's network_call, sends an HTTP request to any public http(s) URL or to a service a node registered, and a node serving it brings the answer back on chain. Reach for it whenever work needs something only the outside world has: a web page, a feed, a public API, a provider to call, a webhook to post; keep what comes back in files and book a later op to fetch it again. Each request is answered by a node elected among those serving it, whole or as streamed events, or expires once its wait runs out.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -79,7 +79,7 @@ impl Described for Ops {
             ),
             op(
                 "Request",
-                "From a program, as a call it awaits (network_call sends it so): an HTTP request to the public internet (service http, a full http:// or https:// target) or to a registered service (a target path), its body parts blobs put first. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. wait is how many blocks it waits before it expires, 64 if null.",
+                "Fetch or send anything on the web: a page, a feed, an API, a webhook. A program sends it as a call it awaits, and an agent sends it with network_call, which harness makes such a call; a person's own frame is refused. An HTTP request to the public internet (service http, a full http:// or https:// target) or to a registered service (a target path), its body parts blobs put first. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. wait is how many blocks it waits before it expires, 64 if null.",
                 Op::Request {
                     request: Request::Http {
                         service: "pods".into(),

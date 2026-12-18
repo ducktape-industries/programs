@@ -200,7 +200,7 @@ pub enum Reach {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Tool calls harness makes for an agent (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key) on a node's workspace placement: queued for a node whose placement's halo terms take the labels it wants and the agent, on a machine that grants its tool (shell, screen or input), to claim. Answered whole or streamed."
+    "How an agent uses a real computer: a shell, files, screenshots, mouse and keyboard on a node that offers them. Use it for work no program op does, such as running a script or inspecting a machine; builds and tests go to compute. Tool calls harness makes for an agent (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key) on a node's workspace placement: queued for a node whose placement's halo terms take the labels it wants and the agent, on a machine that grants its tool (shell, screen or input), to claim. Answered whole or streamed."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

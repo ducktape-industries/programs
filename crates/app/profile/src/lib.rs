@@ -79,7 +79,7 @@ pub fn kind_of(name: &str) -> Option<Kind> {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "A network's own profile: named entries (logo, an image blob; bio, a text) that every ducktape network answers the same way, so any app reads any network's logo. The members of the owners group the validators' vote names write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
+    "How the network presents itself to any app, its logo and bio; read or change them here. A network's own profile: named entries (logo, an image blob; bio, a text) that every ducktape network answers the same way, so any app reads any network's logo. The members of the owners group the validators' vote names write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
 )]
 pub enum Op {
     #[tool_op(description = "Name the ownership group whose members write the profile. The validators' vote alone; a group ownership does not hold is refused.", example = crate::examples::set_owners)]

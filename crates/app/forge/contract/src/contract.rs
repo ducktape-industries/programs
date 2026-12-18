@@ -66,7 +66,7 @@ pub struct Repo {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Git repositories on the network: refs, commits, trees and blobs to read, pushes, changes (pull requests) with reviews, squash merges, rebases, required checks and merge queues. Refs, paths and git names are bytes: write them as hex or {\"utf8\": text}; oids are full hex, never a short prefix. A field whose schema says Revision takes {\"ref\": bytes} or {\"oid\": hex}, so a branch there is {\"ref\": {\"utf8\": \"refs/heads/dev\"}}. Check the field's schema: into is bytes in Merge, SquashMerge and ChangeOpen, but a Revision in Compare and Compares. Clone and push with git over duck:// as well."
+    "Where code lives and is reviewed and merged: the network's git host. Use it whenever code is written, reviewed or shipped: push a branch, open a change, review, merge, run a workflow; actions runs its checks and compute builds from it. Git repositories on the network: refs, commits, trees and blobs to read, pushes, changes (pull requests) with reviews, squash merges, rebases, required checks and merge queues. Refs, paths and git names are bytes: write them as hex or {\"utf8\": text}; oids are full hex, never a short prefix. A field whose schema says Revision takes {\"ref\": bytes} or {\"oid\": hex}, so a branch there is {\"ref\": {\"utf8\": \"refs/heads/dev\"}}. Check the field's schema: into is bytes in Merge, SquashMerge and ChangeOpen, but a Revision in Compare and Compares. Clone and push with git over duck:// as well."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

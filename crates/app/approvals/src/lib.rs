@@ -109,10 +109,10 @@ pub struct AnsweredRequest {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Approval requests: an account suggests one exact op, kept as it was asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
+    "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here: the signer sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Approval requests: an account suggests one exact op, kept as it was asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
 )]
 pub enum Op {
-    #[tool_op(description = "Suggest one op for signers to run themselves: target is {op: {program, payload}} for an op of a program, or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own. why says what it is for. Any account; refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op for signers to run themselves: target is {op: {program, payload}} for an op of a program, or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own. why says what it is for. Any account; refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
     Ask {
         target: Target,
         why: String,

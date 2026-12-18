@@ -112,7 +112,7 @@ pub struct ScopeDefault {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who may write each owned key a program holds: every item has an owner and links to one of its owner's policies, which names who besides the owner may write it; the kernel asks once per run that wrote owned keys, and a write the policy does not admit is refused."
+    "Shared permission policies and groups: who besides an owner may write what they own. Use it to give a team write access in one place, make or edit a group, or hand an item to a new owner. Who may write each owned key a program holds: every item has an owner and links to one of its owner's policies, which names who besides the owner may write it; the kernel asks once per run that wrote owned keys, and a write the policy does not admit is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

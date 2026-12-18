@@ -78,7 +78,7 @@ impl Described for Ops {
         returns::<LinkId>("Join"),
         returns::<LinkId>("Link"),
     ];
-    const ABOUT: &'static str = "Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
+    const ABOUT: &'static str = "How this network works with other ducktape networks: link to one, run an op on a program there, or let accounts there act here. Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
 
     fn tools() -> Vec<Tool> {
         vec![

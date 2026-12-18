@@ -254,7 +254,7 @@ pub type Labels = ::store::labels::Labels;
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person asked in, so only they publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
+    "Live voice and video calls. Use it to ring someone, start a call in a room or place, or let people into one. Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person asked in, so only they publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
 )]
 pub enum Op {
     #[tool_op(description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` for RING_BLOCKS blocks. Each of them and the sender gets their row in the room. With no one invited its caller shares its link; the call stays open while anyone is in it.", example = examples::start)]

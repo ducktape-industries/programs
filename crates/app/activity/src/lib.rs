@@ -20,7 +20,7 @@ pub const PROGRAM: &str = "ducktape-industries/activity";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The frames each account acted in, newest first, and how many it sent each program, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its ops follow a program rename."
+    "An account's record of what it did on chain. Use it to confirm that an op someone said they sent actually applied (an approval they ran, a deploy they scheduled), or to see what an account has been doing. The frames each account acted in, newest first, and how many it sent each program, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its ops follow a program rename."
 )]
 pub enum Op {
     #[tool_op(description = "Move each renamed program's frame counts (the programs role's Renames at height) to its new id, added to what it has counted there since, over the counts first..=last (each [account, program]; null: from the first, or to the last). Each frame's own record keeps the id it called. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]

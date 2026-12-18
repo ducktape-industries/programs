@@ -21,7 +21,7 @@ pub const PROGRAM: &str = "ducktape-industries/actions-pods";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "An actions runner that runs each check it is offered as a compute run: it claims the check, hears the run's events, records its outputs as the check's, reports how it ended and lets the run go."
+    "How forge's checks run with no CI machine of their own: each check goes to compute. Agents seldom call it, except to see why a check did not start. An actions runner that runs each check it is offered as a compute run: it claims the check, hears the run's events, records its outputs as the check's, reports how it ended and lets the run go."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

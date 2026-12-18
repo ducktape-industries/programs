@@ -140,7 +140,7 @@ mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "Agents that consensus runs: each agent's conversations (threads) with its model, each turn asked of model by its agent's provider, the runs agents book, and the waits that wake them. An agent is a program account whose script calls harness and names its configuration file in files."
+        "What runs agents on the network itself, with no server outside it. Use it to see what agents are doing, open or hand work to an agent's conversation, book an op for a later block, wait on an event, or revise an agent's prompt. Agents that consensus runs: each agent's conversations (threads) with its model, each turn asked of model by its agent's provider, the runs agents book, and the waits that wake them. An agent is a program account whose script calls harness and names its configuration file in files."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]

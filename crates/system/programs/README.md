@@ -179,8 +179,13 @@ pub enum Op {
 }
 ```
 
-`description` says what the variant does, who may send it and what it means,
-in plain sentences. `returns` names the type an op's output is the borsh of:
+`description` opens with when an agent reaches for the variant, then says
+what it does, who may send it and what it means, in plain sentences. The
+`tool_about` text is what every agent's prompt carries for the program, and
+an agent that never saw the program decides from it alone whether to reach
+for it: it opens with why the program exists and the situations it is useful
+in, written broadly rather than as a short list of uses, then says how it
+works and which programs it is used with. `returns` names the type an op's output is the borsh of:
 the derive lists it as `Op::RETURNS`, which `Tools::of::<Op, Query>()`
 carries, so the schema's `returns` and `network_call`'s reading of the output
 come from it. A query

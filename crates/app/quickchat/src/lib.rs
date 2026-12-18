@@ -67,7 +67,7 @@ impl QuickchatRow {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Quickchats: a light conversation between one person and one agent, opened at once with no room to name. Each quickchat's row holds who opened it, its agent and its title; its messages are its conversation at quickchat/<n>, which those two alone read and write, with no threads. An agent answering in a quickchat names it with retitle after its first answer, and renames it only when the topic has clearly changed; once the person renames it, only the person does."
+    "The quickest way for a person to talk with one agent, with no room to set up. Quickchats: a light conversation between one person and one agent, opened at once with no room to name. Each quickchat's row holds who opened it, its agent and its title; its messages are its conversation at quickchat/<n>, which those two alone read and write, with no threads. An agent answering in a quickchat names it with retitle after its first answer, and renames it only when the topic has clearly changed; once the person renames it, only the person does."
 )]
 pub enum Op {
     #[tool_op(description = "Open a quickchat with an agent: the sender opens it and follows its conversation, it takes the next number, and harness binds a conversation of the agent's there, or, for an agent that keeps one conversation, that one hears it. harness's refusal (an account that is no agent) refuses the open. Returns its number. Any account.", returns = u64, example = crate::examples::open)]

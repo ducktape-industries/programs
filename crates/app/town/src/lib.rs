@@ -29,7 +29,7 @@ pub const COMMIT_EVERY: u64 = 60;
     program::Described,
 )]
 #[tool_about(
-    "Town's empty playable field: declares its live session; authenticated movement runs in the session, not in chain transactions."
+    "A shared space people walk around in together. Town's empty playable field: declares its live session; authenticated movement runs in the session, not in chain transactions."
 )]
 pub enum Op {
     #[tool_op(

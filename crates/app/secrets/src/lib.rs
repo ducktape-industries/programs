@@ -213,7 +213,7 @@ pub struct AskEntry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The refs of secrets (secret/<owner>/<name>), the ownership policy ids each names for read, sign and inject, where each value is held, and the asks a person's device makes for one, which one judge rules. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
+    "Where credentials live so they can be used without anyone seeing them: API keys, tokens, signing keys. Use it to store one, say who may read, sign or inject with it, and have it delivered to a person's device. The refs of secrets (secret/<owner>/<name>), the ownership policy ids each names for read, sign and inject, where each value is held, and the asks a person's device makes for one, which one judge rules. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

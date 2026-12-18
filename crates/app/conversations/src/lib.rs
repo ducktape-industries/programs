@@ -116,7 +116,7 @@ pub const GENERATION_TAKEN: &str = "another device of this account posted at thi
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
 )]
 #[tool_about(
-    "Every conversation on the network, at the address of what it is about: a resource (program, kind, id) as its program names it, and a part inside it, such as a message's thread. Messages, threads, reactions, emoji, attachments, mentions, read state, who hears a conversation, search and sealing."
+    "Everything said anywhere on the network, in rooms, on pages, tasks, changes or any other resource, lives here. Use it to read, search or post messages, threads and reactions wherever they are, and to choose what you hear. Every conversation on the network, at the address of what it is about: a resource (program, kind, id) as its program names it, and a part inside it, such as a message's thread. Messages, threads, reactions, emoji, attachments, mentions, read state, who hears a conversation, search and sealing."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

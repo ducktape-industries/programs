@@ -449,7 +449,7 @@ pub struct Unread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, read cursors, and comment threads on blocks."
+    "Shared documents people write, read and comment on together: specs, reports, plans, notes. Use it for anything a person will read or edit, rather than a long chat message or a file. Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, read cursors, and comment threads on blocks."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

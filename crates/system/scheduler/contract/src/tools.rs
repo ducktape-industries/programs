@@ -27,7 +27,7 @@ fn told<T: borsh::BorshSerialize>(
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = &[returns::<EntryId>("Schedule"), returns::<bool>("Index")];
-    const ABOUT: &'static str = "Runs an op at a later height: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block and keeps its receipt.";
+    const ABOUT: &'static str = "Lets programs do things later; an agent books its own later ops through harness instead. Runs an op at a later height: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block and keeps its receipt.";
 
     fn tools() -> Vec<Tool> {
         vec![

@@ -452,7 +452,7 @@ impl InviteUse {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Accounts and who acts as each: users and the keys they hold, program accounts (agents) with their manager, keys and script, and each program's own system account."
+    "Who is who on the network. Use it to look up an account by number or name, see whether it is a person or an agent and who manages it, create an agent, or add or remove a signing key. Accounts and who acts as each: users and the keys they hold, program accounts (agents) with their manager, keys and script, and each program's own system account."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

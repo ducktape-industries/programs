@@ -85,7 +85,7 @@ pub struct Ranked {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Ranks items against a question from one network pool of rankers: anyone adds a ranker (one of the jev endpoints rank's params name, a model and a key sealed to the node) to any node rank is placed on, that node says it ready once its key opens, and a program's ask goes to the first ready ranker by name on a node whose rank slot's terms take it, passing over a node whose last ask expired while another is ready; that node scores each item and answers the most relevant ones, and a ranker whose key jev refuses fails and its ask goes to the next ready one."
+    "Picks the relevant few out of many: give it a question and items, and a model scores them. Use it to find related tasks, documents or messages without reading them all. Ranks items against a question from one network pool of rankers: anyone adds a ranker (one of the jev endpoints rank's params name, a model and a key sealed to the node) to any node rank is placed on, that node says it ready once its key opens, and a program's ask goes to the first ready ranker by name on a node whose rank slot's terms take it, passing over a node whose last ask expired while another is ready; that node scores each item and answers the most relevant ones, and a ranker whose key jev refuses fails and its ask goes to the next ready one."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

@@ -169,21 +169,21 @@ pub struct Scheduled {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The roster of programs and views a network runs, and the changes scheduled to it: by the validators' vote, or by the account that holds a name, at least 60 blocks ahead."
+    "How a network changes its own code. Use it to see which programs run and from which commit, and to deploy a new program or upgrade one: build its wasm (compute), put it as a blob, then schedule it here under a name you hold; a name someone else holds, or a system program, needs their signature or the validators' vote, asked through approvals. The roster of programs and views a network runs, and the changes scheduled to it: by the validators' vote, or by the account that holds a name, at least 60 blocks ahead."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
     #[tool_op(description = "Take back the change scheduled for program at height, before it lands: an account's change by the name's holder, the vote's by the vote.", example = crate::examples::cancel)]
     Cancel { height: u64, program: ProgramId } = 1,
-    #[tool_op(description = "Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
+    #[tool_op(description = "Use it to let someone else deploy under a program name. Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
     Own { program: ProgramId, holder: Holder },
     #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
     ScheduleOver {
         scheduled: Scheduled,
         expected: Option<abi::BlobId>,
     },
-    #[tool_op(description = "Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1.", example = crate::examples::schedule_over_in)]
+    #[tool_op(description = "Use it to deploy a new program or upgrade one, under a name you hold. Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1.", example = crate::examples::schedule_over_in)]
     ScheduleOverIn {
         blocks: u64,
         change: Change,
@@ -191,7 +191,7 @@ pub enum Op {
     },
     #[tool_op(description = "Take in every change that has landed by now, so Landed lists it. programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
     Fold,
-    #[tool_op(description = "Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
+    #[tool_op(description = "Use it to give a person, a team or an agent the right to make new program names under a namespace. Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
     OwnNamespace { namespace: String, holder: Holder },
 }
 
