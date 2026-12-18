@@ -55,8 +55,11 @@ pub(crate) fn request(
     }
     if model_wire::adapt::Provider::named(&destination.provider).is_none() {
         return Err(wrong_state(format!(
-            "model serves no provider {}: a destination names anthropic or openai",
-            destination.provider
+            "model serves no provider {}: a destination names one of {}",
+            destination.provider,
+            model_wire::adapt::Provider::ALL
+                .map(model_wire::adapt::Provider::word)
+                .join(", ")
         )));
     }
     if expected == destination {

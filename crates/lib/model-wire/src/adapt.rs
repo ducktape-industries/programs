@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::anthropic::{self, Ask as AnthropicAsk};
 use crate::{
     Block, Class, Event, Failure, Message, Model, Request, Stop, Summarized, SummaryEvent, Usage,
-    UserBlock, codex,
+    UserBlock, codex, google,
 };
 
 pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to continue it from the summary alone: what was asked, what was decided and done, what is open, and every detail the rest of the work needs. Answer with the summary only.";
@@ -25,15 +25,17 @@ pub enum Credential {
 pub enum Provider {
     Anthropic,
     Codex,
+    Google,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 2] = [Provider::Anthropic, Provider::Codex];
+    pub const ALL: [Provider; 3] = [Provider::Anthropic, Provider::Codex, Provider::Google];
 
     pub fn named(word: &str) -> Option<Provider> {
         match word {
             anthropic::PROVIDER => Some(Provider::Anthropic),
             codex::PROVIDER => Some(Provider::Codex),
+            google::PROVIDER => Some(Provider::Google),
             _ => None,
         }
     }
@@ -43,6 +45,7 @@ impl Provider {
         match host {
             "api.anthropic.com" => Some(Provider::Anthropic),
             "api.openai.com" | "chatgpt.com" => Some(Provider::Codex),
+            google::HOST => Some(Provider::Google),
             _ => None,
         }
     }
@@ -51,6 +54,7 @@ impl Provider {
         match self {
             Provider::Anthropic => anthropic::PROVIDER,
             Provider::Codex => codex::PROVIDER,
+            Provider::Google => google::PROVIDER,
         }
     }
 }
@@ -82,6 +86,7 @@ pub struct Spelled {
 pub enum Folding {
     Anthropic(anthropic::Fold),
     Codex(codex::Fold),
+    Google(google::Fold),
 }
 
 impl Folding {
@@ -89,6 +94,7 @@ impl Folding {
         match provider {
             Provider::Anthropic => Folding::Anthropic(anthropic::Fold::new(model)),
             Provider::Codex => Folding::Codex(codex::Fold::new(model)),
+            Provider::Google => Folding::Google(google::Fold::new(model)),
         }
     }
 
@@ -96,6 +102,7 @@ impl Folding {
         match self {
             Folding::Anthropic(fold) => fold.event(data),
             Folding::Codex(fold) => fold.event(data),
+            Folding::Google(fold) => fold.event(data),
         }
     }
 
@@ -103,6 +110,7 @@ impl Folding {
         match self {
             Folding::Anthropic(fold) => fold.end(),
             Folding::Codex(fold) => fold.end(),
+            Folding::Google(fold) => fold.end(),
         }
     }
 }
@@ -111,6 +119,7 @@ impl Folding {
 pub enum Summarizing {
     Anthropic(anthropic::Gather),
     Codex(codex::Fold),
+    Google(google::Fold),
 }
 
 impl Summarizing {
@@ -118,6 +127,7 @@ impl Summarizing {
         match provider {
             Provider::Anthropic => Summarizing::Anthropic(anthropic::Gather::new(model)),
             Provider::Codex => Summarizing::Codex(codex::Fold::new(model)),
+            Provider::Google => Summarizing::Google(google::Fold::new(model)),
         }
     }
 
@@ -128,6 +138,10 @@ impl Summarizing {
                 let ended = fold.event(data).into_iter().find(Event::ends)?;
                 Some(summary_of(Some(ended), fold.reported_usage()))
             }
+            Summarizing::Google(fold) => {
+                let ended = fold.event(data).into_iter().find(Event::ends)?;
+                Some(summary_of(Some(ended), fold.reported_usage()))
+            }
         }
     }
 
@@ -135,6 +149,7 @@ impl Summarizing {
         match self {
             Summarizing::Anthropic(gather) => Err(gather.end()),
             Summarizing::Codex(fold) => summary_of(fold.end(), fold.reported_usage()),
+            Summarizing::Google(fold) => summary_of(fold.end(), fold.reported_usage()),
         }
     }
 }
@@ -171,6 +186,21 @@ pub fn head(
         (Provider::Codex, Ask::Turn | Ask::Summary) => {
             posted(codex::RESPONSES, codex::headers(request), true)
         }
+        (Provider::Google, Ask::Turn | Ask::Summary) => {
+            posted(&google::turn_path(&request.model), google::headers(), true)
+        }
+        (Provider::Google, Ask::Model { name }) => Head {
+            method: "GET".to_owned(),
+            target: google::model_path(name),
+            headers: Vec::new(),
+            streams: false,
+        },
+        (Provider::Google, Ask::Models) => Head {
+            method: "GET".to_owned(),
+            target: google::LISTED.to_owned(),
+            headers: Vec::new(),
+            streams: false,
+        },
         (Provider::Anthropic, Ask::Model { name }) => Head {
             method: "GET".to_owned(),
             target: anthropic::model_path(name),
@@ -226,6 +256,8 @@ fn body_with_status(
         }
         (Provider::Codex, Ask::Turn) => codex::body_with_status(request, status),
         (Provider::Codex, Ask::Summary) => codex::body(&summary_turn(request)?),
+        (Provider::Google, Ask::Turn) => google::body_with_status(request, status),
+        (Provider::Google, Ask::Summary) => google::body(&summary_turn(request)?),
         (_, Ask::Model { .. } | Ask::Models) => return Ok(Vec::new()),
     };
     Ok(body.to_string().into_bytes())
@@ -299,6 +331,7 @@ pub fn refused(
     match provider {
         Provider::Anthropic => anthropic::refused(status, headers, body, now),
         Provider::Codex => codex::refused(status, headers, body, now),
+        Provider::Google => google::refused(status, headers, body, now),
     }
 }
 
@@ -306,6 +339,7 @@ pub fn account_refused(provider: Provider, status: u16, body: &[u8]) -> Option<S
     let refuses = match provider {
         Provider::Anthropic => anthropic::refuses_account(status, body),
         Provider::Codex => codex::refuses_account(status),
+        Provider::Google => google::refuses_account(status, body),
     };
     refuses.then(|| refused(provider, status, &[], body, 0).message)
 }
@@ -330,10 +364,15 @@ pub fn read(
             let read = anthropic::model(status, headers, body, now);
             whole(read.map(|model| json_bytes(&model)))
         }
+        (Provider::Google, Ask::Model { .. }) => {
+            let read = google::model(status, headers, body, now);
+            whole(read.map(|model| json_bytes(&model)))
+        }
         (_, Ask::Models) if status == 200 => {
             let offered = match provider {
                 Provider::Anthropic => anthropic::offered(body),
                 Provider::Codex => codex::offered(body),
+                Provider::Google => google::offered(body),
             };
             let unread =
                 || Failure::new(Class::Wire, "the provider's list of models does not read");

@@ -4,7 +4,9 @@ The harness wire: the one vocabulary harness speaks to a model, and an adapter p
 translates it to that provider's own wire and back. harness (on chain) writes requests and reads
 events in it; the model program's placed code (`crates/halo-extension-model/halo`) runs the
 adapters. A provider's field names appear only in its adapter's module: `anthropic` (Messages,
-`/v1/`) and `codex` (OpenAI's Responses, `/responses` under the account's base: the Codex surface
+`/v1/`), `google` (Gemini's `generateContent`, streamed as `:streamGenerateContent?alt=sse` under
+`https://generativelanguage.googleapis.com/v1beta`, an API key in `x-goog-api-key`; see Google
+below) and `codex` (OpenAI's Responses, `/responses` under the account's base: the Codex surface
 a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
 `https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
 prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
@@ -111,6 +113,36 @@ sha256 ids in hex, so a reply harness reads names the image and never carries it
 sends either back to a provider (codex, anthropic and `fit` leave them out of history), and the
 Anthropic adapter, which has no image tool, leaves `ImageGeneration` out of its request.
 
+## Google
+
+The `google` adapter speaks Gemini's `generateContent` for an API key from Google AI Studio. The
+system prompt rides as `systemInstruction`, `max_tokens` as `maxOutputTokens`, thinking as
+`thinkingLevel` (`off` and `low` ask `low`, `max` asks `high`; Gemini 4 thinks always) with
+`includeThoughts`, tools as `functionDeclarations` whose schema goes whole as
+`parametersJsonSchema`, `WebSearch` as `googleSearch` and `WebFetch` as `urlContext` (with
+`includeServerSideToolInvocations`), and a tool result as a `functionResponse` named for its call
+(its words under `output`, or `error` when it failed), its pictures as `inlineData` beside it.
+The model list is `/models?pageSize=1000`, the models that offer `generateContent`; a model's
+window is its `inputTokenLimit`.
+
+A chunk's thought text reads as reasoning, which never goes back. A `thoughtSignature` reads as a
+reasoning block of its own whose seal is `{"thoughtSignature": …}`, placed before the function call
+it came on, or after the text it came on; it goes back on the next part (the call), else alone
+in an empty text part, and only to the same model and account (`fit`). Gemini refuses a step of
+the current turn whose first function call carries no signature, so a model message whose calls
+carry none (another model's, another account's) gets Google's documented skip value,
+`google::SKIP_SIGNATURE`, on its first call. A server tool's part (`toolCall`, `toolResponse`,
+`executableCode`, `codeExecutionResult`) is kept whole as a server result and goes back as it came
+to the same account. A call with no `id` from Google gets one of ours (`google::MADE_ID`), which
+is never sent back.
+The reply ends at the chunk that carries `finishReason`: `STOP` (a tool use where a call came),
+`MAX_TOKENS`, a safety or recitation reason (a refusal with Google's words), else a failure.
+Usage: input is `promptTokenCount` less `cachedContentTokenCount` (Gemini's implicit cache) plus
+`toolUsePromptTokenCount`, output is `candidatesTokenCount` plus `thoughtsTokenCount`.
+A refusal reads `error.status`: `RESOURCE_EXHAUSTED` is limited until `RetryInfo.retryDelay`,
+`UNAVAILABLE`, `INTERNAL` and `DEADLINE_EXCEEDED` busy, a token-count `INVALID_ARGUMENT` overflow;
+401, 403 or the reason `API_KEY_INVALID` refuses the account itself.
+
 ## The lane rule (`fit`)
 
 Each adapter fits a request before it spells it, by who wrote each assistant block and who reads
@@ -119,7 +151,8 @@ the call:
 - User text, images, tool results, assistant text and tool calls always go. A tool call's id is
   rewritten (the same way in its result) only where the target refuses its pattern.
 - A reasoning seal goes back only to what reads it: Anthropic's signatures and redacted thinking
-  to the same model, Codex's encrypted reasoning to the same model and account. Otherwise the
+  to the same model, Codex's encrypted reasoning and Gemini's thought signatures to the same
+  model and account. Otherwise the
   reasoning is left out, never sent as words: the new model would read them as its own reply.
 - A server tool's blocks and cited text go back as they were only to the same provider and
   account; otherwise as their words, with each cited page's title and address.

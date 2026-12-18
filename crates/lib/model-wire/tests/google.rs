@@ -1,0 +1,316 @@
+//! The Google adapter against chunks in the shape of Gemini's documented `streamGenerateContent`
+//! answers: streamed thought and text, a signed function call, usage with an implicit cached share,
+//! a refusal, a stream cut short, and a request's body under Gemini's rules.
+use model_wire::adapt::{self, Ask, Credential, Provider};
+use model_wire::google::{self, Fold};
+use model_wire::{
+    Block, Class, Event, Lane, Message, Request, ServerTool, Shown, Stop, Target, Thinking, Tool,
+    UserBlock,
+};
+use serde_json::{Value, json};
+
+const MODEL: &str = "gemini-test";
+
+fn folded(chunks: &[Value]) -> Vec<Event> {
+    let mut fold = Fold::new(MODEL);
+    let mut out: Vec<Event> = chunks
+        .iter()
+        .flat_map(|chunk| fold.event(&chunk.to_string()))
+        .collect();
+    out.extend(fold.end());
+    out
+}
+
+fn chunk(parts: Value, finish: Option<&str>) -> Value {
+    let mut candidate = json!({ "content": { "role": "model", "parts": parts } });
+    if let Some(reason) = finish {
+        candidate["finishReason"] = json!(reason);
+    }
+    json!({
+        "candidates": [candidate],
+        "modelVersion": "gemini-test-001",
+        "responseId": "r1",
+        "usageMetadata": {
+            "promptTokenCount": 1000,
+            "cachedContentTokenCount": 800,
+            "candidatesTokenCount": 20,
+            "thoughtsTokenCount": 30,
+        },
+    })
+}
+
+fn reply(events: &[Event]) -> model_wire::Reply {
+    match events.last() {
+        Some(Event::Reply(reply)) => reply.clone(),
+        other => panic!("no reply: {other:?}"),
+    }
+}
+
+fn lane() -> Lane {
+    Lane {
+        service: Some("google".into()),
+        account: Some("gemini-key-15-1".into()),
+        ..Lane::of(google::PROVIDER, MODEL)
+    }
+}
+
+fn pinned() -> Target {
+    Target::Pinned {
+        service: "google".into(),
+        account: "gemini-key-15-1".into(),
+    }
+}
+
+fn body(request: &Request) -> Value {
+    let spelled = adapt::spell(Provider::Google, &Ask::Turn, request, Credential::Key).unwrap();
+    assert_eq!(
+        spelled.head.target,
+        "/models/gemini-test:streamGenerateContent?alt=sse"
+    );
+    assert!(spelled.head.streams);
+    serde_json::from_slice(&spelled.body).unwrap()
+}
+
+#[test]
+fn streamed_thought_and_text_fold_into_reasoning_then_text_with_cached_usage() {
+    let events = folded(&[
+        chunk(json!([{ "text": "Thinking ", "thought": true }]), None),
+        chunk(json!([{ "text": "it over", "thought": true }]), None),
+        chunk(json!([{ "text": "Hello " }]), None),
+        chunk(
+            json!([{ "text": "there", "thoughtSignature": "sig-t" }]),
+            Some("STOP"),
+        ),
+    ]);
+    let reply = reply(&events);
+    assert_eq!(reply.stop, Stop::EndTurn);
+    assert_eq!(reply.model, "gemini-test-001");
+    assert_eq!(reply.lane, Lane::of(google::PROVIDER, MODEL));
+    assert_eq!(
+        reply.said,
+        vec![
+            Block::Reasoning {
+                text: "Thinking it over".into(),
+                sealed: None,
+            },
+            Block::Text {
+                text: "Hello there".into(),
+                citations: Vec::new(),
+            },
+            google::sealed_signature("sig-t"),
+        ]
+    );
+    assert_eq!(reply.usage.input, 200);
+    assert_eq!(reply.usage.cache_read, 800);
+    assert_eq!(reply.usage.output, 50);
+    assert_eq!(reply.prompt, Some(1000));
+    let deltas: String = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Delta { index: 1, text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(deltas, "Hello there");
+}
+
+#[test]
+fn a_signed_function_call_is_a_tool_use_after_its_signature_and_stops_for_tools() {
+    let call = json!([{
+        "functionCall": { "name": "files_read", "args": { "path": "/a" }, "id": "c1" },
+        "thoughtSignature": "sig-a",
+    }, {
+        "functionCall": { "name": "files_read", "args": { "path": "/b" } },
+    }]);
+    let reply = reply(&folded(&[chunk(call, Some("STOP"))]));
+    assert_eq!(reply.stop, Stop::ToolUse);
+    assert_eq!(reply.said[0], google::sealed_signature("sig-a"));
+    assert_eq!(
+        reply.said[1],
+        Block::ToolUse {
+            id: "c1".into(),
+            name: "files_read".into(),
+            input: r#"{"path":"/a"}"#.into(),
+        }
+    );
+    let Block::ToolUse { id, .. } = &reply.said[2] else {
+        panic!("no second call");
+    };
+    assert!(id.starts_with(google::MADE_ID));
+}
+
+#[test]
+fn a_call_goes_back_with_its_signature_on_its_own_part_and_its_result_by_name_and_id() {
+    let request = Request {
+        model: MODEL.into(),
+        max_tokens: 4096,
+        thinking: Some(Thinking::High),
+        system: vec!["be brief".into()],
+        tools: vec![Tool {
+            name: "files_read".into(),
+            description: "read".into(),
+            schema: json!({ "type": "object", "$defs": {} }),
+        }],
+        server_tools: vec![ServerTool::WebSearch],
+        target: pinned(),
+        messages: vec![
+            Message::User {
+                blocks: vec![UserBlock::Text { text: "go".into() }],
+            },
+            Message::Assistant {
+                lane: lane(),
+                blocks: vec![
+                    Block::Reasoning {
+                        text: "thought words".into(),
+                        sealed: None,
+                    },
+                    google::sealed_signature("sig-a"),
+                    Block::ToolUse {
+                        id: "c1".into(),
+                        name: "files_read".into(),
+                        input: r#"{"path":"/a"}"#.into(),
+                    },
+                    Block::ToolUse {
+                        id: format!("{}r1-1", google::MADE_ID),
+                        name: "files_read".into(),
+                        input: r#"{"path":"/b"}"#.into(),
+                    },
+                ],
+            },
+            Message::User {
+                blocks: vec![
+                    UserBlock::Result {
+                        call: "c1".into(),
+                        failed: false,
+                        content: vec![Shown::Text { text: "A".into() }],
+                    },
+                    UserBlock::Result {
+                        call: format!("{}r1-1", google::MADE_ID),
+                        failed: true,
+                        content: vec![Shown::Text {
+                            text: "gone".into(),
+                        }],
+                    },
+                ],
+            },
+        ],
+        ..Request::default()
+    };
+    let body = body(&request);
+    assert_eq!(body["systemInstruction"]["parts"][0]["text"], "be brief");
+    assert_eq!(body["generationConfig"]["maxOutputTokens"], 4096);
+    assert_eq!(
+        body["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "high"
+    );
+    let declared = &body["tools"][0]["functionDeclarations"][0];
+    assert_eq!(declared["parametersJsonSchema"]["$defs"], json!({}));
+    assert_eq!(body["tools"][1], json!({ "googleSearch": {} }));
+    assert_eq!(body["toolConfig"]["includeServerSideToolInvocations"], true);
+    let contents = body["contents"].as_array().unwrap();
+    assert_eq!(contents.len(), 3);
+    let model = contents[1]["parts"].as_array().unwrap();
+    assert_eq!(model.len(), 2);
+    assert_eq!(model[0]["thoughtSignature"], "sig-a");
+    assert_eq!(model[0]["functionCall"]["id"], "c1");
+    assert_eq!(model[0]["functionCall"]["args"]["path"], "/a");
+    assert!(model[1].get("thoughtSignature").is_none());
+    assert!(model[1]["functionCall"].get("id").is_none());
+    let answers = contents[2]["parts"].as_array().unwrap();
+    assert_eq!(answers[0]["functionResponse"]["name"], "files_read");
+    assert_eq!(answers[0]["functionResponse"]["id"], "c1");
+    assert_eq!(answers[0]["functionResponse"]["response"]["output"], "A");
+    assert_eq!(answers[1]["functionResponse"]["response"]["error"], "gone");
+}
+
+#[test]
+fn another_accounts_call_goes_with_the_skip_signature_and_without_its_seal() {
+    let request = Request {
+        model: MODEL.into(),
+        max_tokens: 1024,
+        target: Target::Unpinned,
+        messages: vec![
+            Message::User {
+                blocks: vec![UserBlock::Text { text: "go".into() }],
+            },
+            Message::Assistant {
+                lane: lane(),
+                blocks: vec![
+                    google::sealed_signature("sig-a"),
+                    Block::ToolUse {
+                        id: "c1".into(),
+                        name: "files_read".into(),
+                        input: "{}".into(),
+                    },
+                ],
+            },
+        ],
+        ..Request::default()
+    };
+    let body = body(&request);
+    let part = &body["contents"][1]["parts"][0];
+    assert_eq!(part["thoughtSignature"], google::SKIP_SIGNATURE);
+    assert!(body.get("tools").is_none());
+}
+
+#[test]
+fn a_safety_stop_is_a_refusal_and_a_cut_stream_is_dropped() {
+    let refused = reply(&folded(&[chunk(json!([]), Some("SAFETY"))]));
+    assert_eq!(refused.stop, Stop::Refusal);
+    let cut = folded(&[chunk(json!([{ "text": "half" }]), None)]);
+    let Some(Event::Failed(failure)) = cut.last() else {
+        panic!("no failure");
+    };
+    assert_eq!(failure.class, Class::Dropped);
+    let max = reply(&folded(&[chunk(
+        json!([{ "text": "x" }]),
+        Some("MAX_TOKENS"),
+    )]));
+    assert_eq!(max.stop, Stop::MaxTokens);
+}
+
+#[test]
+fn refusals_read_googles_status_and_retry_delay() {
+    let limited = json!({ "error": {
+        "code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota",
+        "details": [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "30s" }],
+    }});
+    let failure = google::refused(429, &[], limited.to_string().as_bytes(), 1000);
+    assert_eq!(failure.class, Class::Limited);
+    assert_eq!(failure.reset, Some(1030));
+    let key = json!({ "error": {
+        "code": 400, "status": "INVALID_ARGUMENT", "message": "API key not valid.",
+        "details": [{ "reason": "API_KEY_INVALID" }],
+    }});
+    assert!(google::refuses_account(400, key.to_string().as_bytes()));
+    assert!(adapt::account_refused(Provider::Google, 400, key.to_string().as_bytes()).is_some());
+    assert!(!google::refuses_account(400, b"{}"));
+    let long = json!({ "error": {
+        "status": "INVALID_ARGUMENT",
+        "message": "The input token count exceeds the maximum number of tokens allowed.",
+    }});
+    let overflow = google::refused(400, &[], long.to_string().as_bytes(), 0);
+    assert_eq!(overflow.class, Class::Overflow);
+}
+
+#[test]
+fn the_list_offers_the_generating_models_and_a_model_reads_its_window() {
+    let listed = json!({ "models": [
+        { "name": "models/gemini-4-argon", "displayName": "Gemini 4 Argon",
+          "supportedGenerationMethods": ["generateContent", "countTokens"] },
+        { "name": "models/embedding-9", "supportedGenerationMethods": ["embedContent"] },
+    ]});
+    let offered = google::offered(listed.to_string().as_bytes()).unwrap();
+    assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].id, "gemini-4-argon");
+    assert_eq!(offered[0].name, "Gemini 4 Argon");
+    let model = json!({ "name": "models/gemini-4-argon", "inputTokenLimit": 1048576 });
+    let read = google::model(200, &[], model.to_string().as_bytes(), 0).unwrap();
+    assert_eq!(read.window, Some(1_048_576));
+    let ask = Ask::Model {
+        name: "gemini-4-argon".into(),
+    };
+    let head = adapt::head(Provider::Google, &ask, &Request::default(), false).unwrap();
+    assert_eq!(head.target, "/models/gemini-4-argon");
+    assert_eq!(head.method, "GET");
+}

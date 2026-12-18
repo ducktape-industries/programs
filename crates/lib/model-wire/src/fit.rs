@@ -1,7 +1,7 @@
 //! What an assistant's earlier blocks become on their way to a model: a seal goes back only to what
 //! reads it (its model, its account, or both), reasoning is otherwise left out, and a server tool's blocks
 //! and citations otherwise go as their words. A tool call's id fits the target's pattern.
-use crate::{Block, Lane, Message, Request, Target, UserBlock, anthropic, codex};
+use crate::{Block, Lane, Message, Request, Target, UserBlock, anthropic, codex, google};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scope {
@@ -12,7 +12,7 @@ enum Scope {
 fn reasoning_scope(provider: &str) -> Option<Scope> {
     match provider {
         anthropic::PROVIDER => Some(Scope::Model),
-        codex::PROVIDER => Some(Scope::Account),
+        codex::PROVIDER | google::PROVIDER => Some(Scope::Account),
         _ => None,
     }
 }
@@ -64,6 +64,7 @@ pub fn words(lane: &Lane, block: &Block) -> Option<Block> {
     let text = match lane.provider.as_str() {
         anthropic::PROVIDER => anthropic::plain(block),
         codex::PROVIDER => codex::plain(block),
+        google::PROVIDER => google::plain(block),
         _ => match block {
             Block::Text { text, .. } => Some(text.clone()),
             _ => None,

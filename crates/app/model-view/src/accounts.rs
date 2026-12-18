@@ -19,14 +19,16 @@ pub(crate) enum Kind {
     ChatGpt,
     AnthropicKey,
     OpenAiKey,
+    GoogleKey,
 }
 
 impl Kind {
-    pub(crate) const ALL: [Kind; 4] = [
+    pub(crate) const ALL: [Kind; 5] = [
         Kind::Claude,
         Kind::ChatGpt,
         Kind::AnthropicKey,
         Kind::OpenAiKey,
+        Kind::GoogleKey,
     ];
 
     pub(crate) fn label(self) -> &'static str {
@@ -35,6 +37,7 @@ impl Kind {
             Kind::ChatGpt => "ChatGPT subscription",
             Kind::AnthropicKey => "Anthropic API key",
             Kind::OpenAiKey => "OpenAI API key",
+            Kind::GoogleKey => "Gemini API key",
         }
     }
 
@@ -42,6 +45,7 @@ impl Kind {
         match self {
             Kind::Claude | Kind::AnthropicKey => "anthropic",
             Kind::ChatGpt | Kind::OpenAiKey => "openai",
+            Kind::GoogleKey => "google",
         }
     }
 
@@ -51,6 +55,7 @@ impl Kind {
             Kind::ChatGpt => "chatgpt",
             Kind::AnthropicKey => "anthropic-key",
             Kind::OpenAiKey => "openai-key",
+            Kind::GoogleKey => "gemini-key",
         }
     }
 
@@ -58,7 +63,7 @@ impl Kind {
         match self {
             Kind::Claude => Some(ModelPlan::Claude),
             Kind::ChatGpt => Some(ModelPlan::ChatGpt),
-            Kind::AnthropicKey | Kind::OpenAiKey => None,
+            Kind::AnthropicKey | Kind::OpenAiKey | Kind::GoogleKey => None,
         }
     }
 

@@ -41,6 +41,7 @@ pub(crate) fn provider(provider: &str) -> String {
     match provider {
         "anthropic" => "Anthropic".to_owned(),
         "openai" => "OpenAI".to_owned(),
+        "google" => "Google".to_owned(),
         other => other.to_owned(),
     }
 }

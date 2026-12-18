@@ -10,7 +10,7 @@ use crate::accounts::{Kind, Press};
 use crate::login::Shown;
 use crate::{MENU, Models, Renaming, RowMenu, key, login, registered, words};
 
-const ABOUT: &str = "The Claude and ChatGPT subscriptions and API keys the network's nodes serve agents with, each held by the node it was added to. Model keeps each one's limits and usage as it works, so agents and people read the same.";
+const ABOUT: &str = "The Claude and ChatGPT subscriptions and the Anthropic, OpenAI and Gemini API keys the network's nodes serve agents with, each held by the node it was added to. Model keeps each one's limits and usage as it works, so agents and people read the same.";
 
 const ORDER: &str = "A call asks its provider's accounts from the top: the first one ready takes it, and one its provider limited is passed over until its limit ends. A new account goes last, and a member of the owners group moves one from its menu.";
 

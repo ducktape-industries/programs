@@ -6,6 +6,7 @@ pub mod anthropic;
 pub mod budget;
 pub mod codex;
 pub mod fit;
+pub mod google;
 pub mod unseal;
 
 use serde::{Deserialize, Serialize};

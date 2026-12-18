@@ -579,7 +579,7 @@ fn set_owners(ctx: &ExecCtx, group: u64) -> Result<(), Error> {
 fn provider_of(base: &str) -> Result<&'static str, Error> {
     Provider::serving(base).map(Provider::word).ok_or_else(|| {
         invalid(format!(
-            "{base} is no provider's: an account calls api.anthropic.com, api.openai.com or chatgpt.com"
+            "{base} is no provider's: an account calls api.anthropic.com, api.openai.com, chatgpt.com or generativelanguage.googleapis.com"
         ))
     })
 }

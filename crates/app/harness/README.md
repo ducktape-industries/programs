@@ -179,7 +179,7 @@ page }` what each of an agent's conversations keeps with its model's window.
 `Op::ChangeModel { thread, expected, destination, compact }` requests a model change on
 that same conversation. Anyone may call it. `expected` must match its kept settings;
 `destination` names the provider/model and output/thinking/compaction settings, with
-no service pin; a provider model serves none of (anthropic or openai) is refused. An active model request finishes under its original identity first.
+no service pin; a provider model serves none of (anthropic, openai or google) is refused. An active model request finishes under its original identity first.
 An unfinished provider-hosted continuation must be resolved before requesting a switch.
 If an active source request pauses after acceptance, its continuation finishes on the
 source model before preparation proceeds.

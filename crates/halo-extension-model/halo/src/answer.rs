@@ -118,6 +118,7 @@ pub(crate) fn periods(provider: Provider, headers: &[(String, String)]) -> Vec<U
     let windows = match provider {
         Provider::Anthropic => model_wire::anthropic::usage_windows(headers),
         Provider::Codex => model_wire::codex::usage_windows(headers),
+        Provider::Google => Vec::new(),
     };
     let mut readings: Vec<_> = windows
         .into_iter()
