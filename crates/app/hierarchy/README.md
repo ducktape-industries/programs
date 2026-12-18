@@ -74,6 +74,12 @@ account, as any account's ops do. task files a task opened under a parent this w
   Ungrouped (never filed, unfiled, filed in a folder since deleted, or not an address in its one
   spelling).
 - `folder {folder}`: one folder, or null.
+- `trails {addresses}`: for each address asked, in order, everything it sits within, read from
+  the top down: each folder with its number and name, each entry by its address, the one it sits
+  right under last. Empty for an address filed at the top, null for one that is Ungrouped; an
+  entry filed under an Ungrouped entry answers from that entry down. This is how a reader shows
+  where an item sits (a breadcrumb) in one read, never walking `where` and `folder` a level at a
+  time.
 - `holds {addresses}`: for each address asked, in order, whether any entry is filed under it, so
   a view draws a fold only on an entry that has something to unfold.
 - `arrivals {after, limit}`: the entries filed since arrival number `after`, oldest first, at most

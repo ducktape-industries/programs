@@ -100,6 +100,16 @@ pub struct Filing {
     pub spot: Spot,
 }
 
+/// One level an address sits within, read from the top down: a folder with its name, or an entry
+/// by its address.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Step {
+    /// A folder, by number, with its name.
+    Folder { folder: FolderId, name: String },
+    /// An entry, by its address.
+    Entry(String),
+}
+
 /// An entry's arrival: the number its first filing took, and its address.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Arrival {
@@ -189,6 +199,10 @@ pub enum Query {
     #[reads(state::ARRIVED, state::LAST_ARRIVAL)]
     #[tool_query(description = "The entries filed since arrival number after, oldest first, at most limit of them (the store's page if omitted), and last, the number the newest arrival took. An entry's first filing takes the next number; moving keeps it; unfiling drops it, and filing again takes a new one. limit 0 answers last alone.", example = crate::examples::arrivals)]
     Arrivals { after: u64, limit: Option<u64> },
+    #[ask(Reply::Trails(Vec<(String, Option<Vec<Step>>)>))]
+    #[reads(state::ENTRIES, state::FOLDERS)]
+    #[tool_query(description = "Where each address asked sits, in the order asked: every folder (with its name) and entry it is within, from the top down, the one it sits right under last; empty for one filed at the top, null for one that is Ungrouped. An entry filed under an Ungrouped entry answers from that entry down.", example = crate::examples::trails)]
+    Trails { addresses: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -198,6 +212,7 @@ pub enum Reply {
     Folder(Option<Folder>),
     Holds(Vec<(String, bool)>),
     Arrivals(Arrivals),
+    Trails(Vec<(String, Option<Vec<Step>>)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -265,12 +280,13 @@ fn op_variants_only_append() {
 fn query_and_reply_variants_only_append() {
     assert_eq!(
         describe::variants::<Query>(),
-        ["Level", "Where", "Folder", "Holds", "Arrivals"]
+        ["Level", "Where", "Folder", "Holds", "Arrivals", "Trails"]
     );
     assert_eq!(
         describe::variants::<Reply>(),
-        ["Level", "Where", "Folder", "Holds", "Arrivals"]
+        ["Level", "Where", "Folder", "Holds", "Arrivals", "Trails"]
     );
+    assert_eq!(describe::variants::<Step>(), ["Folder", "Entry"]);
     assert_eq!(describe::variants::<Parent>(), ["Top", "Folder", "Entry"]);
     assert_eq!(describe::variants::<Child>(), ["Folder", "Entry"]);
     assert_eq!(

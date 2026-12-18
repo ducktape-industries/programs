@@ -3043,6 +3043,22 @@
     }
   },
   {
+    "kind": "slot.trails",
+    "reply": null,
+    "request": {
+      "rows": [
+        {
+          "item": "1796975458",
+          "program": "ducktape-industries/pages",
+          "within": [
+            "Specs",
+            "Workspace"
+          ]
+        }
+      ]
+    }
+  },
+  {
     "kind": "host.items",
     "reply": {
       "ask": 1,

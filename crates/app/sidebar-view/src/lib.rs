@@ -9,6 +9,7 @@ mod resources;
 mod shape;
 #[cfg(test)]
 mod tests;
+mod trails;
 mod workspace;
 
 pub use notifier::SidebarNotices;
@@ -113,6 +114,8 @@ pub struct Sidebar {
     ended: BTreeSet<(String, String)>,
     #[serde(skip)]
     arrivals: Live<hierarchy::Arrivals>,
+    #[serde(skip)]
+    trails: Live<trails::Answers>,
     #[serde(default)]
     desk_folded: bool,
     #[serde(skip)]
@@ -547,6 +550,7 @@ impl Sidebar {
             self.write(listed, cx);
             self.follow_arrivals(cx);
         }
+        self.follow_trails(cx);
         cx.notify();
     }
 
@@ -621,6 +625,7 @@ impl Sidebar {
         self.ask_titles(cx);
         self.settle_items(cx);
         self.offer_findable(cx);
+        self.follow_trails(cx);
         if writes.arrived.is_some() {
             self.follow_arrivals(cx);
         }
@@ -834,7 +839,8 @@ impl Sidebar {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let opened =
             (self.rows.open.values()).map(|item| (item.program.clone(), item.item.clone()));
-        for (program, item) in opened.chain(self.workspace_entries()) {
+        let named = (self.workspace_entries().into_iter()).chain(self.trail_entries());
+        for (program, item) in opened.chain(named) {
             if self.titled.contains(&program) {
                 wanted.entry(program).or_default().insert(item);
             }
@@ -935,6 +941,7 @@ impl Sidebar {
                 }
                 let writes = self.rows.titled(program, &titles.rows);
                 self.write(writes, cx);
+                self.hand_trails(cx);
                 cx.notify();
             }
             Err(refused) => cx.log_refused("a program's titles", &refused),

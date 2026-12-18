@@ -31,6 +31,14 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   before level 65 refuses it `unknown_request`, and no row is dotted or listed by a notice.
 - `slot.rail`: the programs the app offers, with their labels, groups and unread badges.
 - `slot.findable`: the view hands the host its rows, which Search shows under Items.
+- `slot.trails` (level 85): the view hands the host, for each item a pane shows that sits within
+  something in Workspace, the names of what it sits within, outermost first, and the host draws
+  them muted between the program's label and the item's title in the pane's title strip
+  (`Pages  Specs / Workspace / Title`). The view reads them from hierarchy's `trails` for every
+  item Desk or a pane shows, in one live read, and draws the same names muted ahead of each Desk
+  row's title: a folder by its name, an entry by its program's title. An Ungrouped item, or one
+  filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
+  strips show titles alone.
 - `slot.listed`: the programs on this network whose notifier answers lists.
 - `slot.list`: a subscription to the first rows of one program's list, an item each time they move.
   The host opens an ask with the notifier of that program running for the person here

@@ -189,7 +189,7 @@ pub(crate) fn line(
                 design::sidebar_row(id.clone(), active, ladder, theme),
                 depth,
             );
-            let row = titled(row, icon, label, true, ladder, theme);
+            let row = titled(row, icon, &[], label, true, ladder, theme);
             match lists {
                 true => row.aria_expanded(*unfolded).child(design::sidebar_fold(
                     format!("{id}-fold"),
@@ -229,7 +229,7 @@ pub(crate) fn line(
                     });
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
-                    .child(face(body, &id, icon, title, wears, ladder, theme))
+                    .child(face(body, &id, icon, &[], title, wears, ladder, theme))
                     .child(fold)
             }
             false => item(
@@ -344,6 +344,7 @@ fn item(
         opens(id, at, title, raise),
         id,
         icon,
+        &[],
         title,
         wears,
         ladder,
@@ -387,16 +388,19 @@ pub(crate) fn item_row(
     indented(row, depth)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn face<E: ParentElement>(
     into: E,
     key: &str,
     icon: &Option<String>,
+    within: &[String],
     title: &str,
     wears: Wears,
     ladder: &Ladder,
     theme: &Theme,
 ) -> E {
-    let into = titled(into, icon, title, wears.front | wears.unread, ladder, theme);
+    let strong = wears.front | wears.unread;
+    let into = titled(into, icon, within, title, strong, ladder, theme);
     match wears.unread {
         true => {
             let dot = SharedString::from(format!("unread-{key}"));
@@ -409,6 +413,7 @@ pub(crate) fn face<E: ParentElement>(
 fn titled<E: ParentElement>(
     into: E,
     icon: &Option<String>,
+    within: &[String],
     title: &str,
     strong: bool,
     ladder: &Ladder,
@@ -424,10 +429,22 @@ fn titled<E: ParentElement>(
         }
         None => into,
     };
+    let named = design::sidebar_title(title.to_owned(), strong, theme).min_w_0();
+    if within.is_empty() {
+        return into.child(named.flex_1());
+    }
+    let place = design::sidebar_title(format!("{} /", within.join(" / ")), false, theme)
+        .text_color(theme.faint)
+        .min_w_0();
     into.child(
-        design::sidebar_title(title.to_owned(), strong, theme)
+        div()
             .flex_1()
-            .min_w_0(),
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(design::space::XS)
+            .child(place)
+            .child(named),
     )
 }
 

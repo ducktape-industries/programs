@@ -105,7 +105,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 82: `ModelTo`'s `program`, the program on the node a model account is sealed for.
 // Level 83: `Node::Embed`'s `body`, a frame that is its embedder's own screen, not a link preview.
 // Level 84: `host.navigate` and `host.return`, a view's part in its window's history.
-// Level 85: `store.personal` and `store.scan`, a view's preferences in its account's personal folder.
+// Level 85: `store.personal` and `store.scan`, a view's preferences in its account's personal folder;
+// `slot.trails`, what each item a pane shows sits within, drawn before its title.
 pub const WIRE_LEVEL: u32 = 85;
 pub const PRESS_CANCEL_LEVEL: u32 = 78;
 pub const SCROLL_OVERLAY_LEVEL: u32 = 77;

@@ -461,6 +461,82 @@ fn holds_says_which_entries_have_entries_under_them() {
     assert_eq!(holds(&host, &[PAGE]), [false]);
 }
 
+fn trail(host: &MockHost, address: &str) -> Option<Vec<Step>> {
+    let addresses = vec![address.to_owned()];
+    match ask(host, Query::Trails { addresses }) {
+        Reply::Trails(answers) => answers.into_iter().next().unwrap().1,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn folder_step(folder: FolderId, name: &str) -> Step {
+    Step::Folder {
+        folder,
+        name: name.into(),
+    }
+}
+
+#[test]
+fn trails_name_every_folder_and_entry_an_address_sits_within_from_the_top_down() {
+    let host = MockHost::default();
+    let outer = make(&host, "outer", None, Spot::Last);
+    let inner = make(&host, "inner", Some(outer), Spot::Last);
+    file(&host, PAGE, Parent::Folder(inner), Spot::Last).unwrap();
+    file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
+    file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
+    let into_the_page = vec![
+        folder_step(outer, "outer"),
+        folder_step(inner, "inner"),
+        Step::Entry(PAGE.into()),
+    ];
+    assert_eq!(trail(&host, SUB_PAGE), Some(into_the_page));
+    let into_inner = vec![folder_step(outer, "outer"), folder_step(inner, "inner")];
+    assert_eq!(trail(&host, PAGE), Some(into_inner));
+    assert_eq!(trail(&host, ROOM), Some(Vec::new()));
+    assert_eq!(trail(&host, OTHER_ROOM), None);
+    assert_eq!(trail(&host, "not an address"), None);
+    let addresses = vec![ROOM.to_owned(), OTHER_ROOM.to_owned()];
+    let Reply::Trails(answers) = ask(&host, Query::Trails { addresses }) else {
+        panic!("trails answers trails");
+    };
+    assert_eq!(
+        answers,
+        [
+            (ROOM.to_owned(), Some(Vec::new())),
+            (OTHER_ROOM.to_owned(), None)
+        ]
+    );
+}
+
+#[test]
+fn a_trail_follows_a_rename_or_a_move_and_stops_at_an_ungrouped_entry() {
+    let host = MockHost::default();
+    let outer = make(&host, "outer", None, Spot::Last);
+    file(&host, PAGE, Parent::Folder(outer), Spot::Last).unwrap();
+    file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
+    let rename = Op::RenameFolder {
+        folder: outer,
+        name: "renamed".into(),
+    };
+    send(&host, TECH, rename).unwrap();
+    assert_eq!(
+        trail(&host, PAGE),
+        Some(vec![folder_step(outer, "renamed")])
+    );
+    file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
+    assert_eq!(trail(&host, SUB_PAGE), Some(vec![Step::Entry(PAGE.into())]));
+    let unfile = Op::Unfile {
+        addresses: vec![PAGE.into()],
+    };
+    send(&host, TECH, unfile).unwrap();
+    assert_eq!(trail(&host, PAGE), None);
+    assert_eq!(trail(&host, SUB_PAGE), Some(vec![Step::Entry(PAGE.into())]));
+    file(&host, PAGE, Parent::Folder(outer), Spot::Last).unwrap();
+    send(&host, TECH, Op::DeleteFolder { folder: outer }).unwrap();
+    assert_eq!(trail(&host, PAGE), None);
+    assert_eq!(trail(&host, SUB_PAGE), Some(vec![Step::Entry(PAGE.into())]));
+}
+
 fn arrivals(host: &MockHost, after: u64, limit: Option<u64>) -> Arrivals {
     let Reply::Arrivals(arrivals) = ask(host, Query::Arrivals { after, limit }) else {
         panic!("arrivals answers arrivals");

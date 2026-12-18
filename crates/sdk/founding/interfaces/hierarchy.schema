@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(String, Option<Vec<Step>>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<Vec<Step>>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, bool)",
       {
         "tuple": {
@@ -452,6 +463,26 @@
       }
     ],
     [
+      "Option<Vec<Step>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Step>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -664,6 +695,11 @@
               4,
               "Arrivals",
               "Query__Arrivals"
+            ],
+            [
+              5,
+              "Trails",
+              "Query__Trails"
             ]
           ]
         }
@@ -738,6 +774,21 @@
       }
     ],
     [
+      "Query__Trails",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Where",
       {
         "struct": {
@@ -782,6 +833,11 @@
               4,
               "Arrivals",
               "Reply__Arrivals"
+            ],
+            [
+              5,
+              "Trails",
+              "Reply__Trails"
             ]
           ]
         }
@@ -830,6 +886,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Placed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Trails",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, Option<Vec<Step>>)>"
             ]
           }
         }
@@ -983,6 +1051,57 @@
       }
     ],
     [
+      "Step",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Folder",
+              "Step__Folder"
+            ],
+            [
+              1,
+              "Entry",
+              "Step__Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Step__Entry",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Step__Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1052,6 +1171,19 @@
       }
     ],
     [
+      "Vec<(String, Option<Vec<Step>>)>",
+      {
+        "sequence": {
+          "elements": "(String, Option<Vec<Step>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(String, bool)>",
       {
         "sequence": {
@@ -1095,6 +1227,19 @@
       {
         "sequence": {
           "elements": "Placed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Step>",
+      {
+        "sequence": {
+          "elements": "Step",
           "length_range": {
             "end": 4294967295,
             "start": 0

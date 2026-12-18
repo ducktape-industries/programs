@@ -13,7 +13,7 @@ use crate::state::{
 };
 use crate::{
     Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
-    Placed, Spot, Stamp,
+    Placed, Spot, Stamp, Step,
 };
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
@@ -512,6 +512,42 @@ pub(crate) fn where_filed(
     addresses
         .iter()
         .map(|filed| Ok((filed.clone(), filed_under(ctx, filed)?)))
+        .collect()
+}
+
+fn trail(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Step>>, Error> {
+    let Some(mut parent) = filed_under(ctx, filed)? else {
+        return Ok(None);
+    };
+    let mut within = Vec::new();
+    loop {
+        parent = match parent {
+            Parent::Top => break,
+            Parent::Folder(folder) => {
+                let Folder { name, parent, .. } = stored_folder(ctx, folder)?;
+                within.push(Step::Folder { folder, name });
+                under(parent)
+            }
+            Parent::Entry(address) => {
+                let above = filed_under(ctx, &address)?;
+                within.push(Step::Entry(address));
+                match above {
+                    Some(above) => above,
+                    None => break,
+                }
+            }
+        };
+    }
+    within.reverse();
+    Ok(Some(within))
+}
+
+type Trails = Vec<(String, Option<Vec<Step>>)>;
+
+pub(crate) fn trails(ctx: &QueryCtx, addresses: &[String]) -> Result<Trails, Error> {
+    addresses
+        .iter()
+        .map(|filed| Ok((filed.clone(), trail(ctx, filed)?)))
         .collect()
 }
 

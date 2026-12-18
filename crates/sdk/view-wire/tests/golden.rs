@@ -1289,6 +1289,16 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::SetSlotTrails>(
+            methods::SlotTrails {
+                rows: vec![methods::Trail {
+                    program: "ducktape-industries/pages".into(),
+                    item: "1796975458".into(),
+                    within: vec!["Specs".into(), "Workspace".into()],
+                }],
+            },
+            (),
+        ),
         exchange::<WatchItemAsks>(
             (),
             ItemAsk {

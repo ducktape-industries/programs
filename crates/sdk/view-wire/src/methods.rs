@@ -2395,6 +2395,8 @@ methods! {
     HostReturn, "host.return", (), Vec<u8>;
     StorePersonal, "store.personal", PersonalCall, ();
     StoreScan, "store.scan", (String, Option<String>, u64), (Vec<(String, Vec<u8>)>, Option<String>);
+    /// `slot.trails`: the slot's view hands the host, for items the panes of its network show, the names of what each sits within, which the host draws before the item's title; replacing the rows it handed before. `unknown_request` before.
+    SetSlotTrails, "slot.trails", SlotTrails, ();
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.
@@ -2713,6 +2715,25 @@ pub struct SlotUnreadItem {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct SlotFindable {
     pub rows: Vec<Findable>,
+}
+/// The rows `slot.trails` hands the host.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotTrails {
+    pub rows: Vec<Trail>,
+}
+/// One item, by its program and its item as `SlotPane` names it, and the names of what it sits
+/// within, outermost first; an item no row names shows its title alone.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Trail {
+    pub program: String,
+    pub item: String,
+    pub within: Vec<String>,
 }
 /// One row Search matches by its title and opens by its link.
 #[derive(

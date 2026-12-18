@@ -106,6 +106,15 @@ pub(crate) fn arrivals() -> Query {
     }
 }
 
+pub(crate) fn trails() -> Query {
+    Query::Trails {
+        addresses: vec![
+            "@ducktape-industries/pages/1796975458".into(),
+            "chat/channel-18ef38e906c64991-1796717325387357".into(),
+        ],
+    }
+}
+
 pub(crate) fn migrate_order() -> Op {
     Op::MigrateOrder
 }

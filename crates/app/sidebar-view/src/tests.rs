@@ -1531,7 +1531,9 @@ impl Tree {
                     .extend(addresses.iter().cloned());
                 Some(Question::Holds)
             }
-            hierarchy::Query::Folder { .. } | hierarchy::Query::Arrivals { .. } => None,
+            hierarchy::Query::Folder { .. }
+            | hierarchy::Query::Arrivals { .. }
+            | hierarchy::Query::Trails { .. } => None,
         };
         let held = self.held.borrow();
         let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
@@ -1581,6 +1583,14 @@ impl Tree {
                     })
                     .collect(),
             ),
+            hierarchy::Query::Trails { addresses } => hierarchy::Reply::Trails(
+                (addresses.into_iter())
+                    .map(|address| {
+                        let within = trail_in(rows, &address);
+                        (address, within)
+                    })
+                    .collect(),
+            ),
             hierarchy::Query::Arrivals { after, limit } => {
                 let arrived = self.arrived.borrow();
                 hierarchy::Reply::Arrivals(hierarchy::Arrivals {
@@ -1597,6 +1607,121 @@ impl Tree {
             }
         }
     }
+}
+
+fn trail_in(rows: &[(Parent, Placed)], address: &str) -> Option<Vec<hierarchy::Step>> {
+    let under_of = |address: &str| {
+        rows.iter().find_map(|(under, placed)| match placed {
+            Placed::Entry(entry) if entry.address == address => Some(under.clone()),
+            _ => None,
+        })
+    };
+    let mut parent = under_of(address)?;
+    let mut within = Vec::new();
+    loop {
+        parent = match parent {
+            Parent::Top => break,
+            Parent::Folder(id) => {
+                let (under, name) = rows.iter().find_map(|(under, placed)| match placed {
+                    Placed::Folder(held) if held.id == id => {
+                        Some((under.clone(), held.name.clone()))
+                    }
+                    _ => None,
+                })?;
+                within.push(hierarchy::Step::Folder { folder: id, name });
+                under
+            }
+            Parent::Entry(held) => {
+                let above = under_of(&held);
+                within.push(hierarchy::Step::Entry(held));
+                match above {
+                    Some(above) => above,
+                    None => break,
+                }
+            }
+        };
+    }
+    within.reverse();
+    Some(within)
+}
+
+#[test]
+fn desk_rows_and_the_panes_strips_name_where_each_item_sits_in_workspace() {
+    use view::methods::{SetSlotTrails, Trail, WatchSlotWindows};
+    let page = "@ducktape-industries/pages/7";
+    let sub = "@ducktape-industries/pages/8";
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "Specs"));
+    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed(page, Parent::Folder(1)));
+    tree.put(
+        Parent::Entry(page.to_owned()),
+        filed(sub, Parent::Entry(page.to_owned())),
+    );
+    shared(&cx, &tree);
+    let node = cx.host().stand::<Hierarchy>();
+    let shown = cx.host().stream::<WatchSlotWindows>();
+    let openings = openings(&cx);
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(1, "chat", "notes", "#notes"));
+    openings.send(opened(1, "chat", "general", "#general"));
+    let panes = [
+        (1, "chat", "notes"),
+        (1, "ducktape-industries/pages", "8"),
+        (1, "chat", "general"),
+    ];
+    shown.send(windows(1, 1, &panes));
+    cx.run_until_parked();
+
+    let filed_row = format!(
+        "{:?}",
+        cx.node(&format!("row-{}", open_key("chat", "notes")))
+    );
+    assert!(filed_row.contains("Specs /"), "{filed_row}");
+    let ungrouped_row = format!(
+        "{:?}",
+        cx.node(&format!("row-{}", open_key("chat", "general")))
+    );
+    assert!(
+        !ungrouped_row.contains("Specs"),
+        "an Ungrouped item draws its title alone: {ungrouped_row}"
+    );
+    let handed = cx.host().requests::<SetSlotTrails>();
+    let last = handed.last().expect("the panes' trails go to the host");
+    let within = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    assert_eq!(
+        last.rows,
+        [
+            Trail {
+                program: "chat".into(),
+                item: "notes".into(),
+                within: within(&["Specs"]),
+            },
+            Trail {
+                program: "ducktape-industries/pages".into(),
+                item: "8".into(),
+                within: within(&["Specs", "7"]),
+            },
+        ],
+        "a folder is its name, an entry its title (its item while untitled), and an Ungrouped pane has no row"
+    );
+
+    tree.refile("chat/notes", Parent::Top);
+    node.moved();
+    cx.run_until_parked();
+    let handed = cx.host().requests::<SetSlotTrails>();
+    let last = handed.last().unwrap();
+    assert_eq!(
+        last.rows
+            .iter()
+            .map(|row| row.item.as_str())
+            .collect::<Vec<_>>(),
+        ["8"],
+        "an item moved to the top loses its names"
+    );
 }
 
 fn stamp() -> hierarchy::Stamp {
