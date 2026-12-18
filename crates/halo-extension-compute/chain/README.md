@@ -23,13 +23,14 @@ op}}`), one at a time, and goes on once its frame applied. Below, `<compute>` is
 id as the programs roster names it, the one this guide was read under.
 
 1. **A computer that confines runs.** Linux, where the halo runs as a systemd service (its cgroup
-   v2 delegated to it) with `bwrap` (bubblewrap) and `git` on its `PATH`; or macOS with `git`,
+   v2 delegated to it) with `bwrap` (bubblewrap) on its `PATH`; or macOS,
    where Seatbelt confines each run. Use a halo that runs all admitted jobs under the operating
    system account the operator chose for it. Do not give it administrative privileges or install
    a helper to switch accounts. If a build requires either, do not offer it for compute. On macOS
    tools must use the run's writable folders, not the host account's shared temporary files or
-   caches. Other systems run no compute. `git-remote-duck` needs no install: the halo puts its
-   own on each run's `PATH`.
+   caches. Other systems run no compute. A run fetches its forge inputs inside its confinement
+   with the `git` of the offer's `read` folders (on Linux `/usr`), and `git-remote-duck` needs no
+   install: each of compute's steps runs the halo's own under that name.
 2. **A halo on it.** A founded node runs a halo of its own already, keyed by
    `halo/identity.key` in the node's workspace. On another computer, install the release's
    `halo` and run `halo --workspace <folder> --join <a member node's http address> --owner
@@ -66,10 +67,47 @@ id as the programs roster names it, the one this guide was read under.
 |---|---|
 | `bwrap is not on this computer's PATH` | install bubblewrap |
 | `bwrap gives a run no /proc of its own: …` | let the sandbox mount `/proc`: in a container, unmask `/proc` |
-| `git is not on this computer's PATH` | install git |
 | `its service needs Delegate=yes and DelegateSubgroup=halo` | run the halo as the service step 2 installs |
 | `confined runs need Linux or macOS, …` | use a Linux computer or a Mac |
 | `the chunks were refused: … this frame holds none` | step 4 |
+
+## A run's body
+
+A run's body is JSON that compute's placed code reads on the node that claims the run and turns
+into the steps its halo runs (`process` `Steps`), so the halo knows nothing of it and a change to
+it ships as a Set of compute.
+
+- `command` (texts, required) runs in `work`, or its `workdir` beneath `work`, with `toolchain`
+  (a name the offer holds) and `env` (texts; a name is not empty and holds no `=` or NUL), then
+  `WORK`, `OUT` and `CACHE` naming the run's `work`, `out` and build line, and `git-remote-duck`
+  on its `PATH`.
+- `inputs`, each `{path, forge: {repo, commit, depth?, target?}}`, `{path, files: {path,
+  snapshot?}}` or `{path, blob}`, lands at its `path` in `work`. No path reaches above `work`,
+  and no input lies in or above another, so none is written through another's files or into a
+  repository's `.git`.
+- A forge input is a repository whose `origin` is the forge repository, checked out at `commit`
+  by a step of its own before the command. With `depth` (a count above 0) it holds that commit
+  and the commits under it to that depth; without it, the commit's whole history, fetched
+  through a git line the node keeps for every run, which only these steps see, so forge sends
+  only what the line lacks and no command reads or writes it. A `target` (`{branch, commit,
+  depth?}`) is fetched the same way and `refs/remotes/origin/<branch>` names it. A commit is a
+  full lowercase hex id, a repo a name forge takes, a branch a name git takes that does not
+  begin with `-`, so no text of a body reaches git as an option. A commit forge lacks is filled
+  from the pack compute keeps for it at `/shared/compute/packs/<repo>/<commit>.pack`.
+- `cache` (`{"line": text, "writes": true or false}`) names the build line the command sees at
+  `CACHE`, one of the requester's own lines; without it the requester's own line, written.
+- `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's
+  `out/`; `blobs`, or a `keep.kind`, puts each as a held blob of that kind (`output` unless
+  named). The run's log is kept as `log` there.
+- A command that made commits lists each in `$OUT/commits` as `<repo> <commit> <path>`, `path`
+  its repository in `work` written from `/`. Once the command passes, a last step empties the
+  tree's `packs`, packs each against the repository's remote refs there, and compute keeps it at
+  `/shared/compute/packs/<repo>/<commit>.pack`; one it cannot pack is named in the log (`not
+  packed: …`). A run that does not pass keeps its `packs` under its own keep folder, so only
+  the pack step writes a shared pack.
+
+A halo older than the `Steps` ask, which `process.takes` does not name, is asked the older
+`Confined` ask with the same body.
 
 ## Who may call each op
 

@@ -1,12 +1,14 @@
-//! One run compute handed this computer, started here or, left by an earlier load, found by its name:
-//! its confined run waited on with an `alive` beat every `every` ms (stopped once cancelled), each
-//! phase a `note`, and what it kept landed on the chain, then this node's upload custody ended.
-use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
+//! One run compute handed this computer, started here as Steps where its halo takes them (else as
+//! the older Confined) or, left by an earlier load, found by its name: waited on with an `alive` beat
+//! every `every` ms (stopped once cancelled), each phase a `note`, what it kept landed, its custody ended.
+use abi::role::halo::{
+    self, Confined, PROCESS_TAKES, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited,
+};
 use compute::{Call, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Output, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
-use crate::{RESTARTED, inputs, land, process, requeue, submit, taken};
+use crate::{RESTARTED, inputs, land, process, requeue, steps, submit, taken};
 
 struct Said {
     id: u64,
@@ -60,7 +62,8 @@ pub fn line(id: u64, phase: Phase) -> String {
     }
 }
 
-pub fn kept_of(kept: halo::KeptFiles) -> KeptFiles {
+pub fn kept_of(kept: halo::KeptFiles, tree: Option<&str>) -> KeptFiles {
+    let passed = matches!(kept.outcome, RunOutcome::Passed);
     let outcome = match kept.outcome {
         RunOutcome::Passed => Outcome::Passed,
         RunOutcome::Failed => Outcome::Failed,
@@ -68,13 +71,19 @@ pub fn kept_of(kept: halo::KeptFiles) -> KeptFiles {
         RunOutcome::Cancelled => Outcome::Cancelled,
     };
     let files = kept.files.into_iter().map(|file| KeptFile {
-        path: file.path,
+        path: match tree {
+            Some(keep) => steps::kept_at(keep, &file.path, passed),
+            None => file.path,
+        },
         size: file.size,
         chunks: file.chunks,
         exec: file.exec,
     });
     let outputs = kept.outputs.into_iter().map(|output| Output {
-        path: output.path,
+        path: match tree {
+            Some(_) => steps::output_at(&output.path),
+            None => output.path,
+        },
         blob: output.blob,
         size: output.size,
     });
@@ -138,10 +147,34 @@ pub(crate) async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<
     }
 }
 
+async fn takes_steps(ctx: &Ctx) -> bool {
+    let answer = ctx.call_raw(PROCESS_TAKES, Vec::new()).await;
+    let tags = answer
+        .ok()
+        .and_then(|answer| abi::decode::<Vec<u8>>(&answer).ok());
+    tags.is_some_and(|tags| steps::taken(&tags))
+}
+
+fn confined(name: String, run: &Run, mut workload: Value, offer: Offer) -> ProcessAsk {
+    workload["keep"]["to"] = json!(run.keep);
+    ProcessAsk::Confined(Confined {
+        name,
+        requester: run.account,
+        workload: workload.to_string().into_bytes(),
+        read: offer.read,
+        toolchains: offer.toolchains,
+        connect: offer.connect,
+        packs: compute::PACKS.to_owned(),
+    })
+}
+
 async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Error> {
     let said = Said::resumed(ctx, row.id, seq).await?;
     match abi::decode::<Run>(&row.ask) {
-        Ok(run) => waited(ctx, said, command, run.every).await,
+        Ok(run) => {
+            let tree = takes_steps(ctx).await.then_some(run.keep);
+            waited(ctx, said, command, run.every, tree).await
+        }
         Err(fault) => {
             let why = format!("the run did not decode: {}", fault.sentence);
             said.refused(ctx, why).await
@@ -166,7 +199,7 @@ pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<()
             return said.refused(ctx, why).await;
         }
     };
-    let mut workload = match inputs::placed(ctx, &run.body).await {
+    let workload = match inputs::placed(ctx, &run.body).await {
         Ok(workload) => workload,
         Err(why) => return said.refused(ctx, why).await,
     };
@@ -174,28 +207,36 @@ pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<()
         let why = "a run takes no secret: its body's inject is retired".to_owned();
         return said.refused(ctx, why).await;
     }
-    workload["keep"]["to"] = json!(run.keep);
-    let confined = Confined {
-        name: named(&row),
-        requester: run.account,
-        workload: workload.to_string().into_bytes(),
-        read: offer.read,
-        toolchains: offer.toolchains,
-        connect: offer.connect,
-        packs: compute::PACKS.to_owned(),
+    let chain = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
+    let read = steps::Workload::read(&workload)
+        .and_then(|read| steps::steps(named(&row), &read, run.account, &chain, &offer));
+    let asked = match read {
+        Ok(asked) => asked,
+        Err(why) => return said.refused(ctx, why).await,
+    };
+    let tree = takes_steps(ctx).await;
+    let ask = match tree {
+        true => ProcessAsk::Steps(asked),
+        false => confined(named(&row), &run, workload, offer),
     };
     if stopping(ctx, id)? {
         return said.cancelled(ctx).await;
     }
-    let ask = ProcessAsk::Confined(confined);
     let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,
     };
-    waited(ctx, said, started.id, run.every).await
+    let tree = tree.then_some(run.keep);
+    waited(ctx, said, started.id, run.every, tree).await
 }
 
-async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(), Error> {
+async fn waited(
+    ctx: &Ctx,
+    mut said: Said,
+    command: u64,
+    every: u64,
+    tree: Option<String>,
+) -> Result<(), Error> {
     let id = said.id;
     let next = ProcessAsk::NextFiles {
         id: command,
@@ -217,7 +258,7 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(
                 said.sent(ctx, "note", &note).await?;
             }
             Ok(Waited::KeptFiles(kept)) => {
-                let kept = kept_of(kept);
+                let kept = kept_of(kept, tree.as_deref());
                 let put = put_here(&kept);
                 let events = said.seq;
                 land(ctx, &Op::KeptFiles { id, events, kept }).await?;

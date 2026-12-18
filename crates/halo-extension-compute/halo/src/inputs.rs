@@ -1,6 +1,6 @@
 //! A run's inputs as the host places them: a files input becomes its file's chunks at the snapshot
 //! it names (else the head), as files' own Stat answers it over the halo's query, and a forge input
-//! carries the chunks of the pack files holds for its commit, if any, so the host fills a commit its forge clone lacks.
+//! carries the chunks of the pack files holds for its commit, if any, so its fetch fills a commit forge lacks.
 use abi::role::halo::{QUERY, QueryAsk};
 use program::{BlobId, Ctx};
 use serde_json::{Value, json};
