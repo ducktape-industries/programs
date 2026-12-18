@@ -14,7 +14,7 @@ impl Address {
     }
 }
 
-fn refused(address: &str) -> Error {
+pub(crate) fn refused(address: &str) -> Error {
     invalid(format!(
         "{address:?} is not a resource's duck:// path on this network in its one spelling, written without duck:// and the network, such as chat/general or @ducktape-industries/pages/7"
     ))

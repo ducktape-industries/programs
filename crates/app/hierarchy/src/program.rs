@@ -1,8 +1,10 @@
-//! The program: one match over every op and one over every query, each handed to its rule, and a
-//! program's rename moving the entries that name it.
+//! The program: one match over every op and one over every query, each handed to its rule with
+//! its addresses read under their programs' ids now, and a program's rename moving the entries
+//! that name it.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
+use crate::now::Now;
 use crate::rules::{
     arrivals, create_folder, delete_folder, describe_folder, file, file_by_path, folder, holding,
     level, migrate_order, move_folder, rename_folder, renamed, trails, unfile, where_filed,
@@ -35,7 +37,7 @@ impl Program for Hierarchy {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        match op {
+        match Now::read(ctx)?.op(op)? {
             Op::CreateFolder {
                 name,
                 description,
@@ -62,12 +64,32 @@ impl Program for Hierarchy {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::Level { parent, page } => Reply::Level(level(ctx, &parent, &page)?),
-            Query::Where { addresses } => Reply::Where(where_filed(ctx, &addresses)?),
+            Query::Level { parent, page } => {
+                let parent = Now::read(ctx)?.parent(parent)?;
+                Reply::Level(level(ctx, &parent, &page)?)
+            }
+            Query::Where { addresses } => {
+                let now = Now::read(ctx)?.asked(&addresses);
+                Reply::Where(as_asked(addresses, where_filed(ctx, &now)?))
+            }
             Query::Folder { folder: id } => Reply::Folder(folder(ctx, id)?),
-            Query::Holds { addresses } => Reply::Holds(holding(ctx, &addresses)?),
+            Query::Holds { addresses } => {
+                let now = Now::read(ctx)?.asked(&addresses);
+                Reply::Holds(as_asked(addresses, holding(ctx, &now)?))
+            }
             Query::Arrivals { after, limit } => Reply::Arrivals(arrivals(ctx, after, limit)?),
-            Query::Trails { addresses } => Reply::Trails(trails(ctx, &addresses)?),
+            Query::Trails { addresses } => {
+                let now = Now::read(ctx)?.asked(&addresses);
+                Reply::Trails(as_asked(addresses, trails(ctx, &now)?))
+            }
         })
     }
+}
+
+fn as_asked<T>(asked: Vec<String>, answers: Vec<(String, T)>) -> Vec<(String, T)> {
+    asked
+        .into_iter()
+        .zip(answers)
+        .map(|(asked, (_, answer))| (asked, answer))
+        .collect()
 }

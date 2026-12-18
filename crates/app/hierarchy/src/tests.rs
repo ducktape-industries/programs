@@ -1,7 +1,8 @@
 //! The workspace over a MockHost: folders and entries in their order, filing and moving, where each
 //! address is filed, what deleting a folder leaves, who may write, a program's rename, and the
-//! order entries arrive in.
+//! order entries arrive in, and an address under its program's former id.
 use ::program::{Env, Error, MockHost, Program};
+use programs_contract::mock::Renamer;
 
 use crate::*;
 
@@ -18,6 +19,22 @@ fn env() -> Env {
         height: 77,
         ..MockHost::env(PROGRAM)
     }
+}
+
+fn host() -> MockHost {
+    let host = MockHost::default();
+    renamed(&host, &[]);
+    host
+}
+
+fn renamed(host: &MockHost, renames: &[(&str, &str)]) {
+    let renamer = MockHost::default();
+    host.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &renamer);
+    let renames = renames
+        .iter()
+        .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
+        .collect();
+    Renamer::execute(&renamer.exec(MockHost::env("programs")), renames).unwrap();
 }
 
 fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
@@ -89,7 +106,7 @@ fn the_folder(host: &MockHost, folder: FolderId) -> Option<Folder> {
 
 #[test]
 fn a_level_keeps_its_folders_and_entries_in_one_order() {
-    let host = MockHost::default();
+    let host = host();
     let tf = make(&host, "tf", None, Spot::Last);
     make(&host, "ops", None, Spot::First);
     make(&host, "design", None, Spot::After(Child::Folder(tf)));
@@ -124,7 +141,7 @@ fn a_level_keeps_its_folders_and_entries_in_one_order() {
 
 #[test]
 fn a_spot_next_to_a_sibling_on_another_level_is_refused() {
-    let host = MockHost::default();
+    let host = host();
     let tf = make(&host, "tf", None, Spot::Last);
     file(&host, ROOM, Parent::Folder(tf), Spot::Last).unwrap();
     let after_an_entry_elsewhere = Spot::After(Child::Entry(ROOM.into()));
@@ -138,7 +155,7 @@ fn a_spot_next_to_a_sibling_on_another_level_is_refused() {
 
 #[test]
 fn a_spot_before_a_sibling_lands_right_before_it_even_at_the_front() {
-    let host = MockHost::default();
+    let host = host();
     file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
     file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
     let tf = make(&host, "tf", None, Spot::Before(Child::Entry(PAGE.into())));
@@ -164,7 +181,7 @@ fn a_spot_before_a_sibling_lands_right_before_it_even_at_the_front() {
 
 #[test]
 fn a_new_folder_made_last_goes_after_the_entries_there() {
-    let host = MockHost::default();
+    let host = host();
     file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
     make(&host, "tf", None, Spot::Last);
     let by_path = Op::FileByPath {
@@ -177,7 +194,7 @@ fn a_new_folder_made_last_goes_after_the_entries_there() {
 
 #[test]
 fn filing_again_moves_an_entry_and_unfiling_leaves_it_ungrouped() {
-    let host = MockHost::default();
+    let host = host();
     let tf = make(&host, "tf", None, Spot::Last);
     let ops = make(&host, "ops", None, Spot::Last);
     file(&host, ROOM, Parent::Folder(tf), Spot::Last).unwrap();
@@ -200,7 +217,7 @@ fn filing_again_moves_an_entry_and_unfiling_leaves_it_ungrouped() {
 
 #[test]
 fn an_entry_holds_entries_but_never_itself_or_one_above_it() {
-    let host = MockHost::default();
+    let host = host();
     file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
     file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
     assert_eq!(level(&host, Parent::Entry(PAGE.into())), [SUB_PAGE]);
@@ -212,7 +229,7 @@ fn an_entry_holds_entries_but_never_itself_or_one_above_it() {
 
 #[test]
 fn a_folder_never_moves_into_itself_or_a_folder_it_holds() {
-    let host = MockHost::default();
+    let host = host();
     let outer = make(&host, "outer", None, Spot::Last);
     let inner = make(&host, "inner", Some(outer), Spot::Last);
     let into_itself = Op::MoveFolder {
@@ -239,7 +256,7 @@ fn a_folder_never_moves_into_itself_or_a_folder_it_holds() {
 
 #[test]
 fn a_folder_holding_a_folder_stays_and_a_deleted_one_leaves_its_entries_ungrouped() {
-    let host = MockHost::default();
+    let host = host();
     let outer = make(&host, "outer", None, Spot::Last);
     let inner = make(&host, "inner", Some(outer), Spot::Last);
     file(&host, ROOM, Parent::Folder(inner), Spot::Last).unwrap();
@@ -256,7 +273,7 @@ fn a_folder_holding_a_folder_stays_and_a_deleted_one_leaves_its_entries_ungroupe
 
 #[test]
 fn renaming_and_describing_a_folder_keeps_its_place_and_stamps_who() {
-    let host = MockHost::default();
+    let host = host();
     let tf = make(&host, "tf", None, Spot::Last);
     let renamed = Op::RenameFolder {
         folder: tf,
@@ -287,7 +304,7 @@ fn renaming_and_describing_a_folder_keeps_its_place_and_stamps_who() {
 
 #[test]
 fn filing_by_path_makes_the_missing_folders_once_and_reuses_them() {
-    let host = MockHost::default();
+    let host = host();
     let path = |address: &str| Op::FileByPath {
         address: address.into(),
         folders: vec!["tf".into(), "launch".into()],
@@ -310,7 +327,7 @@ fn filing_by_path_makes_the_missing_folders_once_and_reuses_them() {
 
 #[test]
 fn an_address_is_taken_in_its_one_spelling_only() {
-    let host = MockHost::default();
+    let host = host();
     let spellings = [
         "duck://duckpond-725bcad1/chat/general",
         "chat//general",
@@ -330,8 +347,29 @@ fn an_address_is_taken_in_its_one_spelling_only() {
 }
 
 #[test]
+fn an_address_under_its_programs_former_id_is_filed_and_found_under_its_id_now() {
+    let host = host();
+    renamed(&host, &[("chat", "ducktape-industries/chat")]);
+    let former = "chat/tf-alive";
+    let now = "@ducktape-industries/chat/tf-alive";
+    let tf = make(&host, "tf", None, Spot::Last);
+    file(&host, former, Parent::Folder(tf), Spot::Last).unwrap();
+    assert_eq!(level(&host, Parent::Folder(tf)), [now]);
+    assert_eq!(filed(&host, now), Some(Parent::Folder(tf)));
+    assert_eq!(filed(&host, former), Some(Parent::Folder(tf)));
+    file(&host, PAGE, Parent::Entry(former.into()), Spot::Last).unwrap();
+    assert_eq!(filed(&host, PAGE), Some(Parent::Entry(now.into())));
+    assert_eq!(level(&host, Parent::Entry(former.into())), [PAGE]);
+    let unfile = Op::Unfile {
+        addresses: vec![former.into()],
+    };
+    send(&host, TECH, unfile).unwrap();
+    assert_eq!(filed(&host, now), None);
+}
+
+#[test]
 fn an_account_of_a_linked_network_changes_nothing() {
-    let host = MockHost::default();
+    let host = host();
     let foreign = abi::FOREIGN | ORTHORY;
     let made = Op::CreateFolder {
         name: "theirs".into(),
@@ -352,7 +390,7 @@ fn an_account_of_a_linked_network_changes_nothing() {
 
 #[test]
 fn a_programs_rename_moves_its_entries_and_what_they_hold() {
-    let host = MockHost::default();
+    let host = host();
     let tf = make(&host, "tf", None, Spot::Last);
     file(&host, PAGE, Parent::Folder(tf), Spot::Last).unwrap();
     file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
@@ -372,7 +410,7 @@ fn a_programs_rename_moves_its_entries_and_what_they_hold() {
 
 #[test]
 fn a_programs_rename_moves_what_sits_under_its_entries_filed_or_not() {
-    let host = MockHost::default();
+    let host = host();
     file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
     file(&host, ROOM, Parent::Entry(PAGE.into()), Spot::First).unwrap();
     assert_eq!(filed(&host, PAGE), None);
@@ -389,7 +427,7 @@ fn a_programs_rename_moves_what_sits_under_its_entries_filed_or_not() {
 
 #[test]
 fn a_level_pages_by_its_cursor() {
-    let host = MockHost::default();
+    let host = host();
     for name in ["a", "b", "c"] {
         make(&host, name, None, Spot::Last);
     }
@@ -442,7 +480,7 @@ fn holds(host: &MockHost, addresses: &[&str]) -> Vec<bool> {
 
 #[test]
 fn holds_says_which_entries_have_entries_under_them() {
-    let host = MockHost::default();
+    let host = host();
     file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
     file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
     file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
@@ -478,7 +516,7 @@ fn folder_step(folder: FolderId, name: &str) -> Step {
 
 #[test]
 fn trails_name_every_folder_and_entry_an_address_sits_within_from_the_top_down() {
-    let host = MockHost::default();
+    let host = host();
     let outer = make(&host, "outer", None, Spot::Last);
     let inner = make(&host, "inner", Some(outer), Spot::Last);
     file(&host, PAGE, Parent::Folder(inner), Spot::Last).unwrap();
@@ -510,7 +548,7 @@ fn trails_name_every_folder_and_entry_an_address_sits_within_from_the_top_down()
 
 #[test]
 fn a_trail_follows_a_rename_or_a_move_and_stops_at_an_ungrouped_entry() {
-    let host = MockHost::default();
+    let host = host();
     let outer = make(&host, "outer", None, Spot::Last);
     file(&host, PAGE, Parent::Folder(outer), Spot::Last).unwrap();
     file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
@@ -554,7 +592,7 @@ fn arrived(arrivals: &Arrivals) -> Vec<(u64, &str)> {
 
 #[test]
 fn a_first_filing_takes_the_next_arrival_and_moving_keeps_it() {
-    let host = MockHost::default();
+    let host = host();
     let tf = make(&host, "tf", None, Spot::Last);
     file(&host, PAGE, Parent::Folder(tf), Spot::Last).unwrap();
     file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
@@ -566,7 +604,7 @@ fn a_first_filing_takes_the_next_arrival_and_moving_keeps_it() {
 
 #[test]
 fn unfiling_drops_an_arrival_and_filing_again_takes_a_new_one() {
-    let host = MockHost::default();
+    let host = host();
     file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
     file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
     let addresses = vec![PAGE.to_owned()];
@@ -580,7 +618,7 @@ fn unfiling_drops_an_arrival_and_filing_again_takes_a_new_one() {
 
 #[test]
 fn arrivals_page_after_a_number_and_limit_zero_answers_the_last_alone() {
-    let host = MockHost::default();
+    let host = host();
     for address in [PAGE, SUB_PAGE, ROOM, OTHER_ROOM] {
         file(&host, address, Parent::Top, Spot::Last).unwrap();
     }
@@ -597,7 +635,7 @@ fn arrivals_page_after_a_number_and_limit_zero_answers_the_last_alone() {
 
 #[test]
 fn a_programs_rename_keeps_each_entrys_arrival_under_its_new_address() {
-    let host = MockHost::default();
+    let host = host();
     file(&host, ROOM, Parent::Top, Spot::Last).unwrap();
     file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
     host.attempt(|| Hierarchy::renamed(&host.exec(env()), "ducktape-industries/pages", "pages"))
@@ -613,6 +651,6 @@ fn a_programs_rename_keeps_each_entrys_arrival_under_its_new_address() {
 
 #[test]
 fn migrate_order_is_refused_now_that_every_level_is_in_one_order() {
-    let host = MockHost::default();
+    let host = host();
     assert!(send(&host, TECH, Op::MigrateOrder).is_err());
 }

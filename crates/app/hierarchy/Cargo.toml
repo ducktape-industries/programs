@@ -11,3 +11,5 @@ describe = { path = "../../sdk/describe" }
 ducklink = { path = "../../sdk/ducklink" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+# the renames the programs role holds, to read each address under its program's id now
+programs-contract = { path = "../../system/programs/contract" }

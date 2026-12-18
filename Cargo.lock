@@ -3911,6 +3911,7 @@ dependencies = [
  "describe",
  "ducklink",
  "program 0.1.0",
+ "programs-contract",
  "store 0.1.0",
 ]
 

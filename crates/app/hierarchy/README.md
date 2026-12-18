@@ -28,6 +28,10 @@ another spelling (a full `duck://` link, an empty segment, a needless escape) is
 resource is never filed twice under two spellings. What the rest of the path means is the named
 program's; the workspace keeps it as written and reads nothing from that program. An entry is keyed
 by its program and the rest of its path, so a program's rename finds its entries by that key.
+An address whose program the programs role has renamed is read under the id it runs as now (its
+`Renames`) in every op and query, before any rule sees it, so an address written with the former
+id after the rename lands on the key the rename moved that program's entries to; `where`, `holds`
+and `trails` answer each address as it was asked.
 
 ## Ops
 

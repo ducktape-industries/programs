@@ -3,6 +3,7 @@
 //! top, a folder or another entry, in its place among its siblings (README.md).
 mod address;
 mod examples;
+mod now;
 mod order;
 mod program;
 mod rules;
