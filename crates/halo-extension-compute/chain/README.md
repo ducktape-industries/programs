@@ -1,12 +1,15 @@
 # compute
 
 compute runs confined builds and tests on the computers their owners offer. A run is a command
-with its inputs; it waits in one queue until a node whose compute slot's
-terms take its want and whose offer holds the toolchain it names claims it, and the run's log and
-out are kept in files under the folder it names. A node's placed code claims its next run only
-once every run it holds has ended (by its own end or requeue of it, or `lost` once it holds
-compute's placement no more), so a node runs one run at a time: a busy or stopped node takes
-nothing more and the queue goes to the free nodes (`Claimable` names the runs a node takes now). A network starts with no node running compute: a computer is
+with its inputs. compute hands it at once to the node whose compute slot's terms take its want,
+whose offer holds the toolchain it names and which holds fewer runs than its slot runs at once (8
+unless the node's owner says otherwise with `at_once`), the one holding fewest. With no such node
+the run waits in one queue, indexed by its kind (account, labels, toolchain), until a place frees:
+when a node's run ends, its node gives it back or the node's offer, limit or terms move (`fill`),
+compute hands that node the oldest queued runs it takes. The node starts every run it is handed at
+once, the machine's OS shares its cores among them, and the run's log and out are kept in files
+under the folder it names. A stopped node holds at most its slot's runs and is handed nothing
+more; `lost` hands its runs again once it holds compute's placement no more. A network starts with no node running compute: a computer is
 attached when someone asks for it, as below.
 
 ## Attach a computer
@@ -74,7 +77,8 @@ id as the programs roster names it, the one this guide was read under.
 - `cancel`: the account the run is for, or the program it was asked through.
 - `events`, `end`, `kept_files`, `requeue`: the node the run is handed to, by its own
   key.
-- `claim`: a node compute is placed on whose owner offers it, by its own key.
+- `at_once`: the node's owner.
+- `fill`: anyone; compute's placed code sends it whenever it reads its slot's terms.
 - `expire`: compute's own scheduled run for that run.
 - `lost`, `migrate`: anyone. `lost` acts only on a node that holds compute's
   placement no more.

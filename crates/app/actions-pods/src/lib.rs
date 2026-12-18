@@ -28,7 +28,7 @@ pub const PROGRAM: &str = "ducktape-industries/actions-pods";
 pub enum Op {
     #[tool_op(description = "From actions only: a check offered to this runner, whose run it books for the block after (actions' Register deliver is this tag).", example = crate::examples::offer)]
     Offer(actions::Offer) = 0,
-    #[tool_op(description = "This program's own scheduled run alone: claim an offered check and ask compute for its run, which machines whose offer covers the check's want take. No count holds a check back: a run waits in compute's queue until a machine that takes it claims it.", example = crate::examples::run)]
+    #[tool_op(description = "This program's own scheduled run alone: claim an offered check and ask compute for its run, which machines whose offer covers the check's want take. No count holds a check back: a run waits in compute's queue until compute hands it to a machine that takes it.", example = crate::examples::run)]
     Run { check: u64 } = 1,
     #[tool_op(description = "From compute only: an event of a check's run. Its alive beats keep how far the check got, and stop a run whose check no longer runs; its ended or refused event finishes the check.", example = crate::examples::heard)]
     Heard { check: u64, event: Event } = 2,

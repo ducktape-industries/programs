@@ -49,9 +49,8 @@ pub(crate) fn queued() -> Query {
     Query::Queued { page: page() }
 }
 
-pub(crate) fn claimable() -> Query {
-    Query::Claimable {
+pub(crate) fn at_once() -> Query {
+    Query::AtOnce {
         node: NODE.to_vec(),
-        page: page(),
     }
 }

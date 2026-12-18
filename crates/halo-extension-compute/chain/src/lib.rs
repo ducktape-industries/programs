@@ -1,6 +1,6 @@
-//! The compute extension's chain side: a node's owner offers confined runs, each run waits in one
-//! queue until a node whose offer and slot's terms take it claims it, once every run that node holds
-//! has ended; its node's beats, what it kept and its end answer it, with no expiry; Lost queues it again.
+//! The compute extension's chain side: a node's owner offers confined runs; compute hands each run to
+//! the node with room whose offer and slot's terms take it, holding fewest, else queues it by kind till
+//! a place frees; its node's beats, kept files and end answer it, with no expiry; Lost hands it again.
 mod examples;
 mod migrate;
 #[cfg(test)]
@@ -57,7 +57,7 @@ pub enum Query {
     #[tool_query(description = "A run still open: queued, or handed to a node, with that node and whether it is stopping; null once it ended.", example = crate::examples::run)]
     Run { id: u64 } = 4,
     #[ask(Reply::Queued(PageResponse<crate::Queued>))]
-    #[tool_query(description = "The runs waiting for a node whose slot takes them, oldest first, a page at a time.", example = crate::examples::queued)]
+    #[tool_query(description = "The runs waiting for a node with room whose slot takes them, oldest first, a page at a time.", example = crate::examples::queued)]
     Queued { page: PageRequest } = 5,
     #[ask(Reply::Terms(crate::Terms))]
     #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::examples::terms)]
@@ -65,9 +65,9 @@ pub enum Query {
     #[ask(Reply::Handed(PageResponse<Call>))]
     #[tool_query(description = "The runs handed to a node that it has not ended, a page at a time.", example = crate::examples::handed)]
     Handed { node: Vec<u8>, page: PageRequest } = 8,
-    #[ask(Reply::Claimable(PageResponse<u64>))]
-    #[tool_query(description = "The runs of one page of the queue, oldest first, that a node takes now: its owner's offer holds each run's toolchain and its compute slot's terms take its want. None while the node holds a run that has not ended, since a node runs one run at a time; next goes on through the queue.", example = crate::examples::claimable)]
-    Claimable { node: Vec<u8>, page: PageRequest } = 9,
+    #[ask(Reply::AtOnce(u32))]
+    #[tool_query(description = "How many runs a node's compute slot runs at once: what its owner said with AtOnce, else 8.", example = crate::examples::at_once)]
+    AtOnce { node: Vec<u8> } = 10,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -81,7 +81,7 @@ pub enum Reply {
     Queued(PageResponse<Queued>) = 5,
     Terms(Terms) = 6,
     Handed(PageResponse<Call>) = 8,
-    Claimable(PageResponse<u64>) = 9,
+    AtOnce(u32) = 10,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -92,6 +92,16 @@ pub struct OwnersOffer {
 
 pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
+pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
+pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");
+pub const ROOMS: Set<(u64, Vec<u8>)> = Set::new("rooms/");
+pub const ROOM_OF: Map<Vec<u8>, u64> = Map::new("room_of/");
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OwnersAtOnce {
+    pub owner: AccountNumber,
+    pub runs: u32,
+}
 
 pub struct Compute;
 
@@ -106,6 +116,10 @@ impl Program for Compute {
         STOPPING.table(),
         migrate::OFFERED.table(),
         migrate::UNREPORTED.table(),
+        AT_ONCE_SAID.table(),
+        WAITING.table(),
+        ROOMS.table(),
+        ROOM_OF.table(),
     ];
 
     fn tools() -> Tools {
@@ -139,7 +153,7 @@ impl Program for Compute {
             Query::Handed { node, page } => {
                 Ok(Reply::Handed(halo_queue::pending_calls(ctx, &node, &page)?))
             }
-            Query::Claimable { node, page } => Ok(Reply::Claimable(claimable(ctx, &node, &page)?)),
+            Query::AtOnce { node } => Ok(Reply::AtOnce(at_once(ctx, &node)?)),
         }
     }
 }
@@ -147,12 +161,23 @@ impl Program for Compute {
 impl Awaiting for Compute {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         let named = runs_named(&op);
+        let mut held = Vec::new();
         for id in &named {
             halo_queue::untimed(&ctx, *id).await?;
+            if let Some(call) = halo_queue::call_of(&ctx, *id)? {
+                held.push((*id, call.node));
+            }
         }
         let expiring = |id| Op::Expire { id };
-        match op {
-            Op::Offer { node, offer } => offered(&ctx, node, offer).await,
+        let acted = match op {
+            Op::Offer { node, offer } => {
+                let offering = offer.is_some();
+                offered(&ctx, node.clone(), offer).await?;
+                match offering {
+                    true => fill(&ctx, &node).await,
+                    false => seat(&ctx, &node),
+                }
+            }
             Op::Run {
                 body,
                 want,
@@ -188,6 +213,7 @@ impl Awaiting for Compute {
                         "no node's offer holds toolchain {named:?}, so no node would take this run: compute's Offers names the toolchains offered"
                     )));
                 }
+                let kind = Kind::of(&run);
                 let queue = halo_queue::Queue {
                     ask: abi::encode(&run),
                     delivery: Delivery::Events { deliver },
@@ -197,7 +223,8 @@ impl Awaiting for Compute {
                 let id = halo_queue::queue(&ctx, queue, expiring).await?;
                 let line = format!("compute accepted run {id}");
                 let accepted = json!({ "line": line, "accepted": { "run": id } });
-                halo_queue::tell_queued(&ctx, id, event("note", &accepted.to_string()))
+                halo_queue::tell_queued(&ctx, id, event("note", &accepted.to_string()))?;
+                hand(&ctx, id, kind).await
             }
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Events(events) => {
@@ -222,13 +249,29 @@ impl Awaiting for Compute {
                 ctx.set_return_data(abi::encode(&next));
                 Ok(())
             }
-            Op::Claim { ids } => {
-                let took = claimed(&ctx, ids).await?;
-                ctx.set_return_data(abi::encode(&took));
-                Ok(())
+            Op::AtOnce { node, runs } => {
+                said_at_once(&ctx, &node, runs)?;
+                fill(&ctx, &node).await
             }
+            Op::Fill { node } => fill(&ctx, &node).await,
+        };
+        acted?;
+        freed(&ctx, held).await
+    }
+}
+
+async fn freed(ctx: &Ctx, held: Vec<(u64, Vec<u8>)>) -> Result<(), Error> {
+    let mut left: Vec<Vec<u8>> = Vec::new();
+    for (id, node) in held {
+        let still = halo_queue::call_of(ctx, id)?.is_some_and(|call| call.node == node);
+        if !still && !left.contains(&node) {
+            left.push(node);
         }
     }
+    for node in left {
+        fill(ctx, &node).await?;
+    }
+    Ok(())
 }
 
 fn runs_named(op: &Op) -> Vec<u64> {
@@ -244,10 +287,11 @@ fn runs_named(op: &Op) -> Vec<u64> {
 }
 
 fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    match halo_queue::waiting(ctx, id)? {
-        Some(_) => halo_queue::expire_saying(ctx, id, last_word),
-        None => Ok(()),
-    }
+    let Some(queued) = halo_queue::waiting(ctx, id)? else {
+        return Ok(());
+    };
+    WAITING.remove(ctx, &(Kind::of(&run_of(&queued.ask)?).key(), id));
+    halo_queue::expire_saying(ctx, id, last_word)
 }
 
 fn asker(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
@@ -309,6 +353,31 @@ fn holds(offer: &Offer, toolchain: Option<&str>) -> bool {
     toolchain.is_none_or(|named| offer.toolchains.iter().any(|(held, _)| held == named))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Kind {
+    account: AccountNumber,
+    labels: Vec<String>,
+    toolchain: Option<String>,
+}
+
+impl Kind {
+    fn of(run: &Run) -> Kind {
+        Kind {
+            account: run.account,
+            labels: run.want.labels.clone(),
+            toolchain: toolchain_of(run),
+        }
+    }
+
+    fn key(&self) -> Vec<u8> {
+        abi::encode(self)
+    }
+
+    fn read(key: &[u8]) -> Result<Kind, Error> {
+        abi::decode(key).map_err(error_from)
+    }
+}
+
 struct Taker {
     offer: Offer,
     terms: Terms,
@@ -326,68 +395,143 @@ impl Taker {
         Ok(Some(Taker { offer, terms }))
     }
 
-    fn takes(&self, run: &Run) -> bool {
-        let holds_it = holds(&self.offer, toolchain_of(run).as_deref());
-        holds_it & self.terms.takes(&run.want.labels, Some(run.account))
+    fn takes(&self, kind: &Kind) -> bool {
+        let holds_it = holds(&self.offer, kind.toolchain.as_deref());
+        holds_it & self.terms.takes(&kind.labels, Some(kind.account))
     }
 }
 
-fn holds_a_run(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    let held = halo_queue::pending_calls(ctx, node, &PageRequest::first(1))?;
-    Ok(!held.items.is_empty())
-}
-
-fn claimable(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageResponse<u64>, Error> {
-    let queued = halo_queue::queued(ctx, &page.bounded(u64::from(MAX_PAGE)))?;
-    let taker = match holds_a_run(ctx, node)? {
-        true => None,
-        false => Taker::of(ctx, node)?,
+fn at_once(ctx: &QueryCtx, node: &[u8]) -> Result<u32, Error> {
+    let Some(said) = AT_ONCE_SAID.get(ctx, &node.to_vec())? else {
+        return Ok(AT_ONCE);
     };
-    let Some(taker) = taker else {
-        return Ok(PageResponse {
-            height: queued.height,
-            items: Vec::new(),
-            next: None,
-        });
-    };
-    let mut items = Vec::new();
-    for waiting in queued.items {
-        if taker.takes(&run_of(&waiting.ask)?) {
-            items.push(waiting.id);
-        }
-    }
-    Ok(PageResponse {
-        height: queued.height,
-        items,
-        next: queued.next,
+    let current = claimed_owner(ctx, node)? == Some(said.owner);
+    Ok(match current {
+        true => said.runs,
+        false => AT_ONCE,
     })
 }
 
-async fn claimed(ctx: &Ctx, ids: Vec<u64>) -> Result<Option<u64>, Error> {
-    if ids.len() as u64 > u64::from(MAX_PAGE) {
-        return Err(invalid(format!("a Claim names at most {MAX_PAGE} runs")));
-    }
-    let node = ctx.env().signer()?;
-    let Some(taker) = Taker::of(ctx, &node)? else {
-        return Err(not_found(format!(
-            "node {} holds no compute placement and offer to claim runs with",
-            abi::hex(&node)
+fn said_at_once(ctx: &ExecCtx, node: &[u8], runs: Option<u32>) -> Result<(), Error> {
+    let owner = halo_queue::owner_of(ctx, node)?;
+    if ctx.sender_account()? != owner {
+        return Err(unauthorized(format!(
+            "only node {}'s owner, account {owner}, says how many runs it runs at once",
+            abi::hex(node)
         )));
-    };
-    if holds_a_run(ctx, &node)? {
-        return Ok(None);
     }
-    for id in ids {
-        let Some(queued) = halo_queue::waiting(ctx, id)? else {
-            continue;
+    match runs {
+        Some(runs) => AT_ONCE_SAID.put(ctx, &node.to_vec(), &OwnersAtOnce { owner, runs }),
+        None => AT_ONCE_SAID.remove(ctx, &node.to_vec()),
+    }
+    Ok(())
+}
+
+struct Room {
+    taker: Taker,
+    held: u64,
+    runs: u64,
+}
+
+impl Room {
+    fn of(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Room>, Error> {
+        let Some(taker) = Taker::of(ctx, node)? else {
+            return Ok(None);
         };
-        if !taker.takes(&run_of(&queued.ask)?) {
-            continue;
-        }
-        halo_queue::assign_untimed(ctx, id, node).await?;
-        return Ok(Some(id));
+        let runs = u64::from(at_once(ctx, node)?);
+        let held = halo_queue::held(ctx, node, runs)?;
+        Ok(Some(Room { taker, held, runs }))
     }
-    Ok(None)
+
+    fn free(&self) -> bool {
+        self.held < self.runs
+    }
+}
+
+fn seat(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
+    let node = node.to_vec();
+    if let Some(held) = ROOM_OF.get(ctx, &node)? {
+        ROOMS.remove(ctx, &(held, node.clone()));
+        ROOM_OF.remove(ctx, &node);
+    }
+    let Some(room) = Room::of(ctx, &node)? else {
+        return Ok(());
+    };
+    if room.free() {
+        ROOMS.insert(ctx, &(room.held, node.clone()));
+        ROOM_OF.put(ctx, &node, &room.held);
+    }
+    Ok(())
+}
+
+fn roomiest(ctx: &QueryCtx, kind: &Kind) -> Result<Option<Vec<u8>>, Error> {
+    let mut rooms = ROOMS.prefix_of(&());
+    loop {
+        let page = ROOMS.scan(ctx, rooms.clone().limit(u64::from(MAX_PAGE)))?;
+        let Some(last) = page.last() else {
+            return Ok(None);
+        };
+        rooms = rooms.after(ROOMS.key(last));
+        for (_, node) in page {
+            let Some(taker) = Taker::of(ctx, &node)? else {
+                continue;
+            };
+            if taker.takes(kind) {
+                return Ok(Some(node));
+            }
+        }
+    }
+}
+
+async fn hand(ctx: &Ctx, id: u64, kind: Kind) -> Result<(), Error> {
+    match roomiest(ctx, &kind)? {
+        Some(node) => {
+            halo_queue::assign_untimed(ctx, id, node.clone()).await?;
+            seat(ctx, &node)
+        }
+        None => {
+            WAITING.insert(ctx, &(kind.key(), id));
+            Ok(())
+        }
+    }
+}
+
+async fn hand_again(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    let Some(queued) = halo_queue::waiting(ctx, id)? else {
+        return Ok(());
+    };
+    hand(ctx, id, Kind::of(&run_of(&queued.ask)?)).await
+}
+
+async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
+    if let Some(mut room) = Room::of(ctx, node)? {
+        while room.free() {
+            let Some((kind, id)) = oldest_taken(ctx, &room.taker)? else {
+                break;
+            };
+            WAITING.remove(ctx, &(kind, id));
+            halo_queue::assign_untimed(ctx, id, node.to_vec()).await?;
+            room.held += 1;
+        }
+    }
+    seat(ctx, node)
+}
+
+fn oldest_taken(ctx: &QueryCtx, taker: &Taker) -> Result<Option<(Vec<u8>, u64)>, Error> {
+    let mut kinds = WAITING.prefix_of(&());
+    let mut oldest: Option<(Vec<u8>, u64)> = None;
+    loop {
+        let first = WAITING.scan(ctx, kinds.clone().limit(1))?;
+        let Some((kind, id)) = first.into_iter().next() else {
+            return Ok(oldest);
+        };
+        let past = WAITING.prefix_of(&kind).end;
+        kinds.start = past.ok_or_else(|| wrong_state("a kind's runs end at the last key"))?;
+        let older = oldest.as_ref().is_none_or(|(_, first)| id < *first);
+        if older && taker.takes(&Kind::read(&kind)?) {
+            oldest = Some((kind, id));
+        }
+    }
 }
 
 fn held_by_an_offer(ctx: &QueryCtx, toolchain: &str) -> Result<bool, Error> {
@@ -408,23 +552,17 @@ fn held_by_an_offer(ctx: &QueryCtx, toolchain: &str) -> Result<bool, Error> {
     }
 }
 
-pub fn claim_rows(node: &[u8]) -> Vec<Vec<u8>> {
-    vec![
-        halo_queue::queued_rows(),
-        halo_queue::assigned_to(node),
-        OFFERS.key(&node.to_vec()),
-    ]
-}
-
 async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
     if STOPPING.has(ctx, &id) {
         let cut = End::Cut(format!(
             "run {id} was cancelled and its node lost it: {why}"
         ));
         return halo_queue::end_saying(ctx, id, 0, cut, last_word).await;
     }
-    let node = abi::hex(&ctx.env().signer()?);
-    halo_queue::requeue(ctx, id, requeued(id, &node, &why)).await
+    let hex = abi::hex(&node);
+    halo_queue::requeue(ctx, id, requeued(id, &hex, &why)).await?;
+    hand_again(ctx, id).await
 }
 
 async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
@@ -446,7 +584,9 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
             continue;
         }
         halo_queue::put_back(ctx, id, requeued(id, &hex, &why)).await?;
+        hand_again(ctx, id).await?;
     }
+    seat(ctx, &node)?;
     Ok(LostRuns::Back {
         left: handed.next.is_some(),
     })
@@ -496,6 +636,7 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         Some(State::Queued(queued)) => {
             theirs(ctx, id, &queued.ask, &queued.requester)?;
             STOPPING.insert(ctx, &id);
+            WAITING.remove(ctx, &(Kind::of(&run_of(&queued.ask)?).key(), id));
             let reason = format!("run {id} was cancelled");
             halo_queue::withdraw_saying(ctx, id, reason, last_word).await
         }
@@ -751,13 +892,29 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Requeue { id, .. } => run(format!("Put lost run {id} back in the queue"), *id),
         Op::Migrate { limit, .. } => (
             format!(
-                "Recode at most {limit} offers or runs kept in the old shape, or drop start reports left"
+                "Recode at most {limit} offers or runs kept in the old shape, drop start reports left or index queued runs"
             ),
             vec![field("limit", Value::count(u64::from(*limit)))],
         ),
-        Op::Claim { ids } => (
-            format!("Take one of {} queued runs", ids.len()),
-            vec![field("runs", Value::count(ids.len() as u64))],
+        Op::AtOnce { node, runs } => (
+            match runs {
+                Some(runs) => format!("Run {runs} runs at once on node {}", abi::hex(node)),
+                None => format!(
+                    "Run compute's default runs at once on node {}",
+                    abi::hex(node)
+                ),
+            },
+            vec![field(
+                "runs",
+                Value::count(u64::from(runs.unwrap_or(AT_ONCE))),
+            )],
+        ),
+        Op::Fill { node } => (
+            format!(
+                "Hand node {} the queued runs it has room for",
+                abi::hex(node)
+            ),
+            Vec::new(),
         ),
         Op::Lost { node, limit } => (
             format!("Queue again up to {limit} runs of node {}", abi::hex(node)),

@@ -1,7 +1,6 @@
-//! Compute's placed code: it claims the queued runs its node takes, the next once every run it holds
-//! has ended; it runs each run confined, beating and sending what it kept; a load waits on the runs
-//! an earlier load left that the halo holds, starts the never started, requeues the lost ones.
-mod claiming;
+//! Compute's placed code: it starts at once every run compute hands its node, beating and sending what
+//! each kept, asks compute to fill its node's free places whenever it reads its slot's terms, and on a
+//! load waits on the runs an earlier load left that the halo holds, starts the never started, requeues the lost.
 mod inputs;
 mod ran;
 
@@ -109,12 +108,9 @@ impl Awaiting for ComputeHalo {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, &node).await?;
                 halo_queue::placed_follow_terms(&ctx, id).await?;
-                let claims = claiming::following(&ctx.env().program, &node);
-                halo_queue::placed_follow(&ctx, &claims).await?;
                 halo_queue::placed_follow_placements(&ctx).await
             }
-            event if halo_queue::terms_read(&event) => claiming::claimed(&ctx, &node).await,
-            event if claiming::moved(&event) => claiming::claimed(&ctx, &node).await,
+            event if halo_queue::terms_read(&event) => submit(&ctx, &Op::Fill { node }).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
                 let holding = || halo_queue::nodes_holding(&ctx);

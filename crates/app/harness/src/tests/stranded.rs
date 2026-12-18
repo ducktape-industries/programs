@@ -744,7 +744,7 @@ fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end(
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
-    super::service_tools::claimed(chain);
+    super::service_tools::filled(chain);
     chain.at(8, 4000);
     listed(chain, &codes(b"2"));
     chain.cancel_parked(PROGRAM);

@@ -1349,18 +1349,13 @@ pub(super) fn as_compute(chain: &MockChain, op: &compute::Op) {
         .unwrap();
 }
 
-pub(super) fn claimed(chain: &MockChain) {
-    let asked = compute_chain::Query::Claimable {
-        node: COMPUTE_NODE.to_vec(),
-        page: store::PageRequest::first(10),
-    };
-    let compute_chain::Reply::Claimable(page) = chain.query(compute::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Claimable answers a page")
-    };
-    if !page.items.is_empty() {
-        as_compute(chain, &compute::Op::Claim { ids: page.items });
-    }
+pub(super) fn filled(chain: &MockChain) {
+    as_compute(
+        chain,
+        &compute::Op::Fill {
+            node: COMPUTE_NODE.to_vec(),
+        },
+    );
 }
 
 #[test]
@@ -1374,12 +1369,12 @@ fn a_compute_step_hands_a_paced_run_as_the_agent_to_its_node_and_wakes_with_its_
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
-    claimed(chain);
+    filled(chain);
     let query = compute_chain::Query::Run { id: 1 };
     let compute_chain::Reply::Run(Some(compute_chain::State::Handed { call: row, .. })) =
         chain.query(compute::PROGRAM, &query).unwrap()
     else {
-        panic!("compute handed the run to the node that claimed it")
+        panic!("compute handed the run to the node with room for it")
     };
     assert_eq!(row.node, COMPUTE_NODE);
     assert_eq!(row.requester, harness());
@@ -1426,7 +1421,7 @@ fn queued_run(world: &World) -> u64 {
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
-    claimed(chain);
+    filled(chain);
     thread
 }
 
@@ -1460,7 +1455,7 @@ fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
         "compute still holds the run"
     );
     ruled(chain, &["host=a"]);
-    claimed(chain);
+    filled(chain);
     chain.at(past_the_wait + 1, 10_000);
     as_compute(chain, &passed(0));
     let [accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
@@ -1511,12 +1506,12 @@ fn a_compute_step_s_labels_are_filled_from_its_input_as_its_body_is() {
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
-    claimed(chain);
+    filled(chain);
     let query = compute_chain::Query::Run { id: 1 };
     let compute_chain::Reply::Run(Some(compute_chain::State::Handed { call: row, .. })) =
         chain.query(compute::PROGRAM, &query).unwrap()
     else {
-        panic!("the node that carries the run's filled label claimed it")
+        panic!("compute handed the run to the node that carries its filled label")
     };
     let run: compute::Run = abi::decode(&row.ask).unwrap();
     assert_eq!(run.want.labels, ["host=a"]);

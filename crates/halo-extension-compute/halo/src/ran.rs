@@ -1,4 +1,4 @@
-//! One run this computer claimed, started here or, left by an earlier load, found by its name:
+//! One run compute handed this computer, started here or, left by an earlier load, found by its name:
 //! its confined run waited on with an `alive` beat every `every` ms (stopped once cancelled), each
 //! phase a `note`, and what it kept landed on the chain, then this node's upload custody ended.
 use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};

@@ -492,6 +492,11 @@
               2,
               "Unreported",
               "Migrating__Unreported"
+            ],
+            [
+              3,
+              "Waiting",
+              "Migrating__Waiting"
             ]
           ]
         }
@@ -532,6 +537,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Migrating__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -620,11 +640,35 @@
               "Op__KeptFiles"
             ],
             [
-              15,
-              "Claim",
-              "Op__Claim"
+              17,
+              "AtOnce",
+              "Op__AtOnce"
+            ],
+            [
+              18,
+              "Fill",
+              "Op__Fill"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AtOnce",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "runs",
+                "Option<u32>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -637,21 +681,6 @@
               [
                 "id",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Claim",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "ids",
-                "Vec<u64>"
               ]
             ]
           }
@@ -702,6 +731,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Fill",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1010,6 +1054,26 @@
       }
     ],
     [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -1108,6 +1172,25 @@
               [
                 "size",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnersAtOnce",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "runs",
+                "u32"
               ]
             ]
           }
@@ -1245,29 +1328,6 @@
       }
     ],
     [
-      "PageResponse<u64>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<u64>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query",
       {
         "enum": {
@@ -1309,16 +1369,16 @@
               "Query__Handed"
             ],
             [
-              9,
-              "Claimable",
-              "Query__Claimable"
+              10,
+              "AtOnce",
+              "Query__AtOnce"
             ]
           ]
         }
       }
     ],
     [
-      "Query__Claimable",
+      "Query__AtOnce",
       {
         "struct": {
           "fields": {
@@ -1326,10 +1386,6 @@
               [
                 "node",
                 "Vec<u8>"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -1522,21 +1578,21 @@
               "Reply__Handed"
             ],
             [
-              9,
-              "Claimable",
-              "Reply__Claimable"
+              10,
+              "AtOnce",
+              "Reply__AtOnce"
             ]
           ]
         }
       }
     ],
     [
-      "Reply__Claimable",
+      "Reply__AtOnce",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<u64>"
+              "u32"
             ]
           }
         }
@@ -1639,10 +1695,6 @@
               [
                 "Lost",
                 "LostRuns"
-              ],
-              [
-                "Claim",
-                "Option<u64>"
               ]
             ]
           }
@@ -1828,6 +1880,22 @@
               [
                 "unreported/",
                 "()"
+              ],
+              [
+                "at_once/",
+                "OwnersAtOnce"
+              ],
+              [
+                "waiting/",
+                "()"
+              ],
+              [
+                "rooms/",
+                "()"
+              ],
+              [
+                "room_of/",
+                "u64"
               ]
             ]
           }

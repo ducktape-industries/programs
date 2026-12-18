@@ -1,13 +1,13 @@
 //! Moves the offers compute kept in `offered/` while a want also named owners into `offers/`, recodes
-//! such runs to name labels alone and drops the start reports `unreported/` kept while a node claimed
-//! again once it reported on its runs; each table is deleted once no row is left.
+//! such runs to name labels alone, drops the start reports `unreported/` kept while a node claimed
+//! again once it reported, and indexes by kind in `waiting/` the runs queued before compute kept it.
 use ::program::kernel::error_from;
 use ::program::{Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{Map, PageRequest, Set};
 
-use crate::{Migrating, OFFERS, Offer, OwnersOffer, Run, Want};
+use crate::{Kind, Migrating, OFFERS, Offer, OwnersOffer, Run, WAITING, Want, run_of};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct LabeledOffer {
@@ -56,6 +56,7 @@ pub(crate) fn migrate(
             Ok(Some(runs.unwrap_or(Migrating::Unreported)))
         }
         Migrating::Unreported => unreported(ctx, limit),
+        Migrating::Waiting { after } => waiting(ctx, after, limit),
     }
 }
 
@@ -64,7 +65,24 @@ fn unreported(ctx: &ExecCtx, limit: u32) -> Result<Option<Migrating>, Error> {
     for report in &left.items {
         UNREPORTED.remove(ctx, report);
     }
-    Ok(left.next.map(|_| Migrating::Unreported))
+    Ok(Some(match left.next {
+        Some(_) => Migrating::Unreported,
+        None => Migrating::Waiting { after: None },
+    }))
+}
+
+fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Migrating>, Error> {
+    let size = u64::from(limit.max(1));
+    let queued = halo_queue::placed_queued(ctx, after, size)?;
+    for waiting in &queued {
+        let kind = Kind::of(&run_of(&waiting.ask)?);
+        WAITING.insert(ctx, &(kind.key(), waiting.id));
+    }
+    let last = queued.last().map(|waiting| waiting.id);
+    Ok(match ((queued.len() as u64) < size, last) {
+        (false, Some(after)) => Some(Migrating::Waiting { after: Some(after) }),
+        _ => None,
+    })
 }
 
 fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Migrating>, Error> {

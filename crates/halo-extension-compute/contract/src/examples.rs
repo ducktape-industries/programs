@@ -107,9 +107,16 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
-pub(crate) fn claim() -> Op {
-    Op::Claim {
-        ids: vec![RUN, RUN + 1],
+pub(crate) fn at_once() -> Op {
+    Op::AtOnce {
+        node: NODE.to_vec(),
+        runs: Some(4),
+    }
+}
+
+pub(crate) fn fill() -> Op {
+    Op::Fill {
+        node: NODE.to_vec(),
     }
 }
 

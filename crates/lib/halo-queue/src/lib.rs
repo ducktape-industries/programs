@@ -1029,6 +1029,14 @@ pub fn pending_calls(
         .try_map(|(_, id)| opened(ctx, id).map(|opened| opened.call()))
 }
 
+pub fn held(ctx: &QueryCtx, node: &[u8], up_to: u64) -> Result<u64, Error> {
+    if up_to == 0 {
+        return Ok(0);
+    }
+    let held = ASSIGNED.prefix_of(&node.to_vec()).limit(up_to);
+    Ok(ASSIGNED.scan(ctx, held)?.len() as u64)
+}
+
 pub fn call_of(ctx: &QueryCtx, id: u64) -> Result<Option<Call>, Error> {
     if let Some(stored) = REQUESTS.get(ctx, &id)? {
         return Ok(Some(Call::from(stored.row)));
