@@ -633,6 +633,7 @@ fn a_renamed_program_changes_the_lanes_named_under_the_name_it_had() {
     assert_eq!(lanes(&chain), founded());
 }
 
+mod accounts;
 mod slots;
 
 fn coordinator(n: u8) -> Coordinator {

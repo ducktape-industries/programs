@@ -283,6 +283,13 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("epoch", Value::Text(epoch.to_string())),
             ],
         ),
+        Op::NodeAccount { key, active } => (
+            "Node account".into(),
+            vec![
+                field("key", Value::Key(key.clone())),
+                field("acts", Value::Text(active.to_string())),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -320,6 +327,7 @@ fn op_variants_only_append() {
             "PublishDeviceKeyPackages",
             "SetAccountMlsKey",
             "ShareSecret",
+            "NodeAccount",
         ]
     );
 }

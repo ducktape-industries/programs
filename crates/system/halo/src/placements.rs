@@ -344,24 +344,36 @@ pub(crate) fn register(ctx: &ExecCtx, asks: AccountNumber) -> Result<(), Error> 
 pub(crate) fn claim(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     let listed = listed_node(ctx, &key)?;
-    if listed.asks != Some(by) {
+    let asked = listed.asks == Some(by);
+    let owned = listed.owner == Some(by);
+    let may_claim = asked || owned;
+    if !may_claim {
         return Err(unauthorized(format!(
-            "node {} does not ask account {by} to claim it: its own Register names who it asks",
+            "node {} neither asks account {by} to claim it nor is owned by it: its own Register names who it asks",
             abi::hex(&key)
         )));
     }
-    if listed.owner != Some(by) {
-        if let Some(owner) = listed.owner {
-            OWNED.remove(ctx, &(owner, key.clone()));
+    if asked {
+        if !owned {
+            if let Some(owner) = listed.owner {
+                OWNED.remove(ctx, &(owner, key.clone()));
+            }
+            OWNED.put(ctx, &(by, key.clone()), &listed.since);
         }
-        OWNED.put(ctx, &(by, key.clone()), &listed.since);
+        let node = Node {
+            owner: Some(by),
+            asks: None,
+            ..listed
+        };
+        NODES.put(ctx, &node.key, &node);
     }
-    let node = Node {
-        owner: Some(by),
-        asks: None,
-        ..listed
-    };
-    NODES.put(ctx, &node.key, &node);
+    node_acts(ctx, key, true)
+}
+
+fn node_acts(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<(), Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let told = identity_contract::Op::NodeAccount { key, active };
+    ctx.emit(identity, &told, ::program::Reply::Wanted);
     Ok(())
 }
 
@@ -449,7 +461,7 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
     OWNER_GRANTS.remove(ctx, &key);
     CHAIN_PLACES.remove(ctx, &key);
     NODES.remove(ctx, &key);
-    Ok(())
+    node_acts(ctx, key, false)
 }
 
 pub(crate) fn place_on(

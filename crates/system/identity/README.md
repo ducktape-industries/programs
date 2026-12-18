@@ -105,6 +105,21 @@ own account; for a foreign account, what its network's last card said, null befo
 `HomeCard { number }` is the card crosspond gives linked networks for one of this network's own
 accounts, and null for another network's.
 
+## Accounts of listed nodes
+
+A node halo lists writes as an account of its own. When the node's owner claims it, halo, acting
+as itself, sends `NodeAccount { key, active: true }`: a key that never held an account (generation
+0), is no reader key and is an Ed25519 key, the scheme node keys sign with, gets a program account
+that halo's own account manages, of the `Agent` category with no script, named `machine-` and the
+key's first 8 hex digits, holding the key labelled `halo node`. When the node leaves the list,
+halo sends `active: false` and the account stops acting, its key kept; a later `active: true` lets
+it act again. Only the program bound to the halo role, acting as itself, sends it. It changes
+nothing for a key on an account halo does not manage, a reader key, or a key that held an account
+before, so a removed key or a revoked account stays gone; and the same state twice changes
+nothing, so a node account that suspended itself never makes halo's call refuse. With halo as
+manager, only a key already on the account adds another, by its own consent. It answers the
+account halo manages for the key, or null.
+
 ## Reading what a block wrote
 
 The contract's `tables` names the rows `Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`

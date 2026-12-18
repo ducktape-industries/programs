@@ -1,0 +1,135 @@
+//! A claimed node's key acts as the account identity keeps for it at halo's word, and stops acting
+//! once the node leaves the list.
+
+use ::program::{Error, MockChain, Scheme, code};
+use identity::Identity;
+
+use super::{as_key, key};
+use crate::{Genesis, Halo, Op, PROGRAM};
+
+const OWNER: u8 = 60;
+const NODE: u8 = 70;
+const LEAVING: u8 = 71;
+
+fn seated(mut chain: MockChain) -> MockChain {
+    chain.seat::<Identity>(identity::PROGRAM);
+    let halo = abi::kernel::identity::Ask::RegisterProgram {
+        program: PROGRAM.into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(halo))
+        .unwrap();
+    chain
+}
+
+fn founded() -> MockChain {
+    let mut chain = MockChain::default();
+    chain.seat::<Halo>(PROGRAM);
+    let genesis = Genesis {
+        lanes: Vec::new(),
+        grants: Vec::new(),
+    };
+    chain.init(PROGRAM, &genesis).unwrap();
+    chain
+}
+
+fn person(chain: &MockChain, n: u8) -> u64 {
+    let create = identity::Op::Create {
+        name: format!("owner {n}"),
+        scheme: Scheme::Ed25519,
+    };
+    let made = chain.submit(as_key(n), identity::PROGRAM, &create).unwrap();
+    abi::decode(&made).unwrap()
+}
+
+fn acts_as(chain: &MockChain, n: u8) -> Result<Option<u64>, Error> {
+    let asked = identity::Query::OfKey { key: key(n) };
+    match chain.query(identity::PROGRAM, &asked)? {
+        identity::Reply::Number(number) => Ok(number),
+        other => panic!("OfKey answers a number, not {other:?}"),
+    }
+}
+
+fn halo_account(chain: &MockChain) -> u64 {
+    let asked = identity::Query::OfProgram {
+        program: PROGRAM.into(),
+    };
+    match chain.query(identity::PROGRAM, &asked).unwrap() {
+        identity::Reply::Number(Some(number)) => number,
+        other => panic!("halo holds its own account, not {other:?}"),
+    }
+}
+
+fn manager_of(chain: &MockChain, number: u64) -> u64 {
+    let asked = identity::Query::Get { number };
+    let account = match chain.query(identity::PROGRAM, &asked).unwrap() {
+        identity::Reply::Account(Some(account)) => account,
+        other => panic!("account {number} is kept, not {other:?}"),
+    };
+    match account.control {
+        identity::Control::Program { manager, .. } => manager,
+        other => panic!("account {number} is a program account, not {other:?}"),
+    }
+}
+
+fn registered(chain: &MockChain, node: u8, owner: u64) -> Result<(), Error> {
+    let register = Op::Register { owner };
+    chain.submit(as_key(node), PROGRAM, &register).map(drop)
+}
+
+fn claimed(chain: &MockChain, node: u8) -> Result<(), Error> {
+    let claim = Op::Claim { node: key(node) };
+    chain.submit(as_key(OWNER), PROGRAM, &claim).map(drop)
+}
+
+#[test]
+fn a_claimed_nodes_key_acts_as_an_account_halo_manages() {
+    let chain = seated(founded());
+    let owner = person(&chain, OWNER);
+    registered(&chain, NODE, owner).unwrap();
+    assert_eq!(acts_as(&chain, NODE).unwrap(), None);
+    claimed(&chain, NODE).unwrap();
+    let machine = acts_as(&chain, NODE)
+        .unwrap()
+        .expect("the claimed node's key acts");
+    assert_eq!(manager_of(&chain, machine), halo_account(&chain));
+    claimed(&chain, NODE).unwrap();
+    assert_eq!(acts_as(&chain, NODE).unwrap(), Some(machine));
+}
+
+#[test]
+fn a_node_claimed_before_identity_answered_gets_its_account_when_its_owner_claims_again() {
+    let chain = founded();
+    let owner = 2;
+    chain.hold(key(OWNER), owner);
+    registered(&chain, NODE, owner).unwrap();
+    claimed(&chain, NODE).unwrap();
+    let chain = seated(chain);
+    assert_eq!(person(&chain, OWNER), owner);
+    assert_eq!(acts_as(&chain, NODE).unwrap(), None);
+    claimed(&chain, NODE).unwrap();
+    let machine = acts_as(&chain, NODE)
+        .unwrap()
+        .expect("the owner's claim gives the key its account");
+    assert_eq!(manager_of(&chain, machine), halo_account(&chain));
+}
+
+#[test]
+fn a_node_taken_off_the_list_or_leaving_it_stops_acting() {
+    let chain = seated(founded());
+    let owner = person(&chain, OWNER);
+    for node in [NODE, LEAVING] {
+        registered(&chain, node, owner).unwrap();
+        claimed(&chain, node).unwrap();
+    }
+    let unlist = Op::Unlist { node: key(NODE) };
+    chain.submit(as_key(OWNER), PROGRAM, &unlist).unwrap();
+    assert_eq!(acts_as(&chain, NODE).unwrap_err().code, code::UNAUTHORIZED);
+    chain.submit(as_key(LEAVING), PROGRAM, &Op::Leave).unwrap();
+    assert_eq!(
+        acts_as(&chain, LEAVING).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
+    let again = registered(&chain, NODE, owner).unwrap_err();
+    assert_eq!(again.code, code::UNAUTHORIZED);
+}

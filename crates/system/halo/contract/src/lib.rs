@@ -51,13 +51,13 @@ pub enum Op {
     Register {
         owner: AccountNumber,
     } = 3,
-    /// Unlists the signing key with its slots, a page of them at a time.
+    /// Unlists the signing key with its slots, a page at a time; then the key's account stops acting.
     Leave = 4,
     /// Removes a slot: the node's owner, the node itself, or on a chain-placed node its placers or the vote.
     Unplace {
         id: PlacementId,
     } = 6,
-    /// Signed by the account a node's Register asks: binds it as the node's owner.
+    /// The account a node's Register asks binds itself as owner; it or the owner gives the key its account.
     Claim {
         node: Vec<u8>,
     } = 8,
@@ -100,7 +100,7 @@ pub enum Op {
         program: String,
         policy: Option<u64>,
     } = 17,
-    /// Unlists a node by its key with its slots, a page at a time: its owner or the validators' vote.
+    /// Its owner or the vote unlists a node with its slots, a page at a time; its key stops acting.
     Unlist {
         node: Vec<u8>,
     } = 18,

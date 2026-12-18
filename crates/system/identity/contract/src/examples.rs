@@ -270,6 +270,13 @@ pub(crate) fn foreign_card() -> Op {
     }
 }
 
+pub(crate) fn node_account() -> Op {
+    Op::NodeAccount {
+        key: vec![0x35; 32],
+        active: true,
+    }
+}
+
 pub(crate) fn being() -> Query {
     Query::Being { number: 18 }
 }

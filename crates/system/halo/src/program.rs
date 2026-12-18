@@ -1,7 +1,7 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
+use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::carrier;
 
 use crate::coordinators::{coordinators, found, name};
@@ -41,6 +41,10 @@ impl Program for Halo {
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         renamed(ctx, from, to)
+    }
+
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _identity_answered: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

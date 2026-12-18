@@ -128,6 +128,7 @@ impl Program for Identity {
                 epoch,
                 sealed,
             } => crate::groups::share_secret(ctx, program, name, generation, epoch, sealed),
+            Op::NodeAccount { key, active } => crate::rules::node_account(ctx, key, active),
         }
     }
 

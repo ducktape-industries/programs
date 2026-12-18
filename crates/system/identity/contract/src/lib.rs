@@ -556,6 +556,8 @@ pub enum Op {
         epoch: u64,
         sealed: Vec<u8>,
     },
+    #[tool_op(description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account and is no reader key a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. A key on an account halo does not manage, a reader key and a key that held an account before change nothing, and the same state twice changes nothing. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
+    NodeAccount { key: Vec<u8>, active: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

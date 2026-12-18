@@ -3481,6 +3481,7 @@ dependencies = [
  "borsh",
  "describe",
  "halo-contract",
+ "identity",
  "identity-contract",
  "ownership",
  "ownership-contract",

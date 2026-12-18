@@ -560,6 +560,109 @@ fn keep_foreign(
     ACCOUNTS.put(ctx, &number, &row);
 }
 
+const NODE_KEY_LABEL: &str = "halo node";
+const NODE_NAME_PREFIX: &str = "machine-";
+const NODE_NAME_HEX_DIGITS: usize = 8;
+const ED25519_KEY_BYTES: usize = 32;
+
+fn halo_as_itself(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
+    let env = ctx.env();
+    let halo = env.role(abi::role::HALO).ok();
+    let from_halo = matches!(&env.origin, Origin::Program(program) if Some(program) == halo);
+    let its_own_account = match halo {
+        Some(program) => OF_PROGRAM.get(ctx, program)?,
+        None => None,
+    };
+    let as_itself =
+        its_own_account.filter(|number| env.sender == Some(::program::Principal::Account(*number)));
+    match (from_halo, as_itself) {
+        (true, Some(number)) => Ok(number),
+        _ => Err(unauthorized(
+            "only the program bound to the halo role, acting as itself, gives a node's key its account",
+        )),
+    }
+}
+
+pub(crate) fn node_account(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<(), Error> {
+    let halo = halo_as_itself(ctx)?;
+    let managed = match OF_KEY.get(ctx, &key)? {
+        Some(number) => node_account_standing(ctx, halo, number, active)?,
+        None => first_node_account(ctx, halo, key, active)?,
+    };
+    ctx.set_return_data(abi::encode(&managed));
+    Ok(())
+}
+
+fn first_node_account(
+    ctx: &ExecCtx,
+    halo: AccountNumber,
+    key: Vec<u8>,
+    active: bool,
+) -> Result<Option<AccountNumber>, Error> {
+    let never_held_an_account = generation(ctx, &key)? == 0;
+    let is_a_reader_key = READER_KEYS.has(ctx, &key);
+    let is_an_ed25519_key = key.len() == ED25519_KEY_BYTES;
+    let gets_an_account = active && never_held_an_account && !is_a_reader_key && is_an_ed25519_key;
+    if !gets_an_account {
+        return Ok(None);
+    }
+    let number = next_number(ctx)?;
+    admit_key(ctx, &key, number)?;
+    let name = format!(
+        "{NODE_NAME_PREFIX}{}",
+        &abi::hex(&key)[..NODE_NAME_HEX_DIGITS]
+    );
+    let held = Key {
+        scheme: Scheme::Ed25519,
+        key,
+        label: Some(NODE_KEY_LABEL.to_owned()),
+        added_at: ctx.env().time,
+    };
+    let account = Account {
+        number,
+        card: fresh_named_card(ctx, name)?,
+        control: Control::Program {
+            manager: halo,
+            category: Category::Agent,
+            life: Life::Active { keys: vec![held] },
+            script: None,
+        },
+    };
+    ACCOUNTS.put(ctx, &number, &account);
+    MANAGED.insert(ctx, &(halo, number));
+    Ok(Some(number))
+}
+
+fn node_account_standing(
+    ctx: &ExecCtx,
+    halo: AccountNumber,
+    number: AccountNumber,
+    active: bool,
+) -> Result<Option<AccountNumber>, Error> {
+    let mut account = account(ctx, number)?;
+    let Control::Program { manager, life, .. } = &mut account.control else {
+        return Ok(None);
+    };
+    let managed_by_halo = *manager == halo;
+    if !managed_by_halo {
+        return Ok(None);
+    }
+    let was = life.standing();
+    let keys = match std::mem::replace(life, Life::Revoked) {
+        Life::Active { keys } | Life::Suspended { keys } => keys,
+        Life::Revoked => return Ok(None),
+    };
+    *life = match active {
+        true => Life::Active { keys },
+        false => Life::Suspended { keys },
+    };
+    let moved = life.standing() != was;
+    if moved {
+        save(ctx, account);
+    }
+    Ok(Some(number))
+}
+
 fn picture_line(number: AccountNumber) -> Vec<u8> {
     [b"picture/".as_slice(), &number.to_be_bytes()].concat()
 }
@@ -1017,6 +1120,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::PublishDeviceKeyPackages { .. }
         | Op::SetAccountMlsKey { .. }
         | Op::ShareSecret { .. }
+        | Op::NodeAccount { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }

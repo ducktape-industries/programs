@@ -9,6 +9,7 @@ mod labels;
 mod listed;
 mod managers;
 mod mldsa;
+mod nodes;
 mod readers;
 mod renames;
 mod revoke;

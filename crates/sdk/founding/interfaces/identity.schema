@@ -965,6 +965,11 @@
               27,
               "ShareSecret",
               "Op__ShareSecret"
+            ],
+            [
+              28,
+              "NodeAccount",
+              "Op__NodeAccount"
             ]
           ]
         }
@@ -1182,6 +1187,25 @@
               [
                 "last",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NodeAccount",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "active",
+                "bool"
               ]
             ]
           }
@@ -3599,6 +3623,10 @@
               [
                 "ForeignCard",
                 "u64"
+              ],
+              [
+                "NodeAccount",
+                "Option<u64>"
               ]
             ]
           }
