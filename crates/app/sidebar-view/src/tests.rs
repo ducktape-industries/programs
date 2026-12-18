@@ -1949,7 +1949,7 @@ fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
         "the reply lights the room"
     );
 
-    cx.simulate_click("filed-chat/notes");
+    cx.simulate_click("filed-chat/notes-opens");
     cx.run_until_parked();
     let told = cx.host().requests::<TellShown>();
     let notes = "@ducktape-industries/chat/room/notes";
@@ -2033,7 +2033,7 @@ fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
     centre.send(unread(&[("chat", "notes", 2)]));
     cx.run_until_parked();
 
-    cx.simulate_click("filed-chat/notes");
+    cx.simulate_click("filed-chat/notes-opens");
     cx.run_until_parked();
     assert!(
         cx.host().requests::<TellShown>().is_empty(),
@@ -2066,7 +2066,7 @@ fn pressing_an_unlit_row_reads_nothing() {
     cx.host().never::<Asked<Programs>>();
     let _view = cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("filed-chat/notes");
+    cx.simulate_click("filed-chat/notes-opens");
     cx.run_until_parked();
     assert!(cx.host().requests::<SlotOldestUnread>().is_empty());
     assert!(cx.host().requests::<TellShown>().is_empty());
