@@ -491,7 +491,8 @@ fn certificate(epoch: u64, block: &Block, validators: &[u64], signers: &[u64]) -
     let mut votes: Vec<Finalize<Simplex, node::Digest>> = signers
         .iter()
         .map(|seed| {
-            let roster = consensus::Roster::new(THERE_NAME.as_bytes().to_vec(), Some(key(*seed)));
+            let roster =
+                consensus::Roster::new(THERE_NAME.as_bytes().to_vec(), Some(key(*seed)), |_| None);
             roster.seat(epoch, set.clone());
             let scheme = roster.scheme(epoch).expect("the signer is seated");
             Finalize::sign(&scheme, proposal.clone()).expect("a seated signer signs")

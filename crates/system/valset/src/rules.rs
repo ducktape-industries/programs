@@ -20,6 +20,9 @@ const QUERIES: Item<QueryPolicy> = Item::new("queries");
 const SPENT: Set<Vec<u8>> = Set::new("spent/");
 const VOTES: Map<Vec<u8>, Vec<Vec<u8>>> = Map::new("votes/");
 const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
+const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
+
+type Declarations = Vec<(Vec<u8>, Vec<String>)>;
 const KEY_LEN: usize = 32;
 
 pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
@@ -55,6 +58,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Vote(motion) => vote(ctx, signer, motion),
         Op::SetHalo { halo } => set_halo(ctx, signer, halo),
         Op::ClearHalo => clear_halo(ctx, signer),
+        Op::Declare { speaks } => declare(ctx, signer, speaks),
     }
 }
 
@@ -68,6 +72,14 @@ pub(crate) fn memberships(ctx: &QueryCtx) -> Result<Vec<Membership>, Error> {
 
 pub(crate) fn halo_cleared(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
     HALOLESS.all(ctx)
+}
+
+pub(crate) fn speaking(ctx: &QueryCtx) -> Result<Declarations, Error> {
+    SPEAKS.all(ctx)
+}
+
+pub(crate) fn speaks(ctx: &QueryCtx, key: &[u8]) -> Result<Vec<String>, Error> {
+    Ok(SPEAKS.get(ctx, &key.to_vec())?.unwrap_or_default())
 }
 
 pub(crate) fn validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
@@ -180,6 +192,18 @@ fn set_halo(ctx: &ExecCtx, key: Vec<u8>, halo: String) -> Result<(), Error> {
 fn clear_halo(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     member(ctx, &key)?;
     HALOLESS.insert(ctx, &key);
+    Ok(())
+}
+
+fn declare(ctx: &ExecCtx, key: Vec<u8>, mut speaks: Vec<String>) -> Result<(), Error> {
+    member(ctx, &key)?;
+    valset_contract::spoken(&speaks).map_err(::program::kernel::error_from)?;
+    speaks.sort();
+    speaks.dedup();
+    match speaks.is_empty() {
+        true => SPEAKS.remove(ctx, &key),
+        false => SPEAKS.put(ctx, &key, &speaks),
+    }
     Ok(())
 }
 
@@ -426,6 +450,7 @@ fn remove(ctx: &ExecCtx, key: Vec<u8>) {
         VOTES.remove(ctx, &abi::encode(&motion));
     }
     HALOLESS.remove(ctx, &key);
+    SPEAKS.remove(ctx, &key);
     MEMBERS.remove(ctx, &key);
 }
 

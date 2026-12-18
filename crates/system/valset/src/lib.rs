@@ -58,6 +58,13 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("halo", Value::text(halo))],
         ),
         Op::ClearHalo => ("No direct halo".into(), vec![]),
+        Op::Declare { speaks } => (
+            match speaks.is_empty() {
+                true => "Declare nothing spoken".into(),
+                false => format!("Declare · {}", speaks.join(", ")),
+            },
+            vec![field("speaks", Value::text(speaks.join(", ")))],
+        ),
         Op::Vote(motion) => {
             let key = |key: &Vec<u8>| vec![field("key", Value::Key(key.clone()))];
             let (verb, fields) = match motion {
@@ -115,6 +122,6 @@ fn described_op(role: &str, op: &[u8]) -> (String, Vec<describe::Field>) {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Enroll", "Leave", "Vote", "SetHalo", "ClearHalo"]
+        ["Enroll", "Leave", "Vote", "SetHalo", "ClearHalo", "Declare"]
     );
 }

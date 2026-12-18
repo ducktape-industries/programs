@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
 use crate::rules::{
-    MEMBERS, account_of, execute, halo_cleared, memberships, motions, query_policy, validators,
-    voices,
+    MEMBERS, account_of, execute, halo_cleared, memberships, motions, query_policy, speaking,
+    speaks, validators, voices,
 };
 use crate::{Membership, Op, PROGRAM, Query, Reply};
 
@@ -51,6 +51,9 @@ impl Program for Valset {
                     invite,
                 },
             ),
+            carrier::Act::Valset(carrier::valset::Act::Declare { speaks }) => {
+                execute(ctx, Op::Declare { speaks })
+            }
             other => Err(::program::carrier_unasked(&other)),
         }
     }
@@ -71,6 +74,7 @@ impl Program for Valset {
             carrier::Read::Valset(Read::Validators) => Answer::Validators(validators(ctx)?),
             carrier::Read::Valset(Read::QueryPolicy) => Answer::QueryPolicy(query_policy(ctx)?),
             carrier::Read::Valset(Read::HaloCleared) => Answer::HaloCleared(halo_cleared(ctx)?),
+            carrier::Read::Valset(Read::Speaking) => Answer::Speaking(speaking(ctx)?),
             other => return Err(::program::carrier_unasked(&other)),
         };
         Ok(carrier::Answer::Valset(answer))
@@ -121,6 +125,7 @@ impl Program for Valset {
                     .range(ctx, &page)?
                     .map(|(_, adoption)| adoption),
             ),
+            Query::Speaks { key } => Reply::Speaks(speaks(ctx, &key)?),
         })
     }
 }

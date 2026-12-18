@@ -65,21 +65,21 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host programs' tests run on, the key schemes and
 # fixtures other crates' tests use (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
-light = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
+light = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
+consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
 # ---- age files and their ASCII armor: chat-view's armored data (J-840)
-delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
+delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
 
 # ---- external
 commonware-codec = { version = "2026.9.0", default-features = false }
@@ -99,7 +99,7 @@ sha2 = "0.10"
 # seal (crates/lib/seal): HPKE base mode and XChaCha20-Poly1305 bodies for sealed rooms,
 # on the RustCrypto releases the lock already holds
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
-mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a", features = ["signer"] }
+mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7", features = ["signer"] }
 ml-kem = { version = "0.3.4", default-features = false }
 hkdf = "0.12"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
@@ -252,7 +252,7 @@ strip = "debuginfo"
 [patch.crates-io]
 # core's state crate builds on its vendored commonware-storage (an owned reader of the QMDB log),
 # so every build that links it takes the same copy
-commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "a0c64cda7ec6c9f2686316876839cdb3edd8750a" }
+commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "8f8f10fa0ae7dde0f0b44d50765f0b766d2615f7" }
 # pages-view's vendored rusty-mermaid (crates/vendor/rusty-mermaid-*/README.ducktape.md), so
 # rusty-mermaid-diagrams' registry dependencies resolve to the same copies
 rusty-mermaid-core = { path = "crates/vendor/rusty-mermaid-core" }

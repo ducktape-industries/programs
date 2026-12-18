@@ -14,6 +14,16 @@ After genesis only a member's own signed `ClearHalo` clears its direct address,
 preserving any previous registration and its membership. `SetHalo`, re-enrollment,
 leaving and removal erase the mark. A core pin or program Set opts no member in.
 
+A member's own signed `Declare { speaks }` records the node-wire extensions its node
+reads, replacing what it declared before; an empty list clears it, and leaving or
+removal drops it. A name is 1 to `MAX_EXTENSION` (halo's lane-name bound, 64) bytes of
+`a-z`, `0-9` and `-`, and one declaration names at most `MAX_SPOKEN` (halo's page bound,
+100), so `Speaking` stays bounded by the member cap times one declaration (`spoken`).
+Nodes sign it through `$carrier`, read every member's declaration
+with the carrier read `Speaking`, and use an extension (such as `stated`, stated
+fetch) only with a peer that declares it. `Speaks { key }` answers one member's list.
+What a node speaks is that node's fact: no vote or switch height decides it.
+
 ## Protocol decisions
 
 The same validators and managers vote with `Vote` for the execution protocol.

@@ -22,6 +22,9 @@ pub enum Op {
     },
     /// The member has no direct halo address: members reach it relayed or punched through.
     ClearHalo,
+    Declare {
+        speaks: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -58,6 +61,31 @@ pub enum Voted {
 }
 
 pub const PROGRAM: &str = "valset";
+
+pub const MAX_EXTENSION: usize = abi::role::halo::MAX_NAME;
+pub const MAX_SPOKEN: usize = abi::role::halo::MAX_PAGE as usize;
+
+pub fn spoken(speaks: &[String]) -> Result<(), abi::Refusal> {
+    let refused = |why: String| abi::Refusal::new(abi::reason::INVALID_INPUT, why);
+    if speaks.len() > MAX_SPOKEN {
+        return Err(refused(format!(
+            "a declaration names at most {MAX_SPOKEN} extensions, not {}",
+            speaks.len()
+        )));
+    }
+    for name in speaks {
+        let sized = (1..=MAX_EXTENSION).contains(&name.len());
+        let token = name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+        if !(sized && token) {
+            return Err(refused(format!(
+                "an extension's name is 1 to {MAX_EXTENSION} bytes of a-z, 0-9 and -, not {name:?}"
+            )));
+        }
+    }
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Role {
@@ -133,6 +161,9 @@ pub enum Query {
     #[ask(Reply::Motions { needed: u64, page: PageResponse<Pending> })]
     #[tool_query(description = "A page of all pending motions including protocol imports and upgrades. Carries the same current quorum and voters as Motions.", example = crate::tools::ballots)]
     Ballots { page: PageRequest },
+    #[ask(Reply::Speaks(Vec<String>))]
+    #[tool_query(description = "The node-wire extensions a member's node declares it reads, such as stated (stated fetch), in name order; empty for a key that declares none.", example = crate::tools::speaks)]
+    Speaks { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -150,6 +181,7 @@ pub enum Reply {
     HaloCleared(Vec<Vec<u8>>),
     ProtocolStart(Option<Start>),
     Upgrades(PageResponse<Adoption>),
+    Speaks(Vec<String>),
 }
 
 /// A motion waiting for votes, and the validators that cast one: only
@@ -167,4 +199,22 @@ impl program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
     type Query = Query;
     type Reply = Reply;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_declaration_names_short_tokens_and_at_most_a_page_of_them() {
+        assert!(spoken(&["stated".into(), "lane-2".into()]).is_ok());
+        assert!(spoken(&[]).is_ok());
+        assert!(spoken(&[String::new()]).is_err());
+        assert!(spoken(&["Stated".into()]).is_err());
+        assert!(spoken(&["stated fetch".into()]).is_err());
+        assert!(spoken(&["a".repeat(MAX_EXTENSION)]).is_ok());
+        assert!(spoken(&["a".repeat(MAX_EXTENSION + 1)]).is_err());
+        assert!(spoken(&vec!["a".to_owned(); MAX_SPOKEN]).is_ok());
+        assert!(spoken(&vec!["a".to_owned(); MAX_SPOKEN + 1]).is_err());
+    }
 }

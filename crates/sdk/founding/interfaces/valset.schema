@@ -490,6 +490,11 @@
               4,
               "ClearHalo",
               "Op__ClearHalo"
+            ],
+            [
+              5,
+              "Declare",
+              "Op__Declare"
             ]
           ]
         }
@@ -500,6 +505,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Declare",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "speaks",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -868,6 +888,11 @@
               10,
               "Ballots",
               "Query__Ballots"
+            ],
+            [
+              11,
+              "Speaks",
+              "Query__Speaks"
             ]
           ]
         }
@@ -1002,6 +1027,21 @@
       }
     ],
     [
+      "Query__Speaks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Upgrades",
       {
         "struct": {
@@ -1094,6 +1134,11 @@
               9,
               "Upgrades",
               "Reply__Upgrades"
+            ],
+            [
+              10,
+              "Speaks",
+              "Reply__Speaks"
             ]
           ]
         }
@@ -1185,6 +1230,18 @@
           "fields": {
             "unnamed_fields": [
               "QueryPolicy"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Speaks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
             ]
           }
         }
@@ -1404,6 +1461,19 @@
       {
         "sequence": {
           "elements": "Pending",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0

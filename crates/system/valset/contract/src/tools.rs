@@ -56,6 +56,13 @@ impl Described for Ops {
                 "The signing enrolled member explicitly has no direct halo address. Its registered address and membership stay unchanged; SetHalo or enrolling again undoes this, as do leaving or removal. Other members reach it through the existing relay or punch path.",
                 Op::ClearHalo,
             ),
+            told(
+                "Declare",
+                "The signing member declares the node-wire extensions its node reads, replacing what it declared before; an empty list clears it. Each name is 1 to 64 bytes of a-z, 0-9 and -, and one declaration names at most 100 (halo's lane-name and page bounds). Peers read every member's declaration and use an extension only with a peer that declares it, so a node declares one only while it runs code that reads it. A node declares stated (stated fetch) itself through $carrier.",
+                Op::Declare {
+                    speaks: vec!["stated".into()],
+                },
+            ),
         ]
     }
 }
@@ -104,6 +111,10 @@ pub(crate) fn upgrades() -> Query {
     Query::Upgrades {
         page: PageRequest::default(),
     }
+}
+
+pub(crate) fn speaks() -> Query {
+    Query::Speaks { key: KEY.to_vec() }
 }
 
 pub(crate) fn ballots() -> Query {
