@@ -959,6 +959,52 @@
       }
     ],
     [
+      "Limit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "item",
+                "Option<String>"
+              ],
+              [
+                "said",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LimitReason",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "until",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<Limit>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Measurement",
       {
         "struct": {
@@ -1811,6 +1857,26 @@
       }
     ],
     [
+      "Option<Limit>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Limit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Reading>",
       {
         "enum": {
@@ -2091,6 +2157,29 @@
       }
     ],
     [
+      "PageResponse<LimitReason>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<LimitReason>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Queued>",
       {
         "struct": {
@@ -2267,6 +2356,11 @@
               17,
               "Status",
               "Query__Status"
+            ],
+            [
+              18,
+              "Limits",
+              "Query__Limits"
             ]
           ]
         }
@@ -2368,6 +2462,21 @@
               [
                 "delivery",
                 "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Limits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2758,6 +2867,11 @@
               17,
               "Status",
               "Reply__Status"
+            ],
+            [
+              18,
+              "Limits",
+              "Reply__Limits"
             ]
           ]
         }
@@ -2830,6 +2944,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Limits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<LimitReason>"
             ]
           }
         }
@@ -2985,6 +3111,11 @@
               4,
               "Refused",
               "Report__Refused"
+            ],
+            [
+              5,
+              "LimitedBy",
+              "Report__LimitedBy"
             ]
           ]
         }
@@ -3047,6 +3178,29 @@
               [
                 "until",
                 "Option<u64>"
+              ],
+              [
+                "evidence",
+                "Evidence"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__LimitedBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "until",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Limit"
               ],
               [
                 "evidence",
@@ -3391,6 +3545,10 @@
               [
                 "measure/",
                 "Check"
+              ],
+              [
+                "limit-reason/",
+                "Limit"
               ]
             ]
           }
@@ -3671,6 +3829,19 @@
       {
         "sequence": {
           "elements": "Held",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LimitReason>",
+      {
+        "sequence": {
+          "elements": "LimitReason",
           "length_range": {
             "end": 4294967295,
             "start": 0

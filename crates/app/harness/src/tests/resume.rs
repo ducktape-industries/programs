@@ -400,17 +400,19 @@ fn a_mention_from_someone_the_agent_does_not_answer_leaves_a_notice() {
 
 pub(super) fn limited_until(chain: &MockChain, reset: &str) {
     let (request, _) = open_request(chain);
-    let limited =
-        json!({ "type": "error", "error": { "type": "rate_limit_error", "message": "Slow down" } });
+    let reset: u64 = reset.parse().unwrap();
+    let limited = json!({
+        "class": "limited",
+        "message": "the model answered 429, rate_limit_error: Slow down",
+        "reset": reset,
+        "limit": "seven_day",
+    });
     let busy = http::Response {
         status: 429,
-        headers: vec![
-            (
-                "anthropic-ratelimit-unified-5h-utilization".into(),
-                "1.0".into(),
-            ),
-            ("anthropic-ratelimit-unified-5h-reset".into(), reset.into()),
-        ],
+        headers: vec![(
+            "anthropic-ratelimit-unified-7d-utilization".into(),
+            "1.0".into(),
+        )],
         body: limited.to_string().into_bytes(),
     };
     answer(chain, &request, Answer::Output(abi::encode(&busy)));

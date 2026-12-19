@@ -304,13 +304,16 @@ fn held_for_the_reset(chain: &MockChain, thread: u64) -> bool {
 
 fn limited(chain: &MockChain) {
     let (request, _) = open_request(chain);
+    let failure = json!({
+        "class": "limited",
+        "message": "the model answered 429, rate_limit_error: limited",
+        "reset": 4_000_000_000u64,
+        "limit": "five_hour",
+    });
     let limited = http::Response {
         status: 429,
-        headers: vec![(
-            "anthropic-ratelimit-unified-5h-reset".into(),
-            "4000000000".into(),
-        )],
-        body: b"{}".to_vec(),
+        headers: Vec::new(),
+        body: failure.to_string().into_bytes(),
     };
     answer(chain, &request, Answer::Output(abi::encode(&limited)));
 }

@@ -335,6 +335,8 @@ pub struct Failure {
     pub message: String,
     #[serde(default)]
     pub reset: Option<u64>,
+    #[serde(default)]
+    pub limit: Option<String>,
 }
 
 impl Failure {
@@ -343,6 +345,7 @@ impl Failure {
             class,
             message: message.into(),
             reset: None,
+            limit: None,
         }
     }
 }
@@ -350,7 +353,8 @@ impl Failure {
 // why a call failed: the stream broke or ended early (`dropped`), the provider refused or failed
 // it (`provider`), it was busy (`overloaded`), its answer could not be read (`wire`), the prompt
 // does not fit the model's window (`overflow`), the model refused its images (`pictures`), or the
-// account is out of its limit until `reset`, in seconds since the epoch (`limited`)
+// account is out of its limit until `reset`, in seconds since the epoch (`limited`), the limit
+// named in `limit` as its provider names it
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {

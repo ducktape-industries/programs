@@ -1651,6 +1651,7 @@ fn query_and_reply_variants_only_append() {
         "Availability",
         "Queued",
         "Status",
+        "Limits",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -1822,5 +1823,51 @@ fn the_nodes_that_answer_hold_an_account_and_still_run_model_each_once() {
         answerers(&chain),
         [NODE.to_vec()],
         "a node model no longer runs on keeps its account rows but answers no call"
+    );
+}
+
+#[test]
+fn a_limit_its_provider_named_is_kept_with_its_refusal_until_the_refusal_ends() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, None);
+    chain.at(2, 0);
+    let limit = Limit {
+        item: Some("seven_day".into()),
+        said: "the model answered 429, rate_limit_error: limited".into(),
+    };
+    let named = Report::LimitedBy {
+        until: Some(100_000),
+        limit: limit.clone(),
+        evidence: Evidence::default(),
+    };
+    node_says(&chain, NODE, &on_attempt(&chain, 1, named)).unwrap();
+    let rows = |chain: &MockChain| {
+        let asked = Query::Limits {
+            page: crate::PageRequest {
+                after: None,
+                limit: None,
+            },
+        };
+        let Reply::Limits(page) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Limits answers limits");
+        };
+        let rows = page.items.into_iter();
+        rows.map(|row| (row.name, row.until, row.limit))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        rows(&chain),
+        [
+            ("a".to_owned(), Some(100_000), Some(limit)),
+            ("b".to_owned(), None, None)
+        ]
+    );
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    chain.at(3, 100_000);
+    assert_eq!(
+        rows(&chain),
+        [("a".to_owned(), None, None), ("b".to_owned(), None, None)]
     );
 }

@@ -105,6 +105,7 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
                 model::Reply::Order(same.map(|held| held.account.name.clone()).collect())
             }
             model::Query::Owners => model::Reply::Owners(None),
+            model::Query::Limits { .. } => model::Reply::Limits(page(Vec::new())),
             other => panic!("unexpected model query: {other:?}"),
         })
     });

@@ -81,20 +81,33 @@ fn usage_nobody_read_is_said_as_unread_and_draws_no_bar() {
 }
 
 #[test]
-fn an_account_wide_window_is_a_bar_and_a_narrower_one_a_line() {
+fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
     let mut held = status(State::Ready);
     held.observations.periods = vec![
         seen("five_hour", 370_000, 3),
         seen("seven_day_opus", 120_000, 3),
+        seen("unified/7d_oi", 250_000, 3),
+        seen("code_review_rate_limit.seven_day", 10_000, 3),
+        seen("extra_usage", 1_200_000, 3),
     ];
     let drawn = bars(&held);
-    assert_eq!(drawn.len(), 1);
-    assert_eq!(drawn[0].label, "5 hours");
+    let labels: Vec<&str> = drawn.iter().map(|bar| bar.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "5 hours",
+            "7 days, Opus",
+            "unified · 7d_oi",
+            "code_review_rate_limit · 7 days",
+            "extra_usage"
+        ]
+    );
     assert_eq!(drawn[0].reading, "37% used");
     assert!(drawn[0].note.starts_with("Resets "), "{}", drawn[0].note);
-    let lines = narrower(&held);
-    assert_eq!(lines.len(), 1);
-    assert!(lines[0].starts_with("7 days, Opus: 12% used."), "{lines:?}");
+    assert_eq!(
+        (drawn[4].reading.as_str(), drawn[4].share),
+        ("120% used", 1.0)
+    );
     assert_eq!(window("10080_minutes"), "7 days");
     assert_eq!(window("1440_minutes"), "1 day");
     assert_eq!(window("90_minutes"), "90 minutes");
@@ -116,27 +129,33 @@ fn a_reading_says_when_it_was_read_and_whether_the_account_was_used_since() {
 fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
     let words = ["Ready", "Limited", "Waiting", "Signed out", "Not running"];
     let mut held = status(State::Ready);
-    assert_eq!(
-        (standing(&held).word, standing(&held).tone),
-        ("Ready", Tone::Good)
-    );
+    let ready = standing(&held, None);
+    assert_eq!((ready.word, ready.tone), ("Ready", Tone::Good));
     held.restricted_until = Some(NOON + HOUR);
     held.refusal_until = Some(NOON + HOUR);
-    let limited = standing(&held);
+    let limited = standing(&held, None);
     assert_eq!((limited.word, limited.tone), ("Limited", Tone::Warning));
     let until = format!("Until {}", when(NOON + HOUR, NOON));
-    assert_eq!(limited.note, Some(until));
+    assert_eq!(limited.note, Some(until.clone()));
+    let hit = Limit {
+        item: Some("seven_day".into()),
+        said: "the model answered 429, rate_limit_error: limited".into(),
+    };
+    let named = standing(&held, Some(&hit)).note;
+    assert_eq!(named, Some(format!("7 days limit reached · {until}")));
     held.observations.periods = vec![seen("seven_day", FULL, 3)];
-    assert_eq!(standing(&held).note, None);
+    assert_eq!(standing(&held, None).note, None);
+    let on_its_bar = standing(&held, Some(&hit)).note;
+    assert_eq!(on_its_bar.as_deref(), Some("7 days limit reached"));
     held.restricted_until = Some(u64::MAX);
-    assert_eq!(standing(&held).word, "Limited");
-    assert!(standing(&held).note.is_some());
+    assert_eq!(standing(&held, None).word, "Limited");
+    assert!(standing(&held, None).note.is_some());
     let revoked = "the model answered 401, authentication_error";
-    let lapsed = standing(&status(State::Lapsed(revoked.into())));
+    let lapsed = standing(&status(State::Lapsed(revoked.into())), None);
     assert_eq!(lapsed.word, "Signed out");
     assert!(!lapsed.note.unwrap_or_default().contains("401"));
-    let failed = standing(&status(State::Failed("no slot".into())));
-    let waiting = standing(&status(State::Waiting));
+    let failed = standing(&status(State::Failed("no slot".into())), None);
+    let waiting = standing(&status(State::Waiting), None);
     for word in [lapsed.word, failed.word, waiting.word, limited.word] {
         assert!(words.contains(&word), "{word}");
     }

@@ -636,6 +636,7 @@ fn failed(error: &Value) -> Failure {
 
 struct Period {
     family: String,
+    place: &'static str,
     used: String,
     reset: Option<u64>,
     minutes: Option<u64>,
@@ -666,6 +667,7 @@ fn periods(headers: &[(String, String)]) -> Vec<Period> {
             };
             periods.push(Period {
                 family: family.clone(),
+                place,
                 used,
                 reset: named("reset-at").and_then(|value| value.parse().ok()),
                 minutes: named("window-minutes").and_then(|value| value.parse().ok()),
@@ -678,19 +680,25 @@ fn periods(headers: &[(String, String)]) -> Vec<Period> {
 pub fn usage_windows(headers: &[(String, String)]) -> Vec<Window> {
     periods(headers)
         .into_iter()
-        .filter_map(|period| {
-            let length = budget::period(period.minutes?)?;
-            let name = match period.family.as_str() {
-                "codex" => length,
-                family => format!("{family}/{length}"),
+        .map(|period| {
+            let length = period.minutes.and_then(budget::period);
+            let name = match (period.family.as_str(), length) {
+                ("codex", Some(length)) => length,
+                (family, Some(length)) => format!("{family}/{length}"),
+                (family, None) => format!("{family}/{}", period.place),
             };
-            Some(Window {
+            Window {
                 name,
                 used: period.used,
                 reset: period.reset.unwrap_or_default(),
-            })
+            }
         })
         .collect()
+}
+
+fn spent(window: &Window) -> bool {
+    let share = window.used.parse::<f64>();
+    share.is_ok_and(|share| share >= 1.0)
 }
 
 pub fn windows(headers: &[(String, String)]) -> Vec<Window> {
@@ -752,13 +760,25 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
     };
     let after = header(headers, RETRY_AFTER).and_then(|value| value.parse::<u64>().ok());
     let after = after.map(|after| now.saturating_add(after));
-    let reset = match class {
-        Class::Limited | Class::Overloaded => after.max(error["resets_at"].as_u64()),
-        _ => None,
+    let hit = usage_windows(headers)
+        .into_iter()
+        .filter(spent)
+        .max_by_key(|window| window.reset);
+    let (limit, reset) = match class {
+        Class::Limited => {
+            let window_reset = hit.as_ref().map(|window| window.reset);
+            let reset = error["resets_at"]
+                .as_u64()
+                .or(window_reset.filter(|at| *at > 0));
+            (hit.map(|window| window.name), reset.or(after))
+        }
+        Class::Overloaded => (None, after),
+        _ => (None, None),
     };
     Failure {
         class,
         message,
         reset,
+        limit,
     }
 }

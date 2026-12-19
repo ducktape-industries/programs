@@ -1,9 +1,9 @@
-//! What a Models row says of one account, from model's AccountStatus alone, so both layouts say
-//! the same: its name, who added it, one short standing word, each usage window with its reset
-//! once, and when it was read. A reading model does not hold is said as missing, never as zero.
+//! What a Models row says of one account, from model's AccountStatus and Limits, so both layouts
+//! say the same: its name, who added it, one short standing word with the limit its provider said
+//! was hit, every usage item model holds named as its provider named it, and when it was read.
 use std::collections::BTreeMap;
 
-use model::{AccountStatus, Kind, Reading, SinceReading, State};
+use model::{AccountStatus, Kind, Limit, Reading, SinceReading, State};
 use view::design::Tone;
 use view::prelude::*;
 
@@ -85,9 +85,21 @@ fn said(word: &'static str, tone: Tone, note: Option<String>) -> Standing {
 
 fn on_a_bar(status: &AccountStatus, until: u64) -> bool {
     let periods = status.observations.periods.iter();
-    let wide = periods.filter(|seen| model::usage::account_wide(&seen.window));
-    wide.map(|seen| seen.window.reset)
+    periods
+        .map(|seen| seen.window.reset)
         .any(|reset| reset == until)
+}
+
+fn reached(limit: Option<&Limit>) -> Option<String> {
+    let item = limit?.item.as_deref()?;
+    Some(format!("{} limit reached", window(item)))
+}
+
+fn joined(reached: Option<String>, rest: String) -> String {
+    match reached {
+        Some(reached) => format!("{reached} · {rest}"),
+        None => rest,
+    }
 }
 
 fn turned_away(status: &AccountStatus) -> Option<String> {
@@ -100,17 +112,21 @@ fn turned_away(status: &AccountStatus) -> Option<String> {
     })
 }
 
-pub(crate) fn standing(status: &AccountStatus) -> Standing {
+pub(crate) fn standing(status: &AccountStatus, limit: Option<&Limit>) -> Standing {
+    let reached = reached(limit);
     match (&status.account.state, status.restricted_until) {
         (State::Waiting, _) => said("Waiting", Tone::Quiet, Some(WAITING.to_owned())),
         (State::Lapsed(_), _) => said("Signed out", Tone::Danger, Some(LAPSED.to_owned())),
         (State::Failed(why), _) => said("Not running", Tone::Danger, Some(why.clone())),
-        (State::Ready, Some(u64::MAX)) => said("Limited", Tone::Warning, Some(UNTOLD.to_owned())),
+        (State::Ready, Some(u64::MAX)) => {
+            let note = joined(reached, UNTOLD.to_owned());
+            said("Limited", Tone::Warning, Some(note))
+        }
         (State::Ready, Some(until)) if on_a_bar(status, until) => {
-            said("Limited", Tone::Warning, None)
+            said("Limited", Tone::Warning, reached)
         }
         (State::Ready, Some(until)) => {
-            let note = format!("Until {}", when(until, status.as_of));
+            let note = joined(reached, format!("Until {}", when(until, status.as_of)));
             said("Limited", Tone::Warning, Some(note))
         }
         (State::Ready, None) => said("Ready", Tone::Good, turned_away(status)),
@@ -118,6 +134,11 @@ pub(crate) fn standing(status: &AccountStatus) -> Standing {
 }
 
 pub(crate) fn window(name: &str) -> String {
+    let parts: Vec<String> = name.split(['/', '.']).map(part).collect();
+    parts.join(" · ")
+}
+
+fn part(name: &str) -> String {
     match name {
         "five_hour" => "5 hours".to_owned(),
         "seven_day" => "7 days".to_owned(),
@@ -153,28 +174,13 @@ fn resets(reset: u64, now: u64) -> String {
 
 pub(crate) fn bars(status: &AccountStatus) -> Vec<Bar> {
     let periods = status.observations.periods.iter();
-    let wide = periods.filter(|seen| model::usage::account_wide(&seen.window));
-    wide.map(|seen| Bar {
-        window: seen.window.name.clone(),
-        label: window(&seen.window.name),
-        reading: percent(seen.window.used),
-        share: seen.window.used as f32 / FULL as f32,
-        note: resets(seen.window.reset, status.as_of),
-    })
-    .collect()
-}
-
-pub(crate) fn narrower(status: &AccountStatus) -> Vec<String> {
-    let periods = status.observations.periods.iter();
-    let narrow = periods.filter(|seen| !model::usage::account_wide(&seen.window));
-    narrow
-        .map(|seen| {
-            format!(
-                "{}: {}. {}",
-                window(&seen.window.name),
-                percent(seen.window.used),
-                resets(seen.window.reset, status.as_of)
-            )
+    periods
+        .map(|seen| Bar {
+            window: seen.window.name.clone(),
+            label: window(&seen.window.name),
+            reading: percent(seen.window.used),
+            share: seen.window.used.min(FULL) as f32 / FULL as f32,
+            note: resets(seen.window.reset, status.as_of),
         })
         .collect()
 }

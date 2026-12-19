@@ -19,7 +19,7 @@ pub const COMPACTION_BETA: &str = "compact-2026-09-04";
 const WEB_SEARCH: &str = "web_search_20250305";
 const WEB_FETCH: &str = "web_fetch_20250910";
 const OVERFLOWED: &str = "model_context_window_exceeded";
-const RESET: &str = "anthropic-ratelimit-unified-5h-reset";
+const CLAIM: &str = "anthropic-ratelimit-unified-representative-claim";
 const RETRY_AFTER: &str = "retry-after";
 const UNIFIED: &str = "anthropic-ratelimit-unified-";
 const IMAGE_BASE64: u64 = 5 * 1024 * 1024;
@@ -474,13 +474,46 @@ pub fn windows(headers: &[(String, String)]) -> Vec<Window> {
 
 pub fn usage_windows(headers: &[(String, String)]) -> Vec<Window> {
     reported(headers, |name, reset| {
-        let period = match name {
-            "5h" => "five_hour".to_owned(),
-            "7d" => "seven_day".to_owned(),
-            other => format!("unified/{other}"),
-        };
-        Some((period, reset.unwrap_or_default()))
+        Some((period_of(name), reset.unwrap_or_default()))
     })
+}
+
+fn period_of(name: &str) -> String {
+    match name {
+        "5h" => "five_hour".to_owned(),
+        "7d" => "seven_day".to_owned(),
+        other => format!("unified/{other}"),
+    }
+}
+
+fn rejected(headers: &[(String, String)]) -> Option<(String, Option<u64>)> {
+    let mut hit: Option<(String, Option<u64>)> = None;
+    for (key, value) in headers {
+        let key = key.to_ascii_lowercase();
+        let named = key.strip_prefix(UNIFIED);
+        let Some(name) = named.and_then(|rest| rest.strip_suffix("-status")) else {
+            continue;
+        };
+        let window = header(headers, &format!("{UNIFIED}{name}-utilization")).is_some();
+        if name.is_empty() || !window || !value.trim().eq_ignore_ascii_case("rejected") {
+            continue;
+        }
+        let reset =
+            header(headers, &format!("{UNIFIED}{name}-reset")).and_then(|raw| raw.parse().ok());
+        if hit.as_ref().is_none_or(|(_, held)| reset > *held) {
+            hit = Some((period_of(name), reset));
+        }
+    }
+    hit
+}
+
+fn limit_hit(headers: &[(String, String)]) -> (Option<String>, Option<u64>) {
+    if let Some((name, reset)) = rejected(headers) {
+        return (Some(name), reset);
+    }
+    let claim = header(headers, CLAIM).map(str::to_owned);
+    let reset = header(headers, &format!("{UNIFIED}reset")).and_then(|raw| raw.parse().ok());
+    (claim, reset)
 }
 
 fn reported(
@@ -857,8 +890,9 @@ pub fn refuses_account(status: u16, body: &[u8]) -> bool {
     }
 }
 
-// an answer that is no reply, as the class harness acts on: `now` (seconds since the epoch) turns a
-// `retry-after` into the reset a limited account waits for
+// an answer that is no reply, as the class harness acts on: a limit names the window the provider
+// says was hit and waits for its reset; `now` (seconds since the epoch) turns a `retry-after` into
+// the reset where the provider names none
 pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64) -> Failure {
     let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let kind = value["error"]["type"].as_str();
@@ -882,14 +916,19 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
         _ => Class::Provider,
     };
     let after = seconds(RETRY_AFTER).map(|after| now.saturating_add(after));
-    let reset = match class {
-        Class::Limited | Class::Overloaded => seconds(RESET).max(after),
-        _ => None,
+    let (limit, reset) = match class {
+        Class::Limited => {
+            let (limit, reset) = limit_hit(headers);
+            (limit, reset.or(after))
+        }
+        Class::Overloaded => (None, after),
+        _ => (None, None),
     };
     Failure {
         class,
         message,
         reset,
+        limit,
     }
 }
 

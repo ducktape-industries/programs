@@ -506,20 +506,17 @@ fn a_refusal_reads_as_the_class_harness_acts_on() {
         let failure = anthropic::refused(status, &[], body.as_bytes(), 0);
         assert_eq!(failure.class, class, "{body}");
     }
-    let headers = [
-        ("retry-after".to_owned(), "30".to_owned()),
-        (
-            "anthropic-ratelimit-unified-5h-reset".to_owned(),
-            "5000".to_owned(),
-        ),
-    ];
+    let headers = [("retry-after".to_owned(), "30".to_owned())];
     let limited = anthropic::refused(
         429,
         &headers,
         error("rate_limit_error", "x").as_bytes(),
         1000,
     );
-    assert_eq!((limited.class, limited.reset), (Class::Limited, Some(5000)));
+    assert_eq!(
+        (limited.class, limited.reset, limited.limit),
+        (Class::Limited, Some(1030), None)
+    );
     assert_eq!(
         limited.message,
         "the model answered 429, rate_limit_error: x"
@@ -932,4 +929,99 @@ fn a_failed_results_image_behind_a_deferred_server_tool_stays_a_note_in_its_own_
     let succeeded = &answer["content"][1];
     assert_eq!(succeeded["tool_use_id"], "toolu_2");
     assert_eq!(succeeded["content"], "fine");
+}
+
+fn recorded(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let pairs = pairs.iter();
+    pairs
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect()
+}
+
+fn names(windows: &[Window]) -> Vec<&str> {
+    windows.iter().map(|window| window.name.as_str()).collect()
+}
+
+#[test]
+fn every_plans_429_keeps_each_window_and_names_the_one_that_was_hit() {
+    let body = r#"{"type":"error","error":{"type":"rate_limit_error","message":"limited"}}"#;
+    let pro_or_max = recorded(&[
+        ("anthropic-ratelimit-unified-status", "rejected"),
+        ("anthropic-ratelimit-unified-5h-status", "rejected"),
+        ("anthropic-ratelimit-unified-5h-utilization", "1.0"),
+        ("anthropic-ratelimit-unified-5h-reset", "1791814800"),
+        ("anthropic-ratelimit-unified-7d-status", "allowed"),
+        ("anthropic-ratelimit-unified-7d-utilization", "0.14"),
+        ("anthropic-ratelimit-unified-7d-reset", "1792180800"),
+        (
+            "anthropic-ratelimit-unified-representative-claim",
+            "five_hour",
+        ),
+        ("anthropic-ratelimit-unified-reset", "1791814800"),
+        ("anthropic-ratelimit-unified-overage-status", "rejected"),
+        ("retry-after", "344"),
+    ]);
+    let ultra_verified = recorded(&[
+        ("anthropic-ratelimit-unified-status", "rejected"),
+        ("anthropic-ratelimit-unified-7d-status", "rejected"),
+        ("anthropic-ratelimit-unified-7d-utilization", "1.0"),
+        ("anthropic-ratelimit-unified-7d-reset", "1797847200"),
+        ("anthropic-ratelimit-unified-7d_oi-status", "allowed"),
+        ("anthropic-ratelimit-unified-7d_oi-utilization", "0.25"),
+        ("anthropic-ratelimit-unified-7d_oi-reset", "1797847200"),
+        (
+            "anthropic-ratelimit-unified-representative-claim",
+            "seven_day",
+        ),
+        ("anthropic-ratelimit-unified-overage-status", "rejected"),
+    ]);
+    let ultra_unverified = recorded(&[
+        ("anthropic-ratelimit-unified-status", "rejected"),
+        ("anthropic-ratelimit-unified-5h-status", "allowed"),
+        ("anthropic-ratelimit-unified-5h-utilization", "0.3"),
+        ("anthropic-ratelimit-unified-5h-reset", "1791814800"),
+        ("anthropic-ratelimit-unified-7d-status", "rejected"),
+        ("anthropic-ratelimit-unified-7d-utilization", "1.0"),
+        ("anthropic-ratelimit-unified-7d-reset", "1792180800"),
+        ("anthropic-ratelimit-unified-reset", "1792180800"),
+    ]);
+    let claimed_only = recorded(&[
+        ("anthropic-ratelimit-unified-status", "rejected"),
+        (
+            "anthropic-ratelimit-unified-representative-claim",
+            "seven_day_opus",
+        ),
+        ("anthropic-ratelimit-unified-reset", "1792180800"),
+        ("retry-after", "60"),
+    ]);
+    let cases = [
+        (
+            &pro_or_max,
+            vec!["five_hour", "seven_day"],
+            "five_hour",
+            1791814800,
+        ),
+        (
+            &ultra_verified,
+            vec!["seven_day", "unified/7d_oi"],
+            "seven_day",
+            1797847200,
+        ),
+        (
+            &ultra_unverified,
+            vec!["five_hour", "seven_day"],
+            "seven_day",
+            1792180800,
+        ),
+        (&claimed_only, vec![], "seven_day_opus", 1792180800),
+    ];
+    for (headers, windows, hit, reset) in cases {
+        assert_eq!(names(&anthropic::usage_windows(headers)), windows);
+        let failure = anthropic::refused(429, headers, body.as_bytes(), 1000);
+        assert_eq!(failure.class, Class::Limited);
+        assert_eq!(failure.limit.as_deref(), Some(hit), "{headers:?}");
+        assert_eq!(failure.reset, Some(reset), "{headers:?}");
+    }
+    let overloaded = anthropic::refused(529, &pro_or_max, body.as_bytes(), 1000);
+    assert_eq!((overloaded.reset, overloaded.limit), (Some(1344), None));
 }

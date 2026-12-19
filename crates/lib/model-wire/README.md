@@ -38,8 +38,19 @@ A gate that knows which accounts it serves names them all on every answer in `x-
 the names `x-harness-account` gives them, one per login, comma-separated, empty when it serves none.
 harness then keeps login facts for those accounts only; an answer without it changes none.
 What an account has used is model's to read from its provider (model `Usage`), never an answer
-header. A provider's own rate-limit windows are read here (`windows_of`) only so the node tells
-model when a limited account's reset falls; a window is named by its length (`5h`, `7d`).
+header. A provider's own rate-limit windows are read here (`usage_windows`), every one its answer
+holds and none dropped: a window is named as model keeps it (`five_hour`, `seven_day`, else the
+provider's own name under its family, `unified/7d_oi`, `codex-spark/primary`), so a window no code
+here knows still reaches model and the Models page. A refusal (`refused`) names in `Failure.limit`
+the limit its provider says was hit, in that same naming (Anthropic: the window whose unified
+status is `rejected`, else its representative claim; Codex: the full window; Google: the
+QuotaFailure's `quotaId`), and its `reset` is that window's own, else `retry-after`.
+
+A new provider plugs in as one more wire module beside these: its `usage_windows` maps every usage
+or rate-limit item its answer carries into `Window` (name, share, reset), keeping an item it does not
+recognise under the provider's own name rather than dropping it, and its `refused` fills
+`Failure.limit` and `reset` from what the provider says was hit. Nothing past this crate names a
+provider's items: model stores each `Window` as it comes and the Models view draws every one.
 There is no version anywhere: the vocabulary changes with harness, and this crate's tests hold both
 sides to it.
 
@@ -67,7 +78,9 @@ sides to it.
   `Reply.context` the tokens a reply's last pass left in context where it ran in several (server
   tools), while `usage` stays the sum, what the reply cost.
 - `Failure`: a `Class` (dropped, provider, overloaded, wire, overflow, pictures, limited), the
-  words, and for a limited or busy account the reset it waits for (seconds since the epoch).
+  words, for a limited or busy account the reset it waits for (seconds since the epoch), and for a
+  limited one the limit its provider said was hit (`limit`, null where it named none). harness
+  waits on that reset; it reads no provider header for it.
 
 The optional `Request.compaction_instruction` sets Anthropic native `compaction.instructions`
 on summary requests and replaces the appended Codex instruction on

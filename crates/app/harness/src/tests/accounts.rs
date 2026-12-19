@@ -185,6 +185,7 @@ fn limited_on(chain: &MockChain, service: &str, thread: u64, account: &str) {
         class: Class::Limited,
         message: "limited".into(),
         reset: Some(FAR),
+        limit: None,
     };
     let limited = http::Response {
         status: 429,

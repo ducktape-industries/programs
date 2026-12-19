@@ -98,3 +98,7 @@ pub(crate) fn status() -> Query {
 pub(crate) fn queued() -> Query {
     Query::Queued { page: page() }
 }
+
+pub(crate) fn limits() -> Query {
+    Query::Limits { page: page() }
+}

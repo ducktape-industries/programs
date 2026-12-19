@@ -1,4 +1,6 @@
-//! The provider usage read by a login before genesis and by its node afterwards.
+//! The provider usage read by a login before genesis and by its node afterwards: every item the
+//! provider's answer holds is kept under the provider's own name, a window that states its length
+//! named by it, so an item no code here knows still reaches model.
 pub use model_wire::budget::{minutes_of, period};
 
 use serde_json::Value;
@@ -17,7 +19,9 @@ const CLAUDE_WINDOWS: [&str; 4] = [
     "seven_day_opus",
     "seven_day_sonnet",
 ];
-const CHATGPT_PLACES: [&str; 2] = ["primary_window", "secondary_window"];
+const SHARES: [&str; 2] = ["utilization", "used_percent"];
+const NAMES: [&str; 4] = ["name", "kind", "type", "id"];
+const DEPTH: usize = 4;
 const MILLIONTHS_PER_PERCENT: f64 = 10_000.;
 const FULL_IN_MILLIONTHS: u64 = 1_000_000;
 
@@ -39,6 +43,13 @@ impl Source {
         match self {
             Source::ClaudeLogin => vec![(CLAUDE_BETA.0.to_owned(), CLAUDE_BETA.1.to_owned())],
             Source::ChatGptLogin => Vec::new(),
+        }
+    }
+
+    pub fn family(self) -> &'static str {
+        match self {
+            Source::ClaudeLogin => "",
+            Source::ChatGptLogin => "rate_limit",
         }
     }
 }
@@ -85,74 +96,94 @@ pub fn windows_of(
     }
     let value: Value = serde_json::from_slice(answered)
         .map_err(|error| format!("{} answered no JSON: {error}", source.address()))?;
-    let windows = match source {
-        Source::ClaudeLogin => claude_windows(&value),
-        Source::ChatGptLogin => chatgpt_windows(&value),
-    }?;
+    let windows = items_of(&value, source.family());
     if windows.is_empty() {
         return Err(format!("{} returned no usage windows", source.address()));
     }
     Ok(windows)
 }
 
+pub fn items_of(value: &Value, family: &str) -> Vec<UsageWindow> {
+    let mut items = Vec::new();
+    walk(value, "", family, 0, &mut items);
+    let page = abi::role::halo::MAX_PAGE as usize;
+    if items.len() > page {
+        items.sort_by_key(|item| !identified(item));
+        items.truncate(page);
+    }
+    items
+}
+
+fn walk(value: &Value, path: &str, family: &str, depth: usize, items: &mut Vec<UsageWindow>) {
+    let share = SHARES
+        .iter()
+        .find_map(|name| value.get(*name).and_then(Value::as_f64));
+    if let Some(percent) = share {
+        let named = item_name(value, path, family).filter(|name| !name.is_empty());
+        if let Some(name) = named.filter(|name| !items.iter().any(|item| item.name == *name)) {
+            items.push(UsageWindow {
+                name,
+                used: millionths(percent),
+                reset: reset_of(value),
+            });
+        }
+        return;
+    }
+    if depth == DEPTH {
+        return;
+    }
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields {
+                walk(field, &joined(path, key), family, depth + 1, items);
+            }
+        }
+        Value::Array(entries) => {
+            for (place, entry) in entries.iter().enumerate() {
+                let named = NAMES
+                    .iter()
+                    .find_map(|name| entry.get(*name).and_then(Value::as_str));
+                let key = named.map_or_else(|| place.to_string(), str::to_owned);
+                walk(entry, &joined(path, &key), family, depth + 1, items);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn item_name(value: &Value, path: &str, family: &str) -> Option<String> {
+    let Some(seconds) = value.get("limit_window_seconds").and_then(Value::as_u64) else {
+        return Some(path.to_owned());
+    };
+    let length = period(seconds / 60)?;
+    let parent = path.rsplit_once('.').map_or("", |(parent, _)| parent);
+    Some(match parent == family {
+        true => length,
+        false => format!("{parent}.{length}"),
+    })
+}
+
+fn joined(path: &str, key: &str) -> String {
+    match path {
+        "" => key.to_owned(),
+        path => format!("{path}.{key}"),
+    }
+}
+
+fn reset_of(value: &Value) -> u64 {
+    let told = value
+        .get("resets_at")
+        .and_then(Value::as_str)
+        .and_then(unix_ms);
+    let seconds = value
+        .get("reset_at")
+        .and_then(Value::as_u64)
+        .map(|seconds| seconds.saturating_mul(1000));
+    told.or(seconds).unwrap_or(0)
+}
+
 fn millionths(percent: f64) -> u64 {
     (percent.max(0.) * MILLIONTHS_PER_PERCENT).round() as u64
-}
-
-fn present<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
-    value.get(name).filter(|window| !window.is_null())
-}
-
-fn claude_windows(value: &Value) -> Result<Vec<UsageWindow>, String> {
-    let mut windows = Vec::new();
-    for name in CLAUDE_WINDOWS {
-        let Some(window) = present(value, name) else {
-            continue;
-        };
-        let percent = window
-            .get("utilization")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| format!("{name} has no utilization"))?;
-        let reset = match window.get("resets_at").and_then(Value::as_str) {
-            Some(text) => unix_ms(text)
-                .ok_or_else(|| format!("{name} resets at {text}, which is no RFC 3339 time"))?,
-            None => 0,
-        };
-        windows.push(UsageWindow {
-            name: name.to_owned(),
-            used: millionths(percent),
-            reset,
-        });
-    }
-    Ok(windows)
-}
-
-fn chatgpt_windows(value: &Value) -> Result<Vec<UsageWindow>, String> {
-    let limits = present(value, "rate_limit").ok_or("the answer has no rate_limit")?;
-    let mut windows = Vec::new();
-    for place in CHATGPT_PLACES {
-        let Some(window) = present(limits, place) else {
-            continue;
-        };
-        let seconds = window.get("limit_window_seconds").and_then(Value::as_u64);
-        let Some(name) = seconds.and_then(|seconds| period(seconds / 60)) else {
-            continue;
-        };
-        let percent = window
-            .get("used_percent")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| format!("{place} has no used_percent"))?;
-        let reset = window
-            .get("reset_at")
-            .and_then(Value::as_u64)
-            .map_or(0, |seconds| seconds.saturating_mul(1000));
-        windows.push(UsageWindow {
-            name,
-            used: millionths(percent),
-            reset,
-        });
-    }
-    Ok(windows)
 }
 
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {

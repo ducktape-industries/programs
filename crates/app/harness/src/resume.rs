@@ -30,7 +30,6 @@ use crate::{
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
 
 const RETRY_AFTER: &str = "retry-after";
-const RESET: &str = "anthropic-ratelimit-unified-5h-reset";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Again {
@@ -102,9 +101,10 @@ impl Failure {
             return Failure::last(text);
         }
         let seconds = |name| header(response, name).and_then(|value| value.parse().ok());
+        let told = serde_json::from_slice::<model_wire::Failure>(&response.body);
         let wait = Wait {
             after: seconds(RETRY_AFTER),
-            reset: seconds(RESET),
+            reset: told.ok().and_then(|told| told.reset),
         };
         let asked = wait.after.is_some() || wait.reset.is_some();
         Failure {

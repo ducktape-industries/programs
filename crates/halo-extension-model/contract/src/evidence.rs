@@ -43,6 +43,17 @@ pub enum Report {
     Refused {
         why: String,
     },
+    LimitedBy {
+        until: Option<u64>,
+        limit: Limit,
+        evidence: Evidence,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Limit {
+    pub item: Option<String>,
+    pub said: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -30,7 +30,9 @@ fn a_chatgpt_logins_usage_reads_its_windows_from_rate_limit() {
     assert_eq!(read, [("seven_day", 420_000, 1_796_300_000_000)]);
     assert!(super::account_wide(&windows[0]));
     let unmeasured = br#"{"rate_limit":{"primary_window":{"used_percent":3,"reset_at":10}}}"#;
-    assert!(windows_of(Source::ChatGptLogin, 200, unmeasured).is_err());
+    let kept = windows_of(Source::ChatGptLogin, 200, unmeasured).unwrap();
+    assert_eq!(kept[0].name, "rate_limit.primary_window");
+    assert_eq!((kept[0].used, kept[0].reset), (30_000, 10_000));
     assert!(windows_of(Source::ChatGptLogin, 200, b"{}").is_err());
 }
 
@@ -96,5 +98,31 @@ fn a_refusal_ends_at_the_account_wide_reset_or_else_at_a_spent_periods_own() {
     assert_eq!(
         refused_until(&[window("unified/opus", 1_000_000, 0)], 0),
         None
+    );
+}
+
+#[test]
+fn every_item_an_answer_holds_is_kept_under_the_providers_own_name() {
+    use super::{Source, windows_of};
+    let names = |source: Source, body: &[u8]| {
+        let windows = windows_of(source, 200, body).unwrap();
+        let mut names: Vec<String> = windows.into_iter().map(|window| window.name).collect();
+        names.sort();
+        names
+    };
+    let claude = br#"{"five_hour":null,"seven_day":{"utilization":63.0,"resets_at":"2026-12-21T02:00:00Z"},"seven_day_fable":{"utilization":100.0,"resets_at":"2026-12-20T05:00:00Z"},"extra_usage":{"is_enabled":false,"utilization":null}}"#;
+    assert_eq!(
+        names(Source::ClaudeLogin, claude),
+        ["seven_day", "seven_day_fable"]
+    );
+    let chatgpt = br#"{"rate_limit":{"primary_window":{"used_percent":20,"limit_window_seconds":18000,"reset_at":10},"secondary_window":{"used_percent":5,"limit_window_seconds":604800,"reset_at":20}},"code_review_rate_limit":{"primary_window":{"used_percent":1,"limit_window_seconds":604800,"reset_at":30}},"additional_rate_limits":[{"rate_limit":{"primary_window":{"used_percent":7}}}]}"#;
+    assert_eq!(
+        names(Source::ChatGptLogin, chatgpt),
+        [
+            "additional_rate_limits.0.rate_limit.primary_window",
+            "code_review_rate_limit.seven_day",
+            "five_hour",
+            "seven_day"
+        ]
     );
 }

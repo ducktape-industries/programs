@@ -402,6 +402,29 @@ fn a_refusal_reads_as_the_class_harness_acts_on() {
 }
 
 #[test]
+fn a_codex_answer_keeps_every_window_and_its_429_names_the_full_one() {
+    let headers: Vec<(String, String)> = [
+        ("x-codex-primary-used-percent", "100"),
+        ("x-codex-primary-window-minutes", "300"),
+        ("x-codex-primary-reset-at", "4000"),
+        ("x-codex-secondary-used-percent", "20"),
+        ("x-codex-secondary-window-minutes", "10080"),
+        ("x-codex-secondary-reset-at", "9000"),
+        ("x-codex-spark-primary-used-percent", "7"),
+        ("retry-after", "30"),
+    ]
+    .iter()
+    .map(|(name, value)| (name.to_string(), value.to_string()))
+    .collect();
+    let windows = codex::usage_windows(&headers);
+    let named: Vec<&str> = windows.iter().map(|window| window.name.as_str()).collect();
+    assert_eq!(named, ["five_hour", "seven_day", "codex-spark/primary"]);
+    let limited = codex::refused(429, &headers, br#"{"detail":"Usage limit reached"}"#, 1000);
+    assert_eq!(limited.limit.as_deref(), Some("five_hour"));
+    assert_eq!(limited.reset, Some(4000));
+}
+
+#[test]
 fn a_refusal_streams_its_words_and_ends_the_turn_refused() {
     let opened = json!({ "type": "message", "id": "msg_1", "role": "assistant", "status": "in_progress", "content": [] });
     let refused = json!({

@@ -680,6 +680,17 @@ fn retry_seconds(error: &Value) -> Option<u64> {
     })
 }
 
+fn quota_of(error: &Value) -> Option<String> {
+    let details = error["details"].as_array()?;
+    details.iter().find_map(|detail| {
+        let violations = detail["violations"].as_array()?;
+        let named = violations
+            .iter()
+            .find_map(|broken| broken["quotaId"].as_str());
+        named.map(str::to_owned)
+    })
+}
+
 fn reason_of(error: &Value) -> Option<&str> {
     let details = error["details"].as_array()?;
     details.iter().find_map(|detail| detail["reason"].as_str())
@@ -719,9 +730,14 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
         Class::Limited | Class::Overloaded => after.map(|after| now.saturating_add(after)),
         _ => None,
     };
+    let limit = match class {
+        Class::Limited => quota_of(error),
+        _ => None,
+    };
     Failure {
         class,
         message,
         reset,
+        limit,
     }
 }

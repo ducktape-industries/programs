@@ -167,8 +167,13 @@ fn identity(
         .child(login)
 }
 
-fn state(status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
-    let standing = words::standing(status);
+fn state(
+    status: &AccountStatus,
+    limit: Option<&model::Limit>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let standing = words::standing(status, limit);
     let slug = key(&registered(status));
     let id = SharedString::from(format!("account-state-{slug}"));
     let note = standing.note.map(|note| caption(note, theme, ladder));
@@ -200,8 +205,7 @@ fn usage(status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
             .min_w(design::rem(width::LABEL))
             .child(meter.note(bar.note))
     });
-    let narrower = words::narrower(status).into_iter();
-    let lines = narrower.chain(words::read_at(status));
+    let lines = words::read_at(status);
     div()
         .flex()
         .flex_col()
@@ -299,6 +303,7 @@ fn actions(
 fn row(
     view: &Models,
     status: &AccountStatus,
+    limit: Option<&model::Limit>,
     place: usize,
     cx: &mut Context<Models>,
     theme: &Theme,
@@ -311,7 +316,7 @@ fn row(
         .text_color(theme.muted)
         .child((place + 1).to_string());
     let identity = identity(view, status, cx, theme, ladder);
-    let state = state(status, theme, ladder);
+    let state = state(status, limit, theme, ladder);
     let usage = usage(status, theme, ladder);
     let actions = actions(view, status, cx, theme, ladder);
     let again = sign_in_again(view, status, cx, theme, ladder)
@@ -379,7 +384,10 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
         let count = design::plural(same.len() as u64, "account", "accounts");
         body = body.child(head.child(count));
         for (place, status) in same.iter().enumerate() {
-            body = body.child(row(view, status, place, cx, theme, ladder));
+            let account = &status.account;
+            let named = (account.provider.clone(), account.name.clone());
+            let limit = held.limits.get(&named);
+            body = body.child(row(view, status, limit, place, cx, theme, ladder));
         }
     }
     body.into_any_element()

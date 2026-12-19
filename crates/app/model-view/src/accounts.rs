@@ -1,6 +1,8 @@
 //! The model accounts model holds on chain, each provider's in the order model asks them, as model's
 //! Status tells them, and the form that adds one: sealed by the host for the node the person chose,
 //! sent as model's Register under the name they gave it, or as Add when one signs in again.
+use std::collections::BTreeMap;
+
 use halo_contract as halo;
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
@@ -85,6 +87,7 @@ pub(crate) struct Login {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Held {
     pub accounts: Vec<model::AccountStatus>,
+    pub limits: BTreeMap<(String, String), model::Limit>,
     pub orders: bool,
 }
 
@@ -479,7 +482,25 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         Some(account) if !accounts.is_empty() => orders(&host, account).await?,
         _ => false,
     };
-    Ok(Held { accounts, orders })
+    let limits = match accounts.is_empty() {
+        true => BTreeMap::new(),
+        false => limits(&host).await?,
+    };
+    Ok(Held {
+        accounts,
+        limits,
+        orders,
+    })
+}
+
+async fn limits(host: &Host) -> Result<BTreeMap<(String, String), model::Limit>, Error> {
+    let rows = host
+        .query_all(|after| model::ask::Limits { page: page(after) })
+        .await?;
+    let named = rows
+        .into_iter()
+        .filter_map(|row| Some(((row.provider, row.name), row.limit?)));
+    Ok(named.collect())
 }
 
 fn said(error: Error) -> String {

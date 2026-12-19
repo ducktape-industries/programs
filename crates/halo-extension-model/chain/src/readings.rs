@@ -103,13 +103,14 @@ fn accept(
     let recorded = record.revision;
     let concurrent = |revision: u64| since < revision && revision < recorded;
     let additional = |period: &Observation| !usage::identified(&period.window);
+    let ours = |period: &Observation| additional(period) && period.source == source;
     let newer_set = record
         .periods
         .iter()
-        .any(|period| additional(period) && concurrent(period.revision));
+        .any(|period| ours(period) && concurrent(period.revision));
     let replaces_set = !newer_set && windows.iter().any(|window| !usage::identified(window));
     if replaces_set {
-        record.periods.retain(|period| !additional(period));
+        record.periods.retain(|period| !ours(period));
     }
     let is_direct_reading = matches!(source, OriginOfReading::Direct);
     if is_direct_reading {
@@ -262,7 +263,7 @@ pub(super) fn heard(
     ctx: &ExecCtx,
     assignment: &Assignment,
     evidence: Evidence,
-    refusal: Option<u64>,
+    refusal: Option<(u64, Option<Limit>)>,
 ) -> Result<(), Error> {
     let account = &assignment.attempt.account;
     one_page(&evidence.windows)?;
@@ -287,6 +288,7 @@ pub(super) fn heard(
             record.inherited_full_until = None;
             if record.refusal_revision.is_none_or(|rev| rev <= since) {
                 LIMITS.remove(ctx, &key);
+                REASONS.remove(ctx, &key);
                 record.refusal_revision = None;
             }
             for period in &mut record.periods {
@@ -306,7 +308,7 @@ pub(super) fn heard(
         }
         Use::None => (),
     }
-    if let Some(until) = refusal {
+    if let Some((until, reason)) = refusal {
         count(ctx, &key, |counts| counts.limited += 1)?;
         record.refusals += 1;
         let current = LIMITS.get(ctx, &key)?;
@@ -316,12 +318,14 @@ pub(super) fn heard(
             check = true;
         } else {
             let overlap = record.refusal_revision.is_some_and(|rev| rev > since);
-            let until = if overlap {
-                current.unwrap_or_default().max(until)
-            } else {
-                until
-            };
-            LIMITS.put(ctx, &key, &until);
+            let held = current.filter(|held| overlap && *held > until);
+            if held.is_none() {
+                LIMITS.put(ctx, &key, &until);
+                match reason {
+                    Some(reason) => REASONS.put(ctx, &key, &reason),
+                    None => REASONS.remove(ctx, &key),
+                }
+            }
             record.refusal_revision = Some(revision);
         }
     }

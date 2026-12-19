@@ -3,7 +3,7 @@
 //! one's events sent as they fold; an account its provider limits or refuses goes back to model to hand on.
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
-use contract::{Ask, Evidence, Report, UsageWindow, Use};
+use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use};
 use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
 use model_wire::budget::Budget;
 use model_wire::{
@@ -225,7 +225,9 @@ pub(crate) async fn answer(
     };
     replying.evidence.at = now_ms;
     replying.evidence.windows = periods(asking.provider, &opened.headers);
+    let mut read = None;
     if opened.status == LIMITED {
+        let bytes = hosted::whole(ctx, opened.stream).await?;
         let windows = &replying.evidence.windows;
         let account_wide = contract::usage::full_until(windows, now_ms).is_some();
         let refused = contract::usage::refused_until(windows, now_ms);
@@ -233,17 +235,44 @@ pub(crate) async fn answer(
             true => Use::None,
             false => Use::LimitUnclear,
         };
-        if let Some(until) = refused {
-            let until = (until != u64::MAX).then_some(until);
-            let limited = Report::Limited {
-                until,
-                evidence: replying.evidence.clone(),
-            };
+        let now = now_ms / 1000;
+        let failure = adapt::refused(asking.provider, LIMITED, &opened.headers, &bytes, now);
+        if let Some(limited) = limited_report(&replying.evidence, failure, refused) {
             return hosted::land(ctx, &replying.report(limited)).await.map(drop);
         }
+        read = Some(bytes);
     }
     let streams = spelled.head.streams;
-    answered(ctx, replying, &asking, opened, streams, &account.name).await
+    answered(ctx, replying, &asking, opened, streams, &account.name, read).await
+}
+
+pub(crate) fn limited_report(
+    evidence: &Evidence,
+    failure: Failure,
+    refused: Option<u64>,
+) -> Option<Report> {
+    let named = failure.reset.and_then(|reset| reset.checked_mul(1000));
+    let shown = |until: u64| (until != u64::MAX).then_some(until);
+    let ended = named.is_some() || refused.is_some();
+    let Some(item) = failure.limit.filter(|_| ended) else {
+        return refused.map(|until| Report::Limited {
+            until: shown(until),
+            evidence: evidence.clone(),
+        });
+    };
+    let until = match (named, refused.and_then(shown)) {
+        (Some(named), Some(refused)) => Some(named.max(refused)),
+        (named, refused) => named.or(refused),
+    };
+    let limit = Limit {
+        item: Some(item),
+        said: failure.message,
+    };
+    Some(Report::LimitedBy {
+        until,
+        limit,
+        evidence: evidence.clone(),
+    })
 }
 
 enum Sent {
@@ -311,6 +340,7 @@ async fn answered(
     opened: Opened,
     streams: bool,
     account: &str,
+    read: Option<Vec<u8>>,
 ) -> Result<(), Error> {
     let budget = Budget {
         account: Some(account.to_owned()),
@@ -329,7 +359,10 @@ async fn answered(
         .collect();
     let streamed = opened.status == 200 && streams;
     if !streamed {
-        let bytes = hosted::whole(ctx, opened.stream).await?;
+        let bytes = match read {
+            Some(bytes) => bytes,
+            None => hosted::whole(ctx, opened.stream).await?,
+        };
         let refused = adapt::account_refused(asking.provider, opened.status, &bytes);
         if let Some(why) = refused {
             return hosted::land(ctx, &replying.report(Report::Refused { why }))

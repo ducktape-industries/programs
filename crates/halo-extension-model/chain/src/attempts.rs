@@ -158,7 +158,17 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
             }
         }
         Report::Limited { until, evidence } => {
-            readings::heard(ctx, &assignment, evidence, Some(until.unwrap_or(u64::MAX)))?;
+            let refusal = Some((until.unwrap_or(u64::MAX), None));
+            readings::heard(ctx, &assignment, evidence, refusal)?;
+            return limited(ctx, id, ask).await;
+        }
+        Report::LimitedBy {
+            until,
+            limit,
+            evidence,
+        } => {
+            let refusal = Some((until.unwrap_or(u64::MAX), Some(limit)));
+            readings::heard(ctx, &assignment, evidence, refusal)?;
             return limited(ctx, id, ask).await;
         }
         Report::Refused { why } => {

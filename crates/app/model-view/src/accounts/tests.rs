@@ -6,6 +6,7 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
         label: TextField::new("Work Claude".to_owned()),
         held: Loadable::Ready(Held {
             accounts: accounts.into_iter().map(held).collect(),
+            limits: BTreeMap::new(),
             orders: false,
         })
         .into(),

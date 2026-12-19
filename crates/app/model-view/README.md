@@ -21,14 +21,16 @@ in again** is a full-width button under the row.
   (identity's `Get`, asked once for each registrant), never its number. When the provider names no
   login, the row says only that, never the node's reason.
 - **Standing.** One short word with its tone: Ready, Limited, Waiting, Signed out or Not running.
-  The word never carries a time, so it fits its column; a limit's end is said once, under it,
-  unless a meter's reset already says that time. Model's own reasons for a lapsed sign-in (the
+  The word never carries a time, so it fits its column. Under Limited, the limit its provider said
+  was hit (model's `Limits`, named as its meter is), then its end, unless a meter's reset already
+  says that time. Model's own reasons for a lapsed sign-in (the
   provider's raw answer) are not shown; the row says the provider no longer takes the sign-in.
-- **Usage.** Each account-wide window model holds as a meter with its reset, each narrower window
-  as a line, then when it was read and whether the account was used since. Where model holds no
-  reading the row says "Usage unknown" and why; it never draws 0%. A window is named by its length
-  (5 hours, 7 days), which model takes from the provider; a window the provider gives no length is
-  not one, so it is never drawn.
+- **Usage.** Every usage item model holds is a meter with its reset, whatever its provider, then
+  when it was read and whether the account was used since. Where model holds no reading the row
+  says "Usage unknown" and why; it never draws 0%. An item is labelled from its own name as its
+  provider gave it: a part that names a length is said as one (5 hours, 7 days), every other part
+  as the provider wrote it (`unified · 7d_oi`). The view names no provider and no item, so an item a
+  provider starts reporting shows with no change here.
 - **Times** are absolute, in the app's time zone. Nothing on the page counts down.
 
 ## What a person does here

@@ -48,6 +48,14 @@ pub struct AccountUse {
     pub limited: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LimitReason {
+    pub provider: String,
+    pub name: String,
+    pub until: Option<u64>,
+    pub limit: Option<Limit>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum UsageCheck {
     Known,
@@ -140,6 +148,10 @@ pub enum Query {
     #[ask(Reply::Status(PageResponse<crate::AccountStatus>))]
     #[tool_query(description = "Shared account facts as of the query. Each row is one registration, not a promise to select it. Read Order for configured order. Named quota periods retain individual dates, extra provider fields are the last supplementary set. An inherited full-until has no matching old period left. Times are Unix milliseconds, zero reset and the maximum restriction mean unknown; usage is in millionths. Reading issues no provider requests.", example = crate::examples::status)]
     Status { page: PageRequest },
+    #[reads(ACCOUNTS, LIMITS, REASONS)]
+    #[ask(Reply::Limits(PageResponse<crate::LimitReason>))]
+    #[tool_query(description = "Each account's limit as its provider stated it when it refused a call: until when the account is refused (unix milliseconds; null when it is not refused now) and which limit the provider said was hit (item: the window's name as its usage names it, null when the provider named none) with the provider's words; a page at a time.", example = crate::examples::limits)]
+    Limits { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -162,6 +174,7 @@ pub enum Reply {
     Availability(Availability),
     Queued(PageResponse<halo_queue::Queued>),
     Status(PageResponse<AccountStatus>),
+    Limits(PageResponse<LimitReason>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -215,6 +228,7 @@ pub const ON_NODE: Set<(Vec<u8>, Key)> = Set::new("on/");
 pub const SEALED: Map<Key, Vec<u8>> = Map::new("sealed/");
 pub const WAITING: Set<(Vec<u8>, Key)> = Set::new("waiting/");
 const LIMITS: Map<Key, u64> = Map::new("limited/");
+const REASONS: Map<Key, Limit> = Map::new("limit-reason/");
 const WINDOWS: Map<Key, Window> = Map::new("window/");
 const USED: Map<Key, u64> = Map::new("used/");
 const UNHEARD: Set<Vec<u8>> = Set::new("unheard/");
@@ -313,6 +327,7 @@ impl Program for Model {
         ASSIGNMENTS.table(),
         EVIDENCE.table(),
         CHECKS.table(),
+        REASONS.table(),
     ];
 
     fn tools() -> Tools {
@@ -348,6 +363,7 @@ impl Program for Model {
             )?)),
             Query::Call { id } => Ok(Reply::Call(halo_queue::row(ctx, id)?)),
             Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
+            Query::Limits { page } => Ok(Reply::Limits(limits_of(ctx, &page)?)),
             Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
             Query::Opener => Ok(Reply::Opener(config(ctx)?.opener)),
             Query::Order { provider } => Ok(Reply::Order(names(&ordered(ctx, &provider)?))),
@@ -668,6 +684,7 @@ fn register(
         SEALED.put(ctx, &key, &account.sealed);
         WAITING.insert(ctx, &(node.clone(), key.clone()));
         LIMITS.remove(ctx, &key);
+        REASONS.remove(ctx, &key);
         WINDOWS.remove(ctx, &key);
         USAGE.remove(ctx, &key);
         VERIFIED.remove(ctx, &key);
@@ -718,6 +735,7 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     SEALED.remove(ctx, &key);
     WAITING.remove(ctx, &(kept.node, key.clone()));
     LIMITS.remove(ctx, &key);
+    REASONS.remove(ctx, &key);
     WINDOWS.remove(ctx, &key);
     USED.remove(ctx, &key);
     USAGE.remove(ctx, &key);
@@ -919,6 +937,10 @@ fn moved_into_the_pool(ctx: &ExecCtx, old: Key, before: Before) -> Result<(), Er
     if let Some(until) = LIMITS.get(ctx, &old)? {
         LIMITS.remove(ctx, &old);
         LIMITS.put(ctx, &key, &until);
+    }
+    if let Some(reason) = REASONS.get(ctx, &old)? {
+        REASONS.remove(ctx, &old);
+        REASONS.put(ctx, &key, &reason);
     }
     USED.remove(ctx, &old);
     Ok(())
@@ -1475,6 +1497,22 @@ fn usage_of(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<AccountUs
             reading: last.map(|last| last.reading),
             answered: counts.answered,
             limited: counts.limited,
+        })
+    })
+}
+
+fn limits_of(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<LimitReason>, Error> {
+    let page = page.bounded(u64::from(MAX_PAGE));
+    let as_of = ctx.env().time;
+    ACCOUNTS.range(ctx, &page)?.try_map(|(key, _)| {
+        let until = LIMITS.get(ctx, &key)?.filter(|until| *until > as_of);
+        let limit = REASONS.get(ctx, &key)?.filter(|_| until.is_some());
+        let (provider, name) = key;
+        Ok(LimitReason {
+            provider,
+            name,
+            until,
+            limit,
         })
     })
 }

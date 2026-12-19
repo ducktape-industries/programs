@@ -864,3 +864,17 @@ fn a_direct_reading_is_the_providers_whole_set_of_its_own_windows() {
         .collect();
     assert_eq!(names, ["seven_day", "unified/opus"]);
 }
+
+#[test]
+fn an_item_no_wire_knows_reaches_the_stored_record_under_its_own_name() {
+    let chain = chain();
+    chain.at(2, 10);
+    login(&chain);
+    let body = br#"{"seven_day":{"utilization":40.0,"resets_at":"2026-12-05T01:00:00Z"},"seven_day_fable":{"utilization":100.0,"resets_at":"2026-12-06T01:00:00Z"},"extra_usage":{"is_enabled":true,"utilization":12.5}}"#;
+    let windows = crate::usage::windows_of(crate::usage::Source::ClaudeLogin, 200, body).unwrap();
+    report(&chain, NODE, "login", windows);
+    let periods = status_row(&chain).observations.periods.into_iter();
+    let mut names: Vec<String> = periods.map(|period| period.window.name).collect();
+    names.sort();
+    assert_eq!(names, ["extra_usage", "seven_day", "seven_day_fable"]);
+}

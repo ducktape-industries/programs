@@ -4,7 +4,7 @@ use halo_queue::Assigned;
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
-use crate::answer::{Asking, Summary, body_of, merged_into, named, periods};
+use crate::answer::{Asking, Summary, body_of, limited_report, merged_into, named, periods};
 use crate::kept;
 use crate::opening;
 use crate::reply::Replying;
@@ -876,4 +876,47 @@ fn only_a_known_account_period_is_global_and_seconds_become_milliseconds() {
     )];
     assert_eq!(periods(Provider::Anthropic, &unknown)[0].reset, 0);
     assert_eq!(reset_of(Provider::Anthropic, &unknown), Some(u64::MAX));
+}
+
+#[test]
+fn a_limit_its_provider_names_reports_which_and_waits_for_that_windows_reset() {
+    let headers: Vec<(String, String)> = [
+        ("anthropic-ratelimit-unified-status", "rejected"),
+        ("anthropic-ratelimit-unified-7d-status", "rejected"),
+        ("anthropic-ratelimit-unified-7d-utilization", "1.0"),
+        ("anthropic-ratelimit-unified-7d-reset", "1797847200"),
+        ("anthropic-ratelimit-unified-7d_oi-status", "allowed"),
+        ("anthropic-ratelimit-unified-7d_oi-utilization", "0.25"),
+        ("anthropic-ratelimit-unified-7d_oi-reset", "1797847200"),
+    ]
+    .iter()
+    .map(|(name, value)| (name.to_string(), value.to_string()))
+    .collect();
+    let windows = periods(Provider::Anthropic, &headers);
+    let evidence = contract::Evidence {
+        windows: windows.clone(),
+        ..contract::Evidence::default()
+    };
+    let body = br#"{"type":"error","error":{"type":"rate_limit_error","message":"limited"}}"#;
+    let failure = model_wire::adapt::refused(Provider::Anthropic, 429, &headers, body, 1000);
+    let refused = contract::usage::refused_until(&windows, 1000);
+    let Some(Report::LimitedBy { until, limit, .. }) = limited_report(&evidence, failure, refused)
+    else {
+        panic!("a named limit reports which");
+    };
+    assert_eq!(until, Some(1_797_847_200_000));
+    assert_eq!(limit.item.as_deref(), Some("seven_day"));
+    let unnamed = model_wire::adapt::refused(Provider::Anthropic, 429, &[], body, 1000);
+    assert_eq!(limited_report(&evidence, unnamed, None), None);
+    let quota = br#"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"quota","details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel"}]}]}}"#;
+    let endless = model_wire::adapt::refused(Provider::Google, 429, &[], quota, 1000);
+    assert_eq!(
+        endless.limit.as_deref(),
+        Some("GenerateRequestsPerMinutePerProjectPerModel")
+    );
+    assert_eq!(
+        limited_report(&evidence, endless, None),
+        None,
+        "a limit named with no end leaves the account in rotation and answers the caller"
+    );
 }

@@ -273,11 +273,19 @@ fn a_safety_stop_is_a_refusal_and_a_cut_stream_is_dropped() {
 fn refusals_read_googles_status_and_retry_delay() {
     let limited = json!({ "error": {
         "code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota",
-        "details": [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "30s" }],
+        "details": [
+            { "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+              "violations": [{ "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] },
+            { "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "30s" },
+        ],
     }});
     let failure = google::refused(429, &[], limited.to_string().as_bytes(), 1000);
     assert_eq!(failure.class, Class::Limited);
     assert_eq!(failure.reset, Some(1030));
+    assert_eq!(
+        failure.limit.as_deref(),
+        Some("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+    );
     let key = json!({ "error": {
         "code": 400, "status": "INVALID_ARGUMENT", "message": "API key not valid.",
         "details": [{ "reason": "API_KEY_INVALID" }],
