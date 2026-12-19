@@ -12,7 +12,7 @@ use crate::{Conversation, Pane, words};
 pub(crate) fn name(chat: &Conversation, author: &Principal) -> String {
     match (chat.names.ready(), author) {
         (Some(names), author) => names.member(author),
-        (None, Principal::Account(number)) => format!("account {number}"),
+        (None, Principal::Account(_)) => String::new(),
         (None, Principal::Root) => "the system".to_owned(),
     }
 }

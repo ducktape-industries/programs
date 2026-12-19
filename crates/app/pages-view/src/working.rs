@@ -110,8 +110,9 @@ impl Pages {
             let Some(block) = block_at(&work.place) else {
                 continue;
             };
-            let name =
-                (self.names.get(&work.agent).cloned()).unwrap_or_else(|| work.agent.to_string());
+            let name = self
+                .roster
+                .member(&conversations::Principal::Account(work.agent));
             marks.entry(block).or_default().push(Shown::of(
                 work,
                 self.turns.of(work.conversation),

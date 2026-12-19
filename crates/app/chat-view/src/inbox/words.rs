@@ -28,7 +28,3 @@ pub(crate) fn open_in(place: &str) -> String {
 pub(crate) fn not_saved(said: &str) -> String {
     format!("Saved didn't change: {said}")
 }
-
-pub(crate) fn account(number: u64) -> String {
-    format!("account {number}")
-}

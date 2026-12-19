@@ -94,10 +94,11 @@ fn ink(tone: Tone, theme: &Theme) -> Hsla {
 
 fn name(chat: &Conversation, account: u64) -> String {
     let principal = chat::Principal::Account(account);
-    match chat.names.ready() {
-        Some(names) => names.member(&principal),
-        None => format!("account {account}"),
-    }
+    let not_heard_yet = conversations::view::Names::empty();
+    chat.names
+        .ready()
+        .unwrap_or(&not_heard_yet)
+        .member(&principal)
 }
 
 pub(crate) fn piece(

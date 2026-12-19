@@ -70,9 +70,20 @@ pub(crate) async fn roots(
     ::conversations::view::roots(ask, at, viewer, below, limit, limit as u64).await
 }
 
+pub(crate) const KEPT_ROSTER: &str = "roster";
+
 pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
+    let accounts = host
+        .query_all(|after| identity::ask::List {
+            page: identity::PageRequest {
+                after,
+                ..identity::PageRequest::every()
+            },
+        })
+        .await?;
+    view::store::set(&host, KEPT_ROSTER, Some(&accounts));
     let links = host.clone();
-    ::conversations::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
+    ::conversations::view::named(accounts, move |ask| links.query(ask)).await
 }
 
 pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, Error> {

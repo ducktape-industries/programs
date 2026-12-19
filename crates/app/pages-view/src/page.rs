@@ -242,6 +242,19 @@ impl Pages {
     }
 
     pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
+        let kept = store::kept_names(cx.host());
+        cx.land(kept, |view, kept, cx| {
+            let Ok(Some((names, roster))) = kept else {
+                return;
+            };
+            if view.roster.heard() {
+                return;
+            }
+            view.names = names;
+            view.roster = roster;
+            cx.notify();
+        })
+        .detach();
         let read = store::names(cx.host());
         cx.land(read, |view, names, cx| {
             if let Ok((names, roster)) = names {

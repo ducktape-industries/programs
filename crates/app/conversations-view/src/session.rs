@@ -5,7 +5,7 @@ use view::methods::KeyState;
 use view::prelude::*;
 
 use crate::Conversation;
-use crate::queries::{ownerships, roster};
+use crate::queries::{KEPT_ROSTER, ownerships, roster};
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +117,22 @@ impl Conversation {
     // read again with the ones on screen kept.
     pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
+        if self.names.ready().is_none() {
+            let kept = view::store::get::<Vec<identity::Account>>(&host, KEPT_ROSTER);
+            cx.land(kept, |chat, kept, cx| {
+                let Ok(Some(accounts)) = kept else {
+                    return;
+                };
+                let seeded = conversations::view::Names::from_accounts(accounts);
+                chat.names = match std::mem::take(&mut chat.names) {
+                    Loadable::Loading(read) => Loadable::Reloading(seeded, read),
+                    Loadable::Idle | Loadable::Failed(_) => Loadable::Ready(seeded),
+                    shown => shown,
+                };
+                cx.notify();
+            })
+            .detach();
+        }
         cx.load(self, roster(host.clone()), |chat| &mut chat.names);
         cx.load(self, ownerships(host), |chat| &mut chat.ownerships);
     }

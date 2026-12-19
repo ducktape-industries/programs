@@ -235,13 +235,6 @@ pub(crate) fn agent(names: &Names, principal: &Principal) -> bool {
     )
 }
 
-pub(crate) fn unnamed(peer: &Principal) -> String {
-    match peer {
-        Principal::Account(account) => words::account(*account),
-        Principal::Root => "root".into(),
-    }
-}
-
 static NO_NAMES_HEARD_YET: Names = Names::empty();
 
 impl Inbox {

@@ -94,6 +94,7 @@ pub struct Names {
     handles: BTreeMap<u64, String>,
     issued: BTreeMap<(LinkId, u64), u64>,
     networks: BTreeMap<u64, String>,
+    heard: bool,
 }
 
 impl Names {
@@ -104,7 +105,12 @@ impl Names {
             handles: BTreeMap::new(),
             issued: BTreeMap::new(),
             networks: BTreeMap::new(),
+            heard: false,
         }
+    }
+
+    pub fn heard(&self) -> bool {
+        self.heard
     }
 
     fn hold(&mut self, profile: Profile) {
@@ -156,7 +162,10 @@ impl Names {
     }
 
     pub fn from_accounts(accounts: impl IntoIterator<Item = identity::Account>) -> Self {
-        let mut names = Self::empty();
+        let mut names = Self {
+            heard: true,
+            ..Self::empty()
+        };
         for account in accounts {
             if !identity::view::account_listed(&account) {
                 names.revoked.insert(account.number);
@@ -167,7 +176,10 @@ impl Names {
     }
 
     pub fn from_roster(roster: impl IntoIterator<Item = Profile>) -> Self {
-        let mut names = Self::empty();
+        let mut names = Self {
+            heard: true,
+            ..Self::empty()
+        };
         for profile in roster {
             let revoked = matches!(
                 profile.kind,
@@ -229,9 +241,10 @@ impl Names {
     }
 
     pub fn member(&self, principal: &Principal) -> String {
-        let name = match self.name(principal) {
-            Some(name) => name.to_owned(),
-            None => unnamed(principal),
+        let name = match (self.name(principal), self.heard) {
+            (Some(name), _) => name.to_owned(),
+            (None, true) => unnamed(principal),
+            (None, false) => not_heard_yet(principal),
         };
         match self.note(principal) {
             Some(note) => format!("{name} ({note})"),
@@ -248,10 +261,16 @@ impl Names {
 
     pub fn mention(&self, principal: &Principal) -> String {
         match principal {
-            Principal::Account(account) => self
-                .name(principal)
-                .filter(|name| !name.is_empty())
-                .map_or_else(|| format!("@account-{account}"), |name| format!("@{name}")),
+            Principal::Account(account) => {
+                match (
+                    self.name(principal).filter(|name| !name.is_empty()),
+                    self.heard,
+                ) {
+                    (Some(name), _) => format!("@{name}"),
+                    (None, true) => format!("@account-{account}"),
+                    (None, false) => "@".into(),
+                }
+            }
             Principal::Root => "@system".into(),
         }
     }
@@ -273,6 +292,13 @@ pub fn unnamed(principal: &Principal) -> String {
     match principal {
         Principal::Account(number) => format!("account {number}"),
         Principal::Root => "system".into(),
+    }
+}
+
+fn not_heard_yet(principal: &Principal) -> String {
+    match principal {
+        Principal::Account(_) => String::new(),
+        Principal::Root => unnamed(principal),
     }
 }
 
@@ -483,4 +509,25 @@ pub fn parts_written(
         }
     }
     parts
+}
+
+#[cfg(test)]
+mod names_tests {
+    use super::*;
+
+    #[test]
+    fn an_account_is_drawn_by_its_number_only_once_a_read_roster_leaves_it_unnamed() {
+        let seven = Principal::Account(7);
+        assert_eq!(Names::empty().member(&seven), "");
+        assert_eq!(Names::empty().member(&Principal::Root), "system");
+        let heard = Names::from_roster([Profile {
+            number: 8,
+            name: "ada".into(),
+            kind: Kind::User,
+        }]);
+        assert_eq!(heard.member(&seven), "account 7");
+        assert_eq!(Names::empty().mention(&seven), "@");
+        assert_eq!(heard.mention(&seven), "@account-7");
+        assert_eq!(heard.name(&Principal::Account(8)), Some("ada"));
+    }
 }

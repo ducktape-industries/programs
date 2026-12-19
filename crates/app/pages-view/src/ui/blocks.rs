@@ -442,7 +442,7 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
 }
 
 fn name_of(view: &Pages, by: u64) -> String {
-    (view.names.get(&by).cloned()).unwrap_or_else(|| by.to_string())
+    view.roster.member(&conversations::Principal::Account(by))
 }
 
 fn section_marks(view: &Pages, head: u64, section: &Section, k: &Kit) -> Option<AnyElement> {

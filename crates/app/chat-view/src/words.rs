@@ -130,7 +130,7 @@ pub(crate) const CONVERSATION_DETAILS: &str = "Conversation details";
 pub(crate) const THREAD: &str = "Thread";
 
 pub(crate) fn unreadable_names(why: &str) -> String {
-    format!("Couldn’t read who’s who, so people show as account numbers: {why}")
+    format!("Couldn’t read who’s who, so people show without their names: {why}")
 }
 
 pub(crate) fn gate(gate: Gate, failure: &str) -> String {

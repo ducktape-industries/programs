@@ -9,6 +9,8 @@ use crate::Chat;
 use crate::choices::{Choice, choices};
 use crate::queries::{channels, named_accounts, narrowed, roster};
 
+const KEPT_ROSTER: &str = "roster";
+
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Gate {
@@ -111,8 +113,27 @@ impl Chat {
         if self.faces.pictures.is_none() {
             self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         }
+        self.seed_names(cx);
         self.read_roster(cx);
         self.read_narrowed(cx);
+    }
+
+    fn seed_names(&mut self, cx: &mut Context<Self>) {
+        if self.names.ready().is_some() {
+            return;
+        }
+        let kept = view::store::get::<Vec<identity::Account>>(&cx.host(), KEPT_ROSTER);
+        cx.land(kept, |chat, kept, cx| {
+            let Ok(Some(accounts)) = kept else {
+                return;
+            };
+            if chat.names.ready().is_some() {
+                return;
+            }
+            chat.names = Loadable::Ready(Names::from_accounts(accounts));
+            cx.notify();
+        })
+        .detach();
     }
 
     pub(crate) fn identity_moved(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
@@ -218,6 +239,7 @@ impl Chat {
             cx.notify();
         }
         if self.names.ready() != Some(&names) {
+            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.accounts));
             self.names = Loadable::Ready(names);
             cx.notify();
             self.settle(crate::settle::Moved::NAMES, cx);

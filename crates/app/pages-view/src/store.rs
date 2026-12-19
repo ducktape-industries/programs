@@ -176,10 +176,27 @@ pub(crate) async fn names(host: Host) -> Result<(Names, conversations::view::Nam
             },
         })
         .await?;
-    let shown = accounts
-        .iter()
-        .map(|account| (account.number, account.card.name.clone()))
-        .collect();
+    ::view::store::set(&host, KEPT_ROSTER, Some(&accounts));
+    let shown = shown(&accounts);
     let roster = conversations::view::named(accounts, |ask| host.query(ask)).await?;
     Ok((shown, roster))
+}
+
+pub(crate) const KEPT_ROSTER: &str = "roster";
+
+pub(crate) fn shown(accounts: &[identity::Account]) -> Names {
+    accounts
+        .iter()
+        .map(|account| (account.number, account.card.name.clone()))
+        .collect()
+}
+
+pub(crate) async fn kept_names(
+    host: Host,
+) -> Result<Option<(Names, conversations::view::Names)>, Error> {
+    let kept = ::view::store::get::<Vec<identity::Account>>(&host, KEPT_ROSTER).await?;
+    Ok(kept.map(|accounts| {
+        let shown = shown(&accounts);
+        (shown, conversations::view::Names::from_accounts(accounts))
+    }))
 }

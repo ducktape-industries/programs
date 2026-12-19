@@ -100,10 +100,7 @@ fn saved_row(
     let (room, seq) = (crate::place::of(message), message.seq);
     let key = format!("desk-saved-{room}-{seq}");
     let names = desk.names.ready();
-    let author = names.map_or_else(
-        || crate::inbox::unnamed(&message.author),
-        |names| names.member(&message.author),
-    );
+    let author = desk.names_heard().member(&message.author);
     let agent = names.is_some_and(|names| crate::inbox::agent(names, &message.author));
     let picture = (message.author.account()).and_then(|account| desk.faces.of(account, cx));
     let opened = room.clone();
