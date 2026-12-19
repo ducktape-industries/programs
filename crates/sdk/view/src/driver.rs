@@ -357,6 +357,12 @@ impl<V: View> Driver<V> {
                 self.app.inner.command_keys.set(Some(command));
                 None
             }
+            wire::Event::Locale { tags } => {
+                self.app.inner.locale.replace(tags);
+                self.app.inner.memos.borrow_mut().forget();
+                self.app.notify();
+                None
+            }
             wire::Event::Media { handler, state } => self.route(handler, &state),
             wire::Event::AnimationFrame {
                 elapsed_micros,

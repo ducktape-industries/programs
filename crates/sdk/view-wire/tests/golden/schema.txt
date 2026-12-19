@@ -1067,6 +1067,8 @@ Event enum
     fault: Str
   45 PressCancel struct
     handler: U32
+  46 Locale struct
+    tags: Seq(Str)
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit

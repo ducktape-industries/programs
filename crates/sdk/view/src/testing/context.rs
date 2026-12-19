@@ -1202,6 +1202,10 @@ impl TestAppContext {
         self.command_keys = command;
         self.run(vec![Event::Keys { command }]);
     }
+    pub fn simulate_locale(&mut self, tags: &[&str]) {
+        let tags = tags.iter().map(|tag| tag.to_string()).collect();
+        self.run(vec![Event::Locale { tags }]);
+    }
     /// Assistive technology asks the node `key` for `action`, which it
     /// advertises.
     pub fn simulate_a11y_action(

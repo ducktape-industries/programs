@@ -25,6 +25,14 @@ is a place this view named, to show again. `Back` needs a press or key (`needs_g
 `link.open` does. A host before this level answers both `unknown_request`: there a view steps
 back inside itself only.
 
+At wire level 87 the host tells a view the reader's languages, `Event::Locale`: BCP 47 tags,
+most wanted first, ahead of the first tick and on every change, as it tells the UTC offset. The
+host owns the fact (the OS's languages, or the one its reader chose); a view reads it through
+the SDK's `Window::language`, which matches the tags against the languages the view offers in
+one place (`view::locale::pick`): the same tag first, else the same language, in the reader's
+order. A view a host never told, a host before this level, or a reader's languages the view
+does not offer: the view reads as it was written. A view before this level is never sent it.
+
 Wire level 85 carried `store.personal` and `store.scan`, which no published host answered;
 level 86 withdraws them. The host carries no preference of any view: a view that shares
 settings across its account's devices seals them into its program's personal Files folder

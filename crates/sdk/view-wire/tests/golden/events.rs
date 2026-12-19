@@ -459,6 +459,9 @@ pub fn every_event() -> Vec<Event> {
             fault: "out of fuel".into(),
         },
         Event::PressCancel { handler: 26 },
+        Event::Locale {
+            tags: vec!["ko-KR".into(), "en".into()],
+        },
     ]
 }
 
@@ -555,6 +558,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::FrameAsked { .. } => "FrameAsked",
         Event::FrameStopped { .. } => "FrameStopped",
         Event::PressCancel { .. } => "PressCancel",
+        Event::Locale { .. } => "Locale",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

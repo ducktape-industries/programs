@@ -312,6 +312,10 @@ pub enum Event {
     PressCancel {
         handler: u32,
     },
+    /// The reader's languages, most wanted first, as BCP 47 tags (`ko-KR`, `en`): a host fact like `Offset`, told ahead of the first tick and on change; a view never told reads as it was written.
+    Locale {
+        tags: Vec<String>,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -396,6 +400,7 @@ impl Event {
             Self::FrameAsked { .. } => crate::FRAME_ASK_LEVEL,
             Self::FrameStopped { .. } => crate::FRAME_STOPPED_LEVEL,
             Self::PressCancel { .. } => crate::PRESS_CANCEL_LEVEL,
+            Self::Locale { .. } => crate::LOCALE_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }

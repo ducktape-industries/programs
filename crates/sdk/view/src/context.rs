@@ -62,6 +62,7 @@ pub(crate) struct AppState {
     /// (`Event::Pointer`): what [`Window::touch`] reads.
     pub touch: Cell<bool>,
     pub command_keys: Cell<Option<bool>>,
+    pub locale: RefCell<Vec<String>>,
     pub animation_frames: RefCell<Vec<(u64, AnimationFrameCallback)>>,
     pub next_animation_frame: Cell<u64>,
     pub event_at: Cell<Option<std::time::Duration>>,
@@ -109,6 +110,7 @@ impl App {
                 rem: Cell::new(gpui::px(crate::design::ROOT as f32)),
                 touch: Cell::default(),
                 command_keys: Cell::default(),
+                locale: RefCell::default(),
                 animation_frames: RefCell::default(),
                 next_animation_frame: Cell::new(0),
                 event_at: Cell::new(None),
