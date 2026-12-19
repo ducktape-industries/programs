@@ -25,6 +25,8 @@ forge = { path = "../forge" }
 huddle = { path = "../huddle" }
 speech = { path = "../../halo-extension-speech/chain" }
 identity = { path = "../../system/identity" }
+# the words a notice is shown in, the same on every reader
+notice-words = { path = "../../lib/notice-words" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 borsh.workspace = true

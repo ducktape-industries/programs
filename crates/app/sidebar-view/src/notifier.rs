@@ -471,7 +471,7 @@ async fn notice_of(
         true => said(host, &source.id).await?,
         false => None,
     };
-    let body = body(said, words(&change.reason));
+    let body = notice_words::body(&change.reason, said.as_ref());
     Ok(Some(NoticeOfChange {
         seq: change.seq,
         fresh,
@@ -566,12 +566,10 @@ async fn place_of(
     Ok(Some(place.map_or_else(|| source.clone(), |at| at.resource)))
 }
 
-enum Said {
-    Update(String),
-    By(String, String),
-}
-
-async fn said(host: &Host, message_id: &str) -> Result<Option<Said>, view::host::Error> {
+async fn said(
+    host: &Host,
+    message_id: &str,
+) -> Result<Option<notice_words::Said>, view::host::Error> {
     let asked = conversations::ask::MessageById {
         message_id: message_id.to_owned(),
     };
@@ -585,42 +583,12 @@ async fn said(host: &Host, message_id: &str) -> Result<Option<Said>, view::host:
         return Ok(None);
     };
     let text = match row.notice() {
-        Some(notice) => &notice.detail,
-        None => &row.text,
+        Some(notice) => notice.detail.clone(),
+        None => row.text.clone(),
     };
-    let line = text.lines().next().unwrap_or_default().to_owned();
-    match profile.kind {
-        identity::Kind::System(_) => Ok(Some(Said::Update(line))),
-        _ => Ok(Some(Said::By(profile.name, line))),
-    }
-}
-
-fn body(said: Option<Said>, words: String) -> String {
-    match said {
-        _ if words.is_empty() => words,
-        Some(Said::Update(update)) if update.is_empty() => words,
-        Some(Said::Update(update)) => update,
-        Some(Said::By(sender, line)) if line.is_empty() => format!("{sender}: {words}"),
-        Some(Said::By(sender, line)) => format!("{sender}: {line}"),
-        None => words,
-    }
-}
-
-fn words(reason: &Reason) -> String {
-    match reason {
-        Reason::Mention => "Mentioned you".into(),
-        Reason::Assignment => "Assigned to you".into(),
-        Reason::Authorship | Reason::Ownership => "Yours".into(),
-        Reason::Credit => "Credited to you".into(),
-        Reason::Result => "A result for you".into(),
-        Reason::Report => "A report for you".into(),
-        Reason::Defined(word) => match word.as_str() {
-            conversations::attributed::DIRECT => "Sent you a message".into(),
-            conversations::attributed::THREAD => "Replied in a thread you are in".into(),
-            conversations::attributed::WATCH => "New in a conversation you watch".into(),
-            conversations::attributed::CHANNEL => "Called everyone in the room".into(),
-            conversations::attributed::HERE => "Called everyone here".into(),
-            other => other.to_owned(),
-        },
-    }
+    let by = match profile.kind {
+        identity::Kind::System(_) => None,
+        _ => Some(profile.name),
+    };
+    Ok(Some(notice_words::Said { by, text }))
 }

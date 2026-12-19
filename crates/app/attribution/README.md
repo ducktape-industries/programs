@@ -54,7 +54,9 @@ they are, so a number read from `ChangesToAfter` resumes `Notices`. Something of
 follows the rows themselves, `notice/<recipient>/<seq>` and `live-notice/<recipient>/<seq
 counted down>`, which the contract's `tables` name. Where a reader is among its notices is the
 reader's own: nothing here says what an account has read. A notice carries no words: a reader
-composes them from the change's object with the queries it may ask of that object's program.
+composes them from the change's object with the queries it may ask of that object's program,
+and words them by the one rule every reader shares, `crates/lib/notice-words`: the reason's
+words, or who said the notice's message and its first line.
 
 `IndexNotices` fills the notices for changes recorded before attribution kept them, `limit`
 changes a call, answering whether the walk is done: an addition another than its recipient

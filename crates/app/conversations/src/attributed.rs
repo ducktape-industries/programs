@@ -12,16 +12,9 @@ use crate::listen::{InRoom, in_room, listeners, manager, watchers};
 use crate::state::{MESSAGE_IDS, message};
 use crate::{AccountNumber, Block, Kind, Mark, MsgRow, Principal, RoomMention};
 
-pub const MESSAGE: &str = "message";
-pub const DIRECT: &str = "direct";
-pub const THREAD: &str = "thread";
-pub const LISTEN: &str = "listen";
-pub const WATCH: &str = "watch";
-pub const AGENTS: &str = "agents";
-pub const CHANNEL: &str = "channel";
-pub const HERE: &str = "here";
-pub const NOTICE: &str = "notice";
-pub const REACTION: &str = "reaction";
+pub use conversations_contract::attributed::{
+    AGENTS, CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH,
+};
 
 pub fn addressed(reason: &Reason) -> bool {
     match reason {

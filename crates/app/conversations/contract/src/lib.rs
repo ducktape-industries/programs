@@ -2,6 +2,7 @@
 //! address, a message's blocks and notices, and the access a host answers for its resources.
 pub mod access;
 pub mod address;
+pub mod attributed;
 pub mod citations;
 pub mod message;
 pub mod text;
