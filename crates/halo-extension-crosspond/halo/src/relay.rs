@@ -3,6 +3,7 @@
 //! fetched back when no halo of ours has an address; a frame under a set the receiving link does not
 //! trust goes after the headers of the set changes between; a link without a peer confirms or joins.
 use abi::prove::{Asked, Change, Changes, Found, Prove};
+use abi::role::halo::Lock;
 use abi::{AccountNumber, BlobId, NetworkId};
 use crosspond::{Genesis, placed};
 use crosspond_contract::{
@@ -29,13 +30,23 @@ pub(crate) async fn every_link(ctx: &Ctx) -> Result<(), Error> {
     loop {
         let (links, next) = placed::relays(ctx, &crosspond, after)?;
         for (link, relays) in links {
-            ran.push(relay(ctx, link, &relays).await);
+            ran.push(alone(ctx, link, &relays).await);
         }
         let Some(next) = next else {
             return ran.into_iter().collect();
         };
         after = Some(next);
     }
+}
+
+pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
+    let name = format!("relay/{link}").into_bytes();
+    if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
+        return Ok(());
+    }
+    let relayed = relay(ctx, link, relays).await;
+    hosted::unlock(ctx, name).await?;
+    relayed
 }
 
 async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {

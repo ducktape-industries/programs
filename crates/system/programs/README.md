@@ -702,6 +702,12 @@ is asked with the `QUERY` host call, `ctx.call_raw(QUERY, QueryAsk { program, qu
 awaited; a program's `Query` sent through `ctx.query` there does not decode as a `Scan`, and the
 run is refused.
 
+A halo hands its placement a run for every new head without waiting for the last one to end;
+only a run that takes the `HOLD` host call makes the next head wait. Work that must not overlap
+itself, such as one conversation with a linked network's relay, takes the `LOCK` host call with a
+name for that work (`relay/<link>`), and a run that finds it `Busy` leaves the work to a later
+head. A lock is this placement's alone and is given back at the latest when its run ends.
+
 **An emit is a write** the target runs in this frame, as a message from
 this program, once your handler returns Ok; messages run in emit order,
 each before the next, depth first, at most 11 deep (the kernel's `MAX_DEPTH`; duckpond and sealpond nest 8 deep until a roll announces the height they switch at). `ctx.emit(target, &op,

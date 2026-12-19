@@ -502,3 +502,45 @@ fn a_placed_relay_asks_a_programs_answer_through_the_query_host_call_not_a_row_r
     };
     assert_eq!(asked.query, abi::encode(&speaking));
 }
+
+struct Relays;
+
+impl program::Program for Relays {
+    const NAME: &'static str = "relays";
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl program::Awaiting for Relays {
+    async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
+        crate::relay::alone(&ctx, FAR, &[]).await
+    }
+}
+
+#[test]
+fn a_links_relay_opens_nothing_while_an_earlier_run_still_holds_its_lock() {
+    let host = program::MockHost::default();
+    let exec = host.exec(program::MockHost::env("relays"));
+    let program::awaiting::Step::Parked(parked) = program::awaiting::start::<Relays>(exec, &[])
+    else {
+        panic!("a relay asks for its link's lock before anything else");
+    };
+    let calls = host.take_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].target, abi::role::halo::LOCK);
+    let asked: abi::role::halo::LockAsk = abi::decode(&calls[0].payload).unwrap();
+    let abi::role::halo::LockAsk::Take { name } = asked else {
+        panic!("a relay takes its link's lock");
+    };
+    assert_eq!(name, b"relay/5".to_vec());
+    let busy = Ok(abi::encode(&abi::role::halo::Lock::Busy));
+    let env = program::MockHost::env("relays");
+    let step = program::awaiting::resume(parked, env, calls[0].ticket, busy);
+    assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
+    assert!(host.take_calls().is_empty());
+}
