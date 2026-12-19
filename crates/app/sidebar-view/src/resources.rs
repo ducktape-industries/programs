@@ -373,7 +373,6 @@ fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let lock = design::icon("lock", ladder.icon_row);
     div()
         .id(SharedString::from(format!("{id}-kept")))
-        .aria_label("Only you can read what is here")
         .child(design::sidebar_lead(lock, false, theme))
 }
 
@@ -388,8 +387,12 @@ fn folder(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    design::sidebar_folder(id.clone(), active, depth, ladder, theme)
-        .aria_expanded(unfolded)
+    let row = design::sidebar_folder(id.clone(), active, depth, ladder, theme);
+    let row = match kept {
+        true => row.aria_description("Only you can read what is here"),
+        false => row,
+    };
+    row.aria_expanded(unfolded)
         .child(design::sidebar_folder_name(name.to_owned(), false, theme))
         .children(kept.then(|| kept_mark(&id, ladder, theme)))
         .child(design::sidebar_fold(
