@@ -408,6 +408,14 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             change.next.version,
             design::grouped(change.next.from)
         ),
+        Motion::Core(core) => {
+            let platforms: Vec<&str> = core.platforms.iter().map(|it| it.name.as_str()).collect();
+            format!(
+                "Adopt the node and halo binaries of protocol {} for {}",
+                core.version,
+                platforms.join(", ")
+            )
+        }
     }
 }
 

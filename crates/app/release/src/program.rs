@@ -1,0 +1,147 @@
+//! The program: every op and query handed to its rule, and the release protocol's entry, through
+//! which a linked network's release follows a channel and tells its releases.
+use ::program::tools::Tools;
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use protocol::{Peer, Speaks};
+use release_protocol::{Answer, ReleasePeer, Released};
+
+use crate::rules::{self, Publishing, Subscribing};
+use crate::state::{
+    ARRIVALS, CAUGHT_UP_TO, FOLLOWS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING,
+    PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS,
+};
+use crate::{Op, PROGRAM, Query, Reply};
+
+pub struct Release;
+
+impl ReleasePeer for Release {
+    fn follow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
+        rules::followed(ctx, peer, channel)
+    }
+
+    fn unfollow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
+        rules::unfollowed(ctx, peer, channel)
+    }
+
+    fn released(
+        ctx: &ExecCtx,
+        peer: &Peer,
+        released: Released,
+    ) -> Result<release_protocol::Arrival, Error> {
+        rules::released(ctx, peer, released)
+    }
+}
+
+impl Speaks<release_protocol::Release> for Release {
+    fn take(ctx: &ExecCtx, peer: &Peer, op: release_protocol::Op) -> Result<Answer, Error> {
+        release_protocol::take::<Release>(ctx, peer, op)
+    }
+}
+
+impl Program for Release {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+
+    const TABLES: &'static [::program::schema::Table] = &[
+        NEXT_IN.table(),
+        PUBLISHED.table(),
+        NEWEST.table(),
+        SUBSCRIBERS.table(),
+        SENT_TO.table(),
+        CAUGHT_UP_TO.table(),
+        FOLLOWS.table(),
+        SOURCES.table(),
+        NEXT_ARRIVAL.table(),
+        ARRIVALS.table(),
+        LATEST.table(),
+        NOTES.table(),
+        PENDING.table(),
+    ];
+
+    const CROSSPOND: Option<::program::crosspond::Entry> =
+        Some(protocol::entry!(Release: release_protocol::Release));
+
+    fn tools() -> Tools {
+        Tools::of::<Op, Query>()
+    }
+
+    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        match op {
+            Op::Publish {
+                channel,
+                what,
+                note,
+                source,
+                tag,
+            } => rules::publish(
+                ctx,
+                Publishing {
+                    channel,
+                    what,
+                    note,
+                    source,
+                    tag,
+                },
+            ),
+            Op::Follow {
+                link,
+                channel,
+                auto,
+                ring,
+            } => rules::follow(
+                ctx,
+                Subscribing {
+                    link,
+                    channel,
+                    auto,
+                    ring,
+                },
+            ),
+            Op::Unfollow { link, channel } => rules::unfollow(ctx, link, channel),
+            Op::Settings {
+                link,
+                channel,
+                auto,
+                ring,
+            } => rules::settings(ctx, link, channel, auto, ring),
+            Op::Source {
+                subject,
+                link,
+                channel,
+            } => rules::source(ctx, subject, link, channel),
+            Op::Go { arrival } => rules::go(ctx, arrival),
+            Op::Withdraw { arrival } => rules::withdraw(ctx, arrival),
+            Op::Send { channel, n } => rules::send(ctx, channel, n),
+            Op::CatchUp { channel, link } => rules::catch_up(ctx, channel, link),
+            Op::Answered {
+                link,
+                channel,
+                delivery,
+            } => rules::answered(ctx, link, channel, delivery),
+            Op::Carried { arrival, carried } => rules::carried(ctx, arrival, carried),
+        }
+    }
+
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        rules::replied(ctx, id, outcome)
+    }
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        match query {
+            Query::Published { channel, page } => {
+                Ok(Reply::Published(rules::published(ctx, channel, &page)?))
+            }
+            Query::Release { channel, n } => Ok(Reply::Release(PUBLISHED.get(ctx, &(channel, n))?)),
+            Query::Subscribers { channel, page } => {
+                Ok(Reply::Subscribers(rules::subscribers(ctx, channel, &page)?))
+            }
+            Query::Follows { page } => Ok(Reply::Follows(rules::follows(ctx, &page)?)),
+            Query::Sources { page } => Ok(Reply::Sources(rules::sources(ctx, &page)?)),
+            Query::Arrival { n } => Ok(Reply::Arrival(ARRIVALS.get(ctx, &n)?)),
+            Query::Arrivals { page } => Ok(Reply::Arrivals(rules::arrivals(ctx, &page)?)),
+            Query::Notes { codes } => Ok(Reply::Notes(rules::notes(ctx, codes)?)),
+        }
+    }
+}

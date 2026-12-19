@@ -41,7 +41,7 @@ impl Described for Ops {
             ),
             told(
                 "Vote",
-                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted.",
+                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, name each platform's node and halo binaries for the latest adopted protocol version with Core (every binary held here at its length), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted.",
                 Op::Vote(Motion::Door { open: true }),
             ),
             told(
@@ -115,6 +115,10 @@ pub(crate) fn upgrades() -> Query {
 
 pub(crate) fn speaks() -> Query {
     Query::Speaks { key: KEY.to_vec() }
+}
+
+pub(crate) fn core() -> Query {
+    Query::Core { version: 2 }
 }
 
 pub(crate) fn ballots() -> Query {

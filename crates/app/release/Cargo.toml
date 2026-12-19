@@ -1,0 +1,21 @@
+[package]
+name = "release"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+describe = { path = "../../sdk/describe" }
+identity-contract = { path = "../../system/identity/contract" }
+notifications-contract = { path = "../attribution/contract" }
+program = { path = "../../sdk/program" }
+programs = { path = "../../system/programs" }
+protocol = { path = "../../sdk/protocol" }
+release-protocol = { path = "../../protocols/release" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+blob = { workspace = true }

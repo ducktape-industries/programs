@@ -383,3 +383,13 @@ fn a_request_from_a_link_is_served_once_to_the_halo_that_claimed_it_of_a_blob_of
         code::ALREADY_EXISTS
     );
 }
+
+#[test]
+fn a_protocol_role_is_handed_the_role_a_packet_came_through() {
+    let op = vec![1, 2, 3];
+    let via = Some(PROTOCOL.to_owned());
+    let handed = crate::rules::handed(PROTOCOL, via.clone(), op.clone());
+    let delivered: ::program::crosspond::Delivered = abi::decode(&handed).unwrap();
+    assert_eq!((delivered.via, delivered.op), (via, op.clone()));
+    assert_eq!(crate::rules::handed(PORT, None, op.clone()), op);
+}

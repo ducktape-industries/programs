@@ -1,6 +1,6 @@
 //! The validators program's interface: its members and queries, its ops and votes.
 pub mod protocol;
-use protocol::{Adoption, Import, Start, Upgrade};
+use protocol::{Adoption, Core, Import, Start, Upgrade};
 pub mod tools;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, MAX_MEMBERS, Member, QueryPolicy};
@@ -52,6 +52,8 @@ pub enum Motion {
     },
     ImportProtocol(Box<Import>),
     Upgrade(Upgrade),
+    /// The node and halo binaries of the latest adopted protocol version, per platform.
+    Core(Core),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -164,6 +166,9 @@ pub enum Query {
     #[ask(Reply::Speaks(Vec<String>))]
     #[tool_query(description = "The node-wire extensions a member's node declares it reads, such as stated (stated fetch), in name order; empty for a key that declares none.", example = crate::tools::speaks)]
     Speaks { key: Vec<u8> },
+    #[ask(Reply::Core(Option<Core>))]
+    #[tool_query(description = "The node and halo binaries the vote adopted for protocol version, one entry per platform, each a blob held here by its sha256 id and length; null while it adopted none.", example = crate::tools::core)]
+    Core { version: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -182,6 +187,7 @@ pub enum Reply {
     ProtocolStart(Option<Start>),
     Upgrades(PageResponse<Adoption>),
     Speaks(Vec<String>),
+    Core(Option<Core>),
 }
 
 /// A motion waiting for votes, and the validators that cast one: only

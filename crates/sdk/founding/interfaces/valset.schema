@@ -65,6 +65,88 @@
       }
     ],
     [
+      "Binary",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Core",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u64"
+              ],
+              [
+                "platforms",
+                "Vec<Platform>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Founding",
       {
         "struct": {
@@ -337,8 +419,25 @@
               7,
               "Upgrade",
               "Motion__Upgrade"
+            ],
+            [
+              8,
+              "Core",
+              "Motion__Core"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Motion__Core",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Core"
+            ]
+          }
         }
       }
     ],
@@ -602,6 +701,26 @@
       }
     ],
     [
+      "Option<Core>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Core"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Invite>",
       {
         "enum": {
@@ -829,6 +948,29 @@
       }
     ],
     [
+      "Platform",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "node",
+                "Binary"
+              ],
+              [
+                "halo",
+                "Binary"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -893,6 +1035,11 @@
               11,
               "Speaks",
               "Query__Speaks"
+            ],
+            [
+              12,
+              "Core",
+              "Query__Core"
             ]
           ]
         }
@@ -943,6 +1090,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Core",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u64"
               ]
             ]
           }
@@ -1139,8 +1301,25 @@
               10,
               "Speaks",
               "Reply__Speaks"
+            ],
+            [
+              11,
+              "Core",
+              "Reply__Core"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Core",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Core>"
+            ]
+          }
         }
       }
     ],
@@ -1470,6 +1649,19 @@
       }
     ],
     [
+      "Vec<Platform>",
+      {
+        "sequence": {
+          "elements": "Platform",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<String>",
       {
         "sequence": {
@@ -1563,6 +1755,19 @@
           "length_range": {
             "end": 16,
             "start": 16
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
           },
           "length_width": 0
         }

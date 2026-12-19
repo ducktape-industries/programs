@@ -1075,6 +1075,13 @@ pub(crate) fn settle(
     Ok(())
 }
 
+pub(crate) fn handed(port: &str, via: Option<String>, op: Vec<u8>) -> Vec<u8> {
+    if crate::is_protocol_role(port) {
+        return abi::encode(&::program::crosspond::Delivered { via, op });
+    }
+    op
+}
+
 fn take(
     ctx: &ExecCtx,
     id: LinkId,
@@ -1148,8 +1155,8 @@ fn take(
         key,
         packet: digest,
         step: Step::Issuing {
+            op: handed(&packet.port, packet.via, packet.op),
             port: packet.port,
-            op: packet.op,
         },
     };
     REPLIES.put(ctx, &(asked.program, asked.seq), &parked);

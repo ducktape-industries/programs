@@ -5,6 +5,7 @@ use store::{Item, Map};
 pub const START: Item<Start> = Item::new("protocol/start");
 pub const CHANGES: Map<u64, Adoption> = Map::new("protocol/change/");
 pub const LATEST: Item<u64> = Item::new("protocol/latest");
+pub const CORES: Map<u64, Core> = Map::new("protocol/core/");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Assignment {
@@ -64,6 +65,28 @@ pub struct Upgrade {
 pub struct Adoption {
     pub at: u64,
     pub upgrade: Upgrade,
+}
+
+/// A blob by its sha256 id and length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Binary {
+    pub blob: abi::BlobId,
+    pub len: u64,
+}
+
+/// One platform's node and halo binaries, such as linux-x86_64.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Platform {
+    pub name: String,
+    pub node: Binary,
+    pub halo: Binary,
+}
+
+/// The binaries the vote adopted for a protocol version, one entry per platform.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Core {
+    pub version: u64,
+    pub platforms: Vec<Platform>,
 }
 
 pub fn after_opening(at: u64, epoch_length: u64) -> Option<u64> {

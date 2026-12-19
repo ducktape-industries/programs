@@ -1,7 +1,8 @@
 //! Installing the first protocol and extending it by the validators' existing vote.
-use ::program::{Error, ExecCtx, QueryCtx, decoded, invalid, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, decoded, invalid, is_name, not_found, wrong_state};
 use valset_contract::protocol::{
-    Activation, Adoption, CHANGES, Founding, Import, LATEST, START, Start, Upgrade, after_opening,
+    Activation, Adoption, CHANGES, CORES, Core, Founding, Import, LATEST, START, Start, Upgrade,
+    after_opening,
 };
 
 use crate::{Genesis, Motion, PROGRAM, rules};
@@ -86,6 +87,49 @@ impl Schedule {
         Ok(())
     }
 
+    pub(crate) fn binaries(&self, ctx: &QueryCtx, core: &Core) -> Result<(), Error> {
+        let Self::Recorded { latest, .. } = self else {
+            return Err(wrong_state("the ledger has no initial protocol"));
+        };
+        if core.version != latest.version {
+            return Err(invalid(format!(
+                "binaries are adopted for the latest protocol version, {}, not {}",
+                latest.version, core.version
+            )));
+        }
+        if core.platforms.is_empty() {
+            return Err(invalid("a core names at least one platform"));
+        }
+        let mut named: Vec<&str> = Vec::new();
+        for platform in &core.platforms {
+            if !is_name(&platform.name) {
+                return Err(invalid(format!(
+                    "{:?} is no platform name: 1..=64 of [a-z0-9_-]",
+                    platform.name
+                )));
+            }
+            if named.contains(&platform.name.as_str()) {
+                return Err(invalid(format!(
+                    "platform {} is named twice",
+                    platform.name
+                )));
+            }
+            named.push(&platform.name);
+            for binary in [&platform.node, &platform.halo] {
+                let held = ctx
+                    .blob_stat(binary.blob)
+                    .is_some_and(|header| header.len == binary.len);
+                if !held {
+                    return Err(not_found(format!(
+                        "{:?} of {} bytes ({}) is not held here: hold every binary before the vote",
+                        binary.blob, binary.len, platform.name
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn upgrading(&self, height: u64, upgrade: &Upgrade) -> Result<(), Error> {
         let Self::Recorded {
             latest,
@@ -135,4 +179,22 @@ pub(crate) fn adopt(ctx: &ExecCtx, upgrade: Upgrade) {
     };
     CHANGES.put(ctx, &upgrade.next.from, &adoption);
     LATEST.put(ctx, &upgrade.next.from);
+}
+
+fn core_line(version: u64) -> String {
+    format!("core/{version:020}/")
+}
+
+pub(crate) fn hold(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
+    let line = core_line(core.version);
+    ctx.blob_release_lines(line.clone());
+    for platform in &core.platforms {
+        for binary in [&platform.node, &platform.halo] {
+            let mut held = line.clone().into_bytes();
+            held.extend(abi::encode(&binary.blob));
+            ctx.blob_hold_on(binary.blob, held)?;
+        }
+    }
+    CORES.put(ctx, &core.version, &core);
+    Ok(())
 }

@@ -1,0 +1,151 @@
+//! A working value of each release op and query, as `#[tool_op]` and `#[tool_query]` name them:
+//! what an agent edits rather than build one from the schema.
+use crate::{BlobId, Carried, Code, Delivery, Op, PageRequest, Params, Query, What};
+
+fn code() -> Code {
+    Code {
+        blob: BlobId::Sha256([7; 32]),
+        len: 1_048_576,
+    }
+}
+
+pub(crate) fn publish() -> Op {
+    Op::Publish {
+        channel: "stable".into(),
+        what: What::Program {
+            name: "ducktape-industries/chat".into(),
+            code: code(),
+            params: Params::Kept,
+        },
+        note: "Chat keeps a draft per thread.".into(),
+        source: Some("duck://upstream-0a1b2c3d/@ducktape-industries/forge/programs/commit/0123456789abcdef0123456789abcdef01234567".into()),
+        tag: None,
+    }
+}
+
+pub(crate) fn follow() -> Op {
+    Op::Follow {
+        link: 1,
+        channel: "stable".into(),
+        auto: true,
+        ring: Some(21),
+    }
+}
+
+pub(crate) fn unfollow() -> Op {
+    Op::Unfollow {
+        link: 1,
+        channel: "stable".into(),
+    }
+}
+
+pub(crate) fn settings() -> Op {
+    Op::Settings {
+        link: 1,
+        channel: "stable".into(),
+        auto: false,
+        ring: Some(21),
+    }
+}
+
+pub(crate) fn source() -> Op {
+    Op::Source {
+        subject: "program:ducktape-industries/chat".into(),
+        link: 1,
+        channel: "stable".into(),
+    }
+}
+
+pub(crate) fn go() -> Op {
+    Op::Go { arrival: 1 }
+}
+
+pub(crate) fn withdraw() -> Op {
+    Op::Withdraw { arrival: 1 }
+}
+
+pub(crate) fn send() -> Op {
+    Op::Send {
+        channel: "stable".into(),
+        n: 1,
+    }
+}
+
+pub(crate) fn catch_up() -> Op {
+    Op::CatchUp {
+        channel: "stable".into(),
+        link: 1,
+    }
+}
+
+pub(crate) fn answered() -> Op {
+    Op::Answered {
+        link: 1,
+        channel: "stable".into(),
+        delivery: Delivery {
+            to: 1,
+            seq: 1,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
+pub(crate) fn carried() -> Op {
+    Op::Carried {
+        arrival: 1,
+        carried: Carried {
+            request: 1,
+            blob: code().blob,
+            state: crosspond_contract::Carrying::Received,
+        },
+    }
+}
+
+pub(crate) fn published() -> Query {
+    Query::Published {
+        channel: "stable".into(),
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn release() -> Query {
+    Query::Release {
+        channel: "stable".into(),
+        n: 1,
+    }
+}
+
+pub(crate) fn subscribers() -> Query {
+    Query::Subscribers {
+        channel: "stable".into(),
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn follows() -> Query {
+    Query::Follows {
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn sources() -> Query {
+    Query::Sources {
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn arrival() -> Query {
+    Query::Arrival { n: 1 }
+}
+
+pub(crate) fn arrivals() -> Query {
+    Query::Arrivals {
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn notes() -> Query {
+    Query::Notes {
+        codes: vec![code().blob],
+    }
+}

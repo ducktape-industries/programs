@@ -47,28 +47,39 @@ pub(crate) fn holds(
 }
 
 pub fn by_the_vote_or_the_names_holder(ctx: &QueryCtx, what: &str) -> Result<(), Error> {
+    let name = ctx.env().program.clone();
+    by_the_vote_or_the_holder_of(ctx, &name, what)
+}
+
+pub fn by_the_vote_or_the_holder_of(ctx: &QueryCtx, name: &str, what: &str) -> Result<(), Error> {
     let env = ctx.env();
     if env.authority().is_ok() {
         return Ok(());
     }
-    let programs = env.role(abi::role::PROGRAMS)?.clone();
-    let asked = Query::Owner(env.program.clone());
-    let holder = match ctx.query::<Query, Reply>(programs.clone(), &asked)? {
-        Reply::Owner { holder, .. } => holder,
-        other => return Err(unexpected_reply(&programs, "Owner", &other)),
-    };
     let account = env.sender.as_ref().and_then(Principal::account);
-    let held = match (account, holder) {
-        (Some(account), Some(holder)) => holds(ctx, &holder, account)?,
-        _ => false,
+    let held = match account {
+        Some(account) => holder_lists(ctx, name, account)?,
+        None => false,
     };
     if held {
         return Ok(());
     }
     Err(unauthorized(format!(
-        "only the validators' vote or an account holding the name {} (programs Owner) {what}",
-        env.program
+        "only the validators' vote or an account holding the name {name} (programs Owner) {what}"
     )))
+}
+
+pub fn holder_lists(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<bool, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = Query::Owner(name.to_owned());
+    let holder = match ctx.query::<Query, Reply>(programs.clone(), &asked)? {
+        Reply::Owner { holder, .. } => holder,
+        other => return Err(unexpected_reply(&programs, "Owner", &other)),
+    };
+    match holder {
+        Some(holder) => holds(ctx, &holder, account),
+        None => Ok(false),
+    }
 }
 
 /// An op as a person reads it: a title and its fields. The source of the

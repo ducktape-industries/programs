@@ -126,6 +126,7 @@ impl Program for Valset {
                     .map(|(_, adoption)| adoption),
             ),
             Query::Speaks { key } => Reply::Speaks(speaks(ctx, &key)?),
+            Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
         })
     }
 }

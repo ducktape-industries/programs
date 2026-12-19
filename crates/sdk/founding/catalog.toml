@@ -126,6 +126,13 @@ summary = "asks people to sign one op, sent as them when they approve"
 needs = ["ducktape-industries/attribution"]
 
 [[programs]]
+id = "ducktape-industries/release"
+title = "Releases"
+summary = "publishes program, view and core releases in channels, and takes the channels it follows"
+needs = ["crosspond", "ducktape-industries/attribution", "scheduler"]
+roles = ["crosspond/release"]
+
+[[programs]]
 id = "ducktape-industries/wake"
 title = "Wake"
 summary = "wakes an account on an event"

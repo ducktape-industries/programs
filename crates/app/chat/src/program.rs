@@ -170,20 +170,20 @@ impl Program for Chat {
 
 fn delivered(ctx: &ExecCtx, from: AccountNumber, bytes: &[u8]) -> Result<(), Error> {
     match spoken(bytes) {
-        Some(envelope) => protocol::take::<Chat, Messaging>(ctx, from, envelope),
+        Some((via, envelope)) => protocol::take::<Chat, Messaging>(ctx, from, via, envelope),
         None => Chat::execute(ctx, decoded(bytes)?),
     }
 }
 
 fn judged(ctx: &QueryCtx, from: AccountNumber, bytes: &[u8]) -> Result<Vec<Need>, Error> {
     match spoken(bytes) {
-        Some(envelope) => protocol::judge::<Chat, Messaging>(ctx, from, envelope),
+        Some((via, envelope)) => protocol::judge::<Chat, Messaging>(ctx, from, via, envelope),
         None => crate::gate::needs(ctx, &decoded(bytes)?),
     }
 }
 
-fn spoken(bytes: &[u8]) -> Option<Envelope> {
-    (protocol::opened(bytes).ok()).filter(protocol::speaks::<Messaging>)
+fn spoken(bytes: &[u8]) -> Option<(Option<String>, Envelope)> {
+    (protocol::opened(bytes).ok()).filter(|(_, envelope)| protocol::speaks::<Messaging>(envelope))
 }
 
 fn decoded(bytes: &[u8]) -> Result<Op, Error> {

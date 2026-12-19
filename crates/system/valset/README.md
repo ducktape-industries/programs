@@ -43,3 +43,13 @@ The start is immutable; each new adoption occupies its own first-block key.
 protocol votes to keep old readers working; follow its cursor even on an empty page.
 A competing decision or a closed activation window takes a protocol motion off
 `Ballots`. Pages advance over examined votes, so a page can be empty with a cursor.
+
+`Core` names, for the latest adopted protocol version only, each platform's node and halo
+binaries: a blob held on this network, by its sha256 id and length. A motion naming another
+version, no platform, a platform twice, or a binary not held at its length is refused before
+anyone votes. Enacting it holds every binary (line `core/<version>/`) and keeps the record at
+`protocol/core/<version>`, replacing an earlier one for that version; `Core { version }`
+answers it. Nodes and the app take a version's binaries from this record, never from a file
+outside the chain. A followed network's core release arrives through release
+(`crates/app/release`), which fetches its binaries, and release's ring account asks the
+validators for this vote. `Motions` omits it, as it omits protocol votes.

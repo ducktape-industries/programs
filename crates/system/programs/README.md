@@ -28,7 +28,10 @@ account changes it. A namespace, the owner of
 is set by its namespace's holder alone, which then holds it, and `OwnNamespace { namespace,
 holder }`, sent by its holder or the vote (the vote alone for an unheld one), hands it on.
 Programs that let their
-name's holder set something ask `by_the_vote_or_the_names_holder`. The types, rules and
+name's holder set something ask `by_the_vote_or_the_names_holder`, and one that lets the holder
+of another name act for it (release publishing a program's code) asks `by_the_vote_or_the_holder_of`,
+and one that changes another name as its own account (release's auto Set) first asks `holder_lists`
+whether that name's holder lists it, since a Set from any other account is refused. The types, rules and
 `Programs` program are a library a view links as it is; the wasm is built from the
 crate's `program/` and `describe/` crates.
 

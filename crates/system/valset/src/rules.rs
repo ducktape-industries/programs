@@ -303,7 +303,10 @@ pub(crate) fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNum
 }
 
 pub(crate) fn ordinary(motion: &Motion) -> bool {
-    !matches!(motion, Motion::ImportProtocol(_) | Motion::Upgrade(_))
+    !matches!(
+        motion,
+        Motion::ImportProtocol(_) | Motion::Upgrade(_) | Motion::Core(_)
+    )
 }
 
 pub(crate) fn motions(
@@ -342,6 +345,7 @@ fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
             let env = ctx.env();
             crate::schedule::Schedule::read(ctx)?.permits(&env.chain_id, env.height, motion)
         }
+        Motion::Core(core) => crate::schedule::Schedule::read(ctx)?.binaries(ctx, core),
     }
 }
 
@@ -373,6 +377,7 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             QUERIES.put(ctx, &policy);
             Ok(())
         }
+        Motion::Core(core) => crate::schedule::hold(ctx, core),
     }
 }
 

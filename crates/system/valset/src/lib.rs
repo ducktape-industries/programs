@@ -83,6 +83,13 @@ pub fn describe(op: &Op) -> describe::Description {
                         field("requested block", Value::count(proposal.requested)),
                     ],
                 ),
+                Motion::Core(core) => (
+                    format!("adopt the binaries of protocol {}", core.version),
+                    core.platforms
+                        .iter()
+                        .map(|platform| field("platform", Value::text(platform.name.clone())))
+                        .collect(),
+                ),
                 Motion::Upgrade(change) => (
                     format!("adopt protocol {}", change.next.version),
                     vec![

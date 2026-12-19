@@ -10,7 +10,7 @@ use program::{
 };
 
 pub use program;
-pub use program::crosspond::{Entry, PROTOCOL_ROLES, Version, is_protocol_role};
+pub use program::crosspond::{Delivered, Entry, PROTOCOL_ROLES, Version, is_protocol_role};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod versions;
@@ -23,13 +23,14 @@ pub struct Envelope {
 }
 
 /// Who a delivery comes from: the link, their account on their network, the account identity
-/// issued them here, and the version they wrote in.
+/// issued them here, the version they wrote in, and the role it came through there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
     pub link: LinkId,
     pub account: AccountNumber,
     pub here: AccountNumber,
     pub version: Version,
+    pub via: Option<String>,
 }
 
 /// A protocol: its role, its wire op and the answer to it, and each version it was written in,
@@ -139,8 +140,10 @@ fn part_of(container: &BorshSchemaContainer, part: usize) -> Result<Declaration,
     }
 }
 
-pub fn opened(bytes: &[u8]) -> Result<Envelope, Error> {
-    abi::decode(bytes).map_err(program::kernel::error_from)
+pub fn opened(bytes: &[u8]) -> Result<(Option<String>, Envelope), Error> {
+    let delivered: Delivered = abi::decode(bytes).map_err(program::kernel::error_from)?;
+    let envelope = abi::decode(&delivered.op).map_err(program::kernel::error_from)?;
+    Ok((delivered.via, envelope))
 }
 
 pub fn speaks<P: Protocol>(envelope: &Envelope) -> bool {
@@ -157,7 +160,12 @@ pub fn unheard(envelope: &Envelope) -> Error {
     )
 }
 
-pub fn peer_of(ctx: &QueryCtx, here: AccountNumber, version: Version) -> Result<Peer, Error> {
+pub fn peer_of(
+    ctx: &QueryCtx,
+    here: AccountNumber,
+    via: Option<String>,
+    version: Version,
+) -> Result<Peer, Error> {
     use identity_contract::{Kind, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: here })? {
@@ -167,6 +175,7 @@ pub fn peer_of(ctx: &QueryCtx, here: AccountNumber, version: Version) -> Result<
                 account,
                 here,
                 version,
+                via,
             }),
             _ => Err(unauthorized(format!(
                 "account {here} is no account of another network"
@@ -180,12 +189,13 @@ pub fn peer_of(ctx: &QueryCtx, here: AccountNumber, version: Version) -> Result<
 pub fn take<M: Speaks<P>, P: Protocol>(
     ctx: &ExecCtx,
     here: AccountNumber,
+    via: Option<String>,
     envelope: Envelope,
 ) -> Result<(), Error> {
     let record = written_in::<P>(&envelope.version)?;
     fits(record, OP, &envelope.op)?;
     let op: P::Op = abi::decode(&envelope.op).map_err(program::kernel::error_from)?;
-    let peer = peer_of(ctx, here, envelope.version)?;
+    let peer = peer_of(ctx, here, via, envelope.version)?;
     let answered = abi::encode(&M::take(ctx, &peer, op)?);
     fits(record, ANSWER, &answered)?;
     ctx.set_return_data(answered);
@@ -195,10 +205,11 @@ pub fn take<M: Speaks<P>, P: Protocol>(
 pub fn judge<M: Speaks<P>, P: Protocol>(
     ctx: &QueryCtx,
     here: AccountNumber,
+    via: Option<String>,
     envelope: Envelope,
 ) -> Result<Vec<Need>, Error> {
     let op: P::Op = abi::decode(&envelope.op).map_err(program::kernel::error_from)?;
-    let peer = peer_of(ctx, here, envelope.version)?;
+    let peer = peer_of(ctx, here, via, envelope.version)?;
     M::needs(ctx, &peer, &op)
 }
 
@@ -218,10 +229,10 @@ macro_rules! entry {
                     from: $crate::program::AccountNumber,
                     bytes: &[u8],
                 ) -> ::core::result::Result<(), $crate::program::Error> {
-                    let envelope = $crate::opened(bytes)?;
+                    let (via, envelope) = $crate::opened(bytes)?;
                     $(
                         if $crate::speaks::<$protocol>(&envelope) {
-                            return $crate::take::<$program, $protocol>(ctx, from, envelope);
+                            return $crate::take::<$program, $protocol>(ctx, from, via, envelope);
                         }
                     )+
                     Err($crate::unheard(&envelope))
@@ -237,10 +248,10 @@ macro_rules! entry {
                     ::std::vec::Vec<$crate::program::Need>,
                     $crate::program::Error,
                 > {
-                    let envelope = $crate::opened(bytes)?;
+                    let (via, envelope) = $crate::opened(bytes)?;
                     $(
                         if $crate::speaks::<$protocol>(&envelope) {
-                            return $crate::judge::<$program, $protocol>(ctx, from, envelope);
+                            return $crate::judge::<$program, $protocol>(ctx, from, via, envelope);
                         }
                     )+
                     Err($crate::unheard(&envelope))

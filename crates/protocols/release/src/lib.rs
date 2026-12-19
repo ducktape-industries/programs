@@ -1,0 +1,173 @@
+//! release-protocol: what crosses a link to the `crosspond/release` role. A network's release
+//! follows another's channel and is told each release published in it, metadata only:
+//! the bytes a release names move by crosspond's Offer and Request, once, when asked for.
+use abi::BlobId;
+use abi::carrier::crosspond::LinkId;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::{AccountNumber, Error, ExecCtx, MessageId};
+use protocol::{Peer, Protocol, Sending, Version};
+
+include!(concat!(env!("OUT_DIR"), "/versions.rs"));
+
+pub struct Release;
+
+impl Protocol for Release {
+    const ROLE: &'static str = "crosspond/release";
+    const VERSIONS: &'static [Version] = VERSIONS;
+    type Op = Op;
+    type Answer = Answer;
+
+    fn records() -> &'static [&'static [u8]] {
+        RECORDS
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    /// Send the asking link the channel's live releases now, and each new one as it is published.
+    Follow { channel: String } = 0,
+    /// Send the asking link no more of the channel's releases.
+    Unfollow { channel: String } = 1,
+    /// A release published in a channel the receiving network follows.
+    Released(Released) = 2,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Answer {
+    /// The link follows the channel.
+    Following = 0,
+    /// The link follows the channel no more.
+    Unfollowed = 1,
+    /// What the receiving network made of a release.
+    Arrival(Arrival) = 2,
+}
+
+/// The n-th release of a channel, with its note, its source commit's duck:// address and its tag.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Released {
+    pub channel: String,
+    pub n: u64,
+    pub what: What,
+    pub note: String,
+    pub source: Option<String>,
+    pub tag: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum What {
+    /// New code for a program, and whether the publisher's own Set of it changed its params.
+    Program {
+        name: String,
+        code: Code,
+        params: Params,
+    } = 0,
+    /// New code for a view listed with no program behind it.
+    View { name: String, code: Code } = 1,
+    /// A core build: the protocol version it runs and each platform's node and halo binaries.
+    Core {
+        protocol: u64,
+        platforms: Vec<Platform>,
+    } = 2,
+}
+
+/// A blob by its sha256 id and length.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Code {
+    pub blob: BlobId,
+    pub len: u64,
+}
+
+/// One platform's binaries of a core release, such as linux-x86_64.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Platform {
+    pub name: String,
+    pub node: Code,
+    pub halo: Code,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Params {
+    /// The publisher's Set kept the program's params.
+    Kept = 0,
+    /// The publisher's Set changed them: code that may need params this network does not have.
+    Changed = 1,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Arrival {
+    /// Taken: the receiving network acts on it.
+    Announced = 0,
+    /// Its code runs there already, or is being fetched or applied.
+    AlreadyHave = 1,
+    /// That network takes this program's code from another channel.
+    NotSource = 2,
+    /// That network runs no such program or view.
+    NotRunning = 3,
+}
+
+impl What {
+    pub fn subject(&self) -> String {
+        match self {
+            What::Program { name, .. } => format!("program:{name}"),
+            What::View { name, .. } => format!("view:{name}"),
+            What::Core { .. } => "core".to_owned(),
+        }
+    }
+
+    pub fn blobs(&self) -> Vec<Code> {
+        match self {
+            What::Program { code, .. } | What::View { code, .. } => vec![code.clone()],
+            What::Core { platforms, .. } => platforms
+                .iter()
+                .flat_map(|platform| [platform.node.clone(), platform.halo.clone()])
+                .collect(),
+        }
+    }
+}
+
+/// What a program filling the `crosspond/release` role does with each op a linked network sends.
+pub trait ReleasePeer {
+    fn follow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error>;
+    fn unfollow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error>;
+    fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error>;
+}
+
+pub fn take<M: ReleasePeer>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
+    match op {
+        Op::Follow { channel } => M::follow(ctx, peer, channel).map(|()| Answer::Following),
+        Op::Unfollow { channel } => M::unfollow(ctx, peer, channel).map(|()| Answer::Unfollowed),
+        Op::Released(released) => M::released(ctx, peer, released).map(Answer::Arrival),
+    }
+}
+
+pub fn send(
+    ctx: &ExecCtx,
+    link: LinkId,
+    op: &Op,
+    account: AccountNumber,
+    told: Option<Vec<u8>>,
+) -> Result<MessageId, Error> {
+    protocol::send::<Release>(
+        ctx,
+        Sending {
+            link,
+            op,
+            account,
+            told,
+            about: Vec::new(),
+        },
+    )
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

@@ -1,5 +1,7 @@
 use super::*;
-use crate::protocol::{Activation, Adoption, Founding, History, Import, Start, Upgrade};
+use crate::protocol::{
+    Activation, Adoption, Binary, Core, Founding, History, Import, Platform, Start, Upgrade,
+};
 
 fn initial() -> Founding {
     Founding {
@@ -209,4 +211,42 @@ fn closed_upgrades_leave_the_cursor_on_the_next_examined_vote() {
         .attempt(|| Valset::execute(&store.exec(at), Op::Vote(change(3, 9))))
         .unwrap();
     assert!(ballots(&store, 6, None).items.is_empty());
+}
+
+fn binary(n: u8) -> Binary {
+    Binary {
+        blob: abi::BlobId::Sha256([n; 32]),
+        len: 3,
+    }
+}
+
+fn core(version: u64) -> Core {
+    Core {
+        version,
+        platforms: vec![Platform {
+            name: "linux-x86_64".into(),
+            node: binary(1),
+            halo: binary(2),
+        }],
+    }
+}
+
+#[test]
+fn the_vote_adopts_held_binaries_for_the_latest_protocol_version_only() {
+    let store = found(&[1], 8).unwrap();
+    assert!(vote_at(&store, 3, Motion::Core(core(2))).is_err());
+    vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
+    assert!(vote_at(&store, 4, Motion::Core(core(2))).is_err());
+    for n in [1, 2] {
+        let blob = abi::Blob {
+            kind: "core".into(),
+            body: vec![n; 3],
+        };
+        store.borrow_mut().blobs.insert(binary(n).blob, blob);
+    }
+    assert!(vote_at(&store, 4, Motion::Core(core(3))).is_err());
+    vote_at(&store, 4, Motion::Core(core(2))).unwrap();
+    let adopted = ask(&store, Query::Core { version: 2 });
+    assert_eq!(adopted, Reply::Core(Some(core(2))));
+    assert_eq!(ask(&store, Query::Core { version: 3 }), Reply::Core(None));
 }

@@ -1,0 +1,569 @@
+//! release over a `MockHost` whose programs, crosspond, blobs and identity roles answer as scripted:
+//! publishing, the follow handshake, and an arrived release from Announced to its end.
+use ::program::{AccountNumber, Env, Error, MessageId, MockHost, Outcome, Program, code};
+use abi::Roles;
+use crosspond_contract::{Carried, Carrying, Delivery};
+use identity_contract::mock::HostIdentity;
+use identity_contract::{Kind, Profile};
+use notifications_contract::Strength;
+use protocol::{Peer, Protocol};
+use release_protocol::{Answer, Arrival as Taken, ReleasePeer};
+
+use crate::{
+    Arrival, BlobId, Code, Following, Op, PROGRAM, Params, Query, Release, Released, Reply, State,
+    What,
+};
+
+const HOLDER: AccountNumber = 21;
+const RING: AccountNumber = 15;
+const STRANGER: AccountNumber = 99;
+const OWN: AccountNumber = 900;
+const THEIRS: AccountNumber = 40;
+const HERE: AccountNumber = abi::FOREIGN | 4;
+const LINK: u64 = 3;
+const STABLE: &str = "stable";
+const BETA: &str = "beta";
+const CHAT: &str = "ducktape-industries/chat";
+const BOARD: &str = "ducktape-industries/board";
+const LIVE: BlobId = BlobId::Sha256([9; 32]);
+const NEW: BlobId = BlobId::Sha256([7; 32]);
+const OTHER: BlobId = BlobId::Sha256([6; 32]);
+const LEN: u64 = 5;
+const CROSSPOND: &str = "crosspond";
+const ATTRIBUTION: &str = "ducktape-industries/attribution";
+
+fn roles() -> Roles {
+    MockHost::roles()
+        .iter()
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain([
+            (abi::role::CROSSPOND.to_owned(), CROSSPOND.into()),
+            (notifications_contract::ROLE.to_owned(), ATTRIBUTION.into()),
+        ])
+        .collect()
+}
+
+fn base() -> Env {
+    Env {
+        roles: roles(),
+        ..MockHost::env(PROGRAM)
+    }
+}
+
+fn signed(account: AccountNumber) -> Env {
+    base().signed(vec![account as u8; 32], Some(account))
+}
+
+fn from_crosspond() -> Env {
+    base().from_program(CROSSPOND, None)
+}
+
+fn decoded<T: borsh::BorshDeserialize>(request: &[u8]) -> Result<T, Error> {
+    abi::decode(request).map_err(::program::kernel::error_from)
+}
+
+fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use programs::{Entry, Holder, Query, Reply};
+    let reply = match decoded::<Query>(request)? {
+        Query::Owner(name) => {
+            let holder = match name.as_str() {
+                CHAT => Holder::Accounts(vec![HOLDER, OWN]),
+                _ => Holder::Account(HOLDER),
+            };
+            Reply::Owner {
+                height: env.height,
+                holder: Some(holder),
+            }
+        }
+        Query::Program(name) => {
+            let runs = name == CHAT || name == BOARD;
+            Reply::Program {
+                height: env.height,
+                entry: runs.then(|| Entry {
+                    program: name,
+                    code: LIVE,
+                    params: vec![7],
+                }),
+            }
+        }
+        Query::ViewsAt { .. } => Reply::Views(Vec::new()),
+        Query::Renames(_) => Reply::Renames(Vec::new()),
+        other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+    };
+    Ok(abi::encode(&reply))
+}
+
+fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use crosspond_contract::{Query, Reply};
+    match decoded::<Query>(request)? {
+        Query::Heard { .. } => Ok(abi::encode(&Reply::Spoken(Some(
+            release_protocol::Release::VERSIONS.to_vec(),
+        )))),
+        other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+    }
+}
+
+fn blobs_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use blob::contract::{Holding, Query, Reply};
+    match decoded::<Query>(request)? {
+        Query::Held { .. } => Ok(abi::encode(&Reply::Held(Some(Holding {
+            bundle: 1,
+            len: LEN,
+            kind: programs::CODE_KIND.to_owned(),
+            since: 1,
+        })))),
+        other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+    }
+}
+
+fn host() -> MockHost {
+    let host = MockHost::default();
+    host.identity(vec![Profile {
+        number: OWN,
+        name: "release".to_owned(),
+        kind: Kind::System(PROGRAM.into()),
+    }]);
+    {
+        let mut mock = host.borrow_mut();
+        mock.siblings
+            .insert("programs".into(), Box::new(programs_role));
+        mock.siblings
+            .insert(CROSSPOND.into(), Box::new(crosspond_role));
+        mock.siblings.insert("blobs".into(), Box::new(blobs_role));
+        let body = vec![0; LEN as usize];
+        let kind = programs::CODE_KIND.to_owned();
+        mock.blobs.insert(NEW, abi::Blob { kind, body });
+    }
+    host
+}
+
+fn run(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {
+    host.attempt(|| Release::execute(&host.exec(env), op))
+}
+
+fn replied(host: &MockHost, seq: u64, outcome: Outcome) {
+    let id = MessageId {
+        program: CROSSPOND.into(),
+        seq,
+    };
+    Release::reply(&host.exec(from_crosspond()), &id, &outcome).unwrap();
+}
+
+fn version() -> protocol::Version {
+    *release_protocol::Release::VERSIONS.last().unwrap()
+}
+
+fn peer(account: AccountNumber) -> Peer {
+    Peer {
+        link: LINK,
+        account,
+        here: HERE,
+        version: version(),
+        via: Some(release_protocol::Release::ROLE.to_owned()),
+    }
+}
+
+fn plain(account: AccountNumber) -> Peer {
+    Peer {
+        via: None,
+        ..peer(account)
+    }
+}
+
+fn delivered() -> Env {
+    base().from_program(CROSSPOND, Some(HERE))
+}
+
+fn chat(blob: BlobId, params: Params) -> What {
+    What::Program {
+        name: CHAT.into(),
+        code: Code { blob, len: LEN },
+        params,
+    }
+}
+
+fn released(channel: &str, what: What) -> Released {
+    Released {
+        channel: channel.into(),
+        n: 1,
+        what,
+        note: "Chat keeps a draft per thread.".into(),
+        source: None,
+        tag: None,
+    }
+}
+
+fn arrive(host: &MockHost, from: &Peer, released: Released) -> Result<Taken, Error> {
+    host.attempt(|| <Release as ReleasePeer>::released(&host.exec(delivered()), from, released))
+}
+
+fn followed(host: &MockHost, from: &Peer) -> Result<(), Error> {
+    host.attempt(|| <Release as ReleasePeer>::follow(&host.exec(delivered()), from, STABLE.into()))
+}
+
+fn unfollowed(host: &MockHost, from: &Peer) -> Result<(), Error> {
+    host.attempt(|| {
+        <Release as ReleasePeer>::unfollow(&host.exec(delivered()), from, STABLE.into())
+    })
+}
+
+fn subscribers(host: &MockHost) -> Vec<u64> {
+    let asked = Query::Subscribers {
+        channel: STABLE.into(),
+        page: Default::default(),
+    };
+    match Release::query(&host.query(base()), asked).unwrap() {
+        Reply::Subscribers(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn answer(host: &MockHost, channel: &str, answer: Answer) {
+    let delivery = Delivery {
+        to: LINK,
+        seq: 1,
+        result: Ok(abi::encode(&answer)),
+    };
+    let op = Op::Answered {
+        link: LINK,
+        channel: channel.into(),
+        delivery,
+    };
+    run(host, from_crosspond(), op).unwrap();
+}
+
+fn follow(host: &MockHost, channel: &str, auto: bool) {
+    let op = Op::Follow {
+        link: LINK,
+        channel: channel.into(),
+        auto,
+        ring: Some(RING),
+    };
+    run(host, signed(HOLDER), op).unwrap();
+    answer(host, channel, Answer::Following);
+    host.take_emitted();
+}
+
+fn arrival(host: &MockHost, n: u64) -> Arrival {
+    match Release::query(&host.query(base()), Query::Arrival { n }).unwrap() {
+        Reply::Arrival(Some(arrival)) => arrival,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn sent_to(host: &MockHost, target: &str) -> Vec<(u64, Vec<u8>)> {
+    host.take_emitted()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, emitted)| emitted.message.target == target)
+        .map(|(seq, emitted)| (seq as u64, emitted.message.payload))
+        .collect()
+}
+
+fn told(payloads: &[(u64, Vec<u8>)]) -> Vec<(AccountNumber, Option<Strength>)> {
+    payloads
+        .iter()
+        .flat_map(|(_, payload)| match decoded(payload).unwrap() {
+            notifications_contract::Op::Report(report) => report.relations,
+            other => panic!("{other:?}"),
+        })
+        .map(|noted| (noted.recipient, noted.strength))
+        .collect()
+}
+
+fn publish(host: &MockHost, by: AccountNumber, blob: BlobId) -> Result<(), Error> {
+    let op = Op::Publish {
+        channel: STABLE.into(),
+        what: chat(blob, Params::Kept),
+        note: "Chat keeps a draft per thread.".into(),
+        source: None,
+        tag: None,
+    };
+    run(host, signed(by), op)
+}
+
+fn fetched(host: &MockHost) {
+    let requests = sent_to(host, CROSSPOND);
+    let (seq, _) = requests
+        .iter()
+        .find(|(_, payload)| {
+            matches!(
+                decoded(payload).unwrap(),
+                crosspond_contract::Op::Request { .. }
+            )
+        })
+        .cloned()
+        .expect("a request for the release's bytes");
+    replied(
+        host,
+        seq,
+        Outcome::Applied {
+            output: abi::encode(&77u64),
+        },
+    );
+    let carried = Carried {
+        request: 77,
+        blob: NEW,
+        state: Carrying::Received,
+    };
+    run(
+        host,
+        from_crosspond(),
+        Op::Carried {
+            arrival: 1,
+            carried,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_release_is_published_by_its_names_holder_of_code_held_at_its_length() {
+    let host = host();
+    let refused = publish(&host, STRANGER, NEW).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let unheld = publish(&host, HOLDER, BlobId::Sha256([8; 32])).unwrap_err();
+    assert_eq!(unheld.code, code::NOT_FOUND);
+    publish(&host, HOLDER, NEW).unwrap();
+    assert_eq!(abi::decode::<u64>(&host.take_output()).unwrap(), 1);
+    let again = publish(&host, HOLDER, NEW).unwrap_err();
+    assert_eq!(again.code, code::ALREADY_EXISTS);
+}
+
+#[test]
+fn each_follower_is_offered_a_release_then_told_it() {
+    let host = host();
+    followed(&host, &peer(THEIRS)).unwrap();
+    host.take_emitted();
+    publish(&host, HOLDER, NEW).unwrap();
+    let sent: Vec<String> = sent_to(&host, CROSSPOND)
+        .iter()
+        .map(|(_, payload)| match decoded(payload).unwrap() {
+            crosspond_contract::Op::Offer { blobs, .. } => format!("offer {blobs:?}"),
+            crosspond_contract::Op::SendFor { account, .. } => format!("send for {account}"),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            format!("offer {:?}", [(NEW, LEN)]),
+            format!("send for {OWN}")
+        ]
+    );
+}
+
+#[test]
+fn only_the_other_networks_release_follows_or_unfollows_here() {
+    let host = host();
+    let plain_follow = followed(&host, &plain(THEIRS)).unwrap_err();
+    assert_eq!(plain_follow.code, code::UNAUTHORIZED);
+    assert!(subscribers(&host).is_empty());
+    followed(&host, &peer(THEIRS)).unwrap();
+    let plain_unfollow = unfollowed(&host, &plain(STRANGER)).unwrap_err();
+    assert_eq!(plain_unfollow.code, code::UNAUTHORIZED);
+    assert_eq!(subscribers(&host), [LINK]);
+    unfollowed(&host, &peer(THEIRS)).unwrap();
+    assert!(subscribers(&host).is_empty());
+}
+
+#[test]
+fn a_release_is_taken_only_through_the_other_networks_release() {
+    let host = host();
+    let unfollowed = arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    );
+    assert_eq!(unfollowed.unwrap_err().code, code::UNAUTHORIZED);
+    follow(&host, STABLE, false);
+    let follows = Release::query(
+        &host.query(base()),
+        Query::Follows {
+            page: Default::default(),
+        },
+    );
+    match follows.unwrap() {
+        Reply::Follows(page) => assert_eq!(page.items[0].state, Following::Following),
+        other => panic!("{other:?}"),
+    }
+    let plain_send = arrive(
+        &host,
+        &plain(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    );
+    assert_eq!(plain_send.unwrap_err().code, code::UNAUTHORIZED);
+    let taken = arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    );
+    assert_eq!(taken, Ok(Taken::Announced));
+    assert_eq!(arrival(&host, 1).state, State::Announced);
+    assert_eq!(
+        told(&sent_to(&host, ATTRIBUTION)),
+        [(RING, Some(Strength::Ring))]
+    );
+}
+
+#[test]
+fn with_auto_on_a_program_release_is_fetched_and_set_with_the_live_params_kept() {
+    let host = host();
+    follow(&host, STABLE, true);
+    let taken = arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    );
+    assert_eq!(taken, Ok(Taken::Announced));
+    fetched(&host);
+    let set = sent_to(&host, "programs");
+    let (seq, payload) = set.first().cloned().expect("a scheduled Set");
+    let wanted = programs::Op::ScheduleOverIn {
+        blocks: programs::NOTICE,
+        change: programs::Change::Set(programs::Entry {
+            program: CHAT.into(),
+            code: NEW,
+            params: vec![7],
+        }),
+        expected: Some(LIVE),
+    };
+    assert_eq!(payload, abi::encode(&wanted));
+    replied(&host, seq, Outcome::Applied { output: Vec::new() });
+    let at = base().height + programs::NOTICE;
+    assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+    assert_eq!(
+        told(&sent_to(&host, ATTRIBUTION)),
+        [(RING, Some(Strength::Present))]
+    );
+}
+
+#[test]
+fn with_auto_on_a_name_whose_holder_does_not_list_release_waits_for_the_ring_account() {
+    let host = host();
+    follow(&host, STABLE, true);
+    let board = What::Program {
+        name: BOARD.into(),
+        code: Code {
+            blob: NEW,
+            len: LEN,
+        },
+        params: Params::Kept,
+    };
+    arrive(&host, &peer(THEIRS), released(STABLE, board)).unwrap();
+    fetched(&host);
+    assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
+    assert!(sent_to(&host, "programs").is_empty());
+}
+
+#[test]
+fn an_arrival_whose_set_is_in_flight_is_ended_by_programs_answer_not_superseded() {
+    let host = host();
+    follow(&host, STABLE, true);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    )
+    .unwrap();
+    fetched(&host);
+    let (seq, _) = sent_to(&host, "programs")
+        .first()
+        .cloned()
+        .expect("a scheduled Set");
+    let manual = Op::Settings {
+        link: LINK,
+        channel: STABLE.into(),
+        auto: false,
+        ring: Some(RING),
+    };
+    run(&host, signed(HOLDER), manual).unwrap();
+    let newer = arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(OTHER, Params::Kept)),
+    );
+    assert_eq!(newer, Ok(Taken::Announced));
+    assert_eq!(arrival(&host, 1).state, State::Held);
+    replied(&host, seq, Outcome::Applied { output: Vec::new() });
+    let at = base().height + programs::NOTICE;
+    assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+    assert_eq!(arrival(&host, 2).state, State::Announced);
+}
+
+#[test]
+fn code_whose_publisher_changed_params_waits_for_the_ring_account() {
+    let host = host();
+    follow(&host, STABLE, true);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Changed)),
+    )
+    .unwrap();
+    fetched(&host);
+    assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
+    assert!(sent_to(&host, "programs").is_empty());
+}
+
+#[test]
+fn what_this_network_does_not_run_or_already_runs_is_not_taken() {
+    let host = host();
+    follow(&host, STABLE, true);
+    let elsewhere = What::Program {
+        name: "ducktape-industries/town".into(),
+        code: Code {
+            blob: NEW,
+            len: LEN,
+        },
+        params: Params::Kept,
+    };
+    let not_running = arrive(&host, &peer(THEIRS), released(STABLE, elsewhere));
+    assert_eq!(not_running, Ok(Taken::NotRunning));
+    let live = arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(LIVE, Params::Kept)),
+    );
+    assert_eq!(live, Ok(Taken::AlreadyHave));
+    let arrived = Release::query(&host.query(base()), Query::Arrival { n: 1 }).unwrap();
+    assert_eq!(arrived, Reply::Arrival(None));
+}
+
+#[test]
+fn a_program_takes_its_releases_from_one_followed_channel() {
+    let host = host();
+    follow(&host, STABLE, false);
+    follow(&host, BETA, false);
+    let first = arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    );
+    assert_eq!(first, Ok(Taken::Announced));
+    let second = arrive(
+        &host,
+        &peer(THEIRS),
+        released(BETA, chat(OTHER, Params::Kept)),
+    );
+    assert_eq!(second, Ok(Taken::NotSource));
+}
+
+#[test]
+fn the_ring_account_says_go_for_an_announced_release() {
+    let host = host();
+    follow(&host, STABLE, false);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    )
+    .unwrap();
+    host.take_emitted();
+    let refused = run(&host, signed(STRANGER), Op::Go { arrival: 1 }).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Requesting);
+    fetched(&host);
+    assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
+}

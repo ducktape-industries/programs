@@ -69,7 +69,11 @@ impl Speaks<Echo> for Speaker {
     fn take(_: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
         assert_eq!((peer.link, peer.account, peer.here), (LINK, THEIRS, HERE));
         match op {
-            Op::Ping(0) => Ok(Answer::Said("zero".to_owned())),
+            Op::Ping(0) => Ok(Answer::Said(
+                peer.via
+                    .clone()
+                    .unwrap_or_else(|| "a plain send".to_owned()),
+            )),
             Op::Ping(n) => Ok(Answer::Done(n.wrapping_add(peer.version[0]))),
             Op::Shout(text) => Ok(Answer::Said(text)),
         }
@@ -96,12 +100,25 @@ fn foreign() -> MockHost {
 }
 
 fn delivered(host: &MockHost, version: Version, op: &Op) -> Result<Answer, Error> {
+    delivered_via(host, Some(Echo::ROLE.to_owned()), version, op)
+}
+
+fn delivered_via(
+    host: &MockHost,
+    via: Option<String>,
+    version: Version,
+    op: &Op,
+) -> Result<Answer, Error> {
     let envelope = crate::Envelope {
         version,
         op: abi::encode(op),
     };
+    let delivered = crate::Delivered {
+        via,
+        op: abi::encode(&envelope),
+    };
     let env: Env = MockHost::env("echo");
-    (ENTRY.run)(&host.exec(env), HERE, &abi::encode(&envelope))?;
+    (ENTRY.run)(&host.exec(env), HERE, &abi::encode(&delivered))?;
     Ok(abi::decode(&host.take_output()).unwrap())
 }
 
@@ -129,7 +146,7 @@ fn an_answer_outside_its_version_is_refused() {
     assert_eq!(refused.code, code::INVALID_INPUT);
     assert!(host.take_output().is_empty());
     let said = delivered(&host, SECOND, &Op::Ping(0));
-    assert_eq!(said, Ok(Answer::Said("zero".to_owned())));
+    assert_eq!(said, Ok(Answer::Said(Echo::ROLE.to_owned())));
 }
 
 #[test]
@@ -168,4 +185,10 @@ fn a_record_reads_back_as_itself_and_names_its_version() {
     assert_eq!(*second, written.as_slice());
     assert_ne!(version_of(first), version_of(second));
     assert_eq!(version_of(second), version_of(&written));
+}
+
+#[test]
+fn the_peer_names_the_role_a_packet_came_through() {
+    let plain = delivered_via(&foreign(), None, SECOND, &Op::Ping(0));
+    assert_eq!(plain, Ok(Answer::Said("a plain send".to_owned())));
 }

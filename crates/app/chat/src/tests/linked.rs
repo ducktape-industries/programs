@@ -1258,7 +1258,11 @@ fn spoken(chain: &MockChain, op: &messaging_protocol::Op) -> Result<Vec<u8>, Err
         version,
         op: abi::encode(op),
     };
-    chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, &envelope)
+    let delivered = protocol::Delivered {
+        via: Some(Messaging::ROLE.to_owned()),
+        op: abi::encode(&envelope),
+    };
+    chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, &delivered)
 }
 
 fn fetched(chain: &MockChain, chunk: &Chunk, state: role::Carrying) -> Result<Vec<u8>, Error> {

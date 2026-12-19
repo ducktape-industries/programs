@@ -28,8 +28,10 @@ protocol it speaks. A delivery runs only when crosspond runs it for an account o
 network (the program SDK's `Env::delivery`). The entry finds the protocol by the envelope's
 version (`unsupported` for one it does not speak), checks the op against that version's record
 before `take` and the answer after it (`invalid_input` for bytes outside it), and hands `take`
-the `Peer`: the link, their account there, the account identity issued them here, and the
-version.
+the `Peer`: the link, their account there, the account identity issued them here, the
+version, and `via`, the role the packet came through there: crosspond hands the entry
+`Delivered { via, op }`, `via` none for a plain `Send` by any account of that network and
+`Some(role)` for a `SendFor` of the program filling that role there.
 
 ## Sending it
 `send::<P>(ctx, Sending { link, op, account, told, about })` writes the op in the newest version

@@ -26,6 +26,13 @@ pub struct Entry {
     pub needs: Needs,
 }
 
+/// A packet crosspond hands a protocol role: the role it came through there (none: a plain Send).
+#[derive(Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+pub struct Delivered {
+    pub via: Option<String>,
+    pub op: Vec<u8>,
+}
+
 pub type Spoken = Vec<(String, Vec<Version>)>;
 
 pub fn versions_in(spoken: Spoken, role: &str) -> Vec<Version> {
