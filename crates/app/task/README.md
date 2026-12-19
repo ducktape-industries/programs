@@ -67,7 +67,7 @@ task tells attribution who each task relates to, as object kind `task` and id it
 revision its step count: the owner as `Assignment` and the requester as the defined reason
 `requester` (`task::REQUESTER`) while the task is open, and neither once it is done or cancelled.
 Open, Assign and a Status change into or out of finished report it, so each reaches that
-account's `ChangesTo` and `LiveTo`, the app's one notify stream, always `quiet`: a task is listed
+account's notices (`Notices`, `LiveNotices`), the record every notifier reads, always `quiet`: a task is listed
 and dotted, and only an explicit tag raises a banner or a push (orthory QA 5889/5893). `Index { limit }` reports, from
 where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner
 or requester that attribution holds nothing for, as one `AttributeBatch` whose actor is the task

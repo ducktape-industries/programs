@@ -1,8 +1,9 @@
-//! The one notification stream: for each reader, attribution's changes to them, each handed to the
-//! host as `notify.change`, worded as conversations' Label names its item.
+//! The one notification stream: for each reader, its notices in the notifications record, each
+//! handed to the host as `notify.change`, new only where its strength tells the person, and worded
+//! as conversations' Label names its item.
 use std::collections::{BTreeMap, BTreeSet};
 
-use attribution::{Actor, Attribution, Change, Kind, PageRequest, Reason};
+use attribution::{Attribution, Change, Kind, Notice, PageRequest, Reason, Strength};
 use conversations::{Conversations, Resource};
 use huddle::told::{KNOCK, LET_IN, RING};
 use view::methods::{
@@ -11,6 +12,8 @@ use view::methods::{
 };
 use view::prelude::*;
 use view::{Notifier, store};
+
+use crate::model::told_the_person;
 
 #[cfg(test)]
 mod tests;
@@ -137,7 +140,7 @@ impl SidebarNotices {
             };
             match &heads {
                 None => reader.whole = true,
-                Some(heads) => reader.seqs.extend(changes_to(account, heads)),
+                Some(heads) => reader.seqs.extend(notices_to(account, heads)),
             }
             self.read(account, cx);
         }
@@ -219,10 +222,10 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &view::host::Error) 
     ));
 }
 
-fn changes_to(account: u64, heads: &Heads) -> Vec<u64> {
-    let mine = attribution::tables::TO.key(&account);
+fn notices_to(account: u64, heads: &Heads) -> Vec<u64> {
+    let mine = attribution::tables::NOTICES.key(&account);
     let keys = heads.keys.iter().filter(|key| key.starts_with(&mine));
-    let decoded = keys.filter_map(|key| attribution::tables::TO.key_of(key).ok());
+    let decoded = keys.filter_map(|key| attribution::tables::NOTICES.key_of(key).ok());
     decoded.map(|(_, seq)| seq).collect()
 }
 
@@ -246,32 +249,25 @@ async fn read_stream(
     let mut notices = Vec::new();
     let passed = since.unwrap_or(0);
     let catching_up = matches!(wanted, Wanted::Whole);
-    let changes = match (wanted, since) {
+    let following = !(away || catching_up);
+    let read = match (wanted, since) {
         (Wanted::Whole, None) => live_now(host, account).await?,
-        (Wanted::Whole, Some(since)) => changes_to_after(host, account, since).await?,
-        (Wanted::Seqs(seqs), _) => changes_after(host, passed, seqs).await?,
+        (Wanted::Whole, Some(since)) => notices_after(host, account, since).await?,
+        (Wanted::Seqs(seqs), _) => notices_numbered(host, passed, seqs).await?,
     };
-    let quiet = changes.is_empty();
-    let newest = changes.iter().map(|change| change.seq).max();
-    for change in changes {
-        let worded = notice_of(
-            host,
-            away || catching_up,
-            account,
-            &change,
-            first_run,
-            false,
-        )
-        .await;
+    let nothing_new = read.is_empty();
+    let newest = read.iter().map(|told| told.change.seq).max();
+    for told in read {
+        let worded = notice_of(host, following, &told, first_run, false).await;
         match worded {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
-            Err(refused) => log_passed(host, change.seq, &refused),
+            Err(refused) => log_passed(host, told.change.seq, &refused),
         }
     }
     let (sweep, swept_a_page, held) = match sweep {
-        Sweep::At(after) if quiet => match sweep_page(host, account, after.clone()).await {
+        Sweep::At(after) if nothing_new => match sweep_page(host, account, after.clone()).await {
             Ok((swept, next)) => {
                 notices.extend(swept);
                 (next, true, false)
@@ -321,18 +317,18 @@ async fn sweep_page(
     after: Option<Vec<u8>>,
 ) -> Result<(Vec<NoticeOfChange>, Sweep), view::host::Error> {
     let read = host
-        .query(attribution::ask::LiveTo {
+        .query(attribution::ask::LiveNotices {
             recipient: account,
             page: PageRequest { after, limit: None },
         })
         .await?;
     let mut notices = Vec::new();
-    for change in &read.items {
-        match notice_of(host, true, account, change, true, true).await {
+    for told in &read.items {
+        match notice_of(host, false, told, true, true).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
-            Err(refused) => log_passed(host, change.seq, &refused),
+            Err(refused) => log_passed(host, told.change.seq, &refused),
         }
     }
     let next = match read.next {
@@ -375,10 +371,10 @@ pub(crate) fn unanswered(failed: &view::host::Error) -> bool {
     transport.contains(&code) || behind.contains(&code)
 }
 
-async fn live_now(host: &Host, account: u64) -> Result<Vec<Change>, view::host::Error> {
+async fn live_now(host: &Host, account: u64) -> Result<Vec<Notice>, view::host::Error> {
     let page = PageRequest::default();
     let live = host
-        .query(attribution::ask::LiveTo {
+        .query(attribution::ask::LiveNotices {
             recipient: account,
             page,
         })
@@ -388,24 +384,24 @@ async fn live_now(host: &Host, account: u64) -> Result<Vec<Change>, view::host::
     Ok(oldest_first)
 }
 
-async fn changes_to_after(
+async fn notices_after(
     host: &Host,
     account: u64,
     since: u64,
-) -> Result<Vec<Change>, view::host::Error> {
+) -> Result<Vec<Notice>, view::host::Error> {
     let mut page = PageRequest::default();
-    let mut changes = Vec::new();
+    let mut told = Vec::new();
     loop {
         let read = host
-            .query(attribution::ask::ChangesToAfter {
+            .query(attribution::ask::Notices {
                 recipient: account,
                 after: since,
                 page,
             })
             .await?;
-        changes.extend(read.items);
+        told.extend(read.items);
         let Some(next) = read.next else {
-            return Ok(changes);
+            return Ok(told);
         };
         page = PageRequest {
             after: Some(next),
@@ -414,28 +410,28 @@ async fn changes_to_after(
     }
 }
 
-async fn changes_after(
+async fn notices_numbered(
     host: &Host,
     passed: u64,
     seqs: Vec<u64>,
-) -> Result<Vec<Change>, view::host::Error> {
-    let mut changes = Vec::new();
+) -> Result<Vec<Notice>, view::host::Error> {
+    let mut told = Vec::new();
     for seq in seqs.into_iter().filter(|seq| *seq > passed) {
-        if let Some(change) = host.query(attribution::ask::Change { seq }).await? {
-            changes.push(change);
+        if let Some(notice) = host.query(attribution::ask::Notice { seq }).await? {
+            told.push(notice);
         }
     }
-    Ok(changes)
+    Ok(told)
 }
 
 async fn notice_of(
     host: &Host,
-    away: bool,
-    account: u64,
-    change: &Change,
+    following: bool,
+    told: &Notice,
     first_run: bool,
     sweeping: bool,
 ) -> Result<Option<NoticeOfChange>, view::host::Error> {
+    let change = &told.change;
     let taken_away = matches!(change.kind, Kind::Withdrawn | Kind::TransferredOut { .. });
     if taken_away {
         let seq = change.seq;
@@ -444,12 +440,8 @@ async fn notice_of(
             ..NoticeOfChange::default()
         }));
     }
-    let made_by_the_reader = change.actor == Actor::Account(account);
-    let to_another = change.recipient != account;
-    let here = Reason::Defined(conversations::attributed::HERE.into());
-    let here_elsewhere = away && change.reason == here;
-    let never_listed = made_by_the_reader || to_another || here_elsewhere;
-    if never_listed {
+    let passed_over = matches!(told.strength, Strength::Present) & !following;
+    if passed_over {
         return Ok(None);
     }
     if raised_by_its_programs_own_notifier(change) {
@@ -465,8 +457,7 @@ async fn notice_of(
         return Ok(None);
     };
     let (item, title) = (at.item, at.title);
-    let no_account_made_it = matches!(change.actor, Actor::Program(_) | Actor::System);
-    let fresh = !first_run && !sweeping && !no_account_made_it;
+    let fresh = told_the_person(told, !following) & !first_run & !sweeping;
     let said = match a_message {
         true => said(host, &source.id).await?,
         false => None,

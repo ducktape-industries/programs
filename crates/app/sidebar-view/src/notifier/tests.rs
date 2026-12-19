@@ -4,7 +4,7 @@ use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use attribution::{Cause, Object, PageResponse, Source};
+use attribution::{Actor, Cause, Object, PageResponse, Source};
 use view::methods::{HostSession, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::TestNotifier;
 
@@ -112,6 +112,7 @@ fn review_asked(seq: u64) -> Change {
 struct World {
     live: Rc<RefCell<Vec<Change>>>,
     changes: Rc<RefCell<BTreeMap<u64, Change>>>,
+    strengths: Rc<RefCell<BTreeMap<u64, Strength>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     messages: Rc<RefCell<BTreeMap<String, conversations::MsgRow>>>,
     down: Rc<Cell<bool>>,
@@ -140,7 +141,7 @@ impl World {
         }
         let world = self.clone();
         host.handle::<Ask<Attribution>>(move |query| match query {
-            attribution::Query::LiveTo { page, .. } => {
+            attribution::Query::LiveNotices { page, .. } => {
                 if world.live_down.get() {
                     return Err(away());
                 }
@@ -154,27 +155,34 @@ impl World {
                         (newest_first.into_iter().skip(at).take(1).collect(), next)
                     }
                 };
-                Ok(attribution::Reply::Changes(PageResponse {
+                let items = items.into_iter().map(|change| world.told(change));
+                Ok(attribution::Reply::Notices(PageResponse {
                     height: 1,
-                    items,
+                    items: items.collect(),
                     next,
                 }))
             }
-            attribution::Query::ChangesToAfter { after, .. } => {
+            attribution::Query::Notices { after, .. } => {
                 let changes = world.changes.borrow();
-                let newer = changes.range(after + 1..).map(|(_, change)| change.clone());
-                Ok(attribution::Reply::Changes(PageResponse {
+                let newer = changes.range(after + 1..);
+                let newer = newer.map(|(_, change)| world.told(change.clone()));
+                Ok(attribution::Reply::Notices(PageResponse {
                     height: 1,
                     items: newer.collect(),
                     next: None,
                 }))
             }
-            attribution::Query::Change { .. } if world.down.get() => Err(view::host::Error::new(
+            attribution::Query::Notice { .. } if world.down.get() => Err(view::host::Error::new(
                 refusal::UNKNOWN_REQUEST,
                 "attribution is down",
             )),
-            attribution::Query::Change { seq } => Ok(attribution::Reply::Change(
-                world.changes.borrow().get(&seq).cloned(),
+            attribution::Query::Notice { seq } => Ok(attribution::Reply::Notice(
+                world
+                    .changes
+                    .borrow()
+                    .get(&seq)
+                    .cloned()
+                    .map(|change| world.told(change)),
             )),
             other => panic!("the notifier asked attribution {other:?}"),
         });
@@ -220,6 +228,12 @@ impl World {
     fn heard(&self, change: Change) {
         self.changes.borrow_mut().insert(change.seq, change);
     }
+
+    fn told(&self, change: Change) -> Notice {
+        let strength = self.strengths.borrow().get(&change.seq).copied();
+        let strength = strength.unwrap_or(Strength::Alert);
+        Notice { change, strength }
+    }
 }
 
 fn label(resource: &Resource) -> Option<conversations::Label> {
@@ -249,7 +263,7 @@ fn label(resource: &Resource) -> Option<conversations::Label> {
 fn heads_to(seqs: &[u64]) -> Option<Heads> {
     let keys = seqs
         .iter()
-        .map(|seq| attribution::tables::TO.key(&(READER, *seq)));
+        .map(|seq| attribution::tables::NOTICES.key(&(READER, *seq)));
     Some(Heads {
         height: 9,
         keys: keys.collect(),
@@ -467,26 +481,39 @@ fn a_change_to_a_part_of_an_item_is_filed_under_its_place() {
 }
 
 #[test]
-fn what_the_reader_did_is_never_listed_and_what_no_account_did_is_not_new() {
+fn a_notice_is_new_only_where_its_strength_tells_the_person() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
-    world.heard(mention(5, Actor::Account(READER), Kind::Added));
-    world.heard(mention(
-        6,
-        Actor::Program("ducktape-industries/task".into()),
-        Kind::Added,
-    ));
+    let requested = Change {
+        reason: Reason::Defined("requester".into()),
+        ..assigned(5)
+    };
+    let called_here = Change {
+        reason: Reason::Defined(conversations::attributed::HERE.into()),
+        ..mention(7, Actor::Account(8), Kind::Added)
+    };
+    world.heard(requested);
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    world.heard(called_here);
+    let mut strengths = world.strengths.borrow_mut();
+    strengths.insert(5, Strength::Quiet);
+    strengths.insert(7, Strength::Present);
+    drop(strengths);
     cx.host()
         .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5, 6]));
+        .send(heads_to(&[5, 6, 7]));
     cx.run_until_parked();
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<(u64, bool)> = posted
         .iter()
         .map(|notice| (notice.seq, notice.fresh))
         .collect();
-    assert_eq!(seqs, [(4, false), (6, false)]);
+    assert_eq!(
+        seqs,
+        [(4, false), (5, false), (6, true), (7, true)],
+        "quiet is listed read; alert, and present while followed, are new"
+    );
 }
 
 #[test]
@@ -525,6 +552,7 @@ fn a_restart_catches_up_after_the_kept_change_withdrawals_included() {
         ..mention(11, Actor::Account(8), Kind::Added)
     };
     world.heard(here);
+    world.strengths.borrow_mut().insert(11, Strength::Present);
     let cx = started(&world);
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();

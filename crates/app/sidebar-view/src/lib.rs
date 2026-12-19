@@ -697,7 +697,7 @@ impl Sidebar {
         let catching_up = !self.rows.caught_up;
         let read = notices.last().map(|notice| notice.change.seq);
         let raising: Vec<attribution::Change> = (notices.into_iter())
-            .filter(|notice| model::raises_a_row(notice, catching_up))
+            .filter(|notice| model::told_the_person(notice, catching_up))
             .map(|notice| notice.change)
             .collect();
         let host = cx.host().clone();

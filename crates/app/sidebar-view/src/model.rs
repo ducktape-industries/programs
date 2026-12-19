@@ -106,7 +106,7 @@ impl Writes {
     }
 }
 
-pub(crate) fn raises_a_row(notice: &Notice, catching_up: bool) -> bool {
+pub(crate) fn told_the_person(notice: &Notice, catching_up: bool) -> bool {
     let told = match notice.strength {
         Strength::Ring | Strength::Alert => true,
         Strength::Present => !catching_up,

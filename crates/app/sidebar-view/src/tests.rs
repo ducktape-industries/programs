@@ -12,7 +12,7 @@ use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 use view::wire::manifest::Manifest;
 
-use crate::model::{OpenItem, Rows, Writes, open_key, raises_a_row};
+use crate::model::{OpenItem, Rows, Writes, open_key, told_the_person};
 use crate::notifier::Filed;
 use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
@@ -168,19 +168,19 @@ fn a_notice_raises_a_row_only_where_its_strength_told_the_person() {
     for (strength, followed_live, caught_up_on) in cases {
         let added = notice(1, strength, Kind::Added);
         assert_eq!(
-            raises_a_row(&added, false),
+            told_the_person(&added, false),
             followed_live,
             "{strength:?} as it happens"
         );
         assert_eq!(
-            raises_a_row(&added, true),
+            told_the_person(&added, true),
             caught_up_on,
             "{strength:?} caught up on"
         );
     }
     let withdrawn = notice(1, Strength::Alert, Kind::Withdrawn);
     assert!(
-        !raises_a_row(&withdrawn, false),
+        !told_the_person(&withdrawn, false),
         "a withdrawal raises nothing"
     );
 }
