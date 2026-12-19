@@ -26,7 +26,7 @@ pub(crate) async fn speak(ctx: &Ctx) -> Result<(), Error> {
     roles.dedup();
     for role in roles {
         let held = placed::spoken(ctx, &crosspond, &role)?;
-        let speaking = speaking(ctx, &crosspond, &role)?;
+        let speaking = speaking(ctx, &crosspond, &role).await?;
         if respoken(held.as_deref(), speaking.as_deref()) {
             hosted::submit(ctx, &Op::Spoken { role }).await?;
         }
@@ -42,14 +42,17 @@ pub fn respoken(held: Option<&[Version]>, speaking: Option<&[Version]>) -> bool 
     }
 }
 
-fn speaking(ctx: &Ctx, crosspond: &str, role: &str) -> Result<Option<Vec<Version>>, Error> {
-    let crosspond = crosspond.to_owned();
+pub(crate) async fn speaking(
+    ctx: &Ctx,
+    crosspond: &str,
+    role: &str,
+) -> Result<Option<Vec<Version>>, Error> {
     let asked = Query::Speaking {
         role: role.to_owned(),
     };
-    match ctx.query::<Query, Reply>(&crosspond, &asked)? {
+    match hosted::asked::<Query, Reply>(ctx, crosspond, &asked).await? {
         Reply::Spoken(versions) => Ok(versions),
-        other => Err(program::unexpected_reply(&crosspond, "Speaking", &other)),
+        other => Err(program::unexpected_reply(crosspond, "Speaking", &other)),
     }
 }
 

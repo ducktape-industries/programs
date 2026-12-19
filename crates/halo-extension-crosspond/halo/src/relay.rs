@@ -299,7 +299,7 @@ pub(crate) async fn due_deliveries(
     delivery(ctx, link, peer, &ours, theirs, unsent, reads_cards).await
 }
 
-pub(crate) fn due_pictures(
+pub(crate) async fn due_pictures(
     ctx: &Ctx,
     link: LinkId,
     wanted: Vec<(AccountNumber, BlobId)>,
@@ -308,7 +308,10 @@ pub(crate) fn due_pictures(
     let Some(peer) = ours.peer else {
         return Ok(None);
     };
-    Ok(pictures(ctx, &ours.name, peer, wanted)?.into_iter().next())
+    Ok(pictures(ctx, &ours.name, peer, wanted)
+        .await?
+        .into_iter()
+        .next())
 }
 
 async fn learn_reads(
@@ -622,7 +625,7 @@ async fn bring_pictures(
                 "the relay answered Waiting with another",
             ));
         };
-        for op in pictures(ctx, &ours.name, peer, waiting)? {
+        for op in pictures(ctx, &ours.name, peer, waiting).await? {
             land(ctx, there, op).await?;
         }
         let Some(next) = next else {
@@ -632,7 +635,7 @@ async fn bring_pictures(
     }
 }
 
-fn pictures(
+async fn pictures(
     ctx: &Ctx,
     network: &str,
     link: LinkId,
@@ -648,7 +651,7 @@ fn pictures(
     let mut batch = Vec::new();
     let mut used = empty;
     for (account, avatar) in wanted {
-        let Some(picture) = our_picture(ctx, account, avatar)? else {
+        let Some(picture) = our_picture(ctx, account, avatar).await? else {
             continue;
         };
         let size = abi::encode(&picture).len();
@@ -677,7 +680,7 @@ fn pictures(
     Ok(ops)
 }
 
-fn our_picture(
+async fn our_picture(
     ctx: &Ctx,
     account: AccountNumber,
     avatar: BlobId,
@@ -690,7 +693,7 @@ fn our_picture(
         .map_err(program::kernel::error_from)?
         .clone();
     let asked = Query::HomeCard { number: account };
-    let named = match ctx.query::<Query, Reply>(&identity, &asked)? {
+    let named = match hosted::asked::<Query, Reply>(ctx, &identity, &asked).await? {
         Reply::HomeCard(card) => card.is_some_and(|card| card.avatar == Some(avatar)),
         _ => false,
     };

@@ -3,7 +3,7 @@
 //! and reports it Built, or Unpackable with why.
 use std::collections::BTreeSet;
 
-use abi::role::halo::{BLOBS, BlobsAsk, Event, LOCK, Lock, LockAsk, SUBMIT};
+use abi::role::halo::{BLOBS, BlobsAsk, Event, LOCK, Lock, LockAsk, QUERY, QueryAsk, SUBMIT};
 use borsh::BorshDeserialize;
 use forge_contract::{ObjectEntry, Query, Reply, StoredEntry};
 use forge_sync::{BlobId, Code, HashKind, OPEN, Op, PACKS, Pack, Packing};
@@ -45,6 +45,14 @@ fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
     abi::decode(bytes).map_err(program::kernel::error_from)
 }
 
+async fn answer(ctx: &Ctx, program: &ProgramId, query: &Query) -> Result<Reply, Error> {
+    let asked = QueryAsk {
+        program: program.clone(),
+        query: abi::encode(query),
+    };
+    decoded(&ctx.call_raw(QUERY, abi::encode(&asked)).await?)
+}
+
 fn git(error: gitcore::Error) -> Error {
     invalid(error.to_string())
 }
@@ -81,7 +89,7 @@ async fn build(ctx: &Ctx, program: &str, n: u64) -> Result<(), Error> {
     if asked.state != Packing::Open {
         return Ok(());
     }
-    let made = match packed(ctx, &asked) {
+    let made = match packed(ctx, &asked).await {
         Ok(body) => put(ctx, body).await,
         Err(error) => Err(error),
     };
@@ -126,19 +134,19 @@ fn oids(hash: Hash, hexes: &[String]) -> Result<Vec<Oid>, Error> {
         .collect()
 }
 
-pub fn packed(ctx: &QueryCtx, asked: &Pack) -> Result<Vec<u8>, Error> {
+pub async fn packed(ctx: &Ctx, asked: &Pack) -> Result<Vec<u8>, Error> {
     let kind = hash_of(asked)?;
     let hash = forge_contract::hash_of(kind);
     let forge = ctx.env().role(forge_contract::ROLE)?.clone();
     let wants = oids(hash, &asked.wants)?;
     let haves = oids(hash, &asked.haves)?;
-    let listed = closure(ctx, &forge, &asked.repo, kind, &wants, &haves)?;
+    let listed = closure(ctx, &forge, &asked.repo, kind, &wants, &haves).await?;
     let mut sent: BTreeSet<Oid> = listed.iter().copied().collect();
     let mut asking = listed;
     let mut entries = Vec::new();
     while !asking.is_empty() {
         let mut bases = Vec::new();
-        for (id, stored) in stored(ctx, &forge, &asked.repo, hash, &asking)? {
+        for (id, stored) in stored(ctx, &forge, &asked.repo, hash, &asking).await? {
             match stored {
                 Stored::Loose => entries.push(loose(ctx, &id)?),
                 Stored::Packed { base, bytes } => {
@@ -163,8 +171,8 @@ pub fn packed(ctx: &QueryCtx, asked: &Pack) -> Result<Vec<u8>, Error> {
     Ok(body)
 }
 
-fn closure(
-    ctx: &QueryCtx,
+async fn closure(
+    ctx: &Ctx,
     forge: &ProgramId,
     repo: &str,
     kind: HashKind,
@@ -178,7 +186,7 @@ fn closure(
             repo: repo.to_owned(),
             walk: forge_contract::Walk::of(walk),
         };
-        let (listed, next) = match ctx.query::<Query, Reply>(forge, &asked)? {
+        let (listed, next) = match answer(ctx, forge, &asked).await? {
             Reply::Closure { listed, next, .. } => (listed, next),
             other => return Err(unexpected_reply(forge, "Closure", &other)),
         };
@@ -198,15 +206,19 @@ enum Stored {
     Packed { base: Option<Oid>, bytes: Vec<u8> },
 }
 
-fn entries_of(ctx: &QueryCtx, forge: &ProgramId, asked: &Query) -> Result<Vec<ObjectEntry>, Error> {
-    match ctx.query::<Query, Reply>(forge, asked)? {
+async fn entries_of(
+    ctx: &Ctx,
+    forge: &ProgramId,
+    asked: &Query,
+) -> Result<Vec<ObjectEntry>, Error> {
+    match answer(ctx, forge, asked).await? {
         Reply::Entries { entries, .. } => Ok(entries),
         other => Err(unexpected_reply(forge, "Entries", &other)),
     }
 }
 
-fn stored(
-    ctx: &QueryCtx,
+async fn stored(
+    ctx: &Ctx,
     forge: &ProgramId,
     repo: &str,
     hash: Hash,
@@ -223,7 +235,7 @@ fn stored(
             first_entry_from: cut.len() as u64,
         };
         let before = (at, cut.len());
-        for ObjectEntry { oid, stored } in entries_of(ctx, forge, &asked)? {
+        for ObjectEntry { oid, stored } in entries_of(ctx, forge, &asked).await? {
             let Some(&id) = ids.get(at).filter(|id| id.to_hex() == oid) else {
                 return Err(wrong_state(format!(
                     "forge answered the entry of {oid} out of order"

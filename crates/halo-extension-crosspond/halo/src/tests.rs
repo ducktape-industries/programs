@@ -464,3 +464,41 @@ fn a_blob_is_served_in_parts_each_a_frame_of_at_most_a_block() {
     past.push(&framed(&Told::Part(vec![7; part_bytes() + 1])));
     assert!(past.next::<Told>().is_err());
 }
+
+struct Speaks;
+
+impl program::Program for Speaks {
+    const NAME: &'static str = "speaks";
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl program::Awaiting for Speaks {
+    async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
+        crate::carried::speaking(&ctx, "crosspond", "crosspond/messaging")
+            .await
+            .map(drop)
+    }
+}
+
+#[test]
+fn a_placed_relay_asks_a_programs_answer_through_the_query_host_call_not_a_row_read() {
+    let host = program::MockHost::default();
+    let exec = host.exec(program::MockHost::env("speaks"));
+    let step = program::awaiting::start::<Speaks>(exec, &[]);
+    assert!(matches!(step, program::awaiting::Step::Parked(_)));
+    let calls = host.take_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].target, abi::role::halo::QUERY);
+    let asked: abi::role::halo::QueryAsk = abi::decode(&calls[0].payload).unwrap();
+    assert_eq!(asked.program, "crosspond");
+    let speaking = crosspond_contract::Query::Speaking {
+        role: "crosspond/messaging".into(),
+    };
+    assert_eq!(asked.query, abi::encode(&speaking));
+}

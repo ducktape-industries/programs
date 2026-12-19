@@ -696,6 +696,12 @@ fn room(ctx: &QueryCtx, id: &str) -> Result<Option<chat::ChannelInfo>, Error> {
 
 Link the sibling's crate (`chat = { path = "../chat" }`) for its types. The sibling's refusal is your `Err`.
 
+A halo's placed code asks another way. There `ctx.query` is the halo's proven-row read: its
+request is a `Scan` of the named program's rows, as `store`'s `rows_of` asks it. A program's answer
+is asked with the `QUERY` host call, `ctx.call_raw(QUERY, QueryAsk { program, query })`, and
+awaited; a program's `Query` sent through `ctx.query` there does not decode as a `Scan`, and the
+run is refused.
+
 **An emit is a write** the target runs in this frame, as a message from
 this program, once your handler returns Ok; messages run in emit order,
 each before the next, depth first, at most 11 deep (the kernel's `MAX_DEPTH`; duckpond and sealpond nest 8 deep until a roll announces the height they switch at). `ctx.emit(target, &op,

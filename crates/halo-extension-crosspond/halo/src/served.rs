@@ -184,7 +184,7 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
             Ok(Told::Waiting { waiting, next })
         }
         Ask::Pictures { wanted } => {
-            let due = due_pictures(ctx, link, wanted)?;
+            let due = due_pictures(ctx, link, wanted).await?;
             Ok(Told::Due(due.map(Box::new)))
         }
         Ask::Spoken { role } => carried::spoken(ctx, &role).await,
