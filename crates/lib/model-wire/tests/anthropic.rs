@@ -575,6 +575,22 @@ fn a_summary_cut_off_errored_or_not_summarized_fails_with_its_class() {
 }
 
 #[test]
+fn a_summary_the_model_refused_names_what_the_provider_said_of_it() {
+    let opened = json!({ "type": "text", "text": "" });
+    let mut refused = summary_stream(opened, None, "refusal");
+    let details = json!({ "type": "refusal", "category": "cyber", "explanation": "x" });
+    refused[4]["delta"]["stop_details"] = details.clone();
+    let failure = gathered(&refused).unwrap_err();
+    assert_eq!(failure.class, Class::Provider);
+    assert_eq!(
+        failure.message,
+        format!(
+            "the model did not summarize the thread: it stopped with refusal, stop details {details}"
+        )
+    );
+}
+
+#[test]
 fn a_streamed_summary_reads_back_its_compaction_block_and_its_words() {
     let opened = json!({ "type": "compaction", "content": null });
     let grown = json!({ "type": "compaction_delta", "content": "We did things." });

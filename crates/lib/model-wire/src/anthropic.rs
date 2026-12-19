@@ -986,7 +986,14 @@ impl Gather {
 fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
     let stopped = value["stop_reason"].as_str().unwrap_or_default();
     if stopped != "compaction" {
-        let message = format!("the model did not summarize the thread: it stopped with {stopped}");
+        let details = &value["stop_details"];
+        let provider_said = match details.is_null() {
+            true => String::new(),
+            false => format!(", stop details {details}"),
+        };
+        let message = format!(
+            "the model did not summarize the thread: it stopped with {stopped}{provider_said}"
+        );
         return Err(Failure::new(Class::Provider, message));
     }
     let block = &value["content"][0];

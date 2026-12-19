@@ -813,7 +813,8 @@ conversation idle with a final error, and the next input compacts again; it is n
 as a context overflow. A summary asked only because the context reached `compact_at`, while
 the next answer still fits, is optional: when it fails, a notice says why and the turn is
 asked uncompacted, and the thread asks no such summary again until the next answer would not
-fit or a summary lands. A failed summary's text names the provider's request id
+fit or a summary lands. A failed summary's text names what the provider said of a refusal
+(its `stop_details`, as for a refused turn) and the provider's request id
 (`request-id`, `x-request-id`) when the answer carries one. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
 retries a smaller settled prefix, and exhausting those prefixes reports a final error.
