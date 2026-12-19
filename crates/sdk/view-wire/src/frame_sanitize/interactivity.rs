@@ -13,6 +13,9 @@ pub(super) fn sanitize_interactivity(
         aria.level = None;
     }
     aria.active_descendant &= !interactivity.focusable && interactivity.focus_handle.is_none();
+    if let Some(motion) = interactivity.motion.as_deref_mut() {
+        motion.sanitize();
+    }
     for style in interactivity.styles() {
         walk.style(style)?;
     }

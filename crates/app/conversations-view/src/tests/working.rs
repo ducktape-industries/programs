@@ -56,7 +56,7 @@ fn a_mark_stands_beside_the_message_it_answers() {
     let thinking = work(41, Some(2), ActivityState::Preparing);
     let (cx, _view, _) = opened_with(answering(vec![thinking.clone()]));
     assert!(cx.find(&beside("m2", &thinking)).is_some());
-    assert!(cx.has_text("ada · thinking…"));
+    assert!(cx.has_text("ada · thinking"));
     let marks = "chat-message-m2-marks";
     assert!(
         (cx.node("chat-message-m2-contents").children().iter())
@@ -87,7 +87,7 @@ fn a_mark_answering_no_message_stands_at_the_end() {
     let writing = work(42, None, ActivityState::Answering);
     let (cx, _view, _) = opened_with(answering(vec![writing.clone()]));
     assert!(cx.find(&at_end(&writing)).is_some());
-    assert!(cx.has_text("ada · writing…"));
+    assert!(cx.has_text("ada · writing"));
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn one_conversation_working_here_and_held_in_a_thread_not_drawn_stands_twice_at_
     for mark in [at_end(&writing), at_end(&held)] {
         assert!(cx.find(&mark).is_some(), "{mark}: {:?}", cx.texts());
     }
-    assert!(cx.has_text("ada · writing…"));
+    assert!(cx.has_text("ada · writing"));
     assert!(cx.has_text("ada · received, waiting its turn"));
 }
 
@@ -136,7 +136,7 @@ fn pressing_a_mark_opens_the_agent_s_conversation_beside_it() {
 fn no_work_draws_no_mark_and_no_end_row() {
     let (cx, _view, _) = opened();
     assert!(cx.find("chat-working-end-Timeline").is_none());
-    assert!(!cx.has_text("thinking…"));
+    assert!(!cx.has_text("ada · thinking"));
 }
 
 #[test]

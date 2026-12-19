@@ -75,6 +75,8 @@ pub struct Requests {
     stopped: Option<(u64, String)>,
     #[serde(skip)]
     lists: Option<Lists>,
+    #[serde(skip)]
+    copied: Option<u64>,
 }
 
 impl View for Requests {
@@ -193,6 +195,7 @@ impl Requests {
         self.picked = picked;
         if self.opened != n {
             self.opened = n;
+            self.copied = None;
             *self.request = Loadable::Idle;
             self.reread(cx);
         }
@@ -275,7 +278,7 @@ impl Requests {
     fn showing(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         match &*self.request {
             Loadable::Idle | Loadable::Loading(_) => {
-                design::quiet(words::READING, theme).into_any_element()
+                design::waiting("approvals-reading", words::READING, theme).into_any_element()
             }
             Loadable::Failed(refusal) => {
                 let retry =

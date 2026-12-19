@@ -126,7 +126,15 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
         .px_2()
         .bg(theme.background)
         .text_color(theme.muted)
-        .child(words::LOADING_OLDER);
+        .flex()
+        .items_center()
+        .gap(view::design::space::XS)
+        .child(words::LOADING_OLDER)
+        .child(view::design::in_progress(
+            "dots",
+            words::LOADING_OLDER,
+            theme,
+        ));
     let row = div()
         .absolute()
         .top_0()

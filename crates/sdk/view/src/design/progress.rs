@@ -1,6 +1,6 @@
-//! The in-progress mark: three dots lit in turn, a GIF the host plays with its own animation while a
-//! view draws it. A view draws the mark exactly while its own state says work is under way, so
-//! nothing of the view's state or logic follows time.
+//! The in-progress mark, three dots lit in turn as a GIF the host plays on its own, and the waiting
+//! line that sets it after its words. A view draws either exactly while its own state says work is
+//! under way, so nothing of the view's state or logic follows time.
 use super::*;
 use crate::{Image, ImageFormat, Img, img};
 use std::cell::RefCell;
@@ -42,6 +42,22 @@ pub fn in_progress(
         .id(id)
         .role(Role::Image)
         .aria_label(label)
+}
+
+pub fn waiting(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let text = text.into();
+    quiet(text.clone(), theme)
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(space::XS)
+        .role(Role::Status)
+        .aria_live(gpui::accesskit::Live::Polite)
+        .child(in_progress("dots", text, theme))
 }
 
 pub fn in_progress_gif(lit: [u8; 3], resting: [u8; 3]) -> Vec<u8> {

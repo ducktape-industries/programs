@@ -2796,7 +2796,7 @@ mod row_tests {
         assert!(cx.find("pages-row-5-lane").is_some());
         assert!(cx.find(&mark).is_some(), "in block 5's lane");
         assert!(cx.find("pages-row-5-working").is_none(), "nothing under it");
-        assert!(cx.has_text("ada · thinking…"), "{:?}", cx.texts());
+        assert!(cx.has_text("ada · thinking"), "{:?}", cx.texts());
         let cx = discussed_on(390., true, working);
         assert!(cx.find("pages-row-5-lane").is_none());
         assert!(cx.find("pages-row-5-working").is_some(), "under block 5");

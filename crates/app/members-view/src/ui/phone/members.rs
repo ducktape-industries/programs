@@ -10,7 +10,7 @@ use view::design::{self, CAPSULE_CLEARANCE, Ladder, Nav, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::parts::{face, name_line, quiet};
+use super::parts::{face, name_line, waiting};
 use crate::{Group, Members, Roster, Row, name_or_number, standing_badge, words};
 
 const FILTER_ID: &str = "members-filter";
@@ -201,7 +201,7 @@ fn chip(
 fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let shown = match view.roster() {
         Roster::Rows(shown) => shown,
-        Roster::Reading => return quiet("members-loading", words::READING_ROSTER, ladder, theme),
+        Roster::Reading => return waiting("members-loading", words::READING_ROSTER, ladder, theme),
         Roster::Refused(refusal) => {
             return crate::refused(refusal, cx, ladder, theme).into_any_element();
         }

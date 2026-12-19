@@ -72,3 +72,15 @@ pub(super) fn quiet(
         .child(text.into())
         .into_any_element()
 }
+
+pub(super) fn waiting(
+    id: &'static str,
+    text: &'static str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    view::design::waiting(id, text, theme)
+        .p(space::BLOCK)
+        .text_type(ladder.secondary)
+        .into_any_element()
+}

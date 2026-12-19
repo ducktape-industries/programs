@@ -18,9 +18,11 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
         Some(status) => pane
             .child(summary(view, &status, ladder, theme))
             .child(history(view, &status, ladder, theme, cx)),
-        None => {
-            pane.child(design::section(theme).child(design::quiet(words::READING_STATUS, theme)))
-        }
+        None => pane.child(design::section(theme).child(design::waiting(
+            "nodes-network-loading",
+            words::READING_STATUS,
+            theme,
+        ))),
     };
     div().child(pane.children(motions::sections(view, cx, theme, ladder)))
 }
@@ -291,7 +293,11 @@ fn history(
             format!("History unavailable: {}", design::sentence(refusal)),
             theme,
         )),
-        _ => block.child(design::quiet(words::READING_HISTORY, theme)),
+        _ => block.child(design::waiting(
+            "nodes-history-loading",
+            words::READING_HISTORY,
+            theme,
+        )),
     }
 }
 

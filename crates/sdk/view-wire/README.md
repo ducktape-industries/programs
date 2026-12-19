@@ -6,6 +6,22 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At wire level 88 a node can say how it moves, in `Interactivity.motion`: as it enters the
+tree (`enter`), as it leaves it (`exit`), as its look changes from one frame to the next
+(`change`), while it is pressed (`press`), over and over while it is shown (`repeat`), and as
+its place in the layout moves (`layout`). A leg names a pose (a style entry it starts from or
+goes to, a scale, a turn, an offset in pixels) and a timing: a duration, a delay, and a curve,
+which is a cubic Bezier, a spring's damping ratio over the duration, or a number of steps, and
+linear when it names none. The host plays it with its toolkit's native animation, and the view
+never waits on it: the view's state is already the new one when the motion starts, and a node
+that leaves is drawn by the host as a ghost that takes no input and that the view never hears
+of. Every value of a style that has an in-between is interpolated, and one that has none
+switches at the end. `exit` and `layout` follow a node across frames by its id, so they play
+only for a node that has one. Under the system's Reduce Motion a host draws each leg's end at
+once and a repeating node still. Every struct under `motion` is sparse: a host before level 88
+skips it and draws the node as it always did, and a trigger or curve a later build adds is
+skipped the same way.
+
 At wire level 83 an embedder can mark a `Node::Embed` as `body`: this frame
 is part of its own screen, not a link preview. A preview can show its body
 at the link nesting limit; that does not let it unfold more links. A chain

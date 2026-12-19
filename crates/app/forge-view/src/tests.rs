@@ -722,7 +722,7 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
     }]);
     cx.run_until_parked();
     view.read(|forge| assert!(forge.names.is_loading(), "{:?}", forge.names));
-    assert!(cx.has_text("Reading the conversation…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Reading the conversation"), "{:?}", cx.texts());
     assert!(!cx.has_text("Reading it now"), "{:?}", cx.texts());
 }
 
@@ -964,7 +964,7 @@ fn an_empty_program_explains_how_a_repository_begins() {
 fn an_unborn_repo_says_so_instead_of_resolving_forever() {
     let (cx, _) = opened("unborn");
     assert!(cx.has_text("No commits yet"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Resolving the ref…"));
+    assert!(!cx.has_text("Resolving the ref"));
 }
 
 #[test]

@@ -368,8 +368,7 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
             return message(line.id("accounts-refused"));
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let line = design::quiet("Reading…", theme);
-            return message(line.id("accounts-loading"));
+            return message(design::waiting("accounts-loading", "Reading", theme));
         }
     };
     if held.accounts.is_empty() {
@@ -531,8 +530,7 @@ fn node_choice(
             return line.id("account-node-refused").into_any_element();
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let line = design::quiet("Reading…", theme);
-            return line.id("account-node-loading").into_any_element();
+            return design::waiting("account-node-loading", "Reading", theme).into_any_element();
         }
     };
     if placed.nodes.is_empty() {

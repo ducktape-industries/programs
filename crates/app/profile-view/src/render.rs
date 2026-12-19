@@ -36,7 +36,7 @@ impl Render for Editor {
             return page.child(design::quiet(design::sentence(error), &theme));
         }
         let (Some(logo), Some(access)) = (self.logo.ready(), self.access.ready()) else {
-            return page.child(design::quiet("Loading…", &theme));
+            return page.child(design::waiting("profile-loading", "Loading", &theme));
         };
         if *access == Access::Unsupported {
             return page.child(design::quiet(

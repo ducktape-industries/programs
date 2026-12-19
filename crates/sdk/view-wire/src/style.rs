@@ -131,6 +131,8 @@ pub struct Interactivity {
     pub scroll_overlay: Option<ScrollOverlay>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_press_cancel: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Box<crate::Motion>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,6 +215,11 @@ impl Interactivity {
                 .into_iter()
                 .flatten()
                 .map(|group| &mut group.style),
+        )
+        .chain(
+            self.motion
+                .iter_mut()
+                .flat_map(|motion| motion.style_slots()),
         )
     }
 

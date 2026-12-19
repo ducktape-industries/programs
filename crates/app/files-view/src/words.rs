@@ -41,14 +41,14 @@ pub const NO_NAME: &str = "No home: your account has no name in identity";
 pub const SIGNED_OUT: &str = "Sign in to have a home";
 pub const FINDING_HOME: &str = "Finding your home…";
 
-pub const READING_FOLDER: &str = "Reading the folder…";
-pub const READING_FILE: &str = "Reading the file…";
+pub const READING_FOLDER: &str = "Reading the folder";
+pub const READING_FILE: &str = "Reading the file";
 pub const PLAY: &str = "Play";
 pub const PAUSE: &str = "Pause";
 pub const VIDEO_UNSUPPORTED: &str = "This device doesn't play videos here yet.";
 pub const VIDEO_FAILED: &str = "The video didn't play.";
-pub const READING_HISTORY: &str = "Reading the history…";
-pub const READING_SNAPSHOT: &str = "Reading the snapshot…";
+pub const READING_HISTORY: &str = "Reading the history";
+pub const READING_SNAPSHOT: &str = "Reading the snapshot";
 pub const READING_PICTURE: &str = "Reading the image…";
 /// What an image that does not draw says in its place.
 pub const NOT_DRAWN: &str = "This image does not draw here.";
@@ -377,7 +377,7 @@ pub const SEALED_FOR_GOOD: &str = "For good: from now on its names and files are
 pub const SEALED_EMPTY_ONLY: &str =
     "Readers whose devices are not set up yet are added once they are.";
 pub const SEARCH_RUNS_ON: &str = "Search runs on";
-pub const READING_POLICIES: &str = "Reading your lists…";
+pub const READING_POLICIES: &str = "Reading your lists";
 pub const SEALED_UNPUBLISHED: &str = "This device can't open sealed folders yet";
 pub const SEALED_UNPUBLISHED_CAPTION: &str =
     "Set it up once: your key signs this device's sealed-folder key.";
@@ -409,7 +409,7 @@ pub const SEARCH_COMPANY_CAPTION: &str =
     "Searched on your company's node: your words and what it finds travel sealed.";
 pub const NO_NODE: &str =
     "No company node reads this folder yet: add your node's account to its readers";
-pub const SEARCHING: &str = "Searching…";
+pub const SEARCHING: &str = "Searching";
 pub const NODE_UNREACHED: &str = "Your company's node could not be reached";
 pub const NODE_GARBLED: &str = "Your company's node answered something that is no search";
 

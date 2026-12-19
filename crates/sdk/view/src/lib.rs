@@ -25,6 +25,7 @@ mod behavior;
 mod element;
 mod interactivity;
 mod list;
+pub mod motion;
 mod primitives;
 mod rich_text;
 mod view_element;

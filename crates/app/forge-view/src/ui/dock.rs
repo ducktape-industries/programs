@@ -6,7 +6,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::Forge;
 use crate::select::{Picture, Standings};
-use crate::ui::components::{badge, id, path_text, quiet, short_hex};
+use crate::ui::components::{badge, id, path_text, quiet, short_hex, waiting};
 use crate::words;
 use forge::{Mergeability, Verdict};
 use view::design::Ladder;
@@ -31,7 +31,7 @@ pub(crate) fn sidebar(
         .border_color(theme.border)
         .bg(theme.background);
     if forge.change().is_none() {
-        return column.child(quiet(words::READING_CHANGE, theme));
+        return column.child(waiting(words::READING_CHANGE, theme));
     }
     let who = crate::policies::change_row(forge, cx, ladder, theme)
         .map(|row| row.border_b_1().border_color(theme.border));

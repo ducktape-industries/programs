@@ -189,7 +189,7 @@ fn a_write_in_flight_says_what_it_does_until_its_block() {
     cx.run_until_parked();
     cx.simulate_click("agent-remove-confirm");
     cx.run_until_parked();
-    assert!(cx.has_text("Taking Scout back…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Taking Scout back"), "{:?}", cx.texts());
     assert!(
         cx.has_text("sent · waiting for the block"),
         "{:?}",

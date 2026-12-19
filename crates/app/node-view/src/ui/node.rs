@@ -45,7 +45,11 @@ fn summary(
             block.child(design::figures(figures(view, page, ladder, theme), ladder))
         }
         Loadable::Failed(refusal) => block.child(unreported(refusal, theme)),
-        _ => block.child(design::quiet(words::READING_STORAGE, theme)),
+        _ => block.child(design::waiting(
+            "nodes-storage-loading",
+            words::READING_STORAGE,
+            theme,
+        )),
     };
     block.children(peer::motions(view, node, ladder, theme, cx))
 }
@@ -410,7 +414,11 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
             format!("Traffic unavailable: {}", design::sentence(refusal)),
             theme,
         )),
-        _ => block.child(design::quiet("Reading traffic…", theme)),
+        _ => block.child(design::waiting(
+            "nodes-traffic-loading",
+            "Reading traffic",
+            theme,
+        )),
     }
 }
 

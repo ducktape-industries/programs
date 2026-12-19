@@ -66,6 +66,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         root = root.child(
             div()
                 .id("explorer-note")
+                .motion(design::appears())
                 .px_5()
                 .py_2()
                 .border_b_1()
@@ -200,7 +201,7 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     if view.chain.blocks.is_empty() && !without_chain {
         return match &view.chain.failed {
             Some(sentence) => failed(sentence, cx, theme, ladder),
-            None => quiet("explorer-loading", words::READING_CHAIN, theme),
+            None => waiting("explorer-loading", words::READING_CHAIN, theme),
         };
     }
     match view.pages.top().clone() {
@@ -219,6 +220,13 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
 fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
     design::quiet(text, theme)
         .id(id)
+        .px_5()
+        .py_4()
+        .into_any_element()
+}
+
+fn waiting(id: &'static str, text: &'static str, theme: &Theme) -> AnyElement {
+    design::waiting(id, text, theme)
         .px_5()
         .py_4()
         .into_any_element()
@@ -638,7 +646,9 @@ fn reading_row(index: usize, theme: &Theme) -> Stateful<Div> {
         .text_color(theme.faint)
         .aria_label(words::READING_TX.to_owned())
         .aria_selected(false)
+        .gap_2()
         .child(words::READING_TX)
+        .child(design::in_progress("dots", words::READING_TX, theme))
 }
 
 fn shown_refused(

@@ -60,7 +60,8 @@ fn choices_list(
         return note("chat-dm-pick-no-account", words::DM_NEEDS_ACCOUNT).into_any_element();
     }
     if chat.names.ready().is_none() {
-        return note("chat-dm-pick-loading", words::LOADING_PEOPLE).into_any_element();
+        return super::parts::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme, ladder)
+            .into_any_element();
     }
     if choices.is_empty() {
         return note("chat-dm-pick-none", words::NO_ONE_MATCHES).into_any_element();

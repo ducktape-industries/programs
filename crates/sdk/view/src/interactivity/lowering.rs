@@ -171,6 +171,9 @@ impl Interactions {
                 .map(|listener| lowering.route(Kind::Back, listener)),
             page: self.page,
             pans: self.pans,
+            motion: self
+                .motion
+                .map(|motion| Box::new(motion.into_wire(lowering))),
         })
     }
 }

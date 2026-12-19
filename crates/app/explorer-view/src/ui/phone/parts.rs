@@ -158,13 +158,10 @@ pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
         label: "Dismiss",
         press: Box::new(dismiss),
     };
-    Some(notice(
-        "explorer-note",
-        words::note(note),
-        tone,
-        Some(dismiss),
-        k,
-    ))
+    Some(
+        notice("explorer-note", words::note(note), tone, Some(dismiss), k)
+            .motion(design::appears()),
+    )
 }
 
 pub(super) struct Act {
@@ -233,6 +230,13 @@ pub(super) fn refused(sentence: &str, cx: Cx, k: &Look) -> AnyElement {
 pub(super) fn quiet(id: &'static str, text: impl Into<SharedString>, k: &Look) -> AnyElement {
     design::quiet(text, &k.theme)
         .id(id)
+        .text_type(k.ladder.secondary)
+        .p(space::BLOCK)
+        .into_any_element()
+}
+
+pub(super) fn waiting(id: &'static str, text: &'static str, k: &Look) -> AnyElement {
+    design::waiting(id, text, &k.theme)
         .text_type(k.ladder.secondary)
         .p(space::BLOCK)
         .into_any_element()
@@ -592,7 +596,9 @@ fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
         k,
     )
     .text_color(k.theme.faint)
+    .gap(space::XS)
     .child(words::READING_TX)
+    .child(design::in_progress("dots", words::READING_TX, &k.theme))
 }
 
 pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -> Stateful<Div> {

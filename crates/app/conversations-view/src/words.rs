@@ -18,7 +18,7 @@ const APPROVED: &str = "Approved: ";
 pub(crate) const POST_OUTCOME: &str = "Post the outcome";
 pub(crate) const ARGUMENTS: &str = "Arguments";
 pub(crate) const PROGRAM: &str = "Program";
-pub(crate) const READING_PROPOSAL: &str = "Reading the proposed op…";
+pub(crate) const READING_PROPOSAL: &str = "Reading the proposed op";
 pub(crate) const PROPOSAL_ABSENT: &str = "The proposal's file is not in files.";
 pub(crate) const PROPOSAL_NOT_TEXT: &str = "The proposal's file does not read as text.";
 pub(crate) const PROPOSAL_NO_PROGRAM: &str = "The proposal names no program and no role.";
@@ -140,7 +140,7 @@ pub(crate) fn account(number: u64) -> String {
 pub(crate) const THREAD: &str = "Thread";
 pub(crate) const LOADING_MESSAGES: &str = "Loading messages…";
 pub(crate) const LOADING_THREAD: &str = "Loading the thread…";
-pub(crate) const LOADING_OLDER: &str = "Loading older messages…";
+pub(crate) const LOADING_OLDER: &str = "Loading older messages";
 pub(crate) const SHOW_OLDER: &str = "Show older messages";
 pub(crate) const NO_REPLIES: &str = "No replies yet";
 

@@ -134,7 +134,7 @@ fn the_repositories_say_so_while_they_are_read() {
     configure(&mut cx, "default");
     cx.host().never::<Ask>();
     let cx = seat_phone(cx);
-    assert!(cx.has_text("Reading the repositories…"));
+    assert!(cx.has_text("Reading the repositories"));
 }
 
 #[test]

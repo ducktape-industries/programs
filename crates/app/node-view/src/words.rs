@@ -11,10 +11,10 @@ use crate::voting::{self, Voting};
 
 pub(crate) const NODES: &str = "Nodes";
 pub(crate) const NO_VALUE: &str = "—";
-pub(crate) const READING_STATUS: &str = "Reading node status…";
-pub(crate) const READING_MEMBERS: &str = "Reading the members…";
-pub(crate) const READING_HISTORY: &str = "Reading block history…";
-pub(crate) const READING_STORAGE: &str = "Reading storage…";
+pub(crate) const READING_STATUS: &str = "Reading node status";
+pub(crate) const READING_MEMBERS: &str = "Reading the members";
+pub(crate) const READING_HISTORY: &str = "Reading block history";
+pub(crate) const READING_STORAGE: &str = "Reading storage";
 pub(crate) const NO_MEMBERS: &str = "No members";
 pub(crate) const NO_MEMBERS_WHY: &str = "The validator set of this network is empty.";
 pub(crate) const NOT_A_MEMBER: &str = "This key is no longer a member of the network.";
@@ -52,11 +52,11 @@ pub(crate) const NOT_VOTING: &str =
 
 pub(crate) const MOTIONS: &str = "Motions";
 pub(crate) const WAITING: &str = "waiting for votes";
-pub(crate) const READING_MOTIONS: &str = "Reading the motions…";
+pub(crate) const READING_MOTIONS: &str = "Reading the motions";
 pub(crate) const NO_MOTION: &str = "No motion waits for votes.";
 pub(crate) const VOTE: &str = "Vote";
 pub(crate) const SCHEDULED: &str = "Scheduled changes";
-pub(crate) const READING_SCHEDULE: &str = "Reading the schedule…";
+pub(crate) const READING_SCHEDULE: &str = "Reading the schedule";
 pub(crate) const NO_CHANGE: &str = "No change is scheduled.";
 pub(crate) const PROPOSE_CANCEL: &str = "Propose cancel";
 pub(crate) const CHANGE_ELSEWHERE: &str = "Change a program in Explorer, Programs.";

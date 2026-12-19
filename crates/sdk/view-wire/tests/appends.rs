@@ -91,6 +91,19 @@ fn a_sparse_key_a_later_build_appended_is_stepped_over() {
 }
 
 #[test]
+fn a_curve_a_later_build_appended_reads_as_the_curve_this_build_knows() {
+    let curve = view_wire::Curve {
+        steps: Some(3),
+        ..Default::default()
+    };
+    let mut bytes = encode(&curve);
+    assert_eq!(bytes[0], 0x81, "one key set");
+    bytes[0] = 0x82;
+    bytes.extend([0x60, 0x92, 0x01, 0x02]);
+    assert_eq!(decode::<view_wire::Curve>(&bytes), Ok(curve));
+}
+
+#[test]
 fn an_event_of_a_later_kind_is_unknown_and_the_others_read() {
     let hover = Event::Hover {
         handler: 3,

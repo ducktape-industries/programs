@@ -166,6 +166,7 @@ fn confirmation(
     Some(
         div()
             .id("chat-room-confirmation")
+            .motion(view::design::appears())
             .mx_3()
             .my_2()
             .px_2()

@@ -172,8 +172,7 @@ fn network_row(
             .into_any_element();
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            return design::quiet(words::READING_STATUS, theme)
-                .id("nodes-status-loading")
+            return design::waiting("nodes-status-loading", words::READING_STATUS, theme)
                 .px(design::space::BLOCK)
                 .py(design::space::SM)
                 .into_any_element();
@@ -239,8 +238,7 @@ fn members(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             return vec![
-                design::quiet(words::READING_MEMBERS, theme)
-                    .id("nodes-loading")
+                design::waiting("nodes-loading", words::READING_MEMBERS, theme)
                     .px(design::space::BLOCK)
                     .py(design::space::SM)
                     .into_any_element(),

@@ -189,11 +189,12 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
             design::sentence(refusal),
             theme,
         )],
-        Loadable::Idle | Loadable::Loading(_) => vec![quiet(
-            "nodes-motions-loading",
-            words::READING_MOTIONS,
-            theme,
-        )],
+        Loadable::Idle | Loadable::Loading(_) => vec![
+            design::waiting("nodes-motions-loading", words::READING_MOTIONS, theme)
+                .px_2()
+                .py_1()
+                .into_any_element(),
+        ],
     };
     div()
         .flex()
@@ -255,11 +256,12 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
             design::sentence(refusal),
             theme,
         )],
-        Loadable::Idle | Loadable::Loading(_) => vec![quiet(
-            "nodes-scheduled-loading",
-            words::READING_SCHEDULE,
-            theme,
-        )],
+        Loadable::Idle | Loadable::Loading(_) => vec![
+            design::waiting("nodes-scheduled-loading", words::READING_SCHEDULE, theme)
+                .px_2()
+                .py_1()
+                .into_any_element(),
+        ],
     };
     div()
         .flex()

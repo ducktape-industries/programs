@@ -41,6 +41,17 @@ pub(super) fn quiet(
         .child(text.into())
 }
 
+pub(super) fn waiting(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    view::design::waiting(id, text, theme)
+        .p(design::space::BLOCK)
+        .text_type(ladder.secondary)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum NoticeKind {
     Danger,
@@ -186,6 +197,7 @@ pub(super) fn confirmation(
         )
         .role(Role::Status)
         .aria_live(view::accesskit::Live::Polite)
+        .motion(view::design::appears())
         .into_any_element(),
     )
 }

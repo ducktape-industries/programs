@@ -138,7 +138,15 @@ fn body(
             .py(design::space::SM)
             .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
-            .child("Loading replies…");
+            .flex()
+            .items_center()
+            .gap(design::space::XS)
+            .child("Loading replies")
+            .child(view::design::in_progress(
+                "replies-dots",
+                "Loading replies",
+                theme,
+            ));
         body.push(loading.into_any_element());
     }
     if chat.inline_post().is_some() {

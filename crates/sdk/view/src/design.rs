@@ -32,6 +32,7 @@ mod chart;
 mod format;
 #[cfg(test)]
 mod gallery_tests;
+mod motion;
 mod pages;
 mod parts;
 pub mod placeholder;
@@ -51,11 +52,12 @@ pub use chart::{
 };
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
+pub use motion::{ARRIVE, CHANGE, LEAVE, STAGGER_MS, appears, appears_in_turn, changes, reorders};
 pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };
 pub use parts::{Figure, Meter, Tone, figure, meter, status};
-pub use progress::{IN_PROGRESS_STEP_CENTISECONDS, in_progress, in_progress_gif};
+pub use progress::{IN_PROGRESS_STEP_CENTISECONDS, in_progress, in_progress_gif, waiting};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
 
@@ -924,6 +926,7 @@ pub fn lead(child: impl IntoElement) -> Div {
 pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
+        .motion(changes())
         .w_full()
         .min_h(ladder.row)
         .flex()
@@ -1919,6 +1922,7 @@ pub fn tab(
     let theme = *theme;
     let tab = div()
         .id(id)
+        .motion(changes())
         .flex()
         .items_center()
         .text_color(if selected {

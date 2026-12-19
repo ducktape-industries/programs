@@ -43,11 +43,22 @@ pub(crate) fn list(
             .px(design::space::BLOCK)
             .py(design::space::SM)
     });
+    let copied = desk.saved_copied.then(|| {
+        design::quiet(words::LINK_COPIED, theme)
+            .id("desk-saved-copied")
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .motion(design::appears())
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+    });
+    let refused = refused.map(IntoElement::into_any_element);
+    let refused = refused.or(copied.map(IntoElement::into_any_element));
     let shown = desk.saved_shown();
     if shown.is_empty() {
         let loading = desk.saved.ready().is_none();
         let empty = match loading {
-            true => design::quiet(words::LOADING_SAVED, theme)
+            true => design::waiting("desk-saved-loading", words::LOADING_SAVED, theme)
                 .p(design::space::BLOCK)
                 .into_any_element(),
             false => design::empty_state(

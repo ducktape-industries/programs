@@ -24,7 +24,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         }
         None => match view.file.failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
-            None => quiet("files-file-reading", words::READING_FILE, k),
+            None => waiting("files-file-reading", words::READING_FILE, k),
         },
     };
     let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);

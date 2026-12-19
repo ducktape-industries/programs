@@ -9,7 +9,7 @@ pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         Loadable::Ready(listed) | Loadable::Reloading(listed, _) => listed,
         Loadable::Failed(refusal) => return failed(&design::sentence(refusal), cx, theme, ladder),
         Loadable::Idle | Loadable::Loading(_) => {
-            return quiet("explorer-accounts-loading", words::READING_ACCOUNTS, theme);
+            return waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme);
         }
     };
     let list = rows("explorer-accounts-list", "Accounts", view);
@@ -85,7 +85,7 @@ fn acted(view: &Explorer, number: u64, cx: Cx, theme: &Theme, ladder: &Ladder) -
     let acted = match landed(view.acted(number)) {
         Ok(acted) => acted,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
-        Err(None) => return quiet("explorer-activity-loading", words::READING_ACTIVITY, theme),
+        Err(None) => return waiting("explorer-activity-loading", words::READING_ACTIVITY, theme),
     };
     let (none, more) = (acted.rows.rows().is_empty(), acted.rows.goes_on());
     if none {
@@ -133,7 +133,7 @@ pub(super) fn account(
             .into_any_element(),
             Loadable::Failed(refusal) => failed(&design::sentence(refusal), cx, theme, ladder),
             Loadable::Idle | Loadable::Loading(_) => {
-                quiet("explorer-account-loading", words::READING_ACCOUNT, theme)
+                waiting("explorer-account-loading", words::READING_ACCOUNT, theme)
             }
         };
     };

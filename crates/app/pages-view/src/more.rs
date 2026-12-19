@@ -22,6 +22,7 @@ pub(crate) struct PageMenu {
 impl Pages {
     pub(crate) fn open_page_menu(&mut self, cx: &mut Context<Self>) {
         self.page_menu = Some(PageMenu::default());
+        self.copied = false;
         cx.notify();
     }
 
@@ -59,6 +60,8 @@ impl Pages {
         self.close_page_menu(window, cx);
         if let Some(doc) = &self.doc {
             cx.host().notify::<ClipboardWrite>(doc.markdown());
+            self.copied = true;
+            cx.notify();
         }
     }
 }

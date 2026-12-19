@@ -57,11 +57,20 @@ fn a_thread_pane_shows_only_its_own_thread_at_its_end() {
 #[test]
 fn each_state_of_a_turn_reads_as_its_own_words() {
     let read = |state| Doing::of(&state, None).words();
-    assert_eq!(read(ActivityState::Preparing), "thinking…");
-    assert_eq!(read(ActivityState::Answering), "writing…");
-    assert_eq!(read(ActivityState::Waiting), "waiting…");
-    assert_eq!(read(ActivityState::Retrying), "retrying…");
+    assert_eq!(read(ActivityState::Preparing), "thinking");
+    assert_eq!(read(ActivityState::Answering), "writing");
+    assert_eq!(read(ActivityState::Waiting), "waiting");
+    assert_eq!(read(ActivityState::Retrying), "retrying");
     assert_eq!(read(ActivityState::Stopped), "stopped");
+}
+
+#[test]
+fn every_state_but_stopped_is_under_way_and_moves() {
+    let under_way = |state| Doing::of(&state, None).under_way();
+    assert!(under_way(ActivityState::Preparing));
+    assert!(under_way(ActivityState::Tools));
+    assert!(under_way(ActivityState::Held));
+    assert!(!under_way(ActivityState::Stopped));
 }
 
 #[test]

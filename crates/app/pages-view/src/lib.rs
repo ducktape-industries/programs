@@ -174,6 +174,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) page_menu: Option<more::PageMenu>,
     #[serde(skip)]
+    pub(crate) copied: bool,
+    #[serde(skip)]
     pub(crate) side: Side,
     #[serde(skip)]
     pub(crate) talk: discussion::Talk,
@@ -265,6 +267,7 @@ impl Default for Pages {
             drawn_rows: BTreeMap::new(),
             menu: None,
             page_menu: None,
+            copied: false,
             side: Side::None,
             talk: discussion::Talk::default(),
             side_w: 0.,

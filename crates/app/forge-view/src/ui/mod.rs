@@ -24,7 +24,7 @@ use crate::Forge;
 use crate::select::Writer;
 use crate::state::{Dock, Menu, Progress, RepoTab};
 use crate::words;
-use components::{badge, button, heading, id, quiet};
+use components::{badge, button, heading, id, quiet, waiting};
 use forge::Reply;
 use view::design::Ladder;
 
@@ -317,6 +317,13 @@ fn title(
             )
             .kind(design::Kind::Quiet),
         )
+        .children(copied.then(|| {
+            div()
+                .id("forge-repo-copied")
+                .motion(view::design::appears())
+                .text_color(theme.success)
+                .child("✓")
+        }))
         .into_any_element()
 }
 
@@ -442,7 +449,7 @@ fn panel(
 
 fn about(forge: &Forge, theme: &Theme) -> AnyElement {
     let Some((info, bounds)) = forge.repo() else {
-        return quiet(words::READING_REPOSITORY, theme);
+        return waiting(words::READING_REPOSITORY, theme);
     };
     let mut column = div()
         .id(id("forge-about"))
@@ -465,7 +472,7 @@ fn about(forge: &Forge, theme: &Theme) -> AnyElement {
         .child(heading(id("forge-about-access"), "Access", 3, theme));
     let Some(list) = forge.writers() else {
         return column
-            .child(quiet(words::READING_WRITERS, theme))
+            .child(waiting(words::READING_WRITERS, theme))
             .into_any_element();
     };
     let writers = Writer::rows(list);

@@ -162,6 +162,7 @@ fn confirmation(
     Some(
         div()
             .id("chat-room-confirmation")
+            .motion(view::design::appears())
             .mx_3()
             .my_2()
             .px_2()
@@ -361,7 +362,7 @@ pub(crate) fn search_results(
 ) -> impl IntoElement {
     let found = match &chat.search.hits {
         Loadable::Idle | Loadable::Loading(_) => {
-            vec![quiet("Searching…", theme).into_any_element()]
+            vec![design::waiting("chat-search-waiting", "Searching", theme).into_any_element()]
         }
         Loadable::Failed(refusal) => {
             vec![quiet(design::sentence(refusal), theme).into_any_element()]

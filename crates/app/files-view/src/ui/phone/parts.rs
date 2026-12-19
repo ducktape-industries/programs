@@ -31,6 +31,7 @@ fn note(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
     Some(
         div()
             .id("files-note")
+            .motion(view::design::appears())
             .px(space::BLOCK)
             .py(space::MD)
             .bg(k.theme.surface)
@@ -116,6 +117,13 @@ pub(super) fn quiet(id: &'static str, sentence: impl Into<SharedString>, k: &Kit
         .text_type(k.ladder.secondary)
         .text_color(k.theme.muted)
         .child(sentence.into())
+        .into_any_element()
+}
+
+pub(super) fn waiting(id: &'static str, sentence: &'static str, k: &Kit) -> AnyElement {
+    design::waiting(id, sentence, &k.theme)
+        .p(space::BLOCK)
+        .text_type(k.ladder.secondary)
         .into_any_element()
 }
 

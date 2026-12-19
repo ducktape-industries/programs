@@ -61,7 +61,7 @@ pub(super) fn block(
             | Loadable::Loading(_)
             | Loadable::Ready(Some(_))
             | Loadable::Reloading(Some(_), _) => {
-                quiet("explorer-block-loading", words::READING_BLOCK, theme)
+                waiting("explorer-block-loading", words::READING_BLOCK, theme)
             }
         };
     };

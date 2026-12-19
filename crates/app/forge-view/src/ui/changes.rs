@@ -8,7 +8,7 @@ use view::{Div, wire};
 
 use crate::Forge;
 use crate::state::{ChangeForm, Filter};
-use crate::ui::components::{badge, button, empty_state, heading, id, quiet};
+use crate::ui::components::{badge, button, empty_state, heading, id, quiet, waiting};
 use crate::ui::diff::Route;
 use crate::ui::{pending, staged};
 use crate::words;
@@ -479,7 +479,7 @@ fn reviewers(
     ladder: &Ladder,
 ) -> AnyElement {
     if forge.names.ready().is_none() {
-        return quiet(words::READING_ROSTER, theme);
+        return waiting(words::READING_ROSTER, theme);
     }
     let toggle = |forge: &mut Forge, key: forge::Principal| {
         if let Some(form) = &mut forge.form {

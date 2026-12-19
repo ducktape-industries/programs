@@ -56,7 +56,8 @@ pub(super) fn render(
             theme,
             actions,
         ))
-        .children(parts::notices(forge, ladder, theme));
+        .children(parts::notices(forge, ladder, theme))
+        .children(link_copied(forge, n, ladder, theme));
     let Some((change, source_head, _, _)) = forge.change() else {
         let Some(query) = forge.change_query() else {
             return page.into_any_element();
@@ -535,7 +536,7 @@ fn replies(
     }
     let (Some(rows), Some(_)) = (forge.conversation(), forge.names.ready()) else {
         return vec![
-            parts::quiet(
+            parts::waiting(
                 id("forge-conversation-loading"),
                 words::READING_CONVERSATION,
                 ladder,
@@ -1104,6 +1105,29 @@ fn line_comments(
 /// What an open change offers behind ⋮ (`Sheet`): Edit to its author,
 /// Close to a writer, Copy link to all. Close asks again on the sheet
 /// itself (the Expo app's `Dialog`): "Close for good".
+fn link_copied(forge: &Forge, n: u64, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    let repo = forge.repo_name();
+    let number = n.to_string();
+    let segments: Vec<&str> = forge::repo_segments(&repo)
+        .into_iter()
+        .chain([number.as_str()])
+        .collect();
+    let link = forge.link(forge::PROGRAM, &segments)?;
+    (forge.copied.as_ref() == Some(&link)).then(|| {
+        parts::notice(
+            id("forge-change-link-copied"),
+            "Link copied",
+            Tone::Quiet,
+            ladder,
+            theme,
+        )
+        .role(Role::Status)
+        .aria_live(view::accesskit::Live::Polite)
+        .motion(design::appears())
+        .into_any_element()
+    })
+}
+
 pub(super) fn actions_sheet(
     forge: &Forge,
     cx: &mut Context<Forge>,
@@ -1149,6 +1173,7 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         let copy = cx.listener(move |forge, _: &ClickEvent, _, cx| {
             cx.host()
                 .notify::<view::methods::ClipboardWrite>(link.clone());
+            forge.copied = Some(link.clone());
             forge.close_sheet(cx);
         });
         design::sheet_row(
@@ -1259,7 +1284,15 @@ fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
             .into_any_element()
         };
         match forge.stage(&query) {
-            Stage::Loading => drawn.push(said("loading", words::READING_CHECKS.to_owned())),
+            Stage::Loading => drawn.push(
+                parts::waiting(
+                    id(format!("forge-checks-{key}-loading")),
+                    words::READING_CHECKS,
+                    ladder,
+                    theme,
+                )
+                .into_any_element(),
+            ),
             Stage::Failed(refusal) => drawn.push(said("refused", design::sentence(refusal))),
             Stage::Ready(Reply::Statuses { page, .. }) if page.items.is_empty() => {
                 drawn.push(said("none", words::NO_CHECKS.to_owned()))

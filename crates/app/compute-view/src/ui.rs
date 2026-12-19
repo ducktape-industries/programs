@@ -629,11 +629,11 @@ impl Render for Compute {
                             retry,
                         ))
                     }
-                    _ => page.child(
-                        div()
-                            .p(design::space::BLOCK)
-                            .child(design::quiet("Reading…", &theme)),
-                    ),
+                    _ => page.child(div().p(design::space::BLOCK).child(design::waiting(
+                        "compute-reading",
+                        "Reading",
+                        &theme,
+                    ))),
                 }
             }
         };

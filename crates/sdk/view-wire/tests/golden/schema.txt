@@ -878,6 +878,10 @@ Cursor enum
   24 AllScroll: Unit
   25 ZoomIn: Unit
   26 ZoomOut: Unit
+Curve struct
+  bezier: Option(TupleArray { content: F32, size: 4 })
+  spring_damping: Option(F32)
+  steps: Option(U32)
 DispatchPhase enum
   0 Capture: Unit
   1 Bubble: Unit
@@ -1193,6 +1197,7 @@ Interactivity struct
   focus_within: Option(U32)
   scroll_overlay: Option(TypeName("ScrollOverlay"))
   on_press_cancel: Option(U32)
+  motion: Option(TypeName("Motion"))
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -1223,6 +1228,10 @@ KeyUp struct
 KeyboardButton enum
   0 Enter: Unit
   1 Space: Unit
+Leg struct
+  pose: TypeName("Pose")
+  timing: TypeName("Timing")
+  alternate: Bool
 ListAlignment enum
   0 Top: Unit
   1 Bottom: Unit
@@ -1313,6 +1322,13 @@ ModifiersChanged struct
   modifiers: TypeName("Modifiers")
   capslock: Bool
   at_micros: U64
+Motion struct
+  enter: Option(TypeName("Leg"))
+  exit: Option(TypeName("Leg"))
+  change: Option(TypeName("Timing"))
+  press: Option(TypeName("Timing"))
+  repeat: Option(TypeName("Leg"))
+  layout: Option(TypeName("Timing"))
 MouseButton enum
   0 Left: Unit
   1 Right: Unit
@@ -1644,6 +1660,11 @@ Playback enum
 Point struct
   x: TypeName("Pixels")
   y: TypeName("Pixels")
+Pose struct
+  style: Option(U32)
+  scale: Option(F32)
+  rotate_turns: Option(F32)
+  translate: Option(TupleArray { content: F32, size: 2 })
 PressureStage enum
   0 Zero: Unit
   1 Normal: Unit
@@ -1970,6 +1991,10 @@ TextToken struct
   id: Str
 TextTransform enum
   0 Uppercase: Unit
+Timing struct
+  duration_ms: U32
+  delay_ms: U32
+  curve: TypeName("Curve")
 Toggled enum
   0 false: Unit
   1 true: Unit

@@ -360,8 +360,19 @@ fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         open,
         k,
     );
+    let copied = view.copied.then(|| {
+        design::quiet(words::COPIED, &k.theme)
+            .id("pages-copied")
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .motion(design::appears())
+    });
     div()
         .relative()
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .children(copied)
         .child(button)
         .when(waits, |slot| {
             slot.child(

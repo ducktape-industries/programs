@@ -261,7 +261,12 @@ fn copy_button(
         .text_color(theme.muted)
         .hover(|style| style.text_color(theme.foreground))
         .on_click(copy)
-        .child(if copied { "Copied" } else { "Copy" });
+        .child(
+            div()
+                .id(if copied { "copied" } else { "copy" })
+                .motion(view::design::appears())
+                .child(if copied { "Copied" } else { "Copy" }),
+        );
     let button = design::item(button, Role::Button, active);
     match copied || active {
         true => button,

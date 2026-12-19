@@ -350,6 +350,17 @@ pub(crate) fn quiet(
         .child(text.into())
 }
 
+pub(crate) fn waiting(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    view::design::waiting(id, text, theme)
+        .p(design::space::BLOCK)
+        .text_type(ladder.secondary)
+}
+
 /// A notice's tone (`Notice.tsx` `NoticeKind`): its ground and its words'
 /// colour.
 #[derive(Clone, Copy)]
@@ -422,7 +433,7 @@ pub(crate) fn stage<'a>(
 ) -> Result<&'a Reply, AnyElement> {
     match forge.stage(query) {
         Stage::Ready(reply) => Ok(reply),
-        Stage::Loading => Err(quiet(
+        Stage::Loading => Err(waiting(
             id(format!("{element_id}-loading")),
             loading.to_owned(),
             ladder,
@@ -1279,7 +1290,7 @@ fn people_rows(
     theme: &Theme,
 ) -> AnyElement {
     let Some(names) = forge.names.ready() else {
-        return quiet(
+        return waiting(
             id(format!("{}-reading", ask.key)),
             words::READING_ROSTER,
             ladder,

@@ -11,7 +11,7 @@ use view::design::{self, Ladder, Nav, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
-use super::parts::{face, name_line, quiet};
+use super::parts::{face, name_line, quiet, waiting};
 use crate::activity::Signed;
 use crate::{
     Device, Group, Members, Row, explorer_account, explorer_block, name_or_number, opens,
@@ -96,7 +96,7 @@ fn missing(
         )
         .into_any_element(),
         Loadable::Idle | Loadable::Loading(_) => {
-            quiet("members-loading", words::READING_ROSTER, ladder, theme)
+            waiting("members-loading", words::READING_ROSTER, ladder, theme)
         }
     };
     design::page(
@@ -325,7 +325,7 @@ fn managed_row(
 fn activity(view: &Members, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let head = design::section_head("members-activity", words::RECENT_ACTIVITY, ladder, theme);
     let body = match &view.activity {
-        Loadable::Idle | Loadable::Loading(_) => vec![quiet(
+        Loadable::Idle | Loadable::Loading(_) => vec![waiting(
             "members-activity-loading",
             words::READING_ACTIVITY,
             ladder,

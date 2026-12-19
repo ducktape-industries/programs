@@ -73,7 +73,7 @@ fn missing(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
         ),
         Loadable::Failed(refusal) => refused(&design::sentence(refusal), cx, k),
         Loadable::Idle | Loadable::Loading(_) => {
-            quiet("explorer-account-loading", words::READING_ACCOUNT, k)
+            super::parts::waiting("explorer-account-loading", words::READING_ACCOUNT, k)
         }
     }
 }
@@ -262,7 +262,7 @@ fn activity(view: &Explorer, number: u64, cx: Cx, k: &Look) -> Vec<AnyElement> {
         )
         .into_any_element(),
         Err(Some(refusal)) => refused(&design::sentence(&refusal), cx, k),
-        Err(None) => quiet("explorer-activity-loading", words::READING_ACTIVITY, k),
+        Err(None) => super::parts::waiting("explorer-activity-loading", words::READING_ACTIVITY, k),
     };
     vec![head.into_any_element(), list]
 }

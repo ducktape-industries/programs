@@ -59,7 +59,7 @@ fn missing(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
         | Loadable::Loading(_)
         | Loadable::Ready(Some(_))
         | Loadable::Reloading(Some(_), _) => {
-            quiet("explorer-block-loading", words::READING_BLOCK, k)
+            super::parts::waiting("explorer-block-loading", words::READING_BLOCK, k)
         }
     }
 }

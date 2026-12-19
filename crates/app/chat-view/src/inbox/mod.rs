@@ -48,6 +48,8 @@ pub struct Inbox {
     pub(crate) saved_menu: Option<saved::RowMenu>,
     #[serde(skip)]
     pub(crate) saved_refused: Option<String>,
+    #[serde(skip)]
+    pub(crate) saved_copied: bool,
 }
 
 impl View for Inbox {
@@ -154,6 +156,7 @@ impl Inbox {
             self.removed.clear();
             self.saved_menu = None;
             self.saved_refused = None;
+            self.saved_copied = false;
             self.saved_cursor = 0;
         }
         self.read_saved(cx);

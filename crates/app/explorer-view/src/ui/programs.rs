@@ -17,7 +17,7 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         Loadable::Ready(network) | Loadable::Reloading(network, _) => network,
         Loadable::Failed(refusal) => return failed(&design::sentence(refusal), cx, theme, ladder),
         Loadable::Idle | Loadable::Loading(_) => {
-            return quiet("explorer-programs-loading", words::READING_ROLE, theme);
+            return waiting("explorer-programs-loading", words::READING_ROLE, theme);
         }
     };
     if network.is_empty() {
@@ -213,7 +213,7 @@ pub(super) fn program(
         Loadable::Ready(network) | Loadable::Reloading(network, _) => network,
         Loadable::Failed(refusal) => return failed(&design::sentence(refusal), cx, theme, ladder),
         Loadable::Idle | Loadable::Loading(_) => {
-            return quiet("explorer-program-loading", words::READING_ROLE, theme);
+            return waiting("explorer-program-loading", words::READING_ROLE, theme);
         }
     };
     let entry = view.runs(name);
@@ -406,7 +406,7 @@ fn capabilities(
 ) -> Vec<AnyElement> {
     let manifest = match view.declared(listed) {
         Declared::Reading => {
-            return vec![quiet(
+            return vec![waiting(
                 "explorer-manifest-loading",
                 words::READING_CODE,
                 theme,

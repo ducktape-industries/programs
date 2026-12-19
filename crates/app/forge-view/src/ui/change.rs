@@ -11,7 +11,7 @@ use crate::Forge;
 use crate::select::{path_of, revision_name};
 use crate::state::{ChangeTab, verdict_label};
 use crate::ui::changes::state_chip;
-use crate::ui::components::{badge, button, heading, id, path_text, quiet, short_hex};
+use crate::ui::components::{badge, button, heading, id, path_text, quiet, short_hex, waiting};
 use crate::ui::{PAGE_X, TAB_BAR_H, commits, diff, dock, pending, staged};
 use crate::words;
 use forge::{Change, ChangeState, FileDiff, Query, Reply, Verdict};
@@ -335,7 +335,7 @@ fn file_tree(
         .border_color(theme.border);
     let Some(shared) = forge.shared(query) else {
         return column
-            .child(quiet(words::READING_DIFF, theme))
+            .child(waiting(words::READING_DIFF, theme))
             .into_any_element();
     };
     let Reply::Diff {

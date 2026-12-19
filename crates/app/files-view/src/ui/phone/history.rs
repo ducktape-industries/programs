@@ -17,7 +17,7 @@ pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Loadable::Ready(history) | Loadable::Reloading(history, _) => listed(view, history, cx, k),
         Loadable::Failed(refusal) => refused("files-history", refusal, cx, k),
         Loadable::Idle | Loadable::Loading(_) => {
-            quiet("files-history-reading", words::READING_HISTORY, k)
+            waiting("files-history-reading", words::READING_HISTORY, k)
         }
     };
     page("files-history", words::HISTORY, view, cx, k)

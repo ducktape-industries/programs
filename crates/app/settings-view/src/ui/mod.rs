@@ -203,7 +203,11 @@ fn invites(
                         )
                         .child(button("settings/invite/copy", "Copy invite", theme).on_click(copy)),
                 )
-                .child(secondary("settings/invite/copied", copied, theme).text_color(tone))
+                .children((!copied.is_empty()).then(|| {
+                    secondary("settings/invite/copied", copied, theme)
+                        .text_color(tone)
+                        .motion(view::design::appears())
+                }))
                 .into_any_element()
         }
         Loadable::Failed(refusal) => refusal_line("invite", &design::sentence(refusal), theme)
@@ -326,7 +330,11 @@ pub(crate) fn device_invite(
                             ),
                     ),
             )
-            .child(secondary("settings/device-invite/copied", copied, theme).text_color(tone))
+            .children((!copied.is_empty()).then(|| {
+                secondary("settings/device-invite/copied", copied, theme)
+                    .text_color(tone)
+                    .motion(view::design::appears())
+            }))
     });
     let standing = match &device.standing {
         Loadable::Ready(page) | Loadable::Reloading(page, _) => {

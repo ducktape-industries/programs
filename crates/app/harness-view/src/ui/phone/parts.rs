@@ -30,7 +30,18 @@ pub(super) fn note(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<AnyE
     let doing = view.doing.as_ref()?;
     Some(
         strip("agents-doing", theme.surface)
-            .child(format!("{doing}…"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(view::design::space::XS)
+                    .child(doing.clone())
+                    .child(view::design::in_progress(
+                        "agents-doing-dots",
+                        doing.clone(),
+                        theme,
+                    )),
+            )
             .child(
                 div()
                     .text_type(ladder.caption)

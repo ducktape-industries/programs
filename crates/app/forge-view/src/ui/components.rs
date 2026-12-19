@@ -213,13 +213,13 @@ pub(crate) fn grid(
 }
 
 pub(crate) fn loading(id: impl Into<ElementId>, text: &str, theme: &Theme) -> AnyElement {
-    div()
-        .id(id.into())
+    view::design::waiting(id, text.to_owned(), theme)
         .p_3()
-        .text_size(design::text::SECONDARY)
-        .text_color(theme.muted)
-        .child(text.to_owned())
         .into_any_element()
+}
+
+pub(crate) fn waiting(text: &'static str, theme: &Theme) -> AnyElement {
+    view::design::waiting(text, text, theme).into_any_element()
 }
 
 pub(crate) fn rows(
@@ -441,7 +441,7 @@ pub(crate) fn menu(
     };
     let shown = MENU_ROWS.min(fits).min(total.max(1));
     let body: AnyElement = match forge.refs() {
-        None => quiet(words::READING_REFS, theme),
+        None => waiting(words::READING_REFS, theme),
         Some(_) if refs.is_empty() => {
             let none = match forge.menu_search.is_blank() {
                 true => format!("No {what}"),

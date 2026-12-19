@@ -120,7 +120,12 @@ fn hit_rate(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
         hours.agent == state.agent && length == state.range.hours() * HOUR
     });
     let Some(hours) = hours else {
-        return design::quiet("Reading the cache hit rate…", theme).into_any_element();
+        return design::waiting(
+            "harness-hit-rate-reading",
+            "Reading the cache hit rate",
+            theme,
+        )
+        .into_any_element();
     };
     let title = match state.agent {
         Some(agent) => format!("Cache hit rate per hour · {}", view.agent_name(agent)),

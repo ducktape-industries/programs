@@ -9,15 +9,15 @@ use crate::state::blob_kind;
 use crate::suggest::Kind;
 use crate::{Network, Note};
 
-pub(crate) const READING_CHAIN: &str = "Reading the chain…";
-pub(crate) const READING_BLOCK: &str = "Reading the block…";
+pub(crate) const READING_CHAIN: &str = "Reading the chain";
+pub(crate) const READING_BLOCK: &str = "Reading the block";
 pub(crate) const READING_TXS: &str = "Reading transactions…";
-pub(crate) const READING_TX: &str = "Reading the transaction…";
-pub(crate) const READING_ACCOUNTS: &str = "Reading accounts…";
-pub(crate) const READING_ACCOUNT: &str = "Reading the account…";
-pub(crate) const READING_ACTIVITY: &str = "Reading its activity…";
-pub(crate) const READING_ROLE: &str = "Reading the programs role…";
-pub(crate) const READING_CODE: &str = "Reading the code…";
+pub(crate) const READING_TX: &str = "Reading the transaction";
+pub(crate) const READING_ACCOUNTS: &str = "Reading accounts";
+pub(crate) const READING_ACCOUNT: &str = "Reading the account";
+pub(crate) const READING_ACTIVITY: &str = "Reading its activity";
+pub(crate) const READING_ROLE: &str = "Reading the programs role";
+pub(crate) const READING_CODE: &str = "Reading the code";
 
 pub(crate) const SEARCH: &str = "Search the chain";
 pub(crate) const SEARCH_HINT: &str = "Search by height, hash, account or program";
@@ -379,7 +379,7 @@ pub(crate) const SEND_AN_OP: &str = "Send an op";
 pub(crate) const SEND: &str = "Send";
 pub(crate) const OP: &str = "Op";
 pub(crate) const OP_HINT: &str = "JSON as network_schema shows it, or hex, or base64";
-pub(crate) const READING_OP: &str = "Reading the op…";
+pub(crate) const READING_OP: &str = "Reading the op";
 pub(crate) const NOT_AN_OP: &str = "This reads as neither JSON, hex nor base64.";
 
 pub(crate) fn send_to(program: &str) -> String {

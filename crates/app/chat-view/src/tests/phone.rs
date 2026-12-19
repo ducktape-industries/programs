@@ -553,14 +553,14 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("Loading members…"));
+    assert!(cx.has_text("Loading members"));
     cx.update(&view, |chat, _, cx| {
         chat.channels = Loadable::Idle;
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("Loading the channel…"));
+    assert!(cx.has_text("Loading the channel"));
 }
 
 #[test]

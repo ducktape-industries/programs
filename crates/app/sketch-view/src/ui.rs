@@ -448,6 +448,14 @@ impl Sketches {
     }
     fn corner(&self, k: &Kit, cx: Cx) -> Div {
         let share = k.icon("link", "Copy board link", true, cx, Self::share);
+        let here = self.session.link_here();
+        let copied = (here.is_some() && self.copied == here).then(|| {
+            design::quiet("Copied", &k.t)
+                .id("sketch-copied")
+                .role(Role::Status)
+                .aria_live(view::accesskit::Live::Polite)
+                .motion(design::appears())
+        });
         let ask = div().bg(k.t.agent_soft).rounded_md().child(k.button(
             "ask",
             "Ask agent",
@@ -463,7 +471,13 @@ impl Sketches {
             .flex_col()
             .items_end()
             .gap(space::XXS)
-            .child(row().gap(space::XXS).child(share).child(ask));
+            .child(
+                row()
+                    .gap(space::XXS)
+                    .children(copied)
+                    .child(share)
+                    .child(ask),
+            );
         if !k.compact {
             corner = corner.child(self.styles(k, cx));
         }
@@ -471,7 +485,9 @@ impl Sketches {
     }
     fn share(&mut self, cx: Cx) {
         if let Some(link) = self.session.link_here() {
-            cx.host().notify::<ClipboardWrite>(link);
+            cx.host().notify::<ClipboardWrite>(link.clone());
+            self.copied = Some(link);
+            cx.notify();
         }
     }
     fn bottom(&self, k: &Kit, cx: Cx) -> Div {

@@ -141,7 +141,11 @@ pub(crate) fn section(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             return section
-                .child(design::quiet("Reading status…", theme))
+                .child(design::waiting(
+                    "members-status-reading",
+                    "Reading status",
+                    theme,
+                ))
                 .into_any_element();
         }
         _ => {}

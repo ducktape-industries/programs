@@ -10,7 +10,7 @@ pub(crate) const FILTER: &str = "Filter";
 pub(crate) const CLOSE_FILTER: &str = "Close filter";
 pub(crate) const FILTER_LABEL: &str = "Filter members";
 pub(crate) const FILTER_HINT: &str = "Filter by name or number";
-pub(crate) const READING_ROSTER: &str = "Reading the roster…";
+pub(crate) const READING_ROSTER: &str = "Reading the roster";
 pub(crate) const NO_ACCOUNTS: &str = "No accounts";
 pub(crate) const NO_ACCOUNTS_WHY: &str =
     "The identity program of this network holds no accounts yet.";
@@ -30,7 +30,7 @@ pub(crate) const DEVICES: &str = "Devices";
 pub(crate) const MANAGES: &str = "Manages";
 pub(crate) const RECENT_ACTIVITY: &str = "Recent activity";
 pub(crate) const NO_DEVICES: &str = "No devices";
-pub(crate) const READING_ACTIVITY: &str = "Reading its activity…";
+pub(crate) const READING_ACTIVITY: &str = "Reading its activity";
 pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
 pub(crate) const NO_ACCOUNT_WHY: &str = "Identity holds no account by this number.";
 pub(crate) const RESIZE_LIST: &str = "Resize the member list";

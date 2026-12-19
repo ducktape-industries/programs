@@ -389,10 +389,12 @@ impl Canvas {
             .border_color(theme.border)
             .child(design::heading("canvas/heading", "Canvases", 1, &theme));
         let body = match &self.shelf {
-            Shelf::Unread => design::quiet("Reading the canvases in files", &theme)
-                .px(design::space::BLOCK)
-                .py(design::space::MD)
-                .into_any_element(),
+            Shelf::Unread => {
+                design::waiting("canvas-reading", "Reading the canvases in files", &theme)
+                    .px(design::space::BLOCK)
+                    .py(design::space::MD)
+                    .into_any_element()
+            }
             Shelf::Refused(sentence) => {
                 let retry =
                     cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.refresh(cx));

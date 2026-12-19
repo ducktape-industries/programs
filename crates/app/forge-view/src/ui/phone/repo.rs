@@ -200,7 +200,7 @@ pub(super) fn about_sheet(
 
 fn about(forge: &Forge, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let Some((info, bounds)) = forge.repo() else {
-        return parts::quiet(
+        return parts::waiting(
             id("forge-about-loading"),
             words::READING_REPOSITORY,
             ladder,

@@ -17,10 +17,19 @@ pub(crate) fn card(
         return div().into_any_element();
     };
     let link = view.link();
-    let copy = cx.listener(move |_: &mut Requests, _: &ClickEvent, _, cx| {
+    let copy = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
         if let Some(link) = link.clone() {
             cx.host().notify::<ClipboardWrite>(link);
+            view.copied = view.opened;
+            cx.notify();
         }
+    });
+    let copied = (view.copied.is_some() && view.copied == view.opened).then(|| {
+        design::quiet(words::COPIED, theme)
+            .id("approval-copied")
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .motion(design::appears())
     });
     let copy = design::icon_button(
         "approval-copy",
@@ -30,6 +39,12 @@ pub(crate) fn card(
         theme,
         copy,
     );
+    let copy = div()
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .children(copied)
+        .child(copy);
     let why = div()
         .id("approval-why")
         .flex_1()

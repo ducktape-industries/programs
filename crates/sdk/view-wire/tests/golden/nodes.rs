@@ -200,6 +200,55 @@ fn full_interactivity() -> Interactivity {
         focus_within: Some(style()),
         scroll_overlay: Some(view_wire::ScrollOverlay::BeforeEnd),
         on_press_cancel: Some(26),
+        motion: Some(Box::new(every_motion())),
+    }
+}
+
+fn every_motion() -> view_wire::Motion {
+    let timing = |curve| view_wire::Timing {
+        duration_ms: 250,
+        delay_ms: 40,
+        curve,
+    };
+    view_wire::Motion {
+        enter: Some(view_wire::Leg {
+            pose: view_wire::Pose {
+                style: Some(StyleId(4)),
+                scale: Some(0.96),
+                rotate_turns: Some(0.25),
+                translate: Some([0.0, 8.0]),
+            },
+            timing: timing(view_wire::Curve {
+                bezier: Some([0.05, 0.7, 0.1, 1.0]),
+                ..Default::default()
+            }),
+            alternate: false,
+        }),
+        exit: Some(view_wire::Leg {
+            pose: view_wire::Pose {
+                style: Some(StyleId(4)),
+                ..Default::default()
+            },
+            timing: timing(view_wire::Curve {
+                spring_damping: Some(0.8),
+                ..Default::default()
+            }),
+            alternate: false,
+        }),
+        change: Some(timing(Default::default())),
+        press: Some(timing(Default::default())),
+        repeat: Some(view_wire::Leg {
+            pose: view_wire::Pose {
+                scale: Some(1.05),
+                ..Default::default()
+            },
+            timing: timing(view_wire::Curve {
+                steps: Some(3),
+                ..Default::default()
+            }),
+            alternate: true,
+        }),
+        layout: Some(timing(Default::default())),
     }
 }
 

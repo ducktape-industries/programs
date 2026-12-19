@@ -375,7 +375,7 @@ fn tree_row(
     let key = id(format!("forge-tree-{}", crate::words::path_text(&row.path)));
     let line = match &row.slot {
         Slot::Loading => {
-            return parts::quiet(key, words::READING, ladder, theme).into_any_element();
+            return parts::waiting(key, words::READING, ladder, theme).into_any_element();
         }
         Slot::Failed(sentence) => {
             return parts::notice(key, sentence.clone(), Tone::Danger, ladder, theme)
@@ -474,7 +474,7 @@ fn landed<'a>(
             )
         }
         (Some(log), None) if !log.is_loading() => Ok(log),
-        _ => Err(parts::quiet(
+        _ => Err(parts::waiting(
             id(format!("{element_id}-loading")),
             words::READING_HISTORY,
             ladder,
@@ -516,9 +516,11 @@ fn log_rows(
                             });
                         parts::option(row, walked && index == at).into_any_element()
                     }
-                    None => parts::quiet(id(more.clone()), words::READING_HISTORY, &ladder, &theme)
-                        .min_h(ladder.row_tall)
-                        .into_any_element(),
+                    None => {
+                        parts::waiting(id(more.clone()), words::READING_HISTORY, &ladder, &theme)
+                            .min_h(ladder.row_tall)
+                            .into_any_element()
+                    }
                 })
                 .collect()
         },
@@ -1024,7 +1026,7 @@ fn writers(
     match forge.writers_stage() {
         Stage::Ready(list) => writer_rows(forge, &Writer::rows(list), owner, cx, ladder, theme),
         Stage::Loading => vec![
-            parts::quiet(
+            parts::waiting(
                 id("forge-settings-writers-loading"),
                 words::READING_WRITERS,
                 ladder,

@@ -110,7 +110,14 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
         )
         .children(view.doing.clone().map(|doing| {
             panel("agents-doing", theme.surface, &theme)
-                .child(format!("{doing}…"))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(space::XS)
+                        .child(doing.clone())
+                        .child(design::in_progress("agents-doing-dots", doing, &theme)),
+                )
                 .child(caption("sent · waiting for the block", &theme))
         }))
         .child(screen)
@@ -127,10 +134,13 @@ pub(crate) fn waiting<T>(
 ) -> Option<AnyElement> {
     match slot {
         Loadable::Idle | Loadable::Loading(_) => Some(
-            design::quiet("Reading…", theme)
-                .id(SharedString::from(format!("{name}-loading")))
-                .when(ladder.touch, |quiet| quiet.p(space::BLOCK))
-                .into_any_element(),
+            design::waiting(
+                SharedString::from(format!("{name}-loading")),
+                "Reading",
+                theme,
+            )
+            .when(ladder.touch, |quiet| quiet.p(space::BLOCK))
+            .into_any_element(),
         ),
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.refresh(cx));

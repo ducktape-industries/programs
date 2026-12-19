@@ -260,7 +260,7 @@ fn a_page_of_the_window_says_reading_the_chain_until_it_lands() {
     quiet_host(&cx);
     cx.open::<Explorer>();
     phone(&mut cx);
-    shows(&cx, "Reading the chain…");
+    shows(&cx, "Reading the chain");
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn the_accounts_page_says_reading_until_identity_answers() {
     cx.open::<Explorer>();
     phone(&mut cx);
     click(&mut cx, "explorer-tab-accounts");
-    shows(&cx, "Reading accounts…");
+    shows(&cx, "Reading accounts");
 }
 
 #[test]
@@ -446,10 +446,10 @@ fn a_transaction_the_node_does_not_keep_says_so() {
 #[test]
 fn a_page_read_past_the_window_says_reading_then_refused_and_retry_asks_again() {
     for (path, reading, asked_again) in [
-        ("block/99", "Reading the block…", "No block 99"),
+        ("block/99", "Reading the block", "No block 99"),
         (
             "tx/11/7",
-            "Reading the transaction…",
+            "Reading the transaction",
             "Transaction not found",
         ),
     ] {
@@ -537,7 +537,7 @@ fn an_account_identity_does_not_hold_says_so() {
 #[test]
 fn an_account_page_says_reading_then_why_identity_refused() {
     let cx = opened_over("account/3", |cx| cx.host().never::<Query<Identity>>());
-    shows(&cx, "Reading the account…");
+    shows(&cx, "Reading the account");
     let cx = opened_over("account/3", |cx| {
         cx.host()
             .refuse::<Query<Identity>>("unavailable", "identity is upgrading")
@@ -548,7 +548,7 @@ fn an_account_page_says_reading_then_why_identity_refused() {
 #[test]
 fn an_accounts_activity_says_reading_then_why_it_was_refused() {
     let cx = opened_over("account/3", |cx| cx.host().never::<Query<Activity>>());
-    shows(&cx, "Reading its activity…");
+    shows(&cx, "Reading its activity");
     let cx = opened_over("account/3", |cx| {
         cx.host()
             .refuse::<Query<Activity>>("unknown_program", "activity")
@@ -572,7 +572,7 @@ fn the_programs_page_says_reading_until_the_role_answers() {
     cx.open::<Explorer>();
     phone(&mut cx);
     click(&mut cx, "explorer-tab-programs");
-    shows(&cx, "Reading the programs role…");
+    shows(&cx, "Reading the programs role");
 }
 
 #[test]
@@ -726,7 +726,7 @@ fn a_network_whose_programs_role_runs_nothing_says_so() {
 #[test]
 fn a_program_page_says_reading_then_why_the_programs_role_refused() {
     let cx = opened_over("program/chat", |cx| cx.host().never::<Query<Programs>>());
-    shows(&cx, "Reading the programs role…");
+    shows(&cx, "Reading the programs role");
     let cx = opened_over("program/chat", |cx| {
         cx.host()
             .refuse::<Query<Programs>>("unavailable", "the programs role is busy")
@@ -741,7 +741,7 @@ fn a_program_page_says_why_it_lists_no_capability() {
         (
             "chat",
             Box::new(|cx: &TestAppContext| cx.host().never::<BlobManifest>()),
-            "Reading the code…",
+            "Reading the code",
         ),
         (
             "chat",

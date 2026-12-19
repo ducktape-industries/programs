@@ -115,6 +115,8 @@ pub struct Sketches {
     mine: Listing<Board>,
     #[serde(skip)]
     creating: Option<String>,
+    #[serde(skip)]
+    copied: Option<String>,
 }
 #[derive(Default)]
 struct Session {

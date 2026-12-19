@@ -79,7 +79,9 @@ pub(crate) fn list(
             .into_any_element()
     };
     if chat.channels.ready().is_none() {
-        return note("chat-browse-loading", words::LOADING_CHANNELS);
+        return design::waiting("chat-browse-loading", words::LOADING_CHANNELS, theme)
+            .p_1()
+            .into_any_element();
     }
     let rows = chat.browsed();
     if rows.is_empty() {

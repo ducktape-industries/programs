@@ -63,7 +63,11 @@ pub(crate) fn card(
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let mut lines: Vec<AnyElement> = match &card.read {
-        Read::Reading => vec![quiet(words::READING_PROPOSAL.to_owned(), theme, ladder)],
+        Read::Reading => vec![
+            view::design::waiting("proposal-reading", words::READING_PROPOSAL, theme)
+                .text_type(ladder.secondary)
+                .into_any_element(),
+        ],
         Read::Unread(why) => vec![quiet(why.clone(), theme, ladder)],
         Read::Op {
             program,

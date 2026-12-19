@@ -300,7 +300,7 @@ fn adding_section(
     }
     let plan = shelf.plan.as_ref().filter(|plan| plan.id == app.id);
     let Some(plan) = plan else {
-        return section.child(design::quiet("Reading…", theme));
+        return section.child(design::waiting("apps-reading", "Reading", theme));
     };
     if let Some(refused) = &plan.refused {
         return section.child(
@@ -523,11 +523,11 @@ impl Render for Apps {
                             retry,
                         ))
                     }
-                    _ => page.child(
-                        div()
-                            .p(design::space::BLOCK)
-                            .child(design::quiet("Reading…", &theme)),
-                    ),
+                    _ => page.child(div().p(design::space::BLOCK).child(design::waiting(
+                        "apps-detail-reading",
+                        "Reading",
+                        &theme,
+                    ))),
                 }
             }
         };

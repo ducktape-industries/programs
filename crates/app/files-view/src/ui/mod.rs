@@ -241,6 +241,7 @@ fn note(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
     Some(
         div()
             .id("files-note")
+            .motion(design::appears())
             .px_5()
             .py_2()
             .border_b_1()
@@ -386,8 +387,7 @@ fn line(label: &'static str, value: impl IntoElement, k: &Kit) -> Div {
 }
 
 fn reading(id: &'static str, sentence: &'static str, k: &Kit) -> AnyElement {
-    design::quiet(sentence, &k.theme)
-        .id(id)
+    design::waiting(id, sentence, &k.theme)
         .px_5()
         .py_4()
         .into_any_element()

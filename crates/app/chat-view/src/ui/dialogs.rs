@@ -339,7 +339,8 @@ fn choices_list(
         return note("chat-dm-pick-no-account", words::DM_NEEDS_ACCOUNT);
     }
     if chat.names.ready().is_none() {
-        return note("chat-dm-pick-loading", words::LOADING_PEOPLE);
+        return design::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme)
+            .into_any_element();
     }
     if choices.is_empty() {
         return note("chat-dm-pick-none", words::NO_ONE_MATCHES);

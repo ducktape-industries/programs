@@ -26,7 +26,7 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         }
         None => match view.folder.failed() {
             Some(refusal) => refused("files-folder", refusal, cx, k),
-            None => quiet("files-folder-reading", words::READING_FOLDER, k),
+            None => waiting("files-folder-reading", words::READING_FOLDER, k),
         },
     };
     let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);

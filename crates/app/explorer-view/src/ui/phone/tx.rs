@@ -15,7 +15,7 @@ use crate::{Cx, Explorer, Note, Route, TxRow};
 
 use super::Look;
 use super::parts::{
-    Tone, copy_link, data, empty, gone, key_value, linked, over, quiet, refused, scroller, section,
+    Tone, copy_link, data, empty, gone, key_value, linked, over, refused, scroller, section,
     time_and_age, title_of,
 };
 
@@ -67,7 +67,9 @@ fn missing(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) -> Any
         Loadable::Idle
         | Loadable::Loading(_)
         | Loadable::Ready(Some(_))
-        | Loadable::Reloading(Some(_), _) => quiet("explorer-tx-loading", words::READING_TX, k),
+        | Loadable::Reloading(Some(_), _) => {
+            super::parts::waiting("explorer-tx-loading", words::READING_TX, k)
+        }
     }
 }
 

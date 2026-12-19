@@ -13,7 +13,7 @@ use view::{Div, Stateful};
 
 use crate::Forge;
 use crate::tree::{Key, Row, Slot};
-use crate::ui::components::{button, empty_state, id, path_text, quiet};
+use crate::ui::components::{button, empty_state, id, path_text, quiet, waiting};
 use crate::ui::staged;
 use crate::words;
 use forge::{BlobView, Content, EntryKind, Query, Reply};
@@ -54,7 +54,7 @@ fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     let Some(query) = forge.tree_query(Vec::new()) else {
         let waiting = match forge.refs() {
             Some(_) => no_commits(forge, theme, ladder),
-            None => quiet(words::RESOLVING_REF, theme).into_any_element(),
+            None => waiting(words::RESOLVING_REF, theme),
         };
         return column.child(waiting).into_any_element();
     };
@@ -191,16 +191,16 @@ fn tree_row(
     let kind = match &entry.slot {
         Slot::Entry { kind, .. } => *kind,
         Slot::Loading | Slot::Failed(_) => {
-            let text = match &entry.slot {
-                Slot::Failed(sentence) => sentence.clone(),
-                _ => words::READING.to_owned(),
+            let said = match &entry.slot {
+                Slot::Failed(sentence) => quiet(sentence.clone(), theme),
+                _ => waiting(words::READING, theme),
             };
             return div()
                 .min_h(design::size::ROW)
                 .flex()
                 .items_center()
                 .pl(indent + GLYPH + space::XS)
-                .child(quiet(text, theme))
+                .child(said)
                 .into_any_element();
         }
     };

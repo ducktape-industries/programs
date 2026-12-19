@@ -6,7 +6,7 @@ use crate::Forge;
 use crate::Stage;
 use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
-use crate::ui::components::{badge, empty_state, id, quiet};
+use crate::ui::components::{badge, empty_state, id, quiet, waiting};
 use crate::ui::scroller;
 use crate::words;
 use forge::{CheckState, CommitStatus, Reply};
@@ -172,10 +172,10 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     let naming = forge.names.is_idle() || forge.names.is_loading();
     match forge.talk_rows() {
         None | Some(Loadable::Idle) | Some(Loadable::Loading(_)) => {
-            quiet(words::READING_CONVERSATION, theme)
+            waiting(words::READING_CONVERSATION, theme)
         }
         Some(Loadable::Ready(_) | Loadable::Reloading(_, _)) if naming => {
-            quiet(words::READING_CONVERSATION, theme)
+            waiting(words::READING_CONVERSATION, theme)
         }
         Some(Loadable::Failed(refusal)) => div()
             .id(id("forge-conversation-refused"))
@@ -300,7 +300,7 @@ fn check_group(forge: &Forge, group: &CheckGroup, theme: &Theme, ladder: &Ladder
         return column.into_any_element();
     };
     let rows: Vec<AnyElement> = match forge.stage(&query) {
-        Stage::Loading => vec![quiet(words::READING_CHECKS, theme)],
+        Stage::Loading => vec![waiting(words::READING_CHECKS, theme)],
         Stage::Failed(refusal) => vec![quiet(design::sentence(refusal), theme)],
         Stage::Ready(Reply::Statuses { page, .. }) if page.items.is_empty() => {
             vec![quiet(words::NO_CHECKS, theme)]

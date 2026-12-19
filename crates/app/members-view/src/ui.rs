@@ -201,9 +201,13 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
     let shown = match view.roster() {
         Roster::Rows(shown) => shown,
         Roster::Reading => {
-            return pad(design::quiet(words::READING_ROSTER, theme))
-                .id("members-loading")
-                .into_any_element();
+            return pad(design::waiting(
+                "members-roster-reading",
+                words::READING_ROSTER,
+                theme,
+            ))
+            .id("members-loading")
+            .into_any_element();
         }
         Roster::Refused(refusal) => {
             return pad(refused(refusal, cx, ladder, theme)).into_any_element();
@@ -739,7 +743,11 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
         Loadable::Idle | Loadable::Loading(_) => vec![
             div()
                 .id("members-activity-loading")
-                .child(design::quiet(words::READING_ACTIVITY, theme))
+                .child(design::waiting(
+                    "members-activity-reading",
+                    words::READING_ACTIVITY,
+                    theme,
+                ))
                 .into_any_element(),
         ],
         Loadable::Failed(refusal) => vec![

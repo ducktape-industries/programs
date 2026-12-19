@@ -106,6 +106,7 @@ pub(crate) struct Interactions {
     pub(crate) dense: bool,
     pub(crate) page: Option<u32>,
     pans: Option<wire::Pans>,
+    motion: Option<Box<crate::motion::Motion>>,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -115,6 +116,11 @@ pub trait InteractiveElement: Sized {
     fn id(mut self, id: impl Into<ElementId>) -> Stateful<Self> {
         self.interactivity().id = Some(id.into());
         Stateful { element: self }
+    }
+
+    fn motion(mut self, motion: crate::motion::Motion) -> Self {
+        self.interactivity().interactions().motion = Some(Box::new(motion));
+        self
     }
 
     fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {

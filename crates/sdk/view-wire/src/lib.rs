@@ -29,7 +29,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 87;
+pub const WIRE_LEVEL: u32 = 88;
+pub const MOTION_LEVEL: u32 = 88;
 pub const LOCALE_LEVEL: u32 = 87;
 pub const PRESS_CANCEL_LEVEL: u32 = 78;
 pub const SCROLL_OVERLAY_LEVEL: u32 = 77;
@@ -80,6 +81,8 @@ mod style_sanitize;
 pub use style::{GroupRefinement, Interactivity, Pans, ScrollOverlay};
 mod styles;
 pub use styles::{Interner, Style, StyleId, Styles, entry_fields};
+mod motion;
+pub use motion::{Curve, Leg, Motion, Pose, Timing};
 
 mod qr;
 pub use qr::{Qr, QrCorrection, QrSize, QrVersion};

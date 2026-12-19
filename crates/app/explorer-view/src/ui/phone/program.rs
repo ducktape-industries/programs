@@ -43,7 +43,7 @@ pub(super) fn program(view: &Explorer, name: &str, cx: Cx, k: &Look) -> AnyEleme
     let body = match (&*view.network, code) {
         (Loadable::Failed(refusal), _) => refused(&design::sentence(refusal), cx, k),
         (Loadable::Idle | Loadable::Loading(_), _) => {
-            quiet("explorer-program-loading", words::READING_ROLE, k)
+            super::parts::waiting("explorer-program-loading", words::READING_ROLE, k)
         }
         (Loadable::Ready(_) | Loadable::Reloading(..), None) => empty(
             "explorer-no-program",
@@ -117,7 +117,11 @@ fn capabilities(view: &Explorer, listed: bool, cx: Cx, k: &Look) -> Vec<AnyEleme
     });
     let head = section("explorer-capabilities-header", "Capabilities", count, k);
     let rows = match view.declared(listed) {
-        Declared::Reading => vec![quiet("explorer-manifest-loading", words::READING_CODE, k)],
+        Declared::Reading => vec![super::parts::waiting(
+            "explorer-manifest-loading",
+            words::READING_CODE,
+            k,
+        )],
         Declared::Refused(refusal) => vec![refused(&design::sentence(refusal), cx, k)],
         Declared::Nothing(why) => vec![quiet("explorer-unlisted", why.sentence(), k)],
         Declared::Asks(manifest) => manifest

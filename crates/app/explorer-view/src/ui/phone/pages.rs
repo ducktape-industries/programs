@@ -45,7 +45,7 @@ pub(super) fn chain_gate(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement
     }
     Some(match &view.chain.failed {
         Some(sentence) => refused(sentence, cx, k),
-        None => quiet("explorer-loading", words::READING_CHAIN, k),
+        None => super::parts::waiting("explorer-loading", words::READING_CHAIN, k),
     })
 }
 
@@ -217,7 +217,7 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         Loadable::Ready(listed) | Loadable::Reloading(listed, _) => listed,
         Loadable::Failed(refusal) => return refused(&design::sentence(refusal), cx, k),
         Loadable::Idle | Loadable::Loading(_) => {
-            return quiet("explorer-accounts-loading", words::READING_ACCOUNTS, k);
+            return super::parts::waiting("explorer-accounts-loading", words::READING_ACCOUNTS, k);
         }
     };
     let count = words::tx_recorded(listed.list.len() as u64);

@@ -126,7 +126,7 @@ fn body(
             Some(_) => words::COMPARING_ENDPOINTS,
             None => words::READING_CHANGE,
         };
-        return parts::quiet(id("forge-diff-waiting"), waiting, ladder, theme)
+        return parts::waiting(id("forge-diff-waiting"), waiting, ladder, theme)
             .flex_1()
             .into_any_element();
     };

@@ -7,7 +7,7 @@ use view::{Div, Paged, Stateful};
 use crate::Forge;
 use crate::queries::PAGE;
 use crate::select::summary_of;
-use crate::ui::components::{badge, button, empty_state, heading, id, quiet, short_hex};
+use crate::ui::components::{badge, button, empty_state, heading, id, quiet, short_hex, waiting};
 use crate::ui::{diff, fact, refused};
 use crate::words;
 use forge::{CommitInfo, Query};
@@ -147,7 +147,7 @@ fn reading_on(key: &str, theme: &Theme) -> AnyElement {
         .items_center()
         .min_h(design::size::CONTROL)
         .px_2()
-        .child(quiet(READING, theme))
+        .child(waiting(READING, theme))
         .into_any_element()
 }
 

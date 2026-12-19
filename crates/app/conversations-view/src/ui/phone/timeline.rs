@@ -5,7 +5,7 @@ use view::list as gpui_list;
 use view::prelude::*;
 
 use super::message;
-use super::parts::{self, HAIRLINE, quiet};
+use super::parts::{self, HAIRLINE, quiet, waiting};
 use crate::listing::{Listing, listing};
 use crate::message::{ChatMessage, new_day};
 use crate::words;
@@ -78,8 +78,8 @@ pub(super) fn list(
         )
         .child(rows(chat, pane, cx, theme, ladder))
         .when(timeline && chat.older_loading(), |frame| {
-            let label =
-                quiet("chat-load-older", words::LOADING_OLDER, theme, ladder).bg(theme.background);
+            let label = waiting("chat-load-older", words::LOADING_OLDER, theme, ladder)
+                .bg(theme.background);
             frame.child(
                 div()
                     .absolute()

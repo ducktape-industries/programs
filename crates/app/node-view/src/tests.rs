@@ -360,7 +360,7 @@ fn loading_waits_for_the_host() {
     cx.host().never::<Query<Valset>>();
     cx.open::<Nodes>();
     cx.run_until_parked();
-    assert!(cx.has_text("Reading the members…"));
+    assert!(cx.has_text("Reading the members"));
 }
 
 #[test]

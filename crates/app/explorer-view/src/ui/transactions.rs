@@ -77,7 +77,7 @@ pub(super) fn tx(
             | Loadable::Loading(_)
             | Loadable::Ready(Some(_))
             | Loadable::Reloading(Some(_), _) => {
-                quiet("explorer-tx-loading", words::READING_TX, theme)
+                waiting("explorer-tx-loading", words::READING_TX, theme)
             }
         };
     };

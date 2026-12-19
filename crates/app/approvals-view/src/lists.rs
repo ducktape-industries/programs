@@ -113,7 +113,11 @@ fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
 fn reading(theme: &Theme) -> AnyElement {
     div()
         .p(space::BLOCK)
-        .child(design::quiet(words::READING, theme))
+        .child(design::waiting(
+            "approvals-list-reading",
+            words::READING,
+            theme,
+        ))
         .into_any_element()
 }
 
@@ -275,7 +279,7 @@ fn answered_row(
 fn more_row(id: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     design::row(id, ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::quiet(words::READING, theme))
+        .child(design::waiting("reading", words::READING, theme))
 }
 
 fn opens(row: Stateful<Div>, n: u64, ladder: &Ladder, cx: &Context<Requests>) -> Stateful<Div> {

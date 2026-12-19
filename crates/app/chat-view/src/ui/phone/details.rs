@@ -4,7 +4,7 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::parts::{self, face, quiet};
+use super::parts::{self, face, quiet, waiting};
 use crate::ChannelInfo;
 use crate::words;
 use crate::{Chat, Details, DetailsSheet, Room};
@@ -35,9 +35,9 @@ pub(super) fn screen(
     );
     let (Some(info), true) = (chat.info(&room.id), chat.details.is_some()) else {
         return page
-            .child(quiet(
+            .child(waiting(
                 "chat-details-loading",
-                "Loading the channel…",
+                "Loading the channel",
                 theme,
                 ladder,
             ))
@@ -195,9 +195,9 @@ fn members(
     ];
     if room.members.ready().is_none() {
         rows.push(
-            quiet(
+            waiting(
                 "chat-details-members-loading",
-                "Loading members…",
+                "Loading members",
                 theme,
                 ladder,
             )

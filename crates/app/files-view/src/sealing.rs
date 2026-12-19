@@ -571,7 +571,10 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
             vec![design::quiet(design::sentence(refusal), theme).into_any_element()]
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            vec![design::quiet(words::READING_POLICIES, theme).into_any_element()]
+            vec![
+                design::waiting("files-policies-reading", words::READING_POLICIES, theme)
+                    .into_any_element(),
+            ]
         }
     };
     let picked = LAYOUTS.iter().position(|layout| *layout == form.layout);

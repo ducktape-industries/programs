@@ -50,21 +50,21 @@ pub(crate) const ACTIONS: &str = "Actions";
 
 pub(crate) const ARCHIVED: &str = "Archived";
 
-pub(crate) const READING: &str = "Reading…";
-pub(crate) const READING_REPOSITORIES: &str = "Reading the repositories…";
-pub(crate) const READING_REPOSITORY: &str = "Reading this repository…";
-pub(crate) const RESOLVING_REF: &str = "Resolving the ref…";
-pub(crate) const READING_TREE: &str = "Reading the tree…";
-pub(crate) const READING_README: &str = "Reading the README…";
-pub(crate) const READING_FILE: &str = "Reading the file…";
-pub(crate) const READING_HISTORY: &str = "Reading the history…";
-pub(crate) const READING_REFS: &str = "Reading refs…";
-pub(crate) const READING_CHANGES: &str = "Reading the changes…";
-pub(crate) const READING_CHANGE: &str = "Reading this change…";
-pub(crate) const READING_CONVERSATION: &str = "Reading the conversation…";
-pub(crate) const READING_DIFF: &str = "Reading the diff…";
-pub(crate) const READING_ROSTER: &str = "Reading the roster…";
-pub(crate) const COMPARING_ENDPOINTS: &str = "Comparing the endpoints…";
+pub(crate) const READING: &str = "Reading";
+pub(crate) const READING_REPOSITORIES: &str = "Reading the repositories";
+pub(crate) const READING_REPOSITORY: &str = "Reading this repository";
+pub(crate) const RESOLVING_REF: &str = "Resolving the ref";
+pub(crate) const READING_TREE: &str = "Reading the tree";
+pub(crate) const READING_README: &str = "Reading the README";
+pub(crate) const READING_FILE: &str = "Reading the file";
+pub(crate) const READING_HISTORY: &str = "Reading the history";
+pub(crate) const READING_REFS: &str = "Reading refs";
+pub(crate) const READING_CHANGES: &str = "Reading the changes";
+pub(crate) const READING_CHANGE: &str = "Reading this change";
+pub(crate) const READING_CONVERSATION: &str = "Reading the conversation";
+pub(crate) const READING_DIFF: &str = "Reading the diff";
+pub(crate) const READING_ROSTER: &str = "Reading the roster";
+pub(crate) const COMPARING_ENDPOINTS: &str = "Comparing the endpoints";
 pub(crate) const COMPARING: &str = "comparing…";
 
 pub(crate) const SUBMITTING: &str = "Submitting…";
@@ -206,7 +206,7 @@ pub(crate) const ALLOW_REF_DELETION: &str = "Allow ref deletion";
 pub(crate) const ALLOW_REF_DELETION_RULE: &str = "Let writers delete branches and tags.";
 pub(crate) const CAN_WRITE: &str = "Can write";
 pub(crate) const EVERYONE: &str = "Everyone";
-pub(crate) const READING_WRITERS: &str = "Reading who may write…";
+pub(crate) const READING_WRITERS: &str = "Reading who may write";
 pub(crate) const WRITES_ALREADY: &str = "They can write here already";
 pub(crate) const GRANT_WRITE_ACCESS: &str = "Grant write access";
 pub(crate) const PICK_A_WRITER: &str = "Pick a member. They can push and merge here.";
@@ -361,7 +361,7 @@ pub(crate) const VERDICTS: [(Verdict, &str, &str); 3] = [
 ];
 
 pub(crate) const CHECKS: &str = "Checks";
-pub(crate) const READING_CHECKS: &str = "Reading the checks…";
+pub(crate) const READING_CHECKS: &str = "Reading the checks";
 pub(crate) const NO_CHECKS: &str = "Nothing has reported on this commit yet.";
 
 pub(crate) fn checked_on(commit: &str) -> String {

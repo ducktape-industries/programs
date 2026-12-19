@@ -306,6 +306,7 @@ impl Inbox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.saved_copied = false;
         self.saved_menu = Some(RowMenu {
             room,
             seq,
@@ -337,10 +338,11 @@ impl Inbox {
         };
         let copy = cx.host().ask::<ClipboardWrite>(link);
         cx.land(copy, |desk, copied, cx| {
-            if let Err(refusal) = copied {
-                desk.saved_refused = Some(design::sentence(&refusal));
-                cx.notify();
+            match copied {
+                Ok(()) => desk.saved_copied = true,
+                Err(refusal) => desk.saved_refused = Some(design::sentence(&refusal)),
             }
+            cx.notify();
         })
         .detach();
     }

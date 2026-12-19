@@ -47,15 +47,19 @@ impl Doing {
 
     pub fn words(&self) -> String {
         match self {
-            Doing::Thinking => "thinking…".into(),
+            Doing::Thinking => "thinking".into(),
             Doing::Tool { words, nth: 0 } => words.clone(),
             Doing::Tool { words, nth } => format!("{words} · tool {nth}"),
-            Doing::Writing => "writing…".into(),
-            Doing::Waiting => "waiting…".into(),
-            Doing::Retrying => "retrying…".into(),
+            Doing::Writing => "writing".into(),
+            Doing::Waiting => "waiting".into(),
+            Doing::Retrying => "retrying".into(),
             Doing::Stopped => "stopped".into(),
             Doing::Held => "received, waiting its turn".into(),
         }
+    }
+
+    pub fn under_way(&self) -> bool {
+        !matches!(self, Doing::Stopped)
     }
 }
 
@@ -235,11 +239,17 @@ pub fn mark(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
+    let dots = shown
+        .doing
+        .under_way()
+        .then(|| design::in_progress(format!("{}-dots", shown.key), shown.doing.words(), theme));
     div()
         .id(id)
+        .motion(design::appears())
         .flex()
         .flex_none()
         .items_center()
+        .gap(design::space::XXS)
         .px(design::space::SM)
         .py(design::space::HAIR)
         .rounded(design::space::MD)
@@ -251,6 +261,7 @@ pub fn mark(
         .aria_live(view::accesskit::Live::Polite)
         .aria_label(shown.said())
         .child(shown.said())
+        .children(dots)
 }
 
 pub fn under(

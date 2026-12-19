@@ -232,7 +232,10 @@ fn said(id: &'static str, sentence: String, theme: &Theme) -> AnyElement {
 
 fn found_rows(found: &Found, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let searched = match &found.hits {
-        None => return said("files/found/state", words::SEARCHING.to_owned(), theme),
+        None => {
+            return design::waiting("files/found/state", words::SEARCHING, theme)
+                .into_any_element();
+        }
         Some(Err(refusal)) => return said("files/found/state", refusal.clone(), theme),
         Some(Ok(searched)) if searched.hits.is_empty() => {
             return said(
