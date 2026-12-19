@@ -78,6 +78,33 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];
 
+const LIVE_REPLIES: &[(&str, i64)] = &[
+    ("Link", 0),
+    ("Receipts", 2),
+    ("Status", 3),
+    ("Ports", 4),
+    ("Home", 7),
+    ("Linked", 8),
+    ("Holder", 9),
+    ("Relays", 11),
+    ("Low", 12),
+    ("Door", 13),
+    ("Halos", 15),
+    ("Offered", 16),
+    ("Genesis", 17),
+    ("Outbound", 18),
+    ("Introduction", 19),
+    ("PeerReads", 20),
+    ("Cards", 21),
+    ("Waiting", 22),
+    ("Spoken", 23),
+    ("Offers", 26),
+    ("Carriage", 27),
+    ("Carriages", 28),
+    ("Trust", 30),
+    ("Delegated", 31),
+];
+
 fn tags_of(declaration: &str) -> Vec<(String, i64)> {
     let schema = ::program::schema::interface::<crate::Crosspond>();
     let Some(Definition::Enum { variants, .. }) = schema.get_definition(declaration) else {
@@ -107,6 +134,11 @@ fn each_query_keeps_its_tag_and_the_retired_name_queries_name_none() {
     let tags = tags_of("Query");
     assert_eq!(tags, live(LIVE_QUERIES));
     assert!(tags.iter().all(|(_, tag)| !RETIRED_QUERIES.contains(tag)));
+}
+
+#[test]
+fn each_reply_keeps_its_tag_and_a_new_one_lands_above_the_last() {
+    assert_eq!(tags_of("Reply"), live(LIVE_REPLIES));
 }
 
 #[test]

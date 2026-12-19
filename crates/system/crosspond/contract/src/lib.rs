@@ -650,8 +650,8 @@ pub enum Reply {
         carriages: Vec<(u64, Carriage)>,
         next: Option<u64>,
     } = 28,
-    Delegated(Option<LinkId>) = 29,
     Trust(Option<TrustPeriod>) = 30,
+    Delegated(Option<LinkId>) = 31,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
