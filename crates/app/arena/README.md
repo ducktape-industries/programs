@@ -4,7 +4,7 @@ Open the arena view, open the court if necessary, and join. Each account pilots 
 
 ## Chain contract
 
-Anyone may call `Open`. It grants players their own input track and the state subscription, and declares the public pulse room through the sessions role, which keeps the running tip, leader and any recovery work on redeclaration. The room uses the Town cadence (one millisecond ticks, 60 blocks per commit). `Court` reads the sessions role: closed means open it, opening means waiting for a leader, recovering means replay is outstanding, ready means join. The game is not stored in this chain row.
+Anyone may call `Open`. It grants players their own input track and the state subscription, and declares the public pulse room through the sessions role, which keeps the running tip, leader and any recovery work on redeclaration. The room uses the Town cadence (one millisecond ticks, 60 blocks per commit). `Court` reads the sessions role: closed means open it, opening means waiting for a leader, recovering means replay is outstanding, ready means join. The game is not stored in this chain row. The view keeps `Court` as a standing query, separate from the live session. In a view test, stand the query on the fake host before connecting and move its answer when the leader changes. Only joining starts the session watch.
 
 ## Play and recovery
 

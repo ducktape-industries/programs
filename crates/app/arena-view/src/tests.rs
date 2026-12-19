@@ -4,6 +4,9 @@ use view::testing::TestAppContext;
 #[test]
 fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     let mut cx = TestAppContext::new();
+    let court = cx.host().stand::<Arena>();
+    cx.host()
+        .handle::<Query<Arena>>(|arena::Query::Court| Ok(Reply::Court(Court::Opening)));
     cx.host().handle::<SessionSendInput>(|_| {
         Ok(Queued {
             key: vec![8; 32],
@@ -17,13 +20,16 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
         ..Session::default()
     });
     cx.run_until_parked();
+    assert_eq!(court.standing(), 1);
+    assert!(cx.host().requests::<SessionWatch>().is_empty());
     cx.host()
-        .stream::<Watch<Arena>>()
-        .send(Some(Reply::Court(Court::Ready)));
+        .handle::<Query<Arena>>(|arena::Query::Court| Ok(Reply::Court(Court::Ready)));
+    court.moved();
     cx.run_until_parked();
     assert!(cx.host().requests::<SessionWatch>().is_empty());
     cx.update(&pulse, |v, w, cx| v.participate(w, cx));
     cx.run_until_parked();
+    assert_eq!(cx.host().requests::<SessionWatch>(), [ROOM]);
     let mut game = Game::default();
     game.join(23);
     let reset = |tick| SessionItem::Reset {
