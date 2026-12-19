@@ -49,6 +49,12 @@ pub struct Tasks {
     pub(crate) links_open: bool,
     #[serde(default)]
     pub(crate) preamble_open: bool,
+    #[serde(default)]
+    pub(crate) sessions_folded: bool,
+    #[serde(default)]
+    pub(crate) sessions_pinned: bool,
+    #[serde(default)]
+    pub(crate) sessions_w: f32,
     #[serde(skip)]
     pub(crate) sections: Vec<(Word, Listed<Row>)>,
     #[serde(skip)]
@@ -69,6 +75,8 @@ pub struct Tasks {
     pub(crate) told: crate::told::Told,
     #[serde(skip)]
     pub(crate) width: f32,
+    #[serde(skip)]
+    pub(crate) pane_w: f32,
     #[serde(skip)]
     pub(crate) frame_h: f32,
     #[serde(skip)]
@@ -224,6 +232,44 @@ pub fn list_width(dragged: f32, width: f32) -> f32 {
 pub(crate) fn list_held(dragged: f32, width: f32) -> design::Held {
     let (side, widest) = list_bounds(width);
     design::Held::before(list_width(dragged, width), side, widest)
+}
+
+/// Where the opened task's sessions are drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// Out of sight, behind the title row's toggle.
+    Folded,
+    /// Beside the conversation, which keeps the rest of the pane.
+    Docked,
+    /// Over the conversation's right edge, which keeps its whole width under them.
+    Over,
+}
+
+pub fn sessions_fit(pane: f32) -> bool {
+    design::docks(
+        pane,
+        design::width::DETAIL as f32,
+        design::width::SIDE as f32,
+    )
+}
+
+fn sessions_bounds(pane: f32) -> (f32, f32) {
+    let side = design::width::SIDE as f32;
+    (side, (pane - design::width::DETAIL as f32).max(side))
+}
+
+pub fn sessions_width(dragged: f32, pane: f32) -> f32 {
+    let (side, widest) = sessions_bounds(pane);
+    let wanted = match dragged > 0. {
+        true => dragged,
+        false => side,
+    };
+    wanted.clamp(side, widest)
+}
+
+pub(crate) fn sessions_held(dragged: f32, pane: f32) -> design::Held {
+    let (side, widest) = sessions_bounds(pane);
+    design::Held::after(sessions_width(dragged, pane), side, widest)
 }
 
 fn answer(host: Host, ask: u64, body: Vec<u8>, cx: &mut Context<Tasks>) {
@@ -490,6 +536,31 @@ impl Tasks {
     pub(crate) fn drag_list(&mut self, dx: f32) {
         let (side, widest) = list_bounds(self.width);
         self.list_w = (list_width(self.list_w, self.width) + dx).clamp(side, widest);
+    }
+
+    pub(crate) fn placement(&self) -> Placement {
+        match (
+            sessions_fit(self.pane_w),
+            self.sessions_folded,
+            self.sessions_pinned,
+        ) {
+            (true, false, _) => Placement::Docked,
+            (false, _, true) => Placement::Over,
+            (true, true, _) | (false, _, false) => Placement::Folded,
+        }
+    }
+
+    pub(crate) fn toggle_sessions(&mut self, cx: &mut Context<Self>) {
+        match sessions_fit(self.pane_w) {
+            true => self.sessions_folded = !self.sessions_folded,
+            false => self.sessions_pinned = !self.sessions_pinned,
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn drag_sessions(&mut self, dx: f32) {
+        let (side, widest) = sessions_bounds(self.pane_w);
+        self.sessions_w = (sessions_width(self.sessions_w, self.pane_w) - dx).clamp(side, widest);
     }
 
     pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {

@@ -283,7 +283,8 @@ fn sessions_of_1111(cx: &TestAppContext) {
 #[test]
 fn an_opened_task_lists_its_sessions_working_and_waiting() {
     let mut cx = routed(false, "1111");
-    unfold(&mut cx);
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
     for line in [
         "tech · conversation 41",
         "committing code · tool 3",
@@ -1361,5 +1362,91 @@ fn a_rename_of_no_task_is_refused_and_one_left_by_back_is_cancelled() {
             ]
         ),
         "{answered:?}"
+    );
+}
+
+#[test]
+fn the_sessions_dock_beside_a_wide_conversation_and_fold_at_the_toggle() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    assert!(cx.find("task-sessions").is_some(), "they dock beside it");
+    assert!(cx.find("task-sessions-resize").is_some());
+    cx.simulate_click("task-sessions-toggle");
+    cx.run_until_parked();
+    assert!(cx.find("task-sessions").is_none(), "the toggle folds them");
+    lacks(&cx, &["tech · conversation 41"]);
+    cx.simulate_click("task-sessions-toggle");
+    cx.run_until_parked();
+    has(&cx, &["tech · conversation 41"]);
+}
+
+#[test]
+fn on_a_narrow_pane_the_sessions_start_folded_and_pinned_lie_over_the_conversation() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1000., 800.);
+    cx.run_until_parked();
+    assert!(cx.find("task-sessions").is_none(), "they start folded");
+    cx.simulate_click("task-sessions-toggle");
+    cx.run_until_parked();
+    let look = format!("{:?}", cx.style("task-sessions"));
+    assert!(look.contains("Absolute"), "{look}");
+    assert!(cx.find("task-sessions-resize").is_none());
+    assert!(cx.find("task-talk-frame").is_some());
+    cx.simulate_click("task-sessions-toggle");
+    cx.run_until_parked();
+    assert!(
+        cx.find("task-sessions").is_none(),
+        "the toggle takes them off"
+    );
+}
+
+#[test]
+fn the_sessions_take_the_width_they_are_dragged_to_within_their_bounds() {
+    let side = view::design::width::SIDE as f32;
+    let detail = view::design::width::DETAIL as f32;
+    assert_eq!(sessions_width(0., 1040.), side);
+    assert_eq!(sessions_width(5000., 1040.), 1040. - detail);
+    assert_eq!(
+        sessions_held(0., 1040.),
+        view::design::Held::after(side, side, 1040. - detail)
+    );
+    let mut tasks = Tasks {
+        pane_w: 1040.,
+        ..Tasks::default()
+    };
+    tasks.drag_sessions(-40.);
+    assert_eq!(sessions_width(tasks.sessions_w, 1040.), side + 40.);
+    tasks.drag_sessions(5000.);
+    assert_eq!(
+        tasks.sessions_w, side,
+        "a drag past the edge stops at the least width"
+    );
+}
+
+#[test]
+fn pressing_a_session_opens_its_conversation_in_a_pane() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    assert!(
+        cx.find("session-open-41").is_none(),
+        "a session has no open icon of its own"
+    );
+    cx.simulate_click("session-41");
+    cx.run_until_parked();
+    let opened = working_view::work_link("duckpond-725bcad1", 21, 41).expect("a session's link");
+    assert_eq!(cx.host().requests::<LinkPane>(), [opened]);
+}
+
+#[test]
+fn a_narrow_list_draws_as_many_ticks_as_their_dates_have_room_for() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1000., 800.);
+    cx.run_until_parked();
+    assert!(cx.find("tick-1").is_some());
+    assert!(
+        cx.find("tick-2").is_none(),
+        "a list 350 wide holds two dates"
     );
 }

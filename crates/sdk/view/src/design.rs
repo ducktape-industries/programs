@@ -3121,7 +3121,8 @@ pub fn link(
 }
 
 /// A link as a card: what it links, its label if known, the line under it (the link itself when
-/// none), whether its frame is unfolded in place and the most it grows to.
+/// none), whether its frame is unfolded in place and the most it grows to. Its chevron unfolds the
+/// frame; pressing its words opens the link in a pane.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
@@ -3150,14 +3151,6 @@ pub fn link_card(
         theme,
         toggle,
     );
-    let pane = icon_button(
-        format!("{id}-open"),
-        icon("maximize-2", ladder.icon),
-        "Open separately",
-        ladder,
-        theme,
-        open,
-    );
     let title = card.label.unwrap_or_else(|| last_name(card.link));
     let caption = card.caption.unwrap_or(card.link);
     let words = row_words(row_title(title.to_owned(), ladder, theme)).child(row_caption(
@@ -3165,14 +3158,29 @@ pub fn link_card(
         ladder,
         theme,
     ));
+    let raised = theme.surface_raised;
+    let opens = div()
+        .id(format!("{id}-open"))
+        .flex_1()
+        .min_w_0()
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .hover(move |style| style.bg(raised))
+        .child(words);
+    let opens = pressed(opens, ladder)
+        .role(Role::Button)
+        .aria_label(format!("Open {title} separately"))
+        .focusable()
+        .on_click(open);
     let head = div()
         .flex()
         .items_center()
         .gap(space::SM)
         .p(space::XS)
         .child(unfold)
-        .child(words)
-        .child(pane);
+        .child(opens);
     let given = crate::Given {
         inline: true,
         ..crate::Given::default()

@@ -18,6 +18,10 @@ pub(crate) struct Sessions {
 }
 
 impl Sessions {
+    pub(crate) fn count(&self) -> usize {
+        self.rows().len()
+    }
+
     fn rows(&self) -> Vec<BoundConversation> {
         let mut rows: Vec<BoundConversation> = self.here.ready().cloned().unwrap_or_default();
         for row in self.linked.ready().into_iter().flatten() {
@@ -222,22 +226,23 @@ pub(crate) fn section(
             .child(div().child(format!("{name} · conversation {}", row.conversation)))
             .child(div().text_color(tint).child(standing.words()))
             .child(caption(meta, ladder, theme));
+        let raised = theme.surface_raised;
+        let block = div()
+            .id(format!("session-{}", row.conversation))
+            .flex()
+            .items_start()
+            .gap(design::space::SM)
+            .p(design::space::XS)
+            .cursor_pointer()
+            .hover(move |style| style.bg(raised))
+            .child(design::avatar(&name, ladder.icon_row, theme))
+            .child(said);
         list = list.child(
-            div()
-                .id(format!("session-{}", row.conversation))
-                .flex()
-                .items_start()
-                .gap(design::space::SM)
-                .child(design::avatar(&name, ladder.icon_row, theme))
-                .child(said)
-                .child(design::icon_button(
-                    format!("session-open-{}", row.conversation),
-                    design::icon("maximize-2", ladder.icon),
-                    "Open the conversation",
-                    ladder,
-                    theme,
-                    open,
-                )),
+            design::pressed(block, ladder)
+                .role(Role::Button)
+                .aria_label(format!("Open {name}'s conversation {}", row.conversation))
+                .focusable()
+                .on_click(open),
         );
     }
     Some(

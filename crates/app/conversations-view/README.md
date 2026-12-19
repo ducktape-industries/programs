@@ -156,7 +156,7 @@ prefix it knows, so an embedder and this view on different Sets still read each 
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line; read again on each block of that program that touches it), captioned by the message's author and text as it reads now
-(`Quotes`), and opened at the place's own link where the program gives one (a block opens its
+(`Quotes`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
 page at the block).
 
 A notice with no subject whose link names a message is a remark, drawn as a quote the way a

@@ -1,6 +1,6 @@
-//! The opened task: its title row stays at the top and folds the preamble under it (who and when,
-//! its people, its brief and NOW, its links behind a fold of their own); its conversation fills the
-//! rest, with its sessions in a sidebar beside it where the width holds one, else in the preamble.
+//! The opened task: its title row (its title opens it apart) stays at the top and folds the preamble
+//! (who and when, its people, its brief and NOW, its links); its conversation fills the rest, its
+//! sessions docked beside it where the pane holds both, else folded or pinned over its right edge.
 use std::collections::BTreeMap;
 
 use view::design::{Ladder, LinkCard, Nav, Page};
@@ -10,7 +10,7 @@ use view::{Div, Stateful};
 use crate::read::status_word;
 use crate::ui::{caption, quiet_line, tone};
 use crate::words::task_title;
-use crate::{Head, Tasks, held};
+use crate::{Head, Placement, Tasks, held};
 
 fn section(title: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
     div()
@@ -45,9 +45,46 @@ fn title_row(
     let named = match renaming {
         Some(field) => crate::rename::field(field, ladder, theme, cx),
         None => {
-            design::row_title(task_title(task.id, &task.title), ladder, theme).into_any_element()
+            let title = design::row_title(task_title(task.id, &task.title), ladder, theme);
+            let raised = theme.surface_raised;
+            let title = div()
+                .id("task-open")
+                .min_w(px(0.))
+                .min_h(ladder.hit)
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .hover(move |style| style.bg(raised))
+                .child(title);
+            design::pressed(title, ladder)
+                .role(Role::Button)
+                .aria_label("Open the task separately")
+                .focusable()
+                .on_click(apart)
+                .into_any_element()
         }
     };
+    let count = view.sessions.count();
+    let shown = view.placement() != Placement::Folded;
+    let (glyph, said) = match shown {
+        true => ("panel-right-close", "Hide the sessions"),
+        false => ("panel-right-open", "Show the sessions"),
+    };
+    let toggled = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_sessions(cx));
+    let has_sessions = count > 0;
+    let folded = has_sessions && !shown;
+    let folded_count = folded.then(|| caption(count.to_string(), ladder, theme));
+    let toggle = has_sessions.then(|| {
+        design::icon_button(
+            "task-sessions-toggle",
+            design::icon(glyph, ladder.icon),
+            said,
+            ladder,
+            theme,
+            toggled,
+        )
+        .toggled(shown)
+    });
     div()
         .flex()
         .items_center()
@@ -71,14 +108,8 @@ fn title_row(
             theme,
             fold,
         ))
-        .child(design::icon_button(
-            "task-open",
-            design::icon("maximize-2", ladder.icon),
-            "Open separately",
-            ladder,
-            theme,
-            apart,
-        ))
+        .children(folded_count)
+        .children(toggle)
 }
 
 fn people(
@@ -317,15 +348,10 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
 fn preamble(
     view: &mut Tasks,
     task: &Head,
-    sessions_here: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let sessions = match sessions_here {
-        true => crate::sessions::section(view, ladder, theme, cx),
-        false => None,
-    };
     div()
         .id(format!("task-preamble-{}", task.id))
         .flex_initial()
@@ -334,7 +360,6 @@ fn preamble(
         .flex_col()
         .overflow_y_scroll()
         .child(people(view, task, ladder, theme, cx))
-        .children(sessions)
         .child(brief_now(view, task, ladder, theme, cx))
         .children(links_row(view, ladder, theme, cx))
         .children(link_cards(view, ladder, theme, cx))
@@ -385,28 +410,57 @@ pub(crate) fn task_page(
     let top = title_row(view, &task, ladder, theme, cx)
         .id("task-head")
         .flex_none();
-    let sidebar_fits = view.width >= (design::width::DETAIL + design::width::SIDE) as f32;
     let preamble = match view.preamble_open {
-        true => Some(preamble(view, &task, !sidebar_fits, ladder, theme, cx)),
+        true => Some(preamble(view, &task, ladder, theme, cx)),
         false => None,
     };
-    let sidebar = match sidebar_fits {
-        true => crate::sessions::section(view, ladder, theme, cx),
-        false => None,
+    let placement = view.placement();
+    let sessions = match placement {
+        Placement::Folded => None,
+        Placement::Docked | Placement::Over => crate::sessions::section(view, ladder, theme, cx),
     };
-    let sidebar = sidebar.map(|side| {
-        side.id("task-sessions")
-            .flex_none()
-            .w(px(design::width::SIDE as f32))
-            .border_l_1()
-            .border_color(theme.border)
-            .overflow_y_scroll()
-    });
+    let side_w = crate::sessions_width(view.sessions_w, view.pane_w);
+    let (docked, over) = match (placement, sessions) {
+        (Placement::Docked, Some(side)) => {
+            let edge = design::divider(
+                "task-sessions-resize",
+                "Resize the sessions",
+                crate::sessions_held(view.sessions_w, view.pane_w),
+                theme,
+                cx,
+                |view: &mut Tasks, dx| view.drag_sessions(dx),
+            );
+            let pane = side
+                .id("task-sessions")
+                .flex_none()
+                .w(px(side_w))
+                .overflow_y_scroll();
+            (Some((edge, pane)), None)
+        }
+        (Placement::Over, Some(side)) => {
+            let pane = side
+                .id("task-sessions")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(side_w.min(view.pane_w)))
+                .bg(theme.background)
+                .border_l_1()
+                .border_color(theme.border)
+                .overflow_y_scroll()
+                .occlude();
+            (None, Some(pane))
+        }
+        _ => (None, None),
+    };
+    let (edge, docked) = docked.unzip();
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
         None => quiet_line("Reading…", theme).into_any_element(),
     };
     let body = div()
+        .relative()
         .flex()
         .flex_1()
         .min_h_0()
@@ -418,6 +472,8 @@ pub(crate) fn task_page(
                 .min_w(px(0.))
                 .child(conversation),
         )
-        .children(sidebar);
+        .children(edge)
+        .children(docked)
+        .children(over);
     page.child(top).children(preamble).child(body)
 }

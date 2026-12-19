@@ -99,6 +99,7 @@ fn river_track(row: &Row, axis: &Axis, theme: &Theme) -> Div {
 fn axis_head(
     view: &Tasks,
     axis: &Axis,
+    list_drawn: f32,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
@@ -125,13 +126,15 @@ fn axis_head(
             let _ = entity.update(cx, |view, cx| view.pick_period(period, cx));
         },
     );
-    let ticks = (div().id("ticks").flex().justify_between().w_full()).children(
-        (axis.ticks().into_iter().enumerate()).map(|(n, time)| {
+    let across = axis.ticks(list_drawn, design::width::LABEL as f32);
+    let row = (div().id("ticks").flex().justify_between()).gap(design::space::SM);
+    let ticks = row
+        .w_full()
+        .children((across.into_iter().enumerate()).map(|(n, time)| {
             caption(when(time, axis), ladder, theme)
                 .id(format!("tick-{n}"))
                 .whitespace_nowrap()
-        }),
-    );
+        }));
     div()
         .flex()
         .flex_col()
@@ -260,6 +263,7 @@ fn more_id(word: Word) -> &'static str {
 
 fn list(
     view: &mut Tasks,
+    list_drawn: f32,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
@@ -278,7 +282,7 @@ fn list(
         .p(design::space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
-        .child(axis_head(view, &axis, ladder, theme, cx));
+        .child(axis_head(view, &axis, list_drawn, ladder, theme, cx));
     let mut grid = (div().id("tasks-list").flex().flex_col().flex_1())
         .min_h(px(0.))
         .overflow_y_scroll()
@@ -312,7 +316,13 @@ fn list(
     grid
 }
 
-fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Page {
+fn listing(
+    view: &mut Tasks,
+    list_drawn: f32,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Page {
     let page = design::page("tasks-page", "Tasks", Nav::Child, ladder, theme);
     let total =
         (view.counts.ready()).map(|counts| counts.iter().map(|(_, count)| count).sum::<u64>());
@@ -335,7 +345,7 @@ fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Ta
             ladder,
             theme,
         )),
-        (None, _) => page.child(list(view, ladder, theme, cx)),
+        (None, _) => page.child(list(view, list_drawn, ladder, theme, cx)),
     }
 }
 
@@ -352,6 +362,14 @@ impl Render for Tasks {
         let beside = design::docks(width, design::width::DETAIL as f32, side);
         let list_w = list_width(self.list_w, width);
         let list_beside = beside && self.opened.is_some();
+        let list_drawn = match list_beside {
+            true => list_w,
+            false => width,
+        };
+        self.pane_w = match list_beside {
+            true => width - list_w,
+            false => width,
+        };
         let shows_list = beside || self.opened.is_none();
         let list_pane = shows_list.then(|| {
             let pane = div().h_full().flex().flex_col();
@@ -359,7 +377,7 @@ impl Render for Tasks {
                 true => pane.w(px(list_w)).flex_none(),
                 false => pane.flex_1().min_w(px(0.)),
             };
-            pane.child(listing(self, ladder, &theme, cx))
+            pane.child(listing(self, list_drawn, ladder, &theme, cx))
         });
         let list_edge = list_beside.then(|| {
             design::divider(

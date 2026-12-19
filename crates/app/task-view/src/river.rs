@@ -1,9 +1,10 @@
 //! Where each task's bar sits on the list's time axis: the axis the shown tasks and the picked
-//! period span, a bar's start and end on it as fractions of its width, and its ticks.
+//! period span, a bar's start and end on it as fractions of its width, and as many ticks as the
+//! width it is drawn across holds their labels.
 use serde::{Deserialize, Serialize};
 
 const DAY: u64 = 86_400_000;
-const TICKS: u64 = 4;
+const MOST_TICKS: u64 = 5;
 
 /// How far back the axis reaches: from the earliest shown task's opening, or a fixed period.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,10 +81,12 @@ impl Axis {
         })
     }
 
-    pub fn ticks(&self) -> Vec<u64> {
+    pub fn ticks(&self, across: f32, label_w: f32) -> Vec<u64> {
+        let fit = (across / label_w) as u64;
+        let count = fit.clamp(2, MOST_TICKS);
         let span = self.to - self.from;
-        (0..=TICKS)
-            .map(|step| self.from + span * step / TICKS)
+        (0..count)
+            .map(|step| self.from + span * step / (count - 1))
             .collect()
     }
 
@@ -135,8 +138,9 @@ mod tests {
     #[test]
     fn ticks_split_the_axis_evenly_from_end_to_end() {
         let axis = axis([96 * DAY], NOW, Period::All);
-        let ticks = axis.ticks();
+        let ticks = axis.ticks(1000., 100.);
         assert_eq!(ticks, [96 * DAY, 97 * DAY, 98 * DAY, 99 * DAY, NOW]);
+        assert_eq!(axis.ticks(250., 100.), [96 * DAY, NOW]);
         assert!(!axis.within_a_day());
         assert!(super::axis([], NOW, Period::Day).within_a_day());
     }
