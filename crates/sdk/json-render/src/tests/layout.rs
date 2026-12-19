@@ -3,12 +3,12 @@ use super::*;
 const ROW_SPEC: &str = r#"{"root":"pane","elements":{
     "pane":{"type":"Stack","props":{"gap":"md"},"children":["add","row","agree"]},
     "add":{"type":"Stack","props":{"direction":"horizontal","gap":"sm","align":"end"},"children":["draft","push"]},
-    "draft":{"type":"Input","props":{"label":"New task","placeholder":"Write a task","value":{"$bindState":"/draft"}}},
+    "draft":{"type":"Input","props":{"label":"New task","name":"draft","placeholder":"Write a task","value":{"$bindState":"/draft"}}},
     "push":{"type":"Button","props":{"label":"Add"}},
     "row":{"type":"Stack","props":{"direction":"horizontal","align":"center","justify":"between"},"children":["done","state"]},
-    "done":{"type":"Checkbox","props":{"label":"Read the spec","checked":{"$bindState":"/done"}}},
+    "done":{"type":"Checkbox","props":{"label":"Read the spec","name":"done","checked":{"$bindState":"/done"}}},
     "state":{"type":"Badge","props":{"text":"Done"}},
-    "agree":{"type":"Switch","props":{"label":"I agree","checked":{"$bindState":"/agree"}}}
+    "agree":{"type":"Switch","props":{"label":"I agree","name":"agree","checked":{"$bindState":"/agree"}}}
 },"state":{"draft":"","done":true,"agree":false}}"#;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
