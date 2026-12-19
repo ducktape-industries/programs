@@ -517,7 +517,7 @@ fn avatar(
     theme: &Theme,
 ) -> AnyElement {
     if !message.show_author {
-        let column = div().w_7().flex_shrink_0();
+        let column = div().w(FACE).flex_shrink_0();
         return match gutter {
             Some(gutter) => column
                 .flex()
@@ -530,7 +530,7 @@ fn avatar(
     let id = format!("chat-message-{}-avatar", message.id);
     let face = div()
         .id(id.clone())
-        .size_7()
+        .size(FACE)
         .flex()
         .items_center()
         .justify_center()
@@ -573,7 +573,7 @@ fn avatar(
     design::network_badge(face, network, FACE, theme).into_any_element()
 }
 
-const FACE: view::Rems = design::rem(28.);
+pub(crate) const FACE: view::Rems = view::Rems(1.75);
 
 // the face over a draft, as a post's author wears it, with nothing to press
 pub(super) fn still_face(
@@ -588,7 +588,7 @@ pub(super) fn still_face(
         .account()
         .and_then(|account| chat.faces.of(account, cx));
     let face = div()
-        .size_7()
+        .size(FACE)
         .flex_shrink_0()
         .flex()
         .items_center()

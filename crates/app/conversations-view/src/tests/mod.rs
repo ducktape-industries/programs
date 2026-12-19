@@ -16,6 +16,7 @@ mod accessories;
 mod attachments;
 mod cards;
 mod debug;
+mod faces;
 mod frame;
 mod gates;
 mod held;

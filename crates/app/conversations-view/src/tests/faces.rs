@@ -1,0 +1,25 @@
+//! A message's face, the box its network badge draws around it and a follow-up's empty face
+//! column are one width, so the author's line and a follow-up's body start at the same edge.
+use super::*;
+
+#[test]
+fn an_authors_face_its_badge_and_a_follow_ups_face_column_are_one_width() {
+    let talk = Talk::new();
+    *talk.rows.borrow_mut() = vec![row(1, 7, "hello"), row(2, 7, "and again")];
+    let (cx, _view, _) = open_on(talk, |_| {});
+    let face = cx.style("chat-message-m1-avatar").size.clone();
+    let styles = cx.styles();
+    let face_column = |message: &str| {
+        let card = cx.node(&format!("chat-message-{message}-card"));
+        let column = &card.children()[1];
+        styles[column.style().expect("a styled face column")]
+            .size
+            .clone()
+    };
+    assert_eq!(face_column("m1"), face, "the badge is its face's own size");
+    assert_eq!(
+        face_column("m2").width,
+        face.width,
+        "a follow-up keeps the face's width empty"
+    );
+}

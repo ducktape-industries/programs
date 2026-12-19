@@ -28,7 +28,11 @@ pub(crate) fn messages(pane: Pane, theme: &Theme) -> Stateful<Div> {
                 .px_4()
                 .pt(design::space::SM + design::space::XXS)
                 .pb(design::space::HAIR)
-                .child(placeholder::bar(fill).size_7().rounded(design::space::XS))
+                .child(
+                    placeholder::bar(fill)
+                        .size(super::message::FACE)
+                        .rounded(design::space::XS),
+                )
                 .child(
                     div()
                         .flex_1()
