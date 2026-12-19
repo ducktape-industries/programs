@@ -180,7 +180,7 @@ them as it takes any account: an open room lets them post, a members-only room o
 seats them with `SetMembership`, and a message they post is theirs, so they edit and delete it and
 the room's owner deletes it. A local write names a user of another network only in a linked
 channel: `Nameable` answers every account of this network and a user of another network only in a
-channel linked to another network, so in any other channel conversations keeps a typed name of one
+channel linked to that user's own network, so in any other channel conversations keeps a typed name of one
 as its text and a marked mention of one as plain text, and the post or edit lands; a
 `SetMembership` that seats one is refused `unauthorized` there. Their names are identity's, and
 chat-view and harness write them `name@link`, with the name crosspond holds for the link.

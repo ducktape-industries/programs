@@ -197,6 +197,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Hearing { resource }
         | Query::Hears { resource, .. }
         | Query::Members { resource, .. }
+        | Query::Nameable { resource, .. }
         | Query::Hearers { resource, .. }
         | Query::PlaceOf { object: resource } => names.resource(resource),
         Query::TagSearch { resource, .. } | Query::TextSearch { resource, .. } => {
@@ -311,6 +312,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Hears(_)
         | Reply::Hearers(_)
         | Reply::Members(_)
+        | Reply::Nameable(_)
         | Reply::Unread(_) => Ok(()),
     }
 }

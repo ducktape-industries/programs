@@ -263,7 +263,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::InRoom(crate::discussed::in_room(ctx, &kind, &id, accounts))
         }
         Query::Nameable { kind, id, accounts } => {
-            Reply::Nameable(crate::discussed::nameable(ctx, &kind, &id, accounts))
+            Reply::Nameable(crate::discussed::nameable(ctx, &kind, &id, accounts)?)
         }
         Query::As { .. } => {
             return Err(invalid(

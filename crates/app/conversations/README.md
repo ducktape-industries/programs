@@ -72,7 +72,9 @@ those of them a message there may mention (chat answers every account of this ne
 of another network only in a channel linked to another network). As a message is posted or edited,
 conversations asks it once for the accounts the message names: a typed name that resolves to one it
 does not answer stays text, and a marked mention of one becomes plain text, its handle, so the
-message lands either way. A program that registered none lets every account be named.
+message lands either way. A program that registered none lets this network's accounts be named and
+no user of another network. `Query::Nameable { resource, accounts }` brokers that hook for readers
+such as a composer, whose `@` offers of another network's users only those it answers.
 
 A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
 itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it

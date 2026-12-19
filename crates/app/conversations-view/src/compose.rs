@@ -58,7 +58,7 @@ fn whom_it_calls(mention: conversations::RoomMention) -> &'static str {
 
 impl Conversation {
     // Every name a mention may carry, each marked whether the menu offers
-    // it: after `@` the roster's and the room's members' from other networks, after `#` the rooms.
+    // it: after `@` the roster's and those of other networks the place lets a message name, after `#` the rooms.
     pub(crate) fn mention_choices(&self) -> Vec<MentionChoice> {
         let mut choices = self.custom.choices("", self.skin_tone);
         if self.names.ready().is_some() {

@@ -4320,6 +4320,11 @@
               77,
               "Unread",
               "Query__Unread"
+            ],
+            [
+              78,
+              "Nameable",
+              "Query__Nameable"
             ]
           ]
         }
@@ -5143,6 +5148,25 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Nameable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -6110,6 +6134,11 @@
               70,
               "Unread",
               "Reply__Unread"
+            ],
+            [
+              71,
+              "Nameable",
+              "Reply__Nameable"
             ]
           ]
         }
@@ -6561,6 +6590,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<MlsRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Nameable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }

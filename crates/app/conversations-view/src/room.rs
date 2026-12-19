@@ -1678,13 +1678,13 @@ impl Conversation {
         .detach();
     }
 
-    fn afar_asked(&self) -> Option<conversations::ask::Members> {
+    fn afar_asked(&self) -> Option<conversations::ask::Nameable> {
         let room = self.room.as_ref()?;
         let accounts: Vec<u64> = self.names.ready()?.foreigners().collect();
         if accounts.is_empty() {
             return None;
         }
-        Some(conversations::ask::Members {
+        Some(conversations::ask::Nameable {
             resource: crate::place::resource(&room.id),
             accounts,
         })

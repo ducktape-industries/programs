@@ -117,21 +117,33 @@ pub(crate) fn admitted(ctx: &QueryCtx, sender: &Principal, op: &Op) -> Result<()
                 principal,
                 member: true,
             },
-        ) if foreign_principal(principal) => confined(ctx, channel_id),
+        ) if foreign_principal(principal) => confined(ctx, channel_id, principal),
         _ => Ok(()),
     }
 }
 
-pub(crate) fn nameable(ctx: &QueryCtx, channel_id: &str, account: AccountNumber) -> bool {
-    let linked = PEERS.has(ctx, &channel_id.to_owned());
-    !is_foreign(account) || linked
+pub(crate) fn nameable(
+    ctx: &QueryCtx,
+    channel_id: &str,
+    account: AccountNumber,
+) -> Result<bool, Error> {
+    if !is_foreign(account) {
+        return Ok(true);
+    }
+    let Some(peer) = PEERS.get(ctx, &channel_id.to_owned())? else {
+        return Ok(false);
+    };
+    Ok(foreign_of(ctx, account)?.is_some_and(|(link, _)| link == peer.link))
 }
 
-fn confined(ctx: &QueryCtx, channel_id: &str) -> Result<(), Error> {
-    match PEERS.has(ctx, &channel_id.to_owned()) {
+fn confined(ctx: &QueryCtx, channel_id: &str, principal: &Principal) -> Result<(), Error> {
+    let Principal::Account(account) = principal else {
+        return Ok(());
+    };
+    match nameable(ctx, channel_id, *account)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "#{channel_id} is linked to no other network: a user of another network is named only in a linked channel"
+            "#{channel_id} is not linked to the network of {account}: a user of another network is named and seated only in a channel linked to their own network"
         ))),
     }
 }

@@ -587,6 +587,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Members(crate::members::of(ctx, &key(&resource)?, accounts)?),
             vec![],
         ),
+        Query::Nameable { resource, accounts } => (
+            Reply::Nameable(crate::naming::of(ctx, &key(&resource)?, accounts)?),
+            vec![],
+        ),
         Query::Hearers { resource, page } => (
             Reply::Hearers(crate::hearing::hearers(ctx, &key(&resource)?, &page)?),
             vec![],

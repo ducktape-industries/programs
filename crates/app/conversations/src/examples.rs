@@ -317,6 +317,13 @@ pub(crate) fn members() -> Query {
     }
 }
 
+pub(crate) fn nameable() -> Query {
+    Query::Nameable {
+        resource: room(),
+        accounts: vec![15, 21],
+    }
+}
+
 pub(crate) fn register_part_label() -> Op {
     Op::RegisterPartLabel {
         part_label: Tags {

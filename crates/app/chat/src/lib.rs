@@ -328,7 +328,7 @@ pub enum Query {
     } = 68,
     #[ask(Reply::Nameable(Vec<AccountNumber>))]
     #[reads(state::PEERS)]
-    #[tool_query(description = "For conversations: of accounts, in the order asked, those a message in a room may mention: every account of this network, and a user of another network only in a channel linked to another network.", example = examples::nameable)]
+    #[tool_query(description = "For conversations: of accounts, in the order asked, those a message in a room may mention: every account of this network, and a user of another network only in a channel linked to that user's own network.", example = examples::nameable)]
     Nameable {
         kind: String,
         id: String,

@@ -1,6 +1,6 @@
 //! Who may be named in a resource, as its program states it through its naming hook: of the
-//! accounts asked, the ones a message there may mention. A program that registered none lets
-//! every account be named.
+//! accounts asked, the ones a message there may mention. A program that registered none lets this
+//! network's accounts be named and no user of another network.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unauthorized};
 
 use crate::state::NAMING;
@@ -23,10 +23,10 @@ pub(crate) fn of(
 ) -> Result<Vec<AccountNumber>, Error> {
     let resource_key = crate::address::resource_key(root_key);
     let Some(resource) = Resource::of_key(resource_key) else {
-        return Ok(accounts);
+        return Ok(this_networks(accounts));
     };
     let Some(tags) = NAMING.get(ctx, &resource.program)? else {
-        return Ok(accounts);
+        return Ok(this_networks(accounts));
     };
     let asked = (resource.kind, resource.id, accounts.clone());
     let nameable: Vec<AccountNumber> =
@@ -35,4 +35,10 @@ pub(crate) fn of(
         .into_iter()
         .filter(|account| nameable.contains(account))
         .collect())
+}
+
+fn this_networks(accounts: Vec<AccountNumber>) -> Vec<AccountNumber> {
+    (accounts.into_iter())
+        .filter(|account| !crate::foreign::is_foreign(*account))
+        .collect()
 }

@@ -194,13 +194,17 @@ pub(crate) fn nameable(
     kind: &str,
     id: &str,
     accounts: Vec<::program::AccountNumber>,
-) -> Vec<::program::AccountNumber> {
+) -> Result<Vec<::program::AccountNumber>, Error> {
     if kind != ROOM {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let may_be_named =
-        |account: &::program::AccountNumber| crate::linked::nameable(ctx, id, *account);
-    accounts.into_iter().filter(may_be_named).collect()
+    let mut named = Vec::new();
+    for account in accounts {
+        if crate::linked::nameable(ctx, id, account)? {
+            named.push(account);
+        }
+    }
+    Ok(named)
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {

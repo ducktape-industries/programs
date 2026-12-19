@@ -219,3 +219,14 @@ fn hearers_answer_the_owner_hearing_whole_then_each_listener_a_page_at_a_time() 
     assert_eq!(second.items, vec![listener]);
     assert_eq!(second.next, None);
 }
+
+#[test]
+fn nameable_without_a_naming_hook_answers_this_networks_accounts_alone() {
+    let talk = Talk::with_room(Posting::Anyone);
+    let afar = identity_contract::FOREIGN | 5;
+    let asked = Query::Nameable {
+        resource: room(GENERAL),
+        accounts: vec![3, afar, 1],
+    };
+    assert_eq!(talk.ask(asked), Reply::Nameable(vec![3, 1]));
+}

@@ -865,6 +865,14 @@ pub enum Query {
     Unread {
         places: Vec<(Address, ReadPosition)>,
     } = 77,
+    #[ask(Reply::Nameable(Vec<AccountNumber>))]
+    #[reads(state::NAMING)]
+    #[tool_query(description = "Of accounts, in the order asked, those a message at a resource may mention, as its program states it through its naming hook; where the program registered none, this network's accounts and no user of another network. What a composer's @ offers of another network's users.", example = examples::nameable)]
+    #[reads(state::NAMES)]
+    Nameable {
+        resource: Resource,
+        accounts: Vec<AccountNumber>,
+    } = 78,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -942,6 +950,7 @@ pub enum Reply {
     LeafKeys(Vec<Option<[u8; 32]>>) = 68,
     Members(Vec<AccountNumber>) = 69,
     Unread(Vec<bool>) = 70,
+    Nameable(Vec<AccountNumber>) = 71,
 }
 
 #[derive(

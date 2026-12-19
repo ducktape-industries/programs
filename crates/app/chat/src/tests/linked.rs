@@ -1537,3 +1537,21 @@ fn a_post_with_a_file_sends_its_chunks_in_the_messaging_wire_once_the_link_speak
     assert_eq!(files[0].chunks, [Chunk { sha256, len }]);
     assert_eq!(files[0].path, path);
 }
+
+#[test]
+fn a_linked_channel_names_only_the_users_of_the_network_it_is_linked_to() {
+    let chain = chain();
+    let nameable = |channel: &str| {
+        let asked = Query::Nameable {
+            kind: crate::discussed::ROOM.into(),
+            id: channel.into(),
+            accounts: vec![1, CHIEF, STRANGER],
+        };
+        match chain.query(crate::PROGRAM, &asked).unwrap() {
+            Reply::Nameable(accounts) => accounts,
+            other => panic!("Nameable answers accounts, not {other:?}"),
+        }
+    };
+    assert_eq!(nameable("general"), vec![1, CHIEF]);
+    assert_eq!(nameable("quiet"), vec![1]);
+}
