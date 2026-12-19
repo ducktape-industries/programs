@@ -1219,7 +1219,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     use attribution::{Attribution, Kind, PageResponse, Strength};
     use conversations::Conversations;
     use std::cell::RefCell;
-    use view::methods::{HostSession, Session, WatchSlotUnread, WatchSlotWindows};
+    use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     shared(&cx, &tree);
@@ -1256,6 +1256,8 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         })
     });
     let notices = cx.host().stand::<Attribution>();
+    cx.host()
+        .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host().handle::<Asked<Conversations>>(|query| {
         Ok(match query {
             conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
@@ -1292,6 +1294,10 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     );
     assert_eq!(cx.host().kept::<u64>("noticed"), Some(3));
     assert!(
+        cx.host().requests::<Submit<Attribution>>().is_empty(),
+        "starting at the newest notice tells attribution nothing was received"
+    );
+    assert!(
         !row(&cx, "chat", "general"),
         "an item unread in the centre raises no row"
     );
@@ -1310,6 +1316,11 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     );
     assert!(!row(&cx, "pages", "p4"), "a quiet one raises none");
     assert_eq!(cx.host().kept::<u64>("noticed"), Some(6));
+    assert_eq!(
+        cx.host().requests::<Submit<Attribution>>(),
+        [attribution::Op::Received { through: 6 }],
+        "the page Desk took in is received through its last notice"
+    );
 
     tree.put(Parent::Top, filed("chat/later", Parent::Top));
     workspace.moved();

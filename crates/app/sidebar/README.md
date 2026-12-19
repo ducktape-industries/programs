@@ -147,7 +147,10 @@ each page Desk moves its point to the page's last notice, so a row the person re
 until a later notice. A notice the host or node did not answer keeps the point where it was for
 the next page, as the notifier keeps its place; one its program will not word is passed. With no
 point yet, Desk reads attribution's `Head` and starts after it, so a first launch takes in only
-what comes from then on. Nothing else raises a row by itself: not the centre's unread list, and
+what comes from then on. Each time a page moves the point, Desk tells attribution, as the
+account, that its notices are received through it (`Received { through }`, forward only), so the
+push sender wakes no other device for what this device took in; starting at `Head` tells nothing,
+since nothing was shown. Nothing else raises a row by itself: not the centre's unread list, and
 not an entry filed in Workspace.
 
 Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and

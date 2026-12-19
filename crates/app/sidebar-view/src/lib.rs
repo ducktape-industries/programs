@@ -721,11 +721,28 @@ impl Sidebar {
             }
             let _ = this.update(cx, |view, cx| {
                 let writes = view.rows.noticed(&view.windows, read, &told);
+                let received = writes.noticed;
                 view.rows.caught_up |= last;
                 view.write(writes, cx);
+                if let Some(through) = received {
+                    view.received(through, cx);
+                }
             });
         });
         self.filing = Some(filing);
+    }
+
+    fn received(&mut self, through: u64, cx: &mut Context<Self>) {
+        use view::methods::{Submit, Submitted};
+        let op = attribution::Op::Received { through };
+        let sent = cx.host().ask::<Submit<attribution::Attribution>>(op);
+        cx.land(sent, |_, sent, cx| match sent {
+            Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
+                cx.log_refused("telling the notices received", &refusal)
+            }
+            Ok(_) => {}
+        })
+        .detach();
     }
 
     fn write(&mut self, writes: Writes, cx: &mut Context<Self>) {
