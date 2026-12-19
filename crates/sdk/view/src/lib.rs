@@ -108,7 +108,7 @@ pub mod find;
 pub mod host;
 pub mod labels;
 pub mod live;
-pub mod locale;
+pub use wire::locale;
 pub mod picture;
 pub mod pictures;
 pub mod preview;

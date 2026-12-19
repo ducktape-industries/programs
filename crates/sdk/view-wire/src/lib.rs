@@ -90,6 +90,7 @@ pub use rich_text::{
 };
 mod canvas;
 pub mod list;
+pub mod locale;
 pub use canvas::{
     CanvasCommand, CanvasLineCap, CanvasLineJoin, CanvasSegment, CanvasShape, CanvasStroke,
 };
