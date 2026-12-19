@@ -84,6 +84,19 @@ gives it back with `Surfaces::keep`, so an op sent or cancelled stays so. Chat m
 events, plus `Metric` (a labelled figure, formatted as a number, currency or percent). Each is
 drawn through `view::design`.
 
+## Layout
+
+A component that holds others or takes input spans the column it sits in: `Card`, `Stack`,
+`Grid`, `Tabs`, `Accordion`, `Collapsible`, `Dialog`, `Drawer`, `Carousel`, `Table`, `Alert`,
+`Progress`, a horizontal `Separator`, a `Skeleton` with no width, `Input`, `Textarea`, `Select`,
+`Radio` and `Slider`. Anything else (a button, a badge, a checkbox, a switch, text) is as wide
+as it reads. A horizontal `Stack` spans its column too and wraps what no longer fits. Inside it,
+the components that span a column share the room its other children leave
+(`Draw::fills_its_parent` names them), so a field beside a button takes the rest of the row, and
+a checkbox, a badge and a button spread as `justify` says. Nothing takes a share of a row's
+width, because the row's width is still being measured. A checkbox draws its label inside its
+press target (`design::checkbox`); a switch draws its pill with the label beside it.
+
 ## Drawing one
 
 A view keeps a `Surfaces` (a handle; `#[serde(skip)]` in its snapshot) and draws a spec with

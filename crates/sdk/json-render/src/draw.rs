@@ -76,7 +76,7 @@ pub fn render<V: 'static>(
     let body = spec
         .root
         .as_deref()
-        .and_then(|root| draw.element(root, &Scope::default(), &mut Vec::new()));
+        .and_then(|root| draw.element(root, &Scope::default(), &mut Vec::new(), false));
     div()
         .id(format!("{key}-spec"))
         .w_full()
@@ -115,7 +115,7 @@ fn text(props: &Map<String, Value>, name: &str) -> Option<String> {
 }
 
 fn at_right() -> Div {
-    div().w_full().flex().justify_end().gap(space::SM)
+    div().self_stretch().flex().justify_end().gap(space::SM)
 }
 
 fn number(props: &Map<String, Value>, name: &str) -> Option<f64> {
@@ -163,6 +163,26 @@ fn length(spoken: &str) -> Option<gpui::Length> {
     let pixels = spoken.strip_suffix("px").unwrap_or(spoken);
     Some(px(pixels.trim().parse::<f32>().ok()?).into())
 }
+
+const SPANS_ITS_COLUMN: [&str; 17] = [
+    "Card",
+    "Stack",
+    "Grid",
+    "Tabs",
+    "Accordion",
+    "Collapsible",
+    "Dialog",
+    "Drawer",
+    "Carousel",
+    "Table",
+    "Alert",
+    "Progress",
+    "Input",
+    "Textarea",
+    "Select",
+    "Radio",
+    "Slider",
+];
 
 fn grouped(whole: f64) -> String {
     let digits = format!("{:.0}", whole.abs().trunc());
@@ -253,7 +273,13 @@ impl Draw {
         }
     }
 
-    fn element(&self, key: &str, scope: &Scope, trail: &mut Vec<String>) -> Option<AnyElement> {
+    fn element(
+        &self,
+        key: &str,
+        scope: &Scope,
+        trail: &mut Vec<String>,
+        in_row: bool,
+    ) -> Option<AnyElement> {
         if trail.iter().any(|seen| seen == key) {
             return None;
         }
@@ -284,7 +310,8 @@ impl Draw {
             Value::Object(props) => props,
             _ => Map::new(),
         };
-        Some(self.component(&id, element, &props, scope, children))
+        let drawn = self.component(&id, element, &props, scope, children);
+        Some(Self::placed(&id, element, &props, drawn, in_row))
     }
 
     fn children(
@@ -295,9 +322,10 @@ impl Draw {
         filters_items: bool,
     ) -> Vec<AnyElement> {
         let mut out = Vec::new();
+        let in_row = self.lays_out_a_row(element, scope);
         let Some(repeat) = &element.repeat else {
             for (_, child) in keyed(&element.children, |child| child.to_string()) {
-                out.extend(self.element(child, scope, trail));
+                out.extend(self.element(child, scope, trail, in_row));
             }
             return out;
         };
@@ -327,7 +355,7 @@ impl Draw {
                 continue;
             }
             for (_, child) in keyed(&element.children, |child| child.to_string()) {
-                out.extend(self.element(child, &inner, trail));
+                out.extend(self.element(child, &inner, trail, in_row));
             }
         }
         out
@@ -405,6 +433,44 @@ impl Draw {
         }
     }
 
+    fn lays_out_a_row(&self, element: &Element, scope: &Scope) -> bool {
+        let is_stack = element.kind == "Stack";
+        let direction = element
+            .props
+            .get("direction")
+            .map(|direction| expr::to_text(&expr::resolve(direction, &self.state, scope)));
+        is_stack & (direction.as_deref() == Some("horizontal"))
+    }
+
+    fn fills_its_parent(kind: &str, props: &Map<String, Value>) -> bool {
+        match kind {
+            "Separator" => text(props, "orientation").as_deref() != Some("vertical"),
+            "Skeleton" => text(props, "width").as_deref().and_then(length).is_none(),
+            _ => SPANS_ITS_COLUMN.contains(&kind),
+        }
+    }
+
+    fn placed(
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        drawn: AnyElement,
+        in_row: bool,
+    ) -> AnyElement {
+        let takes_the_room_left = in_row & Self::fills_its_parent(&element.kind, props);
+        match takes_the_room_left {
+            true => div()
+                .id(format!("{id}-room"))
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(drawn)
+                .into_any_element(),
+            false => drawn,
+        }
+    }
+
     fn panel(&self, id: impl Into<ElementId>) -> Stateful<Div> {
         div()
             .id(id)
@@ -454,11 +520,12 @@ impl Draw {
         let horizontal = text(props, "direction").as_deref() == Some("horizontal");
         let stack = div()
             .id(id.to_owned())
+            .w_full()
             .flex()
             .gap(Self::gap(text(props, "gap").as_deref()));
         let stack = match horizontal {
             true => stack.flex_row().flex_wrap(),
-            false => stack.flex_col().w_full(),
+            false => stack.flex_col(),
         };
         let stack = match text(props, "align").as_deref() {
             Some("center") => stack.items_center(),
@@ -1109,7 +1176,7 @@ impl Draw {
     ) -> AnyElement {
         div()
             .id(format!("{id}-field"))
-            .w_full()
+            .self_stretch()
             .flex()
             .flex_col()
             .gap(space::XS)
@@ -1301,37 +1368,38 @@ impl Draw {
         effects.extend(Self::touches(element, props, id));
         let toggle = self.click(effects, Self::on(element, "change"), scope);
         let control = match element.kind.as_str() {
-            "Switch" => design::switch(
-                format!("{id}-control"),
-                label.clone(),
-                on,
-                true,
-                &self.ladder,
-                &self.theme,
-                toggle,
-            ),
+            "Switch" => div()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .child(design::switch(
+                    format!("{id}-control"),
+                    label.clone(),
+                    on,
+                    true,
+                    &self.ladder,
+                    &self.theme,
+                    toggle,
+                ))
+                .child(
+                    div()
+                        .text_type(self.ladder.body)
+                        .text_color(self.theme.foreground)
+                        .child(label),
+                )
+                .into_any_element(),
             _ => design::checkbox(
                 format!("{id}-control"),
-                label.clone(),
+                label,
                 on,
                 true,
                 &self.ladder,
                 &self.theme,
                 toggle,
-            ),
+            )
+            .into_any_element(),
         };
-        let row = div()
-            .flex()
-            .items_center()
-            .gap(space::SM)
-            .child(control)
-            .child(
-                div()
-                    .text_type(self.ladder.body)
-                    .text_color(self.theme.foreground)
-                    .child(label),
-            );
-        self.labelled(id, None, row, self.problem(id, element, scope))
+        self.labelled(id, None, control, self.problem(id, element, scope))
     }
 
     fn radio(
