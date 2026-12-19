@@ -1,7 +1,7 @@
 //! A run's body read as the Steps its halo runs: its files and blobs placed in the tree, each forge
 //! input fetched by a step of its own from the network its halo names, through a git line no other
 //! step sees, the requester's command on its build line, then a step packing `out/commits`' commits.
-use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, ProcessAsk, Step, Steps};
+use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Step, Steps};
 use compute::Offer;
 use program::BlobId;
 use serde_json::Value;
@@ -222,20 +222,6 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
             },
         ],
     })
-}
-
-pub fn taken(tags: &[u8]) -> bool {
-    let empty = Steps {
-        name: String::new(),
-        read: Vec::new(),
-        toolchains: Vec::new(),
-        connect: None,
-        lines: Vec::new(),
-        places: Vec::new(),
-        steps: Vec::new(),
-        keep: Vec::new(),
-    };
-    tags.contains(&abi::encode(&ProcessAsk::Steps(empty))[0])
 }
 
 pub fn kept_at(keep: &str, path: &str, passed: bool) -> String {

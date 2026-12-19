@@ -1,9 +1,7 @@
-//! One run compute handed this computer, started here as Steps where its halo takes them (else as
-//! the older Confined) or, left by an earlier load, found by its name: waited on with an `alive` beat
-//! every `every` ms (stopped once cancelled), each phase a `note`, what it kept landed, its custody ended.
-use abi::role::halo::{
-    self, Confined, PROCESS_TAKES, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited,
-};
+//! One run compute handed this computer, started here as Steps or, left by an earlier load, found by
+//! its name: waited on with an `alive` beat every `every` ms (stopped once cancelled), each phase a
+//! `note`, what it kept landed under its keep folder, its custody ended.
+use abi::role::halo::{self, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
 use compute::{Call, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Output, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
@@ -62,7 +60,7 @@ pub fn line(id: u64, phase: Phase) -> String {
     }
 }
 
-pub fn kept_of(kept: halo::KeptFiles, tree: Option<&str>) -> KeptFiles {
+pub fn kept_of(kept: halo::KeptFiles, keep: &str) -> KeptFiles {
     let passed = matches!(kept.outcome, RunOutcome::Passed);
     let outcome = match kept.outcome {
         RunOutcome::Passed => Outcome::Passed,
@@ -71,19 +69,13 @@ pub fn kept_of(kept: halo::KeptFiles, tree: Option<&str>) -> KeptFiles {
         RunOutcome::Cancelled => Outcome::Cancelled,
     };
     let files = kept.files.into_iter().map(|file| KeptFile {
-        path: match tree {
-            Some(keep) => steps::kept_at(keep, &file.path, passed),
-            None => file.path,
-        },
+        path: steps::kept_at(keep, &file.path, passed),
         size: file.size,
         chunks: file.chunks,
         exec: file.exec,
     });
     let outputs = kept.outputs.into_iter().map(|output| Output {
-        path: match tree {
-            Some(_) => steps::output_at(&output.path),
-            None => output.path,
-        },
+        path: steps::output_at(&output.path),
         blob: output.blob,
         size: output.size,
     });
@@ -147,34 +139,10 @@ pub(crate) async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<
     }
 }
 
-async fn takes_steps(ctx: &Ctx) -> bool {
-    let answer = ctx.call_raw(PROCESS_TAKES, Vec::new()).await;
-    let tags = answer
-        .ok()
-        .and_then(|answer| abi::decode::<Vec<u8>>(&answer).ok());
-    tags.is_some_and(|tags| steps::taken(&tags))
-}
-
-fn confined(name: String, run: &Run, mut workload: Value, offer: Offer) -> ProcessAsk {
-    workload["keep"]["to"] = json!(run.keep);
-    ProcessAsk::Confined(Confined {
-        name,
-        requester: run.account,
-        workload: workload.to_string().into_bytes(),
-        read: offer.read,
-        toolchains: offer.toolchains,
-        connect: offer.connect,
-        packs: compute::PACKS.to_owned(),
-    })
-}
-
 async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Error> {
     let said = Said::resumed(ctx, row.id, seq).await?;
     match abi::decode::<Run>(&row.ask) {
-        Ok(run) => {
-            let tree = takes_steps(ctx).await.then_some(run.keep);
-            waited(ctx, said, command, run.every, tree).await
-        }
+        Ok(run) => waited(ctx, said, command, run.every, run.keep).await,
         Err(fault) => {
             let why = format!("the run did not decode: {}", fault.sentence);
             said.refused(ctx, why).await
@@ -213,11 +181,7 @@ pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<()
         Ok(asked) => asked,
         Err(why) => return said.refused(ctx, why).await,
     };
-    let tree = takes_steps(ctx).await;
-    let ask = match tree {
-        true => ProcessAsk::Steps(asked),
-        false => confined(named(&row), &run, workload, offer),
-    };
+    let ask = ProcessAsk::Steps(asked);
     if stopping(ctx, id)? {
         return said.cancelled(ctx).await;
     }
@@ -225,8 +189,7 @@ pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<()
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,
     };
-    let tree = tree.then_some(run.keep);
-    waited(ctx, said, started.id, run.every, tree).await
+    waited(ctx, said, started.id, run.every, run.keep).await
 }
 
 async fn waited(
@@ -234,7 +197,7 @@ async fn waited(
     mut said: Said,
     command: u64,
     every: u64,
-    tree: Option<String>,
+    keep: String,
 ) -> Result<(), Error> {
     let id = said.id;
     let next = ProcessAsk::NextFiles {
@@ -257,7 +220,7 @@ async fn waited(
                 said.sent(ctx, "note", &note).await?;
             }
             Ok(Waited::KeptFiles(kept)) => {
-                let kept = kept_of(kept, tree.as_deref());
+                let kept = kept_of(kept, &keep);
                 let put = put_here(&kept);
                 let events = said.seq;
                 land(ctx, &Op::KeptFiles { id, events, kept }).await?;

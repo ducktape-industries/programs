@@ -120,8 +120,8 @@ it ships as a Set of compute.
   packed: …`). A run that does not pass keeps its `packs` under its own keep folder, so only
   the pack step writes a shared pack.
 
-A halo older than the `Steps` ask, which `process.takes` does not name, is asked the older
-`Confined` ask with the same body.
+Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` does not name
+`Steps` refuses it, and the run ends refused with the halo's words.
 
 ## Who may call each op
 

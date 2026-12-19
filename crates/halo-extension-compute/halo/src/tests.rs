@@ -1,7 +1,7 @@
 //! The decisions compute's placed code makes apart from the host: a phase's line, a kept run in the
 //! chain's words, a snapshot id read from a run's body, what becomes of a run a load left, and a
 //! run's body read as the steps its halo runs.
-use abi::role::halo::{self, Content, KeptAs, LineUse, Phase, ProcessAsk, RunOutcome};
+use abi::role::halo::{self, Content, KeptAs, LineUse, Phase, RunOutcome};
 use compute::{Offer, Outcome};
 use program::BlobId;
 use serde_json::json;
@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::RESTARTED;
 use crate::inputs::blob_of;
 use crate::ran::{Left, alive, kept_of, left, line, put_here};
-use crate::steps::{self, GIT_LINE, LENT, OUTPUT, Workload, kept_at, output_at, taken};
+use crate::steps::{self, GIT_LINE, LENT, OUTPUT, Workload, kept_at, output_at};
 
 #[test]
 fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it() {
@@ -24,14 +24,11 @@ fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it(
         exit_code: Some(2),
         line: "exit code 2".into(),
         tail: "last".into(),
-        files: vec![
-            file("/shared/x/log", false),
-            file("/shared/x/out/run.sh", true),
-        ],
+        files: vec![file("log", false), file("out/run.sh", true)],
         outputs: Vec::new(),
         unpacked: Vec::new(),
     };
-    let read = kept_of(kept, None);
+    let read = kept_of(kept, "/shared/x");
     assert_eq!(read.outcome, Outcome::Failed);
     let modes: Vec<(&str, bool)> = (read.files.iter())
         .map(|file| (file.path.as_str(), file.exec))
@@ -59,10 +56,7 @@ fn what_a_node_put_for_a_run_is_every_kept_chunk_and_output_once() {
         exit_code: Some(0),
         line: "exit code 0".into(),
         tail: String::new(),
-        files: vec![
-            file("/shared/x/log", vec![log, shared]),
-            file("/shared/x/out/a", vec![shared]),
-        ],
+        files: vec![file("log", vec![log, shared]), file("out/a", vec![shared])],
         outputs: vec![halo::Output {
             path: "app.tar.gz".into(),
             blob: output,
@@ -70,7 +64,7 @@ fn what_a_node_put_for_a_run_is_every_kept_chunk_and_output_once() {
         }],
         unpacked: Vec::new(),
     };
-    assert_eq!(put_here(&kept_of(kept, None)), [log, shared, output]);
+    assert_eq!(put_here(&kept_of(kept, "/shared/x")), [log, shared, output]);
 }
 
 #[test]
@@ -322,10 +316,7 @@ fn kept_run(outcome: RunOutcome, paths: &[&str]) -> halo::KeptFiles {
 fn only_a_passed_run_whose_pack_step_ran_last_writes_where_compute_keeps_packs() {
     let pack = format!("packs/core/{COMMIT}.pack");
     let kept = |outcome| {
-        let read = kept_of(
-            kept_run(outcome, &["out/a", pack.as_str()]),
-            Some("/shared/k"),
-        );
+        let read = kept_of(kept_run(outcome, &["out/a", pack.as_str()]), "/shared/k");
         read.files
             .into_iter()
             .map(|file| file.path)
@@ -356,21 +347,4 @@ fn only_a_passed_run_whose_pack_step_ran_last_writes_where_compute_keeps_packs()
         packing.starts_with("rm -rf packs && mkdir packs\n"),
         "the pack step keeps nothing the command left in packs: {packing}"
     );
-}
-
-#[test]
-fn a_halo_takes_steps_only_where_process_takes_names_their_tag() {
-    let steps = ProcessAsk::Steps(
-        steps::steps(
-            "1-1".into(),
-            &read(json!({"command": ["true"]})).unwrap(),
-            1,
-            &offer(),
-        )
-        .unwrap(),
-    );
-    let tag = abi::encode(&steps)[0];
-    assert!(taken(&[0, 1, 2, 3, tag]));
-    assert!(!taken(&[0, 1, 2, 3, 8]));
-    assert!(!taken(&[]));
 }
