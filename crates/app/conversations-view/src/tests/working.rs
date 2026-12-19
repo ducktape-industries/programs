@@ -148,3 +148,50 @@ fn a_deleted_message_draws_no_mark_and_its_work_stands_once_at_the_end() {
     assert!(cx.find(&beside("m2", &writing)).is_none());
     assert!(cx.find(&at_end(&writing)).is_some());
 }
+
+#[test]
+fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
+    let thinking = work(41, Some(2), ActivityState::Tools);
+    let turns = std::rc::Rc::new(std::cell::RefCell::new(vec![WorkingTurn {
+        conversation: 41,
+        tools: 1,
+        latest: "forge_read".into(),
+    }]));
+    let answered = turns.clone();
+    let works = vec![thinking.clone()];
+    let (mut cx, _view, _) = opened_with(move |cx| {
+        cx.host()
+            .handle::<Ask<harness::Harness>>(move |asked| match asked {
+                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(harness::PageResponse {
+                    height: 1,
+                    items: works.clone(),
+                    next: None,
+                })),
+                harness::Query::WorkingTurns { .. } => {
+                    Ok(harness::Reply::WorkingTurns(answered.borrow().clone()))
+                }
+                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
+                _ => panic!("unexpected harness question"),
+            });
+    });
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 640.);
+    cx.run_until_parked();
+    cx.memo_checks(false);
+    let node = cx.host().stand::<harness::Harness>();
+    let changes = cx
+        .host()
+        .stream::<view::methods::Changes<harness::Harness>>();
+    for tools in 2..5 {
+        turns.borrow_mut()[0].tools = tools;
+        node.moved();
+        changes.send(Some(view::methods::Change {
+            height: tools,
+            keys: Vec::new(),
+        }));
+        cx.run_until_parked();
+        let shown = format!("ada · reading code · tool {tools}");
+        assert!(cx.has_text(&shown), "texts={:?}", cx.texts());
+        assert_eq!(cx.memos_lowered(), ["chat-message-m2-drawn"]);
+    }
+}

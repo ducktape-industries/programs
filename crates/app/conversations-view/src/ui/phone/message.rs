@@ -9,6 +9,7 @@ use super::parts::{HAIRLINE, face};
 use super::rich;
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
+use crate::ui::message::{RowDeps, Seen, Shared};
 use crate::ui::reply_mark::Replies;
 use crate::words;
 use crate::{Conversation, Mode, Pane};
@@ -30,9 +31,9 @@ pub(super) fn row(
     message: &ChatMessage,
     pane: Pane,
     set: (usize, usize),
+    shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
+    (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
     let (seq, rev) = (message.seq, message.rev);
     let pointed = chat.pointed((pane, seq));
@@ -137,7 +138,14 @@ pub(super) fn row(
                 .children(gutter),
         )
         .children(chat.appearance(pane, message, cx))
-        .child(content(chat, message, pane, cx, theme, ladder));
+        .child(kept_content(
+            chat,
+            message,
+            pane,
+            shared,
+            cx,
+            (theme, ladder),
+        ));
     let row = design::dense(row);
     match message.pending {
         true => row.into_any_element(),
@@ -203,6 +211,34 @@ pub(super) fn still_face(
             theme,
         ))
         .into_any_element()
+}
+
+fn kept_content(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    shared: &std::rc::Rc<Shared>,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> AnyElement {
+    let deps = RowDeps {
+        seen: Seen::of(chat, pane, message),
+        message: message.clone(),
+        pane,
+        active: None,
+        shared: shared.clone(),
+        ladder: *ladder,
+        face: message
+            .from
+            .account()
+            .map(|author| chat.faces.dep(author, cx)),
+    };
+    let id = format!("chat-message-{}-drawn", message.id);
+    let (shown, theme, ladder) = (message.clone(), *theme, *ladder);
+    let drawn = cx.memo(id.clone(), deps, move |chat, _, cx| {
+        content(chat, &shown, pane, cx, &theme, &ladder).id(id)
+    });
+    drawn.into_any_element()
 }
 
 fn content(

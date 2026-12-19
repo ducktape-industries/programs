@@ -52,8 +52,10 @@ pub(crate) fn replies(
     let replies = chat.messages(pane);
     let count = replies.len();
     let mut rows = Vec::with_capacity(count);
+    let shared = crate::ui::message::Shared::of(chat);
     for (at, reply) in replies.iter().enumerate() {
-        let row = super::message::row(chat, reply, pane, (at + 1, count), cx, theme, ladder);
+        let set = (at + 1, count);
+        let row = super::message::row(chat, reply, pane, set, &shared, cx, (theme, ladder));
         rows.push(row);
     }
     div()

@@ -127,3 +127,80 @@ fn a_send_naming_an_account_posts_at_once_without_asking_a_hearing_embedder() {
         "{posted:?}"
     );
 }
+
+#[test]
+fn a_letter_typed_on_a_phone_redraws_nothing_the_host_does_not_show() {
+    let mut general = at();
+    general.anchor.clear();
+    let talk = Talk::new();
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = general.root_key();
+    }
+    let (mut cx, _view, _talk) = open_on(talk, |_| {});
+    cx.simulate_touch(true);
+    let route = conversations::link::path(&general, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.host().stream::<FramingGiven>().send(Framing {
+        layout: FrameLayout::Fill,
+        given: borsh::to_vec(&Given::default()).unwrap(),
+        hears: false,
+    });
+    cx.run_until_parked();
+    let editor = format!("draft-{}/editor", general.place_key());
+    cx.simulate_input(&editor, "a");
+    cx.run_until_parked();
+    let mut typed = String::from("a");
+    for letter in "bc 안녕하세요 d".chars() {
+        typed.push(letter);
+        let before = cx.renders();
+        cx.simulate_input(&editor, &typed);
+        cx.run_until_parked();
+        assert_eq!(
+            cx.renders(),
+            before,
+            "typing {letter:?} redrew the conversation"
+        );
+    }
+}
+
+#[test]
+fn a_block_that_moves_nothing_shown_redraws_nothing() {
+    let mut general = at();
+    general.anchor.clear();
+    let talk = Talk::new();
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = general.root_key();
+    }
+    let (mut cx, _view, _talk) = open_on(talk, |_| {});
+    cx.simulate_touch(true);
+    let route = conversations::link::path(&general, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.host().stream::<FramingGiven>().send(Framing {
+        layout: FrameLayout::Fill,
+        given: borsh::to_vec(&Given::default()).unwrap(),
+        hears: false,
+    });
+    cx.run_until_parked();
+    for round in 0..3 {
+        let before = cx.renders();
+        cx.host()
+            .stream::<view::methods::Changes<conversations::Conversations>>()
+            .send(Some(view::methods::Change {
+                height: 10 + round,
+                keys: Vec::new(),
+            }));
+        cx.run_until_parked();
+        cx.host()
+            .stream::<view::methods::Changes<chat::Chat>>()
+            .send(Some(view::methods::Change {
+                height: 10 + round,
+                keys: Vec::new(),
+            }));
+        cx.run_until_parked();
+        assert_eq!(
+            cx.renders(),
+            before,
+            "a block that moved nothing shown redrew the conversation"
+        );
+    }
+}

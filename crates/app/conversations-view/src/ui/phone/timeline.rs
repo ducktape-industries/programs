@@ -165,6 +165,7 @@ fn rows(
     } = listing(chat, pane, &messages, cx);
     let (theme, ladder) = (*theme, *ladder);
     let lead = usize::from(intro.is_some());
+    let shared = crate::ui::message::Shared::of(chat);
     gpui_list(
         shape.id(),
         state,
@@ -227,14 +228,15 @@ fn rows(
             let count =
                 (pane.root() == Some(message.seq)).then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
+            let look = (&theme, &ladder);
             let row = match groups.get(&message.id).cloned() {
                 Some(burst) => {
                     let original = burst
                         .expanded
-                        .then(|| message::row(chat, message, pane, set, cx, &theme, &ladder));
+                        .then(|| message::row(chat, message, pane, set, &shared, cx, look));
                     crate::ui::bursts::row(pane, burst, original, cx, &theme, &ladder)
                 }
-                None => message::row(chat, message, pane, set, cx, &theme, &ladder),
+                None => message::row(chat, message, pane, set, &shared, cx, look),
             };
             let row = match marks.is_empty() && count.is_none() {
                 true => row,
