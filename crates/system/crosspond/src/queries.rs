@@ -131,6 +131,21 @@ fn carriages_of(ctx: &QueryCtx, mut requests: Vec<u64>, limit: u64) -> Result<Ca
     Ok((carriages, next))
 }
 
+pub(crate) fn delegated(ctx: &QueryCtx, message: u64, port: &str) -> Result<Option<LinkId>, Error> {
+    use crate::state::{Parked, REPLIES, Step};
+
+    let id = (ctx.env().program.clone(), message);
+    let Some(Parked {
+        key: (link, _),
+        step: Step::RunningFor { port: role },
+        ..
+    }) = REPLIES.get(ctx, &id)?
+    else {
+        return Ok(None);
+    };
+    Ok((role == port).then_some(link))
+}
+
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
         .ok_or_else(|| wrong_state("crosspond holds no network id: its init did not run"))

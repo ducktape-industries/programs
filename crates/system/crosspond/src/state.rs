@@ -55,14 +55,14 @@ pub(crate) struct Heard {
 
 pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
 
-#[cfg(feature = "light")]
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) enum Step {
     Issuing { port: String, op: Vec<u8> },
     Running,
+    IssuingFor { port: String, op: Vec<u8> },
+    RunningFor { port: String },
 }
 
-#[cfg(feature = "light")]
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Parked {
     pub(crate) key: (LinkId, u64),
@@ -88,7 +88,6 @@ pub(crate) const LOWS: Set<(LinkId, u64)> = Set::new("low/");
 pub(crate) const PRUNED: Map<LinkId, u64> = Map::new("pruned-below/");
 pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
 pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
-#[cfg(feature = "light")]
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
 #[cfg(feature = "light")]
 pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");

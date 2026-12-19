@@ -126,6 +126,9 @@ impl Program for Crosspond {
                 Ok(Reply::Carriages { carriages, next })
             }
             Query::Trust { link } => Ok(Reply::Trust(trust_period(ctx, link)?)),
+            Query::Delegated { message, port } => Ok(Reply::Delegated(crate::queries::delegated(
+                ctx, message, &port,
+            )?)),
         }
     }
 }

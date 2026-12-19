@@ -597,6 +597,10 @@ pub enum Query {
     Trust {
         link: LinkId,
     } = 30,
+    Delegated {
+        message: u64,
+        port: String,
+    } = 31,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -646,6 +650,7 @@ pub enum Reply {
         carriages: Vec<(u64, Carriage)>,
         next: Option<u64>,
     } = 28,
+    Delegated(Option<LinkId>) = 29,
     Trust(Option<TrustPeriod>) = 30,
 }
 
@@ -656,6 +661,26 @@ pub struct TrustPeriod {
 }
 
 pub const PROGRAM: &str = "crosspond";
+
+pub fn delegated_from(ctx: &program::ExecCtx, port: &str) -> Result<LinkId, program::Error> {
+    let env = ctx.env();
+    let crosspond = env.role(abi::role::CROSSPOND)?;
+    let refused = || program::unauthorized(format!("not a delivery from the remote {port} role"));
+    let program::Cause::Message(id) = &env.cause else {
+        return Err(refused());
+    };
+    if &id.program != crosspond {
+        return Err(refused());
+    }
+    let query = Query::Delegated {
+        message: id.seq,
+        port: port.to_owned(),
+    };
+    match ctx.query(crosspond, &query)? {
+        Reply::Delegated(link) => link.ok_or_else(refused),
+        other => Err(program::unexpected_reply(crosspond, "Delegated", &other)),
+    }
+}
 
 pub mod ask {
     use crate::{Contract, LinkId, PROGRAM, Query, Reply};

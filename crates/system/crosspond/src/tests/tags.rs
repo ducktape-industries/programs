@@ -73,6 +73,7 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("Open", 28),
     ("Claimed", 29),
     ("Trust", 30),
+    ("Delegated", 31),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];

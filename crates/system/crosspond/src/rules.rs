@@ -1151,13 +1151,16 @@ fn take(
         },
     };
     let asked = ctx.emit_raw(identity, abi::encode(&issue), Wanted::Wanted);
+    let port = packet.port;
+    let op = handed(&port, packet.via.clone(), packet.op);
+    let step = match packet.via {
+        Some(role) if role == port => Step::IssuingFor { port, op },
+        _ => Step::Issuing { port, op },
+    };
     let parked = Parked {
         key,
         packet: digest,
-        step: Step::Issuing {
-            op: handed(&packet.port, packet.via, packet.op),
-            port: packet.port,
-        },
+        step,
     };
     REPLIES.put(ctx, &(asked.program, asked.seq), &parked);
     Ok(())
@@ -1180,8 +1183,10 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
             return settled(Err(::program::kernel::refusal_from(error.clone())));
         }
     };
-    let Step::Issuing { port, op } = step else {
-        return settled(Ok(output.clone()));
+    let (port, op, running) = match step {
+        Step::Issuing { port, op } => (port, op, Step::Running),
+        Step::IssuingFor { port, op } => (port.clone(), op, Step::RunningFor { port }),
+        Step::Running | Step::RunningFor { .. } => return settled(Ok(output.clone())),
     };
     let account = match abi::decode::<AccountNumber>(output) {
         Ok(account) => account,
@@ -1197,7 +1202,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     let parked = Parked {
         key,
         packet,
-        step: Step::Running,
+        step: running,
     };
     REPLIES.put(ctx, &(ran.program, ran.seq), &parked);
     Ok(())

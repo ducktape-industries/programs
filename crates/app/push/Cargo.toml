@@ -1,0 +1,23 @@
+[package]
+name = "push"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+delivery = { workspace = true }
+describe = { path = "../../sdk/describe" }
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+notifications-contract = { path = "../attribution/contract" }
+program = { path = "../../sdk/program" }
+programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
+push-contract = { path = "contract" }
+egress-contract = { path = "../egress/contract" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+ed25519-dalek = { workspace = true }

@@ -81,7 +81,10 @@ impl Program for Heard {
             | role::Query::Carriage { .. }
             | role::Query::Open { .. }
             | role::Query::Claimed { .. }
-            | role::Query::Trust { .. } => return Err(Error::new(code::UNSUPPORTED, "not here")),
+            | role::Query::Trust { .. }
+            | role::Query::Delegated { .. } => {
+                return Err(Error::new(code::UNSUPPORTED, "not here"));
+            }
         })
     }
 }

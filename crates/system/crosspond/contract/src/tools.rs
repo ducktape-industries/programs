@@ -652,6 +652,14 @@ impl Described for Queries {
                 "How long a link trusts its validator set: period, the bound Period set in ms (null for none, the default), and since, the block time in ms the trust counts from (the other network's block that last moved it, or the Open or Repin that pinned it; null when not known yet); null for a handle no link has.",
                 Query::Trust { link: LINK },
             ),
+            query(
+                "Delegated",
+                "The incoming link while crosspond is running a delivery for the matching remote role, or null. A receiver uses the message number in its kernel cause after checking that the emitter is crosspond, never a number in the delivered op.",
+                Query::Delegated {
+                    message: 1,
+                    port: "push".into(),
+                },
+            ),
         ]
     }
 }

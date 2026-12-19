@@ -1,0 +1,50 @@
+use super::*;
+use crate::batch::{Batch, Class, Wake};
+
+fn batch(sequence: u64) -> Batch {
+    Batch {
+        path: inbound(KEY).unwrap().path,
+        destination: [13; 32],
+        sequence,
+        wakes: vec![Wake {
+            token: vec![7, 7],
+            class: Class::Alert,
+            locator: vec![9, 1],
+        }],
+    }
+}
+
+#[test]
+fn the_header_binds_the_body_and_its_place_in_the_stream() {
+    let host = setup();
+    let ctx = host.query(env());
+    let (header, body) = batch(4).parts(&ctx);
+    assert_eq!(header.bytes, body.len() as u64);
+    assert_eq!(header.digest, ctx.sha256(body.as_slice()));
+    assert_eq!(abi::decode::<Vec<Wake>>(&body).unwrap(), batch(4).wakes);
+    let (later, _) = batch(5).parts(&ctx);
+    assert_ne!(
+        push_contract::statement("renamed", &header),
+        push_contract::statement("renamed", &later)
+    );
+}
+
+#[test]
+fn neither_the_reverse_direction_nor_the_local_path_is_the_inbound_path() {
+    let host = setup();
+    let ctx = host.exec(env());
+    ROUTE.put(
+        &ctx,
+        &Route {
+            link: Some(LINK),
+            key: KEY,
+            relay: relay(),
+        },
+    );
+    let outgoing = outbound(&ctx).unwrap().unwrap();
+    assert_eq!(outgoing.path.received_on(), Some(3));
+    assert_eq!(batch(4).path.received_on(), Some(LINK));
+    assert_eq!(local(&ctx, KEY).path.received_on(), None);
+    CLOSED.set(true);
+    assert_eq!(outbound(&ctx).unwrap(), None);
+}

@@ -2616,6 +2616,11 @@
               30,
               "Trust",
               "Query__Trust"
+            ],
+            [
+              31,
+              "Delegated",
+              "Query__Delegated"
             ]
           ]
         }
@@ -2672,6 +2677,25 @@
               [
                 "limit",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Delegated",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
               ]
             ]
           }
@@ -3231,6 +3255,11 @@
               "Reply__Carriages"
             ],
             [
+              29,
+              "Delegated",
+              "Reply__Delegated"
+            ],
+            [
               30,
               "Trust",
               "Reply__Trust"
@@ -3277,6 +3306,18 @@
                 "next",
                 "Option<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Delegated",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

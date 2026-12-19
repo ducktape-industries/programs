@@ -52,6 +52,7 @@ ownership = { path = "../../system/ownership" }
 pages = { path = "../../app/pages" }
 profile = { path = "../../app/profile" }
 programs = { path = "../../system/programs" }
+push = { path = "../../app/push" }
 quickchat = { path = "../../app/quickchat" }
 release = { path = "../../app/release" }
 sketch = { path = "../../app/sketch" }

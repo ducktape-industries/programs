@@ -33,6 +33,7 @@ mod acks;
 mod cards;
 mod carriage;
 mod close;
+mod delegation;
 mod deliver;
 mod described;
 mod founding;
@@ -52,6 +53,7 @@ pub(super) const ELSEWHERE: NetworkId = [0x33; 32];
 pub(super) const THERE_NAME: &str = "there";
 pub(super) const EPOCH_LENGTH: u64 = 4;
 pub(super) const PORT: &str = "chat";
+pub(super) const PUSH: &str = "push";
 pub(super) const BOARD: &str = "board";
 pub(super) const PARK: &str = "park";
 pub(super) const PARKER: &str = "parker";
@@ -105,6 +107,7 @@ pub(super) enum Note {
     Refuse,
     Delivered(Delivery),
     Welcomed(LinkId),
+    Delegate,
 }
 
 pub(super) type Posts = Vec<(Option<Principal>, String)>;
@@ -127,6 +130,14 @@ impl Program for Board {
                 format!("delivered {} {}", delivery.seq, delivery.result.is_ok())
             }
             Note::Welcomed(link) => format!("welcomed {link}"),
+            Note::Delegate => {
+                let link = delegated_from(ctx, PUSH)?;
+                let ::program::Cause::Message(id) = &ctx.env().cause else {
+                    panic!("delegated without a message");
+                };
+                ctx.set_return_data(abi::encode(&(link, id.seq)));
+                return Ok(());
+            }
         };
         let mut posts = POSTS.get(ctx)?.unwrap_or_default();
         posts.push((ctx.env().sender.clone(), text.clone()));
