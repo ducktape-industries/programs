@@ -14,6 +14,12 @@ pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to
 pub const CLAUDE_AGENT_IDENTITY: &str =
     "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
 
+pub fn account_context(snapshot: &str) -> String {
+    format!(
+        "<account_context>{snapshot}</account_context>\nThe harness attaches this to every turn. It is not a message and asks nothing: go on with the work in hand."
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Credential {
     Key,
@@ -245,6 +251,8 @@ fn body_with_status(
     credential: Credential,
     status: Option<&str>,
 ) -> Result<Vec<u8>, Failure> {
+    let framed = status.map(account_context);
+    let status = framed.as_deref();
     let body = match (provider, ask) {
         (Provider::Anthropic, Ask::Turn) => signed(
             anthropic::body_with_status(request, AnthropicAsk::Turn, status),

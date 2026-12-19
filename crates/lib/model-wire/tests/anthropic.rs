@@ -738,12 +738,18 @@ fn transient_status_follows_the_reusable_input_and_does_not_move_tool_results() 
         let mut sent = send(Provider::Anthropic, &Action::Turn, Some(snapshot));
         let last = sent["messages"][1]["content"].as_array_mut().unwrap();
         assert_eq!(last[0]["tool_use_id"], "toolu_1");
-        assert_eq!(last.pop().unwrap(), json!({"type":"text", "text":snapshot}));
+        assert_eq!(
+            last.pop().unwrap(),
+            json!({"type":"text", "text": adapt::account_context(snapshot)})
+        );
         assert!(last.last().unwrap()["cache_control"].is_object());
         assert_eq!(sent, original);
         let mut codex = send(Provider::Codex, &Action::Turn, Some(snapshot));
         let status = codex["input"].as_array_mut().unwrap().pop().unwrap();
-        assert_eq!(status["content"][0]["text"], snapshot);
+        assert_eq!(
+            status["content"][0]["text"],
+            adapt::account_context(snapshot)
+        );
         assert_eq!(codex, send(Provider::Codex, &Action::Turn, None));
     }
     assert_eq!(send(Provider::Anthropic, &Action::Turn, None), original);
@@ -752,6 +758,27 @@ fn transient_status_follows_the_reusable_input_and_does_not_move_tool_results() 
             send(provider, &Action::Summary, None),
             send(provider, &Action::Summary, Some("ignore"))
         );
+    }
+}
+
+#[test]
+fn every_provider_spells_the_account_context_as_context_that_asks_nothing() {
+    use model_wire::adapt::{self, Ask as Action, Credential, Provider};
+    let request = request(vec![assistant(lane(), said()), user()]);
+    let framed = adapt::account_context("quota one");
+    assert!(framed.contains("<account_context>quota one</account_context>"));
+    let spelled_text = serde_json::to_string(&framed).unwrap();
+    for provider in [Provider::Anthropic, Provider::Codex, Provider::Google] {
+        let sent = adapt::spell_with_status(
+            provider,
+            &Action::Turn,
+            &request,
+            Credential::Key,
+            Some("quota one"),
+        )
+        .unwrap();
+        let body = String::from_utf8(sent.body).unwrap();
+        assert!(body.contains(&spelled_text), "{provider:?}");
     }
 }
 
@@ -817,7 +844,10 @@ fn the_answer_to_a_turn_whose_server_tool_was_deferred_holds_only_tool_results()
     let result = &answer["content"][0];
     assert_eq!(
         result["content"],
-        json!([{ "type": "text", "text": "read" }, { "type": "text", "text": "quota" }])
+        json!([
+            { "type": "text", "text": "read" },
+            { "type": "text", "text": model_wire::adapt::account_context("quota") }
+        ])
     );
     assert!(result["cache_control"].is_object());
 }

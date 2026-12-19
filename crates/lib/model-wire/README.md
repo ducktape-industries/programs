@@ -85,6 +85,12 @@ failed result holding a note in place of each image (it may hold only text); wha
 message carries, a turn's status included, goes inside its last result, which then holds the
 cache mark.
 
+A turn's status is the account context model builds at assignment. `adapt::account_context`
+spells it for every provider: the snapshot inside an `<account_context>` envelope, followed by a
+line saying the harness attaches it to every turn, that it is not a message and that it asks
+nothing. Without that frame it is the last thing said in the request, and the model answers it
+instead of going on with its work.
+
 ## Codex web search
 
 `ServerTool::WebSearch` adds the Codex `web_search` hosted tool beside function tools.
