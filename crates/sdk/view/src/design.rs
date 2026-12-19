@@ -2841,7 +2841,12 @@ pub fn network_badge(
             .right_0()
             .bottom_0()
     });
-    div().relative().flex_none().child(face).children(tile)
+    div()
+        .relative()
+        .flex_none()
+        .size(side)
+        .child(face)
+        .children(tile)
 }
 
 const STEP: f32 = 8.;
@@ -3200,6 +3205,27 @@ mod tests {
     use crate::testing::drawn_px;
     use crate::wire;
     use gpui::Toggled;
+
+    #[test]
+    fn a_network_badge_is_its_face_s_size_with_the_tile_on_its_corner() {
+        let theme = Theme::light();
+        let side = rem(28.);
+        let face = div().size(side);
+        let (badge, styles) = lower_styled(network_badge(face, Some("tls"), side, &theme));
+        let style = |node: &wire::Node| styles[node.style().expect("a styled node")].clone();
+        let look = style(&badge);
+        assert_eq!(
+            (look.size.width, look.size.height),
+            (Some(side.into()), Some(side.into()))
+        );
+        let tile = style(badge.children().last().expect("the tile"));
+        assert_eq!(tile.position, Some(gpui::Position::Absolute));
+        assert_eq!(
+            (tile.inset.right, tile.inset.bottom),
+            (Some(rem(0.).into()), Some(rem(0.).into()))
+        );
+        assert_eq!(tile.size.height, Some(rem(14.).into()));
+    }
 
     #[test]
     fn only_the_top_level_is_spaced_a_gap_opening_and_closing_each_folders_group() {
