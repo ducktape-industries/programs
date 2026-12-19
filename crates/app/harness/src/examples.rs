@@ -656,3 +656,17 @@ pub(crate) fn owed() -> Query {
         },
     }
 }
+
+pub(crate) fn bound_here() -> Query {
+    Query::BoundHere {
+        at: ::conversations::Address::of(chat::room("j-803")),
+        page: page(),
+    }
+}
+
+pub(crate) fn standing_of() -> Query {
+    Query::StandingOf {
+        conversations: vec![2585],
+        page: page(),
+    }
+}

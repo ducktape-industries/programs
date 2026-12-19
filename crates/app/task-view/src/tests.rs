@@ -223,7 +223,75 @@ fn hosted(empty: bool) -> TestAppContext {
         .handle::<Asked<::task::Task>>(move |query| answer(query, empty));
     answer_the_host(&cx);
     told_by_forge(&cx);
+    sessions_of_1111(&cx);
     cx
+}
+
+fn session(conversation: u64, agent: u64, asking: harness::Asking) -> harness::BoundConversation {
+    harness::BoundConversation {
+        conversation,
+        agent,
+        asking,
+        opened: 1,
+        last_time: NOW,
+        kept: None,
+        waiting: None,
+    }
+}
+
+fn sessions_of_1111(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|query| match query {
+            harness::Query::BoundHere { at, .. } => {
+                let at_1111 = at == conversations::Address::in_thread(::task::resource(1111), None);
+                let mut waiting = session(42, 56, harness::Asking::Idle);
+                waiting.waiting = Some(harness::WaitFor::Change {
+                    repo: "programs".into(),
+                    n: 1902,
+                });
+                let items = match at_1111 {
+                    true => vec![session(41, 21, harness::Asking::Running), waiting],
+                    false => Vec::new(),
+                };
+                Ok(harness::Reply::BoundHere(harness::PageResponse {
+                    height: 1,
+                    items,
+                    next: None,
+                }))
+            }
+            harness::Query::StandingOf { .. } => {
+                Ok(harness::Reply::BoundHere(harness::PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                }))
+            }
+            harness::Query::WorkingTurns { conversations } => Ok(harness::Reply::WorkingTurns(
+                (conversations.contains(&41))
+                    .then(|| harness::WorkingTurn {
+                        conversation: 41,
+                        tools: 3,
+                        latest: "forge_commit".into(),
+                    })
+                    .into_iter()
+                    .collect(),
+            )),
+            other => panic!("unexpected harness query: {other:?}"),
+        });
+}
+
+#[test]
+fn an_opened_task_lists_its_sessions_working_and_waiting() {
+    let mut cx = routed(false, "1111");
+    unfold(&mut cx);
+    for line in [
+        "tech · conversation 41",
+        "committing code · tool 3",
+        "reviewer · conversation 42",
+        "waiting on programs change 1902",
+    ] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
 }
 
 fn opened_with(empty: bool, touch: bool) -> TestAppContext {

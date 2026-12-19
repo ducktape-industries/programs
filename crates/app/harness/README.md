@@ -98,6 +98,16 @@ before, the index counts its copied frames, at most `limit` a block (`inherited-
 until then `ChannelTallies` answers its tally null.
 `ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
 it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
+`BoundHere { at, page }` answers the open conversations bound to one place, a chat room or any
+resource's conversation (a task's, say), and how each stands: its agent, what it is asking, the
+block it opened at, its last activity's time, the model it keeps and the first wait armed on it.
+It reads `open-at/`, which a binding adds to beside `by-channel/` and a close takes out of (by
+`open-room/`, the places each open conversation is listed at), so its first page holds open
+conversations however many closed before. `FillOpenPlaces { limit }` (anyone) adds the open
+conversations bound before it was kept, at most `limit` a block, booking itself until done. A reader lists every session working or resting
+at a place from it, and asks `Working` for the live line of the ones at work.
+`StandingOf { conversations, page }` answers the same rows for the open conversations named by number,
+wherever they are bound, for a reader that holds them by their `<agent>/~<conversation>` links.
 
 `files_read` text slices (lines, headings and Rust items, from `crates/lib/text-reads`, which forge's `forge_read` shares) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped

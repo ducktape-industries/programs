@@ -10,7 +10,7 @@ mod calls;
 mod cards;
 mod carried;
 mod channels;
-pub use channels::{InChannel, ThreadPlace};
+pub use channels::{BoundConversation, InChannel, ThreadPlace};
 mod codec;
 pub mod config;
 mod context_shares;
@@ -440,6 +440,10 @@ mod op {
             before: u64,
             limit: u64,
         } = 93,
+        #[tool_op(
+            description = "Add the open conversations bound to each place before BoundHere began to keep them apart, at most limit conversations a block, continuing in later blocks until every conversation is read. Anyone may."
+        )]
+        FillOpenPlaces { limit: u64 },
     }
 }
 pub use op::Op;
@@ -2147,6 +2151,26 @@ pub enum Query {
     #[ask(Reply::Settings(Option<Settings>))]
     #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets, as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
     Settings { agent: AccountNumber },
+    #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
+    #[reads(
+        channels::OPEN_AT,
+        state::THREADS,
+        state::MODEL_KEPT,
+        state::ARMED,
+        state::WAITS
+    )]
+    #[tool_query(description = "Every open conversation, of any agent, bound to one place (a chat room, or any resource's conversation such as a task's), by conversation, each with its agent, what it is asking, the block it opened at, the time of its last activity, the model it keeps (null until a turn keeps one) and the first wait armed on it (null for none): what works there and what rests, a page at a time. A conversation leaves the list as it closes. Anyone may.", example = examples::bound_here)]
+    BoundHere {
+        at: ::conversations::Address,
+        page: PageRequest,
+    },
+    #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
+    #[reads(state::THREADS, state::MODEL_KEPT, state::ARMED, state::WAITS)]
+    #[tool_query(description = "How each open conversation named stands, as BoundHere answers it, wherever it is bound: its agent, what it is asking, the block it opened at, its last activity's time, the model it keeps and the first wait armed on it, a page at a time; a conversation that is closed or does not exist is left out. For a reader that holds conversations by their links rather than by a place. Anyone may.", example = examples::standing_of)]
+    StandingOf {
+        conversations: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2218,6 +2242,7 @@ pub enum Reply {
     Owed(PageResponse<Owed>),
     PostDetails(PageResponse<PostDetails>),
     Settings(Option<Settings>),
+    BoundHere(PageResponse<BoundConversation>),
 }
 
 pub use owed::Owed;
@@ -2659,6 +2684,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Index conversations by the channels they are bound to".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::FillOpenPlaces { limit } => (
+            "Fill the open conversations of each place".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::SetGateway {
             name,
             service,
@@ -2784,6 +2813,7 @@ fn op_variants_only_append() {
             "RespellPlaceKeys",
             "Rested",
             "CloseQuiet",
+            "FillOpenPlaces",
         ]
     );
 }
@@ -2887,6 +2917,8 @@ fn query_variants_only_append() {
             "Owed",
             "PostDetails",
             "Settings",
+            "BoundHere",
+            "StandingOf",
         ]
     );
 }

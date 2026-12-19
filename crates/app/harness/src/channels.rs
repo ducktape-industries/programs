@@ -1,20 +1,24 @@
-//! Every conversation bound to each chat channel, kept as one is bound there and filled in for those
-//! bound before (`IndexChannels`): `ChannelTallies` reads them with their tallies, `ThreadPlaces`
-//! names the channel each conversation was opened bound to. A branch counts only what it spent.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range};
+//! Every conversation bound to each place (`IndexChannels` fills older ones) for `ChannelTallies`,
+//! and the open ones apart, left as each closes (`FillOpenPlaces` fills older ones), for `BoundHere`;
+//! `ThreadPlaces` names the channel each was opened bound to. A branch counts only what it spent.
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
-use crate::state::{ALSO, FRAMES, INHERITED_THROUGH, TALLIES, THREADS};
-use crate::{Frame, Place, Tally, ThreadRow, Usage};
+use crate::state::{ALSO, ARMED, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS, WAITS};
+use crate::{Asking, Frame, ModelKept, Place, Tally, ThreadRow, Usage, WaitFor};
 
 pub(crate) const BY_CHANNEL: Set<(String, u64)> = Set::new("by-channel/");
 pub(crate) const INDEXED: Item<Vec<u8>> = Item::new("by-channel-indexed");
 pub(crate) const INDEX_DONE: Item<bool> = Item::new("by-channel-done");
 pub(crate) const INHERITED: Map<u64, Tally> = Map::new("inherited-tally/");
 pub(crate) const INHERITING: Item<Option<(u64, u64, Tally)>> = Item::new("inherited-tally-at");
+pub(crate) const OPEN_AT: Set<(String, u64)> = Set::new("open-at/");
+pub(crate) const OPEN_ROOMS: Set<(u64, String)> = Set::new("open-room/");
+pub(crate) const OPEN_FILLED: Item<Vec<u8>> = Item::new("open-at-filled");
+pub(crate) const OPEN_FILL_DONE: Item<bool> = Item::new("open-at-done");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct InChannel {
@@ -31,12 +35,142 @@ pub struct ThreadPlace {
     pub channel: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct BoundConversation {
+    pub conversation: u64,
+    pub agent: AccountNumber,
+    pub asking: Asking,
+    pub opened: u64,
+    pub last_time: u64,
+    pub kept: Option<ModelKept>,
+    pub waiting: Option<WaitFor>,
+}
+
+pub(crate) fn bound_here(
+    ctx: &QueryCtx,
+    at: ::conversations::Address,
+    page: &PageRequest,
+) -> Result<PageResponse<BoundConversation>, Error> {
+    let room = crate::rooms::of(&crate::place_names::address(ctx, at)?);
+    OPEN_AT
+        .range_of(ctx, &room, page)?
+        .try_map(|(_, conversation)| {
+            let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
+                corrupt(
+                    "open-at",
+                    &conversation.to_be_bytes(),
+                    "a place names a conversation that is gone",
+                )
+            })?;
+            standing(ctx, row)
+        })
+}
+
+pub(crate) fn standing_of(
+    ctx: &QueryCtx,
+    conversations: Vec<u64>,
+    page: &PageRequest,
+) -> Result<PageResponse<BoundConversation>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&conversations))?;
+    let selected = listing.slice(&conversations)?;
+    let mut items = Vec::new();
+    for conversation in selected.items {
+        let row = THREADS.get(ctx, &conversation)?;
+        if let Some(row) = row.filter(|row| !row.closed) {
+            items.push(standing(ctx, row)?);
+        }
+    }
+    Ok(PageResponse {
+        height: selected.height,
+        items,
+        next: selected.next,
+    })
+}
+
+fn standing(ctx: &QueryCtx, row: ThreadRow) -> Result<BoundConversation, Error> {
+    let conversation = row.id;
+    let first_armed = ARMED.scan(ctx, ARMED.prefix_of(&conversation).limit(1))?;
+    let waiting = match first_armed.first() {
+        Some((_, wait)) => WAITS.get(ctx, wait)?.map(|wait| wait.event),
+        None => None,
+    };
+    Ok(BoundConversation {
+        conversation,
+        agent: row.agent,
+        asking: row.asking,
+        opened: row.opened,
+        last_time: row.last_time,
+        kept: MODEL_KEPT.get(ctx, &conversation)?,
+        waiting,
+    })
+}
+
 pub(crate) fn bound_title(id: u64, place: &Place) -> String {
     format!("conversation {id}, bound to {}", place.words())
 }
 
 pub(crate) fn bound(ctx: &ExecCtx, place: &Place, conversation: u64) {
     BY_CHANNEL.insert(ctx, &(place.room(), conversation));
+    open_at(ctx, place, conversation);
+}
+
+fn open_at(ctx: &ExecCtx, place: &Place, conversation: u64) {
+    OPEN_AT.insert(ctx, &(place.room(), conversation));
+    OPEN_ROOMS.insert(ctx, &(conversation, place.room()));
+}
+
+pub(crate) fn closed(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
+    for (_, room) in OPEN_ROOMS.scan(ctx, OPEN_ROOMS.prefix_of(&conversation))? {
+        OPEN_AT.remove(ctx, &(room.clone(), conversation));
+        OPEN_ROOMS.remove(ctx, &(conversation, room));
+    }
+    Ok(())
+}
+
+pub(crate) fn reopened(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
+    if let Some(place) = opened_bound(row) {
+        open_at(ctx, &place, row.id);
+    }
+    for (_, place) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
+        open_at(ctx, &place, row.id);
+    }
+    Ok(())
+}
+
+pub(crate) async fn fill_open(ctx: &Ctx, limit: u64) -> Result<(), Error> {
+    if fill_open_page(ctx, limit)? {
+        let env = ctx.env();
+        let next = crate::Op::FillOpenPlaces { limit };
+        ctx.schedule(env.height + 1, &env.program, &next).await?;
+    }
+    Ok(())
+}
+
+pub(crate) fn fill_open_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    if limit == 0 {
+        return Err(::program::invalid(
+            "filling the open conversations of each place needs a nonzero page limit",
+        ));
+    }
+    if OPEN_FILL_DONE.get(ctx)?.unwrap_or(false) {
+        return Ok(false);
+    }
+    let batch = THREADS.batch(ctx, OPEN_FILLED.get(ctx)?.as_deref(), limit)?;
+    for (_, row) in batch.rows {
+        if !row.closed {
+            reopened(ctx, &row)?;
+        }
+    }
+    match batch.next {
+        Some(next) => {
+            OPEN_FILLED.put(ctx, &next);
+            Ok(true)
+        }
+        None => {
+            OPEN_FILL_DONE.put(ctx, &true);
+            Ok(false)
+        }
+    }
 }
 
 pub(crate) fn opened_bound(row: &ThreadRow) -> Option<Place> {
@@ -174,10 +308,10 @@ pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let batch = THREADS.batch(ctx, INDEXED.get(ctx)?.as_deref(), limit)?;
     for (id, row) in batch.rows {
         if let Some(place) = opened_bound(&row) {
-            bound(ctx, &place, id);
+            BY_CHANNEL.insert(ctx, &(place.room(), id));
         }
         for (_, place) in ALSO.scan(ctx, ALSO.prefix_of(&id))? {
-            bound(ctx, &place, id);
+            BY_CHANNEL.insert(ctx, &(place.room(), id));
         }
         let unsplit = match INHERITED_THROUGH.get(ctx, &id)?.unwrap_or(0) {
             0 => false,

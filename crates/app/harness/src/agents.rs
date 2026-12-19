@@ -342,7 +342,7 @@ pub(crate) async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let told = crate::conversations::work_closed(ctx, &thread)?;
     crate::conversations::vacate(ctx, &thread)?;
     thread.closed = true;
-    crate::sessions::closed(ctx, &thread);
+    crate::sessions::closed(ctx, &thread)?;
     crate::extensions::settled(ctx, thread.id)?;
     crate::routes::released(ctx, thread.id);
     crate::covers::released(ctx, thread.id)?;
@@ -388,7 +388,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         }
     };
     old.closed = true;
-    crate::sessions::closed(ctx, &old);
+    crate::sessions::closed(ctx, &old)?;
     crate::extensions::settled(ctx, old.id)?;
     crate::routes::released(ctx, old.id);
     crate::covers::released(ctx, old.id)?;

@@ -663,7 +663,7 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
             THREADS.put(ctx, &id, &row);
         }
         crate::kept::switched(ctx, &mut fronts, &row)?;
-        crate::sessions::switched(ctx, &row);
+        crate::sessions::switched(ctx, &row)?;
         let before = asked_at(ctx, id)?.is_none_or(|(made, _)| made < since);
         let listened = !STREAMING.scan(ctx, STREAMING.prefix_of(&id))?.is_empty();
         let unfinished = row.open_calls > 0;

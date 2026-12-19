@@ -1,6 +1,6 @@
 //! The opened task: its title row stays at the top and folds the preamble under it (who and when,
-//! its people, its brief and NOW, its links behind a fold of their own, each a card that unfolds
-//! what it links in place); its conversation, the task's steps as rows in it, fills the rest.
+//! its people, its brief and NOW, its links behind a fold of their own); its conversation fills the
+//! rest, with its sessions in a sidebar beside it where the width holds one, else in the preamble.
 use std::collections::BTreeMap;
 
 use view::design::{Ladder, LinkCard, Nav, Page};
@@ -317,10 +317,15 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
 fn preamble(
     view: &mut Tasks,
     task: &Head,
+    sessions_here: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
+    let sessions = match sessions_here {
+        true => crate::sessions::section(view, ladder, theme, cx),
+        false => None,
+    };
     div()
         .id(format!("task-preamble-{}", task.id))
         .flex_initial()
@@ -329,6 +334,7 @@ fn preamble(
         .flex_col()
         .overflow_y_scroll()
         .child(people(view, task, ladder, theme, cx))
+        .children(sessions)
         .child(brief_now(view, task, ladder, theme, cx))
         .children(links_row(view, ladder, theme, cx))
         .children(link_cards(view, ladder, theme, cx))
@@ -379,13 +385,39 @@ pub(crate) fn task_page(
     let top = title_row(view, &task, ladder, theme, cx)
         .id("task-head")
         .flex_none();
+    let sidebar_fits = view.width >= (design::width::DETAIL + design::width::SIDE) as f32;
     let preamble = match view.preamble_open {
-        true => Some(preamble(view, &task, ladder, theme, cx)),
+        true => Some(preamble(view, &task, !sidebar_fits, ladder, theme, cx)),
         false => None,
     };
+    let sidebar = match sidebar_fits {
+        true => crate::sessions::section(view, ladder, theme, cx),
+        false => None,
+    };
+    let sidebar = sidebar.map(|side| {
+        side.id("task-sessions")
+            .flex_none()
+            .w(px(design::width::SIDE as f32))
+            .border_l_1()
+            .border_color(theme.border)
+            .overflow_y_scroll()
+    });
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
         None => quiet_line("Reading…", theme).into_any_element(),
     };
-    page.child(top).children(preamble).child(conversation)
+    let body = div()
+        .flex()
+        .flex_1()
+        .min_h_0()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
+                .child(conversation),
+        )
+        .children(sidebar);
+    page.child(top).children(preamble).child(body)
 }

@@ -30,16 +30,19 @@ pub(crate) fn opened(ctx: &ExecCtx, agent: AccountNumber, id: u64) {
     OPEN_BY_AGENT.insert(ctx, &(agent, newest_first(id)));
 }
 
-pub(crate) fn closed(ctx: &ExecCtx, row: &ThreadRow) {
+pub(crate) fn closed(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     OPEN_BY_AGENT.remove(ctx, &(row.agent, newest_first(row.id)));
+    crate::channels::closed(ctx, row.id)
 }
 
-pub(crate) fn switched(ctx: &ExecCtx, row: &ThreadRow) {
+pub(crate) fn switched(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     let key = (row.agent, newest_first(row.id));
     let open_and_unlisted = !row.closed && !OPEN_BY_AGENT.has(ctx, &key);
     if open_and_unlisted {
         OPEN_BY_AGENT.insert(ctx, &key);
+        crate::channels::reopened(ctx, row)?;
     }
+    Ok(())
 }
 
 pub(crate) fn sessions(

@@ -8,6 +8,7 @@ mod rename;
 mod river;
 mod rows;
 mod sections;
+mod sessions;
 #[cfg(test)]
 mod tests;
 mod told;
@@ -58,6 +59,8 @@ pub struct Tasks {
     pub(crate) unfolded: BTreeSet<String>,
     #[serde(skip)]
     pub(crate) people: Option<Listed<u64>>,
+    #[serde(skip)]
+    pub(crate) sessions: sessions::Sessions,
     #[serde(skip)]
     pub(crate) rows_rev: u64,
     #[serde(skip)]
@@ -423,6 +426,7 @@ impl Tasks {
         self.links = None;
         self.unfolded.clear();
         self.people = None;
+        self.sessions = sessions::Sessions::default();
         let Some(task) = self.opened else {
             return;
         };
@@ -440,6 +444,7 @@ impl Tasks {
             |view: &mut Tasks| view.people.as_mut().map(Listed::pages_mut),
             cx,
         ));
+        sessions::stand(self, task, cx);
     }
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {

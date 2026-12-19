@@ -299,7 +299,7 @@ pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let idle = row.asking == Asking::Idle && row.open_calls == 0;
     if superseded && idle && !row.closed {
         row.closed = true;
-        crate::sessions::closed(ctx, &row);
+        crate::sessions::closed(ctx, &row)?;
         crate::extensions::settled(ctx, row.id)?;
         crate::routes::released(ctx, row.id);
         crate::owed::closing(ctx, id)?;

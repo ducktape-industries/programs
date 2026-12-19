@@ -309,6 +309,17 @@ impl Program for Harness {
                 status.unwrap_or(crate::SessionStatus::Live),
                 &page,
             )?)),
+            Query::BoundHere { at, page } => Ok(Reply::BoundHere(crate::channels::bound_here(
+                ctx, at, &page,
+            )?)),
+            Query::StandingOf {
+                conversations,
+                page,
+            } => Ok(Reply::BoundHere(crate::channels::standing_of(
+                ctx,
+                conversations,
+                &page,
+            )?)),
             Query::Tool { .. } | Query::Replied { .. } | Query::Look { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
                 "harness answers Tool, Replied and Look with bytes of their own, not with a Reply",
@@ -347,6 +358,7 @@ impl Awaiting for Harness {
                 before,
                 limit,
             } => crate::quiet::close_quiet(&ctx, agent, before, limit).await,
+            Op::FillOpenPlaces { limit } => crate::channels::fill_open(&ctx, limit).await,
             Op::Give {
                 resource,
                 agent,

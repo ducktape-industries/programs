@@ -193,6 +193,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Rested { .. }
         | Op::CloseQuiet { .. }
         | Op::IndexChannels { .. }
+        | Op::FillOpenPlaces { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed
         | Op::StoreTranscripts { .. }

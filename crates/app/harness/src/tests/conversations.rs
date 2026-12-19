@@ -2171,3 +2171,58 @@ fn where_no_program_fills_the_access_role_close_quiet_closes_for_the_manager() {
         "with no access program, Close's own rule closes it"
     );
 }
+
+#[test]
+fn a_place_lists_every_conversation_bound_there_with_how_it_stands() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    bind(&world, ADA, in_room("j-b")).unwrap();
+    let at_a = Query::BoundHere {
+        at: ::conversations::Address::of(chat::room("j-a")),
+        page: crate::PageRequest::first(20),
+    };
+    let Reply::BoundHere(here) = chain.query(PROGRAM, &at_a).unwrap() else {
+        panic!()
+    };
+    let listed: Vec<_> = here
+        .items
+        .iter()
+        .map(|row| (row.conversation, row.agent, row.waiting.clone()))
+        .collect();
+    assert_eq!(listed, [(a, world.agent, None)]);
+    assert_eq!(here.next, None);
+    let named_a = Query::StandingOf {
+        conversations: vec![a, 999_999],
+        page: crate::PageRequest::first(20),
+    };
+    let Reply::BoundHere(named) = chain.query(PROGRAM, &named_a).unwrap() else {
+        panic!()
+    };
+    assert_eq!(named.items, here.items);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
+        .unwrap();
+    let Reply::BoundHere(here) = chain.query(PROGRAM, &at_a).unwrap() else {
+        panic!()
+    };
+    assert_eq!((here.items, here.next), (vec![], None));
+    let Reply::BoundHere(named) = chain.query(PROGRAM, &named_a).unwrap() else {
+        panic!()
+    };
+    assert_eq!(named.items, vec![]);
+    let tallies_at_a = Query::ChannelTallies {
+        channels: vec!["j-a".into()],
+        page: crate::PageRequest::first(20),
+    };
+    let Reply::ChannelTallies(tallied) = chain.query(PROGRAM, &tallies_at_a).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        tallied.items.len(),
+        1,
+        "the tallies still list a closed one"
+    );
+}

@@ -19,6 +19,9 @@ identity = { path = "../../system/identity" }
 # the task's own conversation, embedded, and the rows of its steps handed to it
 conversations = { path = "../conversations" }
 forge = { path = "../forge" }
+# the sessions of a task: harness's BoundHere and StandingOf, and what each turn is doing
+harness = { path = "../harness" }
+working-view = { path = "../../sdk/working-view" }
 futures.workspace = true
 # a row opens its task by the task's duck:// link
 ducklink = { path = "../../sdk/ducklink" }

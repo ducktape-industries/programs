@@ -143,6 +143,24 @@ pub(crate) async fn links_of(
     .await
 }
 
+pub(crate) async fn linked_conversations(host: Host, task: u32) -> Result<Vec<u64>, Error> {
+    let links = host
+        .query_all(|cursor| ::task::ask::KindedLinks {
+            task,
+            page: after(cursor),
+        })
+        .await?;
+    Ok((links.into_iter())
+        .filter_map(|(link, _)| conversation_linked(&link))
+        .collect())
+}
+
+fn conversation_linked(link: &str) -> Option<u64> {
+    let link = ducklink::Link::parse(link).ok()?;
+    (link.program == harness::PROGRAM).then_some(())?;
+    harness::conversation_of(&link.tail).map(|(_, conversation)| conversation)
+}
+
 pub(crate) async fn people_page(
     host: Host,
     task: u32,

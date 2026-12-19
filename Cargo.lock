@@ -8211,11 +8211,13 @@ dependencies = [
  "ducklink",
  "forge",
  "futures",
+ "harness",
  "identity",
  "programs-contract",
  "serde",
  "task",
  "view",
+ "working-view",
 ]
 
 [[package]]

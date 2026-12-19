@@ -1172,6 +1172,45 @@
       }
     ],
     [
+      "BoundConversation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "asking",
+                "Asking"
+              ],
+              [
+                "opened",
+                "u64"
+              ],
+              [
+                "last_time",
+                "u64"
+              ],
+              [
+                "kept",
+                "Option<ModelKept>"
+              ],
+              [
+                "waiting",
+                "Option<WaitFor>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BoundPlaces",
       {
         "struct": {
@@ -4958,6 +4997,11 @@
               93,
               "CloseQuiet",
               "Op__CloseQuiet"
+            ],
+            [
+              94,
+              "FillOpenPlaces",
+              "Op__FillOpenPlaces"
             ]
           ]
         }
@@ -5317,6 +5361,21 @@
                 "after",
                 "Option<Vec<u8>>"
               ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FillOpenPlaces",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "limit",
                 "u64"
@@ -7068,6 +7127,26 @@
       }
     ],
     [
+      "Option<WaitFor>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "WaitFor"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<WaitRow>",
       {
         "enum": {
@@ -7536,6 +7615,29 @@
               [
                 "items",
                 "Vec<Booking>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<BoundConversation>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<BoundConversation>"
               ],
               [
                 "next",
@@ -9412,6 +9514,16 @@
               93,
               "Settings",
               "Query__Settings"
+            ],
+            [
+              94,
+              "BoundHere",
+              "Query__BoundHere"
+            ],
+            [
+              95,
+              "StandingOf",
+              "Query__StandingOf"
             ]
           ]
         }
@@ -9619,6 +9731,25 @@
               [
                 "agent",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__BoundHere",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
               ],
               [
                 "page",
@@ -10361,6 +10492,25 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__StandingOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -11463,6 +11613,11 @@
               79,
               "Settings",
               "Reply__Settings"
+            ],
+            [
+              80,
+              "BoundHere",
+              "Reply__BoundHere"
             ]
           ]
         }
@@ -11571,6 +11726,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Booking>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__BoundHere",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<BoundConversation>"
             ]
           }
         }
@@ -16376,6 +16543,19 @@
       {
         "sequence": {
           "elements": "Booking",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BoundConversation>",
+      {
+        "sequence": {
+          "elements": "BoundConversation",
           "length_range": {
             "end": 4294967295,
             "start": 0
