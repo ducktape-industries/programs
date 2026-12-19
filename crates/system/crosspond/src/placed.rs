@@ -38,6 +38,18 @@ pub fn halos(ctx: &QueryCtx, program: &str) -> Result<Vec<Relay>, Error> {
     Ok(HALOS.row_of(ctx, program)?.unwrap_or_default())
 }
 
+pub fn meeting(ctx: &QueryCtx, program: &str) -> Result<Option<crate::Coordinators>, Error> {
+    crate::state::MEETING.row_of(ctx, program)
+}
+
+pub fn meets(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+) -> Result<Option<crate::Coordinators>, Error> {
+    crate::state::MEETS.row_of(ctx, program, &link)
+}
+
 pub fn door(ctx: &QueryCtx, program: &str) -> Result<Option<Door>, Error> {
     Ok(DOOR.row_of(ctx, program)?.flatten())
 }
@@ -206,6 +218,11 @@ pub fn claims(ctx: &QueryCtx, program: &str, key: &[u8]) -> Result<Vec<u64>, Err
 
 pub fn carriage(ctx: &QueryCtx, program: &str, request: u64) -> Result<Option<Carriage>, Error> {
     CARRIAGES.row_of(ctx, program, &request)
+}
+
+#[cfg(feature = "light")]
+pub fn proven_height(header: &crate::Header) -> Result<u64, Error> {
+    light::proven_height(header)
 }
 
 #[cfg(feature = "light")]

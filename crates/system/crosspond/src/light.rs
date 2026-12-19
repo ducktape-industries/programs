@@ -1,7 +1,7 @@
 //! The light client one network runs of another: a header's certificate, block, roots and
 //! validator set checked against the set a link trusts, a packet's, an ack's, a low-water mark's
-//! an open link's, a protocol role's versions' and a blob request's proofs against a crosspond root
-//! a header gave, and a network's genesis id.
+//! an open link's, a protocol role's versions', a blob request's and a meeting's proofs against a
+//! crosspond root a header gave, the height a header proves, and a network's genesis id.
 use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
 use abi::ProgramRoot;
 use commonware_codec::{Encode, ReadExt, varint::UInt};
@@ -375,6 +375,30 @@ pub(crate) fn named_halos(
         ));
     }
     Ok(())
+}
+
+pub(crate) fn meeting(
+    root: &[u8; 32],
+    meeting: &crate::Coordinators,
+    proof: &StateProof,
+) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &crate::meeting_key(),
+        &abi::encode(meeting),
+    );
+    if !held {
+        return Err(invalid(
+            "the proof does not hold these coordinators in the other network's Meeting row under the header's crosspond root",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn proven_height(header: &Header) -> Result<u64, Error> {
+    Ok(Block::read(&header.block)?.settled()?.height)
 }
 
 pub(crate) fn seated(validators: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {

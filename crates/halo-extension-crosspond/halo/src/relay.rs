@@ -1,7 +1,6 @@
-//! The near end: on each head, for every link whose relays have an address, what this network owes,
-//! its acks and the pictures the other end's cards wait for, landed there, and what it is owed
-//! fetched back when no halo of ours has an address; a frame under a set the receiving link does not
-//! trust goes after the headers of the set changes between; a link without a peer confirms or joins.
+//! The near end: on each head, every link's relays and the coordinators they meet at kept on the
+//! lane, and for each link what this network owes, its acks and pictures, landed there, and what it
+//! is owed fetched back when no halo of ours has an address; a link without a peer confirms or joins.
 use abi::prove::{Asked, Change, Changes, Found, Prove};
 use abi::role::halo::Lock;
 use abi::{AccountNumber, BlobId, NetworkId};
@@ -14,7 +13,7 @@ use crosspond_contract::{
 use program::{Ctx, Error};
 
 use crate::served::landable;
-use crate::wire::{Ask, Meta, Paired, Stream, Told};
+use crate::wire::{Ask, Meeting, Meta, Paired, Stream, Told};
 use crate::{carried, hosted};
 
 pub(crate) struct Proof {
@@ -25,18 +24,22 @@ pub(crate) struct Proof {
 
 pub(crate) async fn every_link(ctx: &Ctx) -> Result<(), Error> {
     let crosspond = hosted::crosspond(ctx)?;
-    let mut ran = Vec::new();
+    let met = meet(ctx, &crosspond).await;
+    let mut links = Vec::new();
     let mut after = None;
     loop {
-        let (links, next) = placed::relays(ctx, &crosspond, after)?;
-        for (link, relays) in links {
-            ran.push(alone(ctx, link, &relays).await);
-        }
+        let (page, next) = placed::relays(ctx, &crosspond, after)?;
+        links.extend(page);
         let Some(next) = next else {
-            return ran.into_iter().collect();
+            break;
         };
         after = Some(next);
     }
+    let mut ran = vec![met, keep(ctx, &crosspond, &links).await];
+    for (link, relays) in links {
+        ran.push(alone(ctx, link, &relays).await);
+    }
+    ran.into_iter().collect()
 }
 
 pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
@@ -47,6 +50,27 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
     let relayed = relay(ctx, link, relays).await;
     hosted::unlock(ctx, name).await?;
     relayed
+}
+
+async fn meet(ctx: &Ctx, crosspond: &str) -> Result<(), Error> {
+    let named = hosted::coordinators(ctx).await?;
+    let kept = placed::meeting(ctx, crosspond)?.unwrap_or_default();
+    if kept == named {
+        return Ok(());
+    }
+    hosted::submit(ctx, &Op::Meet).await
+}
+
+async fn keep(ctx: &Ctx, crosspond: &str, links: &[(LinkId, Vec<Relay>)]) -> Result<(), Error> {
+    let mut peers = Vec::new();
+    let mut coordinators = Vec::new();
+    for (link, relays) in links {
+        peers.extend(relays.iter().map(kept));
+        if let Some(meeting) = placed::meets(ctx, crosspond, *link)? {
+            coordinators.extend(meeting.list);
+        }
+    }
+    hosted::keep(ctx, peers, coordinators).await
 }
 
 async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
@@ -65,7 +89,7 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     let Some(mut there) = reach(ctx, &Meta::Link(peer), relays).await? else {
         if fetches {
             return Err(program::wrong_state(format!(
-                "link {link}: neither end names a halo with an address, so no stream can open"
+                "link {link}: the linked network names no relay, so no stream can open"
             )));
         }
         return Ok(());
@@ -117,7 +141,7 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     };
     carried::tell(ctx, &mut there, link, peer, &theirs).await?;
     carried::hear(ctx, &mut there, link, &ours).await?;
-    hosted::finish(ctx, there.id).await?;
+    meet_and_finish(ctx, &mut there, link).await?;
     pushed.and(fetched)
 }
 
@@ -211,7 +235,8 @@ fn carried_header(op: &Op) -> Option<&Header> {
         Op::Acked { acked, .. } => acked.header.as_ref(),
         Op::DeliverCarded { header, .. }
         | Op::PeerReads { header, .. }
-        | Op::Heard { header, .. } => header.as_ref(),
+        | Op::Heard { header, .. }
+        | Op::Meets { header, .. } => header.as_ref(),
         Op::Open { .. }
         | Op::Repin { .. }
         | Op::Close { .. }
@@ -244,7 +269,8 @@ fn carried_header(op: &Op) -> Option<&Header> {
         | Op::Failed { .. }
         | Op::Cancel { .. }
         | Op::Said { .. }
-        | Op::Unspoken { .. } => None,
+        | Op::Unspoken { .. }
+        | Op::Meet => None,
     }
 }
 
@@ -351,6 +377,32 @@ async fn learn_reads(
     Ok(Some(level))
 }
 
+async fn meet_and_finish(ctx: &Ctx, there: &mut Stream, link: LinkId) -> Result<(), Error> {
+    let crosspond = hosted::crosspond(ctx)?;
+    let known = placed::meets(ctx, &crosspond, link)?.map(|meeting| meeting.sequence);
+    let Ok(told) = there.ask(ctx, &Ask::Meeting { known }).await else {
+        return hosted::reset(ctx, there.id).await;
+    };
+    hosted::finish(ctx, there.id).await?;
+    let Told::Meeting(Some(met)) = told else {
+        return Ok(());
+    };
+    let Meeting {
+        height,
+        header,
+        meeting,
+        proof,
+    } = *met;
+    let op = Op::Meets {
+        link,
+        height,
+        header: Some(header),
+        meeting,
+        proof,
+    };
+    hosted::submit(ctx, &op).await
+}
+
 pub(crate) async fn due_acks(
     ctx: &Ctx,
     link: LinkId,
@@ -376,11 +428,15 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
     };
     let Some(mut there) = reach(ctx, &pairing, relays).await? else {
         return Err(program::wrong_state(
-            "the linked network names no relay with an address, and pairing dials one",
+            "the linked network names no relay, and pairing opens a stream to one",
         ));
     };
     let settled = match pairings(ctx, &mut there).await {
-        Ok(paired) => paired_or_joined(ctx, &mut there, network, link, paired).await,
+        Ok(paired) if paired.is_empty() => join(ctx, &mut there, network, link).await,
+        Ok(paired) => match confirmed(ctx, link, paired).await {
+            Ok(()) => return meet_and_finish(ctx, &mut there, link).await,
+            Err(error) => Err(error),
+        },
         Err(error) => Err(error),
     };
     hosted::finish(ctx, there.id).await?;
@@ -404,16 +460,7 @@ async fn pairings(ctx: &Ctx, there: &mut Stream) -> Result<Vec<Paired>, Error> {
     }
 }
 
-async fn paired_or_joined(
-    ctx: &Ctx,
-    there: &mut Stream,
-    network: NetworkId,
-    link: LinkId,
-    paired: Vec<Paired>,
-) -> Result<(), Error> {
-    if paired.is_empty() {
-        return join(ctx, there, network, link).await;
-    }
+async fn confirmed(ctx: &Ctx, link: LinkId, paired: Vec<Paired>) -> Result<(), Error> {
     for Paired {
         link: peer,
         header,
@@ -776,16 +823,19 @@ pub(crate) async fn reach(
     meta: &Meta,
     relays: &[Relay],
 ) -> Result<Option<Stream>, Error> {
-    let addressed = dialable(relays);
-    if addressed.is_empty() {
+    if relays.is_empty() {
         return Ok(None);
     }
     let meta = abi::encode(meta);
     let mut unreached = Vec::new();
-    for relay in addressed {
-        match hosted::open(ctx, &relay.key, Some(relay.at.as_str()), &meta).await {
+    for relay in relays {
+        let abi::role::halo::KeptPeer { key, at } = kept(relay);
+        match hosted::open(ctx, &key, at.as_deref(), &meta).await {
             Ok(stream) => return Ok(Some(Stream::new(stream))),
-            Err(error) => unreached.push(format!("{}: {}", relay.at, error.message)),
+            Err(error) => {
+                let reached_by = at.unwrap_or_else(|| "a punch".to_owned());
+                unreached.push(format!("{reached_by}: {}", error.message));
+            }
         }
     }
     Err(program::wrong_state(format!(
@@ -838,12 +888,16 @@ pub(crate) async fn prove(ctx: &Ctx, rows: Vec<Asked>) -> Result<Proof, Error> {
     })
 }
 
-pub fn dialable(relays: &[Relay]) -> Vec<&Relay> {
-    relays.iter().filter(|relay| !relay.at.is_empty()).collect()
+pub fn kept(relay: &Relay) -> abi::role::halo::KeptPeer {
+    let addressed = !relay.at.is_empty();
+    abi::role::halo::KeptPeer {
+        key: relay.key.clone(),
+        at: addressed.then(|| relay.at.clone()),
+    }
 }
 
 pub fn undialable(halos: &[Relay]) -> bool {
-    dialable(halos).is_empty()
+    halos.iter().all(|relay| relay.at.is_empty())
 }
 
 fn asked(key: Vec<u8>, value: Option<Vec<u8>>) -> Asked {

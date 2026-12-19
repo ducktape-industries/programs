@@ -1,16 +1,17 @@
 //! The far end of a linked network's relay: a stream from a relay this network names for that
 //! link, each ask answered from crosspond's own rows and each landing submitted as this node;
 //! a pairing stream from any relay, answered its pairings or one Join, landed if crosspond admits it,
-//! with how the block applied it.
+//! with how the block applied it; on either, a Meeting ask answered this network's proven Meeting
+//! row unless the asker holds that sequence already.
 use abi::prove::{Asked, Found};
 use abi::role::halo::{Lock, StreamId};
 use abi::{NetworkId, Refusal, reason};
 use crosspond::placed;
-use crosspond_contract::{LinkId, Op, opened_key, reads_key};
+use crosspond_contract::{LinkId, Op, meeting_key, opened_key, reads_key};
 use program::{Ctx, Error};
 
 use crate::relay::{due_acks, due_deliveries, due_pictures, prove, relays_of};
-use crate::wire::{Ask, Meta, Paired, Read, Stream, Told};
+use crate::wire::{Ask, Meeting, Meta, Paired, Read, Stream, Told};
 use crate::{carried, hosted};
 
 pub(crate) async fn serve(
@@ -109,6 +110,31 @@ async fn proven_reads(ctx: &Ctx) -> Result<Option<Read>, Error> {
     }
 }
 
+async fn proven_meeting(ctx: &Ctx, known: Option<u64>) -> Result<Option<Box<Meeting>>, Error> {
+    let Some(meeting) = placed::meeting(ctx, &hosted::crosspond(ctx)?)? else {
+        return Ok(None);
+    };
+    let held_already = known.is_some_and(|known| known >= meeting.sequence);
+    if held_already {
+        return Ok(None);
+    }
+    let asked = Asked {
+        key: meeting_key(),
+        value: Some(abi::encode(&meeting)),
+        before: None,
+    };
+    let mut proof = prove(ctx, vec![asked]).await?;
+    match proof.found.pop() {
+        Some(Found::Written { proof: written, .. }) => Ok(Some(Box::new(Meeting {
+            height: proof.height,
+            header: proof.header,
+            meeting,
+            proof: written,
+        }))),
+        _ => Ok(None),
+    }
+}
+
 fn names(ctx: &Ctx, link: LinkId, from: &[u8]) -> Result<bool, Error> {
     Ok(relays_of(ctx, link)?.iter().any(|relay| relay.key == from))
 }
@@ -131,6 +157,10 @@ async fn pairings(
                 let told = Told::Landed(joined(ctx, network, peer, *op).await);
                 stream.send(ctx, &told).await?;
                 break;
+            }
+            Ask::Meeting { known } => {
+                let told = Told::Meeting(proven_meeting(ctx, known).await?);
+                stream.send(ctx, &told).await?;
             }
             Ask::Link
             | Ask::Outbound
@@ -228,6 +258,7 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
             "a request is served once, as the first ask of its stream that is a Carry",
         )))),
         Ask::Changes { after } => hosted::changes(ctx, after).await.map(Told::Changes),
+        Ask::Meeting { known } => proven_meeting(ctx, known).await.map(Told::Meeting),
     }
 }
 
@@ -299,7 +330,9 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Cancel { .. }
         | Op::Said { .. }
         | Op::Unspoken { .. }
-        | Op::Period { .. } => false,
+        | Op::Period { .. }
+        | Op::Meet
+        | Op::Meets { .. } => false,
     }
 }
 

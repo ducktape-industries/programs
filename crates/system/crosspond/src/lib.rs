@@ -369,6 +369,23 @@ pub fn describe(op: &Op) -> describe::Description {
             "Let a link trust its validator set with no time bound".to_owned(),
             vec![link(id)],
         ),
+        Op::Meet => (
+            "Keep the coordinators this network's nodes meet at, as halo names them".to_owned(),
+            Vec::new(),
+        ),
+        Op::Meets {
+            link: id,
+            height,
+            meeting,
+            ..
+        } => (
+            "Take the coordinators another network's nodes meet at".to_owned(),
+            vec![
+                link(id),
+                field("height", Value::count(*height)),
+                field("coordinators", Value::count(meeting.list.len() as u64)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }

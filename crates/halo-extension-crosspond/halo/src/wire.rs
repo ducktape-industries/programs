@@ -4,7 +4,7 @@ use abi::prove::Changes;
 use abi::role::halo::StreamId;
 use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
-use crosspond_contract::{Asking, Header, Link, LinkId, Op, StateProof, Version};
+use crosspond_contract::{Asking, Coordinators, Header, Link, LinkId, Op, StateProof, Version};
 use program::{Ctx, Error};
 
 use crate::hosted;
@@ -49,6 +49,9 @@ pub enum Ask {
     Changes {
         after: Option<u64>,
     },
+    Meeting {
+        known: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -75,6 +78,14 @@ pub struct Read {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Meeting {
+    pub height: u64,
+    pub header: Header,
+    pub meeting: Coordinators,
+    pub proof: StateProof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Told {
     Link(Option<Link>),
     Outbound(Vec<u64>),
@@ -93,6 +104,7 @@ pub enum Told {
     Carrying(Result<(String, u64), Refusal>),
     Part(Vec<u8>),
     Changes(Changes),
+    Meeting(Option<Box<Meeting>>),
 }
 
 pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {

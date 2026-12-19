@@ -177,11 +177,6 @@ pub(crate) fn discovered(
     let checked = light::check(ctx, &row, &header)?;
     light::named_halos(&checked.header.root, &halos, &proof)?;
     let relays = named(halos)?;
-    if relays.iter().all(|relay| relay.at.is_empty()) {
-        return Err(wrong_state(
-            "the other network publishes no reachable relay address",
-        ));
-    }
     row.header = Some(checked.header);
     row.trusted = checked.trusted;
     let id = super::keep_anchored(ctx, row, relays, ports, checked.time)?;

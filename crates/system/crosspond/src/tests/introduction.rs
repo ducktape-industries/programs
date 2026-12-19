@@ -284,3 +284,27 @@ fn a_reported_failure_rearms_only_on_the_askers_new_attempt() {
     submit(&chain, RELAY, &result).unwrap();
     assert!(pending(&chain).is_none());
 }
+
+#[test]
+fn a_network_whose_halos_name_no_address_is_discovered_all_the_same() {
+    let chain = offer();
+    permit(&chain, true);
+    submit(&chain, USER, &Op::Connect { approval: 6 }).unwrap();
+    let halos = vec![Relay {
+        key: vec![3; 32],
+        at: String::new(),
+    }];
+    let epoch = Epoch {
+        rows: vec![(halos_key(), abi::encode(&halos))],
+        ..Epoch::seated(&[1, 2, 3], vec![])
+    };
+    let built = there(vec![epoch]).pop().unwrap();
+    let reply = Op::Discovered {
+        attempt: FIRST,
+        header: built.header,
+        halos,
+        proof: built.relays,
+    };
+    submit(&chain, RELAY, &reply).unwrap();
+    assert!(link_of(&chain, LINK).is_some());
+}

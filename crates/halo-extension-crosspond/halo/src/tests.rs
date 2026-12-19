@@ -7,10 +7,11 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use abi::prove::{Change, Changes};
+use abi::role::halo::KeptPeer;
 use program::Error;
 
 use crate::relay::{
-    Trusting, carried, carry, catch_up, delivered, dialable, fitted, rotated, undialable,
+    Trusting, carried, carry, catch_up, delivered, fitted, kept, rotated, undialable,
 };
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
@@ -102,6 +103,7 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
             still: vec![2, 3],
         },
         Ask::Changes { after: Some(3) },
+        Ask::Meeting { known: Some(2) },
     ];
     let bytes: Vec<u8> = asks.iter().flat_map(framed).collect();
     let mut frames = Frames::default();
@@ -117,6 +119,7 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
     assert_eq!(frames.next::<Told>().unwrap(), None);
     let mut frames = Frames::default();
     for told in [
+        Told::Meeting(None),
         Told::Due(None),
         Told::Due(Some(Box::new(deliver(Vec::new())))),
         Told::Changes(Changes {
@@ -137,13 +140,18 @@ fn relay(key: u8, at: &str) -> Relay {
 }
 
 #[test]
-fn a_relay_with_no_address_is_never_dialed_and_a_network_with_none_fetches() {
-    let relays = [relay(1, ""), relay(2, "192.0.2.7:9126"), relay(3, "")];
-    let dialed: Vec<&[u8]> = dialable(&relays)
-        .into_iter()
-        .map(|r| r.key.as_slice())
-        .collect();
-    assert_eq!(dialed, [[2u8; 32].as_slice()]);
+fn a_relay_is_kept_at_its_address_or_none_and_a_network_with_no_address_fetches() {
+    let relays = [relay(1, ""), relay(2, "192.0.2.7:9126")];
+    let peers: Vec<KeptPeer> = relays.iter().map(kept).collect();
+    let addressed = KeptPeer {
+        key: vec![2; 32],
+        at: Some("192.0.2.7:9126".to_owned()),
+    };
+    let punched = KeptPeer {
+        key: vec![1; 32],
+        at: None,
+    };
+    assert_eq!(peers, [punched, addressed]);
     assert!(!undialable(&relays));
     assert!(undialable(&[relay(1, "")]));
     assert!(undialable(&[]));

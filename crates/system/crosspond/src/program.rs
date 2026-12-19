@@ -129,6 +129,8 @@ impl Program for Crosspond {
             Query::Delegated { message, port } => Ok(Reply::Delegated(crate::queries::delegated(
                 ctx, message, &port,
             )?)),
+            Query::Meeting => Ok(Reply::Meeting(crate::state::MEETING.get(ctx)?)),
+            Query::Meets { link } => Ok(Reply::Meeting(crate::state::MEETS.get(ctx, &link)?)),
         }
     }
 }
@@ -367,6 +369,14 @@ impl Awaiting for Crosspond {
                 versions,
             } => crate::rules::carriage::said(&ctx, link, role, versions),
             Op::Unspoken { link, role } => crate::rules::carriage::unspoken(&ctx, link, role),
+            Op::Meet => crate::rules::meet(&ctx),
+            Op::Meets {
+                link,
+                height,
+                header,
+                meeting,
+                proof,
+            } => crate::rules::meets(&ctx, link, height, header, meeting, proof),
         }
     }
 }

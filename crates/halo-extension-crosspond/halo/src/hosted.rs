@@ -1,15 +1,16 @@
-//! The host calls the relay makes: its lane's streams (`lane`), proofs of this network's rows
+//! The host calls the relay makes: its lane's streams and kept peers (`lane`), proofs of its rows
 //! (`prove`), the set changes its node kept (`prove.changes`), other programs' answers (`query`), the
 //! node's own ops (`submit`, `land`), the node it runs on (`placement`), its locks and blobs.
 use abi::BlobId;
 use abi::prove::{Changes, Prove, ProveChanges, Proved};
 use abi::role;
 use abi::role::halo::{
-    BLOBS, BlobsAsk, LAND, LANE as LANE_TARGET, LOCK, LaneAsk, Lock, LockAsk, MAX_PAGE, PLACEMENT,
-    PROVE, PROVE_CHANGES, Placement, QUERY, QueryAsk, SUBMIT, StreamId,
+    BLOBS, BlobsAsk, Coordinator, KeptPeer, LAND, LANE as LANE_TARGET, LOCK, LaneAsk, Lock,
+    LockAsk, MAX_PAGE, PLACEMENT, PROVE, PROVE_CHANGES, Placement, QUERY, QueryAsk, SUBMIT,
+    StreamId,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use crosspond_contract::Op;
+use crosspond_contract::{Coordinators, Op};
 use program::{Ctx, Error};
 
 use crate::LANE;
@@ -58,6 +59,10 @@ pub(crate) async fn finish(ctx: &Ctx, stream: StreamId) -> Result<(), Error> {
     lane(ctx, &LaneAsk::Finish { stream }).await.map(drop)
 }
 
+pub(crate) async fn reset(ctx: &Ctx, stream: StreamId) -> Result<(), Error> {
+    lane(ctx, &LaneAsk::Reset { stream }).await.map(drop)
+}
+
 pub(crate) async fn prove(ctx: &Ctx, asked: &Prove) -> Result<(u64, Proved), Error> {
     let answer = ctx.call_raw(PROVE, abi::encode(asked)).await?;
     decoded(&answer)
@@ -91,8 +96,39 @@ pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
 }
 
 pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<(), Error> {
+    landed(ctx, op).await.map(drop)
+}
+
+pub(crate) async fn landed(ctx: &Ctx, op: &Op) -> Result<Vec<u8>, Error> {
     let asked = (crosspond(ctx)?, abi::encode(op));
-    ctx.call_raw(LAND, abi::encode(&asked)).await.map(drop)
+    ctx.call_raw(LAND, abi::encode(&asked)).await
+}
+
+pub(crate) async fn keep(
+    ctx: &Ctx,
+    peers: Vec<KeptPeer>,
+    coordinators: Vec<Coordinator>,
+) -> Result<(), Error> {
+    let ask = LaneAsk::Keep {
+        peers,
+        coordinators,
+    };
+    lane(ctx, &ask).await.map(drop)
+}
+
+pub(crate) async fn coordinators(ctx: &Ctx) -> Result<Coordinators, Error> {
+    use halo_contract::{Query, Reply};
+    let env = ctx.env();
+    let halo = env
+        .roles
+        .bound(role::HALO)
+        .map_err(program::kernel::error_from)?;
+    match asked::<Query, Reply>(ctx, halo, &Query::Coordinators).await? {
+        Reply::Coordinators(coordinators) => Ok(coordinators),
+        _ => Err(program::wrong_state(
+            "halo answered Coordinators with another reply",
+        )),
+    }
 }
 
 pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {

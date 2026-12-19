@@ -43,6 +43,7 @@ mod introduction;
 mod join;
 mod links;
 mod low;
+mod meet;
 mod send;
 mod tags;
 mod who;
@@ -567,10 +568,10 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             }
             let opened_write = (first || reopened.is_some())
                 .then(|| (opened_key(THERE_LINK), Some(opened_row.clone())));
-            let relays_write = first.then(|| {
-                let named = abi::encode(&joining_relays());
-                (halos_key(), Some(named))
-            });
+            let halos = (epoch.rows.iter())
+                .find(|(key, _)| *key == halos_key())
+                .map_or_else(|| abi::encode(&joining_relays()), |(_, row)| row.clone());
+            let relays_write = first.then(|| (halos_key(), Some(halos.clone())));
             let cards_writes = epoch
                 .cards
                 .iter()
@@ -661,8 +662,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 lows.push(ProvenLow { n, proof });
             }
             let opened = proof_of(&crosspond, &opened_key(THERE_LINK), &opened_row).await;
-            let named = abi::encode(&joining_relays());
-            let relays = proof_of(&crosspond, &halos_key(), &named).await;
+            let relays = proof_of(&crosspond, &halos_key(), &halos).await;
             built.push(Built {
                 header,
                 proven,

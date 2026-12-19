@@ -7,6 +7,7 @@ pub use abi::chain::{
 };
 pub use abi::prove::LONGEST_OP_PROOF;
 pub use abi::prove::{CertificateKind, Header, StateProof};
+pub use abi::role::halo::{Coordinator, Coordinators};
 pub use identity_contract::HomeCard;
 
 use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
@@ -52,6 +53,10 @@ pub fn relays_key(link: LinkId) -> Vec<u8> {
 
 pub fn halos_key() -> Vec<u8> {
     b"halos".to_vec()
+}
+
+pub fn meeting_key() -> Vec<u8> {
+    b"meeting".to_vec()
 }
 
 pub const READS_CARDS: u8 = 1;
@@ -476,6 +481,14 @@ pub enum Op {
         link: LinkId,
         period: Option<u64>,
     } = 39,
+    Meet = 40,
+    Meets {
+        link: LinkId,
+        height: u64,
+        header: Option<Header>,
+        meeting: Coordinators,
+        proof: StateProof,
+    } = 41,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -601,6 +614,10 @@ pub enum Query {
         message: u64,
         port: String,
     } = 31,
+    Meeting = 32,
+    Meets {
+        link: LinkId,
+    } = 33,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -652,6 +669,7 @@ pub enum Reply {
     } = 28,
     Trust(Option<TrustPeriod>) = 30,
     Delegated(Option<LinkId>) = 31,
+    Meeting(Option<Coordinators>) = 32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

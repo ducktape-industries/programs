@@ -7,7 +7,8 @@
 //! the cards taken from each link that wait for their pictures, the protocol versions each
 //! protocol role speaks here, those last told to each link and those each link proved it speaks
 //! at the height proven, the ported roles still to hear, the blobs offered over each link, and
-//! each blob requested from a link with the halo that claimed it, the requests served, and how long each link trusts its set.
+//! each blob requested from a link with the halo that claimed it, the requests served, how long each link trusts its set,
+//! and the coordinators this network's nodes meet at and those each link proved its own meet at.
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
@@ -96,6 +97,8 @@ pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
 pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
 pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
+pub(crate) const MEETING: Item<crate::Coordinators> = Item::new("meeting");
+pub(crate) const MEETS: Map<LinkId, crate::Coordinators> = Map::new("meets/");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
 pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");
 pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introduction");

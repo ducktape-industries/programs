@@ -1031,6 +1031,40 @@ pub(crate) fn peer_reads(
     Ok(())
 }
 
+pub(crate) fn meet(ctx: &ExecCtx) -> Result<(), Error> {
+    use halo_contract::{Query, Reply};
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let named = match ctx.query::<Query, Reply>(&halo, &Query::Coordinators)? {
+        Reply::Coordinators(coordinators) => coordinators,
+        other => return Err(unexpected_reply(&halo, "Coordinators", &other)),
+    };
+    let kept = crate::state::MEETING.get(ctx)?.unwrap_or_default();
+    if kept != named {
+        crate::state::MEETING.put(ctx, &named);
+    }
+    Ok(())
+}
+
+pub(crate) fn meets(
+    ctx: &ExecCtx,
+    id: LinkId,
+    height: u64,
+    header: Option<Header>,
+    meeting: crate::Coordinators,
+    proof: StateProof,
+) -> Result<(), Error> {
+    let mut row = open_link(ctx, id)?;
+    let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
+    light::meeting(&root, &meeting, &proof)?;
+    LINKS.put(ctx, &id, &row);
+    let kept = crate::state::MEETS.get(ctx, &id)?;
+    let newer = kept.is_none_or(|kept| meeting.sequence > kept.sequence);
+    if newer {
+        crate::state::MEETS.put(ctx, &id, &meeting);
+    }
+    Ok(())
+}
+
 fn prune(ctx: &ExecCtx, id: LinkId, n: u64) -> Result<(), Error> {
     let mark = PRUNED.get(ctx, &id)?.unwrap_or(0);
     if n <= mark {

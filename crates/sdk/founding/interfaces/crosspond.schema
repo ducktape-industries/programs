@@ -488,6 +488,44 @@
       }
     ],
     [
+      "Coordinator",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "at",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Coordinators",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sequence",
+                "u64"
+              ],
+              [
+                "list",
+                "Vec<Coordinator>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Discovery",
       {
         "enum": {
@@ -1043,6 +1081,16 @@
               39,
               "Period",
               "Op__Period"
+            ],
+            [
+              40,
+              "Meet",
+              "Op__Meet"
+            ],
+            [
+              41,
+              "Meets",
+              "Op__Meets"
             ]
           ]
         }
@@ -1489,6 +1537,45 @@
               [
                 "network",
                 "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Meet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Meets",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "meeting",
+                "Coordinators"
+              ],
+              [
+                "proof",
+                "StateProof"
               ]
             ]
           }
@@ -1957,6 +2044,26 @@
               1,
               "Some",
               "Carriage"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Coordinators>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Coordinators"
             ]
           ]
         }
@@ -2621,6 +2728,16 @@
               31,
               "Delegated",
               "Query__Delegated"
+            ],
+            [
+              32,
+              "Meeting",
+              "Query__Meeting"
+            ],
+            [
+              33,
+              "Meets",
+              "Query__Meets"
             ]
           ]
         }
@@ -2815,6 +2932,29 @@
             "named_fields": [
               [
                 "to",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Meeting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Meets",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
                 "u64"
               ]
             ]
@@ -3263,6 +3403,11 @@
               31,
               "Delegated",
               "Reply__Delegated"
+            ],
+            [
+              32,
+              "Meeting",
+              "Reply__Meeting"
             ]
           ]
         }
@@ -3433,6 +3578,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Meeting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Coordinators>"
             ]
           }
         }
@@ -3989,6 +4146,19 @@
       {
         "sequence": {
           "elements": "Carded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Coordinator>",
+      {
+        "sequence": {
+          "elements": "Coordinator",
           "length_range": {
             "end": 4294967295,
             "start": 0

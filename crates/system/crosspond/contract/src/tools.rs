@@ -181,7 +181,7 @@ impl Described for Ops {
             ),
             op(
                 "Relays",
-                "Name the other network's halos for a link, each by its node key and the halo address it is reached at (empty for one reached only over its own connection): this network's relay opens its stream to one of them, and takes streams for the link only from them. Sorted, once each by key; an empty list removes them. The validators' vote, or the holder it named.",
+                "Name the other network's halos for a link, each by its node key and the halo address it is reached at (empty for one reached by a punch, through the coordinators its network meets at): this network's relay opens its stream to one of them, and takes streams for the link only from them. Sorted, once each by key; an empty list removes them. The validators' vote, or the holder it named.",
                 Op::Relays {
                     link: LINK,
                     relays: vec![Relay {
@@ -210,7 +210,7 @@ impl Described for Ops {
             ),
             op(
                 "Halos",
-                "Name this network's own halos, the ones running its crosspond placement, each by its node key and the halo address it is reached at (empty for one that only dials out): a network that joins another proves this row there, and that network's relay reaches it at them. Sorted, once each by key. The validators' vote, or the holder it named.",
+                "Name this network's own halos, the ones running its crosspond placement, each by its node key and the halo address it is reached at (empty for one reached only by a punch): a network that joins another proves this row there, and that network's relay reaches it at them. Sorted, once each by key. The validators' vote, or the holder it named.",
                 Op::Halos {
                     halos: vec![Relay {
                         key: vec![3; 32],
@@ -461,6 +461,28 @@ impl Described for Ops {
                     period: Some(14 * 24 * 60 * 60 * 1000),
                 },
             ),
+            op(
+                "Meet",
+                "Copy the coordinators halo names for this network (its Coordinators: sequence and list) into crosspond's Meeting row when they differ from it, so a linked network can prove where this network's nodes meet and reach a halo of it that names no address by a punch. Anyone; it writes nothing when they are the same.",
+                Op::Meet,
+            ),
+            op(
+                "Meets",
+                "Take the coordinators the other end of a link meets at: its Meeting row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. The link need only be open, not yet confirmed. Kept only when its sequence is newer than the one kept; this network's relay keeps them on its lane, so its node asks them to introduce the link's relays that name no address. Anyone; a proof that does not hold refuses the frame.",
+                Op::Meets {
+                    link: LINK,
+                    height: 3,
+                    header: Some(header()),
+                    meeting: crate::Coordinators {
+                        sequence: 1,
+                        list: vec![crate::Coordinator {
+                            key: vec![4; 32],
+                            at: "relay.example.org:9100".into(),
+                        }],
+                    },
+                    proof: proof(),
+                },
+            ),
         ]
     }
 }
@@ -659,6 +681,17 @@ impl Described for Queries {
                     message: 1,
                     port: "push".into(),
                 },
+            ),
+            query(
+                "Meeting",
+                "The coordinators this network's nodes meet at, as Meet last copied them from halo: sequence and list; null before any.",
+                Query::Meeting,
+            ),
+            answered_as(
+                "Meeting",
+                "Meets",
+                "The coordinators the other end of a link proved it meets at, sequence and list; null until it proved any.",
+                Query::Meets { link: LINK },
             ),
         ]
     }
