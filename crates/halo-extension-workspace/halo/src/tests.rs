@@ -92,15 +92,15 @@ fn grep_reads_its_mode_and_prints_matches_with_their_context_as_ripgrep_does() {
 fn an_agent_reaches_its_own_folder_unless_its_nodes_owner_set_it_otherwise() {
     use abi::role::halo::{Opened, ProcessAsk, Scope, WorkdirAsk};
 
-    use crate::hosted::Shell;
+    use crate::hosted::{Halo, Shell};
+    let older = |reach| Shell::of(66, reach, Halo::Older).unwrap();
     let argv = || vec!["ls".to_owned()];
     let own = Scope {
         folder: "66".into(),
         opened: Vec::new(),
     };
-    assert_eq!(Shell::of(66, None), Shell::Within(own.clone()));
     assert_eq!(
-        Shell::of(66, None).kept("7-3".into(), argv(), true),
+        older(None).kept("7-3".into(), argv(), true),
         ProcessAsk::StartKept {
             name: "7-3".into(),
             scope: Some(own),
@@ -112,7 +112,7 @@ fn an_agent_reaches_its_own_folder_unless_its_nodes_owner_set_it_otherwise() {
         path: "/home/o/.kube".into(),
         writable: false,
     };
-    let confined = Shell::of(66, Some(contract::Reach::Confined { opened: vec![kube] }));
+    let confined = older(Some(contract::Reach::Confined { opened: vec![kube] }));
     let opened = Scope {
         folder: "66".into(),
         opened: vec![Opened {
@@ -127,7 +127,7 @@ fn an_agent_reaches_its_own_folder_unless_its_nodes_owner_set_it_otherwise() {
             path: "a".into(),
         }
     );
-    let unconfined = Shell::of(66, Some(contract::Reach::Unconfined));
+    let unconfined = older(Some(contract::Reach::Unconfined));
     assert_eq!(unconfined.run(argv()), ProcessAsk::Run { argv: argv() });
     assert_eq!(
         unconfined.walk(None, None, None, 5),
@@ -199,11 +199,12 @@ fn a_pointer_tool_carries_the_size_its_pixel_was_read_on_and_keys_are_named_ones
 
 #[test]
 fn a_confined_shell_reads_and_stops_only_the_runs_its_own_scope_started() {
-    use crate::hosted::Shell;
-    use abi::role::halo::ProcessAsk;
-    let within = Shell::of(21, None);
-    let Shell::Within(scope) = within.clone() else {
-        panic!("an agent with no reach set is not confined");
+    use crate::hosted::{Halo, Shell};
+    use abi::role::halo::{ProcessAsk, Scope};
+    let within = Shell::of(21, None, Halo::Older).unwrap();
+    let scope = Scope {
+        folder: "21".into(),
+        opened: Vec::new(),
     };
     let next = ProcessAsk::NextWithin {
         scope: scope.clone(),
@@ -212,7 +213,7 @@ fn a_confined_shell_reads_and_stops_only_the_runs_its_own_scope_started() {
     };
     assert_eq!(within.next(4, Some(1000)), next);
     assert_eq!(within.stop(4), ProcessAsk::StopWithin { scope, id: 4 });
-    let open = Shell::of(21, Some(contract::Reach::Unconfined));
+    let open = Shell::of(21, Some(contract::Reach::Unconfined), Halo::Older).unwrap();
     assert_eq!(
         open.next(4, None),
         ProcessAsk::Next {
@@ -239,9 +240,14 @@ fn a_command_answered_later_is_kept_under_its_calls_name_within_the_agents_reach
         argv: argv(),
         background: false,
     };
-    let confined = Shell::of(66, None);
+    let confined = Shell::of(66, None, crate::hosted::Halo::Older).unwrap();
     assert_eq!(confined.kept("7-3".into(), argv(), false), kept(Some(own)));
-    let unconfined = Shell::of(66, Some(contract::Reach::Unconfined));
+    let unconfined = Shell::of(
+        66,
+        Some(contract::Reach::Unconfined),
+        crate::hosted::Halo::Older,
+    );
+    let unconfined = unconfined.unwrap();
     assert_eq!(unconfined.kept("7-3".into(), argv(), false), kept(None));
 }
 
@@ -303,7 +309,9 @@ fn an_ask_reads_as_a_call_a_query_or_a_put_and_is_answered_or_refused() {
 
 #[test]
 fn a_command_that_takes_asks_starts_in_its_agents_reach() {
-    let start = Shell::of(9, None).asking("4-1".to_owned(), vec!["bash".to_owned()]);
+    use crate::hosted::Halo;
+    let start = Shell::of(9, None, Halo::Older).unwrap();
+    let start = start.asking("4-1".to_owned(), vec!["bash".to_owned()]);
     let abi::role::halo::ProcessAsk::StartAsking { name, scope, argv } = start else {
         panic!("a command that takes asks starts as StartAsking");
     };
@@ -312,7 +320,8 @@ fn a_command_that_takes_asks_starts_in_its_agents_reach() {
         (name.as_str(), folder, argv.len()),
         ("4-1", Some("9".to_owned()), 1)
     );
-    let unconfined = Shell::Unconfined.answer(3, "ab".to_owned(), Vec::new());
+    let unconfined = Shell::of(9, Some(contract::Reach::Unconfined), Halo::Older).unwrap();
+    let unconfined = unconfined.answer(3, "ab".to_owned(), Vec::new());
     let answer = abi::role::halo::ProcessAsk::Answer {
         scope: None,
         id: 3,
@@ -320,4 +329,85 @@ fn a_command_that_takes_asks_starts_in_its_agents_reach() {
         answer: Vec::new(),
     };
     assert_eq!(unconfined, answer);
+}
+
+#[test]
+fn a_halo_that_takes_envs_is_sent_the_agents_env_and_an_older_one_its_scoped_asks() {
+    use crate::hosted::Halo;
+    assert_eq!(Halo::of(&[0, 1, 2, 3, 10, 20]), Halo::Older);
+    assert_eq!(
+        Halo::of(&[0, 20, 21, 22, 23, 24, 25, 26, 27]),
+        Halo::TakesEnvs
+    );
+    assert_eq!(Halo::of(&[]), Halo::Older);
+}
+
+#[test]
+fn a_full_agent_runs_in_its_folder_on_an_env_halo_and_is_refused_on_an_older_one() {
+    use abi::role::halo::{Env, Isolation, Opened, ProcessAsk, Scope, WorkdirAsk};
+
+    use crate::hosted::{Halo, Shell};
+    let kube = contract::Opened {
+        path: "/home/o/.kube".into(),
+        writable: false,
+    };
+    let full = || contract::Reach::Full {
+        opened: vec![kube.clone()],
+        connect: vec![443],
+    };
+    let refused = Shell::of(66, Some(full()), Halo::Older).unwrap_err();
+    assert_eq!(refused.status, 409);
+    let shell = Shell::of(66, Some(full()), Halo::TakesEnvs).unwrap();
+    let scope = Scope {
+        folder: "66".into(),
+        opened: vec![Opened {
+            path: "/home/o/.kube".into(),
+            writable: false,
+        }],
+    };
+    let env = Env {
+        scope: scope.clone(),
+        isolation: Isolation::Full { connect: vec![443] },
+    };
+    let argv = || vec!["ls".to_owned()];
+    assert_eq!(
+        shell.run(argv()),
+        ProcessAsk::RunIn {
+            env: env.clone(),
+            argv: argv(),
+        }
+    );
+    assert_eq!(shell.stop(4), ProcessAsk::StopIn { env, id: 4 });
+    assert_eq!(
+        shell.read("a".into()),
+        WorkdirAsk::ReadWithin {
+            scope,
+            path: "a".into(),
+        }
+    );
+}
+
+#[test]
+fn an_unconfined_agent_on_an_env_halo_runs_in_the_placements_folder_and_reads_plainly() {
+    use abi::role::halo::{Env, Isolation, ProcessAsk, Scope, WorkdirAsk};
+
+    use crate::hosted::{Halo, Shell};
+    let open = Shell::of(66, Some(contract::Reach::Unconfined), Halo::TakesEnvs).unwrap();
+    let env = Env {
+        scope: Scope {
+            folder: String::new(),
+            opened: Vec::new(),
+        },
+        isolation: Isolation::Unconfined,
+    };
+    assert_eq!(
+        open.kept("7-3".into(), vec!["ls".into()], true),
+        ProcessAsk::KeptIn {
+            env,
+            name: "7-3".into(),
+            argv: vec!["ls".into()],
+            background: true,
+        }
+    );
+    assert_eq!(open.read("a".into()), WorkdirAsk::Read { path: "a".into() });
 }

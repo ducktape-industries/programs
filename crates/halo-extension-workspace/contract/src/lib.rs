@@ -191,8 +191,14 @@ pub struct Opened {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reach {
-    Confined { opened: Vec<Opened> },
+    Confined {
+        opened: Vec<Opened>,
+    },
     Unconfined,
+    Full {
+        opened: Vec<Opened>,
+        connect: Vec<u16>,
+    },
 }
 
 #[derive(
@@ -221,7 +227,7 @@ pub enum Op {
     } = 8,
     #[tool_op(description = "A placed node alone: claims a routed call still queued, when its workspace placement's halo terms carry every label the call wants and take its agent and its placement holds the grant the tool needs; the call is then that node's to answer within its wait.", example = crate::examples::claim)]
     Claim { id: u64 },
-    #[tool_op(description = "A node's owner alone: how far an agent's shell reaches on that node. Confined, it writes only its own folder in the placement's and reads the computer's system folders and each path opened to it, read-only or writable; unconfined, it reaches what the halo's user reaches. None takes the agent back to confined with nothing opened, as an agent never set is.", example = crate::examples::reach)]
+    #[tool_op(description = "A node's owner alone: how far an agent's shell reaches on that node. Confined, it writes only its own folder in the placement's and reads the computer's system folders and each path opened to it, read-only or writable, on the computer's network; full, it keeps that folder and those paths but runs as a compute run does, seeing no other process of the computer and reaching only its node and the TCP ports named in connect, and a node whose halo cannot confine fully refuses its calls; unconfined, it reaches what the halo's user reaches. None takes the agent back to confined with nothing opened, as an agent never set is.", example = crate::examples::reach)]
     Reach {
         node: Vec<u8>,
         agent: AccountNumber,

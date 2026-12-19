@@ -939,6 +939,11 @@
               1,
               "Unconfined",
               "Reach__Unconfined"
+            ],
+            [
+              2,
+              "Full",
+              "Reach__Full"
             ]
           ]
         }
@@ -953,6 +958,25 @@
               [
                 "opened",
                 "Vec<Opened>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reach__Full",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "opened",
+                "Vec<Opened>"
+              ],
+              [
+                "connect",
+                "Vec<u16>"
               ]
             ]
           }
@@ -1623,6 +1647,19 @@
       }
     ],
     [
+      "Vec<u16>",
+      {
+        "sequence": {
+          "elements": "u16",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u8>",
       {
         "sequence": {
@@ -1660,6 +1697,12 @@
       "i32",
       {
         "primitive": 4
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
       }
     ],
     [

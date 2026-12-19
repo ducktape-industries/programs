@@ -126,12 +126,13 @@ async fn routed(
     Ok(Outcome::Whole(whole))
 }
 
-fn called(ctx: &Ctx, row: &Row) -> Result<(Shell, Call, Vec<u8>), Refused> {
+async fn called(ctx: &Ctx, row: &Row) -> Result<(Shell, Call, Vec<u8>), Refused> {
     let Calling { agent, call, .. } = abi::decode(&row.ask).map_err(|fault| {
         Refused::new(400, format!("the call did not decode: {}", fault.sentence))
     })?;
     let reached = workspace::REACHES.row_of(ctx, &ctx.env().program, &(row.node.clone(), agent));
-    let shell = Shell::of(agent, reached.map_err(Refused::of)?);
+    let halo = hosted::halo(ctx).await;
+    let shell = Shell::of(agent, reached.map_err(Refused::of)?, halo)?;
     let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
     Ok((shell, call, bound))
 }
@@ -139,7 +140,7 @@ fn called(ctx: &Ctx, row: &Row) -> Result<(Shell, Call, Vec<u8>), Refused> {
 async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
     let streamed = !matches!(row.delivery, Delivery::Whole);
     let answering = Answering::new(row.id, streamed);
-    let (shell, Call { tool, every }, bound) = match called(ctx, &row) {
+    let (shell, Call { tool, every }, bound) = match called(ctx, &row).await {
         Ok(called) => called,
         Err(refused) => return answering.whole(ctx, &Whole::refused(&refused)).await,
     };
@@ -163,7 +164,7 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
 
 async fn resumed(ctx: &Ctx, row: Row) -> Result<(), Error> {
     let streamed = !matches!(row.delivery, Delivery::Whole);
-    let (shell, Call { tool, every }, _) = match called(ctx, &row) {
+    let (shell, Call { tool, every }, _) = match called(ctx, &row).await {
         Ok(called) => called,
         Err(refused) => return cut(ctx, row, refused.error).await,
     };

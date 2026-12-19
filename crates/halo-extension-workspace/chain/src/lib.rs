@@ -360,6 +360,11 @@ pub fn describe(op: &Op) -> describe::Description {
                 None => "confined, nothing opened".to_owned(),
                 Some(Reach::Confined { opened }) => format!("confined, {} opened", opened.len()),
                 Some(Reach::Unconfined) => "unconfined".to_owned(),
+                Some(Reach::Full { opened, connect }) => format!(
+                    "fully confined, {} opened, {} ports",
+                    opened.len(),
+                    connect.len()
+                ),
             };
             (
                 format!(
