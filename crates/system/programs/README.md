@@ -707,6 +707,9 @@ only a run that takes the `HOLD` host call makes the next head wait. Work that m
 itself, such as one conversation with a linked network's relay, takes the `LOCK` host call with a
 name for that work (`relay/<link>`), and a run that finds it `Busy` leaves the work to a later
 head. A lock is this placement's alone and is given back at the latest when its run ends.
+The serving end keeps the same rule for a peer whose code it does not control: crosspond serves a
+linked network's relay conversation under `served/<link>`, and a stream that finds it `Busy` is
+finished at once, so a peer that dials on every head holds one run here, not one per head.
 
 **An emit is a write** the target runs in this frame, as a message from
 this program, once your handler returns Ok; messages run in emit order,

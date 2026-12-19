@@ -3,7 +3,7 @@
 //! a pairing stream from any relay, answered its pairings or one Join, landed if crosspond admits it,
 //! with how the block applied it.
 use abi::prove::{Asked, Found};
-use abi::role::halo::StreamId;
+use abi::role::halo::{Lock, StreamId};
 use abi::{NetworkId, Refusal, reason};
 use crosspond::placed;
 use crosspond_contract::{LinkId, Op, opened_key, reads_key};
@@ -32,15 +32,50 @@ async fn served(ctx: &Ctx, stream: StreamId, from: &[u8], link: LinkId) -> Resul
         return hosted::finish(ctx, stream).await;
     }
     let mut stream = Stream::new(stream);
-    while let Some(ask) = stream.next::<Ask>(ctx).await? {
-        if let Ask::Carry { asking } = ask {
-            carried::serve(ctx, &stream, link, from, *asking).await?;
-            break;
-        }
-        let told = answered(ctx, link, ask).await?;
-        stream.send(ctx, &told).await?;
+    match stream.next::<Ask>(ctx).await? {
+        Some(Ask::Carry { asking }) => carried::serve(ctx, &stream, link, from, *asking).await?,
+        Some(first) => return conversation(ctx, stream, link, from, first).await,
+        None => {}
     }
     hosted::finish(ctx, stream.id).await
+}
+
+pub(crate) async fn conversation(
+    ctx: &Ctx,
+    mut stream: Stream,
+    link: LinkId,
+    from: &[u8],
+    first: Ask,
+) -> Result<(), Error> {
+    let name = format!("served/{link}").into_bytes();
+    if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
+        return hosted::finish(ctx, stream.id).await;
+    }
+    let conversed = conversed(ctx, &mut stream, link, from, first).await;
+    hosted::unlock(ctx, name).await?;
+    conversed?;
+    hosted::finish(ctx, stream.id).await
+}
+
+async fn conversed(
+    ctx: &Ctx,
+    stream: &mut Stream,
+    link: LinkId,
+    from: &[u8],
+    first: Ask,
+) -> Result<(), Error> {
+    let mut asked = first;
+    loop {
+        if let Ask::Carry { asking } = asked {
+            return carried::serve(ctx, stream, link, from, *asking).await;
+        }
+        let told = answered(ctx, link, asked).await?;
+        stream.send(ctx, &told).await?;
+        let Some(next) = stream.next::<Ask>(ctx).await? else {
+            return Ok(());
+        };
+        asked = next;
+    }
 }
 
 async fn reads(ctx: &Ctx, stream: StreamId, from: &[u8], link: LinkId) -> Result<(), Error> {

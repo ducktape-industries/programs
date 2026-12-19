@@ -544,3 +544,59 @@ fn a_links_relay_opens_nothing_while_an_earlier_run_still_holds_its_lock() {
     assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
     assert!(host.take_calls().is_empty());
 }
+
+struct Serves;
+
+impl program::Program for Serves {
+    const NAME: &'static str = "serves";
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl program::Awaiting for Serves {
+    async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
+        let stream = crate::wire::Stream::new(7);
+        crate::served::conversation(&ctx, stream, FAR, &[], Ask::Link).await
+    }
+}
+
+#[test]
+fn a_links_served_conversation_ends_at_once_while_an_earlier_one_holds_its_lock() {
+    let host = program::MockHost::default();
+    let exec = host.exec(program::MockHost::env("serves"));
+    let program::awaiting::Step::Parked(parked) = program::awaiting::start::<Serves>(exec, &[])
+    else {
+        panic!("a served conversation asks for its link's lock before answering");
+    };
+    let calls = host.take_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].target, abi::role::halo::LOCK);
+    let asked: abi::role::halo::LockAsk = abi::decode(&calls[0].payload).unwrap();
+    let abi::role::halo::LockAsk::Take { name } = asked else {
+        panic!("a served conversation takes its link's lock");
+    };
+    assert_eq!(name, b"served/5".to_vec());
+    let busy = Ok(abi::encode(&abi::role::halo::Lock::Busy));
+    let env = program::MockHost::env("serves");
+    let step = program::awaiting::resume(parked, env, calls[0].ticket, busy);
+    let program::awaiting::Step::Parked(parked) = step else {
+        panic!("a busy conversation finishes its stream");
+    };
+    let calls = host.take_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].target, abi::role::halo::LANE);
+    let asked: abi::role::halo::LaneAsk = abi::decode(&calls[0].payload).unwrap();
+    assert!(matches!(
+        asked,
+        abi::role::halo::LaneAsk::Finish { stream: 7 }
+    ));
+    let env = program::MockHost::env("serves");
+    let step = program::awaiting::resume(parked, env, calls[0].ticket, Ok(Vec::new()));
+    assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
+    assert!(host.take_calls().is_empty());
+}
