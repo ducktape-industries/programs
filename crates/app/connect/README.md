@@ -6,7 +6,7 @@ How an outside AI agent product works on a ducktape network as an agent account 
 
 A person adds the network's MCP address to their agent product, such as `https://pond.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp`. The product finds the door's OAuth metadata there, registers itself (or names its client metadata document), and opens the door's authorize page in the person's browser.
 
-The page names the product and the host it was verified from: the host of its metadata document's URL, or of the redirect URI it registered, which its display name cannot fake. The person gives their account number and either a name for a new agent account or the number of one this product used before. The door lands `Request`, which asks the person through approvals to run `Approve`, and shows a six-digit confirm code that the approval card also shows.
+The page names the product and the host it was verified from: the host of its metadata document's URL, or of the redirect URI it registered, which its display name cannot fake. The person gives their account number and either a name for a new agent account or the number of one this product used before. The door lands `Request`, which asks the person through approvals to run `Approve`, and shows a six-digit confirm code that the approval card also shows. One sign-in makes one request: the PKCE challenge names the sign-in, so when the browser sends the page again (a double click, a resend), the request that sign-in made is asked again under the same number, its old card withdrawn and a new one asked with the new confirm code, and approving makes one account. Once the request is answered, sending the page again is refused and the sign-in starts over from the product.
 
 The person approves in their app. `Approve` makes the agent account with connect as its script and then hands it to the person as its manager, or checks that the account they named is theirs and runs connect. Back in the browser, Continue sends the product its code; a declined approval sends it `access_denied`. The product trades the code (with its PKCE verifier) for an access and a refresh token, and every MCP call it makes from then on carries the access token.
 
@@ -29,7 +29,7 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 | Op | Who may call it | What it checks |
 |---|---|---|
 | `RegisterClient` | a node that places connect | halo `SlotOf` for the signing key; at least one redirect URI |
-| `Request` | a node that places connect | the client is registered, or its metadata document came with the request; the redirect URI is one of the client's; a PKCE challenge |
+| `Request` | a node that places connect | the client is registered, or its metadata document came with the request; the redirect URI is one of the client's; a PKCE challenge; a sign-in already asked only while its request waits, from the node that took it, for the same user and redirect URI |
 | `Approve` | the request's user | the request waits; for an existing account, the user manages it and its script calls connect |
 | `Issue` | the node that took the request | the request is approved; code hash, client and redirect URI are the request's; the verifier's base64url SHA-256 is its challenge, computed on chain; its generation is current; the token hashes are new |
 | `Refresh` | the node that took the request | a live refresh token of the same client, of the current generation |
@@ -42,6 +42,7 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 - `c/` client id → `ClientRow { name, redirect_uris }`, numbered `dcr-<n>` from `k`.
 - `r/` request id → `RequestRow`, numbered from `q`: its client, name and verified host, redirect URI, user, the agent asked for, PKCE challenge, the code's hash, confirm code, resource, approval number, the node that took it, and `Pending`, `Approved { account, generation }` or `Closed` once its code was traded.
 - `t/` token hash → `TokenRow { account, client, resource, generation, refresh, partner, door }`: each token names the other of its pair, so revoking one drops both.
+- `a/` (client, PKCE challenge) → the request that sign-in made, so the page sent twice asks again instead of making a second request.
 - `g/` account → its generation, which `Disconnect` bumps.
 
 ## The door

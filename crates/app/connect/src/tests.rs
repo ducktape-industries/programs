@@ -1,5 +1,6 @@
 //! connect on a MockChain with identity, access and awaits, a fake halo that places connect on one
-//! node, a fake approvals that numbers each ask, and a probe that records who acted on it.
+//! node, a fake approvals that numbers each ask and marks each withdrawal, and a probe that records
+//! who acted on it.
 use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
 };
@@ -21,6 +22,15 @@ const RESOURCE: &str = "https://pond.example.org/v1/lane/ducktape-industries/con
 const CHALLENGE: &str = "DcCmVyM9vkjrwLt2pmcVWdlPtRh-zqDTyVJ8CIy_kBA";
 const VERIFIER: &str = "dBjftJeZ4CVP-mJ0kVZ3E1HBSSCl6QRNz6PLzmIb8qE";
 const CLIENT: &str = "dcr-1";
+const SECOND: (&str, &str) = (
+    "Hk3Tz8vQe2LmNa0bYc5WdRj7XpUs1GfKo9IqE4tAyZw",
+    "sbIq9Ba8AVgtcWhDXOYE5hC4sAm1V4D43ja_GpE03LM",
+);
+const THIRD: (&str, &str) = (
+    "Rm2sVb8Qx4Lc7NzT0aWdKe5HfYu1PjGo3IiE9tByCqZ",
+    "XH8YEPl_fqdxw-S9nJ4ahgK5iaEAma4rB_YI1KYjx24",
+);
+const WITHDRAWN: &str = "withdrawn";
 
 const WHYS: Item<Vec<String>> = Item::new("whys");
 const SENDERS: Item<Vec<AccountNumber>> = Item::new("senders");
@@ -72,13 +82,16 @@ impl Program for FakeApprovals {
     type Reply = Vec<String>;
 
     fn execute(ctx: &ExecCtx, op: approvals::Op) -> Result<(), Error> {
-        let approvals::Op::Ask { why, .. } = op else {
-            return Err(invalid("the fake takes asks alone"));
-        };
         let mut whys = WHYS.get(ctx)?.unwrap_or_default();
-        whys.push(why);
+        match op {
+            approvals::Op::Ask { why, .. } => {
+                whys.push(why);
+                ctx.set_return_data(abi::encode(&(whys.len() as u64)));
+            }
+            approvals::Op::Withdraw { n } => whys[n as usize - 1] = WITHDRAWN.into(),
+            _ => return Err(invalid("the fake takes asks and withdrawals alone")),
+        }
         WHYS.put(ctx, &whys);
-        ctx.set_return_data(abi::encode(&(whys.len() as u64)));
         Ok(())
     }
 
@@ -193,6 +206,16 @@ fn duet() -> Agent {
         name: "Duet".into(),
         bio: Some("Eddy's assistant from Claude".into()),
     }
+}
+
+fn signed_in(mut asking: Asking, (_, challenge): (&str, &str)) -> Asking {
+    asking.challenge = challenge.into();
+    asking
+}
+
+fn verified_by(mut issuing: Issuing, (verifier, _): (&str, &str)) -> Issuing {
+    issuing.verifier = verifier.into();
+    issuing
 }
 
 fn request(chain: &MockChain, asking: Asking) -> Result<u64, Error> {
@@ -334,6 +357,42 @@ fn only_the_requests_user_approves_it() {
 }
 
 #[test]
+fn a_sign_in_sent_twice_asks_again_and_makes_one_request() {
+    let chain = chain();
+    register(&chain);
+    let eddy = account_of(&chain, EDDY);
+    let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
+    let mut again = asking(eddy, duet(), 6);
+    again.confirm = "268875".into();
+    assert_eq!(request(&chain, again).unwrap(), id);
+    let whys: Vec<String> = chain.query(approvals::PROGRAM, &()).unwrap();
+    assert_eq!(whys[0], WITHDRAWN);
+    assert!(whys[1].contains("268875"));
+    let Reply::Request(Some(row)) = chain.query(PROGRAM, &Query::Request { id }).unwrap() else {
+        panic!("the request is kept")
+    };
+    assert_eq!((row.approval, row.confirm.as_str()), (2, "268875"));
+    let elsewhere = Op::Request(asking(eddy, duet(), 7));
+    assert_eq!(
+        refused(sent::<u64>(&chain, &OTHER_DOOR, &elsewhere)),
+        code::UNAUTHORIZED
+    );
+    let agent = approve(&chain, EDDY, id).unwrap();
+    assert_eq!(
+        refused(issue(&chain, issuing(id, 1, 2, 3))),
+        code::UNAUTHORIZED
+    );
+    issue(&chain, issuing(id, 6, 2, 3)).unwrap();
+    assert_eq!(
+        refused(request(&chain, asking(eddy, duet(), 8))),
+        code::WRONG_STATE
+    );
+    assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
+    let senders: Vec<AccountNumber> = chain.query(PROBE, &()).unwrap();
+    assert_eq!(senders, vec![agent]);
+}
+
+#[test]
 fn a_code_is_used_once_and_only_with_its_verifier() {
     let chain = chain();
     register(&chain);
@@ -366,7 +425,7 @@ fn disconnect_voids_every_token_and_unused_code_and_reconnecting_reuses_the_acco
         Agent::Existing { account: agent },
         6,
     );
-    let unissued = request(&chain, again.clone()).unwrap();
+    let unissued = request(&chain, signed_in(again.clone(), SECOND)).unwrap();
     assert_eq!(approve(&chain, EDDY, unissued).unwrap(), agent);
     let disconnect = Op::Disconnect { account: agent };
     assert_eq!(
@@ -382,13 +441,12 @@ fn disconnect_voids_every_token_and_unused_code_and_reconnecting_reuses_the_acco
         panic!()
     };
     assert_eq!(voided, None);
-    assert_eq!(
-        refused(issue(&chain, issuing(unissued, 6, 4, 5))),
-        code::STALE
-    );
-    let reconnect = request(&chain, again).unwrap();
+    let late = verified_by(issuing(unissued, 6, 4, 5), SECOND);
+    assert_eq!(refused(issue(&chain, late)), code::STALE);
+    let reconnect = request(&chain, signed_in(again, THIRD)).unwrap();
     assert_eq!(approve(&chain, EDDY, reconnect).unwrap(), agent);
-    issue(&chain, issuing(reconnect, 6, 7, 8)).unwrap();
+    let fresh = verified_by(issuing(reconnect, 6, 7, 8), THIRD);
+    issue(&chain, fresh).unwrap();
     assert_eq!(act(&chain, &NODE, 7).unwrap(), b"probed");
 }
 
@@ -397,11 +455,8 @@ fn reconnecting_names_only_an_account_its_user_manages() {
     let chain = chain();
     let (_, agent) = connected(&chain);
     let orthory = account_of(&chain, ORTHORY);
-    let id = request(
-        &chain,
-        asking(orthory, Agent::Existing { account: agent }, 6),
-    )
-    .unwrap();
+    let again = asking(orthory, Agent::Existing { account: agent }, 6);
+    let id = request(&chain, signed_in(again, SECOND)).unwrap();
     assert_eq!(refused(approve(&chain, ORTHORY, id)), code::UNAUTHORIZED);
 }
 
@@ -439,9 +494,9 @@ fn only_the_node_that_took_a_request_uses_its_code_and_tokens() {
     let chain = chain();
     let (eddy, agent) = connected(&chain);
     let again = asking(eddy, Agent::Existing { account: agent }, 6);
-    let unissued = request(&chain, again).unwrap();
+    let unissued = request(&chain, signed_in(again, SECOND)).unwrap();
     approve(&chain, EDDY, unissued).unwrap();
-    let stolen = Op::Issue(issuing(unissued, 6, 4, 5));
+    let stolen = Op::Issue(verified_by(issuing(unissued, 6, 4, 5), SECOND));
     assert_eq!(
         refused(done(&chain, &OTHER_DOOR, &stolen)),
         code::UNAUTHORIZED
@@ -463,7 +518,7 @@ fn only_the_node_that_took_a_request_uses_its_code_and_tokens() {
         code::UNAUTHORIZED
     );
     assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
-    issue(&chain, issuing(unissued, 6, 4, 5)).unwrap();
+    issue(&chain, verified_by(issuing(unissued, 6, 4, 5), SECOND)).unwrap();
 }
 
 #[test]

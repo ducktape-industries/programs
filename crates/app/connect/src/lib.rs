@@ -142,7 +142,7 @@ pub enum Op {
         name: String,
         redirect_uris: Vec<String>,
     } = 0,
-    #[tool_op(description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. Asks the user through approvals to run approve, naming the client's verified host and the confirm code the page shows. Returns the request's number.", returns = u64, example = crate::examples::request)]
+    #[tool_op(description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. Asks the user through approvals to run approve, naming the client's verified host and the confirm code the page shows. One sign-in (client and PKCE challenge) makes one request: asked again while its request waits, from the same node, user and redirect URI, it withdraws that request's approval and asks anew with the new code and confirm code under the same number; once answered, it is refused. Returns the request's number.", returns = u64, example = crate::examples::request)]
     Request(Asking) = 1,
     #[tool_op(description = "The request's user only, from the approvals link: approve connection request id. A new agent is made with connect as its script and handed to the user as its manager; an existing one must be the user's own with connect as its script. Returns the agent account.", returns = AccountNumber, example = crate::examples::approve)]
     Approve { id: u64 } = 2,

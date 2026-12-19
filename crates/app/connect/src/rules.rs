@@ -9,7 +9,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use identity_contract::{Account, Control, Script};
 
-use crate::state::{CLIENTS, GENERATION, NEXT_CLIENT, NEXT_REQUEST, REQUESTS, TOKENS};
+use crate::state::{ATTEMPTS, CLIENTS, GENERATION, NEXT_CLIENT, NEXT_REQUEST, REQUESTS, TOKENS};
 use crate::{
     Agent, Asking, Client, ClientRow, Issuing, Op, RequestRow, RequestState, TokenRow, host_of,
 };
@@ -175,8 +175,16 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
             "{redirect_uri} is no redirect URI of client {client}"
         )));
     }
-    let id = NEXT_REQUEST.get(&ctx)?.unwrap_or(0) + 1;
-    NEXT_REQUEST.put(&ctx, &id);
+    let attempt = (client.clone(), challenge.clone());
+    let id = match ATTEMPTS.get(&ctx, &attempt)? {
+        Some(id) => taken_back(&ctx, id, &door, user, &redirect_uri).await?,
+        None => {
+            let id = NEXT_REQUEST.get(&ctx)?.unwrap_or(0) + 1;
+            NEXT_REQUEST.put(&ctx, &id);
+            ATTEMPTS.put(&ctx, &attempt, &id);
+            id
+        }
+    };
     let whom = match &agent {
         Agent::New {
             name: agent_name, ..
@@ -214,6 +222,33 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
     REQUESTS.put(&ctx, &id, &row);
     ctx.set_return_data(abi::encode(&id));
     Ok(())
+}
+
+async fn taken_back(
+    ctx: &Ctx,
+    id: u64,
+    door: &[u8],
+    user: AccountNumber,
+    redirect_uri: &str,
+) -> Result<u64, Error> {
+    let row = REQUESTS
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("there is no connection request {id}")))?;
+    at_door(&row.door, door)?;
+    if row.state != RequestState::Pending {
+        return Err(wrong_state(format!(
+            "connection request {id} for this sign-in was answered already: start again from your agent product"
+        )));
+    }
+    if (row.user, row.redirect_uri.as_str()) != (user, redirect_uri) {
+        return Err(invalid(format!(
+            "connection request {id} for this sign-in names another user or redirect URI"
+        )));
+    }
+    let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
+    let withdraw = approvals::Op::Withdraw { n: row.approval };
+    ctx.call_raw(approvals, abi::encode(&withdraw)).await?;
+    Ok(id)
 }
 
 pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
