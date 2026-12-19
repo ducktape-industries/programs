@@ -12,8 +12,8 @@ use crate::history::{
     versions,
 };
 use crate::rules::{
-    blocks, create_page, edit, index_removed, link_label, page, pages, pages_of, remove_page,
-    since, write_markdown,
+    blocks, create_page, edit, index_removed, page, pages, pages_of, remove_page, since,
+    write_markdown,
 };
 use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
@@ -34,10 +34,12 @@ impl Program for Pages {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        crate::kept::keep(ctx);
         crate::discussed::register(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        crate::kept::op_writes(ctx, &op)?;
         match op {
             Op::CreatePage {
                 page,
@@ -50,7 +52,10 @@ impl Program for Pages {
                 crate::workspace::register(ctx, &[page]);
                 Ok(())
             }
-            Op::Edit { page, tag, edits } => edit(ctx, page, tag, edits),
+            Op::Edit { page, tag, edits } => {
+                edit(ctx, page, tag, edits)?;
+                crate::kept::wrote(ctx, page)
+            }
             Op::Freeze { page, note, marks } => freeze(ctx, page, note, marks),
             Op::Seen { page, seq } => seen(ctx, page, seq),
             Op::RemovePage { page } => {
@@ -66,7 +71,10 @@ impl Program for Pages {
                 after,
             } => move_page(ctx, page, parent, after),
             Op::IndexTree { list } => index_tree(ctx, list),
-            Op::Discuss => discuss(ctx),
+            Op::Discuss => {
+                crate::kept::keep(ctx);
+                discuss(ctx)
+            }
             Op::Handed { through } => handed(ctx, through),
             Op::WriteMarkdown {
                 page,
@@ -74,15 +82,21 @@ impl Program for Pages {
                 after,
                 tag,
                 text,
-            } => write_markdown(ctx, page, (parent, after), tag, &text),
+            } => {
+                write_markdown(ctx, page, (parent, after), tag, &text)?;
+                crate::kept::wrote(ctx, page)
+            }
             Op::IndexWords { list } => index_words(ctx, list),
             Op::IndexRemoved { list } => index_removed(ctx, list),
+            Op::Kept { rest } => crate::kept::kept(ctx, &rest),
+            Op::IndexWriters { limit } => crate::kept::index_writers(ctx, limit),
             Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
         }
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        Ok(match query {
+        crate::kept::query_reads(ctx, &query)?;
+        let reply = match query {
             Query::Page { page: id } => Reply::Page(page(ctx, id)?),
             Query::Blocks { page, list } => Reply::Blocks(blocks(ctx, page, &list)?),
             Query::Since { page, after, limit } => Reply::Since(since(ctx, page, after, limit)?),
@@ -110,7 +124,7 @@ impl Program for Pages {
             Query::Tree { place, list } => Reply::Pages(tree(ctx, &place, &list)?),
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
-                    link_label(ctx, path)
+                    crate::kept::link_label(ctx, path)
                 })?)
             }
             Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
@@ -139,6 +153,10 @@ impl Program for Pages {
             Query::PagesOf { place, pages, list } => {
                 Reply::Pages(pages_of(ctx, &place, &pages, &list)?)
             }
-        })
+            Query::Alone { rest, account } => {
+                Reply::Alone(crate::kept::alone(ctx, &rest, account)?)
+            }
+        };
+        crate::kept::reply_shown(ctx, reply)
     }
 }

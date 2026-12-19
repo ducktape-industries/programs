@@ -1,0 +1,189 @@
+//! Kept folders, shown to people as Personal Workspaces: a top folder whose owner alone reads and
+//! changes what sits within it, the account each folder and entry is kept for, whom a query reads
+//! for, and the hooks a program names so its resources go in and are told when they come out.
+use std::cell::OnceCell;
+
+use ::program::{
+    AccountNumber, Error, ExecCtx, Origin, QueryCtx, Reply as Answer, invalid, unauthorized,
+    wrong_state,
+};
+use identity_contract::{Reading, ReadingAccount as _};
+
+use crate::address;
+use crate::rules::{filed_under, holds_entries, under};
+use crate::state::{FOLDERS, KEEPING, KEPT_FOLDERS};
+use crate::{Child, Filing, Hooks, Parent};
+
+pub(crate) fn keeper(ctx: &QueryCtx, parent: &Parent) -> Result<Option<AccountNumber>, Error> {
+    let mut at = parent.clone();
+    loop {
+        at = match at {
+            Parent::Top => return Ok(None),
+            Parent::Folder(folder) => {
+                if let Some(owner) = KEPT_FOLDERS.get(ctx, &folder)? {
+                    return Ok(Some(owner));
+                }
+                match FOLDERS.get(ctx, &folder)? {
+                    Some(row) => under(row.parent),
+                    None => return Ok(None),
+                }
+            }
+            Parent::Entry(address) => match filed_under(ctx, &address)? {
+                Some(above) => above,
+                None => return Ok(None),
+            },
+        };
+    }
+}
+
+pub(crate) fn kept(ctx: &QueryCtx, child: &Child) -> Result<Option<AccountNumber>, Error> {
+    match child {
+        Child::Folder(folder) => keeper(ctx, &Parent::Folder(*folder)),
+        Child::Entry(address) => match filed_under(ctx, address)? {
+            Some(parent) => keeper(ctx, &parent),
+            None => Ok(None),
+        },
+    }
+}
+
+pub(crate) fn kept_for(
+    ctx: &QueryCtx,
+    children: &[Child],
+) -> Result<Vec<(Child, Option<AccountNumber>)>, Error> {
+    children
+        .iter()
+        .map(|child| Ok((child.clone(), kept(ctx, child)?)))
+        .collect()
+}
+
+pub(crate) fn writes_in(by: AccountNumber, keeper: Option<AccountNumber>) -> Result<(), Error> {
+    match keeper {
+        Some(owner) if owner != by => Err(unauthorized(format!(
+            "what sits in account {owner}'s Personal Workspace is theirs alone to change"
+        ))),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) struct Reader<'a> {
+    ctx: &'a QueryCtx,
+    reading: OnceCell<Reading>,
+}
+
+impl<'a> Reader<'a> {
+    pub(crate) fn of(ctx: &'a QueryCtx) -> Reader<'a> {
+        Reader {
+            ctx,
+            reading: OnceCell::new(),
+        }
+    }
+
+    fn reading(&self) -> Result<Reading, Error> {
+        if let Some(reading) = self.reading.get() {
+            return Ok(*reading);
+        }
+        let reading = self.ctx.reading()?;
+        Ok(*self.reading.get_or_init(|| reading))
+    }
+
+    pub(crate) fn sees(&self, keeper: Option<AccountNumber>) -> Result<bool, Error> {
+        if keeper.is_none() {
+            return Ok(true);
+        }
+        Ok(self.reading()?.sees(keeper))
+    }
+
+    pub(crate) fn sees_child(&self, child: &Child) -> Result<bool, Error> {
+        self.sees(kept(self.ctx, child)?)
+    }
+}
+
+pub(crate) fn keep(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
+    let Origin::Program(program) = &ctx.env().origin else {
+        return Err(unauthorized(
+            "Keep comes from a program, as itself, for its own resources",
+        ));
+    };
+    KEEPING.put(ctx, program, &hooks);
+    Ok(())
+}
+
+pub(crate) fn filing(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
+    let from = kept(ctx, &Child::Entry(filing.address.clone()))?;
+    let to = keeper(ctx, &filing.parent)?;
+    writes_in(by, from)?;
+    writes_in(by, to)?;
+    if from != to {
+        crossing(ctx, &filing.address, to)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn taking_out(ctx: &QueryCtx, by: AccountNumber, filed: &str) -> Result<(), Error> {
+    let from = kept(ctx, &Child::Entry(filed.to_owned()))?;
+    writes_in(by, from)?;
+    if from.is_some() {
+        crossing(ctx, filed, None)?;
+    }
+    Ok(())
+}
+
+fn crossing(ctx: &QueryCtx, address: &str, into: Option<AccountNumber>) -> Result<(), Error> {
+    if holds_entries(ctx, address)? {
+        return Err(wrong_state(format!(
+            "{address} holds entries: only an entry holding none goes into or out of a Personal Workspace"
+        )));
+    }
+    match into {
+        Some(owner) => alone(ctx, address, owner),
+        None => Ok(()),
+    }
+}
+
+fn alone(ctx: &QueryCtx, address: &str, owner: AccountNumber) -> Result<(), Error> {
+    let filed = address::read(address)?;
+    let program = &filed.program;
+    let Some(hooks) = KEEPING.get(ctx, program)? else {
+        return Err(wrong_state(format!(
+            "{program} names no way to tell that one account alone holds its resources, so {address} does not go into a Personal Workspace"
+        )));
+    };
+    let mut request = vec![hooks.alone.query];
+    request.extend(abi::encode(&(filed.rest.clone(), owner)));
+    let answer = ctx.query_raw(program.clone(), request)?;
+    let held_alone = match answer.split_first() {
+        Some((tag, rest)) if *tag == hooks.alone.reply => abi::decode::<bool>(rest)
+            .map_err(|_| invalid(format!("{program} answered alone in another shape")))?,
+        _ => {
+            return Err(invalid(format!(
+                "{program} answered alone with another reply"
+            )));
+        }
+    };
+    match held_alone {
+        true => Ok(()),
+        false => Err(wrong_state(format!(
+            "{address} is not account {owner}'s alone, so it does not go into their Personal Workspace"
+        ))),
+    }
+}
+
+pub(crate) fn tell(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
+    let filed = address::read(address)?;
+    let Some(hooks) = KEEPING.get(ctx, &filed.program)? else {
+        return Ok(());
+    };
+    let mut payload = vec![hooks.kept];
+    payload.extend(abi::encode(&filed.rest));
+    ctx.emit_raw(filed.program, payload, Answer::None);
+    Ok(())
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let Some(hooks) = KEEPING.get(ctx, &from.to_owned())? else {
+        return Ok(());
+    };
+    KEEPING.remove(ctx, &from.to_owned());
+    KEEPING.put(ctx, &to.to_owned(), &hooks);
+    Ok(())
+}

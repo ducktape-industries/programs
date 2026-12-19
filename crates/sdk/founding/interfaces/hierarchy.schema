@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Child, Option<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "Child",
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, Option<Parent>)",
       {
         "tuple": {
@@ -219,6 +230,25 @@
       }
     ],
     [
+      "Hooks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "alone",
+                "Tags"
+              ],
+              [
+                "kept",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -293,6 +323,16 @@
               13,
               "Moved",
               "Op__Moved"
+            ],
+            [
+              14,
+              "CreateKept",
+              "Op__CreateKept"
+            ],
+            [
+              15,
+              "Keep",
+              "Op__Keep"
             ]
           ]
         }
@@ -315,6 +355,29 @@
               [
                 "parent",
                 "Option<u64>"
+              ],
+              [
+                "spot",
+                "Spot"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CreateKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "description",
+                "String"
               ],
               [
                 "spot",
@@ -402,6 +465,21 @@
               [
                 "folders",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Keep",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hooks",
+                "Hooks"
               ]
             ]
           }
@@ -841,6 +919,11 @@
               7,
               "Personal",
               "Query__Personal"
+            ],
+            [
+              8,
+              "Kept",
+              "Query__Kept"
             ]
           ]
         }
@@ -889,6 +972,21 @@
               [
                 "addresses",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "children",
+                "Vec<Child>"
               ]
             ]
           }
@@ -1069,6 +1167,11 @@
               7,
               "Personal",
               "Reply__Personal"
+            ],
+            [
+              8,
+              "Kept",
+              "Reply__Kept"
             ]
           ]
         }
@@ -1105,6 +1208,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(String, bool)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Kept",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Child, Option<u64>)>"
             ]
           }
         }
@@ -1183,6 +1298,10 @@
               [
                 "Sweep",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "CreateKept",
+                "u64"
               ]
             ]
           }
@@ -1430,9 +1549,49 @@
               [
                 "s/",
                 "()"
+              ],
+              [
+                "k/",
+                "u64"
+              ],
+              [
+                "h/",
+                "Hooks"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Tags",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query",
+                "u8"
+              ],
+              [
+                "reply",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(Child, Option<u64>)>",
+      {
+        "sequence": {
+          "elements": "(Child, Option<u64>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -1493,6 +1652,19 @@
       {
         "sequence": {
           "elements": "Arrival",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Child>",
+      {
+        "sequence": {
+          "elements": "Child",
           "length_range": {
             "end": 4294967295,
             "start": 0

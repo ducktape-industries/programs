@@ -106,13 +106,15 @@ enum LevelAsk {
 /// hierarchy read at the latest block, since levels read at one block agree.
 type DrawnUnder = BTreeMap<Holder, Holder>;
 
-/// A level the sidebar reads: its rows, how many it asked for, and which of its entries hold
-/// entries under them.
+/// A level the sidebar reads: its rows, how many it asked for, which of its entries hold entries
+/// under them, and, at the top, whom hierarchy keeps each of its folders for (a Personal
+/// Workspace).
 #[derive(Default)]
 pub(crate) struct Held {
     pub(crate) rows: Live<Rows>,
     pub(crate) limit: u32,
     pub(crate) holds: Live<Vec<(String, bool)>>,
+    pub(crate) kept: Live<Vec<(Child, Option<u64>)>>,
 }
 
 impl Held {
@@ -324,6 +326,7 @@ impl Sidebar {
 
     fn level_landed(&mut self, holder: &Holder, cx: &mut Context<Self>) {
         self.stand_holds(holder.clone(), cx);
+        self.stand_kept(holder.clone(), cx);
         self.follow_workspace(cx);
         self.ask_titles(cx);
         self.offer_findable(cx);
@@ -363,6 +366,90 @@ impl Sidebar {
             },
             move |view, cx| view.read_holds(again, cx),
         );
+    }
+
+    fn kept_ask(&self, holder: &Holder) -> Option<hierarchy::ask::Kept> {
+        let top = *holder == Holder::Top;
+        if !top {
+            return None;
+        }
+        let children: Vec<Child> = (self.levels.get(holder)?.shown()?.rows.iter())
+            .filter_map(|row| match row {
+                Row::Folder(folder) => Some(Child::Folder(folder.id)),
+                Row::Entry(_) => None,
+            })
+            .collect();
+        (!children.is_empty()).then_some(hierarchy::ask::Kept { children })
+    }
+
+    fn stand_kept(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let Some(ask) = self.kept_ask(&holder) else {
+            return;
+        };
+        let (at, read) = (holder.clone(), holder);
+        cx.live(
+            self,
+            move |view| &mut view.levels.entry(at.clone()).or_default().kept,
+            ask,
+            Some,
+            move |view, cx| view.read_kept(read.clone(), cx),
+        );
+    }
+
+    fn read_kept(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let Some(ask) = self.kept_ask(&holder) else {
+            return;
+        };
+        let (at, again) = (holder.clone(), holder);
+        cx.reread(
+            self,
+            move |view| &mut *view.levels.entry(at.clone()).or_default().kept,
+            move |_, cx| {
+                let host = cx.host().clone();
+                async move { host.query(ask).await }
+            },
+            move |view, cx| view.read_kept(again, cx),
+        );
+    }
+
+    fn kept_folder(&self, folder: u64) -> bool {
+        let top = self.levels.get(&Holder::Top);
+        let kept = top.and_then(|level| level.kept.ready());
+        (kept.into_iter().flatten())
+            .any(|(child, owner)| (*child == Child::Folder(folder)) & owner.is_some())
+    }
+
+    fn kept_at(&self, holder: &Holder, drawn_under: &DrawnUnder) -> bool {
+        let mut at = holder.clone();
+        loop {
+            at = match at {
+                Holder::Folder(folder) => {
+                    match self.folder_row(folder).and_then(|row| row.parent) {
+                        Some(parent) => Holder::Folder(parent),
+                        None => return self.kept_folder(folder),
+                    }
+                }
+                Holder::Entry(address) => match drawn_under.get(&Holder::Entry(address)) {
+                    Some(level) => level.clone(),
+                    None => return false,
+                },
+                Holder::Top | Holder::Direct | Holder::Ungrouped(_) => return false,
+            };
+        }
+    }
+
+    pub(crate) fn leaves_kept(&self, held: &Holding, landing: &Landing) -> bool {
+        let Holding::Resource(address) = held else {
+            return false;
+        };
+        let drawn_under = self.drawn_under();
+        let from = Holder::Entry(address.clone());
+        let into = match landing {
+            Landing::In(level, _) => Some(level),
+            Landing::Ungrouped => None,
+        };
+        let stays_kept = into.is_some_and(|level| self.kept_at(level, &drawn_under));
+        self.kept_at(&from, &drawn_under) & !stays_kept
     }
 
     pub(crate) fn more_in(&mut self, holder: &Holder, cx: &mut Context<Self>) {
@@ -482,6 +569,7 @@ impl Sidebar {
                         folder: folder.id,
                         name: folder.name.clone(),
                         unfolded,
+                        kept: self.kept_folder(folder.id),
                     };
                     lines.push((depth, folder_line));
                     if unfolded {

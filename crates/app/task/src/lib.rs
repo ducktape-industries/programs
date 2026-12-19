@@ -6,11 +6,14 @@ mod discussed;
 mod examples;
 mod filed;
 mod heard;
+mod kept;
 mod program;
 mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_kept;
 
 pub use ::program::AccountNumber;
 pub use attributed::{REQUESTER, relations};
@@ -165,7 +168,7 @@ pub struct Params {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where decided work is tracked, so people and agents both see who does what and where it stands. Use it to record work someone asked for, hand it to an agent or a person, and keep its status and NOW current. Tasks: a shared list of the work people and agents do together. Each task has a number, a title saying what should be done, a status (todo, active, waiting, done or cancelled), an owner who does it, a requester who asked for it, and NOW, one plain line saying where it stands. Link the pages, chats and code changes it concerns, and talk about it in its own conversation at task/<n>; everything that happens to it is kept in order as its steps. Give a task to an agent by opening it for the agent or assigning it to the agent, and the agent starts on it in a conversation of its own, with no one tagging it. Done or cancelled closes it. Anyone may open or change any task."
+    "Where decided work is tracked, so people and agents both see who does what and where it stands. Use it to record work someone asked for, hand it to an agent or a person, and keep its status and NOW current. Tasks: a shared list of the work people and agents do together. Each task has a number, a title saying what should be done, a status (todo, active, waiting, done or cancelled), an owner who does it, a requester who asked for it, and NOW, one plain line saying where it stands. Link the pages, chats and code changes it concerns, and talk about it in its own conversation at task/<n>; everything that happens to it is kept in order as its steps. Give a task to an agent by opening it for the agent or assigning it to the agent, and the agent starts on it in a conversation of its own, with no one tagging it. Done or cancelled closes it. Anyone may open or change any task, save one filed in a Personal Workspace: that workspace's owner alone reads and changes it, every op and query naming it refuses anyone else, listings leave it out, its link reads as nothing and its conversation is the owner's alone."
 )]
 pub enum Op {
     #[tool_op(description = "Open a task: its title, owner, requester, first NOW and duck:// links. It takes the next number and its first step; owner and requester follow its conversation, and when it is opened for an agent, by anyone or by that agent itself, the agent starts on it in a conversation of its own (harness Give). Returns its number. A blank title, or a link that is not a duck:// address, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::create)]
@@ -208,7 +211,7 @@ pub enum Op {
     Forged(forge::Watched),
     #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is). The post is its own message, so task sends no notice of it. Notices are not steps.", example = crate::examples::posted)]
     Posted(conversations::Posted),
-    #[tool_op(description = "Register task's hearing with conversations, subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
+    #[tool_op(description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
     #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u32 },
@@ -242,6 +245,8 @@ pub enum Op {
     },
     #[tool_op(description = "Register with the program filling the hierarchy role the tasks opened before task registered each task it opens: a walk over every task in number order, list.limit tasks a call (the store's page when null), each registered for everyone; the call that reaches the end also says task registers every task of its own. Answers the cursor to pass as list.after for the next call, null once every task is walked. Anyone: it says only what task already holds.", returns = Option<Vec<u8>>, example = crate::examples::register_existing)]
     RegisterExisting { list: PageRequest },
+    #[tool_op(description = "From the program filling the hierarchy role alone: a task, by the rest of its address, went into or came out of a Personal Workspace, so task tells conversations again who reads it.", example = crate::examples::kept)]
+    Kept { rest: String },
 }
 
 #[derive(
@@ -351,6 +356,21 @@ pub enum Query {
         links: Vec<String>,
         page: PageRequest,
     },
+    #[ask(Reply::Alone(bool))]
+    #[reads(state::TASKS, state::PARTICIPANTS)]
+    #[tool_query(description = "For the program filling the hierarchy role: whether a task, by the rest of its address, is this account's alone, so it may go into the account's Personal Workspace: the account asked for it, owns it and is the only account that changed it. False where there is no such task.", example = crate::examples::alone)]
+    Alone {
+        rest: String,
+        account: AccountNumber,
+    },
+    #[ask(Reply::MayPost(bool))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "For conversations: whether a sender may post on a task whose conversation asks, which is a task kept in a Personal Workspace: its keeper alone.", example = crate::examples::may_post)]
+    MayPost {
+        kind: String,
+        id: String,
+        sender: ::program::Principal,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -370,6 +390,8 @@ pub enum Reply {
     Hearing(Option<conversations::Hearing>),
     Counts(Vec<(Status, u64)>),
     KindedLinks(PageResponse<(String, Option<String>)>),
+    Alone(bool),
+    MayPost(bool),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -469,6 +491,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Register the tasks opened before with the workspace".to_owned(),
             Vec::new(),
         ),
+        Op::Kept { rest } => (format!("Retell who reads task {rest}"), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -498,7 +521,8 @@ fn op_variants_only_append() {
             "Hand",
             "WithdrawPostNotices",
             "OpenUnder",
-            "RegisterExisting"
+            "RegisterExisting",
+            "Kept"
         ]
     );
 }
@@ -528,7 +552,9 @@ fn query_and_reply_variants_only_append() {
             "Counts",
             "Numbered",
             "KindedLinks",
-            "KindedLinksOf"
+            "KindedLinksOf",
+            "Alone",
+            "MayPost"
         ]
     );
     assert_eq!(
@@ -548,7 +574,9 @@ fn query_and_reply_variants_only_append() {
             "LinkKinds",
             "Hearing",
             "Counts",
-            "KindedLinks"
+            "KindedLinks",
+            "Alone",
+            "MayPost"
         ]
     );
 }

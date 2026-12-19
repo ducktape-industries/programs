@@ -927,6 +927,62 @@ impl RequireAccount for program::QueryCtx {
     }
 }
 
+/// Whom a query is read for: the chain itself, or the account its signing key acts or reads as,
+/// or its asking program's own account (`None` for one that holds none).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reading {
+    /// The chain itself, which reads everything.
+    Chain,
+    /// An account, or none.
+    Account(Option<AccountNumber>),
+}
+
+impl Reading {
+    pub fn sees(self, owner: Option<AccountNumber>) -> bool {
+        match (self, owner) {
+            (_, None) | (Reading::Chain, _) => true,
+            (Reading::Account(reader), Some(owner)) => reader == Some(owner),
+        }
+    }
+}
+
+/// Whom the identity role says a query is read for.
+pub trait ReadingAccount {
+    fn reading(&self) -> Result<Reading, program::Error>;
+}
+
+impl ReadingAccount for program::QueryCtx {
+    fn reading(&self) -> Result<Reading, program::Error> {
+        let asked = match &self.env().origin {
+            program::Origin::Root => return Ok(Reading::Chain),
+            program::Origin::Program(asking) => Query::OfProgram {
+                program: asking.clone(),
+            },
+            program::Origin::Signed(key) => {
+                let acting = account_asked(self, Query::OfKey { key: key.to_vec() })?;
+                if acting.is_some() {
+                    return Ok(Reading::Account(acting));
+                }
+                Query::ReadsAs { key: key.to_vec() }
+            }
+        };
+        Ok(Reading::Account(account_asked(self, asked)?))
+    }
+}
+
+fn account_asked(
+    ctx: &program::QueryCtx,
+    asked: Query,
+) -> Result<Option<AccountNumber>, program::Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query::<Query, Reply>(&identity, &asked) {
+        Ok(Reply::Number(number)) => Ok(number),
+        Ok(other) => Err(program::unexpected_reply(&identity, "Number", &other)),
+        Err(refused) if refused.code == program::code::UNAUTHORIZED => Ok(None),
+        Err(fault) => Err(fault),
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
 

@@ -220,13 +220,18 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(None);
     };
-    let posting = match (rules::removed(ctx, &row)?, &row.place) {
-        (true, _) => Posting::Closed,
-        (false, Place::Shared) => Posting::Anyone,
-        (false, Place::Home(_)) => Posting::Asked,
+    let keeper = crate::kept::keeper(ctx, page)?;
+    let posting = match (rules::removed(ctx, &row)?, &row.place, keeper) {
+        (true, _, _) => Posting::Closed,
+        (false, _, Some(_)) => Posting::Asked,
+        (false, Place::Shared, None) => Posting::Anyone,
+        (false, Place::Home(_), None) => Posting::Asked,
     };
     Ok(Some(Access {
-        readers: Readers::Anyone,
+        readers: match keeper {
+            Some(owner) => Readers::Peers(vec![owner]),
+            None => Readers::Anyone,
+        },
         group: None,
         posting,
         hears_posts: false,
@@ -263,6 +268,9 @@ pub(crate) fn may_post(
     let Some(row) = rules::live(ctx, page)? else {
         return Ok(false);
     };
+    if let Some(owner) = crate::kept::keeper(ctx, page)? {
+        return Ok(owner == *account);
+    }
     Ok(rules::may_edit(*account, &row.place).is_ok())
 }
 
@@ -274,7 +282,7 @@ pub(crate) fn label(
     let Some(path) = link_path(kind, id) else {
         return Ok(None);
     };
-    let Some(title) = rules::link_label(ctx, &path)? else {
+    let Some(title) = crate::kept::link_label(ctx, &path)? else {
         return Ok(None);
     };
     Ok(Some(conversations::Label { title, path }))
@@ -329,6 +337,10 @@ pub(crate) fn part_label(
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
+    let shown = crate::kept::shown(ctx, page)?;
+    if !shown {
+        return Ok(None);
+    }
     let [part] = anchor else {
         return Ok(None);
     };

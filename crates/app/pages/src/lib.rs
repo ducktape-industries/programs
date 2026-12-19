@@ -4,6 +4,7 @@ pub mod discussed;
 mod examples;
 mod held;
 mod history;
+mod kept;
 pub mod markdown;
 mod notes;
 pub mod order;
@@ -18,6 +19,8 @@ mod tests;
 mod tests_held;
 #[cfg(test)]
 mod tests_history;
+#[cfg(test)]
+mod tests_kept;
 #[cfg(test)]
 mod tests_labels;
 #[cfg(test)]
@@ -449,7 +452,7 @@ pub struct Unread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Shared documents people write, read and comment on together: specs, reports, plans, notes. Use it for anything a person will read or edit, rather than a long chat message or a file. Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, read cursors, and comment threads on blocks."
+    "Shared documents people write, read and comment on together: specs, reports, plans, notes. Use it for anything a person will read or edit, rather than a long chat message or a file. Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, read cursors, and comment threads on blocks. A page filed in a Personal Workspace is read and changed by that workspace's owner alone: every op and query naming it refuses anyone else, listings leave it out, and its conversation is the owner's alone."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -487,7 +490,7 @@ pub enum Op {
     } = 9,
     #[tool_op(description = "Place the pages made before pages kept an order among siblings: a walk over every page in id order, list.limit pages a call (20 when null), each one with no place put last among its siblings. Answers the cursor to pass as list.after for the next call, null once every page is placed. Anyone: it places only pages that have no place.", returns = Option<Vec<u8>>, example = crate::examples::index_tree)]
     IndexTree { list: PageRequest } = 10,
-    #[tool_op(description = "Tell conversations, as pages, the hooks it asks pages by about its pages, and, while pages still holds comment notes from before conversations, offer conversations the records of the keys it takes with them (ownership Offer). Anyone may.", example = crate::examples::discuss)]
+    #[tool_op(description = "Tell conversations, as pages, the hooks it asks pages by about its pages, and the program filling the hierarchy role its keep hooks (alone, kept), and, while pages still holds comment notes from before conversations, offer conversations the records of the keys it takes with them (ownership Offer). Anyone may.", example = crate::examples::discuss)]
     Discuss = 13,
     #[tool_op(description = "From conversations: it took over the page of pages' comment notes that through names, so pages lets that page go, has conversations follow each page for whom its discussions told, and retells each page whose notes all moved; an empty through says it took everything, and pages withdraws its offer of records.", example = crate::examples::handed)]
     Handed { through: Vec<u8> } = 14,
@@ -505,6 +508,10 @@ pub enum Op {
     IndexRemoved { list: PageRequest } = 17,
     #[tool_op(description = "Register with the program filling the hierarchy role the pages made before pages registered each page it makes: a walk over every page in id order, list.limit pages a call (20 when null), each live page registered for everyone; the call that reaches the end also says pages registers every page of its own, so the workspace may end the entries of pages removed before. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it says only what pages already holds.", returns = Option<Vec<u8>>, example = crate::examples::register_existing)]
     RegisterExisting { list: PageRequest } = 18,
+    #[tool_op(description = "From the program filling the hierarchy role alone: a page, by the rest of its address, went into or came out of a Personal Workspace, so pages tells conversations again who reads it.", example = crate::examples::kept)]
+    Kept { rest: String } = 19,
+    #[tool_op(description = "Index who has written each page, for the edits made before pages kept its writers: pages walks every block's authors in page, block and author order, from where its own last call stopped, up to limit rows a call. Returns whether the walk has passed every row; from then pages answers whether a shared page is one account's alone, and a later call writes nothing and answers true. Where the walk stands is pages' alone, so no caller can end it early. Anyone: it writes only what the authors already say.", returns = bool, example = crate::examples::index_writers)]
+    IndexWriters { limit: u32 } = 20,
 }
 
 #[derive(
@@ -624,7 +631,7 @@ pub enum Query {
     Discussable { kind: String, id: String } = 19,
     #[ask(Reply::MayPost(bool))]
     #[reads(state::PAGES, state::REMOVED)]
-    #[tool_query(description = "For conversations: whether a sender may post on a page kept to its owner, which is whoever may edit it.", example = crate::examples::may_post)]
+    #[tool_query(description = "For conversations: whether a sender may post on a page whose conversation asks: on a page kept in a Personal Workspace, its keeper alone; on a Home page, whoever may edit it.", example = crate::examples::may_post)]
     MayPost {
         kind: String,
         id: String,
@@ -701,6 +708,13 @@ pub enum Query {
         pages: Vec<PageId>,
         list: PageRequest,
     } = 32,
+    #[ask(Reply::Alone(bool))]
+    #[reads(state::PAGES, state::WRITERS, state::WRITERS_INDEXED)]
+    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false until IndexWriters has walked the edits made before). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace.", example = crate::examples::alone)]
+    Alone {
+        rest: String,
+        account: AccountNumber,
+    } = 33,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -732,6 +746,7 @@ pub enum Reply {
     Hits(PageResponse<Hit>) = 25,
     Place(Option<conversations::Address>) = 26,
     Spots(PageResponse<Spot>) = 27,
+    Alone(bool) = 28,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -781,6 +796,11 @@ pub fn describe(op: &Op) -> describe::Description {
             "Register the pages made before with the workspace".to_owned(),
             Vec::new(),
         ),
+        Op::Kept { rest } => (
+            "Read again who reads a page".to_owned(),
+            vec![field("page", Value::text(rest.clone()))],
+        ),
+        Op::IndexWriters { .. } => ("Index who has written each page".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -808,7 +828,9 @@ fn op_variants_only_append() {
             "WriteMarkdown",
             "IndexWords",
             "IndexRemoved",
-            "RegisterExisting"
+            "RegisterExisting",
+            "Kept",
+            "IndexWriters"
         ]
     );
 }
@@ -850,7 +872,8 @@ fn query_variants_only_append() {
             "Spots",
             "SpotsOf",
             "EditingOf",
-            "PagesOf"
+            "PagesOf",
+            "Alone"
         ]
     );
 }
@@ -887,7 +910,8 @@ fn reply_variants_only_append() {
             "Link",
             "Hits",
             "Place",
-            "Spots"
+            "Spots",
+            "Alone"
         ]
     );
 }

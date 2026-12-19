@@ -1,7 +1,7 @@
 //! Everything pages keeps, keyed by page first: pages, blocks and order, the log and feed, a place's
-//! pages and tree, runs and versions over shared shapes, each block's runs and authors, cursors,
-//! comment threads with whom each note answered, followers, removed pages and the words search reads.
-use store::{Map, Set};
+//! pages and tree, runs and versions over shared shapes, each block's runs and authors, each page's
+//! writers, cursors, comment threads, followers, removed pages and the words search reads.
+use store::{Item, Map, Set};
 
 use crate::{
     AccountNumber, After, Before, BlockId, Event, Hash, Note, Page, PageBlock, PageId, RunState,
@@ -87,6 +87,9 @@ pub const ANSWERED: Map<(PageId, u64), Vec<AccountNumber>> = Map::new("answered/
 pub const HIGHEST_BLOCK: Map<PageId, BlockId> = Map::new("highest/");
 pub const TITLE_WORDS: Set<(Place, String, u64, PageId)> = Set::new("title-word/");
 pub const WORDS: Set<(Place, String, (u64, PageId, BlockId))> = Set::new("word/");
+pub const WRITERS: Set<(PageId, AccountNumber)> = Set::new("writer/");
+pub const WRITERS_INDEXED: Item<bool> = Item::new("writers-indexed");
+pub const WRITERS_WALK: Item<Option<Vec<u8>>> = Item::new("writers-walk");
 
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
@@ -118,5 +121,8 @@ pub const TABLES: &[::program::schema::Table] = &[
     HIGHEST_BLOCK.table(),
     TITLE_WORDS.table(),
     WORDS.table(),
+    WRITERS.table(),
+    WRITERS_INDEXED.table(),
+    WRITERS_WALK.table(),
     crate::held::HANDED_THROUGH.table(),
 ];

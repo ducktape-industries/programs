@@ -1,16 +1,17 @@
-//! What each op checks and writes and each query answers: any account of this network places
-//! folders and entries in one order among their siblings; a folder holding a folder is not deleted,
-//! and a deleted folder's entries answer Ungrouped.
+//! What each op checks and writes and each query answers: any account places folders and entries
+//! in one order among their siblings, within a kept folder its owner alone (keep.rs); a folder
+//! holding a folder is not deleted, and a deleted folder's entries answer Ungrouped.
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
 };
 
 use crate::address::{self, Address};
+use crate::keep::{self, Reader, keeper, taking_out, tell, writes_in};
 use crate::order::between;
 use crate::registered::{self, moved_rest, unplaceable};
 use crate::state::{
-    ARRIVAL, ARRIVED, ENTRIES, FOLDERS, Holder, LAST_ARRIVAL, NAMED, NEXT, ORDER, REGISTERED,
-    UNGROUPED, beneath, held_by_entries_of,
+    ARRIVAL, ARRIVED, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, NAMED, NEXT, ORDER,
+    REGISTERED, UNGROUPED, beneath, held_by_entries_of,
 };
 use crate::{
     Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
@@ -49,7 +50,7 @@ fn stored_folder(ctx: &QueryCtx, folder: FolderId) -> Result<Folder, Error> {
         .ok_or_else(|| not_found(format!("there is no workspace folder {folder}")))
 }
 
-fn under(parent: Option<FolderId>) -> Parent {
+pub(crate) fn under(parent: Option<FolderId>) -> Parent {
     match parent {
         Some(folder) => Parent::Folder(folder),
         None => Parent::Top,
@@ -203,7 +204,21 @@ pub(crate) fn create_folder(
     spot: &Spot,
 ) -> Result<FolderId, Error> {
     let by = writer(ctx)?;
+    writes_in(by, keeper(ctx, &under(parent))?)?;
     let id = make_folder(ctx, by, named(name)?, description, parent, spot)?;
+    ctx.set_return_data(abi::encode(&id));
+    Ok(id)
+}
+
+pub(crate) fn create_kept(
+    ctx: &ExecCtx,
+    name: &str,
+    description: &str,
+    spot: &Spot,
+) -> Result<FolderId, Error> {
+    let by = writer(ctx)?;
+    let id = make_folder(ctx, by, named(name)?, description, None, spot)?;
+    KEPT_FOLDERS.put(ctx, &id, &by);
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -211,6 +226,7 @@ pub(crate) fn create_folder(
 pub(crate) fn rename_folder(ctx: &ExecCtx, folder: FolderId, name: &str) -> Result<(), Error> {
     let by = writer(ctx)?;
     let mut row = stored_folder(ctx, folder)?;
+    writes_in(by, keeper(ctx, &Parent::Folder(folder))?)?;
     let name = named(name)?;
     if row.name == name {
         return Ok(());
@@ -230,6 +246,7 @@ pub(crate) fn describe_folder(
 ) -> Result<(), Error> {
     let by = writer(ctx)?;
     let mut row = stored_folder(ctx, folder)?;
+    writes_in(by, keeper(ctx, &Parent::Folder(folder))?)?;
     let description = description.trim();
     if row.description == description {
         return Ok(());
@@ -238,6 +255,33 @@ pub(crate) fn describe_folder(
     row.changed = stamp(ctx, by);
     FOLDERS.put(ctx, &folder, &row);
     Ok(())
+}
+
+fn moves_within_its_keeping(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    folder: FolderId,
+    parent: Option<FolderId>,
+) -> Result<(), Error> {
+    if let Some(owner) = KEPT_FOLDERS.get(ctx, &folder)? {
+        writes_in(by, Some(owner))?;
+        return match parent {
+            None => Ok(()),
+            Some(_) => Err(invalid(format!(
+                "Personal Workspace {folder} stays at the top"
+            ))),
+        };
+    }
+    let from = keeper(ctx, &Parent::Folder(folder))?;
+    let to = keeper(ctx, &under(parent))?;
+    writes_in(by, from)?;
+    writes_in(by, to)?;
+    match from == to {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "workspace folder {folder} does not go into or out of a Personal Workspace: move what it holds one by one"
+        ))),
+    }
 }
 
 pub(crate) fn move_folder(
@@ -251,6 +295,7 @@ pub(crate) fn move_folder(
     if let Some(parent) = parent {
         stored_folder(ctx, parent)?;
     }
+    moves_within_its_keeping(ctx, by, folder, parent)?;
     if folder_holds(ctx, folder, parent)? {
         return Err(invalid(format!(
             "workspace folder {folder} does not go into itself or a folder it holds"
@@ -269,8 +314,17 @@ pub(crate) fn move_folder(
 }
 
 pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error> {
-    writer(ctx)?;
+    let by = writer(ctx)?;
     let row = stored_folder(ctx, folder)?;
+    let kept = keeper(ctx, &Parent::Folder(folder))?;
+    writes_in(by, kept)?;
+    let holds_anything = first_key(ctx, ORDER.prefix_of(&Holder::Folder(folder)))?.is_some();
+    let would_show_what_it_holds = kept.is_some() && holds_anything;
+    if would_show_what_it_holds {
+        return Err(wrong_state(format!(
+            "workspace folder {folder} sits in a Personal Workspace and still holds something: move or delete that first, so nothing in it is shown to others"
+        )));
+    }
     let subfolders = NAMED.prefix_of(&Some(folder));
     let holds_a_folder = !NAMED.scan(ctx, subfolders.limit(1))?.is_empty();
     if holds_a_folder {
@@ -291,11 +345,15 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
     )?;
     NAMED.remove(ctx, &(row.parent, row.name, folder));
     FOLDERS.remove(ctx, &folder);
+    KEPT_FOLDERS.remove(ctx, &folder);
     Ok(())
 }
 
-fn refusal(ctx: &QueryCtx, filing: &Filing) -> Result<Option<Error>, Error> {
+fn refusal(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Result<Option<Error>, Error> {
     if let Some(refused) = unplaceable(ctx, &filing.address)? {
+        return Ok(Some(refused));
+    }
+    if let Err(refused) = keep::filing(ctx, by, filing) {
         return Ok(Some(refused));
     }
     match &filing.parent {
@@ -318,7 +376,7 @@ fn refusal(ctx: &QueryCtx, filing: &Filing) -> Result<Option<Error>, Error> {
 }
 
 fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
-    if let Some(refused) = refusal(ctx, filing)? {
+    if let Some(refused) = refusal(ctx, by, filing)? {
         return Err(refused);
     }
     put_in_place(ctx, by, filing)
@@ -328,7 +386,7 @@ pub(crate) fn file_where_it_may(ctx: &ExecCtx, filing: &Filing) -> Result<(), Er
     let Ok(by) = writer(ctx) else {
         return Ok(());
     };
-    match refusal(ctx, filing)? {
+    match refusal(ctx, by, filing)? {
         Some(_) => Ok(()),
         None => put_in_place(ctx, by, filing),
     }
@@ -338,6 +396,11 @@ fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(),
     let key = address::read(&filing.address)?.key();
     let child = Child::Entry(filing.address.clone());
     let was = ENTRIES.get(ctx, &key)?;
+    let kept_before = match &was {
+        Some(was) => keeper(ctx, &was.parent)?,
+        None => None,
+    };
+    let crosses = kept_before != keeper(ctx, &filing.parent)?;
     if let Some(was) = &was {
         lift(ctx, &was.parent, &was.position, &child)?;
     }
@@ -350,6 +413,9 @@ fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(),
     };
     ENTRIES.put(ctx, &key, &row);
     UNGROUPED.remove(ctx, &key);
+    if crosses {
+        tell(ctx, &filing.address)?;
+    }
     match was {
         Some(_) => Ok(()),
         None => arrive(ctx, &key, &filing.address),
@@ -364,8 +430,11 @@ pub(crate) fn file(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
 }
 
 pub(crate) fn unfile(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
-    writer(ctx)?;
-    addresses.iter().try_for_each(|filed| take_out(ctx, filed))
+    let by = writer(ctx)?;
+    addresses.iter().try_for_each(|filed| {
+        taking_out(ctx, by, filed)?;
+        take_out(ctx, filed)
+    })
 }
 
 pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
@@ -373,6 +442,7 @@ pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
     let Some(was) = ENTRIES.get(ctx, &key)? else {
         return Ok(());
     };
+    let was_kept = keeper(ctx, &was.parent)?.is_some();
     lift(
         ctx,
         &was.parent,
@@ -385,6 +455,9 @@ pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
         (REGISTERED.get(ctx, &key)?).is_some_and(|row| row.members.is_empty());
     if registered_for_everyone {
         UNGROUPED.insert(ctx, &key);
+    }
+    if was_kept {
+        tell(ctx, filed)?;
     }
     Ok(())
 }
@@ -407,12 +480,19 @@ fn depart(ctx: &ExecCtx, key: &(String, String)) -> Result<(), Error> {
 
 fn folder_named(
     ctx: &QueryCtx,
+    by: AccountNumber,
     parent: Option<FolderId>,
     name: &str,
 ) -> Result<Option<FolderId>, Error> {
     let same_name = NAMED.prefix_of(&(parent, name.to_owned()));
-    let rows = NAMED.scan(ctx, same_name.limit(1))?;
-    Ok(rows.into_iter().next().map(|(_, _, folder)| folder))
+    for (_, _, folder) in NAMED.scan(ctx, same_name)? {
+        let kept = keeper(ctx, &Parent::Folder(folder))?;
+        let is_anothers = kept.is_some_and(|owner| owner != by);
+        if !is_anothers {
+            return Ok(Some(folder));
+        }
+    }
+    Ok(None)
 }
 
 pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Result<(), Error> {
@@ -421,7 +501,7 @@ pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Re
     let mut parent = None;
     for name in folders {
         let name = named(name)?;
-        let folder = match folder_named(ctx, parent, &name)? {
+        let folder = match folder_named(ctx, by, parent, &name)? {
             Some(folder) => folder,
             None => make_folder(ctx, by, name, "", parent, &Spot::Last)?,
         };
@@ -582,7 +662,10 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
 }
 
 pub(crate) fn folder(ctx: &QueryCtx, folder: FolderId) -> Result<Option<Folder>, Error> {
-    FOLDERS.get(ctx, &folder)
+    match Reader::of(ctx).sees_child(&Child::Folder(folder))? {
+        true => FOLDERS.get(ctx, &folder),
+        false => Ok(None),
+    }
 }
 
 fn placed(ctx: &QueryCtx, child: Child) -> Result<Placed, Error> {
@@ -603,9 +686,25 @@ pub(crate) fn level(
     if let Parent::Folder(folder) = parent {
         stored_folder(ctx, *folder)?;
     }
-    ORDER
-        .range_of(ctx, &holder(parent)?, page)?
-        .try_map(|(_, _, child)| placed(ctx, child))
+    let reader = Reader::of(ctx);
+    if !reader.sees(keeper(ctx, parent)?)? {
+        return Err(unauthorized(
+            "what sits in a Personal Workspace is read by its owner alone",
+        ));
+    }
+    let mut rows = ORDER.range_of(ctx, &holder(parent)?, page)?;
+    let mut shown = Vec::new();
+    for row in rows.items {
+        let kept_for = match &row.2 {
+            Child::Folder(folder) => KEPT_FOLDERS.get(ctx, folder)?,
+            Child::Entry(_) => None,
+        };
+        if reader.sees(kept_for)? {
+            shown.push(row);
+        }
+    }
+    rows.items = shown;
+    rows.try_map(|(_, _, child)| placed(ctx, child))
 }
 
 pub(crate) fn filed_under(ctx: &QueryCtx, filed: &str) -> Result<Option<Parent>, Error> {
@@ -623,10 +722,15 @@ pub(crate) fn where_filed(
     ctx: &QueryCtx,
     addresses: &[String],
 ) -> Result<Vec<(String, Option<Parent>)>, Error> {
-    addresses
-        .iter()
-        .map(|filed| Ok((filed.clone(), filed_under(ctx, filed)?)))
-        .collect()
+    let reader = Reader::of(ctx);
+    let shown = |filed: &String| {
+        let parent = match filed_under(ctx, filed)? {
+            Some(parent) => reader.sees(keeper(ctx, &parent)?)?.then_some(parent),
+            None => None,
+        };
+        Ok((filed.clone(), parent))
+    };
+    addresses.iter().map(shown).collect()
 }
 
 fn trail(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Step>>, Error> {
@@ -659,13 +763,18 @@ fn trail(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Step>>, Error> {
 type Trails = Vec<(String, Option<Vec<Step>>)>;
 
 pub(crate) fn trails(ctx: &QueryCtx, addresses: &[String]) -> Result<Trails, Error> {
-    addresses
-        .iter()
-        .map(|filed| Ok((filed.clone(), trail(ctx, filed)?)))
-        .collect()
+    let reader = Reader::of(ctx);
+    let shown = |filed: &String| {
+        let steps = match reader.sees_child(&Child::Entry(filed.clone()))? {
+            true => trail(ctx, filed)?,
+            false => None,
+        };
+        Ok((filed.clone(), steps))
+    };
+    addresses.iter().map(shown).collect()
 }
 
-fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
+pub(crate) fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
     let Ok(held) = holder(&Parent::Entry(address.to_owned())) else {
         return Ok(false);
     };
@@ -677,26 +786,30 @@ fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
 }
 
 pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(String, bool)>, Error> {
-    addresses
-        .iter()
-        .map(|held| Ok((held.clone(), holds_entries(ctx, held)?)))
-        .collect()
+    let reader = Reader::of(ctx);
+    let shown = |held: &String| {
+        let holds = match reader.sees_child(&Child::Entry(held.clone()))? {
+            true => holds_entries(ctx, held)?,
+            false => false,
+        };
+        Ok((held.clone(), holds))
+    };
+    addresses.iter().map(shown).collect()
 }
 
 pub(crate) fn arrivals(ctx: &QueryCtx, after: u64, limit: Option<u64>) -> Result<Arrivals, Error> {
     let last = LAST_ARRIVAL.get(ctx)?.unwrap_or(0);
     let limit = limit.unwrap_or(store::LISTED);
-    let arrived = match limit {
-        0 => Vec::new(),
-        limit => {
-            let since = ARRIVED.prefix_of(&after).start;
-            let scan = ARRIVED.prefix_of(&()).after(since).limit(limit);
-            ARRIVED
-                .scan(ctx, scan)?
-                .into_iter()
-                .map(|(number, address)| Arrival { number, address })
-                .collect()
+    let reader = Reader::of(ctx);
+    let mut arrived = Vec::new();
+    if limit > 0 {
+        let since = ARRIVED.prefix_of(&after).start;
+        let scan = ARRIVED.prefix_of(&()).after(since).limit(limit);
+        for (number, address) in ARRIVED.scan(ctx, scan)? {
+            if reader.sees_child(&Child::Entry(address.clone()))? {
+                arrived.push(Arrival { number, address });
+            }
         }
-    };
+    }
     Ok(Arrivals { arrived, last })
 }

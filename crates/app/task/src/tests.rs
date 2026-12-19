@@ -201,11 +201,20 @@ fn identity_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     identity_contract::mock::identity_role(&roster(), asked)
 }
 
+fn nothing_kept(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
+        panic!("task asks the workspace only whom it keeps a task for");
+    };
+    let kept = children.into_iter().map(|child| (child, None)).collect();
+    Ok(abi::encode(&hierarchy::Reply::Kept(kept)))
+}
+
 fn hosted() -> MockHost {
     let host = MockHost::default();
     {
         let mut held = host.borrow_mut();
         let siblings = &mut held.siblings;
+        siblings.insert(WORKSPACE.into(), Box::new(nothing_kept));
         siblings.insert(
             conversations::PROGRAM.into(),
             Box::new(conversations_answers),
@@ -336,7 +345,7 @@ fn a_network_with_no_params_numbers_from_one_and_zero_is_refused() {
 }
 
 #[test]
-fn init_registers_discussable_and_label_and_no_may_post() {
+fn init_registers_discussable_label_and_may_post() {
     let host = MockHost::default();
     host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
     let registered: Vec<conversations::Hooks> = sent_to(&host, conversations::PROGRAM)
@@ -348,7 +357,7 @@ fn init_registers_discussable_and_label_and_no_may_post() {
         .collect();
     assert_eq!(registered.len(), 1);
     assert!(registered[0].label.is_some());
-    assert!(registered[0].may_post.is_none());
+    assert!(registered[0].may_post.is_some());
 }
 
 #[test]

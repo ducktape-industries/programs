@@ -21,6 +21,23 @@ fn env() -> Env {
     }
 }
 
+fn nothing_kept(request: &[u8]) -> Result<Vec<u8>, Error> {
+    let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
+        panic!("pages asks the workspace only whom it keeps a page for");
+    };
+    let kept = children.into_iter().map(|child| (child, None)).collect();
+    Ok(abi::encode(&hierarchy::Reply::Kept(kept)))
+}
+
+fn host() -> MockHost {
+    let host = MockHost::default();
+    let workspace: ::program::Sibling = Box::new(|_, request| nothing_kept(request));
+    host.borrow_mut()
+        .siblings
+        .insert(WORKSPACE.into(), workspace);
+    host
+}
+
 fn send(host: &MockHost, op: Op) -> Result<(), Error> {
     host.attempt(|| Pages::execute(&host.exec(env()), op))
 }
@@ -69,7 +86,7 @@ fn walk(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
 
 #[test]
 fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended() {
-    let host = MockHost::default();
+    let host = host();
     send(&host, make(7)).unwrap();
     assert_eq!(told(&host), [registered(&["@ducktape-industries/pages/7"])]);
     send(&host, Op::RemovePage { page: 7 }).unwrap();
@@ -81,7 +98,7 @@ fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended() {
 
 #[test]
 fn the_pages_made_before_are_registered_a_page_at_a_time_then_pages_registers_all() {
-    let host = MockHost::default();
+    let host = host();
     for page in [7, 8, 9] {
         send(&host, make(page)).unwrap();
     }

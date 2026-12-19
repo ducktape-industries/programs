@@ -38,6 +38,14 @@ impl Now {
         addresses.iter().map(now).collect()
     }
 
+    pub(crate) fn asked_children(&self, children: &[Child]) -> Vec<Child> {
+        let now = |asked: &Child| match asked {
+            Child::Entry(address) => Child::Entry(self.asked_one(address)),
+            other => other.clone(),
+        };
+        children.iter().map(now).collect()
+    }
+
     pub(crate) fn program(&self, program: String) -> String {
         self.0.id(&program)
     }
@@ -92,6 +100,15 @@ impl Now {
                 name,
                 description,
                 parent,
+                spot: self.spot(spot)?,
+            },
+            Op::CreateKept {
+                name,
+                description,
+                spot,
+            } => Op::CreateKept {
+                name,
+                description,
                 spot: self.spot(spot)?,
             },
             Op::MoveFolder {

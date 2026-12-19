@@ -336,7 +336,9 @@ impl Sidebar {
                     _ => view.put_down(cx),
                 },
             );
-        let land = cx.listener(|view, _: &MouseUpEvent, _, cx| view.drop_row(cx));
+        let land = cx.listener(|view, event: &MouseUpEvent, window, cx| {
+            view.drop_row(event.position, window, cx)
+        });
         list.on_mouse_down(MouseButton::Left, hold)
             .on_mouse_move(drag)
             .on_mouse_up(MouseButton::Left, land)
@@ -354,6 +356,7 @@ impl Sidebar {
         let named = cx.listener(|view, _: &(), window, cx| view.named(window, cx));
         let label = match writing.naming {
             Naming::NewFolder(_) | Naming::Rename(_) => "Folder name",
+            Naming::NewKept => "Personal Workspace name",
             Naming::Describe(_) => "What goes in this folder",
         };
         let field = view::Input::new(NAMING, &writing.field, label)
@@ -636,6 +639,7 @@ impl Sidebar {
             Target::Folder(Some(_)) => "Folder",
             Target::Folder(None) => "New",
             Target::Item(_) => "Item",
+            Target::Leaving => "Leave Personal Workspace",
         };
         let popup = design::menu(MENU, label, at, theme)
             .active(menu.active)
@@ -644,6 +648,21 @@ impl Sidebar {
         Some(offers.fold(popup, |popup, offer| {
             let (slug, label, glyph) = match offer {
                 Offer::NewFolder => ("folder".to_owned(), "New folder".to_owned(), "folder"),
+                Offer::NewKept => (
+                    "personal".to_owned(),
+                    "New Personal Workspace".to_owned(),
+                    "lock",
+                ),
+                Offer::Leave => (
+                    "leave".to_owned(),
+                    "Move out, readable by others".to_owned(),
+                    "lock-open",
+                ),
+                Offer::Stay => (
+                    "stay".to_owned(),
+                    "Keep it in Personal Workspace".to_owned(),
+                    "lock",
+                ),
                 Offer::New(at) => {
                     let made = (self.creatables.rows.get(at))
                         .map_or_else(String::new, |row| row.label.to_lowercase());
@@ -676,7 +695,7 @@ impl Sidebar {
                 }
             };
             let danger = match offer {
-                Offer::Delete => true,
+                Offer::Delete | Offer::Leave => true,
                 Offer::Act(at) => {
                     (self.actables.rows.get(at)).is_some_and(|row| row.action == "delete")
                 }

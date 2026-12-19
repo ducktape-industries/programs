@@ -4045,6 +4045,7 @@ dependencies = [
  "borsh",
  "describe",
  "ducklink",
+ "identity-contract",
  "program 0.1.0",
  "programs-contract",
  "store 0.1.0",

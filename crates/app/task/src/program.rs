@@ -5,13 +5,15 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::attributed::index;
-use crate::discussed::{discussable, hearing, label, register, set_threads, withdraw_post_notices};
+use crate::discussed::{
+    discussable, hearing, label, may_post, register, set_threads, withdraw_post_notices,
+};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
     Opening, assign, brief, counts, file_by_status, first_number, hand, involved, kinded_links,
-    kinded_links_of, lines, link, link_kinds, link_label, link_stamps, links, newest_in_status,
-    newest_steps, note, number_from, numbered, open, participants, retitle, river, set_brief,
-    set_link_kind, set_now, set_status, steps, task, tasks, unlink,
+    kinded_links_of, lines, link, link_kinds, link_stamps, links, newest_in_status, newest_steps,
+    note, number_from, numbered, open, participants, retitle, river, set_brief, set_link_kind,
+    set_now, set_status, steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -32,6 +34,7 @@ impl Program for Task {
         number_from(ctx, first_number(params)?)?;
         register(ctx);
         subscribe(ctx);
+        crate::kept::keep(ctx);
         Ok(())
     }
 
@@ -40,6 +43,7 @@ impl Program for Task {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        crate::kept::op_writes(ctx, &op)?;
         match op {
             Op::Create {
                 title,
@@ -120,11 +124,13 @@ impl Program for Task {
                 conversation,
             } => hand(ctx, task, owner, conversation),
             Op::WithdrawPostNotices { limit } => withdraw_post_notices(ctx, limit).map(|_| ()),
+            Op::Kept { rest } => crate::kept::kept(ctx, &rest),
         }
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        Ok(match query {
+        crate::kept::query_reads(ctx, &query)?;
+        let reply = match query {
             Query::Task { task: id } => Reply::Task(task(ctx, id)?),
             Query::Tasks { status, page } => Reply::Tasks(tasks(ctx, status, &page)?),
             Query::Links { task, page } => Reply::Links(links(ctx, task, &page)?),
@@ -133,7 +139,7 @@ impl Program for Task {
             Query::Lines { page } => Reply::Lines(lines(ctx, &page)?),
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
-                    link_label(ctx, path)
+                    crate::kept::link_label(ctx, path)
                 })?)
             }
             Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
@@ -156,6 +162,13 @@ impl Program for Task {
             Query::KindedLinksOf { task, links, page } => {
                 Reply::KindedLinks(kinded_links_of(ctx, task, &links, &page)?)
             }
-        })
+            Query::Alone { rest, account } => {
+                Reply::Alone(crate::kept::alone(ctx, &rest, account)?)
+            }
+            Query::MayPost { kind, id, sender } => {
+                Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
+            }
+        };
+        crate::kept::reply_shown(ctx, reply)
     }
 }

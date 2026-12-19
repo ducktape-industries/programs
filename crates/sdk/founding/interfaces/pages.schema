@@ -2578,6 +2578,16 @@
               18,
               "RegisterExisting",
               "Op__RegisterExisting"
+            ],
+            [
+              19,
+              "Kept",
+              "Op__Kept"
+            ],
+            [
+              20,
+              "IndexWriters",
+              "Op__IndexWriters"
             ]
           ]
         }
@@ -2733,6 +2743,36 @@
               [
                 "list",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexWriters",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rest",
+                "String"
               ]
             ]
           }
@@ -3844,8 +3884,32 @@
               32,
               "PagesOf",
               "Query__PagesOf"
+            ],
+            [
+              33,
+              "Alone",
+              "Query__Alone"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Alone",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rest",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4652,8 +4716,25 @@
               27,
               "Spots",
               "Reply__Spots"
+            ],
+            [
+              28,
+              "Alone",
+              "Reply__Alone"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Alone",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
         }
       }
     ],
@@ -5017,6 +5098,10 @@
               [
                 "RegisterExisting",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "IndexWriters",
+                "bool"
               ]
             ]
           }
@@ -5713,6 +5798,18 @@
               [
                 "word/",
                 "()"
+              ],
+              [
+                "writer/",
+                "()"
+              ],
+              [
+                "writers-indexed",
+                "bool"
+              ],
+              [
+                "writers-walk",
+                "Option<Vec<u8>>"
               ],
               [
                 "handed-through",

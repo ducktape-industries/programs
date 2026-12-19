@@ -1,7 +1,7 @@
 //! What task answers conversations about a task's conversation, and what it sends there and to
 //! harness: its hooks, Follow, Retell, a notice per step that is no post (after Give for an owner
 //! told), the Delete of notices once sent for posts, Covers, CloseBound, BindFor and the Switch.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, invalid, unexpected_reply};
 use borsh::BorshSerialize;
 use conversations::{
     Access, Address, Hearing, Hooks, Label, Level, Notice, Posting, Readers, Switch, Tags,
@@ -35,7 +35,14 @@ pub(crate) fn hooks() -> Hooks {
             },
             &Reply::Discussable(None),
         ),
-        may_post: None,
+        may_post: Some(tags(
+            &Query::MayPost {
+                kind: kind.clone(),
+                id: id.clone(),
+                sender: Principal::Account(0),
+            },
+            &Reply::MayPost(false),
+        )),
         told: None,
         link: None,
         hand: None,
@@ -52,13 +59,17 @@ fn send(ctx: &ExecCtx, target: &str, op: &impl BorshSerialize) {
 }
 
 pub(crate) fn register(ctx: &ExecCtx) {
+    register_hooks(ctx);
+    register_hearing(ctx);
+    switch_threads(ctx, false);
+}
+
+pub(crate) fn register_hooks(ctx: &ExecCtx) {
     send(
         ctx,
         CONVERSATIONS,
         &conversations::Op::Register { hooks: hooks() },
     );
-    register_hearing(ctx);
-    switch_threads(ctx, false);
 }
 
 pub(crate) fn set_threads(ctx: &ExecCtx, on: bool) -> Result<(), Error> {
@@ -333,12 +344,17 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
     let Some(row) = TASKS.get(ctx, &task)? else {
         return Ok(None);
     };
-    let posting = match row.status.is_finished() {
-        true => Posting::Closed,
-        false => Posting::Anyone,
+    let keeper = crate::kept::keeper(ctx, task)?;
+    let posting = match (row.status.is_finished(), keeper) {
+        (true, _) => Posting::Closed,
+        (false, Some(_)) => Posting::Asked,
+        (false, None) => Posting::Anyone,
     };
     Ok(Some(Access {
-        readers: Readers::Anyone,
+        readers: match keeper {
+            Some(owner) => Readers::Peers(vec![owner]),
+            None => Readers::Anyone,
+        },
         group: None,
         posting,
         hears_posts: false,
@@ -359,10 +375,29 @@ pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hea
     }))
 }
 
+pub(crate) fn may_post(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    sender: &Principal,
+) -> Result<bool, Error> {
+    let (Some(task), Principal::Account(account)) = (task_of(kind, id), sender) else {
+        return Ok(false);
+    };
+    let Some(owner) = crate::kept::keeper(ctx, task)? else {
+        return Ok(false);
+    };
+    Ok(owner == *account)
+}
+
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
     let Some(task) = task_of(kind, id) else {
         return Ok(None);
     };
+    let shown = crate::kept::shown(ctx, task)?;
+    if !shown {
+        return Ok(None);
+    }
     let Some(row) = TASKS.get(ctx, &task)? else {
         return Ok(None);
     };

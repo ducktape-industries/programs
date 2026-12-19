@@ -102,6 +102,8 @@ pub struct Sidebar {
     #[serde(skip)]
     drag: Option<Drag>,
     #[serde(skip)]
+    leaving: Option<(Holding, Landing)>,
+    #[serde(skip)]
     drawn_rows: BTreeMap<String, Bounds<Pixels>>,
     #[serde(skip)]
     creatables: Creatables,
@@ -246,17 +248,20 @@ pub(crate) struct Menu {
     active: usize,
 }
 
-/// What a menu is opened on: a workspace folder (none for the + menu), or an item's line.
+/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, or a line
+/// let go out of a Personal Workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Folder(Option<u64>),
     Item(Picked),
+    Leaving,
 }
 
 /// What a menu offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Offer {
     NewFolder,
+    NewKept,
     New(usize),
     Rename,
     Describe,
@@ -265,13 +270,16 @@ pub(crate) enum Offer {
     Star,
     Act(usize),
     File,
+    Leave,
+    Stay,
 }
 
-/// What a name being written is for: a new folder under a folder or the top, or a folder's new
-/// name or description.
+/// What a name being written is for: a new folder under a folder or the top, a new Personal
+/// Workspace at the top, or a folder's new name or description.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Naming {
     NewFolder(Option<u64>),
+    NewKept,
     Rename(u64),
     Describe(u64),
 }
@@ -286,6 +294,7 @@ impl Writing {
     fn new_in(&self, holder: &Holder) -> bool {
         match (self.naming, holder) {
             (Naming::NewFolder(None), Holder::Top) => true,
+            (Naming::NewKept, Holder::Top) => true,
             (Naming::NewFolder(Some(parent)), Holder::Folder(folder)) => parent == *folder,
             _ => false,
         }
@@ -1362,6 +1371,7 @@ impl Sidebar {
     }
 
     fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leaving = None;
         if self.menu.take().is_some() {
             window.focus(LIST);
             cx.notify();
@@ -1371,15 +1381,18 @@ impl Sidebar {
     fn offers(&self, menu: &Menu) -> Vec<Offer> {
         let item = match &menu.target {
             Target::Folder(folder) => {
+                let kept = folder.is_none().then_some(Offer::NewKept);
                 let made = (0..self.creatables.rows.len()).map(Offer::New);
-                let mut offers: Vec<Offer> =
-                    std::iter::once(Offer::NewFolder).chain(made).collect();
+                let mut offers: Vec<Offer> = (std::iter::once(Offer::NewFolder).chain(kept))
+                    .chain(made)
+                    .collect();
                 if folder.is_some() {
                     offers.extend([Offer::Rename, Offer::Describe, Offer::Delete]);
                 }
                 return offers;
             }
             Target::Item(item) => item,
+            Target::Leaving => return vec![Offer::Leave, Offer::Stay],
         };
         let held = (self.rows.open).contains_key(&self.rows.key(&item.program, &item.item));
         let desk = (!held).then_some(Offer::Desk);
@@ -1407,6 +1420,13 @@ impl Sidebar {
                 }
                 self.follow_workspace(cx);
                 self.start_naming(Naming::NewFolder(parent), String::new(), window, cx);
+            }
+            (Offer::NewKept, Target::Folder(None)) => {
+                if self.mode != Mode::Workspace {
+                    self.pick_mode(0, cx);
+                }
+                self.follow_workspace(cx);
+                self.start_naming(Naming::NewKept, String::new(), window, cx);
             }
             (Offer::New(at), Target::Folder(folder)) => {
                 self.create(at, folder, cx);
@@ -1449,6 +1469,16 @@ impl Sidebar {
             }
             (Offer::Act(at), Target::Item(item)) => {
                 self.act(at, item, cx);
+                window.focus(LIST);
+            }
+            (Offer::Leave, Target::Leaving) => {
+                if let Some((held, landing)) = self.leaving.take() {
+                    self.landed(held, landing, cx);
+                }
+                window.focus(LIST);
+            }
+            (Offer::Stay, Target::Leaving) => {
+                self.leaving = None;
                 window.focus(LIST);
             }
             _ => {}
@@ -1549,6 +1579,11 @@ impl Sidebar {
                 parent,
                 spot: hierarchy::Spot::Last,
             },
+            Naming::NewKept => hierarchy::Op::CreateKept {
+                name: text,
+                description: String::new(),
+                spot: hierarchy::Spot::Last,
+            },
             Naming::Rename(folder) => hierarchy::Op::RenameFolder { folder, name: text },
             Naming::Describe(folder) => hierarchy::Op::DescribeFolder {
                 folder,
@@ -1625,7 +1660,7 @@ impl Sidebar {
         Some(down / tall)
     }
 
-    fn drop_row(&mut self, cx: &mut Context<Self>) {
+    fn drop_row(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(drag) = self.drag.take() else {
             return;
         };
@@ -1635,7 +1670,13 @@ impl Sidebar {
                 let writes = self.rows.placed(&key, &row);
                 self.write(writes, cx);
             }
-            (held, Some(Onto::Land(landing))) => self.landed(held, landing, cx),
+            (held, Some(Onto::Land(landing))) => match self.leaves_kept(&held, &landing) {
+                true => {
+                    self.leaving = Some((held, landing));
+                    self.open_menu(Target::Leaving, Some(at), window, cx);
+                }
+                false => self.landed(held, landing, cx),
+            },
             _ => {}
         }
     }

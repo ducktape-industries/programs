@@ -1562,6 +1562,7 @@ struct Tree {
     arrived: std::cell::RefCell<Vec<String>>,
     ungrouped: std::cell::RefCell<Vec<String>>,
     personal: std::cell::RefCell<Vec<String>>,
+    kept: std::cell::RefCell<std::collections::BTreeSet<u64>>,
 }
 
 impl Tree {
@@ -1628,7 +1629,8 @@ impl Tree {
             | hierarchy::Query::Arrivals { .. }
             | hierarchy::Query::Trails { .. }
             | hierarchy::Query::Ungrouped { .. }
-            | hierarchy::Query::Personal { .. } => None,
+            | hierarchy::Query::Personal { .. }
+            | hierarchy::Query::Kept { .. } => None,
         };
         let held = self.held.borrow();
         let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
@@ -1712,6 +1714,19 @@ impl Tree {
             hierarchy::Query::Personal { .. } => {
                 hierarchy::Reply::Personal(listed(self.personal.borrow().clone(), height))
             }
+            hierarchy::Query::Kept { children } => hierarchy::Reply::Kept(
+                (children.into_iter())
+                    .map(|child| {
+                        let owner = match &child {
+                            hierarchy::Child::Folder(folder) => {
+                                self.kept.borrow().contains(folder).then_some(7)
+                            }
+                            hierarchy::Child::Entry(_) => None,
+                        };
+                        (child, owner)
+                    })
+                    .collect(),
+            ),
         }
     }
 }
@@ -3541,5 +3556,73 @@ fn an_involved_place_dots_its_row_untagged_until_it_is_read_and_a_press_reads_it
     assert!(
         !rows.is_unread("chat", "general"),
         "read to its head, the dot goes"
+    );
+}
+
+#[test]
+fn the_plus_menu_names_a_new_personal_workspace_at_the_top() {
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Asked<Programs>>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_click("sidebar-new");
+    cx.run_until_parked();
+    cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
+    cx.run_until_parked();
+    assert!(cx.has_text("New Personal Workspace"));
+    cx.simulate_click("sidebar-menu/personal");
+    cx.run_until_parked();
+    assert_eq!(
+        view.read(|sidebar| sidebar.naming.as_ref().map(|writing| writing.naming)),
+        Some(crate::Naming::NewKept),
+        "a Personal Workspace is named at once, at the top"
+    );
+    assert!(cx.find("folder-naming").is_some());
+}
+
+#[test]
+fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so() {
+    use view::methods::Submit;
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "mine"));
+    tree.put(Parent::Top, folder(2, "shared"));
+    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
+    tree.kept.borrow_mut().insert(1);
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert!(
+        cx.find("folder-1-kept").is_some(),
+        "a Personal Workspace wears its lock"
+    );
+    assert!(cx.find("folder-2-kept").is_none());
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 80.), (200., 40.));
+    cx.simulate_bounds("bounds-folder-2", (0., 120.), (200., 40.));
+    let_go(&mut cx, ("filed-chat/notes", 100.), ("folder-2", 140.));
+    assert!(
+        cx.host().requests::<Submit<Hierarchy>>().is_empty(),
+        "nothing leaves a Personal Workspace on a drop alone"
+    );
+    assert!(cx.find("sidebar-menu/leave").is_some());
+    cx.simulate_click("sidebar-menu/leave");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<Hierarchy>>(),
+        [hierarchy::Op::File {
+            filings: vec![hierarchy::Filing {
+                address: "chat/notes".to_owned(),
+                parent: Parent::Folder(2),
+                spot: hierarchy::Spot::Last,
+            }]
+        }]
     );
 }

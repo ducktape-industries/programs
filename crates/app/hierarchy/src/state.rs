@@ -1,10 +1,10 @@
 //! Every table the workspace keeps: folders, entries and each level's order, folders by name, each
-//! filed entry's arrival, and what programs register: by address, Ungrouped, per member, and which
-//! programs register every resource of theirs.
+//! filed entry's arrival, what programs register (by address, Ungrouped, per member, which register
+//! every resource), each kept folder's owner and each program's keep hooks.
 use ::program::{AccountNumber, Range};
 use store::{Item, KeyCodec, Map, Set};
 
-use crate::{Child, Entry, Folder, FolderId, Registered};
+use crate::{Child, Entry, Folder, FolderId, Hooks, Registered};
 
 pub const NEXT: Item<FolderId> = Item::new("next");
 pub const FOLDERS: Map<FolderId, Folder> = Map::new("f/");
@@ -19,6 +19,8 @@ pub const LAST_REGISTERED: Item<u64> = Item::new("registered");
 pub const UNGROUPED: Set<(String, String)> = Set::new("u/");
 pub const PERSONAL: Set<(AccountNumber, u64, String)> = Set::new("p/");
 pub const REGISTERS: Set<String> = Set::new("s/");
+pub const KEPT_FOLDERS: Map<FolderId, AccountNumber> = Map::new("k/");
+pub const KEEPING: Map<String, Hooks> = Map::new("h/");
 
 pub const FOLDER_ROW: u8 = 0;
 pub const ENTRY_ROW: u8 = 1;
@@ -41,6 +43,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     UNGROUPED.table(),
     PERSONAL.table(),
     REGISTERS.table(),
+    KEPT_FOLDERS.table(),
+    KEEPING.table(),
 ];
 
 /// What a level's rows sit under, as their key: an entry by its program and the rest of its address.

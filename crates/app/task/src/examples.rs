@@ -182,6 +182,14 @@ pub(crate) fn hearing() -> Query {
     }
 }
 
+pub(crate) fn may_post() -> Query {
+    Query::MayPost {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+        sender: ::program::Principal::Account(15),
+    }
+}
+
 pub(crate) fn label() -> Query {
     Query::Label {
         kind: crate::TASK.into(),
@@ -292,5 +300,18 @@ pub(crate) fn open_under() -> Op {
         ],
         brief: "A task made in a work room sits under that room in Workspace.".into(),
         parent: "chat/channel-18df9127f1a3eef4-1792310773949584".into(),
+    }
+}
+
+pub(crate) fn kept() -> Op {
+    Op::Kept {
+        rest: "1610".into(),
+    }
+}
+
+pub(crate) fn alone() -> Query {
+    Query::Alone {
+        rest: "1610".into(),
+        account: 15,
     }
 }

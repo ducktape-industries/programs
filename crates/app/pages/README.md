@@ -57,6 +57,9 @@ and the word index by place first).
   (`Held`, `Handed`) gives each note to conversations as a message under its block's part and each
   follower as a conversations follower, and then these rows go. `thread/` and `note/`, the rows
   older still, must be empty before the stream starts.
+- `writer/`, `writers-indexed`: each page with each account that has written it, put by every
+  `Edit` and `WriteMarkdown` and every closed run, and by `IndexWriters` for the edits made before;
+  and whether that walk has reached its end.
 
 The log and the feed keep an entry for 256 blocks after it lands (`KEPT_FOR_THE_FRAME_ANCHOR_WINDOW`),
 the anchor window a frame lands within (core `crates/kernel/host` `ANCHOR_WINDOW`). Each write
@@ -187,13 +190,21 @@ this one.
   registers each live page for everyone with the program filling the hierarchy role; the call that
   reaches the end also sends `RegistersAll`, so the workspace may sweep the entries of pages
   removed before. Answers the cursor for `list.after`, null once the walk is done.
+- `IndexWriters { limit }` — anyone. Walks `author/` in page, block and author order, `limit`
+  rows a call (0 is refused), and puts each page's writer in `writer/`. pages keeps where the walk
+  stands in `writers-walk`, so no caller ends it early; the call that reaches the end sets
+  `writers-indexed`. Answers whether the walk has passed every row, true at once after that.
+- `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
+  into or came out of a Personal Workspace: pages retells conversations, which reads the page's
+  access again.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
   there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
-  and the hand stream while pages holds notes from before; its switches: `NotifyParent` on, so a
+  and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
   block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
   it); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
-  access there: anyone reads; anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
-  (only `a`), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
+  access there: anyone reads and anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
+  (only `a`), a page in a Personal Workspace is read by its owner alone and asks `MayPost` (its
+  owner alone), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
   conversation.
 - `Handed { through }` — conversations alone. Lets go of the rows conversations took from `Held`
   up to `through`, sends each follower it passes as a conversations `Follow`, and has
@@ -212,7 +223,33 @@ mentioned them. Attribution records only who was added or withdrawn, so a mentio
 through later edits, moves or rebases is told once. Other edits wake no one: an agent reads
 `Behind` and `Unseen` and then sends `Seen`.
 
-## Queries (anyone)
+## Pages kept in a Personal Workspace
+
+A page filed in a Personal Workspace (`crates/app/hierarchy/README.md`, Kept folders) is read and
+changed by that workspace's owner alone. pages asks the program filling the hierarchy role `kept`
+for the page's address each time, keeps no copy of the answer, and decides at its one boundary,
+`crates/app/pages/src/kept.rs`, which every op and query passes:
+
+- every op that writes a page (`Edit`, `Freeze`, `Seen`, `RemovePage`, `MovePage` and the page it
+  moves under, `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else;
+- every query naming a page is refused to any reader but its owner and the chain, read for the
+  account its key acts or reads as (identity-contract `Reading`); every listing (`Placed`, `Tree`,
+  `PagesOf`, `Spots`, `SpotsOf`, `Search`, `Behind`) leaves it out, and `LinkPreviews`, `Label` and
+  `PartLabel` answer no title for it;
+- `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
+  owner alone, so its conversation is the owner's alone; the workspace's `Kept` has pages retell
+  conversations as it goes in or comes out.
+
+`Alone { rest, account }` is the workspace's question before a page goes in: the account made the
+page and is its one writer, as its `Home` page or by `writer/` for a shared page (false until
+`IndexWriters` has walked the edits made before). The other hooks conversations asks (`Hearing`,
+`PlaceOf`, `Link`, `Held`, `Holds`) and `Shapes`, by hash, answer as before. The boundary itself
+(whom the workspace keeps an address for, whether a reader sees it, which ops tell) is
+`hierarchy::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
+addresses, `Alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads
+every page.
+
+## Queries (anyone, but a kept page's owner alone)
 
 Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 

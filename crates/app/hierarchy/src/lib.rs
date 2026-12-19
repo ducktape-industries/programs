@@ -3,6 +3,8 @@
 //! top, a folder or another entry, in its place among its siblings (README.md).
 mod address;
 mod examples;
+mod keep;
+pub mod keeping;
 mod now;
 mod order;
 mod program;
@@ -11,6 +13,8 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_kept;
 #[cfg(test)]
 mod tests_registered;
 
@@ -143,40 +147,54 @@ pub struct Registered {
     pub number: u64,
 }
 
+/// The variant tags of one of a program's own queries: the tag it is asked by and the tag it answers with.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Tags {
+    pub query: u8,
+    pub reply: u8,
+}
+
+/// What a program names, as itself, so its resources go into kept folders: its query asked whether one account alone holds one, and its op sent when one goes in or comes out.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Hooks {
+    pub alone: Tags,
+    pub kept: u8,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The folder tree people browse to find the network's rooms, pages and other resources. Use it whenever you make something others should find again, and to find where related work lives. Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders and entries in one order. A resource no entry names is Ungrouped. File a new resource where it belongs with file or file_by_path: read the folders' names and descriptions with level first, and make a folder only when none fits."
+    "The folder tree people browse to find the network's rooms, pages and other resources. Use it whenever you make something others should find again, and to find where related work lives. Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders and entries in one order. A resource no entry names is Ungrouped. A kept folder (a Personal Workspace) and what sits within it are read and changed by its owner alone. File a new resource where it belongs with file or file_by_path: read the folders' names and descriptions with level first, and make a folder only when none fits."
 )]
 pub enum Op {
-    #[tool_op(description = "Make a folder under the top (parent null) or a folder, at spot among what sits there, folders and entries alike. A blank name is refused. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
+    #[tool_op(description = "Make a folder under the top (parent null) or a folder, at spot among what sits there, folders and entries alike. A blank name is refused. Within a kept folder, its owner alone makes one. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
     CreateFolder {
         name: String,
         description: String,
         parent: Option<FolderId>,
         spot: Spot,
     },
-    #[tool_op(description = "Rename a folder; a blank name is refused, the same name writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::rename_folder)]
+    #[tool_op(description = "Rename a folder; a blank name is refused, the same name writes nothing. Within a kept folder, its owner alone renames it. Any account of this network; one of a linked network is refused.", example = crate::examples::rename_folder)]
     RenameFolder { folder: FolderId, name: String },
-    #[tool_op(description = "Set a folder's one-line description, what belongs in it; the same text writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::describe_folder)]
+    #[tool_op(description = "Set a folder's one-line description, what belongs in it; the same text writes nothing. Within a kept folder, its owner alone sets it. Any account of this network; one of a linked network is refused.", example = crate::examples::describe_folder)]
     DescribeFolder {
         folder: FolderId,
         description: String,
     },
-    #[tool_op(description = "Move a folder under the top (parent null) or another folder, at spot among what sits there, folders and entries alike; a folder is never moved into itself or a folder it holds. Any account of this network; one of a linked network is refused.", example = crate::examples::move_folder)]
+    #[tool_op(description = "Move a folder under the top (parent null) or another folder, at spot among what sits there, folders and entries alike; a folder is never moved into itself or a folder it holds. A kept folder stays at the top, no folder goes into or out of one, and within one its owner alone moves. Any account of this network; one of a linked network is refused.", example = crate::examples::move_folder)]
     MoveFolder {
         folder: FolderId,
         parent: Option<FolderId>,
         spot: Spot,
     },
-    #[tool_op(description = "Delete a folder that holds no folder; one that does is refused. The entries it held are taken out, so they are Ungrouped, and filing one again places it anew. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
+    #[tool_op(description = "Delete a folder that holds no folder; one that does is refused. The entries it held are taken out, so they are Ungrouped, and filing one again places it anew. Within a kept folder, its owner alone deletes, and only a folder holding nothing, so nothing in it is shown to others. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
     DeleteFolder { folder: FolderId },
-    #[tool_op(description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among what sits there, folders and entries alike; one already filed moves. An address not in its one spelling, a folder that does not exist, an entry put under itself or an entry it holds, a resource registered for its members alone, or, of a program that registers every resource, an address or entry parent no registration covers refuses the whole. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
+    #[tool_op(description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among what sits there, folders and entries alike; one already filed moves. An address not in its one spelling, a folder that does not exist, an entry put under itself or an entry it holds, a resource registered for its members alone, or, of a program that registers every resource, an address or entry parent no registration covers refuses the whole. Into, within or out of a kept folder its owner alone files; an entry going in or out holds no entries, one going in is its owner's alone as its program's keep hooks say, and its program is told. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
     File { filings: Vec<Filing> },
-    #[tool_op(description = "Take resources out of the hierarchy: each is Ungrouped again, and the entries filed under it stay under it. One not filed writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile)]
+    #[tool_op(description = "Take resources out of the hierarchy: each is Ungrouped again, and the entries filed under it stay under it. One not filed writes nothing. Out of a kept folder its owner alone takes one, holding no entries, and its program is told. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile)]
     Unfile { addresses: Vec<String> },
-    #[tool_op(description = "File a resource last in the folder a path of folder names leads to from the top, making each folder the path names that does not exist yet, last among its siblings; with no names it goes last at the top. Where two folders share a name, the one made first is taken. Any account of this network; one of a linked network is refused.", example = crate::examples::file_by_path)]
+    #[tool_op(description = "File a resource last in the folder a path of folder names leads to from the top, making each folder the path names that does not exist yet, last among its siblings; with no names it goes last at the top. Where two folders share a name, the one made first is taken. Another account's kept folders are passed over. Any account of this network; one of a linked network is refused.", example = crate::examples::file_by_path)]
     FileByPath {
         address: String,
         folders: Vec<String>,
@@ -193,6 +211,14 @@ pub enum Op {
     Sweep { program: String, page: PageRequest },
     #[tool_op(description = "Carry resources of the sending program's own as it moves them: for each (from, to), whatever is at to and under its path is ended first, as end ends it; then from and every address under its path (from followed by /) take the new path, keeping where each is filed, its place, what is filed under it and its registration. Both addresses name the sending program, and only it sends this.", example = crate::examples::moved)]
     Moved { moves: Vec<(String, String)> },
+    #[tool_op(description = "Make a kept folder, shown to people as a Personal Workspace, at the top at spot among what sits there: only the account that makes it reads and changes it and everything within it, and every other account's reads of the workspace leave it out. A blank name is refused. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_kept)]
+    CreateKept {
+        name: String,
+        description: String,
+        spot: Spot,
+    },
+    #[tool_op(description = "From a program, as itself: name the query the workspace asks before one of its resources goes into a kept folder, [alone.query] ++ borsh((rest of its address, account)) answered [alone.reply] ++ borsh(bool), whether that account alone holds it; and the op it is sent when one goes in or comes out, [kept] ++ borsh(rest of its address). A program that names none keeps its resources out of kept folders.", example = crate::examples::keep)]
+    Keep { hooks: Hooks },
 }
 
 #[derive(
@@ -210,27 +236,27 @@ pub enum Op {
 pub enum Query {
     #[ask(Reply::Level(PageResponse<Placed>))]
     #[reads(state::ORDER, state::FOLDERS, state::ENTRIES)]
-    #[tool_query(description = "A page of what sits under the top, a folder or an entry, in its one order of folders and entries. A folder that does not exist is refused.", example = crate::examples::level)]
+    #[tool_query(description = "A page of what sits under the top, a folder or an entry, in its one order of folders and entries. A folder that does not exist is refused, and so is a level within another account's kept folder; at the top, another account's kept folders are left out.", example = crate::examples::level)]
     Level { parent: Parent, page: PageRequest },
     #[ask(Reply::Where(Vec<(String, Option<Parent>)>))]
     #[reads(state::ENTRIES, state::FOLDERS)]
-    #[tool_query(description = "Where each address asked is filed, in the order asked: what it sits under, or null for one that is Ungrouped (never filed, unfiled, or in a folder since deleted).", example = crate::examples::where_filed)]
+    #[tool_query(description = "Where each address asked is filed, in the order asked: what it sits under, or null for one that is Ungrouped (never filed, unfiled, or in a folder since deleted), and for one within another account's kept folder.", example = crate::examples::where_filed)]
     Where { addresses: Vec<String> },
     #[ask(Reply::Folder(Option<Folder>))]
     #[reads(state::FOLDERS)]
-    #[tool_query(description = "One folder by number; null for none.", example = crate::examples::folder)]
+    #[tool_query(description = "One folder by number; null for none, and for one within another account's kept folder.", example = crate::examples::folder)]
     Folder { folder: FolderId },
     #[ask(Reply::Holds(Vec<(String, bool)>))]
     #[reads(state::ORDER)]
-    #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not.", example = crate::examples::holds)]
+    #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not. One within another account's kept folder answers false.", example = crate::examples::holds)]
     Holds { addresses: Vec<String> },
     #[ask(Reply::Arrivals(Arrivals))]
     #[reads(state::ARRIVED, state::LAST_ARRIVAL)]
-    #[tool_query(description = "The entries filed since arrival number after, oldest first, at most limit of them (the store's page if omitted), and last, the number the newest arrival took. An entry's first filing takes the next number; moving keeps it; unfiling drops it, and filing again takes a new one. limit 0 answers last alone.", example = crate::examples::arrivals)]
+    #[tool_query(description = "The entries filed since arrival number after, oldest first, at most limit of them (the store's page if omitted), and last, the number the newest arrival took. An entry's first filing takes the next number; moving keeps it; unfiling drops it, and filing again takes a new one. limit 0 answers last alone. Entries within another account's kept folder are left out.", example = crate::examples::arrivals)]
     Arrivals { after: u64, limit: Option<u64> },
     #[ask(Reply::Trails(Vec<(String, Option<Vec<Step>>)>))]
     #[reads(state::ENTRIES, state::FOLDERS)]
-    #[tool_query(description = "Where each address asked sits, in the order asked: every folder (with its name) and entry it is within, from the top down, the one it sits right under last; empty for one filed at the top, null for one that is Ungrouped. An entry filed under an Ungrouped entry answers from that entry down.", example = crate::examples::trails)]
+    #[tool_query(description = "Where each address asked sits, in the order asked: every folder (with its name) and entry it is within, from the top down, the one it sits right under last; empty for one filed at the top, null for one that is Ungrouped. An entry filed under an Ungrouped entry answers from that entry down. Null for one within another account's kept folder.", example = crate::examples::trails)]
     Trails { addresses: Vec<String> },
     #[ask(Reply::Ungrouped(PageResponse<String>))]
     #[reads(state::UNGROUPED)]
@@ -243,6 +269,10 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Kept(Vec<(Child, Option<AccountNumber>)>))]
+    #[reads(state::KEPT_FOLDERS, state::FOLDERS, state::ENTRIES)]
+    #[tool_query(description = "For each folder or entry asked, in the order asked, the account whose kept folder (Personal Workspace) it sits within, or null: what that account alone reads and changes. Answered for anyone.", example = crate::examples::kept)]
+    Kept { children: Vec<Child> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -255,6 +285,7 @@ pub enum Reply {
     Trails(Vec<(String, Option<Vec<Step>>)>),
     Ungrouped(PageResponse<String>),
     Personal(PageResponse<String>),
+    Kept(Vec<(Child, Option<AccountNumber>)>),
 }
 
 pub fn tell_the_workspace(ctx: &::program::ExecCtx, op: &Op) {
@@ -323,6 +354,14 @@ pub fn describe(op: &Op) -> describe::Description {
             "Move resources in the workspace".to_owned(),
             vec![field("resources", Value::count(moves.len() as u64))],
         ),
+        Op::CreateKept { name, .. } => (
+            "Make a Personal Workspace".to_owned(),
+            vec![field("name", Value::text(name.clone()))],
+        ),
+        Op::Keep { .. } => (
+            "Let its resources go into Personal Workspaces".to_owned(),
+            vec![],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -345,7 +384,9 @@ fn op_variants_only_append() {
             "End",
             "RegistersAll",
             "Sweep",
-            "Moved"
+            "Moved",
+            "CreateKept",
+            "Keep"
         ]
     );
 }
@@ -362,7 +403,8 @@ fn query_and_reply_variants_only_append() {
             "Arrivals",
             "Trails",
             "Ungrouped",
-            "Personal"
+            "Personal",
+            "Kept"
         ]
     );
     assert_eq!(
@@ -375,7 +417,8 @@ fn query_and_reply_variants_only_append() {
             "Arrivals",
             "Trails",
             "Ungrouped",
-            "Personal"
+            "Personal",
+            "Kept"
         ]
     );
     assert_eq!(describe::variants::<Step>(), ["Folder", "Entry"]);

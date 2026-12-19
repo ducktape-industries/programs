@@ -1,6 +1,6 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Child, Filing, Op, PageRequest, Parent, Query, Registration, Spot};
+use crate::{Child, Filing, Hooks, Op, PageRequest, Parent, Query, Registration, Spot, Tags};
 
 pub(crate) fn create_folder() -> Op {
     Op::CreateFolder {
@@ -182,5 +182,34 @@ pub(crate) fn personal() -> Query {
             after: None,
             limit: Some(20),
         },
+    }
+}
+
+pub(crate) fn create_kept() -> Op {
+    Op::CreateKept {
+        name: "Personal Workspace".into(),
+        description: "What I alone read".into(),
+        spot: Spot::Last,
+    }
+}
+
+pub(crate) fn keep() -> Op {
+    Op::Keep {
+        hooks: Hooks {
+            alone: Tags {
+                query: 31,
+                reply: 30,
+            },
+            kept: 20,
+        },
+    }
+}
+
+pub(crate) fn kept() -> Query {
+    Query::Kept {
+        children: vec![
+            Child::Folder(4),
+            Child::Entry("@ducktape-industries/pages/1796975457".into()),
+        ],
     }
 }

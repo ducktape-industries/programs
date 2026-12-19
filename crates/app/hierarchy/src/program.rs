@@ -1,14 +1,16 @@
 //! The program: one match over every op and one over every query, each handed to its rule with
 //! its addresses read under their programs' ids now, and a program's rename moving the entries
-//! that name it.
+//! that name it and its keep hooks.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
+use crate::keep::{keep, kept_for};
 use crate::now::Now;
 use crate::registered::{end, moved, personal, register, registers_all, sweep, ungrouped};
 use crate::rules::{
-    arrivals, create_folder, delete_folder, describe_folder, file, file_by_path, folder, holding,
-    level, migrate_order, move_folder, rename_folder, renamed, trails, unfile, where_filed,
+    arrivals, create_folder, create_kept, delete_folder, describe_folder, file, file_by_path,
+    folder, holding, level, migrate_order, move_folder, rename_folder, renamed, trails, unfile,
+    where_filed,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -34,7 +36,8 @@ impl Program for Hierarchy {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        renamed(ctx, from, to)
+        renamed(ctx, from, to)?;
+        crate::keep::renamed(ctx, from, to)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -65,6 +68,12 @@ impl Program for Hierarchy {
             Op::RegistersAll => registers_all(ctx),
             Op::Sweep { program, page } => sweep(ctx, &program, &page),
             Op::Moved { moves } => moved(ctx, &moves),
+            Op::CreateKept {
+                name,
+                description,
+                spot,
+            } => create_kept(ctx, &name, &description, &spot).map(|_| ()),
+            Op::Keep { hooks } => keep(ctx, hooks),
         }
     }
 
@@ -93,11 +102,15 @@ impl Program for Hierarchy {
                 Reply::Ungrouped(ungrouped(ctx, &program, &page)?)
             }
             Query::Personal { account, page } => Reply::Personal(personal(ctx, account, &page)?),
+            Query::Kept { children } => {
+                let now = Now::read(ctx)?.asked_children(&children);
+                Reply::Kept(as_asked(children, kept_for(ctx, &now)?))
+            }
         })
     }
 }
 
-fn as_asked<T>(asked: Vec<String>, answers: Vec<(String, T)>) -> Vec<(String, T)> {
+fn as_asked<K, T>(asked: Vec<K>, answers: Vec<(K, T)>) -> Vec<(K, T)> {
     asked
         .into_iter()
         .zip(answers)

@@ -197,6 +197,7 @@ fn note_edits(
         let still_there = BLOCKS.has(ctx, &(page, block));
         if still_there {
             AUTHORS.put(ctx, &(page, block, by), &Authored { to_seq: seq, run });
+            crate::state::WRITERS.insert(ctx, &(page, by));
         }
     }
 }

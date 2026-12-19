@@ -2,7 +2,7 @@
 
 `ducktape-industries/hierarchy`, shown to people as Workspace, keeps the one hierarchy every account of the network shares: folders,
 and entries that name resources, each placed under the top, a folder or another entry, in its own
-place among its siblings. Everyone sees the same hierarchy. Each program registers the resources it
+place among its siblings. Everyone sees the same hierarchy, but for kept folders (Personal Workspaces), each read by its owner alone. Each program registers the resources it
 makes and ends the ones it removes, so the workspace knows what exists without reading any program:
 a resource registered for everyone and filed nowhere is Ungrouped (`ungrouped`), and one registered
 for its few members alone, a direct room, is listed for each of them (`personal`) and never
@@ -40,7 +40,7 @@ addresses `end` and `moved` name, and the program `sweep` and `ungrouped` name a
 
 ## Ops
 
-Every op is for any account of this network. An account of a linked network (its number carries
+Every op but `keep` is for any account of this network, and within a kept folder for its owner alone. An account of a linked network (its number carries
 `abi::FOREIGN`) is refused: the hierarchy is this network's own.
 
 - `create_folder {name, description, parent, spot}`: a folder under the top (`parent` null) or a
@@ -82,10 +82,46 @@ Every op is for any account of this network. An account of a linked network (its
   removes) and takes out each left in a deleted folder. Answers the next cursor, null at the end.
 - `migrate_order`: retired, and refused. It once moved each level's rows, kept with the folders
   apart from the entries, into the one order; its place is kept so its number is never reused.
+- `create_kept {name, description, spot}`: a kept folder at the top, at `spot` among what sits
+  there (Kept folders, below). Returns its number.
+- `keep {hooks}`: from a program, as itself: the hooks by which its resources go into kept folders.
 
 A `spot` is `first`, `last`, `after` a sibling or `before` one, a folder or an entry alike, under
 the same parent; a sibling under another parent is refused. `last` is after everything there, so a
 new folder made last goes after the entries already there.
+
+## Kept folders
+
+A kept folder, shown to people as a Personal Workspace (`create_kept`), sits at the top and is kept
+for the account that made it: what sits within it, folders and entries at any depth, is read and
+changed by that account alone. It is a query gate, the workspace's own and that of each program
+whose resources go in, not secrecy: a node that reads the chain's blocks reads it all.
+
+- **Who reads.** A query is read for the account its signing key acts as (else reads as), for an
+  asking program's own account, or for the chain itself, which reads everything (`Reading` in
+  `crates/system/identity/contract/src/lib.rs`). For any other reader, `level` refuses a level
+  within another account's kept folder and leaves that folder out of the top; `where`, `trails`
+  and `folder` answer null, `holds` false, and `arrivals` leave its entries out. `kept` answers
+  anyone: a resource's program and a view read it to know who alone reads the resource.
+- **Who writes.** Only the owner makes, renames, describes, moves or deletes a folder within it,
+  and files or unfiles an entry within it. A kept folder stays at the top. A folder never goes
+  into or out of one, and an entry does only while it holds no entries. A folder within one, the
+  kept folder included, is deleted only once it holds nothing, so deleting never shows anything to
+  others. `file_by_path` passes over another account's kept folders, and a registration's `under`
+  never files into one, since the registering program is not its owner.
+- **Going in.** An entry goes in only when its program says the owner alone holds it. The program
+  names, as itself, with `keep {hooks}`, a query of its own the workspace asks as
+  `[alone.query] ++ borsh((rest, account))`, answered `[alone.reply] ++ borsh(bool)`, where `rest`
+  is the address after the program's id. A program that names none keeps its resources out.
+- **Told.** When an entry goes in or comes out (`file`, `unfile`, or a program's `end` or
+  members-only `register` taking it out), the workspace sends its program the op
+  `[kept] ++ borsh(rest)`, so the program reads `kept` again for who reads it and tells
+  conversations. An entry taken out is read by everyone again. A kept page its program ends while
+  pages sit under it leaves those pages Ungrouped, read by everyone: `end` never refuses.
+- **One boundary.** `hierarchy::keeping` (`src/keeping.rs`) is the boundary every program whose
+  resources go in uses: it asks `kept`, decides whether a reader sees a resource
+  (identity-contract `Reading::sees`), filters a listing and sends `keep`. Each program keeps only
+  its address, its `Alone` answer and which of its ops and queries name which resource.
 
 ## Its role
 
@@ -128,6 +164,10 @@ in the commit's step order.
   An entry's first filing takes the next number; moving it keeps it; unfiling drops it, and filing
   it again takes a new one. `limit` 0 answers `last` alone, so a reader starting fresh begins at
   the end without reading what came before.
+- `kept {children}`: for each folder or entry asked, in order, the account whose kept folder it
+  sits within, or null. Answered for anyone.
+
+Every other query leaves out what sits within another account's kept folder (Kept folders, above).
 
 ## A program's rename
 
@@ -136,7 +176,7 @@ names `from` takes the same path under `to`, keeping its place, and every entry 
 `from` moves under its new address, whether that entry is filed or not: a level keys its rows'
 holder entry by program and rest of path, so one prefix scan finds them all. Each moved entry keeps
 its arrival number under its new address. Its registrations move the same way, and a program that
-registered all still does under its new name.
+registered all still does under its new name. Its keep hooks move to its new name too.
 
 ## Tables
 
@@ -145,4 +185,4 @@ level's rows in one order (holder, position, child), `n/` folders by parent and 
 arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
 number by program and rest of path, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
-resources by account and newest number, `s/` the programs that register every resource.
+resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id.

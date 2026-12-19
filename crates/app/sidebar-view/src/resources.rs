@@ -29,6 +29,7 @@ pub(crate) enum Line {
         folder: u64,
         name: String,
         unfolded: bool,
+        kept: bool,
     },
     Filed {
         address: String,
@@ -179,16 +180,36 @@ pub(crate) fn line(
             return head.into_any_element();
         }
         Line::Naming => return div().into_any_element(),
-        Line::Shelf { name, unfolded } => {
-            folder(id.clone(), name, *unfolded, depth, active, ladder, theme)
-        }
-        Line::Folder { name, unfolded, .. } => {
-            folder(id.clone(), name, *unfolded, depth, active, ladder, theme)
-        }
+        Line::Shelf { name, unfolded } => folder(
+            id.clone(),
+            name,
+            *unfolded,
+            false,
+            depth,
+            active,
+            ladder,
+            theme,
+        ),
+        Line::Folder {
+            name,
+            unfolded,
+            kept,
+            ..
+        } => folder(
+            id.clone(),
+            name,
+            *unfolded,
+            *kept,
+            depth,
+            active,
+            ladder,
+            theme,
+        ),
         Line::Ungrouped { unfolded, .. } => folder(
             id.clone(),
             UNGROUPED,
             *unfolded,
+            false,
             depth,
             active,
             ladder,
@@ -348,10 +369,20 @@ fn marked<E: Styled>(line: E, landing: Option<Mark>, theme: &Theme) -> E {
     }
 }
 
+fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let lock = design::icon("lock", ladder.icon_row);
+    div()
+        .id(SharedString::from(format!("{id}-kept")))
+        .aria_label("Only you can read what is here")
+        .child(design::sidebar_lead(lock, false, theme))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn folder(
     id: String,
     name: &str,
     unfolded: bool,
+    kept: bool,
     depth: usize,
     active: bool,
     ladder: &Ladder,
@@ -360,6 +391,7 @@ fn folder(
     design::sidebar_folder(id.clone(), active, depth, ladder, theme)
         .aria_expanded(unfolded)
         .child(design::sidebar_folder_name(name.to_owned(), false, theme))
+        .children(kept.then(|| kept_mark(&id, ladder, theme)))
         .child(design::sidebar_fold(
             format!("{id}-fold"),
             unfolded,

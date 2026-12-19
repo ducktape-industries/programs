@@ -631,6 +631,11 @@
               20,
               "RegisterExisting",
               "Op__RegisterExisting"
+            ],
+            [
+              21,
+              "Kept",
+              "Op__Kept"
             ]
           ]
         }
@@ -760,6 +765,21 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rest",
+                "String"
               ]
             ]
           }
@@ -1737,8 +1757,37 @@
               20,
               "KindedLinksOf",
               "Query__KindedLinksOf"
+            ],
+            [
+              21,
+              "Alone",
+              "Query__Alone"
+            ],
+            [
+              22,
+              "MayPost",
+              "Query__MayPost"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Alone",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rest",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1961,6 +2010,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MayPost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "sender",
+                "Principal"
               ]
             ]
           }
@@ -2231,6 +2303,16 @@
               14,
               "KindedLinks",
               "Reply__KindedLinks"
+            ],
+            [
+              15,
+              "Alone",
+              "Reply__Alone"
+            ],
+            [
+              16,
+              "MayPost",
+              "Reply__MayPost"
             ]
           ]
         }
@@ -2243,6 +2325,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Alone",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -2375,6 +2469,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MayPost",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
