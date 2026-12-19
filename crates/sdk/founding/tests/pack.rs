@@ -30,6 +30,7 @@ fn parts(dir: &Path) -> Vec<OsString> {
         ("--schema", "chat.schema"),
         ("--tools", "chat.tools"),
         ("--flushes", "chat.flushes"),
+        ("--protocols", "chat.protocols"),
         ("--guide", "chat.guide"),
     ];
     named

@@ -1016,7 +1016,7 @@ fn creating_a_repository_validates_its_name_then_shows_the_submission() {
     cx.simulate_click("forge-new-repo-submit");
     cx.run_until_parked();
     assert!(
-        cx.has_text("A repository name is letters, digits, dot, dash or underscore"),
+        cx.has_text("A repository name is letters, digits, dots, underscores or hyphens, not starting with a dot or ending in .git, alone or after the space ~<account>/ of an account the identity role holds."),
         "{:?}",
         cx.texts()
     );

@@ -131,7 +131,7 @@ at = "halo.duckpond.example:9100"
             );
         };
         assert_eq!(duckpond.name, "duckpond");
-        assert_eq!(duckpond.ports, ["chat"]);
+        assert_eq!(duckpond.ports, ["chat", "crosspond/messaging"]);
         assert!(duckpond.relays.is_empty());
         let grants = crate::HALO_GRANTS
             .iter()

@@ -658,6 +658,7 @@ fn op_variants_only_append() {
             "OpenPond",
             "SeatsDelivered",
             "RegisterExisting",
+            "Fetched",
         ]
     );
 }

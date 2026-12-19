@@ -340,7 +340,7 @@ fn each_follower_is_offered_a_release_then_told_it() {
         .iter()
         .map(|(_, payload)| match decoded(payload).unwrap() {
             crosspond_contract::Op::Offer { blobs, .. } => format!("offer {blobs:?}"),
-            crosspond_contract::Op::SendFor { account, .. } => format!("send for {account}"),
+            crosspond_contract::Op::SendAbout { account, .. } => format!("send for {account}"),
             other => panic!("{other:?}"),
         })
         .collect();
