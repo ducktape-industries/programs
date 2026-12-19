@@ -28,15 +28,21 @@ SpecStream), which Files draws as its screen (`Preview::Spec` in the view SDK's 
   `$template`, and the directives `@json-render/directives` ships. Each directive resolves its
   inputs first, so directives nest inside-out over `$state` and over each other:
   - `$format`: `currency` (`currency`, USD unless named), `number` (`notation: "compact"` writes
-    1.2M), `percent` and `date` (M/D/YYYY from an ISO date or epoch milliseconds, in UTC), as
-    Intl writes them in en-US. A view reads no clock, so `style: "relative"` writes the date.
+    1.2M), `percent` and `date` (M/D/YYYY from an ISO date, an ISO date-time with its offset or
+    epoch milliseconds, in UTC; a day that does not exist writes the value as given), as Intl
+    writes them in en-US. `style: "relative"` writes "3h ago", "1d from now" or "just now"
+    against the spec's `now` (epoch milliseconds); a view reads no clock, so without `now` it
+    writes the date. `locale` and `options` are Intl's and are not read.
   - `$math`: `add`, `subtract`, `multiply`, `divide`, `mod`, `min`, `max`, `round`, `floor`,
-    `ceil`, `abs` over `a` and `b` (a unary one reads `a`); a non-number reads as 0, and
-    dividing by 0 gives 0.
-  - `$concat` (a list, each resolved and joined), `$count` (an array's or a string's length,
-    else 0), `$truncate` (`length`, 100 unless given, counted in code points, then `suffix`,
-    `...` unless given), `$pluralize` (`one`, `other`, and `zero` when given: "3 items",
-    "1 item", "no items") and `$join` (`separator`, `, ` unless given).
+    `ceil`, `abs` over `a` and `b` (a unary one reads `a`); values read as JavaScript's
+    `Number` does (`true` is 1, a non-number 0), dividing by 0 gives 0, and an unknown operation
+    gives `a`.
+  - `$concat` (a list, each resolved and joined), `$count` (an array's length, or a string's in
+    UTF-16 units as JavaScript counts it, else 0), `$truncate` (`length`, 100 unless given,
+    counted in code points with `suffix` inside it, `...` unless given; a length of 0 or less
+    gives ""), `$pluralize` (`one`, `other`, and `zero` when given: "3 items", "1 item",
+    "no items") and `$join` (`separator`, `, ` unless given; a value that is not a list is
+    written as it is).
   - `$t`: no host gives a message table, so the key is the text, its `{{param}}`s filled
     literally from `params`.
 
@@ -81,15 +87,26 @@ gives it back with `Surfaces::keep`, so an op sent or cancelled stays so. Chat m
 ## The catalog
 
 `CATALOG` is `@json-render/shadcn/catalog` at 0.24.0, all 36 components with their props and
-events, plus `Metric` (a labelled figure, formatted as a number, currency or percent). Each is
-drawn through `view::design`.
+events, plus the json-render.dev playground's `Metric`, `Icon`, `Rating`, `BarGraph` and
+`LineGraph` (apps/web/lib/render). Each draws through `view::design` with the defaults and value
+shapes upstream's components use: a multiple `ToggleGroup` holds `"a,b"`, an unbound `Radio`
+starts on its first option, a `Link` opens only an address core's `sanitizeUrl` admits (`url.rs`,
+with `duck` beside http, https, mailto and tel). `Metric` keeps its own `statePath`, `format` and
+`detail` beside upstream's `prefix`, `suffix`, `change` and `changeType`. `Icon` takes Lucide's
+PascalCase name and draws the app's Lucide file of that name. A `Rating` draws at most 10 stars
+whatever its `max`, so a number in a spec never sets how many elements a reader's view builds.
+
+What a view cannot do is left out rather than faked: `Image` and `Avatar` draw no picture from a
+`src` URL (a view draws held bytes or network blobs only), a `Grid` keeps its columns at every
+width (a view does not know its width), a `Carousel` scrolls instead of showing arrows, and a
+`Link`'s `target` opens the same way as any link.
 
 ## Layout
 
 A component that holds others or takes input spans the column it sits in: `Card`, `Stack`,
 `Grid`, `Tabs`, `Accordion`, `Collapsible`, `Dialog`, `Drawer`, `Carousel`, `Table`, `Alert`,
 `Progress`, a horizontal `Separator`, a `Skeleton` with no width, `Input`, `Textarea`, `Select`,
-`Radio` and `Slider`. Anything else (a button, a badge, a checkbox, a switch, text) is as wide
+`Radio`, `Slider`, `BarGraph` and `LineGraph`. Anything else (a button, a badge, a checkbox, a switch, text) is as wide
 as it reads. A horizontal `Stack` spans its column too and wraps what no longer fits. Inside it,
 the components that span a column share the room its other children leave
 (`Draw::fills_its_parent` names them), so a field beside a button takes the rest of the row, and

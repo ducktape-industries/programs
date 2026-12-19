@@ -36,7 +36,7 @@ fn directives_resolve_inside_out() {
     assert_eq!(resolved["rounded"], json!(4));
     assert_eq!(resolved["name"], json!("Ada Lovelace"));
     assert_eq!(resolved["many"], json!(2));
-    assert_eq!(resolved["short"], json!("héllo..."));
+    assert_eq!(resolved["short"], json!("hé..."));
     assert_eq!(resolved["one"], json!("1 item"));
     assert_eq!(resolved["none"], json!("no items"));
     assert_eq!(resolved["three"], json!("3 items"));

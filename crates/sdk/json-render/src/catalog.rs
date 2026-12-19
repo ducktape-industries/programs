@@ -1,5 +1,6 @@
-//! The catalog: json-render 0.24.0's shadcn components (`@json-render/shadcn/catalog`), their
-//! props, events and children, plus `Metric`; and the check of a spec against it.
+//! The catalog: json-render 0.24.0's shadcn components (`@json-render/shadcn/catalog`) and the
+//! json-render.dev playground's `Metric`, `Icon`, `Rating`, `BarGraph` and `LineGraph`, their
+//! props, events and children; and the check of a spec against it.
 use serde_json::Value;
 
 use crate::checks;
@@ -167,7 +168,7 @@ pub static CATALOG: &[Component] = &[
     },
     Component {
         name: "Carousel",
-        props: &[needs("items", Records(&["title", "description"]))],
+        props: &[may("items", Records(&["title", "description"]))],
         events: &[],
         children: false,
         description: "Horizontally scrollable carousel of cards.",
@@ -363,6 +364,7 @@ pub static CATALOG: &[Component] = &[
             may("value", Text),
             may("checks", Checks),
             may("validateOn", VALIDATE_ON),
+            may("direction", Choice(&["vertical", "horizontal"])),
         ],
         events: &["change"],
         children: false,
@@ -407,7 +409,11 @@ pub static CATALOG: &[Component] = &[
     },
     Component {
         name: "Link",
-        props: &[needs("label", Text), needs("href", Text)],
+        props: &[
+            needs("label", Text),
+            needs("href", Text),
+            may("target", Choice(&["_self", "_blank"])),
+        ],
         events: &["press"],
         children: false,
         description: "Anchor link. Bind on.press for click handler.",
@@ -467,10 +473,62 @@ pub static CATALOG: &[Component] = &[
             may("statePath", Text),
             may("format", Choice(&["number", "currency", "percent"])),
             may("detail", Text),
+            may("change", Text),
+            may("changeType", Choice(&["positive", "negative", "neutral"])),
+            may("prefix", Text),
+            may("suffix", Text),
         ],
         events: &[],
         children: false,
-        description: "A figure with its label: value, or the state at statePath, formatted as a number, currency or percent.",
+        description: "Key metric / stat display. Shows a large value with label and optional change indicator. Use for dashboard KPIs. The value may instead be the state at statePath, formatted as a number, currency or percent, with a detail line under it.",
+    },
+    Component {
+        name: "Icon",
+        props: &[
+            needs("name", Text),
+            may("size", Choice(&["sm", "md", "lg"])),
+            may(
+                "color",
+                Choice(&[
+                    "default", "muted", "primary", "success", "warning", "danger",
+                ]),
+            ),
+        ],
+        events: &[],
+        children: false,
+        description: "Lucide icon by name. PascalCase: MapPin, Mail, Globe, Calendar, Star, Heart, Check, X, ArrowRight, Phone, Building, Clock, Shield, Zap, Users, Eye, Download, Upload, Search, Filter, Settings, Bell, ChevronRight, ExternalLink, Info, AlertTriangle, CheckCircle, XCircle. Use in horizontal Stacks with Text for icon+label patterns. Never use emoji — always use Icon.",
+    },
+    Component {
+        name: "Rating",
+        props: &[
+            needs("value", Number),
+            may("max", Number),
+            may("label", Text),
+            may("interactive", Flag),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Interactive star rating. Use { $bindState } on value for binding. Set interactive: false for read-only display.",
+    },
+    Component {
+        name: "BarGraph",
+        props: &[
+            may("title", Text),
+            needs("data", Records(&["label", "value"])),
+        ],
+        events: &[],
+        children: false,
+        description: "Vertical bar chart",
+    },
+    Component {
+        name: "LineGraph",
+        props: &[
+            may("title", Text),
+            needs("data", Records(&["label", "value"])),
+        ],
+        events: &[],
+        children: false,
+        description: "Line chart with points",
     },
 ];
 

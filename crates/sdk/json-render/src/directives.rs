@@ -30,6 +30,8 @@ pub(crate) fn resolve(map: &Map<String, Value>, state: &Value, scope: &Scope) ->
             &field("value"),
             &field("currency"),
             &field("notation"),
+            &field("style"),
+            &field("now"),
         ),
         "$math" => math(&expr::to_text(&head), &field("a"), &field("b")),
         "$concat" => Value::String(listed(&head).iter().map(expr::to_text).collect()),
@@ -47,7 +49,15 @@ fn listed(value: &Value) -> &[Value] {
 }
 
 fn figure_of(value: &Value) -> f64 {
-    expr::number(value).unwrap_or(0.0)
+    let figure = match value {
+        Value::Bool(flag) => f64::from(u8::from(*flag)),
+        Value::String(text) if text.trim().is_empty() => 0.0,
+        other => expr::number(other).unwrap_or(0.0),
+    };
+    match figure.is_nan() {
+        true => 0.0,
+        false => figure,
+    }
 }
 
 fn number_value(figure: f64) -> Value {
@@ -77,7 +87,7 @@ fn math(operation: &str, a: &Value, b: &Value) -> Value {
         "floor" => a.floor(),
         "ceil" => a.ceil(),
         "abs" => a.abs(),
-        _ => return Value::Null,
+        _ => a,
     };
     number_value(out)
 }
@@ -170,6 +180,86 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (year, month, day)
 }
 
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let year = year - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let month_from_march = i64::from((month + 9) % 12);
+    let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(day) - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+fn millis(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(millis) => millis.as_f64(),
+        Value::String(text) => written_millis(text.trim()),
+        _ => None,
+    }
+}
+
+fn written_millis(text: &str) -> Option<f64> {
+    let (year, month, day) = written_date(text)?;
+    let days = days_from_civil(year, month, day);
+    if civil(days) != (year, month, day) {
+        return None;
+    }
+    let midnight = days as f64 * 86_400_000.0;
+    match text.get(10..).unwrap_or_default() {
+        "" => Some(midnight),
+        rest => {
+            let clock = rest.strip_prefix(['T', 't', ' '])?;
+            let (time, offset) = match clock.find(['Z', 'z', '+', '-']) {
+                Some(at) => (&clock[..at], zone(&clock[at..])?),
+                None => (clock, 0.0),
+            };
+            Some(midnight + time_of(time)? - offset)
+        }
+    }
+}
+
+fn time_of(clock: &str) -> Option<f64> {
+    let mut parts = clock.split(':');
+    let hours: f64 = parts.next()?.parse().ok()?;
+    let minutes: f64 = parts.next()?.parse().ok()?;
+    let seconds: f64 = parts.next().map_or(Ok(0.0), str::parse).ok()?;
+    let fits = parts.next().is_none() & (hours < 24.0) & (minutes < 60.0) & (seconds < 60.0);
+    fits.then_some(((hours * 60.0 + minutes) * 60.0 + seconds) * 1000.0)
+}
+
+fn zone(written: &str) -> Option<f64> {
+    let (sign, rest) = match written.split_at_checked(1)? {
+        ("Z" | "z", "") => return Some(0.0),
+        ("+", rest) => (1.0, rest),
+        ("-", rest) => (-1.0, rest),
+        _ => return None,
+    };
+    let (hours, minutes) = rest.split_once(':').or_else(|| rest.split_at_checked(2))?;
+    let minutes = hours.parse::<f64>().ok()? * 60.0 + minutes.parse::<f64>().ok()?;
+    Some(sign * minutes * 60_000.0)
+}
+
+fn day_of(millis: f64) -> String {
+    let (year, month, day) = civil(millis.div_euclid(86_400_000.0) as i64);
+    format!("{month}/{day}/{year}")
+}
+
+fn relative(diff: f64) -> String {
+    let suffix = match diff > 0.0 {
+        true => "ago",
+        false => "from now",
+    };
+    let seconds = (diff.abs() / 1000.0).floor() as i64;
+    let (minutes, hours, days) = (seconds / 60, seconds / 3600, seconds / 86_400);
+    match (days, hours, minutes) {
+        _ if diff == 0.0 => "just now".to_owned(),
+        (1.., _, _) => format!("{days}d {suffix}"),
+        (_, 1.., _) => format!("{hours}h {suffix}"),
+        (_, _, 1..) => format!("{minutes}m {suffix}"),
+        _ => format!("{seconds}s {suffix}"),
+    }
+}
+
 fn written_date(text: &str) -> Option<(i64, u32, u32)> {
     let mut parts = text.trim().get(..10)?.split('-');
     let year: i64 = parts.next()?.parse().ok()?;
@@ -179,16 +269,22 @@ fn written_date(text: &str) -> Option<(i64, u32, u32)> {
     in_calendar.then_some((year, month, day))
 }
 
-fn date(value: &Value) -> Option<String> {
-    let (year, month, day) = match value {
-        Value::Number(millis) => civil(millis.as_f64()?.div_euclid(86_400_000.0) as i64),
-        Value::String(text) => written_date(text)?,
-        _ => return None,
-    };
-    Some(format!("{month}/{day}/{year}"))
+fn date(value: &Value, style: &Value, now: &Value) -> Option<String> {
+    let then = millis(value)?;
+    match (style.as_str(), expr::number(now)) {
+        (Some("relative"), Some(now)) => Some(relative(now - then)),
+        _ => Some(day_of(then)),
+    }
 }
 
-fn formatted(kind: &str, value: &Value, currency_code: &Value, notation: &Value) -> Value {
+fn formatted(
+    kind: &str,
+    value: &Value,
+    currency_code: &Value,
+    notation: &Value,
+    style: &Value,
+    now: &Value,
+) -> Value {
     let figure = expr::number(value);
     let text = match kind {
         "currency" => figure.map(|figure| currency(figure, &expr::to_text(currency_code))),
@@ -197,7 +293,7 @@ fn formatted(kind: &str, value: &Value, currency_code: &Value, notation: &Value)
             _ => fixed(figure, 3, false),
         }),
         "percent" => figure.map(|figure| format!("{}%", fixed(figure * 100.0, 0, false))),
-        "date" => date(value),
+        "date" => date(value, style, now),
         _ => None,
     };
     Value::String(text.unwrap_or_else(|| expr::to_text(value)))
@@ -206,23 +302,30 @@ fn formatted(kind: &str, value: &Value, currency_code: &Value, notation: &Value)
 fn count(value: &Value) -> Value {
     let length = match value {
         Value::Array(items) => items.len(),
-        Value::String(text) => text.chars().count(),
+        Value::String(text) => text.encode_utf16().count(),
         _ => 0,
     };
     Value::from(length)
 }
 
 fn truncate(text: &str, length: &Value, suffix: &Value) -> Value {
-    let length = expr::number(length).map_or(100, |length| length.max(0.0) as usize);
+    let limit = expr::number(length).map_or(100.0, f64::trunc);
     let suffix = match suffix {
         Value::Null => "...".to_owned(),
         given => expr::to_text(given),
     };
-    let cut = text.chars().count() > length;
-    match cut {
-        true => Value::String(text.chars().take(length).chain(suffix.chars()).collect()),
-        false => Value::String(text.to_owned()),
+    if limit.is_nan() || limit <= 0.0 {
+        return Value::String(String::new());
     }
+    let limit = limit as usize;
+    if text.chars().count() <= limit {
+        return Value::String(text.to_owned());
+    }
+    let cut = match limit.saturating_sub(suffix.chars().count()) {
+        0 => suffix.chars().take(limit).collect(),
+        keep => text.chars().take(keep).chain(suffix.chars()).collect(),
+    };
+    Value::String(cut)
 }
 
 fn pluralize(count: &Value, one: &Value, other: &Value, zero: &Value) -> Value {
@@ -244,8 +347,15 @@ fn join(items: &Value, separator: &Value) -> Value {
         Value::Null => ", ".to_owned(),
         given => expr::to_text(given),
     };
-    let texts: Vec<String> = listed(items).iter().map(expr::to_text).collect();
-    Value::String(texts.join(&separator))
+    let joined = match items {
+        Value::Array(items) => items
+            .iter()
+            .map(expr::to_text)
+            .collect::<Vec<_>>()
+            .join(&separator),
+        other => expr::to_text(other),
+    };
+    Value::String(joined)
 }
 
 fn translate(key: &str, params: &Value) -> Value {

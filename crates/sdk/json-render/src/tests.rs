@@ -1,3 +1,4 @@
+mod compat;
 mod latest;
 mod layout;
 
@@ -318,7 +319,7 @@ fn the_catalog_refuses_what_it_does_not_hold() {
             "c: action \"launch\" is not in the catalog",
         ]
     );
-    assert_eq!(crate::CATALOG.len(), 37);
+    assert_eq!(crate::CATALOG.len(), 41);
 }
 
 #[test]

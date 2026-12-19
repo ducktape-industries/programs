@@ -164,7 +164,7 @@ fn length(spoken: &str) -> Option<gpui::Length> {
     Some(px(pixels.trim().parse::<f32>().ok()?).into())
 }
 
-const SPANS_ITS_COLUMN: [&str; 17] = [
+const SPANS_ITS_COLUMN: [&str; 19] = [
     "Card",
     "Stack",
     "Grid",
@@ -182,7 +182,16 @@ const SPANS_ITS_COLUMN: [&str; 17] = [
     "Select",
     "Radio",
     "Slider",
+    "BarGraph",
+    "LineGraph",
 ];
+
+const PLOT_HEIGHT: f32 = 160.;
+const BAR_SHADES: [f32; 6] = [1.0, 0.8, 0.6, 0.7, 0.9, 0.5];
+const LINE_WIDTH: f32 = 300.;
+const LINE_HEIGHT: f32 = 140.;
+const LINE_PAD: f32 = 12.;
+const MOST_STARS: f64 = 10.;
 
 fn grouped(whole: f64) -> String {
     let digits = format!("{:.0}", whole.abs().trunc());
@@ -205,6 +214,68 @@ fn formatted(value: &Value, format: Option<&str>) -> String {
         Some("number") => format!("{}{cents}", grouped(figure)),
         _ => expr::to_text(value),
     }
+}
+
+fn lucide_file(name: &str) -> String {
+    let renamed = match name {
+        "AlertTriangle" => Some("triangle-alert"),
+        "AlertCircle" => Some("circle-alert"),
+        "CheckCircle" => Some("circle-check"),
+        "XCircle" => Some("circle-x"),
+        "Trash2" => Some("trash"),
+        "Filter" => Some("funnel"),
+        _ => None,
+    };
+    if let Some(file) = renamed {
+        return file.to_owned();
+    }
+    let mut file = String::new();
+    let mut prior: Option<char> = None;
+    for letter in name.chars() {
+        let breaks = match prior {
+            Some(prior) if letter.is_ascii_uppercase() => {
+                prior.is_ascii_lowercase() || prior.is_ascii_digit()
+            }
+            Some(prior) if letter.is_ascii_digit() => prior.is_ascii_alphabetic(),
+            _ => false,
+        };
+        if breaks {
+            file.push('-');
+        }
+        file.push(letter.to_ascii_lowercase());
+        prior = Some(letter);
+    }
+    file
+}
+
+fn stroke(color: Hsla, width: f32) -> wire::CanvasStroke {
+    wire::CanvasStroke {
+        color,
+        width,
+        cap: wire::CanvasLineCap::Round,
+        join: wire::CanvasLineJoin::Round,
+        dash: Vec::new(),
+        dash_offset: 0,
+    }
+}
+
+fn drawn(
+    shape: wire::CanvasShape,
+    fill: Option<Hsla>,
+    stroke: Option<wire::CanvasStroke>,
+) -> wire::CanvasCommand {
+    wire::CanvasCommand::Draw {
+        shape,
+        fill,
+        even_odd: false,
+        stroke,
+    }
+}
+
+fn figures(data: &[Map<String, Value>]) -> Vec<f64> {
+    data.iter()
+        .map(|point| point.get("value").and_then(expr::number).unwrap_or(0.0))
+        .collect()
 }
 
 impl Draw {
@@ -429,6 +500,10 @@ impl Draw {
             "ButtonGroup" => self.button_group(id, element, props, scope),
             "Pagination" => self.pagination(id, element, props, scope),
             "Metric" => self.metric(id, props),
+            "Icon" => self.icon(id, props),
+            "Rating" => self.rating(id, element, props, scope),
+            "BarGraph" => self.bar_graph(id, props),
+            "LineGraph" => self.line_graph(id, props),
             _ => div().into_any_element(),
         }
     }
@@ -901,9 +976,13 @@ impl Draw {
     }
 
     fn image(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
-        let width = number(props, "width").unwrap_or(240.0) as f32;
-        let height = number(props, "height").unwrap_or(160.0) as f32;
+        let width = number(props, "width").unwrap_or(80.0) as f32;
+        let height = number(props, "height").unwrap_or(60.0) as f32;
         let alt = text(props, "alt").unwrap_or_default();
+        let shown = match alt.is_empty() {
+            true => "img".to_owned(),
+            false => alt.clone(),
+        };
         div()
             .id(id.to_owned())
             .w(px(width))
@@ -918,8 +997,7 @@ impl Draw {
             .bg(self.theme.surface_raised)
             .role(Role::Image)
             .aria_label(alt.clone())
-            .child(design::icon("image", self.ladder.icon).text_color(self.theme.faint))
-            .child(design::quiet(alt, &self.theme))
+            .child(design::quiet(shown, &self.theme))
             .into_any_element()
     }
 
@@ -1046,7 +1124,7 @@ impl Draw {
         };
         let block = match text(props, "height").as_deref().and_then(length) {
             Some(height) => block.h(height),
-            None => block.h(rems(1.)),
+            None => block.h(rems(1.25)),
         };
         match flag(props, "rounded").unwrap_or(false) {
             true => block.rounded_full(),
@@ -1312,7 +1390,7 @@ impl Draw {
         let current = expr::to_text(&self.current(id, element, props, "value", scope));
         let open = self.surface.is_open(id);
         let shown = match current.is_empty() {
-            true => text(props, "placeholder").unwrap_or_else(|| "Choose…".to_owned()),
+            true => text(props, "placeholder").unwrap_or_else(|| "Select...".to_owned()),
             false => current.clone(),
         };
         let toggle = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
@@ -1409,68 +1487,74 @@ impl Draw {
         props: &Map<String, Value>,
         scope: &Scope,
     ) -> AnyElement {
-        let current = expr::to_text(&self.current(id, element, props, "value", scope));
+        let options = texts(props, "options");
+        let held = expr::to_text(&self.current(id, element, props, "value", scope));
+        let current = match Self::bound(element, "value", scope).is_none() & held.is_empty() {
+            true => options.first().cloned().unwrap_or_default(),
+            false => held,
+        };
         let touches = Self::touches(element, props, id);
-        let rows = texts(props, "options")
-            .into_iter()
-            .enumerate()
-            .map(|(at, option)| {
-                let picked = option == current;
-                let mut effects = vec![Self::write(
-                    id,
-                    element,
-                    "value",
-                    scope,
-                    Value::String(option.clone()),
-                )];
-                effects.extend(touches.iter().cloned());
-                let click = self.click(effects, Self::on(element, "change"), scope);
-                let dot = div()
-                    .size(rems(1.))
-                    .flex_none()
+        let rows = options.into_iter().enumerate().map(|(at, option)| {
+            let picked = option == current;
+            let mut effects = vec![Self::write(
+                id,
+                element,
+                "value",
+                scope,
+                Value::String(option.clone()),
+            )];
+            effects.extend(touches.iter().cloned());
+            let click = self.click(effects, Self::on(element, "change"), scope);
+            let dot = div()
+                .size(rems(1.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .border_1()
+                .border_color(if picked {
+                    self.theme.primary
+                } else {
+                    self.theme.border_strong
+                })
+                .when(picked, |dot| {
+                    dot.child(div().size(rems(0.5)).rounded_full().bg(self.theme.primary))
+                });
+            design::focus_shown(
+                div()
+                    .id(format!("{id}-option-{at}"))
+                    .min_h(self.ladder.hit)
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if picked {
-                        self.theme.primary
-                    } else {
-                        self.theme.border_strong
-                    })
-                    .when(picked, |dot| {
-                        dot.child(div().size(rems(0.5)).rounded_full().bg(self.theme.primary))
-                    });
-                design::focus_shown(
-                    div()
-                        .id(format!("{id}-option-{at}"))
-                        .min_h(self.ladder.hit)
-                        .flex()
-                        .items_center()
-                        .gap(space::SM)
-                        .cursor_pointer()
-                        .focusable()
-                        .role(Role::RadioButton)
-                        .aria_label(option.clone())
-                        .aria_toggled(picked.into())
-                        .on_click(click)
-                        .child(dot)
-                        .child(
-                            div()
-                                .text_type(self.ladder.body)
-                                .text_color(self.theme.foreground)
-                                .child(option),
-                        ),
-                    &self.theme,
-                    |style| style,
-                )
-            });
+                    .gap(space::SM)
+                    .cursor_pointer()
+                    .focusable()
+                    .role(Role::RadioButton)
+                    .aria_label(option.clone())
+                    .aria_toggled(picked.into())
+                    .on_click(click)
+                    .child(dot)
+                    .child(
+                        div()
+                            .text_type(self.ladder.body)
+                            .text_color(self.theme.foreground)
+                            .child(option),
+                    ),
+                &self.theme,
+                |style| style,
+            )
+        });
+        let horizontal = text(props, "direction").as_deref() == Some("horizontal");
         let group = div()
             .id(format!("{id}-group"))
             .flex()
-            .flex_col()
             .role(Role::RadioGroup)
             .children(rows);
+        let group = match horizontal {
+            true => group.flex_row().flex_wrap().items_center().gap(space::MD),
+            false => group.flex_col(),
+        };
         self.labelled(
             id,
             text(props, "label"),
@@ -1635,13 +1719,21 @@ impl Draw {
         props: &Map<String, Value>,
         scope: &Scope,
     ) -> AnyElement {
-        let link = design::link(
-            id.to_owned(),
-            text(props, "label").unwrap_or_default(),
-            text(props, "href").unwrap_or_default(),
-            &self.ladder,
-            &self.theme,
-        );
+        let label = text(props, "label").unwrap_or_default();
+        let link = match text(props, "href").as_deref().and_then(crate::url::safe) {
+            Some(href) => design::link(id.to_owned(), label, href, &self.ladder, &self.theme),
+            None => div()
+                .id(id.to_owned())
+                .min_h(self.ladder.hit)
+                .flex()
+                .items_center()
+                .text_type(self.ladder.caption)
+                .text_color(self.theme.muted)
+                .font_family(design::fonts::FAMILY_MONO)
+                .whitespace_nowrap()
+                .role(Role::Link)
+                .child(label),
+        };
         let press = Self::on(element, "press");
         match press.is_empty() {
             true => link.into_any_element(),
@@ -1728,11 +1820,14 @@ impl Draw {
         scope: &Scope,
     ) -> AnyElement {
         let multiple = text(props, "type").as_deref() == Some("multiple");
-        let current = self.current(id, element, props, "value", scope);
-        let held: Vec<String> = match &current {
-            Value::Array(values) => values.iter().map(expr::to_text).collect(),
-            Value::Null => Vec::new(),
-            one => vec![expr::to_text(one)],
+        let current = expr::to_text(&self.current(id, element, props, "value", scope));
+        let held: Vec<String> = match multiple {
+            true => current
+                .split(',')
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            false => vec![current],
         };
         let buttons = records(props, "items")
             .into_iter()
@@ -1741,17 +1836,30 @@ impl Draw {
                 let value = field_of(&item, "value");
                 let on = held.contains(&value);
                 let next = match (multiple, on) {
-                    (true, true) => json!(
+                    (true, true) => Some(
                         held.iter()
                             .filter(|held| **held != value)
+                            .cloned()
                             .collect::<Vec<_>>()
+                            .join(","),
                     ),
-                    (true, false) => json!(held.iter().chain([&value]).collect::<Vec<_>>()),
-                    (false, true) => Value::String(String::new()),
-                    (false, false) => Value::String(value.clone()),
+                    (true, false) => Some(
+                        held.iter()
+                            .chain([&value])
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(","),
+                    ),
+                    (false, true) => None,
+                    (false, false) => Some(value.clone()),
                 };
-                let effect = Self::write(id, element, "value", scope, next);
-                let press = self.click(vec![effect], Self::on(element, "change"), scope);
+                let press = match next {
+                    Some(next) => {
+                        let effect = Self::write(id, element, "value", scope, Value::String(next));
+                        self.click(vec![effect], Self::on(element, "change"), scope)
+                    }
+                    None => self.click(Vec::new(), Vec::new(), scope),
+                };
                 design::button(
                     format!("{id}-{at}"),
                     field_of(&item, "label"),
@@ -1909,6 +2017,25 @@ impl Draw {
                 .map(|path| expr::read(&self.state, &path))
                 .unwrap_or(Value::Null),
         };
+        let figure = format!(
+            "{}{}{}",
+            text(props, "prefix").unwrap_or_default(),
+            formatted(&value, text(props, "format").as_deref()),
+            text(props, "suffix").unwrap_or_default()
+        );
+        let change = text(props, "change").map(|change| {
+            let (ink, arrow) = match text(props, "changeType").as_deref() {
+                Some("positive") => (self.theme.success, "↑"),
+                Some("negative") => (self.theme.danger, "↓"),
+                _ => (self.theme.muted, ""),
+            };
+            div()
+                .id(format!("{id}-change"))
+                .text_type(self.ladder.secondary)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(ink)
+                .child(format!("{arrow}{change}"))
+        });
         div()
             .id(id.to_owned())
             .flex()
@@ -1921,12 +2048,275 @@ impl Draw {
             ))
             .child(
                 div()
-                    .text_type(self.ladder.big_title)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(self.theme.foreground)
-                    .child(formatted(&value, text(props, "format").as_deref())),
+                    .id(format!("{id}-figure"))
+                    .flex()
+                    .flex_wrap()
+                    .items_end()
+                    .gap(space::XS)
+                    .child(
+                        div()
+                            .text_type(self.ladder.big_title)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(self.theme.foreground)
+                            .child(figure),
+                    )
+                    .children(change),
             )
             .children(text(props, "detail").map(|detail| self.muted(detail)))
+            .into_any_element()
+    }
+
+    fn caption(&self, words: String) -> Div {
+        div()
+            .text_type(self.ladder.caption)
+            .text_color(self.theme.muted)
+            .child(words)
+    }
+
+    fn icon(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let Some(name) = text(props, "name") else {
+            return div().into_any_element();
+        };
+        let size = match text(props, "size").as_deref() {
+            Some("sm") => rems(1.),
+            Some("lg") => rems(1.5),
+            _ => rems(1.25),
+        };
+        let tone = match text(props, "color").as_deref() {
+            Some("muted") => self.theme.muted,
+            Some("primary") => self.theme.primary,
+            Some("success") => self.theme.success,
+            Some("warning") => self.theme.warning,
+            Some("danger") => self.theme.danger,
+            _ => self.theme.foreground,
+        };
+        div()
+            .id(id.to_owned())
+            .flex_none()
+            .flex()
+            .child(design::icon(&lucide_file(&name), size).text_color(tone))
+            .into_any_element()
+    }
+
+    fn rating(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let value = expr::number(&self.current(id, element, props, "value", scope)).unwrap_or(0.0);
+        let max = number(props, "max").unwrap_or(5.0).clamp(0.0, MOST_STARS) as usize;
+        let interactive = flag(props, "interactive").unwrap_or(true);
+        let stars = (1..=max).map(|place| {
+            let filled = ((place - 1) as f64) < value;
+            let tone = match filled {
+                true => self.theme.warning,
+                false => self.theme.faint,
+            };
+            let next = match place as f64 == value {
+                true => json!(0),
+                false => json!(place),
+            };
+            let star = div()
+                .id(format!("{id}-star-{place}"))
+                .p(space::XXS)
+                .role(Role::Button)
+                .aria_label(format!("{place} of {max}"))
+                .aria_toggled(filled.into())
+                .child(design::icon("star", self.ladder.icon).text_color(tone));
+            match interactive {
+                true => {
+                    let effect = Self::write(id, element, "value", scope, next);
+                    star.cursor_pointer().focusable().on_click(self.click(
+                        vec![effect],
+                        Self::on(element, "change"),
+                        scope,
+                    ))
+                }
+                false => star,
+            }
+        });
+        div()
+            .id(id.to_owned())
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .children(text(props, "label").map(|label| self.muted(label)))
+            .child(
+                div()
+                    .id(format!("{id}-stars"))
+                    .flex()
+                    .role(Role::Group)
+                    .children(stars),
+            )
+            .into_any_element()
+    }
+
+    fn bar_graph(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let data = records(props, "data");
+        let figures = figures(&data);
+        let top = figures.iter().copied().fold(1.0, f64::max);
+        let columns = data
+            .iter()
+            .zip(&figures)
+            .enumerate()
+            .map(|(at, (point, figure))| {
+                let fill = div()
+                    .id(format!("{id}-fill-{at}"))
+                    .w_full()
+                    .min_h(px(4.))
+                    .h(gpui::relative((figure / top).clamp(0.0, 1.0) as f32))
+                    .rounded_t_md()
+                    .bg(self
+                        .theme
+                        .primary
+                        .opacity(BAR_SHADES[at % BAR_SHADES.len()]));
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_end()
+                    .gap(space::XXS)
+                    .child(self.caption(field_of(point, "value")))
+                    .child(div().w_full().flex_1().flex().items_end().child(fill))
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .flex()
+                            .justify_center()
+                            .child(self.caption(field_of(point, "label")).truncate()),
+                    )
+            });
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .children(text(props, "title").map(|title| self.title(title)))
+            .child(
+                div()
+                    .id(format!("{id}-plot"))
+                    .h(px(PLOT_HEIGHT))
+                    .flex()
+                    .items_end()
+                    .gap(space::XS)
+                    .children(columns),
+            )
+            .into_any_element()
+    }
+
+    fn line_graph(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let data = records(props, "data");
+        let figures = figures(&data);
+        let top = figures.iter().copied().fold(f64::MIN, f64::max);
+        let bottom = figures.iter().copied().fold(f64::MAX, f64::min);
+        let range = match top > bottom {
+            true => top - bottom,
+            false => 1.0,
+        };
+        let inner_width = LINE_WIDTH - 2.0 * LINE_PAD;
+        let inner_height = LINE_HEIGHT - 2.0 * LINE_PAD;
+        let last = figures.len().saturating_sub(1).max(1) as f32;
+        let points: Vec<[f32; 2]> = figures
+            .iter()
+            .enumerate()
+            .map(|(at, figure)| {
+                let x = match figures.len() {
+                    1 => LINE_PAD + inner_width / 2.0,
+                    _ => LINE_PAD + at as f32 / last * inner_width,
+                };
+                let rise = ((figure - bottom) / range) as f32;
+                [x, LINE_PAD + inner_height - rise * inner_height]
+            })
+            .collect();
+        let curve: Vec<wire::CanvasSegment> = points
+            .first()
+            .map(|first| wire::CanvasSegment::Move(*first))
+            .into_iter()
+            .chain(points.windows(2).map(|pair| {
+                let ([x0, y0], [x1, y1]) = (pair[0], pair[1]);
+                let middle = (x0 + x1) / 2.0;
+                wire::CanvasSegment::Bezier {
+                    a: [middle, y0],
+                    b: [middle, y1],
+                    end: [x1, y1],
+                }
+            }))
+            .collect();
+        let curved = points.len() > 1;
+        let floor = LINE_HEIGHT - LINE_PAD;
+        let area = match (points.first(), points.last()) {
+            (Some(first), Some(last)) if curved => {
+                let mut outline = curve.clone();
+                outline.extend([
+                    wire::CanvasSegment::Line([last[0], floor]),
+                    wire::CanvasSegment::Line([first[0], floor]),
+                    wire::CanvasSegment::Close,
+                ]);
+                let shade = self.theme.primary.opacity(0.15);
+                Some(drawn(wire::CanvasShape::Path(outline), Some(shade), None))
+            }
+            _ => None,
+        };
+        let line = curved.then(|| {
+            let ink = stroke(self.theme.primary, 2.0);
+            drawn(wire::CanvasShape::Path(curve), None, Some(ink))
+        });
+        let rules = [0.0, 0.25, 0.5, 0.75, 1.0].map(|share| {
+            let y = LINE_PAD + inner_height * share;
+            let rule = wire::CanvasShape::Line {
+                from: [LINE_PAD, y],
+                to: [LINE_WIDTH - LINE_PAD, y],
+            };
+            drawn(rule, None, Some(stroke(self.theme.border, 1.0)))
+        });
+        let dots = points.iter().map(|point| {
+            let dot = wire::CanvasShape::Circle {
+                center: *point,
+                radius: 3.5,
+            };
+            drawn(dot, Some(self.theme.primary), None)
+        });
+        let commands: Vec<wire::CanvasCommand> = rules
+            .into_iter()
+            .chain(area)
+            .chain(line)
+            .chain(dots)
+            .collect();
+        let labels = data
+            .iter()
+            .map(|point| self.caption(field_of(point, "label")));
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .children(text(props, "title").map(|title| self.title(title)))
+            .child(
+                div().id(format!("{id}-plot")).max_w_full().child(
+                    view::canvas()
+                        .w(px(LINE_WIDTH))
+                        .h(px(LINE_HEIGHT))
+                        .draw(commands),
+                ),
+            )
+            .child(
+                div()
+                    .w(px(LINE_WIDTH))
+                    .max_w_full()
+                    .px(px(LINE_PAD))
+                    .flex()
+                    .justify_between()
+                    .when(data.len() == 1, |row| row.justify_center())
+                    .children(labels),
+            )
             .into_any_element()
     }
 

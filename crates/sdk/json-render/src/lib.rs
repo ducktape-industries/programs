@@ -11,6 +11,7 @@ mod pointer;
 mod send;
 mod spec;
 mod surface;
+mod url;
 
 pub use catalog::{CATALOG, Component, Issue, Prop, PropKind, component, validate};
 pub use draw::{Hooks, OpRequest, Settle, Submit, render};
