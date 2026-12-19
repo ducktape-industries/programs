@@ -51,9 +51,17 @@ withdrawals included); `Notice { seq }` reads one. A reader that never followed 
 reads `Head`, the newest change number, before what stands, and goes on after it, so it reads
 none of the account's past. Notices keep the numbers of the changes
 they are, so a number read from `ChangesToAfter` resumes `Notices`. Something off the network
-follows the rows themselves, `notice/<recipient>/<seq>` and `live-notice/<recipient>/<seq
-counted down>`, which the contract's `tables` name. Where a reader is among its notices is the
-reader's own: nothing here says what an account has read. A notice carries no words: a reader
+follows the rows themselves, `seq`, `change/<seq>`, `notice/<recipient>/<seq>`,
+`live-notice/<recipient>/<seq counted down>` and `received/<account>`, which the contract's
+`tables` name.
+
+What an account has read is its readers' own: nothing here says it. What the record keeps is how
+far the account has received its notices. Once any of its devices has shown them through a
+change, the device sends `Received { through }` as the account (any key identity says acts as
+it; a reader key signs nothing). That moves `received/<account>` forward and never back, and a
+number past the newest change is refused. A sender of notices follows that row and sends none at
+or below it, so a notice received on one device goes to no other; `Received { account }` reads
+it. A notice carries no words: a reader
 composes them from the change's object with the queries it may ask of that object's program,
 and words them by the one rule every reader shares, `crates/lib/notice-words`: the reason's
 words, or who said the notice's message and its first line.
@@ -68,8 +76,9 @@ withdrawal joins as `quiet`.
 - `Report`, `ReportBatch`, `Attribute`, `AttributeBatch`: a program, about its own objects.
   An op a key signs is refused.
 - `Register`: a program, for itself.
+- `Received` (the op): an account, for itself.
 - `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
-- `Notices` and `LiveNotices` are not answered to anyone: only to a key identity says acts as
+- `Notices`, `LiveNotices` and `Received` are not answered to anyone: only to a key identity says acts as
   the recipient or reads as it, to the program whose own account the recipient is, and to the
   chain. `Notice` is answered to those and to the program whose object the notice is about.
 - Every other query is answered to anyone.

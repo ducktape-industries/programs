@@ -159,3 +159,11 @@ pub(crate) fn notice() -> Query {
 pub(crate) fn head() -> Query {
     Query::Head
 }
+
+pub(crate) fn received_through() -> Op {
+    Op::Received { through: 42 }
+}
+
+pub(crate) fn received() -> Query {
+    Query::Received { account: 17 }
+}

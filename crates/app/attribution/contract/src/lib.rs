@@ -1,6 +1,6 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
-//! how strongly, how a reader follows one account's notices, and the keys a reader watches.
-//! Whatever program a network seats at the role speaks it.
+//! how strongly, how a reader follows one account's notices and how far it has received them, and
+//! the keys a reader watches. Whatever program a network seats at the role speaks it.
 pub use abi::AccountNumber;
 pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
@@ -168,6 +168,8 @@ pub enum Op {
     Report(Report) = 5,
     /// Several reports of the sending program's objects, in order.
     ReportBatch { reports: Vec<Report> } = 6,
+    /// From an account: it has received its notices through change `through`; never moves back.
+    Received { through: u64 } = 8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -194,6 +196,10 @@ pub enum Query {
         seq: u64,
     } = 10,
     Head = 11,
+    /// How far one account has received its notices: the change number it last recorded.
+    Received {
+        account: AccountNumber,
+    } = 12,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -204,15 +210,19 @@ pub enum Reply {
     Notices(PageResponse<Notice>) = 4,
     Notice(Option<Box<Notice>>) = 5,
     Head(u64) = 6,
+    Received(Option<u64>) = 7,
 }
 
 pub mod tables {
-    use store::{Map, Set};
+    use store::{Item, Map, Set};
 
-    use crate::{AccountNumber, Strength};
+    use crate::{AccountNumber, Change, Strength};
 
+    pub const SEQ: Item<u64> = Item::new("seq");
+    pub const CHANGES: Map<u64, Change> = Map::new("change/");
     pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
     pub const LIVE_NOTICES: Set<(AccountNumber, u64)> = Set::new("live-notice/");
+    pub const RECEIVED: Map<AccountNumber, u64> = Map::new("received/");
 
     pub fn newest_first(seq: u64) -> u64 {
         u64::MAX - seq

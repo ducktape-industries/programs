@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
 
 use identity_contract::{Kind as Account, Profile, Standing};
-use notifications_contract::tables::{LIVE_NOTICES, NOTICES, newest_first};
+use notifications_contract::tables::{LIVE_NOTICES, NOTICES, RECEIVED, newest_first};
 use programs_contract::renames::Renames;
 
 use crate::reader::Reader;
@@ -670,4 +670,25 @@ pub(crate) fn notice(ctx: &QueryCtx, seq: u64) -> Result<Option<Notice>, Error> 
     };
     Reader::asking(ctx)?.reads_notice(ctx, &change)?;
     Ok(Some(Notice { change, strength }))
+}
+
+pub(crate) fn received(ctx: &ExecCtx, through: u64) -> Result<(), Error> {
+    let account = ctx.sender_account()?;
+    let newest = SEQ.get(ctx)?.unwrap_or(0);
+    let past_the_newest = through > newest;
+    if past_the_newest {
+        return Err(invalid(format!(
+            "change {through} is past the newest change, {newest}"
+        )));
+    }
+    let held = RECEIVED.get(ctx, &account)?.unwrap_or(0);
+    if through > held {
+        RECEIVED.put(ctx, &account, &through);
+    }
+    Ok(())
+}
+
+pub(crate) fn received_by(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<u64>, Error> {
+    Reader::asking(ctx)?.reads(account)?;
+    RECEIVED.get(ctx, &account)
 }

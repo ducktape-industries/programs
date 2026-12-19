@@ -942,6 +942,10 @@ fn the_notifications_interface_is_this_programs_own_wire() {
                 reports: vec![told.clone()],
             },
         ),
+        (
+            role::Op::Received { through: 1 },
+            Op::Received { through: 1 },
+        ),
     ];
     for (asked, read) in ops {
         assert_eq!(abi::encode(&asked), abi::encode(&read));
@@ -980,6 +984,17 @@ fn the_notifications_interface_is_this_programs_own_wire() {
     );
     assert_eq!(asked(role::Query::Head), role::Reply::Head(seq));
     assert_eq!(abi::encode(&role::Query::Head), abi::encode(&Query::Head));
+    assert_eq!(
+        abi::encode(&role::Query::Received { account: 1 }),
+        abi::encode(&Query::Received { account: 1 })
+    );
+    assert_eq!(
+        asked(role::Query::Received { account: 1 }),
+        role::Reply::Received(None)
+    );
+    assert_eq!(role::tables::SEQ.key(), b"seq".to_vec());
+    assert!(role::tables::CHANGES.key(&seq).starts_with(b"change/"));
+    assert!(role::tables::RECEIVED.key(&1u64).starts_with(b"received/"));
     let reported = source("t");
     let of_the_object = role::Query::Relations {
         source: reported.clone(),
@@ -988,4 +1003,36 @@ fn the_notifications_interface_is_this_programs_own_wire() {
         panic!()
     };
     assert_eq!(held, relations(&chain, reported));
+}
+
+#[test]
+fn an_account_records_how_far_it_received_its_notices_forward_only_and_reads_it_alone() {
+    let chain = chain();
+    let alert = || vec![noted(1, Some(Strength::Alert))];
+    tell(&chain, telling("t", 1, Actor::System, alert()));
+    tell(&chain, telling("u", 1, Actor::System, alert()));
+    let Reply::Head(newest) = chain.query(PROGRAM, &Query::Head).unwrap() else {
+        panic!()
+    };
+    let receive = |through| chain.submit(signed(ADA), PROGRAM, &Op::Received { through });
+    let read = |origin| asked_by(&chain, origin, Query::Received { account: 1 });
+    assert_eq!(read(signed(ADA)).unwrap(), Reply::Received(None));
+
+    receive(newest).unwrap();
+    receive(newest - 1).unwrap();
+    assert_eq!(
+        read(signed(ADA)).unwrap(),
+        Reply::Received(Some(newest)),
+        "it never moves back"
+    );
+    let past = receive(newest + 1);
+    assert_eq!(past.unwrap_err().code, code::INVALID_INPUT);
+    assert_eq!(read(signed(ADA)).unwrap(), Reply::Received(Some(newest)));
+
+    for origin in [
+        signed(b"a key of no account"),
+        Origin::Program(LISTENER.into()),
+    ] {
+        assert_eq!(read(origin).unwrap_err().code, code::UNAUTHORIZED);
+    }
 }

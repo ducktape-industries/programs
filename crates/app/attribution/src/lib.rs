@@ -19,7 +19,7 @@ pub use store::{PageRequest, PageResponse};
 
 pub mod tables {
     pub use crate::state::TO;
-    pub use notifications_contract::tables::{LIVE_NOTICES, NOTICES};
+    pub use notifications_contract::tables::{CHANGES, LIVE_NOTICES, NOTICES, RECEIVED, SEQ};
 }
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -39,7 +39,7 @@ pub struct Update {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); and each change is handed to the program a scripted recipient's script calls, once it has registered."
+    "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward; and each change is handed to the program a scripted recipient's script calls, once it has registered."
 )]
 pub enum Op {
     #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason, with any transfers that match a withdrawal and an addition. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. Its relations name no strength: an addition another than its recipient made joins the recipient's notices as quiet. Report names each relation's strength.", example = crate::examples::attribute)]
@@ -58,6 +58,8 @@ pub enum Op {
     ReportBatch { reports: Vec<Report> },
     #[tool_op(description = "Index the changes recorded before attribution kept notices, limit changes after the last this walk reached: an addition another than its recipient made joins the recipient's notices as quiet, and stands among them while its relation stands; every withdrawal joins them as quiet. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index_notices)]
     IndexNotices { limit: u64 },
+    #[tool_op(description = "From an account, as itself: it has received its notices through change number `through` (a device showed them). Moves the account's received number forward; one at or below it changes nothing, and one past the newest change is refused. A sender of notices follows it and sends none at or below it, so what one device received goes to no other.", example = crate::examples::received_through)]
+    Received { through: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -154,6 +156,10 @@ pub enum Query {
     #[reads(state::SEQ)]
     #[tool_query(description = "The number of the newest change recorded, 0 for none: a reader that starts following an account's notices reads what stands now (LiveNotices) and goes on with Notices after this number, so it reads none of the account's past.", example = crate::examples::head)]
     Head,
+    #[ask(Reply::Received(Option<u64>))]
+    #[reads(tables::RECEIVED)]
+    #[tool_query(description = "The change number through which one account has received its notices; null for one that never recorded any. Answered as Notices is.", example = crate::examples::received)]
+    Received { account: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -165,6 +171,7 @@ pub enum Reply {
     Notices(PageResponse<Notice>),
     Notice(Option<Notice>),
     Head(u64),
+    Received(Option<u64>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -269,6 +276,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Index the notices each account holds · {limit} changes"),
             Vec::new(),
         ),
+        Op::Received { through } => (
+            format!("Received my notices through change {through}"),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -285,7 +296,8 @@ fn op_variants_only_append() {
             "Index",
             "Report",
             "ReportBatch",
-            "IndexNotices"
+            "IndexNotices",
+            "Received"
         ]
     );
 }

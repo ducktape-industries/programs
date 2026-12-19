@@ -512,6 +512,11 @@
               7,
               "IndexNotices",
               "Op__IndexNotices"
+            ],
+            [
+              8,
+              "Received",
+              "Op__Received"
             ]
           ]
         }
@@ -587,6 +592,21 @@
               [
                 "rows",
                 "Rows"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Received",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "through",
+                "u64"
               ]
             ]
           }
@@ -992,6 +1012,11 @@
               11,
               "Head",
               "Query__Head"
+            ],
+            [
+              12,
+              "Received",
+              "Query__Received"
             ]
           ]
         }
@@ -1166,6 +1191,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Received",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -1399,6 +1439,11 @@
               6,
               "Head",
               "Reply__Head"
+            ],
+            [
+              7,
+              "Received",
+              "Reply__Received"
             ]
           ]
         }
@@ -1459,6 +1504,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Notice>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Received",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

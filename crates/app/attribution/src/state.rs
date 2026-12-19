@@ -4,7 +4,9 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
 
-use crate::{AccountNumber, Change, ProgramId, Relations};
+use crate::{AccountNumber, ProgramId, Relations};
+
+pub use notifications_contract::tables::{CHANGES, SEQ};
 
 pub type ObjectKey = (ProgramId, String, String);
 
@@ -15,13 +17,11 @@ pub enum Walk {
 }
 
 pub const OBJECTS: Map<ObjectKey, Relations> = Map::new("object/");
-pub const CHANGES: Map<u64, Change> = Map::new("change/");
 pub const TO: Set<(AccountNumber, u64)> = Set::new("to/");
 pub const OF: Set<(ProgramId, String, String, u64)> = Set::new("of/");
 pub const LIVE: Set<(AccountNumber, u64)> = Set::new("live/");
 pub const LIVE_WALK: Item<Walk> = Item::new("live-walk");
 pub const REGISTERED: Map<ProgramId, Vec<u8>> = Map::new("registered/");
 pub const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
-pub const SEQ: Item<u64> = Item::new("seq");
 pub const NOTICES_SINCE: Item<u64> = Item::new("notices-since");
 pub const NOTICE_WALK: Item<Walk> = Item::new("notice-walk");
