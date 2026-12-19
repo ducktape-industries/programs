@@ -30,6 +30,12 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     cx.update(&pulse, |v, w, cx| v.participate(w, cx));
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<SessionWatch>(), [ROOM]);
+    let aim = cx.interactivity("court");
+    assert_eq!(aim.role, Some(Role::Group));
+    assert_eq!(
+        aim.aria.label.as_deref(),
+        Some("Court. Hold a point or an arrow key to fire. Release to reload.")
+    );
     let mut game = Game::default();
     game.join(23);
     let reset = |tick| SessionItem::Reset {

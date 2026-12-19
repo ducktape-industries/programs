@@ -106,6 +106,8 @@ impl Pulse {
         let field = self.ui.field;
         let mut target = div()
             .id("court")
+            .role(Role::Group)
+            .aria_label("Court. Hold a point or an arrow key to fire. Release to reload.")
             .relative()
             .size_full()
             .overflow_hidden()

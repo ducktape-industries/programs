@@ -1,6 +1,6 @@
 # Pulse Arena
 
-Open the arena view, open the court if necessary, and join. Each account pilots one ship. Move with WASD, aim into the court and hold to fire. Release to arm the next burst. One point per knockout; the target respawns on the pad farthest from the nearest ship. Leaving takes your ship, shots and score out of play. There is no round timer or permanent score submission.
+Open the arena view, open the court if necessary, and join. Each account pilots one ship. Move with WASD, then hold a point on the court or an arrow key to fire. Release to arm the next burst. The aiming surface is a named group with its own firing instructions, even before the first snapshot. The arena holds keyboard focus. One point per knockout; the target respawns on the pad farthest from the nearest ship. Leaving takes your ship, shots and score out of play. There is no round timer or permanent score submission.
 
 ## Chain contract
 
