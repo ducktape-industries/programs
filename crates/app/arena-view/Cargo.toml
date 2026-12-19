@@ -1,0 +1,18 @@
+[package]
+name = "arena-view"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi.workspace = true
+arena = { path = "../arena" }
+serde.workspace = true
+view = { path = "../../sdk/view" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "arena"

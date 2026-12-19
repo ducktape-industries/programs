@@ -1,0 +1,358 @@
+//! One court subscription per participant. A visitor only watches the public
+//! room status; opening the view never changes presence.
+
+mod controls;
+mod paint;
+mod screen;
+#[cfg(test)]
+mod tests;
+
+use arena::game::{Control, Game};
+use arena::{Arena, CADENCE, COURT, Court, ROOM, Reply};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use view::prelude::*;
+use view::{AnimationFrame, AnimationFrameRequest};
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Pulse {
+    #[serde(skip)]
+    ui: Ui,
+}
+
+#[derive(Default)]
+struct Ui {
+    seat: Session,
+    status: Option<Task<()>>,
+    reading: Option<Task<()>>,
+    court: Option<Court>,
+    opening: Option<Task<()>>,
+    watch: Option<Task<()>>,
+    warning: Option<String>,
+    play: Option<Play>,
+    keys: controls::Keys,
+    field: paint::Field,
+    frame: Option<AnimationFrameRequest>,
+}
+
+struct Play {
+    me: u64,
+    tick: u64,
+    at: u64,
+    picture: Game,
+    received: Game,
+    controls: BTreeMap<u64, Pending>,
+    echoed: BTreeMap<Vec<u8>, u64>,
+    next: u64,
+}
+
+struct Pending {
+    control: Control,
+    receipt: Option<Queued>,
+    _sending: Task<()>,
+}
+
+impl Play {
+    fn new(me: u64, tick: u64, at: u64, game: Game) -> Self {
+        Self {
+            me,
+            tick,
+            at,
+            picture: game.clone(),
+            received: game,
+            controls: BTreeMap::new(),
+            echoed: BTreeMap::new(),
+            next: 0,
+        }
+    }
+
+    fn correct(&mut self) {
+        self.controls.retain(|_, input| {
+            let Some(receipt) = &input.receipt else {
+                return true;
+            };
+            self.echoed
+                .get(&receipt.key)
+                .is_none_or(|seq| *seq < receipt.seq)
+        });
+        self.picture.clone_from(&self.received);
+        for pending in self.controls.values() {
+            self.picture.steer(self.me, pending.control);
+        }
+    }
+
+    fn sample(&mut self, at: u64) {
+        let ticks = at.saturating_sub(self.at) / CADENCE.tick_micros;
+        self.picture.project(self.tick.saturating_add(ticks));
+    }
+}
+
+impl View for Pulse {
+    const NAME: &'static str = "Pulse Arena";
+    const GROUP: &'static str = "More";
+    const DESCRIPTION: &'static str = "Dodge volleys. Score knockouts. Drop in at any time.";
+    const ICON: &'static str = "icons/crosshair.svg";
+    const TINT: Tint = Tint::Lime;
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Program,
+        Capability::Op,
+        Capability::Session,
+    ];
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.follow::<HostSession>((), |v, answer, cx| {
+            match answer {
+                Ok(seat) if seat == v.ui.seat => return,
+                Ok(seat) => v.ui.seat = seat,
+                Err(e) => return v.fail(e.to_string(), cx),
+            }
+            v.leave(cx);
+            v.ui.status = None;
+            v.ui.court = None;
+            v.ui.reading = None;
+            if v.ui.seat.connected {
+                v.observe(cx);
+            }
+        })
+        .detach();
+        cx.follow::<HostVisible>((), |v, visible, cx| {
+            if !matches!(visible, Ok(true)) {
+                v.leave(cx);
+            }
+        })
+        .detach();
+    }
+}
+
+impl Pulse {
+    fn observe(&mut self, cx: &mut Context<Self>) {
+        self.ui.warning = None;
+        self.ui.status = Some(
+            cx.follow::<Watch<Arena>>(arena::Query::Court, |v, item, cx| {
+                v.ui.reading = None;
+                match item {
+                    Ok(Some(Reply::Court(court))) => v.court(court, cx),
+                    Ok(None) => {
+                        let ask = cx.host().ask::<Query<Arena>>(arena::Query::Court);
+                        v.ui.reading = Some(cx.land(ask, |v, result, cx| match result {
+                            Ok(Reply::Court(court)) => v.court(court, cx),
+                            Err(e) => v.fail(e.to_string(), cx),
+                        }));
+                    }
+                    Err(e) => {
+                        v.ui.status = None;
+                        v.fail(e.to_string(), cx);
+                    }
+                }
+            }),
+        );
+        cx.notify();
+    }
+
+    fn court(&mut self, court: Court, cx: &mut Context<Self>) {
+        if self.ui.court == Some(court) {
+            return;
+        }
+        self.ui.court = Some(court);
+        if court != Court::Ready {
+            self.leave(cx);
+        }
+        cx.notify();
+    }
+
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        self.ui.watch = None;
+        self.ui.play = None;
+        self.ui.keys = controls::Keys::default();
+        self.ui.opening = None;
+        self.ui.warning = None;
+        cx.notify();
+    }
+
+    fn fail(&mut self, message: String, cx: &mut Context<Self>) {
+        self.leave(cx);
+        self.ui.warning = Some(message);
+    }
+
+    fn participate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let busy = self.ui.watch.is_some() || self.ui.opening.is_some();
+        let seated = self.ui.seat.connected && self.ui.seat.account.is_some();
+        let available = seated && !busy;
+        if !available {
+            return;
+        }
+        self.ui.warning = None;
+        if self.ui.status.is_none() {
+            return self.observe(cx);
+        }
+        match self.ui.court {
+            Some(Court::Closed) => {
+                let open = cx.host().ask::<Submit<Arena>>(arena::Op::Open);
+                self.ui.opening = Some(cx.land(open, |v, result, cx| {
+                    v.ui.opening = None;
+                    match result {
+                        Ok(Submitted::Applied { .. }) => {}
+                        Ok(Submitted::InDoubt { .. }) => {
+                            v.ui.warning = Some("Open not confirmed. Check the court.".into());
+                        }
+                        Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
+                            v.ui.warning = Some(refusal.message);
+                        }
+                    }
+                    cx.notify();
+                }));
+            }
+            Some(Court::Ready) => {
+                window.focus("arena");
+                self.ui.watch = Some(cx.follow::<SessionWatch>(
+                    ROOM.into(),
+                    |v, item, cx| match item {
+                        Ok(data) => v.receive(data, cx),
+                        Err(e) => v.fail(e.to_string(), cx),
+                    },
+                ));
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    fn receive(&mut self, item: SessionItem, cx: &mut Context<Self>) {
+        let Some(me) = self.ui.seat.account else {
+            return;
+        };
+        match item {
+            SessionItem::Reopening => {
+                self.ui.play = None;
+                self.ui.keys = controls::Keys::default();
+                self.ui.warning = Some("Reconnecting…".into());
+            }
+            SessionItem::Rejected { reason } => {
+                self.ui.warning = Some(reason);
+            }
+            SessionItem::Reset {
+                tick,
+                state,
+                at_micros,
+            } => {
+                let court = state.iter().find(|entry| entry.key == COURT);
+                let game = court.map(|entry| abi::decode(&entry.value)).transpose();
+                let Ok(game) = game else {
+                    return self.fail("Cannot read the new court.".into(), cx);
+                };
+                self.ui.keys = controls::Keys::default();
+                self.ui.play = Some(Play::new(me, tick, at_micros, game.unwrap_or_default()));
+                self.ui.warning = None;
+            }
+            SessionItem::Tick {
+                tick,
+                inputs,
+                writes,
+                at_micros,
+            } => {
+                let Some(play) = self.ui.play.as_mut() else {
+                    return;
+                };
+                for input in inputs.into_iter().filter(|input| input.account == me) {
+                    if let SessionEvent::Sent { key, seq, .. } = input.event {
+                        let latest = play.echoed.entry(key).or_default();
+                        *latest = (*latest).max(seq);
+                    }
+                }
+                if let Some(change) = writes.iter().find(|entry| entry.key == COURT) {
+                    let value = change.value.as_deref().and_then(|b| abi::decode(b).ok());
+                    let Some(game) = value else {
+                        return self.fail("Cannot read the court update.".into(), cx);
+                    };
+                    play.received = game;
+                }
+                play.tick = tick;
+                play.at = at_micros;
+                play.correct();
+                self.ui.warning = None;
+            }
+        }
+        cx.notify();
+    }
+
+    fn send(&mut self, control: Control, window: &Window, cx: &mut Context<Self>) {
+        let Some(play) = &mut self.ui.play else {
+            return;
+        };
+        let Some(ship) = play.picture.pilots.get(&play.me) else {
+            return;
+        };
+        if ship.control == control {
+            return;
+        }
+        let token = play.next;
+        play.next += 1;
+        let answer = cx.host().ask::<SessionSendInput>(SessionSend {
+            room: ROOM.into(),
+            body: control.body(),
+        });
+        let sending = cx.land(answer, move |v, result, cx| {
+            let Some(play) = &mut v.ui.play else {
+                return;
+            };
+            let Some(input) = play.controls.get_mut(&token) else {
+                return;
+            };
+            match result {
+                Ok(queued) => {
+                    let seen = play
+                        .echoed
+                        .get(&queued.key)
+                        .is_some_and(|n| *n >= queued.seq);
+                    input.receipt = Some(queued);
+                    if seen {
+                        play.correct();
+                        cx.notify();
+                    }
+                }
+                Err(e) => {
+                    play.controls.remove(&token);
+                    play.correct();
+                    v.ui.warning = Some(e.message);
+                    cx.notify();
+                }
+            }
+        });
+        play.controls.insert(
+            token,
+            Pending {
+                control,
+                receipt: None,
+                _sending: sending,
+            },
+        );
+        if let Some(at) = window.event_at() {
+            play.sample(at.as_micros() as u64);
+        }
+        play.picture.steer(play.me, control);
+        cx.notify();
+    }
+
+    fn animate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.ui.frame.is_some() {
+            return;
+        }
+        let Some(play) = &self.ui.play else {
+            return;
+        };
+        if !paint::animated(&play.picture) {
+            return;
+        }
+        let sample = cx.listener(|v: &mut Pulse, frame: &AnimationFrame, _, cx| {
+            v.ui.frame = None;
+            if let Some(play) = &mut v.ui.play {
+                play.sample(frame.at.as_micros() as u64);
+                cx.notify();
+            }
+        });
+        self.ui.frame = Some(window.request_animation_frame(sample));
+    }
+}
+
+export_view!(Pulse);

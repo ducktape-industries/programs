@@ -172,6 +172,12 @@ summary = "live rooms a member node leads"
 roles = ["sessions"]
 
 [[programs]]
+id = "ducktape-industries/arena"
+title = "Pulse Arena"
+summary = "dodge volleys and score knockouts in a shared live arena"
+needs = ["ducktape-industries/sessions"]
+
+[[programs]]
 id = "ducktape-industries/town"
 title = "Town"
 summary = "a field members walk together"

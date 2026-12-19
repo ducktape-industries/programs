@@ -1,0 +1,12 @@
+[package]
+name = "arena"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+abi.workspace = true
+borsh.workspace = true
+describe = { path = "../../sdk/describe" }
+program = { path = "../../sdk/program" }
+sessions-contract = { path = "../sessions/contract" }

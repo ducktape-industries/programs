@@ -1,0 +1,11 @@
+[package]
+name = "arena-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+program = { path = "../../../sdk/program" }
+arena = { path = ".." }
