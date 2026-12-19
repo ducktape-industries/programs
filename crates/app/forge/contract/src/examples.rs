@@ -454,6 +454,14 @@ pub fn ref_names() -> Query {
     }
 }
 
+pub fn refs_after() -> Query {
+    Query::RefsAfter {
+        repo: repo(),
+        after: Some("refs/heads/j-049/tools".into()),
+        limit: 20,
+    }
+}
+
 pub fn diff_stat() -> Query {
     Query::DiffStat {
         repo: repo(),

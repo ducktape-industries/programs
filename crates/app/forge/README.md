@@ -5,6 +5,10 @@ The source of truth is the `forge-contract` crate (`contract/src/contract.rs`,
 UI replies, and operation outputs use Borsh. Serde is for fixture sidecars
 only.
 
+## The forge role
+
+`forge_contract::ROLE` is `forge`. A program that reaches forge without naming it, such as forge-sync, calls the program the network binds to that role. A network that runs such a program binds the role to its forge by the validators' vote.
+
 ## Decisions in one screen
 
 - `gitcore` reads commit/tree/blob objects through the sandbox: an object Forge
@@ -93,6 +97,7 @@ means another matching record existed when that page was read.
 
 Other listing cursors are pinned to forge's accepted-write count. A forge write
 returns `stale` on continuation, so restart those lists; empty blocks do not.
+A walk that must outlast forge's writes reads `RefsAfter`, whose cursor is a ref name.
 Review-request pages can be empty **with a next cursor**: continue until
 `next == None`.
 
@@ -118,6 +123,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Repo { repo: r }` | repo record (its owner among it) and founded bounds; who else writes is the repository's list in the access program |
 | `Refs { repo: r, cursor: None, limit: 20 }` | `page<RefInfo>`: full ref name and target OID |
 | `RefNames { repo: r, prefix: "refs/heads/j-049/".into(), page }` | `page<RefName>`: the refs whose name starts with `prefix` (`""`: every ref), in byte-name order, each name as a `String` (a byte that is not UTF-8 reads as U+FFFD; `Refs` keeps the bytes) and its target OID; one key range, not a filter |
+| `RefsAfter { repo: r, after: None, limit: 20 }` | `refs: Vec<RefName>`: the refs after the name `after` (`None`: from the first) in byte-name order, at most `limit` (up to `Bounds.page_size`), and `more`, whether refs follow. Its cursor is a ref name, not a listing: forge's writes do not restart it, so a walk that spans blocks (forge-sync comparing a mirror) resumes after the last name it read |
 | `Log { repo: r, from: feature, cursor: None, limit: 20 }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
 | `Tree { repo: r, at: b, path: b"src".to_vec(), cursor: None, limit: 20 }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
 | `Blob { repo: r, oid: blob, range: Some(ByteRange { offset: 0, len: 100 }) }` | OID, total size, classification, actual byte range and bytes |

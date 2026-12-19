@@ -15,6 +15,8 @@ pub use objects::{blob_id_of, hash_kind_of, hash_of, oid_of};
 
 pub const PROGRAM: &str = "ducktape-industries/forge";
 
+pub const ROLE: &str = "forge";
+
 pub const CHANGE_KIND: &str = "change";
 
 pub fn repo_link(authority: &str, repo: &str) -> Option<String> {

@@ -1,0 +1,12 @@
+[package]
+name = "forge-sync-program"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+forge-sync = { path = ".." }
+halo-extension-forge-sync-halo = { path = "../../../halo-extension-forge-sync/halo" }
+program = { path = "../../../sdk/program" }

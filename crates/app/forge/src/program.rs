@@ -15,8 +15,8 @@ use crate::ops::{
     configure, create, delete_branch, init, needs, protect, push, resource, stage, touch,
 };
 use crate::queries::{
-    advertise, closure, entries, history, listing, protected_branches, ref_names, refs, repos,
-    shallow, upload,
+    advertise, closure, entries, history, listing, protected_branches, ref_names, refs, refs_after,
+    repos, shallow, upload,
 };
 use crate::reads::{blob, comparison, comparisons, diff, lines, log, repo_cards, tree};
 use crate::state::{load_bounds, load_repo};
@@ -311,6 +311,9 @@ impl Program for Forge {
                     commits,
                     next,
                 }
+            }
+            Query::RefsAfter { repo, after, limit } => {
+                refs_after(ctx, height, &bounds, repo, after.as_deref(), *limit)?
             }
         })
     }

@@ -5608,6 +5608,11 @@
               54,
               "Commits",
               "Query__Commits"
+            ],
+            [
+              55,
+              "RefsAfter",
+              "Query__RefsAfter"
             ]
           ]
         }
@@ -6290,6 +6295,29 @@
       }
     ],
     [
+      "Query__RefsAfter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Repo",
       {
         "struct": {
@@ -6947,6 +6975,11 @@
               51,
               "Commits",
               "Reply__Commits"
+            ],
+            [
+              52,
+              "RefsAfter",
+              "Reply__RefsAfter"
             ]
           ]
         }
@@ -7579,6 +7612,29 @@
               [
                 "page",
                 "PageResponse<RefInfo>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RefsAfter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "refs",
+                "Vec<RefName>"
+              ],
+              [
+                "more",
+                "bool"
               ]
             ]
           }

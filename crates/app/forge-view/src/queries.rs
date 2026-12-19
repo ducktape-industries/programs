@@ -101,6 +101,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Reaches { .. }
         | Reply::Unreached { .. }
         | Reply::Commits { .. }
+        | Reply::RefsAfter { .. }
         | Reply::LinkPreview(_)
         | Reply::Review { .. }
         | Reply::Boundaries { .. }

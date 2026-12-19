@@ -360,3 +360,35 @@ fn stored_entry(
         bytes,
     })
 }
+
+// A repository's refs after the name `after` in byte-name order, and whether more follow: a cursor
+// that is a ref name, so a walk resumes where it stood across forge's writes.
+pub(crate) fn refs_after(
+    ctx: &QueryCtx,
+    height: u64,
+    bounds: &Bounds,
+    name: &str,
+    after: Option<&str>,
+    limit: u64,
+) -> Result<Reply, Error> {
+    let hash = repo_hash(&load_repo(ctx, name)?);
+    let limit = limit.clamp(1, u64::from(bounds.page_size));
+    let mut scan = REFS.prefix_of(&name.to_owned());
+    if let Some(after) = after {
+        scan = scan.after(REFS.key(&(name.to_owned(), after.as_bytes().to_vec())));
+    }
+    let rows = REFS.scan(ctx, scan.limit(limit + 1))?;
+    let more = rows.len() as u64 > limit;
+    let refs = rows
+        .into_iter()
+        .take(limit as usize)
+        .map(|((_, named), bytes)| {
+            let oid = gitcore::Oid::from_bytes(hash, &bytes).map_err(|e| storage(e.to_string()))?;
+            Ok(RefName {
+                name: String::from_utf8_lossy(&named).into_owned(),
+                target: oid.to_hex(),
+            })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Reply::RefsAfter { height, refs, more })
+}

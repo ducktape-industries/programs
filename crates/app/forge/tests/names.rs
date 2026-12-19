@@ -162,3 +162,47 @@ fn ref_names_agrees_with_refs() {
         .collect();
     assert_eq!(named, refs_of(&sandbox, "project"));
 }
+
+fn refs_after(sandbox: &MemorySandbox, after: Option<&str>, limit: u64) -> (Vec<RefName>, bool) {
+    let query = Query::RefsAfter {
+        repo: "project".into(),
+        after: after.map(str::to_owned),
+        limit,
+    };
+    let reply: Reply = abi::decode(&ask(sandbox, &query).unwrap()).unwrap();
+    let Reply::RefsAfter { refs, more, .. } = reply else {
+        panic!("{reply:?}");
+    };
+    (refs, more)
+}
+
+#[test]
+fn refs_after_resumes_after_a_ref_name_across_forges_writes() {
+    let (sandbox, root, _) = seeded();
+    let (first, more) = refs_after(&sandbox, None, 2);
+    assert_eq!(
+        (names(&first), more),
+        (vec!["refs/heads/j-1/a", "refs/heads/j-1/b"], true)
+    );
+    let zero = Hash::Sha1.zero();
+    push(
+        &sandbox,
+        OWNER,
+        "project",
+        &[(zero, root, "refs/heads/j-2")],
+        &[],
+    )
+    .unwrap();
+    let (rest, more) = refs_after(&sandbox, Some("refs/heads/j-1/b"), 10);
+    assert_eq!(
+        (names(&rest), more),
+        (
+            vec!["refs/heads/j-10", "refs/heads/j-2", "refs/heads/main"],
+            false
+        )
+    );
+    assert_eq!(rest[1].target, root.to_hex());
+    let (none, more) = refs_after(&sandbox, Some("refs/heads/main"), 10);
+    assert!(none.is_empty());
+    assert!(!more);
+}

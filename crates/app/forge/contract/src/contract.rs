@@ -750,6 +750,14 @@ pub enum Query {
         after: Option<Vec<u8>>,
         limit: u64,
     },
+    #[reads(REFS, REPOS)]
+    #[ask(Reply::RefsAfter { height: u64, refs: Vec<RefName>, more: bool })]
+    #[tool_query(description = "A repository's refs after the name after (null: from the first) in byte-name order, names as text with their target oids: at most limit, up to the founded page size, and whether more follow. Its cursor is a ref name, not a listing, so forge's writes do not restart a walk: resume after the last name it answered.", example = crate::examples::refs_after)]
+    RefsAfter {
+        repo: String,
+        after: Option<String>,
+        limit: u64,
+    },
 }
 
 impl Query {
@@ -787,7 +795,8 @@ impl Query {
             | Query::Queued { page, .. }
             | Query::Lines { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
-            Query::Check { .. }
+            Query::RefsAfter { .. }
+            | Query::Check { .. }
             | Query::Needs { .. }
             | Query::CheckOutputs { .. }
             | Query::Advertise { .. }
@@ -843,7 +852,8 @@ impl Query {
             | Query::Lines { page, .. } => Some(page),
             Query::Check { .. } | Query::Needs { .. } | Query::CheckOutputs { .. } => None,
             Query::LinkPreviews(ask) => Some(&mut ask.page),
-            Query::Advertise { .. }
+            Query::RefsAfter { .. }
+            | Query::Advertise { .. }
             | Query::Boundaries { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -1103,6 +1113,11 @@ pub enum Reply {
         height: u64,
         commits: Vec<HeldCommit>,
         next: Option<Vec<u8>>,
+    },
+    RefsAfter {
+        height: u64,
+        refs: Vec<RefName>,
+        more: bool,
     },
 }
 
