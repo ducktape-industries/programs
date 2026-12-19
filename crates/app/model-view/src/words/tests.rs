@@ -95,6 +95,9 @@ fn an_account_wide_window_is_a_bar_and_a_narrower_one_a_line() {
     let lines = narrower(&held);
     assert_eq!(lines.len(), 1);
     assert!(lines[0].starts_with("7 days, Opus: 12% used."), "{lines:?}");
+    assert_eq!(window("10080_minutes"), "7 days");
+    assert_eq!(window("1440_minutes"), "1 day");
+    assert_eq!(window("90_minutes"), "90 minutes");
     held.as_of = NOON + 2 * HOUR;
     assert!(bars(&held)[0].note.ends_with(", not read since"));
 }

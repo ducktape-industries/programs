@@ -9,21 +9,26 @@ the same usage and limits in each turn; this view is where a person looks at the
 
 One row an account, grouped under its provider in the order model asks them. Every word comes
 from `words.rs`, so both layouts say the same, and the desktop's columns have fixed widths so
-they line up from row to row.
+they line up from row to row. Every word wraps inside its own column and never runs over the next:
+a text is stretched in a column, never a flex item of a row, whose least width would be its whole
+line. Under a finger a row's head holds only its name and menu; Rename is in the menu and **Sign
+in again** is a full-width button under the row.
 
 - **Name.** The public display name its registrant gave it (`Register`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.
 - **Which login it is.** To the account that added a subscription sign-in, the sign-in email
   (below). To everyone else, who added it, by the name identity holds for that account
-  (identity's `Get`, asked once for each registrant), never its number.
+  (identity's `Get`, asked once for each registrant), never its number. When the provider names no
+  login, the row says only that, never the node's reason.
 - **Standing.** One short word with its tone: Ready, Limited, Waiting, Signed out or Not running.
   The word never carries a time, so it fits its column; a limit's end is said once, under it,
   unless a meter's reset already says that time. Model's own reasons for a lapsed sign-in (the
   provider's raw answer) are not shown; the row says the provider no longer takes the sign-in.
 - **Usage.** Each account-wide window model holds as a meter with its reset, each narrower window
   as a line, then when it was read and whether the account was used since. Where model holds no
-  reading the row says "Usage unknown" and why; it never draws 0%. Claude's windows carry their
-  length (5 hours, 7 days); ChatGPT's are Primary and Secondary because model holds no length.
+  reading the row says "Usage unknown" and why; it never draws 0%. A window is named by its length
+  (5 hours, 7 days), which model takes from the provider; a window the provider gives no length is
+  not one, so it is never drawn.
 - **Times** are absolute, in the app's time zone. Nothing on the page counts down.
 
 ## What a person does here

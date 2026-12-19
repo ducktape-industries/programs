@@ -63,6 +63,27 @@ pub fn named(minutes: u64) -> String {
     }
 }
 
+pub fn period(minutes: u64) -> Option<String> {
+    match minutes {
+        0 => None,
+        300 => Some("five_hour".to_owned()),
+        10_080 => Some("seven_day".to_owned()),
+        minutes => Some(format!("{minutes}_minutes")),
+    }
+}
+
+pub fn minutes_of(period: &str) -> Option<u64> {
+    match period {
+        "five_hour" => Some(300),
+        "seven_day" => Some(10_080),
+        other => other
+            .strip_suffix("_minutes")?
+            .parse()
+            .ok()
+            .filter(|minutes| *minutes > 0),
+    }
+}
+
 pub fn percent(text: &str) -> Option<String> {
     let (whole, part) = match text.split_once('.') {
         Some((whole, part)) if !part.is_empty() => (whole, part),

@@ -844,3 +844,23 @@ fn a_refusal_for_a_spent_period_of_one_model_moves_the_call_and_passes_its_accou
     assert_eq!((limit_of("a"), limit_of("b")), (Some(100_000), None));
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
 }
+
+#[test]
+fn a_direct_reading_is_the_providers_whole_set_of_its_own_windows() {
+    let chain = chain();
+    chain.at(2, 10);
+    login(&chain);
+    let both = vec![
+        window("five_hour", 10, 50),
+        window("seven_day", 20, 90),
+        window("unified/opus", 5, 90),
+    ];
+    report(&chain, NODE, "login", both);
+    report(&chain, NODE, "login", vec![window("seven_day", 30, 90)]);
+    let periods = status_row(&chain).observations.periods;
+    let names: Vec<String> = periods
+        .into_iter()
+        .map(|period| period.window.name)
+        .collect();
+    assert_eq!(names, ["seven_day", "unified/opus"]);
+}

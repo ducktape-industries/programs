@@ -304,3 +304,40 @@ fn one_who_did_not_add_an_account_is_offered_neither_its_name_nor_its_login() {
         cx.texts()
     );
 }
+
+#[test]
+fn a_login_its_provider_did_not_name_says_so_in_its_own_column_without_the_nodes_reason() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    cx.host().handle::<KeySign>(|_| Ok(vec![7; 64]));
+    let why = "the grant of claude-18-1 expired at 1796208740990 ms";
+    let unnamed = borsh::to_vec(&Answer::Unnamed(why.into())).unwrap();
+    cx.host().handle::<CallLane>(move |_| Ok(unnamed.clone()));
+    tap(&mut cx, &format!("account-email-{ROW}"));
+    let shown = cx.texts();
+    let said = |text: &str| shown.iter().any(|line| line.contains(text));
+    assert!(
+        said("Its provider didn't say which login this is."),
+        "{shown:?}"
+    );
+    assert!(!said("1796208740990"), "{shown:?}");
+    let column = cx.style(&format!("account-who-{ROW}"));
+    assert_eq!(format!("{:?}", column.flex_direction), "Some(Column)");
+}
+
+#[test]
+fn under_a_finger_a_rows_head_holds_its_name_and_menu_and_sign_in_again_goes_under_it() {
+    let lapsed = held("claude-18-2", None, State::Lapsed("revoked".into()));
+    let (mut cx, _) = seated(vec![lapsed]);
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("account-rename-anthropic-claude-18-2").is_none());
+    assert!(cx.find("account-again-anthropic-claude-18-2").is_some());
+    tap(&mut cx, "account-more-anthropic-claude-18-2");
+    assert!(
+        cx.find("account-sheet-rename").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+}

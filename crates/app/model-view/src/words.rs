@@ -123,9 +123,19 @@ pub(crate) fn window(name: &str) -> String {
         "seven_day" => "7 days".to_owned(),
         "seven_day_opus" => "7 days, Opus".to_owned(),
         "seven_day_sonnet" => "7 days, Sonnet".to_owned(),
-        "primary_window" => "Primary".to_owned(),
-        "secondary_window" => "Secondary".to_owned(),
-        other => other.to_owned(),
+        other => model::usage::minutes_of(other).map_or_else(|| other.to_owned(), lasting),
+    }
+}
+
+fn lasting(minutes: u64) -> String {
+    let (count, one, many) = match minutes {
+        minutes if minutes.is_multiple_of(24 * 60) => (minutes / (24 * 60), "day", "days"),
+        minutes if minutes.is_multiple_of(60) => (minutes / 60, "hour", "hours"),
+        minutes => (minutes, "minute", "minutes"),
+    };
+    match count {
+        1 => format!("1 {one}"),
+        count => format!("{count} {many}"),
     }
 }
 

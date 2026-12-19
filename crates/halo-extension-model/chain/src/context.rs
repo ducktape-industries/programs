@@ -37,8 +37,6 @@ pub(super) fn summary(ctx: &QueryCtx, key: &Key) -> Result<String, Error> {
     for entry in &observations.periods {
         let window = &entry.window;
         let period = match window.name.as_str() {
-            "primary_window" => "primary",
-            "secondary_window" => "secondary",
             "five_hour" => "5h",
             "seven_day" => "7d",
             "seven_day_opus" => "7d Opus only",

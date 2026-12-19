@@ -80,7 +80,7 @@ pub(crate) fn words(shown: &Shown) -> String {
     match shown {
         Shown::Asking => "Asking its node which login this is…".to_owned(),
         Shown::Named(login) => format!("{login} · only you see this"),
-        Shown::Unnamed(why) => format!("Its provider named no login: {why}"),
+        Shown::Unnamed(_) => "Its provider didn't say which login this is.".to_owned(),
         Shown::Failed(why) => format!("Couldn't ask which login this is: {why}"),
     }
 }

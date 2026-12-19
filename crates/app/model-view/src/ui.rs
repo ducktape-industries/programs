@@ -152,12 +152,12 @@ fn identity(
     let title = words::title(status);
     let name = div().font_weight(FontWeight::MEDIUM).child(title);
     let login = div()
+        .id(SharedString::from(format!("account-who-{slug}")))
         .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(space::SM)
+        .flex_col()
+        .gap(space::XXS)
         .child(said)
-        .children(ask);
+        .child(div().flex().children(ask));
     div()
         .flex()
         .flex_col()
@@ -212,6 +212,34 @@ fn usage(status: &AccountStatus, theme: &Theme, ladder: &Ladder) -> Div {
         .children(lines.map(|line| caption(line, theme, ladder)))
 }
 
+fn sign_in_again(
+    view: &Models,
+    status: &AccountStatus,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let held = &status.account;
+    let lapsed = matches!(
+        held.state,
+        model::State::Lapsed(_) | model::State::Failed(_)
+    );
+    let mine = view.me == Some(held.owner);
+    let signs_in = lapsed && mine && held.kind == model::Kind::Grant;
+    let slug = key(&registered(status));
+    signs_in.then(|| {
+        design::button(
+            SharedString::from(format!("account-again-{slug}")),
+            "Sign in again",
+            ladder,
+            theme,
+            pressing(Press::Again(held.clone()), cx),
+        )
+        .kind(design::Kind::Outline)
+        .into_any_element()
+    })
+}
+
 fn actions(
     view: &Models,
     status: &AccountStatus,
@@ -221,24 +249,9 @@ fn actions(
 ) -> Div {
     let account = registered(status);
     let slug = key(&account);
-    let held = &status.account;
-    let wrong = matches!(
-        held.state,
-        model::State::Lapsed(_) | model::State::Failed(_)
-    );
-    let mine = view.me == Some(held.owner);
-    let signs_in = wrong && mine && held.kind == model::Kind::Grant;
-    let again = signs_in.then(|| {
-        design::button(
-            SharedString::from(format!("account-again-{slug}")),
-            "Sign in again",
-            ladder,
-            theme,
-            pressing(Press::Again(held.clone()), cx),
-        )
-        .kind(design::Kind::Outline)
-    });
-    let rename = mine.then(|| {
+    let mine = view.me == Some(status.account.owner);
+    let again = sign_in_again(view, status, cx, theme, ladder).filter(|_| !ladder.touch);
+    let rename = (mine && !ladder.touch).then(|| {
         let renamed = account.clone();
         let press = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
             view.start_rename(renamed.clone(), cx);
@@ -246,7 +259,7 @@ fn actions(
         let id = SharedString::from(format!("account-rename-{slug}"));
         design::button(id, "Rename", ladder, theme, press).kind(design::Kind::Quiet)
     });
-    let offers = !view.acts(status).is_empty();
+    let offers = !view.acts(status, ladder.touch).is_empty();
     let menu = offers.then(|| {
         let opened = account.clone();
         let open = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
@@ -301,6 +314,9 @@ fn row(
     let state = state(status, theme, ladder);
     let usage = usage(status, theme, ladder);
     let actions = actions(view, status, cx, theme, ladder);
+    let again = sign_in_again(view, status, cx, theme, ladder)
+        .filter(|_| ladder.touch)
+        .map(|button| div().flex().flex_col().child(button));
     let frame = div()
         .id(SharedString::from(format!("account-{slug}")))
         .border_b_1()
@@ -322,6 +338,7 @@ fn row(
                 .child(head)
                 .child(state)
                 .child(usage)
+                .children(again)
         }
         false => frame
             .flex()
@@ -381,7 +398,7 @@ fn popup(
     let mut popup = design::menu(MENU, "Account actions", at, theme)
         .active(menu.active)
         .on_move(moved);
-    for (slug, word, act, danger) in view.acts(status) {
+    for (slug, word, act, danger) in view.acts(status, ladder.touch) {
         let run = cx.listener(move |view: &mut Models, _: &ClickEvent, window, cx| {
             view.run(act, window, cx);
         });
@@ -416,7 +433,7 @@ fn menu_sheet(
     let title = words::title(status);
     let head = design::sheet_title("account-sheet-head", title, ladder, theme);
     let mut rows = div().flex().flex_col().pb(space::BLOCK).child(head);
-    for (slug, word, act, danger) in view.acts(status) {
+    for (slug, word, act, danger) in view.acts(status, ladder.touch) {
         let run = cx.listener(move |view: &mut Models, _: &ClickEvent, window, cx| {
             view.run(act, window, cx);
         });

@@ -855,17 +855,19 @@ fn readiness_requires_the_actual_kind_and_registration() {
 fn only_a_known_account_period_is_global_and_seconds_become_milliseconds() {
     let headers = [
         ("X-Codex-Primary-Used-Percent".into(), "2.5".into()),
+        ("x-codex-primary-window-minutes".into(), "300".into()),
         ("x-codex-primary-reset-at".into(), "400".into()),
         ("x-other-primary-used-percent".into(), "100".into()),
+        ("x-other-primary-window-minutes".into(), "60".into()),
         ("x-other-primary-reset-at".into(), "500".into()),
         ("x-codex-secondary-used-percent".into(), "NaN".into()),
     ];
     let observed = periods(Provider::Codex, &headers);
     assert_eq!(observed.len(), 2);
-    assert_eq!(observed[0].name, "primary_window");
+    assert_eq!(observed[0].name, "five_hour");
     assert_eq!(observed[0].used, 25_000);
     assert_eq!(observed[0].reset, 400_000);
-    assert_eq!(observed[1].name, "other/primary_window");
+    assert_eq!(observed[1].name, "other/60_minutes");
     assert_eq!(observed[1].used, 1_000_000);
     assert_eq!(reset_of(Provider::Codex, &headers), Some(500_000));
     let unknown = [(

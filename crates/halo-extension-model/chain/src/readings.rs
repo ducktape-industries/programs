@@ -111,6 +111,14 @@ fn accept(
     if replaces_set {
         record.periods.retain(|period| !additional(period));
     }
+    let is_direct_reading = matches!(source, OriginOfReading::Direct);
+    if is_direct_reading {
+        let names: Vec<String> = windows.iter().map(|window| window.name.clone()).collect();
+        record.periods.retain(|period| {
+            let of_a_family = period.window.name.contains('/');
+            of_a_family || names.contains(&period.window.name) || concurrent(period.revision)
+        });
+    }
     for window in windows {
         let passed_over = newer_set && !usage::identified(&window);
         if passed_over {
@@ -172,11 +180,12 @@ fn covers_inherited(provider: &str, record: &Observations) -> bool {
             .iter()
             .any(|period| period.window.name == name && period.revision != 0 && !period.disputed)
     };
+    let any_account_wide_known = record.periods.iter().any(|period| {
+        usage::account_wide(&period.window) && period.revision != 0 && !period.disputed
+    });
     match provider {
         name if name == Provider::Anthropic.word() => known("five_hour") && known("seven_day"),
-        name if name == Provider::Codex.word() => {
-            known("primary_window") && known("secondary_window")
-        }
+        name if name == Provider::Codex.word() => any_account_wide_known,
         _ => false,
     }
 }

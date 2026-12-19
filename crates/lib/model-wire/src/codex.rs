@@ -636,7 +636,6 @@ fn failed(error: &Value) -> Failure {
 
 struct Period {
     family: String,
-    place: &'static str,
     used: String,
     reset: Option<u64>,
     minutes: Option<u64>,
@@ -667,7 +666,6 @@ fn periods(headers: &[(String, String)]) -> Vec<Period> {
             };
             periods.push(Period {
                 family: family.clone(),
-                place,
                 used,
                 reset: named("reset-at").and_then(|value| value.parse().ok()),
                 minutes: named("window-minutes").and_then(|value| value.parse().ok()),
@@ -680,17 +678,17 @@ fn periods(headers: &[(String, String)]) -> Vec<Period> {
 pub fn usage_windows(headers: &[(String, String)]) -> Vec<Window> {
     periods(headers)
         .into_iter()
-        .map(|period| {
-            let place = format!("{}_window", period.place);
+        .filter_map(|period| {
+            let length = budget::period(period.minutes?)?;
             let name = match period.family.as_str() {
-                "codex" => place,
-                family => format!("{family}/{place}"),
+                "codex" => length,
+                family => format!("{family}/{length}"),
             };
-            Window {
+            Some(Window {
                 name,
                 used: period.used,
                 reset: period.reset.unwrap_or_default(),
-            }
+            })
         })
         .collect()
 }

@@ -21,13 +21,16 @@ fn a_claude_logins_usage_reads_each_window_in_millionths_with_its_reset() {
 #[test]
 fn a_chatgpt_logins_usage_reads_its_windows_from_rate_limit() {
     use super::{Source, windows_of};
-    let answered = br#"{"plan_type":"plus","rate_limit":{"allowed":true,"primary_window":{"used_percent":42,"reset_at":1796300000},"secondary_window":null}}"#;
+    let answered = br#"{"plan_type":"plus","rate_limit":{"allowed":true,"primary_window":{"used_percent":42,"limit_window_seconds":604800,"reset_at":1796300000},"secondary_window":{"used_percent":0,"limit_window_seconds":0}}}"#;
     let windows = windows_of(Source::ChatGptLogin, 200, answered).unwrap();
     let read: Vec<(&str, u64, u64)> = windows
         .iter()
         .map(|window| (window.name.as_str(), window.used, window.reset))
         .collect();
-    assert_eq!(read, [("primary_window", 420_000, 1_796_300_000_000)]);
+    assert_eq!(read, [("seven_day", 420_000, 1_796_300_000_000)]);
+    assert!(super::account_wide(&windows[0]));
+    let unmeasured = br#"{"rate_limit":{"primary_window":{"used_percent":3,"reset_at":10}}}"#;
+    assert!(windows_of(Source::ChatGptLogin, 200, unmeasured).is_err());
     assert!(windows_of(Source::ChatGptLogin, 200, b"{}").is_err());
 }
 
@@ -50,7 +53,7 @@ fn an_rfc_3339_time_reads_as_unix_milliseconds_whatever_its_offset() {
 #[test]
 fn a_full_window_stops_a_login_until_the_last_active_reset() {
     use super::{Source, full_until, windows_of};
-    let body = br#"{"rate_limit":{"primary_window":{"used_percent":100,"reset_at":10},"secondary_window":{"used_percent":100,"reset_at":20}}}"#;
+    let body = br#"{"rate_limit":{"primary_window":{"used_percent":100,"limit_window_seconds":18000,"reset_at":10},"secondary_window":{"used_percent":100,"limit_window_seconds":604800,"reset_at":20}}}"#;
     let windows = windows_of(Source::ChatGptLogin, 200, body).unwrap();
     assert_eq!(full_until(&windows, 0), Some(20_000));
     assert_eq!(full_until(&windows, 10_000), Some(20_000));

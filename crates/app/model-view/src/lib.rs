@@ -33,6 +33,7 @@ pub(crate) struct RowMenu {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Act {
+    Rename,
     Move(u64),
     Remove,
 }
@@ -169,9 +170,13 @@ impl Models {
         at.and_then(|at| moves.get(at).copied()).unwrap_or_default()
     }
 
-    pub(crate) fn acts(&self, status: &model::AccountStatus) -> Vec<Item> {
+    pub(crate) fn acts(&self, status: &model::AccountStatus, touch: bool) -> Vec<Item> {
         let [up, down] = self.moves_of(&registered(status));
         let mut acts = Vec::new();
+        let renames = touch && self.me == Some(status.account.owner);
+        if renames {
+            acts.push(("rename", "Rename…", Act::Rename, false));
+        }
         if let Some(at) = up {
             acts.push(("up", "Move up", Act::Move(at), false));
         }
@@ -234,6 +239,7 @@ impl Models {
                 let press = Press::Move(account.provider, account.name, at);
                 self.press_account(press, cx);
             }
+            Act::Rename => self.start_rename(account, cx),
             Act::Remove => self.removing = Some(account),
         }
         cx.notify();

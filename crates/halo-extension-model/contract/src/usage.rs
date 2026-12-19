@@ -1,4 +1,6 @@
 //! The provider usage read by a login before genesis and by its node afterwards.
+pub use model_wire::budget::{minutes_of, period};
+
 use serde_json::Value;
 
 use crate::UsageWindow;
@@ -15,7 +17,7 @@ const CLAUDE_WINDOWS: [&str; 4] = [
     "seven_day_opus",
     "seven_day_sonnet",
 ];
-const CHATGPT_WINDOWS: [&str; 2] = ["primary_window", "secondary_window"];
+const CHATGPT_PLACES: [&str; 2] = ["primary_window", "secondary_window"];
 const MILLIONTHS_PER_PERCENT: f64 = 10_000.;
 const FULL_IN_MILLIONTHS: u64 = 1_000_000;
 
@@ -43,14 +45,11 @@ impl Source {
 
 pub fn identified(window: &UsageWindow) -> bool {
     let name = window.name.as_str();
-    CLAUDE_WINDOWS.contains(&name) || CHATGPT_WINDOWS.contains(&name)
+    CLAUDE_WINDOWS.contains(&name) || account_wide(window)
 }
 
 pub fn account_wide(window: &UsageWindow) -> bool {
-    matches!(
-        window.name.as_str(),
-        "five_hour" | "seven_day" | "primary_window" | "secondary_window"
-    )
+    minutes_of(&window.name).is_some()
 }
 
 pub fn full_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
@@ -131,20 +130,24 @@ fn claude_windows(value: &Value) -> Result<Vec<UsageWindow>, String> {
 fn chatgpt_windows(value: &Value) -> Result<Vec<UsageWindow>, String> {
     let limits = present(value, "rate_limit").ok_or("the answer has no rate_limit")?;
     let mut windows = Vec::new();
-    for name in CHATGPT_WINDOWS {
-        let Some(window) = present(limits, name) else {
+    for place in CHATGPT_PLACES {
+        let Some(window) = present(limits, place) else {
+            continue;
+        };
+        let seconds = window.get("limit_window_seconds").and_then(Value::as_u64);
+        let Some(name) = seconds.and_then(|seconds| period(seconds / 60)) else {
             continue;
         };
         let percent = window
             .get("used_percent")
             .and_then(Value::as_f64)
-            .ok_or_else(|| format!("{name} has no used_percent"))?;
+            .ok_or_else(|| format!("{place} has no used_percent"))?;
         let reset = window
             .get("reset_at")
             .and_then(Value::as_u64)
             .map_or(0, |seconds| seconds.saturating_mul(1000));
         windows.push(UsageWindow {
-            name: name.to_owned(),
+            name,
             used: millionths(percent),
             reset,
         });
