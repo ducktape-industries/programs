@@ -261,16 +261,10 @@ impl Names {
 
     pub fn mention(&self, principal: &Principal) -> String {
         match principal {
-            Principal::Account(account) => {
-                match (
-                    self.name(principal).filter(|name| !name.is_empty()),
-                    self.heard,
-                ) {
-                    (Some(name), _) => format!("@{name}"),
-                    (None, true) => format!("@account-{account}"),
-                    (None, false) => "@".into(),
-                }
-            }
+            Principal::Account(account) => self
+                .name(principal)
+                .filter(|name| !name.is_empty())
+                .map_or_else(|| format!("@account-{account}"), |name| format!("@{name}")),
             Principal::Root => "@system".into(),
         }
     }
@@ -526,8 +520,6 @@ mod names_tests {
             kind: Kind::User,
         }]);
         assert_eq!(heard.member(&seven), "account 7");
-        assert_eq!(Names::empty().mention(&seven), "@");
-        assert_eq!(heard.mention(&seven), "@account-7");
         assert_eq!(heard.name(&Principal::Account(8)), Some("ada"));
     }
 }

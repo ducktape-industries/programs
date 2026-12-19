@@ -20,7 +20,7 @@ const FILTERS: [&str; 4] = [
     "Names::from_accounts(",
 ];
 
-const LOOKUPS: [(&str, &str); 6] = [
+const LOOKUPS: [(&str, &str); 7] = [
     (
         "app/chat-view/src/queries.rs",
         "fetches the accounts notifier.rs and session.rs hand to Names::from_accounts",
@@ -40,6 +40,10 @@ const LOOKUPS: [(&str, &str); 6] = [
     (
         "app/pages-view/src/store.rs",
         "names the account a page's mention names",
+    ),
+    (
+        "app/conversations-view/src/queries.rs",
+        "fetches the accounts it keeps and hands to Names::from_accounts in conversations::view::named",
     ),
     (
         "app/town-view/src/village_data.rs",

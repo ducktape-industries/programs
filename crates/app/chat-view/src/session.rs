@@ -132,6 +132,7 @@ impl Chat {
             }
             chat.names = Loadable::Ready(Names::from_accounts(accounts));
             cx.notify();
+            chat.settle(crate::settle::Moved::NAMES, cx);
         })
         .detach();
     }

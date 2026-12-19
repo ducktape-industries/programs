@@ -2773,7 +2773,16 @@ mod row_tests {
     }
 
     fn working(view: &mut Pages) {
+        view.roster = agent_named();
         view.working = view::Reread::from(Loadable::Ready(vec![at_work(5, 17)]));
+    }
+
+    fn agent_named() -> conversations::view::Names {
+        conversations::view::Names::from_roster([conversations::Profile {
+            number: 17,
+            name: "ada".into(),
+            kind: conversations::Kind::User,
+        }])
     }
 
     fn mark_on(block: u64, work: &harness::Mark) -> String {
@@ -2787,7 +2796,7 @@ mod row_tests {
         assert!(cx.find("pages-row-5-lane").is_some());
         assert!(cx.find(&mark).is_some(), "in block 5's lane");
         assert!(cx.find("pages-row-5-working").is_none(), "nothing under it");
-        assert!(cx.has_text("17 · thinking…"), "{:?}", cx.texts());
+        assert!(cx.has_text("ada · thinking…"), "{:?}", cx.texts());
         let cx = discussed_on(390., true, working);
         assert!(cx.find("pages-row-5-lane").is_none());
         assert!(cx.find("pages-row-5-working").is_some(), "under block 5");
@@ -2812,12 +2821,13 @@ mod row_tests {
         ];
         let marks: Vec<String> = (both.iter()).map(|work| mark_on(5, work)).collect();
         let cx = discussed(2000., move |view| {
+            view.roster = agent_named();
             view.working = view::Reread::from(Loadable::Ready(both));
         });
         for mark in &marks {
             assert!(cx.find(mark).is_some(), "{mark}: {:?}", cx.texts());
         }
-        assert!(cx.has_text("17 · received, waiting its turn"));
+        assert!(cx.has_text("ada · received, waiting its turn"));
     }
 
     #[test]
