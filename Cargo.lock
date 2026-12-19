@@ -927,6 +927,7 @@ dependencies = [
  "hierarchy",
  "identity",
  "identity-contract",
+ "messaging-protocol",
  "mls-check",
  "mls-groups",
  "notifications-contract",
@@ -935,6 +936,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "proptest",
+ "protocol",
  "scheduler",
  "serde",
  "sha2 0.10.9",
@@ -5082,6 +5084,18 @@ dependencies = [
  "conversations",
  "serde",
  "view",
+]
+
+[[package]]
+name = "messaging-protocol"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=6dd5517c7a311603e8323f0af0310b4f0bb198f0)",
+ "borsh",
+ "conversations-contract",
+ "founding",
+ "program 0.1.0",
+ "protocol",
 ]
 
 [[package]]

@@ -374,3 +374,12 @@ pub(crate) fn link_tail() -> Query {
         tail: vec![room(), "42".into()],
     }
 }
+
+pub(crate) fn fetched() -> Op {
+    Op::Fetched {
+        link: 1,
+        request: 1,
+        blob: crate::BlobId::Sha256([4; 32]),
+        state: ::crosspond_contract::Carrying::Received,
+    }
+}

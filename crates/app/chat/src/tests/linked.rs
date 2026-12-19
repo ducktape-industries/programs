@@ -1,12 +1,17 @@
 //! A channel linked to its peer on another network, on a `MockChain` beside conversations,
 //! crosspond, access and attribution: what an account here writes there is one packet, what
 //! arrives from the peer lands in conversations as its author and is sent nowhere.
+use std::collections::BTreeMap;
+
 use ::program::{AccountNumber, Error, MockChain, MockHost, NetworkId, Origin, Roles, code};
 use attribution::{Actor, Attribution, PageRequest as Paged, Reason};
+use conversations::message::Attachment;
 use conversations::{Address, Block, Mark, MsgRow, Part, Resource, Span};
 use crosspond_contract::{self as role, LinkId, Packet};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{FOREIGN, Kind, Profile};
+use messaging_protocol::{Chunk, File, Messaging, Named};
+use protocol::{Envelope, Protocol};
 
 use crate::{Op, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply};
 
@@ -35,6 +40,7 @@ fn roles() -> Roles {
                 crosspond::PROGRAM.to_owned(),
             ),
             (crate::ROLE.to_owned(), crate::PROGRAM.to_owned()),
+            (messaging_role(), crate::PROGRAM.to_owned()),
             (
                 notifications_contract::ROLE.to_owned(),
                 attribution::PROGRAM.to_owned(),
@@ -49,6 +55,7 @@ fn chain() -> MockChain {
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat_awaiting::<crosspond::Crosspond>(crosspond::PROGRAM);
     chain.seat::<crate::Chat>(crate::PROGRAM);
+    chain.seat::<FilesHere>(files::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Attribution>(attribution::PROGRAM);
@@ -1142,4 +1149,387 @@ fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_who
         5,
         "no seat after the last page ends the run"
     );
+}
+
+const LANDED_AT: [u8; 32] = [0x5a; 32];
+const PICTURE: &[u8] = b"a picture of the pond";
+const THEIR_PATH: &str = "/chat/lobby/p1/photo.png";
+
+struct FilesHere;
+
+impl ::program::Program for FilesHere {
+    const NAME: &'static str = files::PROGRAM;
+    type Op = files::Op;
+    type Query = files::Query;
+    type Reply = files::Reply;
+
+    fn execute(ctx: &::program::ExecCtx, op: files::Op) -> Result<(), Error> {
+        let files::Op::Commit { changes, .. } = op else {
+            return Err(::program::invalid("the files stand-in takes Commit alone"));
+        };
+        ctx.set(b"committed".to_vec(), abi::encode(&changes));
+        ctx.set_return_data(abi::encode(&::program::BlobId::Sha256(LANDED_AT)));
+        Ok(())
+    }
+
+    fn query(ctx: &::program::QueryCtx, query: files::Query) -> Result<files::Reply, Error> {
+        let files::Query::Stat { path, at } = query else {
+            return Err(::program::invalid("the files stand-in answers Stat alone"));
+        };
+        let Some(object) = ctx.get(abi::encode(&path)) else {
+            return Err(::program::not_found(format!("no {path} here")));
+        };
+        let node = files::Node::File {
+            file: abi::decode(&object).unwrap(),
+            size: PICTURE.len() as u64,
+            exec: false,
+        };
+        let entry = files::EntryInfo {
+            path,
+            node,
+            meta: BTreeMap::new(),
+        };
+        Ok(files::Reply::Stat {
+            snapshot: at,
+            entry: Some(entry),
+        })
+    }
+}
+
+fn messaging_role() -> String {
+    <Messaging as Protocol>::ROLE.to_owned()
+}
+
+fn chunk_of(bytes: &[u8]) -> Chunk {
+    let named = MockChain::default().put_blob(files::CHUNK, bytes.to_vec());
+    let ::program::BlobId::Sha256(sha256) = named.unwrap() else {
+        panic!("a chunk is named by its sha256");
+    };
+    Chunk {
+        sha256,
+        len: bytes.len() as u64,
+    }
+}
+
+fn file_at(path: &str, snapshot: [u8; 32], bytes: &[u8]) -> (Block, File) {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let block = Block::Attachment(Attachment {
+        path: path.into(),
+        snapshot,
+        name: name.into(),
+        size: bytes.len() as u64,
+        content_type: "image/png".into(),
+    });
+    let file = File {
+        path: path.into(),
+        snapshot,
+        size: bytes.len() as u64,
+        chunks: vec![chunk_of(bytes)],
+    };
+    (block, file)
+}
+
+fn their_file() -> (Block, File) {
+    file_at(THEIR_PATH, [0x33; 32], PICTURE)
+}
+
+fn copied_under(path: &str, room: &str, message: &str) -> bool {
+    let folder = format!("/chat/{room}/{message}/");
+    let Some(rest) = path.strip_prefix(&folder) else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split('/').collect();
+    matches!(parts.as_slice(), [identity, "photo.png"] if identity.len() == 16)
+}
+
+fn posting(room: &str, id: &str, blocks: Vec<Block>, files: Vec<File>) -> messaging_protocol::Op {
+    messaging_protocol::Op::Post {
+        room: room.into(),
+        message_id: id.into(),
+        thread: None,
+        blocks,
+        files,
+    }
+}
+
+fn spoken(chain: &MockChain, op: &messaging_protocol::Op) -> Result<Vec<u8>, Error> {
+    let version = *(Messaging::VERSIONS.last()).expect("messaging-protocol records a version");
+    let envelope = Envelope {
+        version,
+        op: abi::encode(op),
+    };
+    chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, &envelope)
+}
+
+fn fetched(chain: &MockChain, chunk: &Chunk, state: role::Carrying) -> Result<Vec<u8>, Error> {
+    let fetched = Op::Fetched {
+        link: LINK,
+        request: 1,
+        blob: ::program::BlobId::Sha256(chunk.sha256),
+        state,
+    };
+    let by_crosspond = Origin::Program(crosspond::PROGRAM.into());
+    chain.submit(by_crosspond, crate::PROGRAM, &fetched)
+}
+
+fn attachments(row: &MsgRow) -> Vec<Attachment> {
+    (row.blocks.iter())
+        .filter_map(|block| match block {
+            Block::Attachment(file) => Some(file.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn committed(chain: &MockChain) -> Option<Vec<files::Change>> {
+    let host = chain.host(files::PROGRAM).borrow();
+    let kept = host.state.get(b"committed".as_slice())?;
+    Some(abi::decode(kept).unwrap())
+}
+
+#[test]
+fn a_file_a_write_from_afar_attaches_is_fetched_put_in_files_here_and_named_by_the_write() {
+    let chain = chain();
+    let (block, file) = their_file();
+    let chunk = file.chunks[0].clone();
+    let blocks = vec![Block::paragraph("look"), block.clone()];
+    spoken(
+        &chain,
+        &posting("general", "p1", blocks, vec![file.clone()]),
+    )
+    .unwrap();
+    assert!(
+        !held(&chain, &copy_id(LINK, "p1")),
+        "the post waits for its file"
+    );
+    assert_eq!(committed(&chain), None);
+
+    chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
+    fetched(&chain, &chunk, role::Carrying::Received).unwrap();
+    let commits = committed(&chain);
+    let Some([files::Change::Put { path, content, .. }]) = commits.as_deref() else {
+        panic!("one commit puts the one file");
+    };
+    assert!(copied_under(path, "general", &copy_id(LINK, "p1")));
+    let here = path.clone();
+    let chunks = vec![::program::BlobId::Sha256(chunk.sha256)];
+    let put = files::Content::Chunks {
+        size: PICTURE.len() as u64,
+        chunks,
+    };
+    assert_eq!(*content, put);
+    let row = by_id(&chain, &copy_id(LINK, "p1"));
+    let landed = attachments(&row);
+    assert_eq!(landed.len(), 1);
+    assert_eq!(
+        (landed[0].path.as_str(), landed[0].snapshot),
+        (here.as_str(), LANDED_AT)
+    );
+    assert_eq!(landed[0].name, "photo.png");
+
+    let edit = messaging_protocol::Op::Edit {
+        room: "general".into(),
+        message: Named::There("p1".into()),
+        blocks: vec![Block::paragraph("look again"), block],
+        base_rev: None,
+        files: vec![file],
+    };
+    spoken(&chain, &edit).unwrap();
+    let row = by_id(&chain, &copy_id(LINK, "p1"));
+    assert_eq!(row.blocks[0], Block::paragraph("look again"));
+    assert_eq!(
+        attachments(&row)[0].path,
+        here,
+        "a file put here once is named again"
+    );
+
+    let dusk: &[u8] = b"the pond at dusk";
+    let (renewed, version) = file_at(THEIR_PATH, [0x34; 32], dusk);
+    let swap = messaging_protocol::Op::Edit {
+        room: "general".into(),
+        message: Named::There("p1".into()),
+        blocks: vec![renewed],
+        base_rev: None,
+        files: vec![version.clone()],
+    };
+    spoken(&chain, &swap).unwrap();
+    chain.put_blob(files::CHUNK, dusk.to_vec()).unwrap();
+    fetched(&chain, &version.chunks[0], role::Carrying::Received).unwrap();
+    let row = by_id(&chain, &copy_id(LINK, "p1"));
+    let swapped = attachments(&row)[0].path.clone();
+    assert!(copied_under(&swapped, "general", &copy_id(LINK, "p1")));
+    assert_ne!(
+        swapped, here,
+        "a new version of a file of one name gets a path of its own"
+    );
+}
+
+#[test]
+fn a_file_whose_fetch_failed_stays_named_as_its_sender_named_it() {
+    let chain = chain();
+    let (block, file) = their_file();
+    let chunk = file.chunks[0].clone();
+    spoken(&chain, &posting("general", "p1", vec![block], vec![file])).unwrap();
+    let failed = role::Carrying::Failed {
+        why: "the relay refused".into(),
+    };
+    fetched(&chain, &chunk, failed).unwrap();
+    assert_eq!(committed(&chain), None);
+    let row = by_id(&chain, &copy_id(LINK, "p1"));
+    assert_eq!(attachments(&row)[0].path, THEIR_PATH);
+}
+
+#[test]
+fn a_write_waits_only_for_its_own_files_and_for_a_message_it_names_that_still_waits() {
+    let chain = chain();
+    let (block, file) = their_file();
+    let chunk = file.chunks[0].clone();
+    spoken(&chain, &posting("general", "p1", vec![block], vec![file])).unwrap();
+    let second = posting(
+        "general",
+        "p2",
+        vec![Block::paragraph("second")],
+        Vec::new(),
+    );
+    spoken(&chain, &second).unwrap();
+    assert!(
+        held(&chain, &copy_id(LINK, "p2")),
+        "p2 names nothing still waiting"
+    );
+    let reply = messaging_protocol::Op::Post {
+        room: "general".into(),
+        message_id: "r1".into(),
+        thread: Some(Named::There("p1".into())),
+        blocks: vec![Block::paragraph("nice")],
+        files: Vec::new(),
+    };
+    spoken(&chain, &reply).unwrap();
+    let edit = messaging_protocol::Op::Edit {
+        room: "general".into(),
+        message: Named::There("p1".into()),
+        blocks: vec![Block::paragraph("edited")],
+        base_rev: None,
+        files: Vec::new(),
+    };
+    spoken(&chain, &edit).unwrap();
+    assert!(
+        !held(&chain, &copy_id(LINK, "r1")),
+        "a reply waits for its thread root"
+    );
+    let elsewhere = posting(
+        "quiet",
+        "q1",
+        vec![Block::paragraph("elsewhere")],
+        Vec::new(),
+    );
+    let quiet_is_unlinked = spoken(&chain, &elsewhere);
+    assert_eq!(code_of(quiet_is_unlinked), code::UNAUTHORIZED);
+
+    chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
+    fetched(&chain, &chunk, role::Carrying::Received).unwrap();
+    let root = by_id(&chain, &copy_id(LINK, "p1"));
+    assert_eq!(root.blocks, [Block::paragraph("edited")]);
+    assert!(held(&chain, &copy_id(LINK, "r1")));
+}
+
+#[test]
+fn two_files_of_one_name_in_one_write_each_land_at_a_path_of_their_own() {
+    let chain = chain();
+    let (first_block, first) = file_at(THEIR_PATH, [0x33; 32], PICTURE);
+    let (second_block, second) = file_at("/chat/lobby/p1/2/photo.png", [0x35; 32], PICTURE);
+    let blocks = vec![first_block, second_block];
+    let files = vec![first.clone(), second];
+    spoken(&chain, &posting("general", "p1", blocks, files)).unwrap();
+    chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
+    fetched(&chain, &first.chunks[0], role::Carrying::Received).unwrap();
+    let commits = committed(&chain);
+    let Some(
+        [
+            files::Change::Put { path: one, .. },
+            files::Change::Put { path: two, .. },
+        ],
+    ) = commits.as_deref()
+    else {
+        panic!("one commit puts both files");
+    };
+    assert_ne!(one, two);
+    let row = by_id(&chain, &copy_id(LINK, "p1"));
+    let landed: Vec<String> = (attachments(&row).into_iter())
+        .map(|file| file.path)
+        .collect();
+    assert_eq!(landed, [one.clone(), two.clone()]);
+}
+
+#[test]
+fn a_file_in_a_direct_room_with_a_user_there_lands_in_that_rooms_files() {
+    let chain = chain();
+    let dm = crate::foreign_dm_channel_id(2, 18, LINK);
+    let (block, file) = their_file();
+    let chunk = file.chunks[0].clone();
+    spoken(&chain, &posting(&dm, "d1", vec![block], vec![file])).unwrap();
+    chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
+    fetched(&chain, &chunk, role::Carrying::Received).unwrap();
+    let row = by_id(&chain, &copy_id(LINK, "d1"));
+    assert!(lands_in(&row, &dm));
+    let here = attachments(&row)[0].path.clone();
+    assert!(copied_under(&here, &dm, &copy_id(LINK, "d1")));
+}
+
+#[test]
+fn a_post_with_a_file_sends_its_chunks_in_the_messaging_wire_once_the_link_speaks_it() {
+    let chain = chain();
+    let heard = store::Map::<(LinkId, String), ()>::new("heard/").key(&(LINK, messaging_role()));
+    let versions = (1u64, Messaging::VERSIONS.to_vec());
+    let crosspond_rows = chain.host(crosspond::PROGRAM);
+    crosspond_rows
+        .borrow_mut()
+        .state
+        .insert(heard, abi::encode(&versions));
+    let chunk = chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
+    let object = files::FileObj {
+        size: PICTURE.len() as u64,
+        chunks: vec![chunk],
+        meta: BTreeMap::new(),
+    };
+    let object = chain.put_blob(files::FILE, abi::encode(&object)).unwrap();
+    let path = "/chat/general/b1/photo.png";
+    let files_rows = chain.host(files::PROGRAM);
+    files_rows
+        .borrow_mut()
+        .state
+        .insert(abi::encode(&path), abi::encode(&object));
+    let block = Block::Attachment(Attachment {
+        path: path.into(),
+        snapshot: [0x44; 32],
+        name: "photo.png".into(),
+        size: PICTURE.len() as u64,
+        content_type: "image/png".into(),
+    });
+    write(&chain, BO, &posted("general", "b1", vec![block])).unwrap();
+
+    let asked = role::Query::Outbound {
+        to: LINK,
+        after: 0,
+        limit: None,
+    };
+    let role::Reply::Outbound { packets, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Outbound answers packets");
+    };
+    let posts: Vec<messaging_protocol::Op> = (packets.iter())
+        .filter(|packet| packet.port == messaging_role())
+        .map(|packet| abi::decode::<Envelope>(&packet.op).unwrap())
+        .map(|envelope| abi::decode(&envelope.op).unwrap())
+        .filter(|op| matches!(op, messaging_protocol::Op::Post { .. }))
+        .collect();
+    let [messaging_protocol::Op::Post { room, files, .. }] = posts.as_slice() else {
+        panic!("one post is one messaging packet, not {posts:?}");
+    };
+    assert_eq!(room, "lobby");
+    let ::program::BlobId::Sha256(sha256) = chunk else {
+        panic!("a chunk is named by its sha256");
+    };
+    let len = PICTURE.len() as u64;
+    assert_eq!(files[0].chunks, [Chunk { sha256, len }]);
+    assert_eq!(files[0].path, path);
 }

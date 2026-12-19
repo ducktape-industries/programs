@@ -3,6 +3,7 @@
 //! and posts in it.
 mod adopt;
 mod arrivals;
+mod arriving;
 pub use arrivals::{JOINED, joined_by};
 mod description;
 mod discussed;
@@ -188,6 +189,13 @@ pub enum Op {
     } = 78,
     #[tool_op(description = "Register with the program filling the hierarchy role the rooms made before chat registered each room it makes: a walk over every room in id order, list.limit rooms a call (the store's page when null), each registered for everyone, or a direct room for its two seats alone; the call that reaches the end also says chat registers every room of its own. Answers the cursor to pass as list.after for the next call, null once every room is walked. Anyone: it says only what chat already holds.", returns = Option<Vec<u8>>, example = examples::register_existing)]
     RegisterExisting { list: PageRequest } = 79,
+    #[tool_op(description = "What became of a chunk of a file that a write from another network attaches, which chat asked crosspond to fetch over link: crosspond's Carried, sent once the request ends. The writes waiting on it go on: their files are put in files here once every chunk is held, and a file whose fetch failed stays named as its sender named it. Only crosspond sends it.", example = examples::fetched)]
+    Fetched {
+        link: LinkId,
+        request: u64,
+        blob: BlobId,
+        state: crosspond_contract::Carrying,
+    } = 80,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]

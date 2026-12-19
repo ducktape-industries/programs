@@ -203,6 +203,7 @@ impl Program for Heard {
                 closed: false,
                 validators: Vec::new(),
             })),
+            role::Query::Heard { .. } => role::Reply::Spoken(None),
             other => return Err(::program::invalid(format!("not asked here: {other:?}"))),
         })
     }

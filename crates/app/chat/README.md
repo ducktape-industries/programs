@@ -199,8 +199,9 @@ channel links it, never a direct room, and only to a link crosspond holds open. 
 links their own side. `Query::Peer { channel_id }` answers it.
 
 Every post, notice, edit, delete and reaction an account of this network makes in a linked channel
-is sent to the peer as one packet: crosspond's `SendAbout { to, port: "chat", op, account, told,
-about }`, `op` being `Op::FromPeer { channel_id: <the peer's>, write }` and `about` the accounts
+is sent to the peer as one packet, in the messaging protocol once the link speaks it (below) and
+otherwise as crosspond's `SendAbout { to, port: "chat", op, account, told, about }`, `op` being
+`Op::FromPeer { channel_id: <the peer's>, write }`; either way `about` names the accounts
 of this network a post or an edit mentions, so their cards ride with it (crosspond's README,
 "Cards"). A post's or notice's `told` is the
 start of `Op::Delivered { channel_id, message_id, delivery }` for it: chat keeps the message
@@ -261,12 +262,40 @@ crosspond to append. On the joining network the first write that arrives in the 
 only that link writes there from afar. The chat view lists a pond room like any room: whoever sits
 there sees it.
 
-The packet's `op` is the receiver's encoding of `Op::FromPeer`, so both networks must run a chat
-whose `FromPeer` tag and `PeerWrite` shapes match, `Block`, `Notice` and `Mark` within them. `Link`
-is tag 33 and `FromPeer` tag 34, written in the enum so an op another change adds never moves them.
-A variant one side lacks, such as a `Mark` or `Block` appended on one network
-only, makes that side refuse the packet: the write stands where it was made and is missing on the
-other side.
+### The wire and the files a write attaches
+
+chat fills the protocol role `crosspond/messaging` beside `chat` and speaks the wire of
+`crates/protocols/messaging` there: `Post`, `Notify`, `Edit`, `Delete`, `React` and `Seats`, each
+naming the room on the receiving network. A post or an edit also names each file it attaches by
+its files path and snapshot here, its size and its chunks (sha256 and length), read from the file
+object conversations holds for the message. Before sending, chat offers those chunks to the link
+with crosspond's `Offer` for that role; an offer stands, and serving a chunk no longer held here is
+refused. chat writes in `crosspond/messaging` (`protocol::send`, with `about`) once crosspond has
+heard a version of it from the link's other end, and otherwise as `Op::FromPeer` on port `chat`,
+whose writes carry no file's bytes.
+
+chat takes a delivery for either role through one entry (`Program::CROSSPOND`): an `Envelope` in a
+version chat speaks runs as the messaging wire's op, anything else as chat's own `Op`, which a user
+of another network sends only as `FromPeer`. Both end in the same `from_peer`. A write lands
+at once unless a file it attaches is not here yet or it names a message still waiting here (a
+reply's thread root, or the message an edit, a delete or a reaction names). Such a write waits in
+that message's line, behind the writes that came before it about the same message (the `arriving`
+module); a write about any other message never waits on it. chat asks crosspond (`Request`, told
+back as `Op::Fetched` with the link, which chat takes only from crosspond) for each chunk not held
+here, once per link however many writes wait on it. When every chunk of a write's files is held,
+chat puts the files in files here in one commit, each at /chat/ then the room, the message's id
+here, a folder named by the file's identity there (its link, path and snapshot) and its name, so
+two files of one name never share a path; it keeps, per link, which file there is which file here,
+and the write lands with each attachment naming this network's path and snapshot, then the next
+write in its line goes on. A file whose fetch failed, or whose commit was refused, stays named as
+its sender named it, so a reader shows it missing. A fetch crosspond never ends holds only its own
+write and the writes naming that message. A waiting write that conversations refuses is dropped
+and its line goes on.
+
+`Op::FromPeer` keeps tag 34 and the `PeerWrite` shapes, so a peer still writing `FromPeer` is read
+as before; a variant one side lacks, such as a `Mark` or `Block` appended on one network only,
+makes that side refuse the packet: the write stands where it was made and is missing on the other
+side.
 
 ## Repository overview
 

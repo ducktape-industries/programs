@@ -205,6 +205,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: Vec::new(),
             };
         }
+        Op::Fetched { request, .. } => {
+            return Description {
+                title: "Hear what became of a chunk fetched for a write from afar".into(),
+                fields: vec![field("request", Value::text(request.to_string()))],
+            };
+        }
         Op::Told(told) => (
             "Hear a write in a room",
             &told.id,

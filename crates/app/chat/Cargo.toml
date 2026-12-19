@@ -24,6 +24,9 @@ describe = { path = "../../sdk/describe" }
 identity = { path = "../../system/identity" }
 mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }
+# the crosspond/messaging wire chat speaks to linked networks, and the entry it takes it by
+messaging-protocol = { path = "../../protocols/messaging" }
+protocol = { path = "../../sdk/protocol" }
 # `crosspond::ask::Link`: the name of the link a user of another network comes over
 crosspond = { path = "../../system/crosspond" }
 borsh = { workspace = true }

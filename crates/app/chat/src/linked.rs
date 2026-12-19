@@ -9,15 +9,18 @@ use ::program::{
 };
 use crosspond_contract as role;
 use identity_contract::FOREIGN;
+use messaging_protocol::{Chunk, File, Messaging, Named};
+use protocol::Protocol;
 
 use conversations::foreign::{foreign_profile, issued};
+use conversations::message::{Attachment, every_block};
 use conversations::{Block, Carried, Event, Mark, Notice, Span, Told};
 pub use conversations::{foreign_handle, foreign_of, is_foreign};
 
 use crate::state::{CHANNELS, DELIVERED_OVER, DELIVERIES, MEMBERS, PEERS, channel};
 use crate::{
-    AccountNumber, ChannelRow, LinkId, Op, Peer, PeerDelivery, PeerMessage, PeerWrite, Principal,
-    rules,
+    AccountNumber, BlobId, ChannelRow, LinkId, Op, Peer, PeerDelivery, PeerMessage, PeerWrite,
+    Principal, rules,
 };
 
 pub fn copy_id(namespace: &str, link: LinkId, message_id: &str) -> String {
@@ -301,21 +304,15 @@ fn send_seats(
     if !sends {
         return Ok(());
     }
-    let op = Op::FromPeer {
-        channel_id: peer.channel_id,
-        write,
-    };
-    let send = role::Op::SendAbout {
-        to: peer.link,
-        port: crate::ROLE.into(),
-        op: abi::encode(&op),
-        deadline: None,
+    let sent = ToPeer {
+        peer,
         account,
+        write,
+        files: Vec::new(),
         told,
         about,
     };
-    ctx.emit(crosspond, &send, Answer::None);
-    Ok(())
+    to_peer(ctx, &crosspond, sent)
 }
 
 fn seats_told(channel_id: &str, account: AccountNumber, after: AccountNumber) -> Vec<u8> {
@@ -451,24 +448,287 @@ impl Sending {
         self,
         ctx: &ExecCtx,
         write: PeerWrite,
+        files: Vec<File>,
         told: Option<Vec<u8>>,
         about: Vec<AccountNumber>,
-    ) {
-        let op = Op::FromPeer {
-            channel_id: self.peer.channel_id,
-            write,
-        };
-        let send = role::Op::SendAbout {
-            to: self.peer.link,
-            port: crate::ROLE.into(),
-            op: abi::encode(&op),
-            deadline: None,
+    ) -> Result<(), Error> {
+        let sent = ToPeer {
+            peer: self.peer,
             account: self.account,
+            write,
+            files,
             told,
             about,
         };
-        ctx.emit(self.crosspond, &send, Answer::None);
+        to_peer(ctx, &self.crosspond, sent)
     }
+}
+
+struct ToPeer {
+    peer: Peer,
+    account: AccountNumber,
+    write: PeerWrite,
+    files: Vec<File>,
+    told: Option<Vec<u8>>,
+    about: Vec<AccountNumber>,
+}
+
+fn to_peer(ctx: &ExecCtx, crosspond: &ProgramId, sent: ToPeer) -> Result<(), Error> {
+    let ToPeer {
+        peer,
+        account,
+        write,
+        files,
+        told,
+        about,
+    } = sent;
+    let heard = protocol::heard::<Messaging>(ctx, peer.link)?;
+    let speaks_messaging = protocol::chosen::<Messaging>(&heard).is_some();
+    if !speaks_messaging {
+        let op = Op::FromPeer {
+            channel_id: peer.channel_id,
+            write,
+        };
+        let send = role::Op::SendAbout {
+            to: peer.link,
+            port: crate::ROLE.into(),
+            op: abi::encode(&op),
+            deadline: None,
+            account,
+            told,
+            about,
+        };
+        ctx.emit(crosspond.clone(), &send, Answer::None);
+        return Ok(());
+    }
+    let blobs: Vec<(BlobId, u64)> = (files.iter())
+        .flat_map(|file| &file.chunks)
+        .map(|chunk| (BlobId::Sha256(chunk.sha256), chunk.len))
+        .collect();
+    if !blobs.is_empty() {
+        let offer = role::Op::Offer {
+            link: peer.link,
+            port: <Messaging as Protocol>::ROLE.to_owned(),
+            blobs,
+        };
+        ctx.emit(crosspond.clone(), &offer, Answer::None);
+    }
+    let op = written(peer.channel_id, write, files);
+    let sending = protocol::Sending {
+        link: peer.link,
+        op: &op,
+        account,
+        told,
+        about,
+    };
+    protocol::send::<Messaging>(ctx, sending)?;
+    Ok(())
+}
+
+fn named_there(message: PeerMessage) -> Named {
+    match message {
+        PeerMessage::Here(id) => Named::Here(id),
+        PeerMessage::There(id) => Named::There(id),
+    }
+}
+
+fn peer_message(named: Named) -> PeerMessage {
+    match named {
+        Named::Here(id) => PeerMessage::Here(id),
+        Named::There(id) => PeerMessage::There(id),
+    }
+}
+
+fn written(room: String, write: PeerWrite, files: Vec<File>) -> messaging_protocol::Op {
+    use messaging_protocol::Op as Wire;
+    match write {
+        PeerWrite::Post {
+            message_id,
+            blocks,
+            thread,
+        } => Wire::Post {
+            room,
+            message_id,
+            thread: thread.map(named_there),
+            blocks,
+            files,
+        },
+        PeerWrite::Notify {
+            message_id,
+            thread,
+            notice,
+        } => Wire::Notify {
+            room,
+            message_id,
+            thread: thread.map(named_there),
+            notice,
+        },
+        PeerWrite::Edit {
+            message,
+            blocks,
+            base_rev,
+        } => Wire::Edit {
+            room,
+            message: named_there(message),
+            blocks,
+            base_rev,
+            files,
+        },
+        PeerWrite::Delete { message } => Wire::Delete {
+            room,
+            message: named_there(message),
+        },
+        PeerWrite::React { message, emoji, on } => Wire::React {
+            room,
+            message: named_there(message),
+            emoji,
+            on,
+        },
+        PeerWrite::Seats {
+            first,
+            seated,
+            risen,
+        } => Wire::Seats {
+            room,
+            first,
+            seated,
+            risen,
+        },
+    }
+}
+
+fn peer_write(op: messaging_protocol::Op) -> (String, PeerWrite, Vec<File>) {
+    use messaging_protocol::Op as Wire;
+    match op {
+        Wire::Post {
+            room,
+            message_id,
+            thread,
+            blocks,
+            files,
+        } => {
+            let thread = thread.map(peer_message);
+            let write = PeerWrite::Post {
+                message_id,
+                blocks,
+                thread,
+            };
+            (room, write, files)
+        }
+        Wire::Notify {
+            room,
+            message_id,
+            thread,
+            notice,
+        } => {
+            let thread = thread.map(peer_message);
+            let write = PeerWrite::Notify {
+                message_id,
+                thread,
+                notice,
+            };
+            (room, write, Vec::new())
+        }
+        Wire::Edit {
+            room,
+            message,
+            blocks,
+            base_rev,
+            files,
+        } => {
+            let message = peer_message(message);
+            let write = PeerWrite::Edit {
+                message,
+                blocks,
+                base_rev,
+            };
+            (room, write, files)
+        }
+        Wire::Delete { room, message } => {
+            let message = peer_message(message);
+            (room, PeerWrite::Delete { message }, Vec::new())
+        }
+        Wire::React {
+            room,
+            message,
+            emoji,
+            on,
+        } => {
+            let message = peer_message(message);
+            (room, PeerWrite::React { message, emoji, on }, Vec::new())
+        }
+        Wire::Seats {
+            room,
+            first,
+            seated,
+            risen,
+        } => {
+            let write = PeerWrite::Seats {
+                first,
+                seated,
+                risen,
+            };
+            (room, write, Vec::new())
+        }
+    }
+}
+
+impl protocol::Speaks<Messaging> for crate::Chat {
+    fn take(
+        ctx: &ExecCtx,
+        peer: &protocol::Peer,
+        op: messaging_protocol::Op,
+    ) -> Result<messaging_protocol::Answer, Error> {
+        let (room, write, files) = peer_write(op);
+        from_peer(ctx, &Principal::Account(peer.here), room, write, files)?;
+        Ok(messaging_protocol::Answer::Taken)
+    }
+}
+
+fn files_of(ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<File>, Error> {
+    let mut files = Vec::new();
+    for block in every_block(blocks) {
+        let Block::Attachment(attached) = block else {
+            continue;
+        };
+        if let Some(file) = file_of(ctx, attached)? {
+            files.push(file);
+        }
+    }
+    Ok(files)
+}
+
+fn file_of(ctx: &QueryCtx, attached: &Attachment) -> Result<Option<File>, Error> {
+    let asked = conversations::Query::Attached {
+        path: attached.path.clone(),
+        snapshot: attached.snapshot,
+    };
+    let conversations = conversations::PROGRAM;
+    let object = match ctx.query(conversations, &asked)? {
+        conversations::Reply::Attached(object) => object,
+        other => return Err(unexpected_reply(conversations, "Attached", &other)),
+    };
+    let Some(blob) = object.and_then(|object| ctx.blob_get(object)) else {
+        return Ok(None);
+    };
+    let held: files::FileObj = abi::decode(&blob.body).map_err(::program::kernel::error_from)?;
+    let mut chunks = Vec::new();
+    for chunk in held.chunks {
+        let BlobId::Sha256(sha256) = chunk else {
+            return Ok(None);
+        };
+        let Some(header) = ctx.blob_stat(chunk) else {
+            return Ok(None);
+        };
+        let len = header.len;
+        chunks.push(Chunk { sha256, len });
+    }
+    Ok(Some(File {
+        path: attached.path.clone(),
+        snapshot: attached.snapshot,
+        size: held.size,
+        chunks,
+    }))
 }
 
 fn received(ctx: &QueryCtx, link: LinkId, blocks: Vec<Block>) -> Result<Vec<Block>, Error> {
@@ -507,7 +767,7 @@ pub(crate) fn delivery_told(channel_id: &str, message_id: &str) -> Vec<u8> {
     whole[..whole.len() - tail].to_vec()
 }
 
-fn by_crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
+pub(crate) fn by_crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
     let bound = crosspond(ctx)?;
     let sent = matches!(&ctx.env().origin, ::program::Origin::Program(sender) if *sender == bound);
     sent.then_some(bound)
@@ -703,9 +963,12 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
                     thread,
                 },
             };
+            let files = match &write {
+                PeerWrite::Post { .. } => files_of(ctx, blocks)?,
+                _ => Vec::new(),
+            };
             let owed = delivery_told(&room.id, &message_id);
-            sending.send(ctx, write, Some(owed), local_mentions(blocks));
-            return Ok(());
+            return sending.send(ctx, write, files, Some(owed), local_mentions(blocks));
         }
         Event::Edited { blocks, base_rev } => {
             let Some(message) = sending.named(&told.message_id) else {
@@ -717,8 +980,8 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
                 blocks: sending.blocks(ctx, blocks)?,
                 base_rev: *base_rev,
             };
-            sending.send(ctx, edit, None, about);
-            return Ok(());
+            let files = files_of(ctx, blocks)?;
+            return sending.send(ctx, edit, files, None, about);
         }
         Event::Deleted => {
             let Some(message) = sending.named(&told.message_id) else {
@@ -737,8 +1000,7 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
             }
         }
     };
-    sending.send(ctx, write, None, Vec::new());
-    Ok(())
+    sending.send(ctx, write, Vec::new(), None, Vec::new())
 }
 
 fn local_mentions(blocks: &[Block]) -> Vec<AccountNumber> {
@@ -809,6 +1071,7 @@ pub(crate) fn from_peer(
     sender: &Principal,
     channel_id: String,
     write: PeerWrite,
+    files: Vec<File>,
 ) -> Result<(), Error> {
     let from = sent_from(ctx, sender, &channel_id)?;
     let kept = crate::discussed::kept(ctx)?;
@@ -872,13 +1135,5 @@ pub(crate) fn from_peer(
         },
         PeerWrite::Seats { .. } => return Ok(()),
     };
-    crate::discussed::send(
-        ctx,
-        &conversations::Op::Relay {
-            resource: crate::discussed::resource(&channel_id),
-            author: sender.clone(),
-            write,
-        },
-    );
-    Ok(())
+    crate::arriving::arrive(ctx, &channel_id, from, sender, write, files)
 }

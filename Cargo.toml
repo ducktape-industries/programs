@@ -48,6 +48,7 @@ members = [
     "crates/app/*/program",
     "crates/app/*/describe",
     "crates/lib/*",
+    "crates/protocols/*",
     "crates/halo-extension-*/*",
     "crates/halo-extension-*/chain/program",
     "crates/halo-extension-*/chain/describe",

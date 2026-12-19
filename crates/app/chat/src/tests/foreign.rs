@@ -58,6 +58,7 @@ impl Program for Heard {
                 next: None,
             },
             role::Query::Home => role::Reply::Home([0x11; 32]),
+            role::Query::Heard { .. } => role::Reply::Spoken(None),
             role::Query::Outbound { .. }
             | role::Query::Receipts { .. }
             | role::Query::Status { .. }
@@ -76,7 +77,6 @@ impl Program for Heard {
             | role::Query::Genesis
             | role::Query::Spoken { .. }
             | role::Query::Speaking { .. }
-            | role::Query::Heard { .. }
             | role::Query::Offers { .. }
             | role::Query::Carriage { .. }
             | role::Query::Open { .. }

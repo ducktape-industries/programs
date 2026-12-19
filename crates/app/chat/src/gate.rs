@@ -37,7 +37,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RegisterExisting { .. }
         | Op::Told(_)
         | Op::Discuss
-        | Op::Handed { .. } => Vec::new(),
+        | Op::Handed { .. }
+        | Op::Fetched { .. } => Vec::new(),
     })
 }
 

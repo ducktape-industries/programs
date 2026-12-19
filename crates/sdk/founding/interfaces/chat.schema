@@ -30,6 +30,29 @@
       }
     ],
     [
+      "(String, String, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, [u8; 32])",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "[u8; 32]"
+          ]
+        }
+      }
+    ],
+    [
       "(String, u64)",
       {
         "tuple": {
@@ -47,6 +70,17 @@
           "elements": [
             "Vec<String>",
             "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
           ]
         }
       }
@@ -76,6 +110,45 @@
               [
                 "moving",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Arriving",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "write",
+                "Carried"
+              ],
+              [
+                "files",
+                "Vec<File>"
+              ],
+              [
+                "missing",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "lost",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "stage",
+                "Stage"
               ]
             ]
           }
@@ -350,6 +423,241 @@
       }
     ],
     [
+      "Carried",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Post",
+              "Carried__Post"
+            ],
+            [
+              1,
+              "Notify",
+              "Carried__Notify"
+            ],
+            [
+              2,
+              "Edit",
+              "Carried__Edit"
+            ],
+            [
+              3,
+              "Delete",
+              "Carried__Delete"
+            ],
+            [
+              4,
+              "React",
+              "Carried__React"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Carried__Delete",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carried__Edit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ],
+              [
+                "base_rev",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carried__Notify",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Option<String>"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "notice",
+                "Notice"
+              ],
+              [
+                "text",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carried__Post",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Option<String>"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carried__React",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "on",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Carrying__Open"
+            ],
+            [
+              1,
+              "Claimed",
+              "Carrying__Claimed"
+            ],
+            [
+              2,
+              "Received",
+              "Carrying__Received"
+            ],
+            [
+              3,
+              "Failed",
+              "Carrying__Failed"
+            ],
+            [
+              4,
+              "Cancelled",
+              "Carrying__Cancelled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Carrying__Cancelled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Carrying__Claimed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Carrying__Received",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Category",
       {
         "enum": {
@@ -420,6 +728,25 @@
               [
                 "archived",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Chunk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sha256",
+                "[u8; 32]"
+              ],
+              [
+                "len",
+                "u64"
               ]
             ]
           }
@@ -611,6 +938,33 @@
               [
                 "on",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "chunks",
+                "Vec<Chunk>"
               ]
             ]
           }
@@ -1963,6 +2317,11 @@
               79,
               "RegisterExisting",
               "Op__RegisterExisting"
+            ],
+            [
+              80,
+              "Fetched",
+              "Op__Fetched"
             ]
           ]
         }
@@ -2157,6 +2516,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Fetched",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "state",
+                "Carrying"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4637,6 +5023,55 @@
       }
     ],
     [
+      "Stage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Fetching",
+              "Stage__Fetching"
+            ],
+            [
+              1,
+              "Putting",
+              "Stage__Putting"
+            ],
+            [
+              2,
+              "Ready",
+              "Stage__Ready"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stage__Fetching",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Putting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Ready",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "enum": {
@@ -4967,6 +5402,30 @@
               [
                 "handed-through",
                 "HandedThrough"
+              ],
+              [
+                "arriving-line/",
+                "(u64, u64)"
+              ],
+              [
+                "arriving/",
+                "Arriving"
+              ],
+              [
+                "arriving-placed/",
+                "String"
+              ],
+              [
+                "arriving-wait/",
+                "()"
+              ],
+              [
+                "arriving-put/",
+                "(String, String, u64)"
+              ],
+              [
+                "arriving-landed/",
+                "(String, [u8; 32])"
               ]
             ]
           }
@@ -5114,10 +5573,36 @@
       }
     ],
     [
+      "Vec<Chunk>",
+      {
+        "sequence": {
+          "elements": "Chunk",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Citation>",
       {
         "sequence": {
           "elements": "Citation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<File>",
+      {
+        "sequence": {
+          "elements": "File",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5248,6 +5733,19 @@
       {
         "sequence": {
           "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<[u8; 32]>",
+      {
+        "sequence": {
+          "elements": "[u8; 32]",
           "length_range": {
             "end": 4294967295,
             "start": 0

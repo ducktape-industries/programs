@@ -81,7 +81,11 @@ fn told_tag() -> u8 {
 }
 
 pub(crate) fn send(ctx: &ExecCtx, op: &conversations::Op) {
-    ctx.emit(CONVERSATIONS, op, ::program::Reply::None);
+    send_answered(ctx, op, ::program::Reply::None);
+}
+
+pub(crate) fn send_answered(ctx: &ExecCtx, op: &conversations::Op, reply: ::program::Reply) {
+    ctx.emit(CONVERSATIONS, op, reply);
 }
 
 pub(crate) fn kept(ctx: &QueryCtx) -> Result<String, Error> {

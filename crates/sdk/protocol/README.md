@@ -32,8 +32,9 @@ the `Peer`: the link, their account there, the account identity issued them here
 version.
 
 ## Sending it
-`send::<P>(ctx, Sending { link, op, account, told })` writes the op in the newest version both
-ends speak (`chosen`, over the versions crosspond proved the link's other end speaks,
-`heard`) and sends it with crosspond's `SendFor`. It is refused `not_yet` while the link has
+`send::<P>(ctx, Sending { link, op, account, told, about })` writes the op in the newest version
+both ends speak (`chosen`, over the versions crosspond proved the link's other end speaks,
+`heard`) and sends it with crosspond's `SendAbout`, which also carries the card of each account
+of this network `about` names (the accounts the op mentions). It is refused `not_yet` while the link has
 proved no version this program speaks: crosspond learns them on the link's relay stream once
 the role is ported there.

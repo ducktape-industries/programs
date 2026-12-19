@@ -2,7 +2,12 @@
 //! to its function in `ops.rs`, `queries.rs`, `linked.rs` or `discussed.rs`.
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
+use ::program::crosspond::Entry;
+use ::program::{
+    AccountNumber, Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, invalid,
+};
+use messaging_protocol::Messaging;
+use protocol::{Envelope, Protocol};
 
 use crate::ops::{
     create_channel, open_dm, open_foreign_dm, remove_meta, rename, set_archived, set_membership,
@@ -21,6 +26,14 @@ impl Program for Chat {
     type Query = Query;
     type Reply = Reply;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const CROSSPOND: Option<Entry> = Some(Entry {
+        speaks: &[(
+            <Messaging as Protocol>::ROLE,
+            <Messaging as Protocol>::VERSIONS,
+        )],
+        run: delivered,
+        needs: judged,
+    });
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::discussed::register(ctx);
@@ -71,7 +84,7 @@ impl Program for Chat {
             } => crate::ops::set_post_policy(ctx, &channel_id, post_policy),
             Op::Link { channel_id, peer } => crate::linked::link(ctx, &sender, &channel_id, peer),
             Op::FromPeer { channel_id, write } => {
-                crate::linked::from_peer(ctx, &sender, channel_id, write)
+                crate::linked::from_peer(ctx, &sender, channel_id, write, Vec::new())
             }
             Op::Delivered {
                 channel_id,
@@ -118,6 +131,12 @@ impl Program for Chat {
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),
             Op::OpenPond { link } => crate::linked::open_pond(ctx, link),
             Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
+            Op::Fetched {
+                link,
+                request: _,
+                blob,
+                state,
+            } => crate::arriving::fetched(ctx, link, blob, state),
         }
     }
 
@@ -125,8 +144,8 @@ impl Program for Chat {
         ::program::tools::Tools::of::<Op, Query>()
     }
 
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::arriving::replied(ctx, id, outcome)
     }
 
     fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
@@ -147,6 +166,28 @@ impl Program for Chat {
             query => answer(ctx, &Reader::of(ctx), query),
         }
     }
+}
+
+fn delivered(ctx: &ExecCtx, from: AccountNumber, bytes: &[u8]) -> Result<(), Error> {
+    match spoken(bytes) {
+        Some(envelope) => protocol::take::<Chat, Messaging>(ctx, from, envelope),
+        None => Chat::execute(ctx, decoded(bytes)?),
+    }
+}
+
+fn judged(ctx: &QueryCtx, from: AccountNumber, bytes: &[u8]) -> Result<Vec<Need>, Error> {
+    match spoken(bytes) {
+        Some(envelope) => protocol::judge::<Chat, Messaging>(ctx, from, envelope),
+        None => crate::gate::needs(ctx, &decoded(bytes)?),
+    }
+}
+
+fn spoken(bytes: &[u8]) -> Option<Envelope> {
+    (protocol::opened(bytes).ok()).filter(protocol::speaks::<Messaging>)
+}
+
+fn decoded(bytes: &[u8]) -> Result<Op, Error> {
+    abi::decode(bytes).map_err(::program::kernel::error_from)
 }
 
 fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {

@@ -69,7 +69,7 @@ params = "conversations.params"
 [[programs]]
 id = "ducktape-industries/chat"
 code = "chat.wasm"
-roles = ["chat"]
+roles = ["chat", "crosspond/messaging"]
 
 [[programs]]
 id = "ducktape-industries/forge"

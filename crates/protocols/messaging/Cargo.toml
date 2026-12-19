@@ -1,0 +1,17 @@
+[package]
+name = "messaging-protocol"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+conversations-contract = { path = "../../app/conversations/contract" }
+program = { path = "../../sdk/program" }
+protocol = { path = "../../sdk/protocol" }
+
+[build-dependencies]
+protocol = { path = "../../sdk/protocol" }
+
+[dev-dependencies]
+founding = { path = "../../sdk/founding" }

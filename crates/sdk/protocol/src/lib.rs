@@ -273,12 +273,14 @@ pub fn chosen<P: Protocol>(heard: &[Version]) -> Option<Version> {
 }
 
 /// A send of an op in a protocol over a link, for an account of this network, told back with
-/// `told` (the sending program's own op prefix) once the other network acks it.
+/// `told` (the sending program's own op prefix) once the other network acks it, carrying the card
+/// of each account of this network in `about`.
 pub struct Sending<'o, P: Protocol> {
     pub link: LinkId,
     pub op: &'o P::Op,
     pub account: AccountNumber,
     pub told: Option<Vec<u8>>,
+    pub about: Vec<AccountNumber>,
 }
 
 pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId, Error> {
@@ -287,6 +289,7 @@ pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId
         op,
         account,
         told,
+        about,
     } = sending;
     let heard = heard::<P>(ctx, link)?;
     let Some(version) = chosen::<P>(&heard) else {
@@ -303,13 +306,14 @@ pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId
     fits(record, OP, &bytes)?;
     let envelope = Envelope { version, op: bytes };
     let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let sent = crosspond_contract::Op::SendFor {
+    let sent = crosspond_contract::Op::SendAbout {
         to: link,
         port: P::ROLE.to_owned(),
         op: abi::encode(&envelope),
         deadline: None,
         account,
         told,
+        about,
     };
     Ok(ctx.emit(crosspond, &sent, Wanted::None))
 }
