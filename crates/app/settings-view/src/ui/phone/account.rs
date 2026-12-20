@@ -74,10 +74,17 @@ fn strip(
         .position(|section| *section == shown)
         .unwrap_or_default();
     let picked = sections.clone();
-    let tabs = sections.into_iter().map(|section| {
+    let strip = design::composite("settings/strip", Role::TabList, "Account")
+        .orientation(Orientation::Horizontal)
+        .active(at, picked.len())
+        .wrap()
+        .on_move(cx.processor(move |v: &mut Settings, index: usize, _, cx| {
+            v.select_section(picked[index], cx)
+        }));
+    let items = strip.items();
+    let tabs = sections.into_iter().enumerate().map(|(index, section)| {
         let on = section == shown;
-        let pick = cx
-            .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.select_section(section, cx));
+        let pick = items.click(index);
         let id = format!("settings/strip/{}", section.slug());
         design::item(
             design::tab(id, section.label(), on, ladder, theme, pick),
@@ -85,13 +92,7 @@ fn strip(
             on,
         )
     });
-    design::composite("settings/strip", Role::TabList, "Account")
-        .orientation(Orientation::Horizontal)
-        .active(at, picked.len())
-        .wrap()
-        .on_move(cx.processor(move |v: &mut Settings, index: usize, _, cx| {
-            v.select_section(picked[index], cx)
-        }))
+    strip
         .build()
         .flex_none()
         .flex()

@@ -1999,7 +1999,8 @@ pub fn tab(
 /// A bar of [`tab`]s (the Expo kit's `Strip`, `Choice.tsx:113-145`):
 /// `bar` is the built `TabList` [`composite`], which holds the focus and
 /// the arrows and says whether a move opens a tab or only a press does;
-/// each tab is `item(tab(..), Role::Tab, active)`. It is 8 in, a hairline
+/// each tab is `item(tab(.., items.click(index)), Role::Tab, active)`, its
+/// click the bar's ([`Composite::items`]). It is 8 in, a hairline
 /// under it, and scrolls sideways. Under a finger it is [`Ladder::strip`]
 /// tall, its hairline included, and its tabs span it; under a pointer it
 /// grows to hold its tabs above the hairline, since a pointer tab's own
@@ -2046,7 +2047,45 @@ pub fn composite(
     }
 }
 
-type Picked = Box<dyn Fn(usize, &mut Window, &mut App)>;
+type Picked = std::rc::Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type Stepped = std::rc::Rc<dyn Fn(CellStep, &mut Window, &mut App)>;
+type Pressing = std::rc::Rc<dyn Fn(&Press, &mut Window, &mut App)>;
+
+/// A key that steps the active row's cell in a grid whose rows have cells
+/// ([`Composite::cells`]): ← back, → forward, Home to the first, End to the
+/// last. The view keeps the cell, so it lands the step from its own cell
+/// within its row ([`CellStep::land`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CellStep {
+    Back,
+    Forward,
+    First,
+    Last,
+}
+
+impl CellStep {
+    /// The cell this step lands on from `cell` in a row whose last cell is
+    /// `last`.
+    pub fn land(self, cell: usize, last: usize) -> usize {
+        match self {
+            Self::Back => cell.saturating_sub(1).min(last),
+            Self::Forward => (cell + 1).min(last),
+            Self::First => 0,
+            Self::Last => last,
+        }
+    }
+}
+
+/// A press on a [`composite`]'s item: which item; in a grid whose rows
+/// have cells, the cell a click landed on (none for Enter and Space, which
+/// press the active cell the view keeps, [`Composite::cells`]); and the
+/// click that pressed it, a pointer's or, for Enter and Space, a keyboard
+/// click whose `bounds` are zero (the view lays nothing out).
+pub struct Press {
+    pub index: usize,
+    pub cell: Option<usize>,
+    pub click: ClickEvent,
+}
 
 /// A [`composite`] being built: its role, name, axis, active item and the
 /// callbacks its keys reach; [`Composite::build`] is the element.
@@ -2055,14 +2094,14 @@ pub struct Composite {
     items: Vec<AnyElement>,
     orientation: Orientation,
     columns: Option<usize>,
-    cells: Option<(usize, usize)>,
+    cells: Option<usize>,
     active: usize,
     count: usize,
     wrap: bool,
     scroll: Option<crate::UniformListScrollHandle>,
     on_move: Option<Picked>,
-    on_move_cell: Option<Picked>,
-    on_press: Option<Picked>,
+    on_move_cell: Option<Stepped>,
+    on_press: Option<Pressing>,
 }
 
 impl Composite {
@@ -2086,17 +2125,20 @@ impl Composite {
         self
     }
     /// A grid whose rows have cells of their own (a message and its
-    /// controls): `active` is the active row's active cell among `count`.
-    /// ← → step the cells ([`Self::on_move_cell`]), ↑ ↓ the rows, Home/End
-    /// reach the row's ends, Ctrl+Home/End the first and last row; Enter
-    /// and Space press the row, whose active cell the view knows.
-    pub fn cells(mut self, active: usize, count: usize) -> Self {
-        self.cells = Some((active, count));
+    /// controls): `active` is the active row's active cell, which the view
+    /// alone keeps, since how many cells a row has and where a row move
+    /// lands are the view's. ← → and Home/End step it
+    /// ([`Self::on_move_cell`]), ↑ ↓ step the rows, Ctrl+Home/End reach the
+    /// first and last row; Enter and Space press the active row at the cell
+    /// the view keeps.
+    pub fn cells(mut self, active: usize) -> Self {
+        self.cells = Some(active);
         self
     }
-    /// ← → or Home/End picked cell `index` of the active row.
-    pub fn on_move_cell(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
-        self.on_move_cell = Some(Box::new(f));
+    /// ← →, Home or End stepped the active row's cell ([`CellStep`]): the
+    /// view lands it from its own cell and stores it.
+    pub fn on_move_cell(mut self, f: impl Fn(CellStep, &mut Window, &mut App) + 'static) -> Self {
+        self.on_move_cell = Some(std::rc::Rc::new(f));
         self
     }
     /// The arrows wrap at the ends (a tab list, a radio group); the default
@@ -2105,10 +2147,12 @@ impl Composite {
         self.wrap = true;
         self
     }
-    /// An arrow, Home or End picked item `index`: the view stores it and
-    /// renders that item active.
+    /// An arrow, Home or End picked item `index`, or, in a composite that
+    /// does not press (a tab list, a radio group), a click on an item
+    /// [`Self::items`] made: the view stores it and renders that item
+    /// active.
     pub fn on_move(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
-        self.on_move = Some(Box::new(f));
+        self.on_move = Some(std::rc::Rc::new(f));
         self
     }
     /// The items are the rows of a `uniform_list` tracking `handle`: a move
@@ -2119,10 +2163,33 @@ impl Composite {
         self.scroll = Some(handle.clone());
         self
     }
-    /// Enter or Space on the active item.
-    pub fn on_press(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
-        self.on_press = Some(Box::new(f));
+    /// An item was pressed ([`Press`]): Enter or Space on the active item,
+    /// or a click on an item [`Self::items`] made. A composite that presses
+    /// makes every item with [`Self::items`], so the keys and the pointer
+    /// reach this one press.
+    pub fn on_press(mut self, f: impl Fn(&Press, &mut Window, &mut App) + 'static) -> Self {
+        self.on_press = Some(std::rc::Rc::new(f));
         self
+    }
+    /// The maker of this composite's items ([`Items`]), holding its press
+    /// and its move as they are set so far: set them first.
+    pub fn items(&self) -> Items {
+        Items {
+            active: self.active,
+            active_cell: self.cells,
+            on_press: self.on_press.clone(),
+            on_move: self.moves(),
+        }
+    }
+    fn moves(&self) -> Option<Picked> {
+        let moved = self.on_move.clone()?;
+        let Some(scroll) = self.scroll.clone() else {
+            return Some(moved);
+        };
+        Some(std::rc::Rc::new(move |index, window, app| {
+            scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+            moved(index, window, app)
+        }))
     }
     /// The items, each an [`item`] (or a row holding them); a caller may
     /// add more on the built element.
@@ -2137,6 +2204,7 @@ impl Composite {
     /// move the view answers by re-rendering is remembered until then, so
     /// a press in the same frame lands on the item just moved to.
     pub fn build(self) -> Stateful<Div> {
+        let on_move = self.moves();
         let Self {
             element,
             items,
@@ -2146,22 +2214,11 @@ impl Composite {
             active,
             count,
             wrap,
-            scroll,
-            on_move,
             on_move_cell,
             on_press,
+            ..
         } = self;
-        let on_move = on_move.map(|moved| -> Picked {
-            match scroll {
-                Some(scroll) => Box::new(move |index, window, app| {
-                    scroll.scroll_to_item(index, ScrollStrategy::Nearest);
-                    moved(index, window, app)
-                }),
-                None => moved,
-            }
-        });
         let at = std::cell::Cell::new(active);
-        let at_cell = std::cell::Cell::new(cells.map_or(0, |(cell, _)| cell));
         let keys = move |event: &KeyDownEvent, window: &mut Window, app: &mut App| {
             if window.key_from_inside() {
                 return;
@@ -2177,9 +2234,26 @@ impl Composite {
             }
             let last = count - 1;
             let active = at.get();
-            if plain && matches!(key, "enter" | "space") {
+            let button = match key {
+                "enter" => Some(gpui::KeyboardButton::Enter),
+                "space" => Some(gpui::KeyboardButton::Space),
+                _ => None,
+            };
+            if let Some(button) = button.filter(|_| plain) {
+                let click = ClickEvent::Keyboard(gpui::KeyboardClickEvent {
+                    button,
+                    bounds: Bounds::default(),
+                });
                 if let Some(press) = &on_press {
-                    press(active, window, app);
+                    press(
+                        &Press {
+                            index: active,
+                            cell: None,
+                            click,
+                        },
+                        window,
+                        app,
+                    );
                 }
                 return;
             }
@@ -2190,28 +2264,24 @@ impl Composite {
                     _ => usize::try_from(to).ok().filter(|to| *to <= last),
                 }
             };
-            if let Some((_, cells)) = cells {
-                let cell = at_cell.get();
-                let last_cell = cells.saturating_sub(1);
-                let (to_row, to_cell) = match (key, plain, ctrl) {
+            if cells.is_some() {
+                let (to_row, stepped) = match (key, plain, ctrl) {
                     ("up", true, _) => (step(-1), None),
                     ("down", true, _) => (step(1), None),
-                    ("left", true, _) => (None, cell.checked_sub(1)),
-                    ("right", true, _) => (None, Some((cell + 1).min(last_cell))),
-                    ("home", true, _) => (None, Some(0)),
-                    ("end", true, _) => (None, Some(last_cell)),
+                    ("left", true, _) => (None, Some(CellStep::Back)),
+                    ("right", true, _) => (None, Some(CellStep::Forward)),
+                    ("home", true, _) => (None, Some(CellStep::First)),
+                    ("end", true, _) => (None, Some(CellStep::Last)),
                     ("home", _, true) => (Some(0), None),
                     ("end", _, true) => (Some(last), None),
                     _ => (None, None),
                 };
                 if let (Some(to), Some(moved)) = (to_row.filter(|to| *to != active), &on_move) {
                     at.set(to);
-                    at_cell.set(0);
                     moved(to, window, app);
                 }
-                if let (Some(to), Some(moved)) = (to_cell.filter(|to| *to != cell), &on_move_cell) {
-                    at_cell.set(to);
-                    moved(to, window, app);
+                if let (Some(stepped), Some(moved)) = (stepped, &on_move_cell) {
+                    moved(stepped, window, app);
                 }
                 return;
             }
@@ -2246,8 +2316,71 @@ impl Composite {
     }
 }
 
+/// The maker of a [`composite`]'s items ([`Composite::items`]). An item it
+/// makes is an [`item`] whose click is the composite's own: in one that
+/// presses, a click presses it as Enter and Space press the active one; in
+/// one that only moves (a tab list, a radio group), a click picks it as an
+/// arrow onto it does. So a click and a key reach one callback. Whether a
+/// press also moves the view's own cursor is the press's to say, as it is
+/// for a key. The item takes no `on_click` of its own; a control inside it
+/// that does something else consumes its click.
+#[derive(Clone)]
+pub struct Items {
+    active: usize,
+    active_cell: Option<usize>,
+    on_press: Option<Pressing>,
+    on_move: Option<Picked>,
+}
+
+impl Items {
+    /// Item `index` of the composite, as `role`.
+    pub fn item(&self, index: usize, element: Stateful<Div>, role: Role) -> Stateful<Div> {
+        item(element, role, index == self.active).on_click(self.click(index))
+    }
+    /// The click of item `index`, for a maker that takes its click (a
+    /// [`tab`]), whose element is then made an [`item`].
+    pub fn click(&self, index: usize) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let items = self.clone();
+        move |click, window, app| items.press(index, None, click, window, app)
+    }
+    /// Cell `cell` of row `index` in a grid whose rows have cells
+    /// ([`Composite::cells`]), as `role`: a click presses the row at this
+    /// cell ([`Press::cell`]).
+    pub fn cell(
+        &self,
+        index: usize,
+        cell: usize,
+        element: Stateful<Div>,
+        role: Role,
+    ) -> Stateful<Div> {
+        let items = self.clone();
+        let active = index == self.active && Some(cell) == self.active_cell;
+        item(element, role, active)
+            .on_click(move |click, window, app| items.press(index, Some(cell), click, window, app))
+    }
+    fn press(
+        &self,
+        index: usize,
+        cell: Option<usize>,
+        click: &ClickEvent,
+        window: &mut Window,
+        app: &mut App,
+    ) {
+        match (&self.on_press, &self.on_move) {
+            (Some(press), _) => {
+                let click = click.clone();
+                press(&Press { index, cell, click }, window, app);
+            }
+            (None, Some(moved)) => moved(index, window, app),
+            (None, None) => {}
+        }
+    }
+}
+
 /// An item of a [`composite`]: its role, and the claim when it is the
-/// active one. It keeps its `on_click` and the role's state
+/// active one. An item a click picks or presses is made by
+/// [`Composite::items`], whose click is the composite's own; this one
+/// takes none. It keeps the role's state
 /// (`aria_selected`, `aria_toggled`) and is never focusable: the composite
 /// holds the focus, so a control built focusable (a [`button`], a
 /// [`link`]) leaves the Tab order here. A grid row is never an item:
@@ -2277,9 +2410,9 @@ const MENU_W: Rems = rem(200.);
 /// over the page, whose `on_dismiss` (a press anywhere in the window
 /// outside the menu, Escape) closes it,
 /// and hands it the keyboard as it opens (`window.focus(id)`). Each item's
-/// `click` is all it does: a press on it runs it, and so do Enter and
-/// Space while it is active, with a keyboard `ClickEvent` (Enter's, its
-/// `bounds` zero: the view lays nothing out).
+/// `click` is all it does: the menu's one press runs it, for a pointer's
+/// press on the item and for Enter or Space while it is active alike
+/// ([`Composite::items`]), with the click that pressed it ([`Press`]).
 /// `modal_overlay("menu-overlay", "Actions", page, Some(design::menu("menu",
 /// "Actions", at, &theme).active(view.active).on_move(..)
 /// .item(design::menu_item("menu/open", "Open", &ladder, &theme, open)
@@ -2341,20 +2474,16 @@ impl IntoElement for Menu {
         let count = items.len();
         let active = active.min(count.saturating_sub(1));
         let clicks: Vec<_> = items.iter().map(|item| item.click.clone()).collect();
-        let press = move |index: usize, window: &mut Window, app: &mut App| {
-            let key = ClickEvent::Keyboard(gpui::KeyboardClickEvent {
-                button: gpui::KeyboardButton::Enter,
-                bounds: Bounds::default(),
-            });
-            clicks[index](&key, window, app)
+        let press = move |press: &Press, window: &mut Window, app: &mut App| {
+            clicks[press.index](&press.click, window, app)
         };
+        let composite = composite.active(active, count).on_press(press);
+        let made = composite.items();
         let items = items
             .into_iter()
             .enumerate()
-            .map(|(index, item)| item.drawn(index == active));
+            .map(|(index, item)| item.drawn(index, index == active, &made));
         let frame = composite
-            .active(active, count)
-            .on_press(press)
             .children(items)
             .build()
             .min_w(MENU_W)
@@ -2397,7 +2526,7 @@ pub fn menu_item(
     }
 }
 
-type Press = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type MenuClick = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A [`menu_item`] being built.
 pub struct MenuItem {
@@ -2407,7 +2536,7 @@ pub struct MenuItem {
     danger: bool,
     ladder: Ladder,
     theme: Theme,
-    click: Press,
+    click: MenuClick,
 }
 
 impl gpui::prelude::FluentBuilder for MenuItem {}
@@ -2425,7 +2554,7 @@ impl MenuItem {
         self.danger = true;
         self
     }
-    fn drawn(self, active: bool) -> Stateful<Div> {
+    fn drawn(self, index: usize, active: bool, items: &Items) -> Stateful<Div> {
         let (ladder, theme) = (self.ladder, self.theme);
         let (glyph, words) = match self.danger {
             true => (theme.danger, theme.danger),
@@ -2446,13 +2575,12 @@ impl MenuItem {
             .hover(move |style| style.bg(theme.surface_raised))
             .active(move |style| style.bg(theme.accent_soft))
             .when(active, |row| row.bg(theme.surface_raised))
-            .on_click(move |event, window, app| (self.click)(event, window, app))
             .children(
                 self.icon
                     .map(|name| icon(&name, ladder.icon).text_color(glyph)),
             )
             .child(self.label);
-        item(row, Role::MenuItem, active)
+        items.item(index, row, Role::MenuItem)
     }
 }
 
@@ -2485,15 +2613,17 @@ pub fn segmented(
     choices: impl IntoIterator<Item = (ElementId, SharedString)>,
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let on_pick = std::rc::Rc::new(on_pick);
     let choices: Vec<_> = choices.into_iter().collect();
     let count = choices.len();
-    let moved = on_pick.clone();
     let active = picked.unwrap_or(0);
+    let group = composite(id, Role::RadioGroup, label)
+        .orientation(Orientation::Horizontal)
+        .wrap()
+        .active(active, count)
+        .on_move(on_pick);
+    let items = group.items();
     let segments = choices.into_iter().enumerate().map(|(index, (id, label))| {
-        let pick = on_pick.clone();
-        let click =
-            move |_: &ClickEvent, window: &mut Window, app: &mut App| pick(index, window, app);
+        let click = items.click(index);
         let (selected, active) = (picked == Some(index), index == active);
         match ladder.touch {
             true => {
@@ -2507,11 +2637,7 @@ pub fn segmented(
             .into_any_element(),
         }
     });
-    composite(id, Role::RadioGroup, label)
-        .orientation(Orientation::Horizontal)
-        .wrap()
-        .active(active, count)
-        .on_move(move |index, window, app| moved(index, window, app))
+    group
         .build()
         .flex()
         .flex_none()
@@ -4431,7 +4557,9 @@ mod tests {
         moved: Vec<usize>,
         moved_cell: Vec<usize>,
         pressed: Vec<usize>,
+        pressed_cells: Vec<Option<usize>>,
         link: bool,
+        moves_only: bool,
     }
 
     impl crate::View for Picker {
@@ -4460,27 +4588,36 @@ mod tests {
                     view.active = index;
                     cx.notify();
                 }))
-                .on_press(cx.processor(|view: &mut Self, index, _, cx| {
+                .on_press(cx.listener(|view: &mut Self, press: &Press, _, cx| {
                     if view.silent {
-                        return SILENT.with_borrow_mut(|log| log.1.push(index));
+                        return SILENT.with_borrow_mut(|log| log.1.push(press.index));
                     }
-                    view.pressed.push(index);
+                    view.pressed.push(press.index);
+                    view.pressed_cells.push(press.cell);
                     cx.notify();
                 }));
+            if self.moves_only {
+                list.on_press = None;
+            }
             if self.horizontal {
                 list = list.orientation(Orientation::Horizontal);
             }
             if let Some(columns) = self.columns {
                 list = list.grid(columns);
             }
-            if let Some((cell, cells)) = self.cells {
-                list = list.cells(cell, cells).on_move_cell(cx.processor(
-                    |view: &mut Self, index, _, cx| {
-                        if view.silent {
-                            return SILENT.with_borrow_mut(|log| log.0.push(index));
+            if let Some((cell, _)) = self.cells {
+                list = list.cells(cell).on_move_cell(cx.processor(
+                    |view: &mut Self, step: CellStep, _, cx| {
+                        let (cell, cells) = view.cells.unwrap_or_default();
+                        let to = step.land(cell, cells.saturating_sub(1));
+                        if to == cell {
+                            return;
                         }
-                        view.moved_cell.push(index);
-                        view.cells = view.cells.map(|(_, cells)| (index, cells));
+                        view.cells = Some((to, cells));
+                        if view.silent {
+                            return SILENT.with_borrow_mut(|log| log.0.push(to));
+                        }
+                        view.moved_cell.push(to);
                         cx.notify();
                     },
                 ));
@@ -4495,17 +4632,17 @@ mod tests {
             };
             let active = self.active;
             let link = self.link;
+            let items = list.items();
             list.build()
                 .children((0..self.count).map(move |index| {
                     let row = div()
                         .id(format!("pick-{index}"))
-                        .on_click(|_, _, _| {})
                         .child(format!("Choice {index}"));
                     let row = match item_role {
                         Role::GridCell => row,
                         _ => row.aria_selected(index == active),
                     };
-                    let cell = item(row, item_role, index == active);
+                    let cell = items.item(index, row, item_role);
                     match item_role {
                         Role::GridCell => {
                             div().id(format!("row-{index}")).role(Role::Row).child(cell)
@@ -4573,6 +4710,40 @@ mod tests {
     }
 
     #[test]
+    fn a_click_on_an_item_presses_it_as_enter_does() {
+        let (mut cx, picker) = picker(|_| {});
+        cx.simulate_click("pick-2");
+        picker.read(|view| {
+            assert_eq!(view.pressed, [2]);
+            assert_eq!(
+                view.moved,
+                Vec::<usize>::new(),
+                "a press moves no cursor itself"
+            );
+        });
+        cx.simulate_focus("picker");
+        cx.simulate_key_down("picker", "enter");
+        picker.read(|view| assert_eq!(view.pressed, [2, 0]));
+    }
+
+    #[test]
+    fn a_click_on_an_item_of_a_composite_that_only_moves_picks_it_as_an_arrow_does() {
+        let (mut cx, picker) = picker(|view| view.moves_only = true);
+        cx.simulate_click("pick-2");
+        picker.read(|view| {
+            assert_eq!(view.moved, [2]);
+            assert_eq!(view.active, 2);
+        });
+        cx.simulate_focus("picker");
+        cx.simulate_key_down("picker", "up");
+        cx.simulate_key_down("picker", "enter");
+        picker.read(|view| {
+            assert_eq!(view.moved, [2, 1]);
+            assert_eq!(view.pressed, Vec::<usize>::new());
+        });
+    }
+
+    #[test]
     fn a_link_inside_a_composite_keeps_its_press_from_it() {
         let (mut cx, picker) = picker(|view| view.link = true);
         cx.simulate_focus("inside");
@@ -4618,7 +4789,11 @@ mod tests {
         for keystroke in ["right", "right", "down", "right", "enter"] {
             cx.simulate_key_down("picker", keystroke);
         }
-        assert_eq!(SILENT.take(), (vec![1, 2, 1, 1], vec![1]));
+        assert_eq!(
+            SILENT.take(),
+            (vec![1, 2, 1], vec![1]),
+            "a row move leaves the cell to the view, which keeps it here"
+        );
     }
 
     #[test]
@@ -4742,6 +4917,11 @@ mod tests {
             assert_eq!(view.moved_cell, [1, 2, 0, 2]);
             assert_eq!(view.moved, [2, 1, 0, 3, 0]);
             assert_eq!(view.pressed, [0]);
+            assert_eq!(
+                view.pressed_cells,
+                [None],
+                "a key presses the cell the view keeps"
+            );
         });
     }
 }

@@ -1,6 +1,6 @@
 //! A list as one Tab stop, for either design: the arrows walk its rows
-//! (the view's `list_cursor`), Enter presses the active one, and a long
-//! list is virtual, painted a window at a time.
+//! (the view's `list_cursor`), Enter or a click on a row its Items made
+//! presses it, and a long list is virtual, painted a window at a time.
 use std::ops::Range;
 
 use view::prelude::*;
@@ -27,7 +27,7 @@ pub(crate) fn list(
     forge: &Forge,
     cx: &mut Context<Forge>,
     on_press: impl Fn(&mut Forge, usize, &mut Window, &mut Context<Forge>) + 'static,
-) -> Stateful<Div> {
+) -> (Stateful<Div>, design::Items) {
     let (at, _) = cursor(forge, id_);
     let mut list = design::composite(id(id_), Role::ListBox, label.to_owned())
         .active(at.min(count.saturating_sub(1)), count);
@@ -40,17 +40,17 @@ pub(crate) fn list(
             cx.notify();
         }))
         .on_press(
-            cx.processor(move |forge, index: usize, window, cx| on_press(forge, index, window, cx)),
-        )
-        .build()
-        .flex_1()
-        .min_h(px(0.))
-        .flex()
-        .flex_col();
-    match scroll {
+            cx.listener(move |forge, press: &design::Press, window, cx| {
+                on_press(forge, press.index, window, cx)
+            }),
+        );
+    let items = list.items();
+    let list = list.build().flex_1().min_h(px(0.)).flex().flex_col();
+    let list = match scroll {
         Some(_) => list,
         None => list.overflow_y_scroll(),
-    }
+    };
+    (list, items)
 }
 
 pub(crate) fn window(

@@ -1457,6 +1457,28 @@ fn a_window_not_learned_yet_shows_the_tokens_alone() {
 }
 
 #[test]
+fn the_agent_tabs_move_with_the_arrows_as_a_click_moves_them() {
+    let mut net = Net::default();
+    net.setups[0] = setup(SCOUT, "Scout", EDDY, Window::Unasked);
+    let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    assert!(!cx.interactivity("agent-tab-setup").aria.active_descendant);
+    cx.simulate_focus("agent-tabs");
+    cx.simulate_key_down("agent-tabs", "end");
+    cx.run_until_parked();
+    assert!(cx.interactivity("agent-tab-setup").aria.active_descendant);
+    assert!(cx.has_text("not asked yet"), "{:?}", cx.texts());
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    assert!(
+        cx.interactivity("agent-tab-conversations")
+            .aria
+            .active_descendant
+    );
+}
+
+#[test]
 fn close_and_take_back_are_the_managers_alone() {
     let (mut cx, _) = seated(Net::default(), ADA);
     cx.simulate_click("agent-12");

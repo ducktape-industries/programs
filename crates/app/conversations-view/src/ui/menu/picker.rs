@@ -223,7 +223,9 @@ pub(crate) fn rail(
         .orientation(orientation)
         .wrap()
         .active(lit.unwrap_or(0), entries.len())
-        .on_move(cx.processor(move |chat, block: usize, _, cx| jump(chat, block, columns, cx)))
+        .on_move(cx.processor(move |chat, block: usize, _, cx| jump(chat, block, columns, cx)));
+    let items = rail.items();
+    let rail = rail
         .build()
         .flex()
         .flex_none()
@@ -244,7 +246,7 @@ pub(crate) fn rail(
             .border_r_1(),
     };
     for (index, entry) in entries.into_iter().enumerate() {
-        rail = rail.child(tab(index, entry, lit, fit, cx, theme, ladder));
+        rail = rail.child(tab(index, entry, lit, fit, &items, theme, ladder));
     }
     rail.into_any_element()
 }
@@ -254,14 +256,11 @@ fn tab(
     entry: Entry,
     lit: Option<usize>,
     fit: Fit,
-    cx: &mut Context<Conversation>,
+    items: &design::Items,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let chosen = lit == Some(index);
-    let active = lit.unwrap_or(0) == index;
-    let columns = fit.columns;
-    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| jump(chat, index, columns, cx));
     let face = match entry.face {
         Face::Icon(icon) => design::icon(icon, ladder.icon).into_any_element(),
         Face::Glyph(glyph) => div().child(glyph).into_any_element(),
@@ -287,9 +286,8 @@ fn tab(
         .when(chosen, |tab| {
             tab.bg(theme.surface_raised).text_color(theme.foreground)
         })
-        .on_click(open)
         .child(face);
-    design::item(tab, Role::Tab, active).into_any_element()
+    items.item(index, tab, Role::Tab).into_any_element()
 }
 
 pub(crate) fn top(
@@ -384,17 +382,19 @@ pub(crate) fn tones(
     }
     let count = emoji::TONES.len();
     let picked = chat.skin_tone.min(count - 1);
-    let mut tones = design::composite("chat-reaction-tones", Role::RadioGroup, words::SKIN_TONE)
+    let tones = design::composite("chat-reaction-tones", Role::RadioGroup, words::SKIN_TONE)
         .orientation(Orientation::Horizontal)
         .wrap()
         .active(picked, count)
         .on_move(cx.processor(|chat, tone: usize, _, cx| chat.pick_tone(tone, cx)))
-        .build()
-        .flex()
-        .flex_none()
-        .gap(px(HAIR));
+        .on_press(cx.listener(|chat, press: &design::Press, _, cx| {
+            chat.picker.toning = false;
+            chat.pick_tone(press.index, cx)
+        }));
+    let items = tones.items();
+    let mut tones = tones.build().flex().flex_none().gap(px(HAIR));
     for tone in 0..count {
-        tones = tones.child(tone_choice(tone, picked, fit, cx, theme));
+        tones = tones.child(tone_choice(tone, picked, fit, &items, theme));
     }
     let row = div().flex_none().px(fit.inset).pb(px(INSET));
     let row = match fit.touch {
@@ -414,13 +414,9 @@ fn tone_choice(
     tone: usize,
     picked: usize,
     fit: Fit,
-    cx: &mut Context<Conversation>,
+    items: &design::Items,
     theme: &Theme,
 ) -> AnyElement {
-    let picks = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.picker.toning = false;
-        chat.pick_tone(tone, cx)
-    });
     let chosen = tone == picked;
     let theme = *theme;
     let choice = div()
@@ -435,9 +431,10 @@ fn tone_choice(
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface_raised))
         .when(chosen, |choice| choice.bg(theme.surface_raised))
-        .on_click(picks)
         .child(emoji::hand(tone));
-    design::item(choice, Role::RadioButton, chosen).into_any_element()
+    items
+        .item(tone, choice, Role::RadioButton)
+        .into_any_element()
 }
 
 fn active(chat: &Conversation, sheet: &Sheet) -> (usize, usize) {
@@ -469,7 +466,7 @@ pub(crate) fn list(
     let touch = fit.touch;
     let grid = design::composite("chat-reaction-grid", Role::Grid, words::EMOJI)
         .active(line, sheet.lines.len())
-        .cells(cell, usize::MAX)
+        .cells(cell)
         .track_scroll(&scroll)
         .on_move(cx.processor(move |chat, to: usize, _, cx| {
             let from = moved.settle(chat.picker.cursor.0, chat.picker.cursor.0);
@@ -480,30 +477,28 @@ pub(crate) fn list(
             chat.picker.hovered = None;
             cx.notify();
         }))
-        .on_move_cell(cx.processor(move |chat, cell: usize, _, cx| {
+        .on_move_cell(cx.processor(move |chat, step: design::CellStep, _, cx| {
             let line = celled.settle(chat.picker.cursor.0, chat.picker.cursor.0);
             let last = celled.cells(line).len().saturating_sub(1);
-            chat.picker.cursor = (line, cell.min(last));
+            chat.picker.cursor = (line, step.land(chat.picker.cursor.1, last));
             chat.picker.hovered = None;
             cx.notify();
         }))
-        .on_press(cx.processor(move |chat, line: usize, _, cx| {
-            let Some(emoji) = pressed.cells(line).get(chat.picker.cursor.1).cloned() else {
+        .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
+            let cell = press.cell.unwrap_or(chat.picker.cursor.1);
+            let Some(emoji) = pressed.cells(press.index).get(cell).cloned() else {
                 return;
             };
             if chat.may_write() {
                 cx.notify();
                 chat.pick_reaction(seq, emoji, touch, cx);
             }
-        }))
-        .build()
-        .flex_1()
-        .min_h(px(0.))
-        .flex()
-        .flex_col();
+        }));
+    let items = grid.items();
+    let grid = grid.build().flex_1().min_h(px(0.)).flex().flex_col();
     let pen = Pen {
         entity: cx.weak_entity(),
-        seq,
+        items,
         fit,
         theme: *theme,
         ladder: *ladder,
@@ -615,7 +610,7 @@ fn shown(chat: &Conversation, sheet: &Sheet, theme: &Theme, ladder: &Ladder) -> 
 #[derive(Clone)]
 struct Pen {
     entity: WeakEntity<Conversation>,
-    seq: u64,
+    items: design::Items,
     fit: Fit,
     theme: Theme,
     ladder: Ladder,
@@ -691,7 +686,7 @@ impl Pen {
             .cells(index)
             .iter()
             .enumerate()
-            .map(|(column, emoji)| self.cell(block.key, emoji, self.active == (index, column)));
+            .map(|(column, emoji)| self.cell(block.key, emoji, (index, column)));
         div()
             .id(format!(
                 "chat-reaction-{}-row-{}",
@@ -706,7 +701,8 @@ impl Pen {
             .into_any_element()
     }
 
-    fn cell(&self, key: &str, emoji: &str, active: bool) -> AnyElement {
+    fn cell(&self, key: &str, emoji: &str, (index, column): (usize, usize)) -> AnyElement {
+        let active = self.active == (index, column);
         let id = format!("chat-reaction-{key}-{emoji}");
         let theme = self.theme;
         let face = div()
@@ -724,13 +720,12 @@ impl Pen {
                 let face = face
                     .cursor_pointer()
                     .hover(move |style| style.bg(theme.surface_raised))
-                    .when(active, |face| face.bg(theme.surface_raised))
-                    .on_click(self.press(emoji));
+                    .when(active, |face| face.bg(theme.surface_raised));
                 let face = match self.fit.touch {
                     true => face,
                     false => face.on_hover(self.hover(emoji)),
                 };
-                design::item(face, Role::Button, active)
+                self.items.cell(index, column, face, Role::Button)
             }
             false => face.opacity(0.4).aria_disabled(true),
         };
@@ -739,20 +734,6 @@ impl Pen {
             .role(Role::GridCell)
             .child(face)
             .into_any_element()
-    }
-
-    fn press(&self, emoji: &str) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-        let entity = self.entity.clone();
-        let (seq, touch, emoji) = (self.seq, self.fit.touch, emoji.to_owned());
-        move |_: &ClickEvent, _: &mut Window, app: &mut App| {
-            let picked = emoji.clone();
-            entity
-                .update(app, move |chat, cx| {
-                    cx.notify();
-                    chat.pick_reaction(seq, picked, touch, cx)
-                })
-                .ok();
-        }
     }
 
     fn hover(&self, emoji: &str) -> impl Fn(&bool, &mut Window, &mut App) + 'static {

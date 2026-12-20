@@ -108,16 +108,24 @@ pub(crate) fn tabs(
     let picked = view.usage.tab;
     let calls = view.usage.data.ready().map(|data| data.whole.calls());
     let at = Tab::ALL.iter().position(|tab| *tab == picked).unwrap_or(0);
+    let bar = design::composite("agent-tabs", Role::TabList, "Agent")
+        .orientation(Orientation::Horizontal)
+        .wrap()
+        .active(at, Tab::ALL.len())
+        .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
+            view.usage_tab(Tab::ALL[index], cx);
+        }));
+    let items = bar.items();
     let tabs: Vec<_> = Tab::ALL
         .into_iter()
-        .map(|tab| {
+        .enumerate()
+        .map(|(index, tab)| {
             let label = match (tab, calls) {
                 (Tab::Conversations, _) => format!("Conversations · {conversations}"),
                 (Tab::Calls, Some(calls)) => format!("Calls · {}", design::grouped(calls)),
                 _ => tab.label().to_owned(),
             };
-            let click = cx
-                .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.usage_tab(tab, cx));
+            let click = items.click(index);
             let id = SharedString::from(format!("agent-tab-{}", tab.label().to_lowercase()));
             design::item(
                 design::tab(id, label, tab == picked, ladder, theme, click),
@@ -126,17 +134,7 @@ pub(crate) fn tabs(
             )
         })
         .collect();
-    design::strip(
-        design::composite("agent-tabs", Role::TabList, "Agent")
-            .orientation(Orientation::Horizontal)
-            .wrap()
-            .active(at, Tab::ALL.len())
-            .build()
-            .flex()
-            .children(tabs),
-        ladder,
-        theme,
-    )
+    design::strip(bar.build().flex().children(tabs), ladder, theme)
 }
 
 fn range_bar(

@@ -114,25 +114,42 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
     let shown = view.pages.top().tab();
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
     let pressed = routes.clone();
-    let tabs = tabs.into_iter().map(|(key, label, route)| {
-        let active = shown == route.tab();
-        let go = cx
-            .listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
-        design::item(
-            design::tab(
-                format!("explorer-tab-{key}"),
-                label,
-                active,
-                ladder,
-                theme,
-                go,
-            )
-            .h_full()
-            .mx_1(),
-            Role::Tab,
-            active,
+    let bar = design::composite("explorer-tabs", Role::TabList, "Pages")
+        .orientation(design::Orientation::Horizontal)
+        .wrap()
+        .active(shown, routes.len())
+        .on_move(
+            cx.processor(move |view: &mut Explorer, index: usize, _, cx| {
+                let page = view.left[index].clone();
+                view.go(page.unwrap_or_else(|| routes[index].clone()), cx)
+            }),
         )
-    });
+        .on_press(
+            cx.listener(move |view: &mut Explorer, press: &design::Press, _, cx| {
+                view.go(pressed[press.index].clone(), cx)
+            }),
+        );
+    let items = bar.items();
+    let tabs = tabs
+        .into_iter()
+        .enumerate()
+        .map(|(index, (key, label, route))| {
+            let active = shown == route.tab();
+            design::item(
+                design::tab(
+                    format!("explorer-tab-{key}"),
+                    label,
+                    active,
+                    ladder,
+                    theme,
+                    items.click(index),
+                )
+                .h_full()
+                .mx_1(),
+                Role::Tab,
+                active,
+            )
+        });
     div()
         .id("explorer-bar")
         .w_full()
@@ -143,28 +160,7 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
         .px_3()
         .border_b_1()
         .border_color(theme.border)
-        .child(
-            design::composite("explorer-tabs", Role::TabList, "Pages")
-                .orientation(design::Orientation::Horizontal)
-                .wrap()
-                .active(shown, routes.len())
-                .on_move(
-                    cx.processor(move |view: &mut Explorer, index: usize, _, cx| {
-                        let page = view.left[index].clone();
-                        view.go(page.unwrap_or_else(|| routes[index].clone()), cx)
-                    }),
-                )
-                .on_press(
-                    cx.processor(move |view: &mut Explorer, index: usize, _, cx| {
-                        view.go(pressed[index].clone(), cx)
-                    }),
-                )
-                .build()
-                .h(BAR_H)
-                .flex()
-                .items_center()
-                .children(tabs),
-        )
+        .child(bar.build().h(BAR_H).flex().items_center().children(tabs))
         .child(
             div()
                 .relative()
@@ -272,9 +268,7 @@ fn link(id: String, text: String, route: Route, cx: Cx, theme: &Theme) -> Statef
         .child(text)
 }
 
-fn row(id: ElementId, label: String, route: Route, cx: Cx, theme: &Theme) -> Stateful<Div> {
-    let go =
-        cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
+fn row(id: ElementId, label: String, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
@@ -288,7 +282,6 @@ fn row(id: ElementId, label: String, route: Route, cx: Cx, theme: &Theme) -> Sta
         .hover(|s| s.bg(theme.hover))
         .aria_label(label)
         .aria_selected(false)
-        .on_click(go)
 }
 
 struct Rows {
@@ -300,7 +293,7 @@ struct Rows {
     count: Option<usize>,
     route_at: Option<RouteAt>,
     want: Option<Want>,
-    children: Vec<AnyElement>,
+    children: Vec<Stateful<Div>>,
     paint: Option<Painter>,
 }
 
@@ -327,17 +320,23 @@ fn rows(id: &'static str, label: &'static str, view: &Explorer) -> Rows {
     }
 }
 
-fn option(row: Stateful<Div>, active: bool, theme: &Theme) -> AnyElement {
-    design::item(row, Role::ListBoxOption, active)
-        .when(active, |row| row.bg(theme.surface_raised))
+fn option(
+    items: &design::Items,
+    index: usize,
+    active: usize,
+    row: Stateful<Div>,
+    theme: &Theme,
+) -> AnyElement {
+    items
+        .item(index, row, Role::ListBoxOption)
+        .when(index == active, |row| row.bg(theme.surface_raised))
         .into_any_element()
 }
 
 impl Rows {
-    fn row(mut self, route: Route, row: Stateful<Div>, theme: &Theme) -> Self {
-        let active = self.routes.len() == self.active;
+    fn row(mut self, route: Route, row: Stateful<Div>) -> Self {
         self.routes.push(route);
-        self.children.push(option(row, active, theme));
+        self.children.push(row);
         self
     }
     fn shown(
@@ -369,12 +368,7 @@ impl Rows {
     fn whole(mut self, view: &Explorer, cx: Cx, theme: &Theme) -> Self {
         if let Some(paint) = self.paint.take() {
             let rows = paint(view, 0..self.routes.len(), cx, theme);
-            let active = self.active;
-            self.children.extend(
-                rows.into_iter()
-                    .enumerate()
-                    .map(|(index, row)| option(row, index == active, theme)),
-            );
+            self.children.extend(rows);
         }
         self
     }
@@ -405,22 +399,26 @@ impl Rows {
                 }),
             )
             .on_press(
-                cx.processor(move |view: &mut Explorer, index: usize, _, cx| {
+                cx.listener(move |view: &mut Explorer, press: &design::Press, _, cx| {
                     let route = match &route_at {
-                        Some(route_at) => route_at(view, index),
-                        None => routes.get(index).cloned(),
+                        Some(route_at) => route_at(view, press.index),
+                        None => routes.get(press.index).cloned(),
                     };
                     if let Some(route) = route {
                         view.go(route, cx)
                     }
                 }),
-            )
-            .build()
-            .children(children);
+            );
+        let items = list.items();
+        let theme = *cx.global::<Theme>();
+        let options = children
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| option(&items, index, active, row, &theme));
+        let list = list.build().children(options);
         let Some(paint) = paint else {
             return list;
         };
-        let theme = *cx.global::<Theme>();
         let window = uniform_list(
             SharedString::from(format!("{id}-rows")),
             count,
@@ -431,7 +429,7 @@ impl Rows {
                 paint(view, range.clone(), cx, &theme)
                     .into_iter()
                     .zip(range)
-                    .map(|(row, index)| option(row, index == active, &theme))
+                    .map(|(row, index)| option(&items, index, active, row, &theme))
                     .collect::<Vec<AnyElement>>()
             }),
         )
@@ -471,36 +469,30 @@ fn signer(view: &Explorer, key: &[u8], cx: Cx, theme: &Theme) -> impl IntoElemen
         }))
 }
 
-fn block_row(block: &BlockRow, now: u64, cx: Cx, theme: &Theme) -> Stateful<Div> {
+fn block_row(block: &BlockRow, now: u64, theme: &Theme) -> Stateful<Div> {
     let id = SharedString::from(format!("explorer-block-{}", block.height)).into();
-    row(
-        id,
-        format!("Block {}", block.height),
-        Route::Block(block.height),
-        cx,
-        theme,
-    )
-    .when(block.txs == 0, |row| row.text_color(theme.faint))
-    .child(
-        mono(grouped(block.height))
-            .w(HEIGHT_W)
-            .when(block.txs > 0, |height| {
-                height.font_weight(FontWeight::SEMIBOLD)
-            }),
-    )
-    .child(mono(short(&block.id)).flex_1().text_color(theme.muted))
-    .child(
-        div()
-            .text_color(theme.muted)
-            .child(words::tx_count(block.txs as u64)),
-    )
-    .child(
-        mono(ago(now, block.time))
-            .w(AGE_W)
-            .flex()
-            .justify_end()
-            .text_color(theme.faint),
-    )
+    row(id, format!("Block {}", block.height), theme)
+        .when(block.txs == 0, |row| row.text_color(theme.faint))
+        .child(
+            mono(grouped(block.height))
+                .w(HEIGHT_W)
+                .when(block.txs > 0, |height| {
+                    height.font_weight(FontWeight::SEMIBOLD)
+                }),
+        )
+        .child(mono(short(&block.id)).flex_1().text_color(theme.muted))
+        .child(
+            div()
+                .text_color(theme.muted)
+                .child(words::tx_count(block.txs as u64)),
+        )
+        .child(
+            mono(ago(now, block.time))
+                .w(AGE_W)
+                .flex()
+                .justify_end()
+                .text_color(theme.faint),
+        )
 }
 
 fn line_route(line: &Line) -> Route {
@@ -510,16 +502,14 @@ fn line_route(line: &Line) -> Route {
     }
 }
 
-fn line_row(line: &Line, now: u64, cx: Cx, theme: &Theme) -> Stateful<Div> {
+fn line_row(line: &Line, now: u64, theme: &Theme) -> Stateful<Div> {
     match line {
-        Line::Block(block) => block_row(block, now, cx, theme),
+        Line::Block(block) => block_row(block, now, theme),
         Line::Empty { newest, oldest } => {
             let text = words::empty_run(*oldest, *newest);
             row(
                 SharedString::from(format!("explorer-empty-{newest}")).into(),
                 text.clone(),
-                Route::Block(*newest),
-                cx,
                 theme,
             )
             .text_color(theme.faint)
@@ -533,12 +523,12 @@ fn block_lines(list: Rows, view: &Explorer, rows: usize) -> Rows {
         .iter()
         .map(line_route)
         .collect();
-    list.shown(routes, move |view, range, cx, theme| {
+    list.shown(routes, move |view, range, _, theme| {
         let now = view.chain.now();
         let lines = lines(&view.chain.blocks, rows);
         range
             .filter_map(|index| lines.get(index))
-            .map(|line| line_row(line, now, cx, theme))
+            .map(|line| line_row(line, now, theme))
             .collect()
     })
 }
@@ -597,7 +587,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
                 .size_full()
                 .bg(color)
         }));
-    row(ElementId::Name(id), label, tx_route(tx), cx, theme)
+    row(ElementId::Name(id), label, theme)
         .child(mark)
         .child(
             div()
@@ -740,7 +730,7 @@ fn frame_row(view: &Explorer, frame: &activity::Frame, cx: Cx, theme: &Theme) ->
         .size(MARK)
         .flex_shrink_0()
         .bg(color);
-    row(ElementId::Name(id), label, frame_route(frame), cx, theme)
+    row(ElementId::Name(id), label, theme)
         .child(mark)
         .child(
             div()

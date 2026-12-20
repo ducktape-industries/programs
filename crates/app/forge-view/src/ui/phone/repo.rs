@@ -146,15 +146,14 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             forge.tab_cursor = tabs.get(index).copied();
             cx.notify();
         }))
-        .on_press(cx.processor(move |forge, index: usize, _, cx| {
-            if let Some(tab) = tabs.get(index) {
+        .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
+            if let Some(tab) = tabs.get(press.index) {
                 forge.open_tab(*tab, cx);
             }
-        }))
-        .build();
-    let mut bar = design::strip(bar, ladder, theme);
-    for tab in tabs {
-        let open = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.open_tab(tab, cx));
+        }));
+    let items = bar.items();
+    let mut bar = design::strip(bar.build(), ladder, theme);
+    for (index, tab) in tabs.into_iter().enumerate() {
         let count = (tab == RepoTab::Changes)
             .then(|| forge.open_changes())
             .flatten();
@@ -165,7 +164,7 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             (forge.nav().tab == tab, active == tab),
             ladder,
             theme,
-            open,
+            items.click(index),
         ));
     }
     bar

@@ -54,8 +54,6 @@ fn account_row(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> Sta
     row(
         SharedString::from(format!("explorer-account-{}", account.number)).into(),
         name.clone(),
-        Route::Account(account.number),
-        cx,
         theme,
     )
     .child(design::avatar_with(

@@ -2177,6 +2177,71 @@ fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
 }
 
 #[test]
+fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
+    use conversations::Conversations;
+    use std::cell::RefCell;
+    use view::methods::{
+        HostSession, LinkOpen, Session, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread,
+        refusal,
+    };
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let openings = openings(&cx);
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    let chain = "testnet#0a1b2c3d";
+    let path = ["@ducktape-industries", "chat", "room", "notes", "7"];
+    let reply = ducklink::mint(chain, "ducktape-industries/conversations", &path);
+    let links = Rc::new(RefCell::new(vec![reply.expect("a reply's link")]));
+    cx.host()
+        .handle::<SlotOldestUnread>(move |_: SlotItem| Ok(links.borrow_mut().pop()));
+    cx.host().handle::<TellShown>(|_| Ok(()));
+    cx.host()
+        .handle::<Asked<Conversations>>(|query| match query {
+            conversations::Query::Newest { resources } => {
+                let heads = resources.into_iter().map(|resource| (resource, 9, false));
+                Ok(conversations::Reply::Newest(heads.collect()))
+            }
+            _ => Err(view::host::Error::new(
+                refusal::UNKNOWN_REQUEST,
+                "not asked here",
+            )),
+        });
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: chain.into(),
+        ..Session::default()
+    });
+    openings.send(opened(0, "chat", "notes", "#notes"));
+    centre.send(unread(&[("chat", "notes", 3)]));
+    cx.run_until_parked();
+    let key = open_key("chat", "notes");
+    assert!(
+        cx.find(&format!("unread-{key}")).is_some(),
+        "the reply lights the Desk row"
+    );
+    let opened_before = cx.host().requests::<LinkOpen>().len();
+
+    cx.simulate_click(&format!("open-{key}"));
+    cx.run_until_parked();
+    let told = cx.host().requests::<TellShown>();
+    let notes = "@ducktape-industries/chat/room/notes";
+    assert!(
+        told.iter()
+            .any(|place| place.conversation == notes && place.since == 9 && place.read_to == 9),
+        "a click reads the Desk row's room as Enter does: {told:?}"
+    );
+    let opened = cx.host().requests::<LinkOpen>();
+    assert_eq!(
+        opened.len(),
+        opened_before + 1,
+        "the click still opens the row's item: {opened:?}"
+    );
+}
+
+#[test]
 fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
     use conversations::Conversations;
     use std::cell::RefCell;

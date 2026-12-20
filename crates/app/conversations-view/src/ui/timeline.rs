@@ -155,7 +155,7 @@ fn grid(
     groups: &std::collections::BTreeMap<String, crate::bursts::Burst>,
     state: &ListState,
     cx: &mut Context<Conversation>,
-) -> (Stateful<Div>, Option<String>, usize) {
+) -> (Stateful<Div>, Option<String>, usize, design::Items) {
     let cursor = chat.cursor(pane);
     let at = cursor
         .id
@@ -169,7 +169,7 @@ fn grid(
     let pressed = messages.clone();
     let cell_row = active_id.clone();
     let pressed_groups = groups.clone();
-    let grid = design::composite(
+    let composite = design::composite(
         match pane {
             Pane::Timeline => "chat-message-list",
             Pane::Thread(_) => "chat-thread-list",
@@ -181,7 +181,7 @@ fn grid(
         },
     )
     .active(at, messages.len())
-    .cells(cell, usize::MAX)
+    .cells(cell)
     .on_move(cx.processor(move |chat, index: usize, _, cx| {
         chat.let_go();
         let cursor = chat.cursor_mut(pane);
@@ -190,18 +190,18 @@ fn grid(
         reveal.scroll_to_reveal_item(index + usize::from(lead));
         cx.notify();
     }))
-    .on_move_cell(cx.processor(move |chat, cell: usize, _, cx| {
+    .on_move_cell(cx.processor(move |chat, step: design::CellStep, _, cx| {
         let cursor = chat.cursor_mut(pane);
         let last = cursor
             .id
             .clone()
             .or_else(|| cell_row.clone())
             .map_or(0, |id| cursor.controls_of(&id).len());
-        cursor.cell = cell.min(last);
+        cursor.cell = step.land(cursor.cell, last);
         cx.notify();
     }))
-    .on_press(cx.processor(move |chat, index: usize, window, cx| {
-        let message = &pressed[index];
+    .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
+        let message = &pressed[press.index];
         if pressed_groups
             .get(&message.id)
             .is_some_and(|burst| !burst.expanded)
@@ -210,19 +210,27 @@ fn grid(
             return;
         }
         let (id, seq, rev) = (message.id.clone(), message.seq, message.rev);
-        let cursor = chat.cursor(pane);
-        let control = match cursor.cell {
+        let (extend, from) = match &press.click {
+            ClickEvent::Keyboard(_) => (false, Spot::Keys),
+            click => {
+                let position = click.position();
+                chat.layout.press = (position.x.into(), position.y.into());
+                (click.modifiers().shift, chat.layout.pressed())
+            }
+        };
+        let control = match press.cell.unwrap_or(chat.cursor(pane).cell) {
             0 => None,
-            cell => Some(cursor.controls_of(&id).get(cell - 1).cloned()),
+            cell => Some(chat.cursor(pane).controls_of(&id).get(cell - 1).cloned()),
         };
         cx.notify();
         match control {
-            None => chat.press_message(pane, seq, false, Spot::Keys),
-            Some(Some(control)) => chat.act((pane, seq, rev), control, Spot::Keys, window, cx),
+            None => chat.press_message(pane, seq, extend, from),
+            Some(Some(control)) => chat.act((pane, seq, rev), control, from, window, cx),
             Some(None) => {}
         }
-    }))
-    .build();
+    }));
+    let items = composite.items();
+    let grid = composite.build();
     let asked = messages
         .get(at)
         .filter(|message| !message.pending && !message.deleted)
@@ -248,7 +256,7 @@ fn grid(
     let grid = grid.when(shortcuts, |grid| {
         grid.consumes_own_keys(crate::shortcuts::OwnMessage::every_key())
     });
-    (grid.on_key_down(keys), active_id, cell)
+    (grid.on_key_down(keys), active_id, cell, items)
 }
 
 fn rows(
@@ -284,7 +292,7 @@ fn rows(
         held_draft,
     } = listing(chat, pane, &messages, cx);
     let lead = intro.is_some();
-    let (grid, active_id, cell) = grid(chat, pane, &messages, lead, &groups, &state, cx);
+    let (grid, active_id, cell, items) = grid(chat, pane, &messages, lead, &groups, &state, cx);
     let theme = *theme;
     let shared = message::Shared::of(chat);
     let list = gpui_list(
@@ -354,11 +362,12 @@ fn rows(
                     .children(day.map(|day| day_marker(&id, day, &theme).into_any_element()))
                     .children(unread.then(|| unread_marker(&theme)))
                     .child(
-                        div()
-                            .id(format!("chat-message-{id}"))
-                            .role(Role::GridCell)
-                            .when(active.is_some(), |cell| cell.aria_active_descendant())
-                            .child(row),
+                        design::item(
+                            div().id(format!("chat-message-{id}")).child(row),
+                            Role::GridCell,
+                            active.is_some(),
+                        )
+                        .on_click(items.click(at)),
                     )
                     .into_any_element();
                 let look = (&theme, &ladder);

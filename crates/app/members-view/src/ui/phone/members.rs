@@ -213,13 +213,17 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
     let numbers: Vec<u64> = shown.iter().map(|row| row.number).collect();
     let cursor = view.cursor.filter(|index| *index < numbers.len());
     let active = cursor.unwrap_or(0);
-    let mut list = design::composite("members-list", Role::ListBox, words::MEMBERS)
+    let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
         .active(active, numbers.len())
         .on_move(cx.processor(|view, index: usize, _, cx| {
             view.cursor = Some(index);
             cx.notify();
         }))
-        .on_press(cx.processor(move |view, index: usize, _, cx| view.open(numbers[index], cx)))
+        .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
+            view.open(numbers[press.index], cx)
+        }));
+    let items = list.items();
+    let mut list = list
         .build()
         .flex_1()
         .min_h_0()
@@ -247,10 +251,18 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
         );
         for (id, row) in view::keyed(members, |row| format!("members-row-{}", row.number)) {
             let place = Place {
-                active: index == active,
+                index,
                 cursor: cursor == Some(index),
             };
-            list = list.child(member_row(view, id, row, place, cx, ladder, theme));
+            list = list.child(member_row(
+                view,
+                id,
+                row,
+                (&items, place),
+                cx,
+                ladder,
+                theme,
+            ));
             index += 1;
         }
     }
@@ -260,7 +272,7 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
 
 #[derive(Clone, Copy)]
 struct Place {
-    active: bool,
+    index: usize,
     cursor: bool,
 }
 
@@ -268,7 +280,7 @@ fn member_row(
     view: &Members,
     id: ElementId,
     row: &Row,
-    place: Place,
+    (items, place): (&design::Items, Place),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -298,7 +310,6 @@ fn member_row(
         .aria_label(row.name.clone())
         .aria_description(description)
         .aria_selected(place.cursor)
-        .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open(number, cx)))
         .child(design::lead(face(
             row,
             view.picture(row, cx),
@@ -311,5 +322,5 @@ fn member_row(
         )
         .child(tail)
         .child(design::chevron(ladder, theme));
-    design::item(element, Role::ListBoxOption, place.active)
+    items.item(place.index, element, Role::ListBoxOption)
 }

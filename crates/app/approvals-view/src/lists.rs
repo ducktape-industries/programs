@@ -138,13 +138,12 @@ fn tabs(
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(at, Tab::ALL.len())
-        .on_move(moved)
-        .build();
-    let mut bar = design::strip(bar, ladder, theme);
-    for tab in Tab::ALL {
+        .on_move(moved);
+    let items = bar.items();
+    let mut bar = design::strip(bar.build(), ladder, theme);
+    for (index, tab) in Tab::ALL.into_iter().enumerate() {
         let selected = tab == shown;
-        let pick =
-            cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.pick_tab(tab, cx));
+        let pick = items.click(index);
         let drawn = design::tab(tab.id(), tab.label(), selected, ladder, theme, pick);
         bar = bar.child(design::item(drawn, Role::Tab, selected));
     }

@@ -259,7 +259,7 @@ impl Row {
 pub(crate) fn rows_list(
     list_id: &'static str,
     label: &str,
-    rows: Vec<(Row, Press)>,
+    rows: Vec<Row>,
     open: impl Fn(&mut Forge, usize, &mut Window, &mut Context<Forge>) + 'static,
     forge: &Forge,
     cx: &mut Context<Forge>,
@@ -268,18 +268,25 @@ pub(crate) fn rows_list(
     let (at, _) = list::cursor(forge, list_id);
     let walked = list::walked(forge, list_id);
     let at = at.min(rows.len().saturating_sub(1));
-    let mut list = list::list(list_id, label, rows.len(), None, forge, cx, open).flex_none();
-    for (index, (row, press)) in rows.into_iter().enumerate() {
-        let row = row.press(ladder, theme).on_click(press);
-        list = list.child(option(row, walked && index == at));
+    let (list, items) = list::list(list_id, label, rows.len(), None, forge, cx, open);
+    let mut list = list.flex_none();
+    for (index, row) in rows.into_iter().enumerate() {
+        let row = row.press(ladder, theme);
+        list = list.child(option(&items, index, row, walked && index == at));
     }
     list
 }
 
-/// A row as an option of a list (`design::item`), selected while the
-/// arrows are on it.
-pub(crate) fn option(row: Stateful<Div>, active: bool) -> Stateful<Div> {
+/// Row `index` as an option of a list (`design::item`) whose click is the
+/// list's press, selected while the arrows are on it.
+pub(crate) fn option(
+    items: &design::Items,
+    index: usize,
+    row: Stateful<Div>,
+    active: bool,
+) -> Stateful<Div> {
     design::item(row.aria_selected(active), Role::ListBoxOption, active)
+        .on_click(items.click(index))
 }
 
 /// A virtual list of `count` rows as one Tab stop ([`list::list`]),
@@ -291,13 +298,14 @@ pub(crate) fn virtual_list(
     count: usize,
     scroll: &UniformListScrollHandle,
     open: impl Fn(&mut Forge, usize, &mut Window, &mut Context<Forge>) + 'static,
-    paint: impl Fn(usize, bool) -> AnyElement + 'static,
+    paint: impl Fn(usize, bool, &design::Items) -> AnyElement + 'static,
     forge: &Forge,
     cx: &mut Context<Forge>,
 ) -> Stateful<Div> {
     let (at, _) = list::cursor(forge, list_id);
     let walked = list::walked(forge, list_id);
     let at = at.min(count.saturating_sub(1));
+    let (list, items) = list::list(list_id, label, count, Some(scroll), forge, cx, open);
     let rows = list::window(
         &format!("{list_id}-rows"),
         count,
@@ -305,11 +313,11 @@ pub(crate) fn virtual_list(
         Some(scroll),
         move |range, _, _| {
             range
-                .map(|index| paint(index, walked && index == at))
+                .map(|index| paint(index, walked && index == at, &items))
                 .collect()
         },
     );
-    list::list(list_id, label, count, Some(scroll), forge, cx, open).child(rows)
+    list.child(rows)
 }
 
 pub(crate) fn key_value(
@@ -1160,28 +1168,28 @@ fn ref_sheet_list(
     let names = Rc::new(forge.menu_list(menu));
     let count = names.len();
     let active = forge.menu_cursor.min(count.saturating_sub(1));
-    let pick = Rc::new(cx.processor(move |forge, name: Vec<u8>, window, cx| {
-        forge.menu_pick(menu, name, window, cx)
-    }));
-    let paint = ref_rows(
-        menu,
-        names.clone(),
-        (forge.default_head(), forge.menu_picked(menu)),
-        active,
-        pick.clone(),
-        (*ladder, *theme),
-    );
-    let list = uniform_list(id(format!("{}-items", menu.key())), count, paint)
-        .track_scroll(&forge.menu_scroll)
-        .size_full();
-    design::composite(id(format!("{}-menu", menu.key())), Role::Menu, "Refs")
+    let pick = cx
+        .processor(move |forge, name: Vec<u8>, window, cx| forge.menu_pick(menu, name, window, cx));
+    let pressed = names.clone();
+    let composite = design::composite(id(format!("{}-menu", menu.key())), Role::Menu, "Refs")
         .active(active, count)
         .track_scroll(&forge.menu_scroll)
         .on_move(cx.processor(|forge, index: usize, _, cx| {
             forge.menu_cursor = index;
             cx.notify();
         }))
-        .on_press(move |index, window, app| pick(names[index].clone(), window, app))
+        .on_press(move |press, window, app| pick(pressed[press.index].clone(), window, app));
+    let paint = ref_rows(
+        menu,
+        names,
+        (forge.default_head(), forge.menu_picked(menu)),
+        composite.items(),
+        (*ladder, *theme),
+    );
+    let list = uniform_list(id(format!("{}-items", menu.key())), count, paint)
+        .track_scroll(&forge.menu_scroll)
+        .size_full();
+    composite
         .build()
         .flex_1()
         .min_h(px(0.))
@@ -1195,8 +1203,7 @@ fn ref_rows(
     menu: Menu,
     names: Rc<Vec<Vec<u8>>>,
     (head, picked): (Vec<u8>, Vec<u8>),
-    active: usize,
-    pick: Route<Vec<u8>>,
+    items: design::Items,
     (ladder, theme): (Ladder, Theme),
 ) -> impl Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement> + 'static {
     move |range, _, _| {
@@ -1221,13 +1228,8 @@ fn ref_rows(
                     row = row
                         .tail(design::icon("check", ladder.icon_row).text_color(theme.foreground));
                 }
-                let (pick, name) = (pick.clone(), name.clone());
-                let row = row.press(&ladder, &theme).on_click(
-                    move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                        pick(name.clone(), window, app)
-                    },
-                );
-                design::item(row, Role::MenuItem, index == active).into_any_element()
+                let row = row.press(&ladder, &theme);
+                items.item(index, row, Role::MenuItem).into_any_element()
             })
             .collect()
     }

@@ -355,13 +355,15 @@ fn choices_list(
             }
             cx.notify();
         }))
-        .on_press(cx.processor(move |chat, index: usize, _, cx| {
-            let Some(peer) = peers.get(index).cloned() else {
+        .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
+            let Some(peer) = peers.get(press.index).cloned() else {
                 return;
             };
             cx.notify();
             chat.open_dm(peer, cx)
-        }))
+        }));
+    let items = list.items();
+    let list = list
         .build()
         .flex()
         .flex_col()
@@ -369,7 +371,7 @@ fn choices_list(
         .children(choices.iter().enumerate().map(|(index, choice)| {
             let account = choice.peer.account();
             let picture = account.and_then(|account| chat.faces.of(account, cx));
-            choice_row(choice, index == at, picture, cx, theme, ladder)
+            choice_row(choice, (index, index == at), &items, picture, theme, ladder)
         }));
     div()
         .id("chat-dm-pick-scroll")
@@ -382,19 +384,15 @@ fn choices_list(
 
 fn choice_row(
     choice: &DmChoice,
-    active: bool,
+    (index, active): (usize, bool),
+    items: &design::Items,
     picture: Option<std::sync::Arc<view::Image>>,
-    cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let peer = choice.peer.clone();
     let id = format!("chat-dm-pick-{}", crate::names::peer_key(&peer));
     let handle = crate::names::unnamed(&peer);
-    let click = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        cx.notify();
-        chat.open_dm(peer.clone(), cx)
-    });
     let row = div()
         .id(id.clone())
         .flex()
@@ -408,7 +406,6 @@ fn choice_row(
         .aria_label(choice.name.clone())
         .when(choice.agent, |row| row.aria_description(words::AGENT))
         .aria_selected(active)
-        .on_click(click)
         .child(super::sidebar::avatar(
             format!("{id}-avatar"),
             &choice.name,
@@ -433,5 +430,7 @@ fn choice_row(
                 .text_color(theme.muted)
                 .child(handle),
         );
-    design::item(row, Role::ListBoxOption, active).into_any_element()
+    items
+        .item(index, row, Role::ListBoxOption)
+        .into_any_element()
 }

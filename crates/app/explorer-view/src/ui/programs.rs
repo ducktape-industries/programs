@@ -120,8 +120,6 @@ fn running(
             let row = row(
                 SharedString::from(format!("explorer-program-{}", entry.program)).into(),
                 entry.program.clone(),
-                route.clone(),
-                cx,
                 theme,
             )
             .child(named(network, &entry.program, theme, ladder))
@@ -138,7 +136,7 @@ fn running(
             .children(stamp(network, &entry.program, theme))
             .child(mono(short(entry.code.digest())).text_color(theme.muted))
             .children(presses(view, network, &entry.program, false, cx, theme));
-            list.row(route, row, theme)
+            list.row(route, row)
         })
         .build(cx)
 }
@@ -159,15 +157,13 @@ fn listed(
         let row = row(
             SharedString::from(format!("explorer-view-{}", listed.name)).into(),
             listed.name.clone(),
-            route.clone(),
-            cx,
             theme,
         )
         .child(named(network, &listed.name, theme, ladder))
         .child(muted(words::VIEW_ONLY, theme))
         .child(mono(short(listed.view.digest())).text_color(theme.muted))
         .children(presses(view, network, &listed.name, true, cx, theme));
-        list.row(route, row, theme)
+        list.row(route, row)
     });
     Some(list.build(cx))
 }

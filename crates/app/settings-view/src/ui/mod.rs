@@ -72,13 +72,14 @@ fn nav(
         .position(|section| *section == shown)
         .unwrap_or_default();
     let picked = sections.clone();
-    design::composite("settings/nav", Role::TabList, "Settings")
+    let nav = design::composite("settings/nav", Role::TabList, "Settings")
         .active(at, sections.len())
         .wrap()
         .on_move(cx.processor(move |v: &mut Settings, index: usize, _, cx| {
             v.select_section(picked[index], cx)
-        }))
-        .build()
+        }));
+    let items = nav.items();
+    nav.build()
         .w(design::widths::COLUMN)
         .flex_none()
         .flex()
@@ -88,27 +89,28 @@ fn nav(
         .py(design::space::LG)
         .border_r_1()
         .border_color(theme.border)
-        .children(sections.into_iter().map(|section| {
-            let on = section == shown;
-            let pick = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-                v.select_section(section, cx)
-            });
-            let tab = div()
-                .id(format!("settings/nav/{}", section.slug()))
-                .h(design::size::CONTROL)
-                .px(design::space::LG)
-                .flex()
-                .items_center()
-                .text_color(if on { theme.foreground } else { theme.muted })
-                .when(on, |item| item.bg(theme.surface_raised))
-                .when(!on, |item| {
-                    item.hover(move |style| style.text_color(theme.foreground))
-                })
-                .aria_selected(on)
-                .on_click(pick)
-                .child(section.label());
-            design::item(tab, Role::Tab, on)
-        }))
+        .children(
+            sections
+                .into_iter()
+                .enumerate()
+                .map(move |(index, section)| {
+                    let on = section == shown;
+                    let tab = div()
+                        .id(format!("settings/nav/{}", section.slug()))
+                        .h(design::size::CONTROL)
+                        .px(design::space::LG)
+                        .flex()
+                        .items_center()
+                        .text_color(if on { theme.foreground } else { theme.muted })
+                        .when(on, |item| item.bg(theme.surface_raised))
+                        .when(!on, |item| {
+                            item.hover(move |style| style.text_color(theme.foreground))
+                        })
+                        .aria_selected(on)
+                        .child(section.label());
+                    items.item(index, tab, Role::Tab)
+                }),
+        )
 }
 
 fn invites(

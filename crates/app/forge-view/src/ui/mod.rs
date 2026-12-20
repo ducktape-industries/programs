@@ -178,7 +178,7 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             .position(|it| *it == tab)
             .unwrap_or_default()
     };
-    let mut list = design::composite(id("forge-tab-list"), Role::TabList, "Repository")
+    let list = design::composite(id("forge-tab-list"), Role::TabList, "Repository")
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(at(active), RepoTab::ALL.len())
@@ -186,16 +186,17 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             forge.tab_cursor = Some(RepoTab::ALL[index]);
             cx.notify();
         }))
-        .on_press(
-            cx.processor(|forge, index: usize, _, cx| forge.open_tab(RepoTab::ALL[index], cx)),
-        )
+        .on_press(cx.listener(|forge, press: &design::Press, _, cx| {
+            forge.open_tab(RepoTab::ALL[press.index], cx)
+        }));
+    let items = list.items();
+    let mut list = list
         .build()
         .h_full()
         .flex()
         .items_center()
         .gap(design::space::XL);
-    for tab in RepoTab::ALL {
-        let open = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.open_tab(tab, cx));
+    for (index, tab) in RepoTab::ALL.into_iter().enumerate() {
         let count = (tab == RepoTab::Changes)
             .then(|| forge.open_changes())
             .flatten();
@@ -207,7 +208,7 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             active == tab,
             theme,
             ladder,
-            open,
+            items.click(index),
         ));
     }
     let about = cx.listener(|forge, _: &ClickEvent, _, cx| forge.toggle_dock(Dock::About, cx));

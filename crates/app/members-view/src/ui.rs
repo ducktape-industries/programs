@@ -225,12 +225,20 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
         .selected()
         .and_then(|number| numbers.iter().position(|shown| *shown == number))
         .unwrap_or(0);
-    let active_number = numbers[active];
     let pressed = numbers.clone();
-    let mut list = design::composite("members-list", Role::ListBox, words::MEMBERS)
+    let at: std::collections::HashMap<u64, usize> = numbers
+        .iter()
+        .enumerate()
+        .map(|(index, number)| (*number, index))
+        .collect();
+    let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
         .active(active, numbers.len())
         .on_move(cx.processor(move |view, index: usize, _, cx| view.select(numbers[index], cx)))
-        .on_press(cx.processor(move |view, index: usize, _, cx| view.select(pressed[index], cx)))
+        .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
+            view.select(pressed[press.index], cx)
+        }));
+    let items = list.items();
+    let mut list = list
         .build()
         .flex_1()
         .min_h(px(0.))
@@ -266,7 +274,7 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
                 view,
                 id,
                 row,
-                row.number == active_number,
+                (&items, at[&row.number]),
                 all,
                 cx,
                 theme,
@@ -280,7 +288,7 @@ fn member_row(
     view: &Members,
     id: ElementId,
     row: &Row,
-    active: bool,
+    (items, index): (&design::Items, usize),
     all: &[Row],
     cx: &mut Context<Members>,
     theme: &Theme,
@@ -318,7 +326,6 @@ fn member_row(
             kind.clone()
         })
         .aria_selected(selected)
-        .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.select(number, cx)))
         .child(avatar(
             row,
             view.picture(row, cx),
@@ -359,7 +366,7 @@ fn member_row(
         );
     // the list holds focus and the arrows; the active row is the one
     // assistive technology is told is active
-    design::item(row, Role::ListBoxOption, active)
+    items.item(index, row, Role::ListBoxOption)
 }
 
 // An account's initial, or its picture once read: round for a person,

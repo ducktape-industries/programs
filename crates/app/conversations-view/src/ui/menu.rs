@@ -39,24 +39,26 @@ pub fn floating(
 ) -> Option<AnyElement> {
     let menu = chat.menu.as_ref()?;
     let (at, size) = popup_geometry(menu, more_items(chat, menu).len())?;
-    let content = message_menu(chat, menu, cx, theme, ladder);
     let id = match menu.mode {
         Mode::Reactions => format!("{}reaction-frame", prefix(menu.pane)),
         Mode::Delete => format!("{}delete-frame", prefix(menu.pane)),
         _ => focus_key(menu.pane, menu.mode),
     };
-    let frame = match menu.mode {
-        Mode::Reactions => div().id(id),
-        Mode::Delete => div()
-            .id(id)
-            .role(Role::AlertDialog)
-            .aria_label(words::DELETE_QUESTION),
-        Mode::Profile => div().id(format!("{}card-frame", prefix(menu.pane))),
+    let (frame, made) = match menu.mode {
+        Mode::Reactions => (div().id(id), None),
+        Mode::Delete => (
+            div()
+                .id(id)
+                .role(Role::AlertDialog)
+                .aria_label(words::DELETE_QUESTION),
+            None,
+        ),
+        Mode::Profile => (div().id(format!("{}card-frame", prefix(menu.pane))), None),
         _ => {
             let items = more_items(chat, menu);
             let held = menu.clone();
             let run = items.clone();
-            design::composite(id, Role::Menu, words::MESSAGE_ACTIONS)
+            let composite = design::composite(id, Role::Menu, words::MESSAGE_ACTIONS)
                 .active(
                     chat.menu_cursor.min(items.len().saturating_sub(1)),
                     items.len(),
@@ -65,13 +67,15 @@ pub fn floating(
                     chat.menu_cursor = index;
                     cx.notify();
                 }))
-                .on_press(cx.processor(move |chat, index: usize, window, cx| {
+                .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
                     cx.notify();
-                    act(run[index], &held, chat, window, cx)
-                }))
-                .build()
+                    act(run[press.index], &held, chat, window, cx)
+                }));
+            let made = composite.items();
+            (composite.build(), Some(made))
         }
     };
+    let content = message_menu(chat, menu, made.as_ref(), cx, theme, ladder);
     let frame = design::focus_shown(frame, theme, |style| style.shadow_lg())
         .when_some(size, |frame, (w, h)| {
             frame.w(px(w)).h(px(h)).overflow_hidden()
@@ -143,12 +147,13 @@ pub fn editing(
 fn message_menu(
     chat: &Conversation,
     menu: &Menu,
+    made: Option<&design::Items>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     match menu.mode {
-        Mode::Toolbar | Mode::More => actions(chat, menu, cx, theme),
+        Mode::Toolbar | Mode::More => actions(chat, menu, made, theme),
         Mode::Reactions => reactions(chat, menu, cx, theme, ladder),
         Mode::Delete => delete(chat, cx, theme),
         Mode::Profile => card::card(chat, menu, cx, theme, ladder),
@@ -196,7 +201,7 @@ fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
 fn actions(
     chat: &Conversation,
     menu: &Menu,
-    cx: &mut Context<Conversation>,
+    made: Option<&design::Items>,
     theme: &Theme,
 ) -> AnyElement {
     let items: Vec<Item> = more_items(chat, menu)
@@ -205,7 +210,8 @@ fn actions(
         .map(|(index, action)| Item {
             role: Role::MenuItem,
             active: index == chat.menu_cursor,
-            ..action_item(action, chat, menu, cx, theme)
+            made_by: made.map(|made| (made.clone(), index)),
+            ..action_item(action, chat, menu, theme)
         })
         .collect();
     div()
@@ -218,20 +224,9 @@ fn actions(
         .into_any_element()
 }
 
-fn action_item(
-    action: Action,
-    chat: &Conversation,
-    menu: &Menu,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-) -> Item {
-    let (seq, held) = (menu.seq, menu.clone());
-    let press = Some(
-        Box::new(cx.listener(move |chat, _: &ClickEvent, window, cx| {
-            cx.notify();
-            act(action, &held, chat, window, cx)
-        })) as Press,
-    );
+fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) -> Item {
+    let seq = menu.seq;
+    let press = None;
     match action {
         Action::CopyQuote => Item::new(
             "chat-menu-copy-quote",
@@ -432,6 +427,7 @@ struct Item {
     icon: Option<String>,
     label: String,
     press: Option<Press>,
+    made_by: Option<(design::Items, usize)>,
     theme: Theme,
     fg: Hsla,
     bg: Hsla,
@@ -451,6 +447,7 @@ impl Item {
             icon: Some(icon.into()),
             label: label.into(),
             press,
+            made_by: None,
             fg: theme.foreground,
             bg: theme.background,
             theme,
@@ -478,6 +475,7 @@ impl Item {
             icon: None,
             label: label.into(),
             press,
+            made_by: None,
             theme,
             fg,
             bg,
@@ -486,7 +484,7 @@ impl Item {
 }
 impl RenderOnce for Item {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let enabled = self.press.is_some();
+        let enabled = self.press.is_some() || self.made_by.is_some();
         let color = if enabled { self.fg } else { self.theme.muted };
         let mut row = div()
             .id(self.id)
@@ -515,24 +513,22 @@ impl RenderOnce for Item {
         row = row
             .when(self.active, |row| row.bg(self.theme.surface_raised))
             .child(div().whitespace_nowrap().child(self.label));
-        match (self.press, self.role) {
-            (Some(press), Role::MenuItem) => design::item(
-                row.cursor_pointer()
+        match (self.made_by, self.press) {
+            (Some((items, index)), _) => {
+                let row = row
+                    .cursor_pointer()
                     .hover(|s| s.bg(self.theme.surface_raised))
-                    .active(|s| s.bg(self.theme.accent_soft))
-                    .on_click(press),
-                Role::MenuItem,
-                self.active,
-            )
-            .into_any_element(),
-            (Some(press), _) => row
+                    .active(|s| s.bg(self.theme.accent_soft));
+                items.item(index, row, self.role).into_any_element()
+            }
+            (None, Some(press)) => row
                 .focusable()
                 .cursor_pointer()
                 .hover(|s| s.bg(self.theme.surface_raised))
                 .active(|s| s.bg(self.theme.accent_soft))
                 .on_click(press)
                 .into_any_element(),
-            (None, _) => row.into_any_element(),
+            (None, None) => row.into_any_element(),
         }
     }
 }

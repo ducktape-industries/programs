@@ -141,31 +141,34 @@ impl Sidebar {
         menus: Menus,
         at: Option<usize>,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> (Stateful<Div>, design::Items) {
         let spots: Rc<[Spot]> = spots.into();
         let (moved, pressed, keyed) = (spots.clone(), spots.clone(), spots.clone());
         let keys = cx.listener(move |view, event: &KeyDownEvent, window, cx| {
             view.key_down(event, &keyed, &menus, window, cx)
         });
-        design::composite(id, view::Role::ListBox, label)
+        let list = design::composite(id, view::Role::ListBox, label)
             .active(at.unwrap_or(0), spots.len())
             .on_move(cx.processor(move |view, index: usize, _, cx| {
                 if let Some(spot) = moved.get(index) {
                     view.pick(spot.clone(), cx);
                 }
             }))
-            .on_press(cx.processor(move |view, index: usize, _, cx| {
-                if let Some(spot) = pressed.get(index) {
+            .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
+                if let Some(spot) = pressed.get(press.index) {
                     view.press(spot, cx);
                 }
-            }))
+            }));
+        let items = list.items();
+        let list = list
             .build()
             .on_key_down(keys)
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_y_scroll();
+        (list, items)
     }
 
     fn desk(
@@ -214,21 +217,21 @@ impl Sidebar {
         }
         let at = self.picked_at(&spots);
         let drawn: Rc<[String]> = rows.iter().map(|(key, _)| (*key).clone()).collect();
+        let menus: Menus = spots.iter().map(|_| None).collect();
+        let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
         let mut children: Vec<AnyElement> = Vec::new();
         for (index, (key, item)) in rows.iter().enumerate() {
-            let row = self.item_row(key, item, front.as_deref(), 0, Some(index) == at, cx);
+            let active = Some(index) == at;
+            let row = self.item_row(key, item, front.as_deref(), 0, active, index, &items, cx);
             children.push(row.into_any_element());
         }
         if more {
             let active = Some(rows.len()) == at;
             let line = design::sidebar_row("desk-more", active, ladder, theme).cursor_pointer();
-            let line = resources::more_row(line, MORE, ladder, theme)
-                .on_click(cx.listener(|view, _, _, cx| view.more_desk(cx)));
-            let line = design::item(line, view::Role::ListBoxOption, active);
+            let line = resources::more_row(line, MORE, ladder, theme);
+            let line = items.item(rows.len(), line, view::Role::ListBoxOption);
             children.push(line.into_any_element());
         }
-        let menus: Menus = spots.iter().map(|_| None).collect();
-        let list = self.list(DESK, "Desk", spots, menus, at, cx);
         let list = self.dragged(list, drawn, cx).flex_initial();
         let desk = desk.child(list.children(children));
         vec![
@@ -442,6 +445,7 @@ impl Sidebar {
         design::item(row, view::Role::ListBoxOption, true).into_any_element()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn item_row(
         &self,
         key: &str,
@@ -449,11 +453,12 @@ impl Sidebar {
         front: Option<&str>,
         depth: usize,
         active: bool,
+        index: usize,
+        items: &design::Items,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = *cx.global::<Theme>();
         let ladder = &design::POINTER;
-        let link = self.item_link(item);
         let wears = self.wears(front, &item.program, &item.item);
         let starred = (item.program.clone(), item.item.clone(), item.title.clone());
         let remove_key = key.to_owned();
@@ -490,8 +495,7 @@ impl Sidebar {
             .flex()
             .items_center()
             .gap(design::space::SM)
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)));
+            .cursor_pointer();
         let icon = self.icon(&item.program);
         let place = self.nearest_folder(&item.program, &item.item);
         let opens = resources::face(
@@ -504,7 +508,7 @@ impl Sidebar {
             ladder,
             &theme,
         );
-        row = row.child(pressable(opens, title));
+        row = row.child(opens);
         if let Some(after) = self.landing(key) {
             let edged = match after {
                 true => row.border_b_2(),
@@ -516,6 +520,7 @@ impl Sidebar {
             .id(SharedString::from(format!("star-{key}")))
             .cursor_pointer()
             .child(design::icon(star, ladder.icon_row))
+            .consumes_click()
             .on_click(cx.listener(move |view, _, _, cx| {
                 let (program, item, title) = &starred;
                 view.star(program, item, title, cx)
@@ -524,11 +529,12 @@ impl Sidebar {
             .id(SharedString::from(format!("remove-{key}")))
             .cursor_pointer()
             .child(design::icon("x", ladder.icon_row))
+            .consumes_click()
             .on_click(cx.listener(move |view, _, _, cx| view.remove(&remove_key, cx)));
         let row = row
             .child(pressable(stars, star_name))
             .child(pressable(removes, "Remove"));
-        design::item(row, view::Role::ListBoxOption, active)
+        items.item(index, row, view::Role::ListBoxOption)
     }
 
     fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
@@ -561,11 +567,6 @@ impl Sidebar {
         let (raised, drawn) = (line_spots.clone(), ids.clone());
         let raise: Raise = Rc::new(cx.listener(
             move |view, raise: &Raised, window, cx| match raise {
-                Raised::Pressed(at) => {
-                    if let Some(Some(spot)) = raised.get(*at) {
-                        view.press(spot, cx);
-                    }
-                }
                 Raised::Hovered(at) => {
                     if let Some(Some(spot)) = raised.get(*at) {
                         view.pick(spot.clone(), cx);
@@ -600,12 +601,16 @@ impl Sidebar {
                 }
             },
         ));
+        let (list, made) = self.list(LIST, "Sidebar", spots, menus, at, cx);
         let front = self.rows.front(&self.windows);
         let gaps = design::sidebar_gaps(
             (lines.iter()).map(|(depth, line)| (*depth, line.opens_a_group())),
         );
         let mut children: Vec<AnyElement> = Vec::new();
+        let mut spots_before = 0;
         for (index, (depth, line)) in lines.iter().enumerate() {
+            let spot = line_spots[index].as_ref().map(|_| spots_before);
+            spots_before += usize::from(spot.is_some());
             let renamed = match (line, self.naming.as_ref()) {
                 (Line::Naming, Some(writing)) => Some(writing),
                 (Line::Folder { folder, .. }, Some(writing)) => match writing.naming {
@@ -639,9 +644,10 @@ impl Sidebar {
                 ladder,
                 theme,
                 &raise,
+                spot,
+                &made,
             ));
         }
-        let list = self.list(LIST, "Sidebar", spots, menus, at, cx);
         self.dragged(list, ids, cx).children(children)
     }
 

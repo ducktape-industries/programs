@@ -88,24 +88,24 @@ fn choices(
     if !ladder.touch {
         return design::segmented(id, label, ladder, theme, picked, options, on_pick);
     }
-    let on_pick = std::rc::Rc::new(on_pick);
+    let options: Vec<_> = options.into_iter().collect();
     let active = picked.unwrap_or(0);
+    let group = design::composite(id, Role::RadioGroup, label)
+        .wrap()
+        .active(active, options.len())
+        .on_move(on_pick);
+    let items = group.items();
     let rows: Vec<_> = options
         .into_iter()
         .enumerate()
         .map(|(index, (id, words))| {
-            let select = on_pick.clone();
             let row = pick(id, Some(index) == picked, theme, ladder)
                 .justify_center()
-                .child(div().min_w_0().child(words))
-                .on_click(move |_, window, app| select(index, window, app));
-            design::item(row, Role::RadioButton, index == active)
+                .child(div().min_w_0().child(words));
+            items.item(index, row, Role::RadioButton)
         })
         .collect();
-    design::composite(id, Role::RadioGroup, label)
-        .wrap()
-        .active(active, rows.len())
-        .on_move(move |index, window, app| on_pick(index, window, app))
+    group
         .build()
         .flex()
         .flex_col()

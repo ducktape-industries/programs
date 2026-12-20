@@ -91,7 +91,7 @@ fn repo_row(
     info: &RepoCard,
     owner: String,
     table: bool,
-    active: Option<usize>,
+    (items, index, active): (&design::Items, usize, Option<usize>),
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
@@ -99,21 +99,16 @@ fn repo_row(
     let name = info.name.clone();
     let group = format!("forge-repo-{name}-row");
     let picture = forge.picture(&info.repo.owner, cx);
-    let open = cx.listener({
-        let name = name.clone();
-        move |forge, _: &ClickEvent, _, cx| forge.open_repo(name.clone(), cx)
-    });
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
         .size_full()
-        .aria_label(format!("Open {name}"))
-        .on_click(open);
+        .aria_label(format!("Open {name}"));
     let press = div()
         .id(id(format!("forge-repo-{name}-open-cell")))
         .absolute()
         .inset_0()
         .role(Role::GridCell)
-        .child(design::item(press, Role::Button, active == Some(0)));
+        .child(items.cell(index, 0, press, Role::Button));
     design::table_row(id(format!("forge-repo-{name}")), ladder, theme)
         .group(group.clone())
         .relative()
@@ -130,8 +125,7 @@ fn repo_row(
             forge,
             info,
             &group,
-            active == Some(1),
-            cx,
+            (items, index, active == Some(1)),
             theme,
             ladder,
         ))
@@ -151,13 +145,11 @@ fn repo_title(
     forge: &Forge,
     card: &RepoCard,
     group: &str,
-    active: bool,
-    cx: &mut Context<Forge>,
+    made: (&design::Items, usize, bool),
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
     let name = card.name.as_str();
-    let url = forge.repo_link(name);
     let quiet = || {
         div()
             .min_w(px(0.))
@@ -219,7 +211,7 @@ fn repo_title(
                     div()
                         .id(id(format!("forge-repo-{name}-copy-cell")))
                         .role(Role::GridCell)
-                        .child(copy_button(forge, name, url, group, active, cx, theme)),
+                        .child(copy_button(forge, name, group, made, theme)),
                 ),
         )
         .children(about.map(|about| quiet().child(about)))
@@ -229,21 +221,10 @@ fn repo_title(
 fn copy_button(
     forge: &Forge,
     name: &str,
-    url: String,
     group: &str,
-    active: bool,
-    cx: &mut Context<Forge>,
+    (items, index, active): (&design::Items, usize, bool),
     theme: &Theme,
 ) -> Stateful<Div> {
-    let copy = cx.listener({
-        let name = name.to_owned();
-        move |forge, _: &ClickEvent, _, cx| {
-            cx.host()
-                .notify::<view::methods::ClipboardWrite>(url.clone());
-            forge.copied = Some(name.clone());
-            cx.notify();
-        }
-    });
     let copied = forge.copied.as_deref() == Some(name);
     let button = div()
         .id(id(format!("forge-repo-{name}-copy")))
@@ -260,14 +241,13 @@ fn copy_button(
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
         .hover(|style| style.text_color(theme.foreground))
-        .on_click(copy)
         .child(
             div()
                 .id(if copied { "copied" } else { "copy" })
                 .motion(view::design::appears())
                 .child(if copied { "Copied" } else { "Copy" }),
         );
-    let button = design::item(button, Role::Button, active);
+    let button = items.cell(index, 1, button, Role::Button);
     match copied || active {
         true => button,
         false => button
@@ -413,20 +393,26 @@ pub(crate) fn overview(
     let moved = names.clone();
     let stepped = names.clone();
     let pressed = names.clone();
-    let mut list = design::composite(id("forge-repos-list"), Role::Grid, "Repositories")
+    let list = design::composite(id("forge-repos-list"), Role::Grid, "Repositories")
         .active(at, names.len())
-        .cells(cell, CELLS)
+        .cells(cell)
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
             forge.repos_cursor = Some((moved[index].clone(), 0));
             cx.notify();
         }))
-        .on_move_cell(cx.processor(move |forge, cell: usize, _, cx| {
-            forge.repos_cursor = Some((stepped[at].clone(), cell));
+        .on_move_cell(cx.processor(move |forge, step: design::CellStep, _, cx| {
+            let kept = forge
+                .repos_cursor
+                .clone()
+                .filter(|(name, _)| stepped.contains(name));
+            let (name, cell) = kept.unwrap_or_else(|| (stepped[0].clone(), 0));
+            forge.repos_cursor = Some((name, step.land(cell, CELLS - 1)));
             cx.notify();
         }))
-        .on_press(cx.processor(move |forge, index: usize, _, cx| {
-            let name = pressed[index].clone();
-            match forge.repos_cursor.as_ref().map_or(0, |(_, cell)| *cell) {
+        .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
+            let name = pressed[press.index].clone();
+            let kept = forge.repos_cursor.as_ref().map_or(0, |(_, cell)| *cell);
+            match press.cell.unwrap_or(kept) {
                 0 => forge.open_repo(name, cx),
                 1 => {
                     let url = forge.repo_link(&name);
@@ -435,10 +421,13 @@ pub(crate) fn overview(
                     cx.notify();
                 }
                 _ => {
-                    cx.host().open_link(&crate::ui::block_href(heights[index]));
+                    cx.host()
+                        .open_link(&crate::ui::block_href(heights[press.index]));
                 }
             }
-        }))
+        }));
+    let items = list.items();
+    let mut list = list
         .build()
         .flex_1()
         .min_h(px(0.))
@@ -451,10 +440,8 @@ pub(crate) fn overview(
     }
     for (index, info) in rows.into_iter().enumerate() {
         let owner = forge.principal_name(&info.repo.owner);
-        let active = (index == at).then_some(cell);
-        list = list.child(repo_row(
-            forge, info, owner, table, active, cx, theme, ladder,
-        ));
+        let made = (&items, index, (index == at).then_some(cell));
+        list = list.child(repo_row(forge, info, owner, table, made, cx, theme, ladder));
     }
     column.child(list).into_any_element()
 }
@@ -554,15 +541,17 @@ pub(crate) fn rail(
         .unwrap_or(0);
     let moved = names.clone();
     let pressed = names.clone();
-    let mut list = design::composite(id("forge-rail-list"), Role::ListBox, "Repositories")
+    let list = design::composite(id("forge-rail-list"), Role::ListBox, "Repositories")
         .active(at, names.len())
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
             forge.rail_cursor = Some(moved[index].clone());
             cx.notify();
         }))
-        .on_press(cx.processor(move |forge, index: usize, _, cx| {
-            forge.open_repo(pressed[index].clone(), cx)
-        }))
+        .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
+            forge.open_repo(pressed[press.index].clone(), cx)
+        }));
+    let items = list.items();
+    let mut list = list
         .build()
         .flex_1()
         .min_h(px(0.))
@@ -570,10 +559,6 @@ pub(crate) fn rail(
         .flex()
         .flex_col();
     for (index, name) in names.into_iter().enumerate() {
-        let open = cx.listener({
-            let name = name.clone();
-            move |forge, _: &ClickEvent, _, cx| forge.open_repo(name.clone(), cx)
-        });
         let selected = forge.nav().repo.as_deref() == Some(name.as_str());
         let row = div()
             .id(id(format!("forge-rail-repo-{name}")))
@@ -591,9 +576,8 @@ pub(crate) fn rail(
             )
             .hover(|style| style.bg(theme.surface))
             .aria_selected(selected)
-            .on_click(open)
             .child(div().flex_1().truncate().child(name));
-        list = list.child(design::item(row, Role::ListBoxOption, index == at));
+        list = list.child(items.item(index, row, Role::ListBoxOption));
     }
     column.child(list).into_any_element()
 }

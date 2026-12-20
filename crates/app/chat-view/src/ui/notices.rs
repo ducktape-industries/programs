@@ -277,25 +277,21 @@ fn radios(group: Group, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
         .unwrap_or_default()
         .min(offered.len() - 1);
     let count = offered.len();
-    let mut radios = design::composite(id.clone(), Role::RadioGroup, label)
+    let radios = design::composite(id.clone(), Role::RadioGroup, label)
         .active(at, count)
         .wrap()
         .on_move(cx.processor(move |chat, index: usize, _, cx| {
             chat.step_notices(index, cx);
         }))
-        .on_press(cx.processor(move |chat, index: usize, _, cx| {
-            if writes && let Some(choice) = offered.get(index) {
+        .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
+            if writes && let Some(choice) = offered.get(press.index) {
                 chat.choose_notices(*choice, cx);
             }
-        }))
-        .build()
-        .flex()
-        .flex_col();
+        }));
+    let items = radios.items();
+    let mut radios = radios.build().flex().flex_col();
     for (index, (choice, (label, about))) in rows.into_iter().enumerate() {
         let on = chosen == Some(choice);
-        let pick = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            chat.choose_notices(choice, cx);
-        });
         let row = design::row(format!("{id}-{}", slug(choice)), ladder, theme)
             .min_h(ladder.row_tall)
             .child(
@@ -305,10 +301,10 @@ fn radios(group: Group, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
             .child(mark(on, theme))
             .aria_toggled(on.into())
             .map(|row| match writes {
-                true => design::pressed(row.cursor_pointer().on_click(pick), ladder),
+                true => design::pressed(row.cursor_pointer(), ladder),
                 false => row.aria_disabled(true),
             });
-        radios = radios.child(design::item(row, Role::RadioButton, index == at));
+        radios = radios.child(items.item(index, row, Role::RadioButton));
     }
     radios
 }

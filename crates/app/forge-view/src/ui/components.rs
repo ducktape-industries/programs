@@ -22,10 +22,7 @@ pub(crate) use crate::list::{cursor, list, walked, window};
 pub(crate) use crate::words::{path_text, ref_label};
 
 #[derive(IntoElement)]
-pub(crate) struct Row<F>
-where
-    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
+pub(crate) struct Row {
     key: String,
     theme: Theme,
     selected: bool,
@@ -34,13 +31,10 @@ where
     in_grid: bool,
     children: Vec<AnyElement>,
     controls: Vec<AnyElement>,
-    click: Option<F>,
+    made: Option<(design::Items, usize)>,
 }
 
-pub(crate) fn row<F>(key: impl Into<String>, theme: &Theme) -> Row<F>
-where
-    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
+pub(crate) fn row(key: impl Into<String>, theme: &Theme) -> Row {
     Row {
         key: key.into(),
         theme: *theme,
@@ -50,16 +44,13 @@ where
         in_grid: false,
         children: Vec::new(),
         controls: Vec::new(),
-        click: None,
+        made: None,
     }
 }
 
-impl<F> Row<F>
-where
-    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
-    pub fn on_click(mut self, click: F) -> Self {
-        self.click = Some(click);
+impl Row {
+    pub fn made_by(mut self, items: &design::Items, index: usize) -> Self {
+        self.made = Some((items.clone(), index));
         self
     }
     pub fn selected(mut self, selected: bool) -> Self {
@@ -98,10 +89,7 @@ where
     }
 }
 
-impl<F> RenderOnce for Row<F>
-where
-    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
+impl RenderOnce for Row {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
         let (chosen, hovered) = (theme.accent_soft, theme.hover);
@@ -118,7 +106,7 @@ where
                 self.walked && self.active.is_some() && !self.selected,
                 |item| item.bg(hovered),
             );
-        let Some(click) = self.click else {
+        let Some((items, index)) = self.made else {
             return item
                 .role(Role::ListItem)
                 .children(self.children)
@@ -128,9 +116,8 @@ where
             let option = item
                 .hover(move |style| style.bg(hovered))
                 .aria_selected(self.selected)
-                .on_click(click)
                 .children(self.children);
-            return design::item(option, Role::ListBoxOption, self.active.is_some());
+            return items.item(index, option, Role::ListBoxOption);
         }
         let press = div()
             .id(id(format!("{}-open", self.key)))
@@ -141,7 +128,6 @@ where
             .when(self.selected, |press| {
                 press.aria_current(accesskit::AriaCurrent::True)
             })
-            .on_click(click)
             .children(self.children);
         let press = div()
             .id(id(format!("{}-open-cell", self.key)))
@@ -149,7 +135,7 @@ where
             .min_w(px(0.))
             .self_stretch()
             .role(Role::GridCell)
-            .child(design::item(press, Role::Button, self.active == Some(0)));
+            .child(items.cell(index, 0, press, Role::Button));
         let key = self.key.clone();
         item.role(Role::Row)
             .hover(move |style| style.bg(hovered))
@@ -178,13 +164,13 @@ pub(crate) fn grid(
     forge: &Forge,
     cx: &mut Context<Forge>,
     on_press: impl Fn(&mut Forge, usize, usize, &mut Window, &mut Context<Forge>) + 'static,
-) -> Stateful<Div> {
+) -> (Stateful<Div>, design::Items) {
     let (at, cell) = cursor(forge, id_);
     let at = at.min(count.saturating_sub(1));
     let cell = cell.min(cells.saturating_sub(1));
     let mut grid = design::composite(id(id_), Role::Grid, label.to_owned())
         .active(at, count)
-        .cells(cell, cells);
+        .cells(cell);
     if let Some(scroll) = scroll {
         grid = grid.track_scroll(scroll);
     }
@@ -193,23 +179,24 @@ pub(crate) fn grid(
             forge.list_cursor = Some((id_, index, 0));
             cx.notify();
         }))
-        .on_move_cell(cx.processor(move |forge, cell: usize, _, cx| {
-            forge.list_cursor = Some((id_, at, cell));
+        .on_move_cell(cx.processor(move |forge, step: design::CellStep, _, cx| {
+            let (at, cell) = cursor(forge, id_);
+            forge.list_cursor = Some((id_, at, step.land(cell, cells.saturating_sub(1))));
             cx.notify();
         }))
-        .on_press(cx.processor(move |forge, index: usize, window, cx| {
-            let (_, cell) = cursor(forge, id_);
-            on_press(forge, index, cell, window, cx)
-        }))
-        .build()
-        .flex_1()
-        .min_h(px(0.))
-        .flex()
-        .flex_col();
-    match scroll {
+        .on_press(
+            cx.listener(move |forge, press: &design::Press, window, cx| {
+                let kept = cursor(forge, id_).1.min(cells.saturating_sub(1));
+                on_press(forge, press.index, press.cell.unwrap_or(kept), window, cx)
+            }),
+        );
+    let items = grid.items();
+    let grid = grid.build().flex_1().min_h(px(0.)).flex().flex_col();
+    let grid = match scroll {
         Some(_) => grid,
         None => grid.overflow_y_scroll(),
-    }
+    };
+    (grid, items)
 }
 
 pub(crate) fn loading(id: impl Into<ElementId>, text: &str, theme: &Theme) -> AnyElement {
@@ -499,10 +486,8 @@ fn menu_list(
     let count = refs.len();
     let active = forge.menu_cursor.min(count.saturating_sub(1));
     let (default, picked) = (forge.default_head(), forge.menu_picked(menu));
-    let pick = Rc::new(cx.processor(move |forge, name: Vec<u8>, window, cx| {
-        forge.menu_pick(menu, name, window, cx)
-    }));
-    let pressed = pick.clone();
+    let pressed = cx
+        .processor(move |forge, name: Vec<u8>, window, cx| forge.menu_pick(menu, name, window, cx));
     let escape = cx.listener(move |forge, event: &KeyDownEvent, window, cx| {
         if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
             forge.close_dropdown(menu, window, cx);
@@ -511,32 +496,7 @@ fn menu_list(
     let theme = *theme;
     let refs = Rc::new(refs);
     let names = refs.clone();
-    let paint = move |range: Range<usize>, _: &mut Window, _: &mut App| {
-        range
-            .map(|index| {
-                let name = names[index].clone();
-                let pick = pick.clone();
-                let click = move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                    pick(name.clone(), window, app)
-                };
-                let name = &names[index];
-                menu_item(
-                    id(format!("forge-ref-{}", path_text(name))),
-                    ref_label(name),
-                    (*name == default).then_some("default"),
-                    *name == picked,
-                    index == active,
-                    &theme,
-                    click,
-                )
-                .into_any_element()
-            })
-            .collect()
-    };
-    let list = uniform_list(id(format!("{}-items", menu.key())), count, paint)
-        .track_scroll(&forge.menu_scroll)
-        .size_full();
-    design::composite(
+    let composite = design::composite(
         id(format!("{}-menu", menu.key())),
         Role::Menu,
         label.to_owned(),
@@ -547,13 +507,35 @@ fn menu_list(
         forge.menu_cursor = index;
         cx.notify();
     }))
-    .on_press(move |index, window, app| pressed(refs[index].clone(), window, app))
-    .build()
-    .on_key_down(escape)
-    .consumes_keys(["escape"])
-    .size_full()
-    .child(list)
-    .into_any_element()
+    .on_press(move |press, window, app| pressed(refs[press.index].clone(), window, app));
+    let items = composite.items();
+    let paint = move |range: Range<usize>, _: &mut Window, _: &mut App| {
+        range
+            .map(|index| {
+                let name = &names[index];
+                menu_item(
+                    id(format!("forge-ref-{}", path_text(name))),
+                    ref_label(name),
+                    (*name == default).then_some("default"),
+                    *name == picked,
+                    index == active,
+                    &theme,
+                    items.click(index),
+                )
+                .into_any_element()
+            })
+            .collect()
+    };
+    let list = uniform_list(id(format!("{}-items", menu.key())), count, paint)
+        .track_scroll(&forge.menu_scroll)
+        .size_full();
+    composite
+        .build()
+        .on_key_down(escape)
+        .consumes_keys(["escape"])
+        .size_full()
+        .child(list)
+        .into_any_element()
 }
 
 fn menu_item(

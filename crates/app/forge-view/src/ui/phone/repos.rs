@@ -124,15 +124,7 @@ fn judgment_list(
         .collect();
     let rows = items
         .iter()
-        .zip(&routes)
-        .map(|(item, route)| {
-            let row = parts::change_row(item, true, parts::Listed::Root, forge, ladder, theme);
-            let route = route.clone();
-            let open: parts::Press = Box::new(
-                cx.listener(move |forge, _: &ClickEvent, _, cx| forge.open_route(&route, cx)),
-            );
-            (row, open)
-        })
+        .map(|item| parts::change_row(item, true, parts::Listed::Root, forge, ladder, theme))
         .collect();
     parts::rows_list(
         "forge-judgment-list",
@@ -209,14 +201,7 @@ fn repo_list(
     let names: Vec<String> = shown.iter().map(|info| info.name.clone()).collect();
     let rows = shown
         .iter()
-        .map(|info| {
-            let name = info.name.clone();
-            let open: parts::Press =
-                Box::new(cx.listener(move |forge, _: &ClickEvent, _, cx| {
-                    forge.open_repo(name.clone(), cx)
-                }));
-            (repo_row(info, forge, ladder, theme), open)
-        })
+        .map(|info| repo_row(info, forge, ladder, theme))
         .collect();
     parts::rows_list(
         "forge-repos-list",

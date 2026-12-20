@@ -252,7 +252,7 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             .position(|it| *it == tab)
             .unwrap_or_default()
     };
-    let mut bar = design::composite(id("forge-change-tabs"), Role::TabList, "Change")
+    let bar = design::composite(id("forge-change-tabs"), Role::TabList, "Change")
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(at(active), ChangeTab::ALL.len())
@@ -260,9 +260,11 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             forge.change_tab_cursor = Some(ChangeTab::ALL[index]);
             cx.notify();
         }))
-        .on_press(cx.processor(|forge, index: usize, _, cx| {
-            forge.open_change_tab(ChangeTab::ALL[index], cx)
-        }))
+        .on_press(cx.listener(|forge, press: &design::Press, _, cx| {
+            forge.open_change_tab(ChangeTab::ALL[press.index], cx)
+        }));
+    let items = bar.items();
+    let mut bar = bar
         .build()
         .h(TAB_BAR_H)
         .flex()
@@ -271,8 +273,7 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .px(PAGE_X)
         .border_b_1()
         .border_color(theme.border);
-    for tab in ChangeTab::ALL {
-        let pick = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.open_change_tab(tab, cx));
+    for (index, tab) in ChangeTab::ALL.into_iter().enumerate() {
         bar = bar.child(crate::ui::components::tab(
             id(format!("forge-change-tab-{}", tab.slug())),
             tab.label(),
@@ -281,7 +282,7 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             active == tab,
             theme,
             ladder,
-            pick,
+            items.click(index),
         ));
     }
     bar
@@ -389,13 +390,8 @@ fn file_tree(
         active: (at.min(count.saturating_sub(1)), cell),
         walked: crate::ui::components::walked(forge, FILE_LIST_ID),
     });
-    let open: diff::Route<Vec<u8>> = Rc::new(
-        cx.listener(|forge, path: &Vec<u8>, _, cx| forge.single_file(Some(path.clone()), cx)),
-    );
-    let tick: diff::Route<Vec<u8>> =
-        Rc::new(cx.listener(|forge, path: &Vec<u8>, _, cx| forge.toggle_viewed(path, cx)));
     let pressed = shared.clone();
-    let list = crate::ui::components::grid(
+    let (list, items) = crate::ui::components::grid(
         FILE_LIST_ID,
         "Files",
         count,
@@ -412,10 +408,11 @@ fn file_tree(
                 _ => forge.toggle_viewed(&path, cx),
             }
         },
-    )
-    .flex_none()
-    .flex_shrink_1()
-    .h(px(count as f32 * FILE_ROW_H));
+    );
+    let list = list
+        .flex_none()
+        .flex_shrink_1()
+        .h(px(count as f32 * FILE_ROW_H));
     let theme = *theme;
     let rows = crate::ui::components::rows(
         "forge-file-tree-rows",
@@ -423,7 +420,7 @@ fn file_tree(
         None,
         Some(&forge.files_scroll),
         move |index| match diff::file_at(&shared, index) {
-            Some(file) => file_row(file, index, &marks, &open, &tick, &theme, &ladder),
+            Some(file) => file_row(file, index, &marks, &items, &theme, &ladder),
             None => div().into_any_element(),
         },
     );
@@ -464,8 +461,7 @@ fn file_row(
     file: &FileDiff,
     index: usize,
     marks: &FileMarks,
-    open: &diff::Route<Vec<u8>>,
-    tick: &diff::Route<Vec<u8>>,
+    items: &design::Items,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -478,14 +474,6 @@ fn file_row(
     let selected = marks.selected.as_deref() == Some(path.as_slice());
     let active = (index == marks.active.0).then_some(marks.active.1);
     let walked = marks.walked;
-    let pick = {
-        let (open, path) = (open.clone(), path.clone());
-        move |_: &ClickEvent, window: &mut Window, app: &mut App| open(&path, window, app)
-    };
-    let tick = {
-        let tick = tick.clone();
-        move |_: &ClickEvent, window: &mut Window, app: &mut App| tick(&path, window, app)
-    };
     let theme = *theme;
     let check = div()
         .id(id(format!("forge-viewed-{label}")))
@@ -513,7 +501,6 @@ fn file_row(
         .aria_label(format!("Viewed {label}"))
         .aria_toggled(viewed.into())
         .occlude()
-        .on_click(tick)
         .child(if viewed { "✓" } else { "" });
     let mut press = div()
         .id(id(format!("forge-file-{label}-open")))
@@ -526,7 +513,6 @@ fn file_row(
         .when(selected, |press| {
             press.aria_current(view::accesskit::AriaCurrent::True)
         })
-        .on_click(pick)
         .child(
             design::mono(label.clone())
                 .flex_1()
@@ -588,7 +574,7 @@ fn file_row(
                 .id(id(format!("forge-file-{label}-tick")))
                 .flex_none()
                 .role(Role::GridCell)
-                .child(design::item(check, Role::CheckBox, active == Some(1))),
+                .child(items.cell(index, 1, check, Role::CheckBox)),
         )
         .child(
             div()
@@ -598,7 +584,7 @@ fn file_row(
                 .self_stretch()
                 .flex()
                 .role(Role::GridCell)
-                .child(design::item(press, Role::Button, active == Some(0))),
+                .child(items.cell(index, 0, press, Role::Button)),
         );
     row.into_any_element()
 }
@@ -813,21 +799,19 @@ fn verdicts(
         .iter()
         .position(|(verdict, _, _)| *verdict == picked)
         .unwrap_or_default();
-    let mut column = design::composite(id("forge-verdicts"), Role::RadioGroup, "Verdict")
+    let column = design::composite(id("forge-verdicts"), Role::RadioGroup, "Verdict")
         .active(active, VERDICTS.len())
         .wrap()
         .on_move(cx.processor(|forge, index: usize, _, cx| {
             if forge.may_write() {
                 forge.pick_verdict(VERDICTS[index].0, cx);
             }
-        }))
-        .build()
-        .flex()
-        .flex_col()
-        .gap(design::space::SM);
-    for (verdict, slug, about) in VERDICTS {
+        }));
+    let items = column.items();
+    let mut column = column.build().flex().flex_col().gap(design::space::SM);
+    for (index, (verdict, slug, about)) in VERDICTS.into_iter().enumerate() {
         let on = verdict == picked;
-        let pick = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.pick_verdict(verdict, cx));
+        let pick = items.click(index);
         let dot = div()
             .size(px(14.))
             .mt(px(2.))

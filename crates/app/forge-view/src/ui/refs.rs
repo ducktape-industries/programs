@@ -81,7 +81,7 @@ pub(crate) fn render(
         active: (at, cell),
         standings: names.iter().map(|name| forge.standing(name)).collect(),
     };
-    let list = crate::ui::components::grid(
+    let (list, items) = crate::ui::components::grid(
         "forge-refs-list",
         "Refs",
         count,
@@ -94,10 +94,8 @@ pub(crate) fn render(
             _ if forge.may_write() => forge.start_change(names[index].clone(), window, cx),
             _ => {}
         },
-    )
-    .p_2();
-    let pick: Route<Vec<u8>> =
-        Rc::new(cx.listener(|forge, name: &Vec<u8>, _, cx| forge.pick_ref(name.clone(), cx)));
+    );
+    let list = list.p_2();
     let start: Route<Vec<u8>> = Rc::new(cx.listener(|forge, name: &Vec<u8>, window, cx| {
         forge.start_change(name.clone(), window, cx)
     }));
@@ -113,7 +111,7 @@ pub(crate) fn render(
                 return div().into_any_element();
             };
             match page.items.get(index) {
-                Some(info) => ref_row(info, index, &marks, &pick, &start, &theme, &ladder),
+                Some(info) => ref_row(info, index, &marks, &items, &start, &theme, &ladder),
                 None => div()
                     .id(id("forge-refs-forbidden"))
                     .min_h(design::size::CONTROL)
@@ -143,7 +141,7 @@ fn ref_row(
     info: &RefInfo,
     index: usize,
     marks: &Marks,
-    pick: &Route<Vec<u8>>,
+    items: &design::Items,
     start: &Route<Vec<u8>>,
     theme: &Theme,
     ladder: &Ladder,
@@ -158,7 +156,7 @@ fn ref_row(
     };
     let mut line = row(format!("forge-ref-row-{label}"), theme)
         .in_grid()
-        .on_click(press(pick))
+        .made_by(items, index)
         .active(active)
         .walked(marks.walked)
         .selected(name == marks.browsing)

@@ -202,11 +202,14 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         .wrap()
         .active(at, TABS.len())
         .on_move(cx.processor(pick))
-        .on_press(cx.processor(pick))
-        .build();
-    let mut bar = design::strip(bar, ladder, theme);
-    for tab in TABS {
-        let press = cx.listener(move |forge, _: &ClickEvent, _, cx| tab.open(forge, cx));
+        .on_press(
+            cx.listener(move |forge, press: &design::Press, window, cx| {
+                pick(forge, press.index, window, cx)
+            }),
+        );
+    let items = bar.items();
+    let mut bar = design::strip(bar.build(), ladder, theme);
+    for (index, tab) in TABS.into_iter().enumerate() {
         bar = bar.child(parts::strip_tab(
             id(format!("forge-change-tab-{}", tab.slug())),
             tab.label(),
@@ -214,7 +217,7 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             (tab == open, tab == open),
             ladder,
             theme,
-            press,
+            items.click(index),
         ));
     }
     bar
@@ -831,13 +834,7 @@ fn file_list(
     let rows = files
         .iter()
         .zip(&paths)
-        .map(|(file, path)| {
-            let opened = path.clone();
-            let open: parts::Press = Box::new(cx.listener(move |forge, _: &ClickEvent, _, cx| {
-                forge.single_file(Some(opened.clone()), cx)
-            }));
-            (file_row(file, path, forge, cx, ladder, theme), open)
-        })
+        .map(|(file, path)| file_row(file, path, forge, cx, ladder, theme))
         .collect();
     parts::rows_list(
         "forge-files-list",

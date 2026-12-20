@@ -343,15 +343,10 @@ fn tree_list(
 ) -> Stateful<Div> {
     let rows = Rc::new(rows);
     let count = rows.len();
-    let pressed = rows.clone();
-    let press: parts::Route<usize> = Rc::new(
-        cx.processor(move |forge, index: usize, _, cx| press_entry(forge, &pressed[index], cx)),
-    );
     let opened = rows.clone();
     let (ladder, theme) = (*ladder, *theme);
-    let paint = move |index: usize, active: bool| {
-        let press = press.clone();
-        tree_row(&rows[index], index, active, press, &ladder, &theme)
+    let paint = move |index: usize, active: bool, items: &design::Items| {
+        tree_row(&rows[index], index, active, items, &ladder, &theme)
     };
     parts::virtual_list(
         ("forge-tree-list", "Files"),
@@ -368,7 +363,7 @@ fn tree_row(
     row: &tree::Row,
     index: usize,
     active: bool,
-    press: parts::Route<usize>,
+    items: &design::Items,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
@@ -389,10 +384,8 @@ fn tree_row(
         }
     };
     let inset = design::space::BLOCK + design::space::LG * row.depth as f32;
-    let line = line.press(ladder, theme).pl(inset).on_click(
-        move |_: &ClickEvent, window: &mut Window, app: &mut App| press(index, window, app),
-    );
-    parts::option(line, active).into_any_element()
+    let line = line.press(ladder, theme).pl(inset);
+    parts::option(items, index, line, active).into_any_element()
 }
 
 fn commits(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
@@ -428,7 +421,7 @@ pub(super) fn log(
         .into_any_element();
     }
     let pressed = query.clone();
-    let list = list::list(
+    let (list, items) = list::list(
         list_id,
         "Commits",
         held,
@@ -442,7 +435,7 @@ pub(super) fn log(
             forge.open_commit(oid, cx)
         },
     );
-    let paint = log_rows(query.clone(), list_id, forge, cx, ladder, theme);
+    let paint = log_rows(query.clone(), list_id, items, forge, cx, ladder, theme);
     list.child(list::window(
         element_id,
         count,
@@ -487,6 +480,7 @@ fn landed<'a>(
 fn log_rows(
     query: Query,
     list_id: &'static str,
+    items: design::Items,
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -494,8 +488,6 @@ fn log_rows(
 ) -> impl Fn(std::ops::Range<usize>, &mut Window, &mut App) -> Vec<AnyElement> + 'static {
     let (at, _) = list::cursor(forge, list_id);
     let walked = list::walked(forge, list_id);
-    let open: parts::Route<String> =
-        Rc::new(cx.processor(|forge, oid: String, _, cx| forge.open_commit(Some(oid), cx)));
     let (ladder, theme) = (*ladder, *theme);
     let more = format!("{list_id}-more");
     cx.processor(
@@ -507,14 +499,8 @@ fn log_rows(
             range
                 .map(|index| match log.rows().get(index) {
                     Some(commit) => {
-                        let open = open.clone();
-                        let oid = commit.oid.clone();
-                        let row = parts::commit_row(commit, &ladder, &theme)
-                            .press(&ladder, &theme)
-                            .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                                open(oid.clone(), window, app)
-                            });
-                        parts::option(row, walked && index == at).into_any_element()
+                        let row = parts::commit_row(commit, &ladder, &theme).press(&ladder, &theme);
+                        parts::option(&items, index, row, walked && index == at).into_any_element()
                     }
                     None => {
                         parts::waiting(id(more.clone()), words::READING_HISTORY, &ladder, &theme)
@@ -674,14 +660,7 @@ fn change_list(
     let rows = shown
         .iter()
         .map(|(summary, asked)| {
-            let n = summary.n;
-            let open: parts::Press = Box::new(
-                cx.listener(move |forge, _: &ClickEvent, _, cx| forge.open_change(Some(n), cx)),
-            );
-            (
-                parts::change_row(summary, *asked, parts::Listed::Repo, forge, ladder, theme),
-                open,
-            )
+            parts::change_row(summary, *asked, parts::Listed::Repo, forge, ladder, theme)
         })
         .collect();
     parts::rows_list(
@@ -788,7 +767,6 @@ fn ref_list(
     let lines: Rc<Vec<RefLine>> =
         Rc::new(names.iter().map(|name| RefLine::of(forge, name)).collect());
     let routes = RefRoutes {
-        browse: Rc::new(cx.processor(|forge, name: Vec<u8>, _, cx| forge.pick_ref(name, cx))),
         compare: Rc::new(
             cx.processor(|forge, name: Vec<u8>, window, cx| forge.start_change(name, window, cx)),
         ),
@@ -796,8 +774,14 @@ fn ref_list(
     };
     let (ladder, theme) = (*ladder, *theme);
     let painted = lines.clone();
-    let paint = move |index: usize, active: bool| {
-        ref_row(&painted[index], &routes, active, &ladder, &theme)
+    let paint = move |index: usize, active: bool, items: &design::Items| {
+        ref_row(
+            &painted[index],
+            &routes,
+            (items, index, active),
+            &ladder,
+            &theme,
+        )
     };
     parts::virtual_list(
         ("forge-refs-list", "Refs"),
@@ -842,7 +826,6 @@ impl RefLine {
 }
 
 struct RefRoutes {
-    browse: parts::Route<Vec<u8>>,
     compare: parts::Route<Vec<u8>>,
     may_compare: bool,
 }
@@ -850,7 +833,7 @@ struct RefRoutes {
 fn ref_row(
     line: &RefLine,
     routes: &RefRoutes,
-    active: bool,
+    (items, index, active): (&design::Items, usize, bool),
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
@@ -884,11 +867,8 @@ fn ref_row(
             .enabled(routes.may_compare),
         );
     }
-    let (browse, name) = (routes.browse.clone(), line.name.clone());
-    let row = row.press(ladder, theme).on_click(
-        move |_: &ClickEvent, window: &mut Window, app: &mut App| browse(name.clone(), window, app),
-    );
-    parts::option(row, active).into_any_element()
+    let row = row.press(ladder, theme);
+    parts::option(items, index, row, active).into_any_element()
 }
 
 fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {

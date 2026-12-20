@@ -185,14 +185,25 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
     };
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
     let count = routes.len();
+    let moved = routes.clone();
+    let tab_list = design::composite("files-tabs", Role::TabList, words::TABS)
+        .orientation(design::Orientation::Horizontal)
+        .wrap()
+        .active(shown, count)
+        .on_move(cx.processor(move |view: &mut Files, index: usize, _, cx| {
+            view.open_from_places(moved[index].clone(), cx)
+        }))
+        .on_press(
+            cx.listener(move |view: &mut Files, press: &design::Press, _, cx| {
+                view.open_from_places(routes[press.index].clone(), cx)
+            }),
+        );
+    let made = tab_list.items();
     let items = tabs
         .into_iter()
         .enumerate()
-        .map(|(index, (key, label, route))| {
+        .map(|(index, (key, label, _))| {
             let active = index == shown;
-            let go = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
-                view.open_from_places(route.clone(), cx)
-            });
             design::item(
                 design::tab(
                     format!("files/tab/{key}"),
@@ -200,7 +211,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
                     active,
                     &k.ladder,
                     &k.theme,
-                    go,
+                    made.click(index),
                 )
                 .h_full()
                 .mx_1(),
@@ -208,10 +219,6 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
                 active,
             )
         });
-    let pick = move |view: &mut Files, index: usize, _: &mut Window, cx: &mut Context<Files>| {
-        view.open_from_places(routes[index].clone(), cx)
-    };
-    let moved = pick.clone();
     div()
         .id("files-bar")
         .w_full()
@@ -222,12 +229,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
         .border_b_1()
         .border_color(k.theme.border)
         .child(
-            design::composite("files-tabs", Role::TabList, words::TABS)
-                .orientation(design::Orientation::Horizontal)
-                .wrap()
-                .active(shown, count)
-                .on_move(cx.processor(moved))
-                .on_press(cx.processor(pick))
+            tab_list
                 .build()
                 .h_full()
                 .flex()

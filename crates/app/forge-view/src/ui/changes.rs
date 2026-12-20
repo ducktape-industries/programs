@@ -9,7 +9,6 @@ use view::{Div, wire};
 use crate::Forge;
 use crate::state::{ChangeForm, Filter};
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, waiting};
-use crate::ui::diff::Route;
 use crate::ui::{pending, staged};
 use crate::words;
 use forge::{ChangeState, ChangeSummary, Reply, ReviewCounts};
@@ -106,7 +105,7 @@ pub(crate) fn render(
         walked: crate::ui::components::walked(forge, "forge-changes-list"),
     });
     let pressed = (shared.clone(), shown.clone());
-    let list = crate::ui::components::list(
+    let (list, items) = crate::ui::components::list(
         "forge-changes-list",
         "Changes",
         count,
@@ -124,8 +123,6 @@ pub(crate) fn render(
             }
         },
     );
-    let open: Route<u64> =
-        Rc::new(cx.listener(|forge, n: &u64, _, cx| forge.open_change(Some(*n), cx)));
     let theme = *theme;
     let rows = crate::ui::components::rows(
         "forge-changes-rows",
@@ -134,7 +131,7 @@ pub(crate) fn render(
         Some(&forge.changes_scroll),
         move |index| match shown.get(index).and_then(|at| summary_at(&shared, *at)) {
             Some((summary, asked)) => {
-                change_row(summary, asked, index, &marks, &open, &theme, &ladder)
+                change_row(summary, asked, index, &marks, &items, &theme, &ladder)
             }
             None => div().into_any_element(),
         },
@@ -172,15 +169,11 @@ fn change_row(
     asked: bool,
     index: usize,
     marks: &Marks,
-    open: &Route<u64>,
+    items: &design::Items,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let n = summary.n;
-    let open = {
-        let open = open.clone();
-        move |_: &ClickEvent, window: &mut Window, app: &mut App| open(&n, window, app)
-    };
     let author = marks
         .authors
         .get(&summary.author)
@@ -206,7 +199,6 @@ fn change_row(
         .hover(move |style| style.bg(theme_.surface))
         .when(walked && active, |line| line.bg(theme_.surface))
         .aria_selected(false)
-        .on_click(open)
         .child(
             div()
                 .id(id(format!("forge-change-state-{n}")))
@@ -267,7 +259,9 @@ fn change_row(
             .justify_end()
             .child(quiet(words::comments(summary.comment_count), theme)),
     );
-    design::item(line, Role::ListBoxOption, active).into_any_element()
+    items
+        .item(index, line, Role::ListBoxOption)
+        .into_any_element()
 }
 
 pub(crate) fn state_chip(state: ChangeState, n: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {

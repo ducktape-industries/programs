@@ -69,11 +69,18 @@ fn tabs(
         .iter()
         .position(|(screen, ..)| *screen == view.screen)
         .unwrap_or(0);
+    let bar = design::composite("agents-tabs", Role::TabList, "Agents")
+        .orientation(Orientation::Horizontal)
+        .active(at, TABS.len())
+        .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
+            view.go(TABS[index].0, cx);
+        }));
+    let items = bar.items();
     let tabs: Vec<_> = TABS
         .into_iter()
-        .map(|(screen, label, key)| {
-            let click =
-                cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(screen, cx));
+        .enumerate()
+        .map(|(index, (screen, label, key))| {
+            let click = items.click(index);
             let picked = screen == view.screen;
             let id = SharedString::from(format!("agents-tab-{key}"));
             design::item(
@@ -83,16 +90,7 @@ fn tabs(
             )
         })
         .collect();
-    design::strip(
-        design::composite("agents-tabs", Role::TabList, "Agents")
-            .orientation(Orientation::Horizontal)
-            .active(at, TABS.len())
-            .build()
-            .flex()
-            .children(tabs),
-        ladder,
-        theme,
-    )
+    design::strip(bar.build().flex().children(tabs), ladder, theme)
 }
 
 fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {

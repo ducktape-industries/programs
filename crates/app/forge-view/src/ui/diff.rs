@@ -180,6 +180,14 @@ impl Rows {
         }
     }
 
+    fn line_of_row(&self, index: usize) -> Option<usize> {
+        let at = self.files.partition_point(|file| file.first_row <= index);
+        let laid = &self.files[at.checked_sub(1)?];
+        let hunk = laid.hunks.partition_point(|(first, _)| *first <= index);
+        let (first, line) = laid.hunks[hunk.checked_sub(1)?];
+        Some(line + (index - first).checked_sub(1)?)
+    }
+
     fn row_of_line(&self, line: usize) -> usize {
         let at = self.files.partition_point(|file| file.first_line <= line);
         let Some(laid) = at.checked_sub(1).map(|at| &self.files[at]) else {
@@ -477,9 +485,6 @@ pub(crate) fn render(
     });
     let count = rows.count + notes.added();
     let theme = *theme;
-    let comment: Route<Anchor> = Rc::new(cx.listener(|forge, at: &Anchor, window, cx| {
-        forge.open_comment(at.0.clone(), at.1, at.2, window, cx)
-    }));
     let composer = forge
         .review()
         .and_then(|review| Some((review.open.as_ref()?, review.refused)))
@@ -504,7 +509,37 @@ pub(crate) fn render(
     };
     let cell = cell.min(cells.saturating_sub(1));
     let active = (lines > 0).then(|| (rows.row_of_line(at), cell));
-    let press = comment.clone();
+    let (reveal, stepped, walk) = (rows.clone(), rows.clone(), notes.clone());
+    let pressed = rows.clone();
+    let walkable = if notes.composer.is_some() { 0 } else { lines };
+    let grid = design::composite(id(format!("{element_id}-lines")), Role::Grid, "Diff")
+        .active(at, walkable)
+        .cells(cell)
+        .on_move(cx.processor(move |forge, index: usize, _, cx| {
+            forge.diff_cursor = Some((index, 0));
+            let row = walk.index_of(reveal.row_of_line(index));
+            forge
+                .diff_scroll
+                .scroll_to_item(row, ScrollStrategy::Nearest);
+            cx.notify();
+        }))
+        .on_move_cell(cx.processor(move |forge, step: design::CellStep, _, cx| {
+            let (line, cell) = forge.diff_cursor.unwrap_or_default();
+            let row = stepped.painted(stepped.row_of_line(line));
+            let last = anchors(&row).len().saturating_sub(1);
+            forge.diff_cursor = Some((line, step.land(cell, last)));
+            cx.notify();
+        }))
+        .on_press(
+            cx.listener(move |forge, press: &design::Press, window, cx| {
+                let row = pressed.painted(pressed.row_of_line(press.index));
+                let kept = forge.diff_cursor.unwrap_or_default().1;
+                if let Some(at) = anchors(&row).get(press.cell.unwrap_or(kept)) {
+                    forge.open_comment(at.0.clone(), at.1, at.2, window, cx);
+                }
+            }),
+        );
+    let items = grid.items();
     let painted = rows.clone();
     let slots = notes.clone();
     let list = crate::ui::components::rows(
@@ -518,53 +553,21 @@ pub(crate) fn render(
                 let active = active
                     .filter(|(line, _)| *line == row)
                     .map(|(_, cell)| (cell, walked));
-                paint_row(
-                    &painted.painted(row),
-                    row,
-                    reviewable,
-                    active,
-                    &comment,
-                    &theme,
-                )
+                let made = painted.line_of_row(row).map(|line| (&items, line));
+                paint_row(&painted.painted(row), row, reviewable, active, made, &theme)
             }
         },
     );
     let list = match lines {
         0 => list,
-        _ => {
-            let reveal = rows.clone();
-            let pressed = rows.clone();
-            let walkable = if notes.composer.is_some() { 0 } else { lines };
-            design::composite(id(format!("{element_id}-lines")), Role::Grid, "Diff")
-                .active(at, walkable)
-                .cells(cell, cells)
-                .on_move(cx.processor(move |forge, index: usize, _, cx| {
-                    forge.diff_cursor = Some((index, 0));
-                    let row = notes.index_of(reveal.row_of_line(index));
-                    forge
-                        .diff_scroll
-                        .scroll_to_item(row, ScrollStrategy::Nearest);
-                    cx.notify();
-                }))
-                .on_move_cell(cx.processor(|forge, cell: usize, _, cx| {
-                    let (line, _) = forge.diff_cursor.unwrap_or_default();
-                    forge.diff_cursor = Some((line, cell));
-                    cx.notify();
-                }))
-                .on_press(move |index, window, app| {
-                    let row = pressed.painted(pressed.row_of_line(index));
-                    if let Some(anchor) = anchors(&row).get(cell) {
-                        press(anchor, window, app);
-                    }
-                })
-                .build()
-                .flex_1()
-                .min_h(px(0.))
-                .flex()
-                .flex_col()
-                .child(list)
-                .into_any_element()
-        }
+        _ => grid
+            .build()
+            .flex_1()
+            .min_h(px(0.))
+            .flex()
+            .flex_col()
+            .child(list)
+            .into_any_element(),
     };
     let Some(strip) = strip else {
         return list.into_any_element();
@@ -597,7 +600,7 @@ fn file_strip(
     let walked = crate::ui::components::walked(forge, STRIP_ID);
     let selected = forge.nav().diff_path.clone();
     let pressed = shared.clone();
-    let list = crate::ui::components::list(
+    let (list, items) = crate::ui::components::list(
         STRIP_ID,
         "Files",
         count,
@@ -609,18 +612,16 @@ fn file_strip(
                 forge.single_file(Some(path), cx)
             }
         },
-    )
-    .flex_none()
-    .h(px(
-        count.min(STRIP_ROWS) as f32 * STRIP_ROW_H + 2. * STRIP_PAD
-    ))
-    .px_2()
-    .py(px(STRIP_PAD))
-    .border_b_1()
-    .border_color(theme.border);
-    let pick: Route<Vec<u8>> = Rc::new(
-        cx.listener(|forge, path: &Vec<u8>, _, cx| forge.single_file(Some(path.clone()), cx)),
     );
+    let list = list
+        .flex_none()
+        .h(px(
+            count.min(STRIP_ROWS) as f32 * STRIP_ROW_H + 2. * STRIP_PAD
+        ))
+        .px_2()
+        .py(px(STRIP_PAD))
+        .border_b_1()
+        .border_color(theme.border);
     let theme = *theme;
     let rows = crate::ui::components::rows(
         "forge-commit-diff-strip",
@@ -634,10 +635,6 @@ fn file_strip(
             };
             let label = path_text(&path);
             let shown = selected.as_deref() == Some(path.as_slice());
-            let click = {
-                let pick = pick.clone();
-                move |_: &ClickEvent, window: &mut Window, app: &mut App| pick(&path, window, app)
-            };
             let row = div()
                 .id(id(format!("forge-commit-diff-file-{label}")))
                 .w_full()
@@ -651,11 +648,12 @@ fn file_strip(
                     row.bg(theme.hover)
                 })
                 .aria_selected(shown)
-                .on_click(click)
                 .child(crate::ui::bold(label))
                 .child(quiet(file_status(file.status), &theme))
                 .children(counts(file).map(|counts| quiet(counts, &theme)));
-            design::item(row, Role::ListBoxOption, index == active).into_any_element()
+            items
+                .item(index, row, Role::ListBoxOption)
+                .into_any_element()
         },
     );
     list.child(rows).into_any_element()
@@ -706,7 +704,7 @@ fn paint_row(
     index: usize,
     reviewable: bool,
     active: Option<(usize, bool)>,
-    comment: &Route<Anchor>,
+    made: Option<(&design::Items, usize)>,
     theme: &Theme,
 ) -> AnyElement {
     match row.kind {
@@ -728,7 +726,7 @@ fn paint_row(
             .text_color(theme.faint)
             .child(row.text.clone())
             .into_any_element(),
-        Kind::Line => line_row(row, index, reviewable, active, comment, theme),
+        Kind::Line => line_row(row, index, reviewable, active, made, theme),
     }
 }
 
@@ -737,7 +735,7 @@ fn line_row(
     index: usize,
     reviewable: bool,
     active: Option<(usize, bool)>,
-    comment: &Route<Anchor>,
+    made: Option<(&design::Items, usize)>,
     theme: &Theme,
 ) -> AnyElement {
     let (background, colour) = match row.line {
@@ -769,7 +767,7 @@ fn line_row(
             false,
             reviewable,
             (claimed == Some(0), walked),
-            comment,
+            made.map(|(items, line)| (items, line, 0)),
             theme,
         ))
         .child(gutter(
@@ -777,7 +775,7 @@ fn line_row(
             true,
             reviewable,
             (claimed == Some(cells), walked),
-            comment,
+            made.map(|(items, line)| (items, line, cells)),
             theme,
         ))
         .child(
@@ -910,7 +908,7 @@ fn gutter(
     new_side: bool,
     reviewable: bool,
     (active, walked): (bool, bool),
-    comment: &Route<Anchor>,
+    made: Option<(&design::Items, usize, usize)>,
     theme: &Theme,
 ) -> AnyElement {
     let number = if new_side { row.new } else { row.old };
@@ -935,8 +933,6 @@ fn gutter(
             .child(number.to_string())
             .into_any_element();
     }
-    let at = (row.path.clone(), new_side, number);
-    let comment = comment.clone();
     let button = div()
         .id(id(format!(
             "forge-gutter-{}-{side}-{number}",
@@ -949,17 +945,18 @@ fn gutter(
         .hover(|style| style.bg(theme.accent_soft))
         .when(active && walked, |button| button.bg(theme.accent_soft))
         .aria_label("Comment on this line")
-        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-            comment(&at, window, app)
-        })
         .child(number.to_string());
+    let button = match made {
+        Some((items, line, at)) => items.cell(line, at, button, Role::Button),
+        None => design::item(button, Role::Button, active),
+    };
     cell()
         .id(id(format!(
             "forge-gutter-{}-{side}-{number}-cell",
             path_text(&row.path)
         )))
         .role(Role::GridCell)
-        .child(design::item(button, Role::Button, active))
+        .child(button)
         .into_any_element()
 }
 

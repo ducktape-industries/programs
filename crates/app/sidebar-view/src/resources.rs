@@ -107,7 +107,6 @@ pub(crate) struct Wears {
 
 /// What a line raises: pressed, pressed twice, hovered, folded, its menu asked for, or drawn.
 pub(crate) enum Raised {
-    Pressed(usize),
     Doubled(usize),
     Hovered(usize),
     Folded(usize),
@@ -159,6 +158,8 @@ pub(crate) fn line(
     ladder: &Ladder,
     theme: &Theme,
     raise: &Raise,
+    spot: Option<usize>,
+    items: &design::Items,
 ) -> AnyElement {
     let id = line.id();
     let row = match line {
@@ -248,7 +249,7 @@ pub(crate) fn line(
         } => match holds {
             true => {
                 let folds = raise.clone();
-                let body = opens(&id, at, title, raise);
+                let body = opens(&id, at, raise);
                 let fold = div()
                     .id(SharedString::from(format!("{id}-folds")))
                     .role(view::Role::Button)
@@ -257,6 +258,7 @@ pub(crate) fn line(
                         false => "Unfold",
                     })
                     .cursor_pointer()
+                    .consumes_click()
                     .child(design::sidebar_fold(
                         format!("{id}-fold"),
                         *unfolded,
@@ -305,14 +307,6 @@ pub(crate) fn line(
             theme,
         )),
     };
-    let presses = !matches!(
-        line,
-        Line::End { more: false, .. }
-            | Line::Held(_, _, false)
-            | Line::Reading(_)
-            | Line::Filed { .. }
-            | Line::Entry { .. }
-    );
     let name = match line {
         Line::Shelf { name, .. } | Line::Folder { name, .. } => name.clone(),
         Line::Program { label, .. } => label.clone(),
@@ -323,8 +317,7 @@ pub(crate) fn line(
         Line::Naming => String::new(),
         Line::Reading(_) => crate::LOADING.to_owned(),
     };
-    let (pressed, hovered, drawn, menu) =
-        (raise.clone(), raise.clone(), raise.clone(), raise.clone());
+    let (hovered, drawn, menu) = (raise.clone(), raise.clone(), raise.clone());
     let placed = sensor(format!("bounds-{id}"), div().size_full())
         .absolute()
         .inset_0()
@@ -350,15 +343,11 @@ pub(crate) fn line(
                 menu(&Raised::Menu(at, event.position), window, app)
             },
         );
-    let row = match presses {
-        true => row.cursor_pointer().on_click(
-            move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                pressed(&Raised::Pressed(at), window, app)
-            },
-        ),
-        false => row,
-    };
-    design::item(row, view::Role::ListBoxOption, active).into_any_element()
+    match spot {
+        Some(spot) => items.item(spot, row.cursor_pointer(), view::Role::ListBoxOption),
+        None => design::item(row, view::Role::ListBoxOption, active),
+    }
+    .into_any_element()
 }
 
 pub(crate) fn more_row<E: ParentElement>(
@@ -430,7 +419,7 @@ fn item(
     raise: &Raise,
 ) -> Stateful<Div> {
     let body = face(
-        opens(id, at, title, raise),
+        opens(id, at, raise),
         id,
         icon,
         None,
@@ -442,7 +431,7 @@ fn item(
     item_row(id.to_owned(), wears, active, depth, ladder, theme).child(body)
 }
 
-fn opens(id: &str, at: usize, title: &str, raise: &Raise) -> Stateful<Div> {
+fn opens(id: &str, at: usize, raise: &Raise) -> Stateful<Div> {
     let opens = raise.clone();
     div()
         .id(SharedString::from(format!("{id}-opens")))
@@ -451,16 +440,12 @@ fn opens(id: &str, at: usize, title: &str, raise: &Raise) -> Stateful<Div> {
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .role(view::Role::Button)
-        .aria_label(title.to_owned())
         .cursor_pointer()
         .on_click(
             move |event: &ClickEvent, window: &mut Window, app: &mut App| {
-                let raised = match event.click_count() {
-                    2 => Raised::Doubled(at),
-                    _ => Raised::Pressed(at),
-                };
-                opens(&raised, window, app)
+                if event.click_count() == 2 {
+                    opens(&Raised::Doubled(at), window, app)
+                }
             },
         )
 }

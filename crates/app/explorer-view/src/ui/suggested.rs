@@ -32,13 +32,13 @@ pub(super) fn suggested(view: &Explorer, cx: Cx, theme: &Theme) -> Option<impl I
         .collect();
     let mut list = rows(SUGGESTIONS, words::SUGGESTIONS, view);
     list.scroll = view.suggested.clone();
-    let list = list.shown(routes, |view, range, cx, theme| {
+    let list = list.shown(routes, |view, range, _, theme| {
         let suggestions = view.suggestions();
         suggestions
             .get(range)
             .unwrap_or_default()
             .iter()
-            .map(|suggestion| suggestion_row(suggestion, cx, theme))
+            .map(|suggestion| suggestion_row(suggestion, theme))
             .collect()
     });
     Some(deferred(
@@ -60,7 +60,7 @@ pub(super) fn suggested(view: &Explorer, cx: Cx, theme: &Theme) -> Option<impl I
     ))
 }
 
-fn suggestion_row(suggestion: &Suggestion, cx: Cx, theme: &Theme) -> Stateful<Div> {
+fn suggestion_row(suggestion: &Suggestion, theme: &Theme) -> Stateful<Div> {
     let id = format!("explorer-suggestion-{}", suggestion.route.path());
     let name = match suggestion.kind {
         Kind::Account => div().child(suggestion.name.clone()),
@@ -73,8 +73,6 @@ fn suggestion_row(suggestion: &Suggestion, cx: Cx, theme: &Theme) -> Stateful<Di
     row(
         SharedString::from(id.clone()).into(),
         suggestion.name.clone(),
-        suggestion.route.clone(),
-        cx,
         theme,
     )
     .child(name.flex_1().min_w_0().truncate())

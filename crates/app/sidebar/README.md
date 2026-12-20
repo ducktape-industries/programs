@@ -56,8 +56,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   the item its `Label` names. The centre owns read, so a read anywhere on the device takes the dot
   away. Neither raises a row: a row comes from a notice the person was told (below). A host before
   level 65 refuses `slot.unread` `unknown_request`, and only involved places are dotted.
-  Pressing a row, in Desk or Workspace, reads every notice its item holds and every involved place
-  lit under it (`read.rs`): for each
+  Pressing a row, in Desk or Workspace, by a click or by Enter or Space (each reaches the view's one
+  press), reads every notice its item holds and every involved place lit under it (`read.rs`): for
+  each
   unread row the centre files under it, the view asks the oldest unread link (`slot.oldest_unread`),
   and tells that link's conversation read through its own newest message (conversations' `Newest`
   for a resource's conversation, `PartHeads` for a part's, such as a page block's comments;

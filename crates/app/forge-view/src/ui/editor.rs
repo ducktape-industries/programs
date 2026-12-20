@@ -49,12 +49,16 @@ pub(crate) fn tabs(
         .iter()
         .position(|tab| showing.as_deref() == Some(&tab.path[..]))
         .unwrap_or_default();
-    let mut list = design::composite(id("forge-editor-tabs"), Role::TabList, "Open files")
+    let list = design::composite(id("forge-editor-tabs"), Role::TabList, "Open files")
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(at, open.len())
         .on_move(cx.processor(|forge, index: usize, _, cx| forge.pick_tab(index, cx)))
-        .on_press(cx.processor(|forge, index: usize, _, cx| forge.pick_tab(index, cx)))
+        .on_press(
+            cx.listener(|forge, press: &design::Press, _, cx| forge.pick_tab(press.index, cx)),
+        );
+    let items = list.items();
+    let mut list = list
         .build()
         .flex()
         .flex_none()
@@ -67,7 +71,6 @@ pub(crate) fn tabs(
         let name = file_name(&tab.path);
         let selected = index == at && showing.is_some();
         let edited = editing.as_deref() == Some(&tab.path[..]);
-        let pick = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.pick_tab(index, cx));
         let close = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.close_tab(index, cx));
         let label = design::tab(
             id(format!("forge-editor-tab-{index}")),
@@ -75,7 +78,7 @@ pub(crate) fn tabs(
             selected,
             ladder,
             theme,
-            pick,
+            items.click(index),
         )
         .h_full()
         .pl(space::MD)
@@ -653,12 +656,6 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
 
 pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Option<AnyElement> {
     let choices = forge.editor.choices.as_ref()?;
-    let rows: Vec<AnyElement> = choices
-        .definitions
-        .iter()
-        .enumerate()
-        .map(|(index, definition)| choice(index, definition, cx, theme))
-        .collect();
     let targets: Vec<(Vec<u8>, String, usize)> = choices
         .definitions
         .iter()
@@ -670,40 +667,48 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
             )
         })
         .collect();
-    let frame = design::composite(
+    let menu = design::composite(
         id("forge-definitions"),
         Role::Menu,
         format!("Definitions of {}", choices.name),
     )
     .active(0, targets.len())
-    .on_press(cx.processor(move |forge, index: usize, _, cx| {
-        if let Some((path, oid, line)) = targets.get(index).cloned() {
+    .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
+        if let Some((path, oid, line)) = targets.get(press.index).cloned() {
             forge.jump(path, oid, line, cx);
         }
-    }))
-    .build()
-    .w(CARD_W)
-    .flex()
-    .flex_col()
-    .py(space::XXS)
-    .border_1()
-    .border_color(theme.border_strong)
-    .bg(theme.background)
-    .shadow_lg()
-    .occlude()
-    .child(
-        div()
-            .px(space::SM)
-            .py(space::XXS)
-            .text_size(design::text::CAPTION)
-            .text_color(theme.muted)
-            .child(format!(
-                "{} definitions of {}",
-                choices.definitions.len(),
-                choices.name
-            )),
-    )
-    .children(rows);
+    }));
+    let made = menu.items();
+    let rows: Vec<AnyElement> = choices
+        .definitions
+        .iter()
+        .enumerate()
+        .map(|(index, definition)| choice(index, definition, &made, theme))
+        .collect();
+    let frame = menu
+        .build()
+        .w(CARD_W)
+        .flex()
+        .flex_col()
+        .py(space::XXS)
+        .border_1()
+        .border_color(theme.border_strong)
+        .bg(theme.background)
+        .shadow_lg()
+        .occlude()
+        .child(
+            div()
+                .px(space::SM)
+                .py(space::XXS)
+                .text_size(design::text::CAPTION)
+                .text_color(theme.muted)
+                .child(format!(
+                    "{} definitions of {}",
+                    choices.definitions.len(),
+                    choices.name
+                )),
+        )
+        .children(rows);
     let (x, y) = choices.at;
     Some(
         view::anchored()
@@ -721,17 +726,9 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
 fn choice(
     index: usize,
     definition: &Definition,
-    cx: &mut Context<Forge>,
+    made: &design::Items,
     theme: &Theme,
 ) -> AnyElement {
-    let (path, oid, line) = (
-        definition.path.clone(),
-        definition.oid.clone(),
-        definition.line,
-    );
-    let pick = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-        forge.jump(path.clone(), oid.clone(), line, cx)
-    });
     let row = div()
         .id(id(format!("forge-definition-{index}")))
         .flex()
@@ -740,7 +737,6 @@ fn choice(
         .py(space::XXS)
         .cursor_pointer()
         .hover(|row| row.bg(theme.surface_raised))
-        .on_click(pick)
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
@@ -759,7 +755,7 @@ fn choice(
                     definition.line
                 )),
         );
-    design::item(row, Role::MenuItem, index == 0).into_any_element()
+    made.item(index, row, Role::MenuItem).into_any_element()
 }
 
 pub(crate) fn outline(
@@ -775,6 +771,18 @@ pub(crate) fn outline(
     let at = items
         .iter()
         .rposition(|item| item.first <= line && line <= item.last);
+    let targets: Vec<usize> = items
+        .iter()
+        .map(|item| item.keyword_line as usize)
+        .collect();
+    let list = design::composite(id("forge-outline-rows"), Role::ListBox, "Outline")
+        .active(at.unwrap_or_default(), items.len())
+        .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
+            if let Some(line) = targets.get(press.index) {
+                forge.jump(path.clone(), oid.clone(), *line, cx);
+            }
+        }));
+    let made = list.items();
     let rows: Vec<AnyElement> = items
         .iter()
         .enumerate()
@@ -789,10 +797,6 @@ pub(crate) fn outline(
                     .unwrap_or(&item.name)
                     .to_owned(),
             };
-            let (path, oid, to) = (path.clone(), oid.clone(), item.keyword_line as usize);
-            let open = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-                forge.jump(path.clone(), oid.clone(), to, cx)
-            });
             let chosen = at == Some(index);
             let row = div()
                 .id(id(format!("forge-outline-{index}")))
@@ -809,7 +813,6 @@ pub(crate) fn outline(
                         .text_color(theme.accent_foreground)
                 })
                 .when(!chosen, |row| row.hover(|row| row.bg(theme.surface_raised)))
-                .on_click(open)
                 .child(
                     div()
                         .w(design::rem(40.))
@@ -820,7 +823,9 @@ pub(crate) fn outline(
                         .child(item.kind.keyword().trim_end_matches("_rules!")),
                 )
                 .child(div().min_w(px(0.)).truncate().child(shown));
-            design::item(row.aria_selected(chosen), Role::ListBoxOption, chosen).into_any_element()
+            design::item(row.aria_selected(chosen), Role::ListBoxOption, chosen)
+                .on_click(made.click(index))
+                .into_any_element()
         })
         .collect();
     let body = match rows.is_empty() {
@@ -828,25 +833,13 @@ pub(crate) fn outline(
             .px(space::SM)
             .child(quiet("No items in this file", theme))
             .into_any_element(),
-        false => {
-            let targets: Vec<usize> = items
-                .iter()
-                .map(|item| item.keyword_line as usize)
-                .collect();
-            design::composite(id("forge-outline-rows"), Role::ListBox, "Outline")
-                .active(at.unwrap_or_default(), items.len())
-                .on_press(cx.processor(move |forge, index: usize, _, cx| {
-                    if let Some(line) = targets.get(index) {
-                        forge.jump(path.clone(), oid.clone(), *line, cx);
-                    }
-                }))
-                .build()
-                .flex_1()
-                .min_h(px(0.))
-                .overflow_y_scroll()
-                .children(rows)
-                .into_any_element()
-        }
+        false => list
+            .build()
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll()
+            .children(rows)
+            .into_any_element(),
     };
     div()
         .id(id("forge-outline"))

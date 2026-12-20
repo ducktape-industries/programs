@@ -288,21 +288,18 @@ fn rooms_list(
         }
         cx.notify();
     });
-    let mut box_ = design::composite("chat-sidebar-rooms-list", Role::ListBox, "Rooms")
+    let rooms = design::composite("chat-sidebar-rooms-list", Role::ListBox, "Rooms")
         .active(at, spots.len())
         .on_move(cx.processor(move |chat, index: usize, _, cx| {
             chat.rooms_cursor = Some(spots[index].clone());
             cx.notify();
         }))
-        .on_press(cx.processor(move |chat, index: usize, _, cx| {
+        .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
             cx.notify();
-            chat.press_spot(&picked[index], cx)
-        }))
-        .build()
-        .on_key_down(keys)
-        .flex()
-        .flex_col()
-        .gap_1();
+            chat.press_spot(&picked[press.index], cx)
+        }));
+    let items = rooms.items();
+    let mut box_ = rooms.build().on_key_down(keys).flex().flex_col().gap_1();
     let gaps = design::sidebar_gaps(plain.iter().map(|line| match line {
         Line::Room { depth, .. } => (*depth, false),
         Line::Folder(_) => (0, true),
@@ -310,7 +307,18 @@ fn rooms_list(
     let mut index = 0;
     for (line, gap) in plain.iter().zip(gaps) {
         let active = index == at;
-        box_ = box_.child(line_row(chat, line, open, active, gap, cx, theme, ladder));
+        let row = line_row(
+            chat,
+            line,
+            open,
+            (index, active),
+            &items,
+            gap,
+            cx,
+            theme,
+            ladder,
+        );
+        box_ = box_.child(row);
         index += 1;
     }
     box_ = box_.child(section_header(
@@ -341,12 +349,15 @@ fn rooms_list(
             face,
         );
         let (info, theme, ladder) = (info.clone(), *theme, *ladder);
+        let (spot, made) = ((index, active), items.clone());
         let row = cx.memo(
             format!("chat-sidebar-dm-{key}"),
             deps,
             move |chat, _, cx| {
-                dm_button(chat, &info, &peer, selected, active, cx, &theme, &ladder)
-                    .into_any_element()
+                dm_button(
+                    chat, &info, &peer, selected, spot, &made, cx, &theme, &ladder,
+                )
+                .into_any_element()
             },
         );
         box_ = box_.child(row);
@@ -469,7 +480,8 @@ fn line_row(
     chat: &Chat,
     line: &Line,
     open: Option<&str>,
-    active: bool,
+    at: (usize, bool),
+    items: &design::Items,
     gap: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -478,26 +490,23 @@ fn line_row(
     match line {
         Line::Room { info, depth } => {
             let selected = open == Some(info.channel.id.as_str());
-            channel_row(chat, info, *depth, selected, active, gap, cx, theme, ladder)
+            channel_row(
+                chat, info, *depth, selected, at, items, gap, cx, theme, ladder,
+            )
         }
-        Line::Folder(folder) => folder_row(folder, active, gap, cx, theme, ladder),
+        Line::Folder(folder) => folder_row(folder, at, items, gap, theme, ladder),
     }
 }
 
 fn folder_row(
     folder: &FolderLine,
-    active: bool,
+    (index, active): (usize, bool),
+    items: &design::Items,
     gap: bool,
-    cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let id = format!("chat-sidebar-folder-{}", folder.id);
-    let held = folder.id;
-    let toggle = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.toggle_folder(held, cx);
-        cx.notify();
-    });
     let glyph = design::sidebar_fold(format!("{id}-fold"), folder.open, ladder, theme);
     let row = design::sidebar_folder(id.clone(), active, 0, ladder, theme);
     let row = design::sidebar_gap(row, gap)
@@ -505,7 +514,6 @@ fn folder_row(
         .aria_selected(false)
         .aria_label(words::folder(&folder.name))
         .aria_expanded(folder.open)
-        .on_click(toggle)
         .consumes_click();
     let lit = folder.unread > 0;
     let mut row = row.child(design::sidebar_folder_name(
@@ -521,7 +529,9 @@ fn folder_row(
         row = row.child(design::sidebar_mark(format!("{id}-count"), count, theme));
     }
     let row = row.child(glyph);
-    design::item(row, Role::ListBoxOption, active).into_any_element()
+    items
+        .item(index, row, Role::ListBoxOption)
+        .into_any_element()
 }
 
 // A channel's row, `depth` folders in, drawn again only when what it shows moved.
@@ -531,7 +541,8 @@ fn channel_row(
     info: &ChannelInfo,
     depth: usize,
     selected: bool,
-    active: bool,
+    at: (usize, bool),
+    items: &design::Items,
     gap: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -544,12 +555,13 @@ fn channel_row(
         super::room_menu::waits(chat, room),
         chat.huddles.live.contains(room),
     );
-    let deps = (info.clone(), depth, selected, active, gap, read);
+    let deps = (info.clone(), depth, selected, at, gap, read);
     let (info, theme, ladder) = (info.clone(), *theme, *ladder);
+    let items = items.clone();
     let id = format!("chat-sidebar-channel-{}", info.channel.id);
     cx.memo(id, deps, move |chat, _, cx| {
         channel_button(
-            chat, &info, depth, selected, active, gap, cx, &theme, &ladder,
+            chat, &info, depth, selected, at, &items, gap, cx, &theme, &ladder,
         )
     })
     .into_any_element()
@@ -587,17 +599,13 @@ fn channel_button(
     info: &ChannelInfo,
     depth: usize,
     selected: bool,
-    active: bool,
+    (index, active): (usize, bool),
+    items: &design::Items,
     gap: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let id = info.channel.id.clone();
-    let click = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        cx.notify();
-        chat.choose(id.clone(), cx)
-    });
     let unread = chat.unread(info) && !selected;
     let strong = unread || selected;
     let shown = info.channel.name.as_str();
@@ -615,7 +623,6 @@ fn channel_button(
     let mut row = design::sidebar_gap(row, gap)
         .cursor_pointer()
         .aria_selected(selected)
-        .on_click(click)
         .consumes_click()
         .pl(design::sidebar_indent(depth))
         .child(design::sidebar_lead(
@@ -646,7 +653,9 @@ fn channel_button(
         );
     }
     let row = super::room_menu::row(row, &info.channel.id, chat, cx);
-    design::item(row, Role::ListBoxOption, active).into_any_element()
+    items
+        .item(index, row, Role::ListBoxOption)
+        .into_any_element()
 }
 
 // A direct message's row: the room `info` with `peer`.
@@ -656,7 +665,8 @@ fn dm_button(
     info: &ChannelInfo,
     peer: &Principal,
     selected: bool,
-    active: bool,
+    (index, active): (usize, bool),
+    items: &design::Items,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -666,12 +676,7 @@ fn dm_button(
     let agent = names.is_some_and(|n| crate::names::agent(n, peer));
     let key = crate::names::peer_key(peer);
     let unread = chat.unread(info) && !selected;
-    let id = info.channel.id.clone();
-    let room = id.clone();
-    let click = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        cx.notify();
-        chat.choose(id.clone(), cx)
-    });
+    let room = info.channel.id.clone();
     let picture = (peer.account()).and_then(|account| chat.faces.of(account, cx));
     let raised = selected || active;
     let row_id = format!("chat-sidebar-dm-{key}");
@@ -681,7 +686,6 @@ fn dm_button(
         .aria_label(name.clone())
         .when(agent, |row| row.aria_description(words::AGENT))
         .aria_selected(selected)
-        .on_click(click)
         .child(avatar(
             format!("chat-sidebar-dm-{key}-avatar"),
             &name,
@@ -705,7 +709,7 @@ fn dm_button(
         row = row.child(design::sidebar_mark(mark, chat.unread_count(info), theme));
     }
     let row = super::room_menu::row(row, &room, chat, cx);
-    design::item(row, Role::ListBoxOption, active)
+    items.item(index, row, Role::ListBoxOption)
 }
 
 pub fn avatar(

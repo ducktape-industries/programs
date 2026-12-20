@@ -1,6 +1,5 @@
 //! Commits: a virtualized log of the picked ref, read a page at a time as
 //! it is scrolled, and one commit's own diff against its first parent.
-use std::rc::Rc;
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
@@ -88,8 +87,6 @@ pub(crate) fn log(
         .into_any_element();
     }
     let theme = *theme;
-    let open: crate::ui::diff::Route<String> =
-        Rc::new(cx.listener(|forge, oid: &String, _, cx| forge.open_commit(Some(oid.clone()), cx)));
     let handle = forge.log_scroll.clone();
     let list_id: &'static str = match element_id {
         "forge-change-log" => "forge-change-log-list",
@@ -99,7 +96,7 @@ pub(crate) fn log(
     let at = at.min(held - 1);
     let walked = crate::ui::components::walked(forge, list_id);
     let (pressed, shown) = (query.clone(), query.clone());
-    let list = crate::ui::components::list(
+    let (list, items) = crate::ui::components::list(
         list_id,
         "Commits",
         held,
@@ -127,7 +124,9 @@ pub(crate) fn log(
                 log.show(range.clone(), cx);
                 range
                     .map(|index| match log.rows().get(index) {
-                        Some(commit) => row(commit, index == at, walked, &open, &theme, &ladder),
+                        Some(commit) => {
+                            row(commit, index, index == at, walked, &items, &theme, &ladder)
+                        }
                         None => reading_on(&more, &theme),
                     })
                     .collect()
@@ -153,21 +152,18 @@ fn reading_on(key: &str, theme: &Theme) -> AnyElement {
 
 fn row(
     commit: &CommitInfo,
+    index: usize,
     active: bool,
     walked: bool,
-    open: &crate::ui::diff::Route<String>,
+    items: &design::Items,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let oid = commit.oid.clone();
-    let open = open.clone();
-    let clicked = oid.clone();
     let mut row = crate::ui::components::row(format!("forge-commit-{oid}"), theme)
         .active(active.then_some(0))
         .walked(walked)
-        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-            open(&clicked, window, app)
-        })
+        .made_by(items, index)
         .cell(
             div()
                 .w(OID_W)

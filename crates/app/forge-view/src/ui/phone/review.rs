@@ -98,28 +98,27 @@ fn verdicts(
             if let Some((verdict, ..)) = VERDICTS.get(index) {
                 forge.pick_verdict(*verdict, cx);
             }
-        }))
+        }));
+    let items = group.items();
+    group
         .build()
         .flex()
-        .flex_col();
-    group.children(
-        VERDICTS
-            .iter()
-            .enumerate()
-            .map(|(index, &(verdict, slug, said))| {
-                let on = review.verdict == Some(verdict);
-                let pick = cx
-                    .listener(move |forge, _: &ClickEvent, _, cx| forge.pick_verdict(verdict, cx));
-                let label = verdict_label(verdict);
-                let row = Row::titled(id(format!("forge-verdict-{slug}")), label)
-                    .caption(parts::caption(said, ladder, theme))
-                    .tail(parts::radio_mark(on, theme))
-                    .press(ladder, theme)
-                    .aria_toggled(on.into())
-                    .on_click(pick);
-                design::item(row, Role::RadioButton, index == at)
-            }),
-    )
+        .flex_col()
+        .children(
+            VERDICTS
+                .iter()
+                .enumerate()
+                .map(|(index, &(verdict, slug, said))| {
+                    let on = review.verdict == Some(verdict);
+                    let label = verdict_label(verdict);
+                    let row = Row::titled(id(format!("forge-verdict-{slug}")), label)
+                        .caption(parts::caption(said, ladder, theme))
+                        .tail(parts::radio_mark(on, theme))
+                        .press(ladder, theme)
+                        .aria_toggled(on.into());
+                    items.item(index, row, Role::RadioButton)
+                }),
+        )
 }
 
 fn actions(

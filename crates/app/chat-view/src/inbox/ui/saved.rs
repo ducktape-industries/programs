@@ -74,35 +74,39 @@ pub(crate) fn list(
         return scroll.children(refused).child(empty);
     }
     let count = shown.len();
-    let rows: Vec<AnyElement> = (shown.iter().enumerate())
-        .map(|(at, shown)| {
-            let active = at == desk.saved_cursor;
-            match shown {
-                Shown::Kept(saved) => saved_row(desk, saved, active, cx, theme, ladder),
-                Shown::Removed(saved) => removed_row(saved, active, cx, theme, ladder),
-            }
-        })
-        .collect();
     let list = design::composite(SAVED_LIST, Role::ListBox, words::SAVED_MESSAGES)
         .active(desk.saved_cursor, count)
         .on_move(cx.processor(|desk, at: usize, _, cx| {
             desk.saved_cursor = at;
             cx.notify();
         }))
-        .on_press(cx.processor(|desk, at: usize, _, cx| {
-            desk.open_saved_at(at, cx);
+        .on_press(cx.listener(|desk, press: &design::Press, _, cx| {
+            desk.open_saved_at(press.index, cx);
             cx.notify();
-        }))
-        .build()
-        .mr(-design::size::SCROLLBAR)
-        .children(rows);
+        }));
+    let items = list.items();
+    let rows: Vec<AnyElement> = (shown.iter().enumerate())
+        .map(|(at, shown)| {
+            let active = at == desk.saved_cursor;
+            match shown {
+                Shown::Kept(saved) => {
+                    saved_row(desk, saved, (at, active), &items, cx, theme, ladder)
+                }
+                Shown::Removed(saved) => {
+                    removed_row(saved, (at, active), &items, cx, theme, ladder)
+                }
+            }
+        })
+        .collect();
+    let list = list.build().mr(-design::size::SCROLLBAR).children(rows);
     scroll.children(refused).child(list)
 }
 
 fn saved_row(
     desk: &Inbox,
     saved: &SavedMessage,
-    active: bool,
+    (at, active): (usize, bool),
+    items: &design::Items,
     cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
@@ -114,11 +118,6 @@ fn saved_row(
     let author = desk.names_heard().member(&message.author);
     let agent = names.is_some_and(|names| crate::inbox::agent(names, &message.author));
     let picture = (message.author.account()).and_then(|account| desk.faces.of(account, cx));
-    let opened = room.clone();
-    let open = cx.listener(move |desk, _: &ClickEvent, _, cx| {
-        desk.open_in_chat(&opened, seq, cx);
-        cx.notify();
-    });
     let pointed = room.clone();
     let menu = cx.listener(move |desk, event: &MouseDownEvent, window, cx| {
         desk.open_saved_menu(pointed.clone(), seq, event.position, window, cx)
@@ -214,7 +213,6 @@ fn saved_row(
         .hover(move |style| style.bg(theme_copy.surface_raised))
         .aria_label(words::saved_label(&author, &desk.room_name(&room)))
         .aria_selected(active)
-        .on_click(open)
         .on_mouse_down(MouseButton::Right, menu)
         .child(design::lead(face(
             &author,
@@ -235,12 +233,13 @@ fn saved_row(
                 .children(foot),
         )
         .child(unsave);
-    design::item(row, Role::ListBoxOption, active).into_any_element()
+    items.item(at, row, Role::ListBoxOption).into_any_element()
 }
 
 fn removed_row(
     saved: &SavedMessage,
-    active: bool,
+    (at, active): (usize, bool),
+    items: &design::Items,
     cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
@@ -270,7 +269,7 @@ fn removed_row(
                 .child(words::REMOVED),
         )
         .child(undo);
-    design::item(row, Role::ListBoxOption, active).into_any_element()
+    items.item(at, row, Role::ListBoxOption).into_any_element()
 }
 
 pub(crate) fn over(

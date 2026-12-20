@@ -1,6 +1,5 @@
 //! Desktop device checks, live rooms, discovery and menus.
 use std::ops::Range;
-use std::rc::Rc;
 
 use view::prelude::*;
 use view::{
@@ -1970,10 +1969,14 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
     let active = open.cursor.min(count.saturating_sub(1));
     let lines = lines(open.which, &rows);
     let total = lines.len();
-    let pick = Rc::new(cx.processor(|view: &mut Huddle, index: usize, window, cx| {
+    let pick = cx.processor(|view: &mut Huddle, index: usize, window, cx| {
         closed(view.pick(index, cx), window)
-    }));
-    let pressed = pick.clone();
+    });
+    let composite = design::composite(MENU, Role::Menu, words::menu(open.which))
+        .active(active, count)
+        .on_move(cx.processor(|view: &mut Huddle, index: usize, _, cx| step(view, index, cx)))
+        .on_press(move |press, window, app| pick(press.index, window, app));
+    let items = composite.items();
     let paint = move |range: Range<usize>, _: &mut Window, _: &mut App| {
         range
             .map(|at| match lines[at] {
@@ -1982,10 +1985,7 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
                     .when(at > 0, |head| head.border_t_1().border_color(theme.border))
                     .into_any_element(),
                 Line::Row(index) => {
-                    let pick = pick.clone();
-                    let click = move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                        pick(index, window, app)
-                    };
+                    let click = items.click(index);
                     let row = menu_row(index, &rows[index], index == active, click, &theme);
                     design::item(row, Role::MenuItemRadio, index == active).into_any_element()
                 }
@@ -1997,10 +1997,7 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
             closed(view.close_menu(cx), window);
         }
     });
-    let frame = design::composite(MENU, Role::Menu, words::menu(open.which))
-        .active(active, count)
-        .on_move(cx.processor(|view: &mut Huddle, index: usize, _, cx| step(view, index, cx)))
-        .on_press(move |index, window, app| pressed(index, window, app))
+    let frame = composite
         .build()
         // Escape is the menu's: the overlay around it does not close it again
         .on_key_down(escape)

@@ -226,10 +226,6 @@ fn strip(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
     let shown = view.pages.first().tab();
     let routes = || PAGES.map(|(_, _, route)| route);
     let (moved, pressed) = (routes(), routes());
-    let pages: Vec<Stateful<Div>> = PAGES
-        .into_iter()
-        .map(|(key, label, route)| page_tab(key, label, route, shown, cx, k))
-        .collect();
     let bar = design::composite("explorer-tabs", Role::TabList, "Pages")
         .orientation(design::Orientation::Horizontal)
         .wrap()
@@ -240,12 +236,19 @@ fn strip(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
             }),
         )
         .on_press(
-            cx.processor(move |view: &mut Explorer, index: usize, _, cx| {
-                view.go(pressed[index].clone(), cx)
+            cx.listener(move |view: &mut Explorer, press: &design::Press, _, cx| {
+                view.go(pressed[press.index].clone(), cx)
             }),
-        )
-        .build();
-    design::strip(bar, &k.ladder, &k.theme).children(pages)
+        );
+    let items = bar.items();
+    let pages: Vec<Stateful<Div>> = PAGES
+        .into_iter()
+        .enumerate()
+        .map(|(index, (key, label, route))| {
+            page_tab(key, label, route, shown, items.click(index), k)
+        })
+        .collect();
+    design::strip(bar.build(), &k.ladder, &k.theme).children(pages)
 }
 
 fn page_tab(
@@ -253,13 +256,11 @@ fn page_tab(
     label: &'static str,
     route: Route,
     shown: usize,
-    cx: Cx,
+    click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     k: &Look,
 ) -> Stateful<Div> {
     let chosen = shown == route.tab();
-    let go =
-        cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
     let id = SharedString::from(format!("explorer-tab-{key}"));
-    let tab = design::tab(id, label, chosen, &k.ladder, &k.theme, go).flex_none();
+    let tab = design::tab(id, label, chosen, &k.ladder, &k.theme, click).flex_none();
     design::item(tab, Role::Tab, chosen)
 }
