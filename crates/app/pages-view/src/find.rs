@@ -335,11 +335,11 @@ mod tests {
         pressed(&mut cx, "enter");
         pressed(&mut cx, "enter");
         assert_eq!(found(&cx, &cell), [(0, 3, true)]);
-        assert_eq!(revealed(&mut cx, &pages), Some(9));
+        assert_eq!(revealed(&mut cx, &pages), Some(10), "the cell's table line");
         pressed(&mut cx, "enter");
         assert_eq!(found(&cx, &sized), [(8, 11, true)]);
         assert!(cx.has_text("5 of 5"));
-        assert_eq!(revealed(&mut cx, &pages), Some(13));
+        assert_eq!(revealed(&mut cx, &pages), Some(14));
         pressed(&mut cx, "enter");
         assert_eq!(
             found(&cx, &first),

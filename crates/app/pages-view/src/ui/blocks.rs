@@ -1919,13 +1919,22 @@ mod row_tests {
 
     #[test]
     fn a_caret_sent_to_a_block_the_list_has_not_drawn_lands_in_its_field() {
-        let words: Vec<[String; 2]> = (0..150)
-            .map(|line| [format!("when {line}"), format!("what {line}")])
-            .collect();
-        let cells: Vec<[&str; 2]> = (words.iter())
-            .map(|[when, what]| [when.as_str(), what.as_str()])
-            .collect();
-        let lines: Vec<&[&str]> = cells.iter().map(|cells| cells.as_slice()).collect();
+        let block = |id: u64, kind, text: String, pos: u8| pages::PageBlock {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
+            text,
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let mut blocks = vec![block(pages::TITLE, pages::Kind::Title, "T".into(), 1)];
+        blocks.extend((0..150u8).map(|at| {
+            let words = format!("line {at}");
+            block(5 + u64::from(at), pages::Kind::Paragraph, words, at + 2)
+        }));
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -1935,28 +1944,21 @@ mod row_tests {
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table_of(&lines)), 100));
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, Tree::of(blocks)), 1000));
             cx.notify();
         });
         cx.run_until_parked();
-        cx.update(&pages, |view, _, cx| {
-            let far = (view.doc.as_ref())
-                .and_then(|doc| doc.row(6)?.lines.get(140).map(|(line, _)| *line));
-            view.scroll_to_block(far.expect("the table holds line 140"));
-            cx.notify();
-        });
-        cx.run_until_parked();
-        let title = crate::doc::field_id(pages::TITLE);
+        let far = crate::doc::field_id(145);
         assert!(
-            cx.find(&title).is_none(),
-            "the title is drawn far above the window"
+            cx.find(&far).is_none(),
+            "a block far below the window is drawn"
         );
         cx.update(&pages, |view, _, cx| {
-            view.pending_focus = Some(pages::TITLE);
+            view.pending_focus = Some(145);
             cx.notify();
         });
         cx.run_until_parked();
-        assert_eq!(cx.focused().and_then(Node::key), Some(title.as_str()));
+        assert_eq!(cx.focused().and_then(Node::key), Some(far.as_str()));
     }
 
     #[test]
