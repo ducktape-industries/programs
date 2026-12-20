@@ -489,6 +489,37 @@ fn an_unknown_number_says_so() {
     assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
 }
 
+fn holds(node: &view::wire::Node, key: &str) -> bool {
+    let is_it = node.key() == Some(key);
+    is_it | node.children().iter().any(|child| holds(child, key))
+}
+
+#[test]
+fn the_list_and_an_opened_quickchat_both_reading_each_say_so_in_its_own_pane() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    agents(&cx, &[(TECH, "tech")], None);
+    cx.host().never::<Asked<quickchat::Quickchat>>();
+    cx.open::<Quickchats>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(ORTHORY),
+        chain_id: "duckpond-725bcad1".into(),
+        ..Session::default()
+    });
+    cx.host().stream::<HostRoute>().send("7".into());
+    cx.run_until_parked();
+    for pane in ["quickchats", "quickchat-open"] {
+        assert!(holds(cx.node(pane), "quickchat-reading"), "{pane}");
+    }
+    let read = held.clone();
+    cx.host()
+        .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
+    cx.host().answer_held::<Asked<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
+}
+
 fn row(item: u64, title: &str) -> ListRow {
     ListRow {
         item: item.to_string(),

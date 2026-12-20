@@ -1,5 +1,6 @@
 //! What the view draws: on a desk the quickchats beside the open quickchat or the composer; under
-//! a finger one at a time, the list with the composer under it, or the open quickchat.
+//! a finger one at a time, the list with the composer under it, or the open quickchat. Each pane
+//! is an identified scope (`quickchats`, `quickchat-open`), so an id in one never meets the other's.
 use std::ops::Range;
 
 use quickchat::QuickchatRow;
@@ -23,7 +24,9 @@ impl Render for Quickchats {
                     .border_r_1()
                     .border_color(theme.border);
                 let right = match self.opened {
-                    Some(_) => self.opened_pane(false, ladder, &theme, cx),
+                    Some(_) => self
+                        .opened_pane(false, ladder, &theme, cx)
+                        .into_any_element(),
                     None => div()
                         .size_full()
                         .flex()
@@ -31,7 +34,8 @@ impl Render for Quickchats {
                         .items_center()
                         .justify_center()
                         .p(design::space::BLOCK)
-                        .child(self.composer(ladder, &theme, cx)),
+                        .child(self.composer(ladder, &theme, cx))
+                        .into_any_element(),
                 };
                 div()
                     .size_full()
@@ -39,8 +43,11 @@ impl Render for Quickchats {
                     .flex()
                     .child(list)
                     .child(div().flex_1().min_w_0().h_full().child(right))
+                    .into_any_element()
             }
-            (true, Some(_)) => self.opened_pane(true, ladder, &theme, cx),
+            (true, Some(_)) => self
+                .opened_pane(true, ladder, &theme, cx)
+                .into_any_element(),
             (true, None) => div()
                 .size_full()
                 .min_h(px(0.))
@@ -54,7 +61,8 @@ impl Render for Quickchats {
                         .border_t_1()
                         .border_color(theme.border)
                         .child(self.composer(ladder, &theme, cx)),
-                ),
+                )
+                .into_any_element(),
         };
         div()
             .size_full()
@@ -96,7 +104,7 @@ impl Quickchats {
         ladder: &design::Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let new = (!touch).then(|| {
             let open_none =
                 cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open(None, cx));
@@ -166,6 +174,7 @@ impl Quickchats {
             }
         };
         div()
+            .id("quickchats")
             .h_full()
             .min_h(px(0.))
             .flex()
@@ -304,7 +313,7 @@ impl Quickchats {
         ladder: &design::Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let back = touch.then(|| {
             let back =
                 cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open(None, cx));
@@ -317,9 +326,20 @@ impl Quickchats {
                 back,
             )
         });
-        if let Some(shown) = self.shown().cloned() {
-            return self.quickchat_pane(shown, back, ladder, theme, cx);
-        }
+        let pane = match self.shown().cloned() {
+            Some(shown) => self.quickchat_pane(shown, back, ladder, theme, cx),
+            None => self.unshown_pane(back, ladder, theme, cx),
+        };
+        pane.id("quickchat-open")
+    }
+
+    fn unshown_pane(
+        &mut self,
+        back: Option<impl IntoElement>,
+        ladder: &design::Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let body = match &*self.quickchat {
             Loadable::Failed(refusal) => {
                 let retry =
