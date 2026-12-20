@@ -16,7 +16,7 @@ use crate::{
     rules,
 };
 
-pub(crate) use mls_groups::{commits, key_packages, publish_key_packages, rejoin, welcome};
+pub(crate) use mls_groups::{commits, door, key_packages, publish_key_packages, rejoin, welcome};
 
 pub(crate) const PEOPLE: Admits = Admits::People;
 
@@ -32,6 +32,8 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Rejoin { resource }
         | Op::Archive { resource, .. }
         | Op::Commit { resource, .. }
+        | Op::Enter { resource, .. }
+        | Op::OpenDoor { resource, .. }
         | Op::Delete { resource, .. }
         | Op::Take { resource, .. }
         | Op::Release { resource, .. }
@@ -213,6 +215,27 @@ pub(crate) fn commit(
         bytes,
         welcome,
     )
+}
+
+pub(crate) fn enter(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    root_key: &str,
+    bytes: Vec<u8>,
+) -> Result<(), Error> {
+    crate::opened::may_post(ctx, root_key, sender)?;
+    let readers = || reader_accounts(ctx, root_key);
+    mls_groups::enter::<Legacy>(ctx, root_key, &owner(root_key)?, readers, PEOPLE, bytes)
+}
+
+pub(crate) fn open_door(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    root_key: &str,
+    bytes: Vec<u8>,
+) -> Result<(), Error> {
+    crate::opened::may_post(ctx, root_key, sender)?;
+    mls_groups::open_door::<Legacy>(ctx, root_key, bytes)
 }
 
 pub(crate) fn program_of(root_key: &str) -> Option<String> {

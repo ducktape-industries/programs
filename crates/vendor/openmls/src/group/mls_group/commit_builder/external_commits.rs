@@ -75,6 +75,7 @@ pub struct ExternalCommitBuilder {
     config: MlsGroupJoinConfig,
     validate_lifetimes: LeafNodeLifetimePolicy,
     aad: Vec<u8>,
+    removing: Option<LeafNodeIndex>,
 }
 
 impl MlsGroup {
@@ -122,6 +123,13 @@ impl ExternalCommitBuilder {
         self
     }
 
+    /// Removes this leaf, the joiner's own earlier leaf whatever key it holds,
+    /// in place of the member whose signature key matches the joiner's.
+    pub fn removing(mut self, leaf: Option<LeafNodeIndex>) -> Self {
+        self.removing = leaf;
+        self
+    }
+
     /// Skip the validation of lifetimes in leaf nodes in the ratchet tree.
     /// Note that only the leaf nodes are checked that were never updated.
     ///
@@ -151,6 +159,7 @@ impl ExternalCommitBuilder {
             mut config,
             aad,
             validate_lifetimes,
+            removing,
         } = self;
 
         let group_ciphersuite = verifiable_group_info.ciphersuite();
@@ -259,13 +268,16 @@ impl ExternalCommitBuilder {
         // If there is a group member in the group with the same identity as us,
         // commit a remove proposal.
         let our_signature_key = credential_with_key.signature_key.as_slice();
-        let remove_proposal = public_group.members().find_map(|member| {
-            (member.signature_key == our_signature_key).then_some(Proposal::remove(
-                RemoveProposal {
-                    removed: member.index,
-                },
-            ))
-        });
+        let remove_proposal = match removing {
+            Some(removed) => Some(Proposal::remove(RemoveProposal { removed })),
+            None => public_group.members().find_map(|member| {
+                (member.signature_key == our_signature_key).then_some(Proposal::remove(
+                    RemoveProposal {
+                        removed: member.index,
+                    },
+                ))
+            }),
+        };
 
         let inline_proposals = inline_proposals
             .chain(remove_proposal)

@@ -298,6 +298,21 @@ impl<S: Store> Keys for KeptAt<'_, S> {
         self.kept.change(|member| member.join(&place, &welcome))
     }
 
+    async fn enter(
+        &self,
+        place: String,
+        door: Vec<u8>,
+        own: Option<u32>,
+    ) -> Result<Vec<u8>, Error> {
+        self.kept.change(|member| member.enter(&place, &door, own))
+    }
+
+    async fn door(&self, place: String) -> Result<Vec<u8>, Error> {
+        self.kept
+            .read(|member| member.door(&place))
+            .map_err(refused)
+    }
+
     async fn pending(&self, place: String) -> Result<Option<Vec<u8>>, Error> {
         Ok(self.kept.read(|member| member.pending(&place)))
     }

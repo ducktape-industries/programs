@@ -132,6 +132,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Break { resource, .. }
         | Op::SealGroup { resource }
         | Op::Commit { resource, .. }
+        | Op::Enter { resource, .. }
+        | Op::OpenDoor { resource, .. }
         | Op::Rejoin { resource }
         | Op::PrepareLive { resource }
         | Op::Relay { resource, .. }
@@ -188,6 +190,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Group { resource }
         | Query::Commits { resource, .. }
         | Query::Welcome { resource, .. }
+        | Query::Door { resource }
         | Query::MlsSealed { resource, .. }
         | Query::Label { resource }
         | Query::Parts { resource, .. }

@@ -104,6 +104,8 @@ pub trait Transport {
 
 pub struct Asked<T>(pub T);
 
+pub const UNKNOWN_CALL: &str = "unknown_request";
+
 fn encode<T: BorshSerialize>(value: &T) -> Result<Vec<u8>, Error> {
     borsh::to_vec(value).map_err(|error| Error::new("wrong_state", format!("sealing: {error}")))
 }
@@ -149,7 +151,7 @@ macro_rules! calls {
 
         pub fn read(call: &[u8]) -> Result<Call, Error> {
             Call::try_from_slice(call)
-                .map_err(|_| Error::new("unknown_request", "a call this keeper does not know"))
+                .map_err(|_| Error::new($crate::UNKNOWN_CALL, "a call this keeper does not know"))
         }
 
         pub async fn answer<K: Keys>(keys: &K, call: Call) -> Result<Vec<u8>, Error> {
@@ -224,4 +226,6 @@ calls! {
     Binding => read fn binding(place: String) -> Option<Binding>;
     Share => read fn share(emulation: Vec<u8>) -> Vec<u8>;
     Emulations => read fn emulations() -> Vec<Vec<u8>>;
+    Enter => change fn enter(place: String, door: Vec<u8>, own: Option<u32>) -> Vec<u8>;
+    Door => read fn door(place: String) -> Vec<u8>;
 }

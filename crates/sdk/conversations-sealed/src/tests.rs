@@ -144,3 +144,49 @@ fn a_founder_carries_the_earlier_generations_key_under_the_new_groups_first_key_
         "a link of epoch 0 that is no carry"
     );
 }
+
+fn device(n: u8) -> Target {
+    Target {
+        device: vec![n],
+        mls_signature_key: [n; 32],
+        agreement_key: [0; 32],
+    }
+}
+
+fn seat(target: &Target) -> Option<Leaf> {
+    Some(Leaf {
+        device: target.device.clone(),
+        account: 1,
+        mls_signature_key: target.mls_signature_key,
+        added: 0,
+        rejoining: false,
+    })
+}
+
+#[test]
+fn beside_an_account_leaf_a_seated_device_keeps_its_seat_until_it_reads_through_the_account_leaf() {
+    let (entered, unseated, account) = (device(1), device(2), device(9));
+    let group = Group {
+        group_id: vec![],
+        epoch: 2,
+        leaves: vec![seat(&account), seat(&entered)],
+        behind: false,
+        seated: vec![],
+    };
+    let targets = vec![entered.clone(), unseated.clone()];
+    assert_eq!(
+        seats_kept(&group, targets.clone(), false, [0; 32]),
+        vec![entered.clone()],
+        "another member keeps a device that entered by itself and adds none"
+    );
+    assert_eq!(
+        seats_kept(&group, targets.clone(), true, [7; 32]),
+        vec![entered.clone()],
+        "a device reading by the account leaf keeps its account's other seats"
+    );
+    assert_eq!(
+        seats_kept(&group, targets, true, entered.mls_signature_key),
+        Vec::<Target>::new(),
+        "the device itself lets its own seat go once it reads by the account leaf"
+    );
+}

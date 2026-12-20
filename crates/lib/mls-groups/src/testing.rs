@@ -1,6 +1,6 @@
 //! Test devices for programs that keep MLS groups: an identity registry answering Device, Devices,
-//! Departures and AccountLeaves, and an openmls handset per device that publishes, commits, joins
-//! and speaks.
+//! Departures and AccountLeaves, and an openmls handset per device that publishes, commits, joins,
+//! opens its group's door, enters through one and speaks.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -273,6 +273,43 @@ impl Handset {
             .into_group(&self.provider)
             .unwrap();
         self.group = Some(group);
+    }
+
+    pub fn door(&self) -> Vec<u8> {
+        let group = self.group.as_ref().expect("in a group");
+        let info = group
+            .export_group_info(self.provider.crypto(), &self.signer, true)
+            .unwrap();
+        wire(&info)
+    }
+
+    pub fn enter(&mut self, door: &[u8], removing: Option<u32>) -> Vec<u8> {
+        if let Some(mut old) = self.group.take() {
+            old.delete(self.provider.storage()).unwrap();
+        }
+        let message = MlsMessageIn::tls_deserialize_exact(door).unwrap();
+        let MlsMessageBodyIn::GroupInfo(info) = message.extract() else {
+            panic!("not a GroupInfo");
+        };
+        let config = MlsGroupJoinConfig::builder()
+            .wire_format_policy(MIXED_PLAINTEXT_WIRE_FORMAT_POLICY)
+            .use_ratchet_tree_extension(true)
+            .build();
+        let (provider, signer) = (&self.provider, &self.signer);
+        let (group, bundle) = MlsGroup::external_commit_builder()
+            .with_config(config)
+            .removing(removing.map(LeafNodeIndex::new))
+            .build_group(provider, info, self.credential.clone())
+            .unwrap()
+            .load_psks(provider.storage())
+            .unwrap()
+            .build(provider.rand(), provider.crypto(), signer, |_| true)
+            .unwrap()
+            .finalize(provider)
+            .unwrap();
+        let (commit, _, _) = bundle.into_contents();
+        self.group = Some(group);
+        wire(&commit)
     }
 
     pub fn hear(&mut self, sent: &[u8]) -> Result<Option<Vec<u8>>, String> {

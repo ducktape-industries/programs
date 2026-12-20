@@ -1,6 +1,6 @@
-//! What a program checks of an MLS (RFC 9420) message without the group's tree: a commit's epoch,
-//! committer, adds, removes and path leaf; a KeyPackage's leaf; a PrivateMessage's group and epoch.
-//! It decodes the TLS framing by hand and verifies no signature: the members do.
+//! What a program checks of an MLS (RFC 9420) message without the group's tree: a member's commit
+//! or a new member's external commit, a KeyPackage's leaf, a GroupInfo's and a PrivateMessage's group
+//! and epoch. It decodes the TLS framing by hand and verifies no signature: the members do.
 mod wire;
 
 use std::fmt;
@@ -12,13 +12,16 @@ pub const X25519_SUITE: u16 = 1;
 
 const PUBLIC_MESSAGE: u16 = 1;
 const PRIVATE_MESSAGE: u16 = 2;
+const GROUP_INFO: u16 = 4;
 const MEMBER: u8 = 1;
+const NEW_MEMBER_COMMIT: u8 = 4;
 const APPLICATION: u8 = 1;
 const COMMIT: u8 = 3;
 const BY_VALUE: u8 = 1;
 const BY_REFERENCE: u8 = 2;
 const ADD: u16 = 1;
 const REMOVE: u16 = 3;
+const EXTERNAL_INIT: u16 = 6;
 const BASIC: u16 = 1;
 const FROM_KEY_PACKAGE: u8 = 1;
 const FROM_UPDATE: u8 = 2;
@@ -42,6 +45,8 @@ pub enum Refusal {
     LeafOutsideTree(u32),
     RemovedTwice(u32),
     BlankLeafRemoved(u32),
+    ExternalInitMissing,
+    PathMissing,
 }
 
 impl fmt::Display for Refusal {
@@ -54,7 +59,7 @@ impl fmt::Display for Refusal {
             }
             Refusal::Version(version) => write!(f, "protocol version {version} is not MLS 1.0"),
             Refusal::WireFormat(format) => write!(f, "wire format {format} is not the one asked"),
-            Refusal::Sender(sender) => write!(f, "sender type {sender} is not a member"),
+            Refusal::Sender(sender) => write!(f, "sender type {sender} is not the one asked"),
             Refusal::ContentType(content) => {
                 write!(f, "content type {content} is not the one asked")
             }
@@ -77,6 +82,10 @@ impl fmt::Display for Refusal {
             Refusal::LeafOutsideTree(leaf) => write!(f, "leaf {leaf} is outside the tree"),
             Refusal::RemovedTwice(leaf) => write!(f, "leaf {leaf} is removed twice"),
             Refusal::BlankLeafRemoved(leaf) => write!(f, "leaf {leaf} holds no member"),
+            Refusal::ExternalInitMissing => {
+                write!(f, "an external commit carries no ExternalInit proposal")
+            }
+            Refusal::PathMissing => write!(f, "an external commit carries no path"),
         }
     }
 }
@@ -111,6 +120,20 @@ pub struct Commit {
     pub adds: Vec<Added>,
     pub removes: Vec<u32>,
     pub path_leaf: Option<Leaf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entered {
+    pub group_id: Vec<u8>,
+    pub epoch: u64,
+    pub removes: Vec<u32>,
+    pub leaf: Leaf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupInfo {
+    pub group_id: Vec<u8>,
+    pub epoch: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,6 +183,64 @@ pub fn commit(bytes: &[u8]) -> Result<Commit, Refusal> {
         removes,
         path_leaf,
     })
+}
+
+pub fn external_commit(bytes: &[u8]) -> Result<Entered, Refusal> {
+    let mut reader = Reader::new(bytes);
+    message_header(&mut reader, PUBLIC_MESSAGE)?;
+    let group_id = reader.vector()?.to_vec();
+    let epoch = reader.u64()?;
+    let sender = reader.u8()?;
+    if sender != NEW_MEMBER_COMMIT {
+        return Err(Refusal::Sender(sender));
+    }
+    reader.vector()?;
+    let content = reader.u8()?;
+    if content != COMMIT {
+        return Err(Refusal::ContentType(content));
+    }
+    let mut removes = Vec::new();
+    let mut init = false;
+    let mut proposals = Reader::new(reader.vector()?);
+    while !proposals.is_empty() {
+        external_proposal(&mut proposals, &mut removes, &mut init)?;
+    }
+    if !init {
+        return Err(Refusal::ExternalInitMissing);
+    }
+    if !reader.optional()? {
+        return Err(Refusal::PathMissing);
+    }
+    let leaf = leaf_node(&mut reader)?.0;
+    reader.vector()?;
+    reader.vector()?;
+    reader.vector()?;
+    reader.end()?;
+    Ok(Entered {
+        group_id,
+        epoch,
+        removes,
+        leaf,
+    })
+}
+
+pub fn group_info(bytes: &[u8]) -> Result<GroupInfo, Refusal> {
+    let mut reader = Reader::new(bytes);
+    message_header(&mut reader, GROUP_INFO)?;
+    let version = reader.u16()?;
+    if version != MLS10 {
+        return Err(Refusal::Version(version));
+    }
+    reader.u16()?;
+    let group_id = reader.vector()?.to_vec();
+    let epoch = reader.u64()?;
+    for _ in 0..5 {
+        reader.vector()?;
+    }
+    reader.u32()?;
+    reader.vector()?;
+    reader.end()?;
+    Ok(GroupInfo { group_id, epoch })
 }
 
 pub fn key_package(bytes: &[u8]) -> Result<KeyPackage, Refusal> {
@@ -257,6 +338,27 @@ fn proposal(
                 key_package_bytes,
                 key_package,
             });
+        }
+        REMOVE => removes.push(reader.u32()?),
+        other => return Err(Refusal::ProposalType(other)),
+    }
+    Ok(())
+}
+
+fn external_proposal(
+    reader: &mut Reader,
+    removes: &mut Vec<u32>,
+    init: &mut bool,
+) -> Result<(), Refusal> {
+    match reader.u8()? {
+        BY_VALUE => {}
+        BY_REFERENCE => return Err(Refusal::ProposalByReference),
+        other => return Err(Refusal::ProposalOrRef(other)),
+    }
+    match reader.u16()? {
+        EXTERNAL_INIT => {
+            reader.vector()?;
+            *init = true;
         }
         REMOVE => removes.push(reader.u32()?),
         other => return Err(Refusal::ProposalType(other)),

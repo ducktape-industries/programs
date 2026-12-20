@@ -1882,6 +1882,16 @@
               50,
               "RegisterNaming",
               "Op__RegisterNaming"
+            ],
+            [
+              51,
+              "Enter",
+              "Op__Enter"
+            ],
+            [
+              52,
+              "OpenDoor",
+              "Op__OpenDoor"
             ]
           ]
         }
@@ -2111,6 +2121,25 @@
       }
     ],
     [
+      "Op__Enter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "commit",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__FillDiscussions",
       {
         "struct": {
@@ -2238,6 +2267,25 @@
               [
                 "text",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenDoor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "group_info",
+                "Vec<u8>"
               ]
             ]
           }
@@ -4325,6 +4373,11 @@
               78,
               "Nameable",
               "Query__Nameable"
+            ],
+            [
+              79,
+              "Door",
+              "Query__Door"
             ]
           ]
         }
@@ -4703,6 +4756,21 @@
               [
                 "epoch",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Door",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ]
             ]
           }
@@ -7563,6 +7631,10 @@
               [
                 "mls-departures/",
                 "Vec<(u64, u64)>"
+              ],
+              [
+                "mls-door/",
+                "(u64, Vec<u8>)"
               ]
             ]
           }

@@ -43,6 +43,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::PublishKeyPackages { .. }
         | Op::SealGroup { .. }
         | Op::Commit { .. }
+        | Op::Enter { .. }
+        | Op::OpenDoor { .. }
         | Op::PostMls { .. }
         | Op::PostAccountMls { .. }
         | Op::Rejoin { .. }

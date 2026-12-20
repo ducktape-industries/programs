@@ -225,6 +225,20 @@ pub(crate) fn post_mls() -> Op {
     }
 }
 
+pub(crate) fn enter() -> Op {
+    Op::Enter {
+        resource: sealed_room(),
+        commit: vec![0; 1210],
+    }
+}
+
+pub(crate) fn open_door() -> Op {
+    Op::OpenDoor {
+        resource: sealed_room(),
+        group_info: vec![0; 1650],
+    }
+}
+
 pub(crate) fn rejoin() -> Op {
     Op::Rejoin {
         resource: sealed_room(),
@@ -767,6 +781,12 @@ pub(crate) fn welcome() -> Query {
     Query::Welcome {
         resource: sealed_room(),
         epoch: 1,
+    }
+}
+
+pub(crate) fn door() -> Query {
+    Query::Door {
+        resource: sealed_room(),
     }
 }
 

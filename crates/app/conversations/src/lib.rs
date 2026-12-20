@@ -97,7 +97,7 @@ pub mod tables {
         POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SAVED, SAVED_AT,
         SEALED_BODIES, SWEPT, TAKING_PART, WELCOMES, WORDS, WRAPS,
     };
-    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, PART_HEADS};
+    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, DOORS, PART_HEADS};
 }
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
@@ -315,6 +315,13 @@ pub enum Op {
     RegisterMembers { members: Tags } = 49,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which accounts may be named in one of its resources and of the reply it answers (those of the accounts asked that a message there may mention), asked with the resource's kind and id and the accounts. As a message is posted or edited there, a typed name that resolves to an account it does not answer stays text and a marked mention of one becomes plain text, so the message lands. A program that registers none lets every account be named.", example = examples::register_naming)]
     RegisterNaming { naming: Tags } = 50,
+    #[tool_op(description = "From a reader's device that holds no leaf of a sealed conversation's group: enter it by its own MLS external commit, made from the group's door (Door) at the current epoch. The device must be a live entry of the sender's account under the MLS key its new leaf names, and the commit may remove only that device's own earlier leaf. No other member acts for it.", example = examples::enter)]
+    Enter { resource: Resource, commit: Vec<u8> } = 51,
+    #[tool_op(description = "From a member's device: keep a sealed conversation's door, its group's GroupInfo at the current epoch with the ratchet tree, from which a reader's device outside the group enters it (Enter). A member at the current epoch sends it whenever Door answers none, so the door follows each commit.", example = examples::open_door)]
+    OpenDoor {
+        resource: Resource,
+        group_info: Vec<u8>,
+    } = 52,
 }
 
 #[derive(
@@ -873,6 +880,11 @@ pub enum Query {
         resource: Resource,
         accounts: Vec<AccountNumber>,
     } = 78,
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[reads(state::GROUPS, state::DOORS)]
+    #[tool_query(description = "A sealed group's door: its GroupInfo at the current epoch, from which a reader's device outside the group enters it (Enter); none until a member keeps it for this epoch (OpenDoor).", example = examples::door)]
+    #[reads(state::NAMES)]
+    Door { resource: Resource } = 79,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1338,6 +1350,8 @@ fn op_variants_only_append() {
             "RetireTurns",
             "RegisterMembers",
             "RegisterNaming",
+            "Enter",
+            "OpenDoor",
         ]
     );
 }

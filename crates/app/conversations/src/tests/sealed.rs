@@ -109,6 +109,30 @@ fn post_mls(root_key: &str, message_id: &str, message: Vec<u8>) -> Op {
     }
 }
 
+fn enter_in(root_key: &str, commit: Vec<u8>) -> Op {
+    Op::Enter {
+        resource: room(root_key),
+        commit,
+    }
+}
+
+fn open_door(root_key: &str, group_info: Vec<u8>) -> Op {
+    Op::OpenDoor {
+        resource: room(root_key),
+        group_info,
+    }
+}
+
+fn door_of(chat: &Talk, root_key: &str) -> Option<Vec<u8>> {
+    let asked = Query::Door {
+        resource: room(root_key),
+    };
+    let Reply::Welcome(door) = chat.ask(asked) else {
+        panic!("Door answers Welcome");
+    };
+    door
+}
+
 fn group(chat: &Talk, root_key: &str) -> Option<crate::Group> {
     let asked = Query::Group {
         resource: room(root_key),
@@ -592,6 +616,138 @@ fn a_device_that_cannot_join_asks_to_rejoin_and_is_removed_and_added_again_in_on
     chat.from(&ADA, &ada.key.clone(), post_mls(ROOM, "m1", said.clone()))
         .unwrap();
     assert_eq!(bo.hear(&said).unwrap(), Some(b"back in".to_vec()));
+}
+
+#[test]
+fn a_readers_device_enters_through_the_door_with_no_member_acting_and_reads_and_posts() {
+    let (mut chat, registry) = dm();
+    let (mut ada, mut bo) = joined(&mut chat, &registry);
+    assert_eq!(door_of(&chat, ROOM), None, "no member opened the door yet");
+    let door = bo.door();
+    chat.from(&BO, &bo.key.clone(), open_door(ROOM, door.clone()))
+        .unwrap();
+    assert_eq!(door_of(&chat, ROOM), Some(door.clone()));
+
+    let mut bos_phone = handset(&registry, 2, phone(2));
+    let entered = bos_phone.enter(&door, None);
+    chat.from(&BO, &phone(2), enter_in(ROOM, entered.clone()))
+        .unwrap();
+    let grown = group(&chat, ROOM).unwrap();
+    assert_eq!((grown.epoch, grown.behind), (2, false));
+    assert_eq!(accounts_of(&grown), [Some(1), Some(2), Some(2)]);
+    assert_eq!(
+        door_of(&chat, ROOM),
+        None,
+        "a door opens only at the epoch it was kept for"
+    );
+
+    assert_eq!(ada.hear(&entered), Ok(None));
+    assert_eq!(bo.hear(&entered), Ok(None));
+    let said = bos_phone.say("from my phone");
+    chat.from(&BO, &phone(2), post_mls(ROOM, "m1", said.clone()))
+        .unwrap();
+    assert_eq!(ada.hear(&said), Ok(Some(b"from my phone".to_vec())));
+    let answered = ada.say("seen");
+    chat.from(
+        &ADA,
+        &ada.key.clone(),
+        post_mls(ROOM, "m2", answered.clone()),
+    )
+    .unwrap();
+    assert_eq!(bos_phone.hear(&answered), Ok(Some(b"seen".to_vec())));
+}
+
+#[test]
+fn an_entry_is_taken_only_at_the_current_epoch_from_a_readers_own_device_under_its_own_key() {
+    let (mut chat, registry) = dm();
+    let (_ada, mut bo) = joined(&mut chat, &registry);
+    let door = bo.door();
+
+    let mut stranger = handset(&registry, 3, laptop(3));
+    let outside = stranger.enter(&door, None);
+    assert_eq!(
+        refusal(chat.from(&CY, &laptop(3), enter_in(ROOM, outside))),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        refusal(chat.from(&CY, &laptop(3), open_door(ROOM, door.clone()))),
+        code::UNAUTHORIZED
+    );
+
+    let mut impostor = handset(&registry, 2, tablet(2));
+    let _rightful = handset(&registry, 2, tablet(2));
+    let forged = impostor.enter(&door, None);
+    assert_eq!(
+        refusal(chat.from(&BO, &tablet(2), enter_in(ROOM, forged))),
+        code::INVALID_INPUT,
+        "the leaf signs with another key than identity holds for the device"
+    );
+    assert_eq!(
+        refusal(chat.from(&BO, &tablet(2), open_door(ROOM, door.clone()))),
+        code::UNAUTHORIZED,
+        "only a device holding a leaf opens the door"
+    );
+
+    let mut misnamed = handset(&registry, 2, phone(2));
+    let as_ada = mls_groups::credential(b"net", 1);
+    misnamed.credential.credential = BasicCredential::new(as_ada).into();
+    let renamed = misnamed.enter(&door, None);
+    assert_eq!(
+        refusal(chat.from(&BO, &phone(2), enter_in(ROOM, renamed))),
+        code::INVALID_INPUT,
+        "the leaf names another account"
+    );
+
+    let mut bos_phone = handset(&registry, 2, phone(2));
+    let first = bos_phone.enter(&door, None);
+    chat.from(&BO, &phone(2), enter_in(ROOM, first.clone()))
+        .unwrap();
+    let mut bos_tablet = handset(&registry, 2, tablet(2));
+    let late = bos_tablet.enter(&door, None);
+    assert_eq!(
+        refusal(chat.from(&BO, &tablet(2), enter_in(ROOM, late))),
+        code::WRONG_STATE,
+        "the door was for the epoch before"
+    );
+    assert_eq!(
+        refusal(chat.from(&BO, &bo.key.clone(), open_door(ROOM, door))),
+        code::WRONG_STATE
+    );
+
+    bo.hear(&first).unwrap();
+    let door = bo.door();
+    let resync = bos_phone.enter(&door, None);
+    let phones_key: [u8; 32] = bos_phone.signer.public().try_into().unwrap();
+    let mut held = registry.borrow_mut();
+    held.devices.get_mut(&tablet(2)).unwrap().entries[0].mls_signature_key = phones_key;
+    drop(held);
+    assert_eq!(
+        refusal(chat.from(&BO, &tablet(2), enter_in(ROOM, resync.clone()))),
+        code::UNAUTHORIZED,
+        "an entry removes no leaf but its own device's"
+    );
+
+    chat.from(&BO, &phone(2), enter_in(ROOM, resync.clone()))
+        .unwrap();
+    let again = group(&chat, ROOM).unwrap();
+    assert_eq!(again.epoch, 3);
+    assert_eq!(accounts_of(&again), [Some(1), Some(2), Some(2)]);
+    assert_eq!(again.leaves[2].as_ref().unwrap().added, 2);
+
+    bo.hear(&resync).unwrap();
+    let door = bo.door();
+    let mut rekeyed = handset(&registry, 2, phone(2));
+    let beside = rekeyed.enter(&door, None);
+    assert_eq!(
+        refusal(chat.from(&BO, &phone(2), enter_in(ROOM, beside))),
+        code::WRONG_STATE,
+        "a leaf under the device's older key still seats it"
+    );
+    let rekey = rekeyed.enter(&door, Some(2));
+    chat.from(&BO, &phone(2), enter_in(ROOM, rekey)).unwrap();
+    let renewed = group(&chat, ROOM).unwrap().leaves[2].clone().unwrap();
+    let new_key: [u8; 32] = rekeyed.signer.public().try_into().unwrap();
+    assert_eq!((renewed.added, renewed.mls_signature_key), (3, new_key));
 }
 
 #[test]

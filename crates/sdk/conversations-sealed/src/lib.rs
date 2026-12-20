@@ -1,6 +1,6 @@
-//! A client's side of conversations' sealed conversations over mls-view: each room's group, the
-//! account's device group in identity, and the archive its devices keep of each epoch they enter,
-//! from which another device of the account opens posts from before it joined.
+//! A client's side of conversations' sealed conversations over mls-view: each room's group and its
+//! door, the account's device group in identity, and the archive its devices keep of each epoch they
+//! enter, from which another device of the account opens posts from before it joined.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -322,10 +322,6 @@ impl<C: Client> Program for Sealed<C> {
         if seated.is_some_and(|leaf| leaf.device == account) {
             return adopt::<C>(host, held, place, &resource, group.epoch).await;
         }
-        if held.keys(host).epoch(place.to_owned()).await?.is_some() {
-            return Ok(false);
-        }
-        C::submit(host, Op::Rejoin { resource }).await.taken()?;
         Ok(false)
     }
 
@@ -340,6 +336,40 @@ impl<C: Client> Program for Sealed<C> {
             last_resort: Some(last_resort),
         };
         C::submit(host, op).await.taken()
+    }
+
+    async fn door(host: &C::Host, place: &str) -> Result<Option<Vec<u8>>, Error> {
+        let Place::Room(resource) = place_of::<C>(place) else {
+            return Ok(None);
+        };
+        host.query(conversations::ask::Door { resource }).await
+    }
+
+    async fn open_door(host: &C::Host, place: &str, door: Vec<u8>) -> Result<(), Error> {
+        let Place::Room(resource) = place_of::<C>(place) else {
+            return Ok(());
+        };
+        let op = Op::OpenDoor {
+            resource,
+            group_info: door,
+        };
+        match C::submit(host, op).await {
+            Sent::Taken | Sent::Refused(_) => Ok(()),
+            Sent::Unknown(fault) => Err(fault),
+        }
+    }
+
+    async fn enter(host: &C::Host, place: &str, commit: Vec<u8>) -> Result<mls_view::Entry, Error> {
+        let Place::Room(resource) = place_of::<C>(place) else {
+            return Ok(mls_view::Entry::Refused);
+        };
+        Ok(
+            match C::submit(host, Op::Enter { resource, commit }).await {
+                Sent::Taken => mls_view::Entry::Taken,
+                Sent::Refused(_) => mls_view::Entry::Refused,
+                Sent::Unknown(_) => mls_view::Entry::InDoubt,
+            },
+        )
     }
 
     async fn entered(host: &C::Host, held: &Held<C>, place: &str, epoch: u64) -> Result<(), Error> {
@@ -654,28 +684,20 @@ pub async fn devices<C: Client>(host: &C::Host, held: &Held<C>) -> Result<bool, 
     let targets = mls_view::targets_of::<Sealed<C>>(host, &[held.account], &kinds).await?;
     match device_group(host, &kept, held.account).await? {
         Some(now) => keep::<C>(host, held, &kept, now, &targets).await,
-        None => migrate::<C>(host, held, &kept, &targets).await,
+        None => migrate::<C>(host, held, &kept).await,
     }
 }
 
-async fn migrate<C: Client>(
-    host: &C::Host,
-    held: &Held<C>,
-    kept: &str,
-    targets: &Targets,
-) -> Result<bool, Error> {
+async fn migrate<C: Client>(host: &C::Host, held: &Held<C>, kept: &str) -> Result<bool, Error> {
     let Some((generation, group)) = kept_group::<C>(host, held.account).await? else {
         return found::<C>(host, held, kept, 0, None).await;
     };
     let place = devices_place(kept, held.account, generation);
-    let followed = mls_view::follow(host, held, &place, &group).await?;
-    let mine = mls_view::my_leaf(host, held, &group).await?;
-    let waits = !followed && others_live(&group, mine.map(|(index, ..)| index), targets);
-    if waits {
-        offer::<C>(host, held, kept, targets).await?;
-        return Ok(false);
-    }
-    found::<C>(host, held, kept, generation + 1, Some((generation, place))).await
+    let earlier = match mls_view::follow(host, held, &place, &group).await? {
+        true => Some((generation, place)),
+        false => None,
+    };
+    found::<C>(host, held, kept, generation + 1, earlier).await
 }
 
 async fn keep<C: Client>(
@@ -922,6 +944,7 @@ pub async fn room_plan<C: Client>(
     let mut own_key = None;
     let kept = kept::<C>(host, held).await?;
     let standing = leaf_keys::<C>(host, targets.keys().copied().collect()).await?;
+    let device_key = keys.signature_key().await?;
     for (account, devices) in targets {
         let mine = account == held.account;
         let key = standing.get(&account).copied();
@@ -933,13 +956,15 @@ pub async fn room_plan<C: Client>(
             };
             own_key = moved.as_ref().map(|leaf| leaf.mls_signature_key);
         }
-        match moved {
-            Some(leaf) => wanted.push(leaf),
-            None => wanted.extend(devices.into_iter().map(|target| mls_member::Target {
-                device: target.device,
-                mls_signature_key: target.mls_signature_key,
-            })),
-        }
+        let devices = match &moved {
+            Some(_) => seats_kept(group, devices, mine && shared, device_key),
+            None => devices,
+        };
+        wanted.extend(devices.into_iter().map(|target| mls_member::Target {
+            device: target.device,
+            mls_signature_key: target.mls_signature_key,
+        }));
+        wanted.extend(moved);
     }
     let (mut removes, mut leafless) = mls_member::changes(group, &wanted);
     removes.retain(|index| Some(*index) != own);
@@ -963,6 +988,20 @@ pub async fn room_plan<C: Client>(
         owed,
         rotate,
     })
+}
+
+fn seats_kept(
+    group: &Group,
+    devices: Vec<Target>,
+    by_account_leaf: bool,
+    device_key: [u8; 32],
+) -> Vec<Target> {
+    let seated =
+        |target: &Target| (group.leaves.iter().flatten()).any(|leaf| leaf.device == target.device);
+    let own = |target: &Target| by_account_leaf && target.mls_signature_key == device_key;
+    let kept = devices.into_iter();
+    kept.filter(|target| seated(target) && !own(target))
+        .collect()
 }
 
 async fn holds_any<K: Keys>(keys: &K, devices: &[Target]) -> Result<bool, Error> {

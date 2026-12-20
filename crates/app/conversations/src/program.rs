@@ -193,6 +193,13 @@ impl Program for Conversations {
                 commit,
                 welcome,
             } => crate::sealed::commit(ctx, &sender, &key(&resource)?, commit, welcome),
+            Op::Enter { resource, commit } => {
+                crate::sealed::enter(ctx, &sender, &key(&resource)?, commit)
+            }
+            Op::OpenDoor {
+                resource,
+                group_info,
+            } => crate::sealed::open_door(ctx, &sender, &key(&resource)?, group_info),
             Op::SealDevices { .. } => Err(crate::legacy::moved("FoundDeviceGroup")),
             Op::CommitDevices { .. } => Err(crate::legacy::moved("CommitDeviceGroup")),
             Op::Archive {
@@ -702,6 +709,11 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 Reply::Welcome(crate::sealed::welcome(ctx, &root_key, epoch)?),
                 vec![],
             )
+        }
+        Query::Door { resource } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (Reply::Welcome(crate::sealed::door(ctx, &root_key)?), vec![])
         }
         Query::DeviceGroup { program, account } => (
             Reply::DeviceGroup(crate::legacy::device_group(ctx, &program, account)?),

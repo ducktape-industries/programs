@@ -1,6 +1,6 @@
 //! The program side of MLS groups (RFC 9420) a program keeps beside its own places: leaf tables,
-//! KeyPackages, commits checked by mls-check against identity's device entries, and the standing
-//! of each leaf's account, read from identity and from the departures a group kept at its commit.
+//! KeyPackages, commits and a reader device's own external commit checked by mls-check against
+//! identity's device entries, each group's door (its current GroupInfo), and each leaf's standing.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::identity as role;
@@ -25,6 +25,7 @@ pub const KEY_PACKAGES: Map<[u8; 32], KeyPackageRow> = Map::new("mls-key-package
 pub const DEVICE_KEY_PACKAGES: Set<DevicePackage> = Set::new("mls-device-key-package/");
 pub const COMMITS: Map<(String, u64), Vec<u8>> = Map::new("mls-commit/");
 pub const WELCOMES: Map<(String, u64), Vec<u8>> = Map::new("mls-welcome/");
+pub const DOORS: Map<String, (u64, Vec<u8>)> = Map::new("mls-door/");
 pub const DEPARTURES: Map<String, Vec<(AccountNumber, u64)>> = Map::new("mls-departures/");
 pub const ACCOUNT_POOLS: Map<(String, AccountNumber), AccountPool> = Map::new("mls-account-pool/");
 pub const POOL_UPLOADS: Map<(String, AccountNumber, u64), PoolUpload> =
@@ -1002,6 +1003,119 @@ pub fn commit<R: Registry>(
     group.seated.clear();
     GROUPS.put(ctx, &id, &group);
     keep_departures::<R>(ctx, key, &group)
+}
+
+pub fn enter<R: Registry>(
+    ctx: &ExecCtx,
+    key: &str,
+    program: &::program::ProgramId,
+    readers: impl FnOnce() -> Result<BTreeSet<AccountNumber>, Error>,
+    admits: Admits,
+    bytes: Vec<u8>,
+) -> Result<(), Error> {
+    let id = key.to_owned();
+    let mut group = group_of(ctx, key)?;
+    let read = mls_check::external_commit(&bytes)
+        .map_err(|refused| invalid(format!("the external commit does not read: {refused}")))?;
+    if read.group_id != group.group_id {
+        return Err(invalid(format!(
+            "the external commit is for another group than {key}'s"
+        )));
+    }
+    if read.epoch != group.epoch {
+        return Err(wrong_state(format!(
+            "{key} is at epoch {}, not {}: enter through its door at the current epoch",
+            group.epoch, read.epoch
+        )));
+    }
+    let account = ctx.sender_account()?;
+    if !readers()?.contains(&account) {
+        return Err(unauthorized(format!(
+            "account {account} does not read {key}: only a reader's device enters it"
+        )));
+    }
+    let device = ctx.env().signer()?;
+    let Some((holder, mls_signature_key)) = entry::<R>(ctx, &device, program, admits)? else {
+        return Err(unauthorized(
+            "this frame's key has no live entry for this program: a device enters under the MLS key identity holds for it",
+        ));
+    };
+    if holder != account || read.leaf.signature_key != mls_signature_key.as_slice() {
+        return Err(invalid(
+            "the entering leaf's signature key is not this device's MLS key in identity",
+        ));
+    }
+    if read.leaf.identity != credential(&ctx.env().chain_id, account) {
+        return Err(invalid(
+            "the entering leaf's basic credential is not this network and account (mls_groups::credential)",
+        ));
+    }
+    for removed in &read.removes {
+        let own = (group.leaves.get(*removed as usize).cloned().flatten())
+            .is_some_and(|leaf| leaf.device == device);
+        if !own {
+            return Err(unauthorized(format!(
+                "leaf {removed} is not this device's: an external commit removes only the entering device's own earlier leaf"
+            )));
+        }
+    }
+    let still_seated = (group.leaves.iter().enumerate()).any(|(index, leaf)| {
+        let removed = read.removes.contains(&(index as u32));
+        !removed && leaf.as_ref().is_some_and(|leaf| leaf.device == device)
+    });
+    if still_seated {
+        return Err(wrong_state(format!(
+            "this device already holds a leaf of {key}: it reads on from it, or removes it in its external commit"
+        )));
+    }
+    let leaf = Leaf {
+        device: device.clone(),
+        account,
+        mls_signature_key,
+        added: group.epoch,
+        rejoining: false,
+    };
+    mls_check::place(&mut group.leaves, &read.removes, [leaf]).map_err(|refused| {
+        invalid(format!(
+            "the external commit's leaf does not place: {refused}"
+        ))
+    })?;
+    COMMITS.put(ctx, &(id.clone(), group.epoch), &bytes);
+    DEVICE_GROUPS.insert(ctx, &(device, id.clone()));
+    group.epoch += 1;
+    group.seated.retain(|seated| *seated != account);
+    GROUPS.put(ctx, &id, &group);
+    keep_departures::<R>(ctx, key, &group)
+}
+
+pub fn open_door<R: Registry>(ctx: &ExecCtx, key: &str, bytes: Vec<u8>) -> Result<(), Error> {
+    let group = group_of(ctx, key)?;
+    member::<R>(ctx, key, &group)?;
+    let read = mls_check::group_info(&bytes)
+        .map_err(|refused| invalid(format!("the GroupInfo does not read: {refused}")))?;
+    if read.group_id != group.group_id {
+        return Err(invalid(format!(
+            "the GroupInfo is for another group than {key}'s"
+        )));
+    }
+    if read.epoch != group.epoch {
+        return Err(wrong_state(format!(
+            "{key} is at epoch {}, not {}: open its door at the current epoch",
+            group.epoch, read.epoch
+        )));
+    }
+    DOORS.put(ctx, &key.to_owned(), &(read.epoch, bytes));
+    Ok(())
+}
+
+pub fn door(ctx: &QueryCtx, key: &str) -> Result<Option<Vec<u8>>, Error> {
+    let Some(group) = group(ctx, key)? else {
+        return Ok(None);
+    };
+    let door = DOORS.get(ctx, &key.to_owned())?;
+    Ok(door
+        .filter(|(epoch, _)| *epoch == group.epoch)
+        .map(|(_, bytes)| bytes))
 }
 
 pub fn rejoin(ctx: &ExecCtx, key: &str) -> Result<(), Error> {

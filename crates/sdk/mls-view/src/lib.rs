@@ -1,6 +1,6 @@
 //! The device side of a program's MLS groups (J-997): this device's member behind mls-keys' `Keys`,
-//! its device entry and KeyPackages published, and each place's group founded, joined and followed
-//! commit by commit, the same for every program that keeps groups by mls-groups, in a view or a node.
+//! its device entry and KeyPackages published, and each place's group founded, joined by a Welcome or
+//! entered through the group's door, and followed commit by commit, in a view or a node.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -94,6 +94,33 @@ pub trait Program: 'static {
     {
         async { Ok(()) }
     }
+    fn door(
+        _host: &Self::Host,
+        _place: &str,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Error>> {
+        async { Ok(None) }
+    }
+    fn open_door(
+        _host: &Self::Host,
+        _place: &str,
+        _door: Vec<u8>,
+    ) -> impl Future<Output = Result<(), Error>> {
+        async { Ok(()) }
+    }
+    fn enter(
+        _host: &Self::Host,
+        _place: &str,
+        _commit: Vec<u8>,
+    ) -> impl Future<Output = Result<Entry, Error>> {
+        async { Ok(Entry::Refused) }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Taken,
+    Refused,
+    InDoubt,
 }
 
 pub struct Held<G: Program> {
@@ -365,7 +392,7 @@ pub async fn join<G: Program>(
     let keys = held.keys(host);
     let Some((leaf, added, false)) = my_leaf(host, held, group).await? else {
         keys.forget(place.to_owned()).await?;
-        return Ok(false);
+        return enter(host, held, place, group).await;
     };
     let local = keys.epoch(place.to_owned()).await?;
     let stale = keys.leaf(place.to_owned()).await? != Some(leaf);
@@ -373,19 +400,98 @@ pub async fn join<G: Program>(
     if entered_already {
         return Ok(true);
     }
-    let Some(welcome) = G::welcome(host, place, added).await? else {
-        return Ok(false);
+    let welcomed = match G::welcome(host, place, added).await? {
+        Some(welcome) => {
+            keys.join(place.to_owned(), welcome).await.is_ok()
+                || G::recover(host, held, place, group).await?
+        }
+        None => false,
     };
-    let joined = keys.join(place.to_owned(), welcome).await.is_ok();
-    let entered = joined || G::recover(host, held, place, group).await?;
-    if !entered {
-        return Ok(false);
+    if !welcomed {
+        return enter(host, held, place, group).await;
     }
-    let entered = keys.epoch(place.to_owned()).await?;
-    if let Some(epoch) = entered {
+    if let Some(epoch) = keys.epoch(place.to_owned()).await? {
         G::entered(host, held, place, epoch).await?;
     }
     Ok(true)
+}
+
+async fn own_leaf<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    group: &Group,
+) -> Result<Option<u32>, Error> {
+    let key = held.keys(host).signature_key().await?;
+    let leaves = group.leaves.iter().enumerate();
+    let mine: Vec<(u32, &mls_groups::Leaf)> = leaves
+        .filter_map(|(index, leaf)| Some((index as u32, leaf.as_ref()?)))
+        .filter(|(_, leaf)| leaf.account == held.account)
+        .collect();
+    if let Some((index, _)) = mine.iter().find(|(_, leaf)| leaf.mls_signature_key == key) {
+        return Ok(Some(*index));
+    }
+    if mine.is_empty() {
+        return Ok(None);
+    }
+    let kinds = [<G::Host as Device>::KIND];
+    let targets = targets_of::<G>(host, &[held.account], &kinds).await?;
+    let mut devices = targets.get(&held.account).into_iter().flatten();
+    let Some(device) = devices.find(|target| target.mls_signature_key == key) else {
+        return Ok(None);
+    };
+    let seat = mine.iter().find(|(_, leaf)| leaf.device == device.device);
+    Ok(seat.map(|(index, _)| *index))
+}
+
+async fn enter<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    group: &Group,
+) -> Result<bool, Error> {
+    let Some(door) = G::door(host, place).await? else {
+        return Ok(false);
+    };
+    let own = own_leaf(host, held, group).await?;
+    let keys = held.keys(host);
+    let commit = match keys.enter(place.to_owned(), door, own).await {
+        Err(fault) if fault.code == mls_keys::UNKNOWN_CALL => return Ok(false),
+        entering => entering?,
+    };
+    match G::enter(host, place, commit).await? {
+        Entry::Taken => {
+            keys.settle(place.to_owned(), true).await?;
+            if let Some(epoch) = keys.epoch(place.to_owned()).await? {
+                G::entered(host, held, place, epoch).await?;
+            }
+            Ok(true)
+        }
+        Entry::Refused => {
+            keys.forget(place.to_owned()).await?;
+            Ok(false)
+        }
+        Entry::InDoubt => Ok(false),
+    }
+}
+
+pub async fn keep_door<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    group: &Group,
+) -> Result<(), Error> {
+    let keys = held.keys(host);
+    if keys.epoch(place.to_owned()).await? != Some(group.epoch) {
+        return Ok(());
+    }
+    if G::door(host, place).await?.is_some() {
+        return Ok(());
+    }
+    let door = match keys.door(place.to_owned()).await {
+        Err(fault) if fault.code == mls_keys::UNKNOWN_CALL => return Ok(()),
+        door => door?,
+    };
+    G::open_door(host, place, door).await
 }
 
 pub async fn apply<G: Program>(
@@ -416,12 +522,18 @@ pub async fn apply<G: Program>(
             let heard = match heard {
                 Ok(heard) => heard,
                 Err(fault) => {
-                    let Some(resumed) = recovered(host, held, place, at).await? else {
-                        return fault.map_or(Ok(false), Err);
+                    if let Some(resumed) = recovered(host, held, place, at).await? {
+                        at = resumed;
+                        G::entered(host, held, place, at).await?;
+                        break;
+                    }
+                    return match fault {
+                        Some(fault) => Err(fault),
+                        None => match G::group(host, place).await? {
+                            Some(group) => enter(host, held, place, &group).await,
+                            None => Ok(false),
+                        },
                     };
-                    at = resumed;
-                    G::entered(host, held, place, at).await?;
-                    break;
                 }
             };
             if matches!(heard, Heard::Removed) {

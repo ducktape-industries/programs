@@ -86,6 +86,7 @@ pub(crate) fn seal_moved(
     let id = stored.resource(&crate::place::resource(channel)).key();
     let epoch = conversations::tables::ROOM_EPOCHS.key(&id);
     let group = conversations::tables::GROUPS.key(&id);
+    let door = conversations::tables::DOORS.key(&id);
     let wraps = trimmed(
         conversations::tables::WRAPS.key(&(id.clone(), [0u8; 32], 0u64)),
         40,
@@ -93,7 +94,11 @@ pub(crate) fn seal_moved(
     let commits = trimmed(conversations::tables::COMMITS.key(&(id, 0u64)), 8);
     devices_moved(heard)
         || heard.talk_keys().iter().any(|key| {
-            *key == epoch || *key == group || key.starts_with(&wraps) || key.starts_with(&commits)
+            *key == epoch
+                || *key == group
+                || *key == door
+                || key.starts_with(&wraps)
+                || key.starts_with(&commits)
         })
 }
 

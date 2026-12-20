@@ -37,6 +37,9 @@ struct Fake {
     commits: RefCell<Vec<(u64, Vec<u8>)>>,
     group: RefCell<Option<Group>>,
     keeper_fails_to_hear: Cell<bool>,
+    door: RefCell<Option<Vec<u8>>>,
+    entered: RefCell<Vec<Vec<u8>>>,
+    keeper_knows_no_doors: Cell<bool>,
 }
 
 impl Store for Fake {
@@ -124,6 +127,16 @@ impl<'a> mls_keys::Transport for Keeper<'a> {
         let hear = matches!(call, mls_keys::Call::Hear { .. });
         if hear && self.store.keeper_fails_to_hear.get() {
             return Err(Error::new("unavailable", "the keeper did not answer"));
+        }
+        let doors = matches!(
+            call,
+            mls_keys::Call::Enter { .. } | mls_keys::Call::Door { .. }
+        );
+        if doors && self.store.keeper_knows_no_doors.get() {
+            return Err(Error::new(
+                mls_keys::UNKNOWN_CALL,
+                "an earlier app's keeper",
+            ));
         }
         mls_keys::answer(&self.kept.at(self.store), call).await
     }
@@ -306,4 +319,237 @@ fn a_keeper_that_fails_to_answer_a_commit_is_an_error_never_an_unfollowed_group(
         fault.code, "unavailable",
         "a failed call says nothing of the group, so nothing founds on it"
     );
+}
+
+struct Doors;
+
+impl Program for Doors {
+    const PROGRAM: &str = "test";
+    type Local = ();
+    type Host = Fake;
+    type Kept = mls_keys::Kept;
+    type Keys<'a> = mls_keys::Asked<Keeper<'a>>;
+
+    fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
+        Devices::group_id(chain, place)
+    }
+
+    async fn open(host: &Fake, chain: Vec<u8>, account: u64) -> Result<mls_keys::Kept, Error> {
+        Devices::open(host, chain, account).await
+    }
+
+    fn keys<'a>(host: &'a Fake, kept: &'a mls_keys::Kept) -> mls_keys::Asked<Keeper<'a>> {
+        Devices::keys(host, kept)
+    }
+
+    async fn group(host: &Fake, place: &str) -> Result<Option<Group>, Error> {
+        Devices::group(host, place).await
+    }
+
+    async fn welcome(host: &Fake, place: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
+        Devices::welcome(host, place, epoch).await
+    }
+
+    async fn commits(
+        host: &Fake,
+        place: &str,
+        from: u64,
+        limit: u32,
+    ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+        Devices::commits(host, place, from, limit).await
+    }
+
+    async fn key_packages(host: &Fake, devices: Vec<Vec<u8>>) -> Result<Vec<Add>, Error> {
+        Devices::key_packages(host, devices).await
+    }
+
+    async fn recover(
+        _host: &Fake,
+        _held: &Held<Self>,
+        _place: &str,
+        _group: &Group,
+    ) -> Result<bool, Error> {
+        Ok(false)
+    }
+
+    async fn publish_key_packages(
+        _host: &Fake,
+        _key_packages: Vec<Vec<u8>>,
+        _last_resort: Vec<u8>,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn door(host: &Fake, _place: &str) -> Result<Option<Vec<u8>>, Error> {
+        Ok(host.door.borrow().clone())
+    }
+
+    async fn enter(host: &Fake, _place: &str, commit: Vec<u8>) -> Result<Entry, Error> {
+        host.entered.borrow_mut().push(commit);
+        Ok(Entry::Taken)
+    }
+}
+
+fn held_at(host: &Fake, account: u64) -> Held<Doors> {
+    let kept = block_on(Doors::open(host, b"net".to_vec(), account)).unwrap();
+    Held::<Doors> {
+        chain: b"net".to_vec(),
+        account,
+        kept,
+        local: (),
+    }
+}
+
+fn outside(group_id: Vec<u8>) -> Group {
+    Group {
+        group_id,
+        epoch: 0,
+        leaves: vec![leaf(1, 1, 1)],
+        behind: false,
+        seated: vec![],
+    }
+}
+
+fn joined(host: &Fake, held: &Held<Doors>, group: &Group) -> bool {
+    let keys = held.keys(host);
+    block_on(async {
+        let turn = keys.turn().await?;
+        let joined = join::<Doors>(host, held, PLACE, group).await;
+        turn.end().await?;
+        joined
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_device_with_no_leaf_enters_through_the_door_and_no_member_acts_for_it() {
+    let (founder, joiner) = (Fake::default(), Fake::default());
+    let ada = held_at(&founder, 1);
+    let bo = held_at(&joiner, 2);
+    let door = block_on(async {
+        let keys = ada.keys(&founder);
+        let turn = keys.turn().await?;
+        let founded = keys.found(PLACE.to_owned()).await;
+        turn.end().await?;
+        founded?;
+        keys.door(PLACE.to_owned()).await
+    })
+    .unwrap();
+    *joiner.door.borrow_mut() = Some(door);
+
+    assert!(joined(
+        &joiner,
+        &bo,
+        &outside(Doors::group_id(b"net", PLACE))
+    ));
+    assert_eq!(
+        block_on(bo.keys(&joiner).epoch(PLACE.to_owned())).unwrap(),
+        Some(1)
+    );
+    let entered = joiner.entered.borrow().clone();
+    assert_eq!(
+        entered.len(),
+        1,
+        "one external commit, sent by the device itself"
+    );
+    let heard = block_on(async {
+        let keys = ada.keys(&founder);
+        let turn = keys.turn().await?;
+        let heard = keys.hear(PLACE.to_owned(), entered[0].clone()).await;
+        turn.end().await?;
+        heard
+    })
+    .unwrap();
+    assert_eq!(heard, mls_keys::Heard::Moved);
+    assert_eq!(
+        block_on(ada.keys(&founder).epoch(PLACE.to_owned())).unwrap(),
+        Some(1)
+    );
+}
+
+fn founded_door(host: &Fake, held: &Held<Doors>) -> Vec<u8> {
+    let keys = held.keys(host);
+    block_on(async {
+        let turn = keys.turn().await?;
+        let founded = keys.found(PLACE.to_owned()).await;
+        turn.end().await?;
+        founded?;
+        keys.door(PLACE.to_owned()).await
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_commit_this_device_cannot_hear_and_nothing_recovers_enters_the_group_again_by_its_door() {
+    let stuck = Fake::default();
+    let ada = held_at(&stuck, 1);
+    let door = founded_door(&stuck, &ada);
+    let key = block_on(ada.keys(&stuck).signature_key()).unwrap();
+    *stuck.group.borrow_mut() = Some(Group {
+        group_id: Doors::group_id(b"net", PLACE),
+        epoch: 1,
+        leaves: vec![Some(Leaf {
+            device: vec![1],
+            account: 1,
+            mls_signature_key: key,
+            added: 0,
+            rejoining: false,
+        })],
+        behind: false,
+        seated: vec![],
+    });
+    stuck.commits.borrow_mut().push((0, vec![0xde, 0xad]));
+    *stuck.door.borrow_mut() = Some(door);
+    let reached = block_on(async {
+        let keys = ada.keys(&stuck);
+        let turn = keys.turn().await?;
+        let reached = apply::<Doors>(&stuck, &ada, PLACE, 0, 1).await;
+        turn.end().await?;
+        reached
+    })
+    .unwrap();
+    assert!(reached, "the device reads on from where it entered");
+    assert_eq!(
+        stuck.entered.borrow().len(),
+        1,
+        "one external commit, sent by the device itself, where it once asked another to rejoin it"
+    );
+    assert_eq!(
+        block_on(ada.keys(&stuck).epoch(PLACE.to_owned())).unwrap(),
+        Some(1)
+    );
+}
+
+#[test]
+fn on_an_earlier_app_that_knows_no_doors_a_device_stays_out_and_nothing_fails() {
+    let (founder, joiner) = (Fake::default(), Fake::default());
+    let ada = held_at(&founder, 1);
+    let bo = held_at(&joiner, 2);
+    *joiner.door.borrow_mut() = Some(founded_door(&founder, &ada));
+    joiner.keeper_knows_no_doors.set(true);
+    assert!(!joined(
+        &joiner,
+        &bo,
+        &outside(Doors::group_id(b"net", PLACE))
+    ));
+    assert!(joiner.entered.borrow().is_empty());
+    founder.keeper_knows_no_doors.set(true);
+    let group = Group {
+        epoch: 0,
+        ..outside(Doors::group_id(b"net", PLACE))
+    };
+    let kept = block_on(keep_door::<Doors>(&founder, &ada, PLACE, &group));
+    assert_eq!(kept.ok(), Some(()), "a member on an earlier app reads on");
+}
+
+#[test]
+fn a_device_with_no_leaf_and_no_door_yet_stays_out_and_sends_nothing() {
+    let joiner = Fake::default();
+    let bo = held_at(&joiner, 2);
+    assert!(!joined(
+        &joiner,
+        &bo,
+        &outside(Doors::group_id(b"net", PLACE))
+    ));
+    assert!(joiner.entered.borrow().is_empty());
 }
