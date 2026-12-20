@@ -28,7 +28,10 @@ file.read None ReadFile -> Vec<u8>
 file.release None Vec<u64> -> ()
 file.save None SaveFile -> bool
 host.act_asks None () -> ActAsk
+host.act_ran None ActRan -> ()
+host.act_runs None () -> ActRun
 host.acted None ActAnswer -> ()
+host.acts None ActsOffered -> ()
 host.badge None i64 -> ()
 host.create_asks None () -> CreateAsk
 host.created None CreateAnswer -> ()
@@ -173,13 +176,22 @@ voice.send None VoiceSend -> ()
 (u64, u64) = Tuple { elements: ["u64", "u64"] }
 ActAnswer = Struct { fields: NamedFields([("ask", "u64"), ("outcome", "Acted")]) }
 ActAsk = Struct { fields: NamedFields([("ask", "u64"), ("item", "String"), ("action", "String")]) }
+ActInput = Struct { fields: NamedFields([("name", "String"), ("about", "String")]) }
+ActOffer = Struct { fields: NamedFields([("key", "u64"), ("target", "String"), ("name", "String"), ("place", "String"), ("inputs", "Vec<ActInput>")]) }
 ActOn = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("link", "String"), ("action", "String")]) }
+ActOutcome = Enum { tag_width: 1, variants: [(0, "Done", "ActOutcome__Done"), (1, "Refused", "ActOutcome__Refused"), (2, "Cancelled", "ActOutcome__Cancelled")] }
+ActOutcome__Cancelled = Struct { fields: Empty }
+ActOutcome__Done = Struct { fields: UnnamedFields(["String"]) }
+ActOutcome__Refused = Struct { fields: UnnamedFields(["String"]) }
+ActRan = Struct { fields: NamedFields([("run", "u64"), ("outcome", "ActOutcome")]) }
+ActRun = Struct { fields: NamedFields([("run", "u64"), ("key", "u64"), ("values", "Vec<String>")]) }
 Actable = Struct { fields: NamedFields([("program", "String"), ("action", "String")]) }
 Actables = Struct { fields: NamedFields([("rows", "Vec<Actable>")]) }
 Acted = Enum { tag_width: 1, variants: [(0, "Done", "Acted__Done"), (1, "Refused", "Acted__Refused"), (2, "Cancelled", "Acted__Cancelled")] }
 Acted__Cancelled = Struct { fields: Empty }
 Acted__Done = Struct { fields: Empty }
 Acted__Refused = Struct { fields: UnnamedFields(["String"]) }
+ActsOffered = Struct { fields: NamedFields([("whole", "bool"), ("put", "Vec<ActOffer>"), ("gone", "Vec<u64>")]) }
 Addressed = Struct { fields: NamedFields([("account", "u64"), ("kind", "String"), ("payload", "Vec<u8>")]) }
 Answered = Struct { fields: NamedFields([("tag", "String"), ("key", "String"), ("text", "String")]) }
 Ask = Struct { fields: NamedFields([("halo_after", "Option<HaloKey>"), ("halo_limit", "u32"), ("peer_after", "Option<Vec<u8>>"), ("peer_limit", "u32"), ("egress_after", "Option<String>"), ("egress_limit", "u32")]) }
@@ -564,6 +576,8 @@ Value__Program = Struct { fields: UnnamedFields(["String"]) }
 Value__Text = Struct { fields: UnnamedFields(["String"]) }
 Value__Time = Struct { fields: UnnamedFields(["u64"]) }
 Vec<(u64, u64)> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "(u64, u64)" }
+Vec<ActInput> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ActInput" }
+Vec<ActOffer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ActOffer" }
 Vec<Actable> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Actable" }
 Vec<AudioDevice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "AudioDevice" }
 Vec<Block> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Block" }

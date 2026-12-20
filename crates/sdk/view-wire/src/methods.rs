@@ -2532,6 +2532,12 @@ methods! {
     /// `invite.device`: a fresh device invite to the node in hand, once (never retried); refused
     /// `invite_unsupported` by a host that holds no access info for it.
     InviteDevice, "invite.device", (), DeviceInvite;
+    /// `host.acts`: what this view offers to run now ([`ActsOffered`]), each act under a key of the view's own that names one target and one action and is never used for another: its whole list first, then what changed. The app lists them beside its own commands in Spotlight and its gateway, under this view's network and account, and drops them when the view goes or its connection moves. A view sends it only where [`Hosted::has`] names it; `unknown_request` before.
+    OfferActs, "host.acts", ActsOffered, ();
+    /// `host.act_runs`: a subscription to the runs of this view's offered acts ([`ActRun`]), each handed once, to the subscription open when it was asked: a later subscription is never handed it again. `unknown_request` before.
+    WatchActRuns, "host.act_runs", (), ActRun;
+    /// `host.act_ran`: this view's one answer to a run, once its act is done or refused ([`ActRan`]). A run whose view, connection or subscription ends first reads to its asker as not confirmed, and an answer after that is dropped. `unknown_request` before.
+    AnswerActRun, "host.act_ran", ActRan, ();
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.
@@ -2738,6 +2744,80 @@ pub struct ActAsk {
 pub struct ActAnswer {
     pub ask: u64,
     pub outcome: Acted,
+}
+
+/// What a view offers to run now: with `whole`, `put` is every act it offers, in place of its
+/// last list, and `gone` is empty; without, `put` adds acts or replaces them by key and `gone`
+/// names the keys it no longer offers.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActsOffered {
+    pub whole: bool,
+    pub put: Vec<ActOffer>,
+    pub gone: Vec<u64>,
+}
+
+/// One act a view offers: its key, what it acts on and what it does, in the reader's words
+/// (`QA`, `Unstar`), where that sits in the view (`Desk`), and the text it asks for first, in order.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActOffer {
+    pub key: u64,
+    pub target: String,
+    pub name: String,
+    pub place: String,
+    pub inputs: Vec<ActInput>,
+}
+
+/// One text an act asks for: its name and what to write there.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActInput {
+    pub name: String,
+    pub about: String,
+}
+
+/// One run of an offered act handed its view: its number, which `host.act_ran` names, the act's
+/// key and a value for each of its inputs, in order.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActRun {
+    pub run: u64,
+    pub key: u64,
+    pub values: Vec<String>,
+}
+
+/// A view's one answer to a run.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ActRan {
+    pub run: u64,
+    pub outcome: ActOutcome,
+}
+
+/// How a run ended, as its view says.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum ActOutcome {
+    /// Done: what came of it, in one line of the reader's words.
+    Done(String),
+    /// Not done: its reason, in the reader's words.
+    Refused(String),
+    /// Not done: the person let it go.
+    #[default]
+    Cancelled,
 }
 
 /// A link to open, with the opener's own number for it.

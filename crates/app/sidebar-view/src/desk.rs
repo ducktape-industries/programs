@@ -84,6 +84,10 @@ impl Sharing for crate::Sidebar {
         &mut self.shared
     }
 
+    fn shared_loaded(&mut self, cx: &mut Context<Self>) {
+        self.offer_acts(cx);
+    }
+
     fn shared_changed(&mut self, keys: Vec<String>, cx: &mut Context<Self>) {
         if !keys.iter().any(|key| key.starts_with("desk/")) {
             return;
@@ -102,7 +106,7 @@ impl Sharing for crate::Sidebar {
         }
         self.ask_titles(cx);
         self.settle_items(cx);
-        self.offer_findable(cx);
+        self.offer(cx);
         self.settle(cx);
         let tidy_moved =
             (keys.iter()).any(|key| [tidy::TIDIER, tidy::TIDYING].contains(&key.as_str()));

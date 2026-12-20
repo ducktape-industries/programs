@@ -1,6 +1,7 @@
 //! The sidebar: Desk on top, the user's one list of starred items pinned over what they opened and
 //! what they were told of; then Workspace, the network's one hierarchy and the reader's direct
 //! rooms, or Resources, every program on the rail with its Ungrouped and list.
+mod acts;
 mod desk;
 mod involved;
 mod model;
@@ -27,13 +28,13 @@ use programs::Programs;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
-    ActOn, Actables, Acted, BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable,
-    FolderAsk, FolderListing, FolderPage, FolderRow, HostSession, Hosted, ItemsOf, ListAsk,
-    Listing, Method, SetSlotFindable, SlotAct, SlotCreate, SlotEndings, SlotFindable,
-    SlotFolderList, SlotItem, SlotItemsOf, SlotList, SlotRail, SlotRow, SlotShowing, SlotTitles,
-    SlotWindows, StoreChanges, TitleAsk, Titles, WatchSlotActables, WatchSlotCreatables,
-    WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail, WatchSlotShowing,
-    WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows, refusal,
+    BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable, FolderAsk, FolderListing,
+    FolderPage, FolderRow, HostSession, Hosted, ItemsOf, ListAsk, Listing, Method, SetSlotFindable,
+    SlotCreate, SlotEndings, SlotFindable, SlotFolderList, SlotItem, SlotItemsOf, SlotList,
+    SlotRail, SlotRow, SlotShowing, SlotTitles, SlotWindows, StoreChanges, TitleAsk, Titles,
+    WatchSlotCreatables, WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail,
+    WatchSlotShowing, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows,
+    refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -109,7 +110,7 @@ pub struct Sidebar {
     #[serde(skip)]
     creatables: Creatables,
     #[serde(skip)]
-    actables: Actables,
+    acts: view::acts::Acts,
     #[serde(skip)]
     opens_tagged: bool,
     #[serde(skip)]
@@ -178,7 +179,6 @@ const UNLISTED: &str = "This program keeps no list now.";
 const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading";
 const MORE: &str = "Show more";
-const NOT_HEARD: &str = "The item's view did not answer.";
 const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
@@ -274,7 +274,6 @@ pub(crate) enum Offer {
     Delete,
     Desk,
     Star,
-    Act(usize),
     File,
     Leave,
     Stay,
@@ -400,6 +399,7 @@ impl View for Sidebar {
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        view::acts::Acts::start(cx, |view| &mut view.acts, Self::ran);
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
                 view.share(files_sealed::settings::Seat::of(&session), cx);
@@ -409,7 +409,8 @@ impl View for Sidebar {
                     view.read_renames(cx);
                 }
                 view.seated(session.signer, session.account, cx);
-                view.offer_findable(cx);
+                view.acts.moved();
+                view.offer(cx);
                 cx.notify();
             }
         })
@@ -576,6 +577,7 @@ impl Sidebar {
                 view.settle(cx);
                 view.ask_titles(cx);
                 view.asked_here(asked, cx);
+                view.offer_acts(cx);
             });
         })
         .detach();
@@ -624,7 +626,7 @@ impl Sidebar {
                 view.rows.kept(kept);
                 view.ask_titles(cx);
                 view.settle_items(cx);
-                view.offer_findable(cx);
+                view.offer(cx);
                 cx.notify();
             });
         })
@@ -808,8 +810,8 @@ impl Sidebar {
         .detach();
     }
 
-    fn write(&mut self, writes: Writes, cx: &mut Context<Self>) {
-        self.write_with(writes, Vec::new(), cx);
+    fn write(&mut self, writes: Writes, cx: &mut Context<Self>) -> bool {
+        self.write_with(writes, Vec::new(), cx)
     }
 
     fn write_with(
@@ -817,10 +819,10 @@ impl Sidebar {
         writes: Writes,
         more: Vec<(String, files_sealed::settings::Value)>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let nothing = writes.is_empty() & more.is_empty();
         if nothing | !self.loaded {
-            return;
+            return false;
         }
         let store = cx.store();
         for key in writes.dropped.iter().filter(|key| !key.starts_with(OPEN)) {
@@ -833,12 +835,13 @@ impl Sidebar {
         self.rows.apply(&writes);
         self.ask_titles(cx);
         self.settle_items(cx);
-        self.offer_findable(cx);
+        self.offer(cx);
         self.follow_trails(cx);
         if writes.noticed.is_some() {
             self.follow_notices(cx);
         }
         cx.notify();
+        true
     }
 
     fn link(&self, program: &str, tail: &[String]) -> Option<String> {
@@ -854,6 +857,11 @@ impl Sidebar {
     fn item_link(&self, item: &OpenItem) -> Option<String> {
         let tail: Vec<String> = item.item.split('/').map(str::to_owned).collect();
         self.link(&item.program, &tail)
+    }
+
+    fn offer(&mut self, cx: &mut Context<Self>) {
+        self.offer_findable(cx);
+        self.offer_acts(cx);
     }
 
     fn offer_findable(&self, cx: &mut Context<Self>) {
@@ -913,18 +921,21 @@ impl Sidebar {
         self.write(writes, cx);
     }
 
-    fn star(&mut self, program: &str, item: &str, title: &str, cx: &mut Context<Self>) {
+    fn star(&mut self, program: &str, item: &str, title: &str, cx: &mut Context<Self>) -> bool {
         let writes = self.rows.starred(program, item, title);
-        self.write(writes, cx);
+        self.write(writes, cx)
     }
 
-    fn remove(&mut self, key: &str, cx: &mut Context<Self>) {
+    fn remove(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         let Some(item) = self.rows.open.get(key).cloned() else {
-            return;
+            return false;
         };
         let writes = self.rows.removed(key);
-        self.write(writes, cx);
-        self.close_item(item, cx);
+        let wrote = self.write(writes, cx);
+        if wrote {
+            self.close_item(item, cx);
+        }
+        wrote
     }
 
     fn clear(&mut self, cx: &mut Context<Self>) {
@@ -932,7 +943,9 @@ impl Sidebar {
         let closed: Vec<OpenItem> = (writes.dropped.iter())
             .filter_map(|key| self.rows.open.get(key).cloned())
             .collect();
-        self.write(writes, cx);
+        if !self.write(writes, cx) {
+            return;
+        }
         for item in closed {
             self.close_item(item, cx);
         }
@@ -991,8 +1004,8 @@ impl Sidebar {
     }
 
     fn follow_showing(&mut self, hosted: Option<Hosted>, cx: &mut Context<Self>) {
-        let has = |kind: &str| (hosted.as_ref()).is_some_and(|hosted| hosted.has(kind));
-        self.opens_tagged = has(WatchSlotShowingFrom::KIND);
+        let kind = WatchSlotShowingFrom::KIND;
+        self.opens_tagged = (hosted.as_ref()).is_some_and(|hosted| hosted.has(kind));
         let showing = match self.opens_tagged {
             true => cx.follow::<WatchSlotShowingFrom>((), |view, opened, cx| match opened {
                 Ok(opened) => view.opened(opened.showing, opened.origin.is_some(), cx),
@@ -1004,16 +1017,6 @@ impl Sidebar {
             }),
         };
         showing.detach();
-        if has(WatchSlotActables::KIND) {
-            cx.follow::<WatchSlotActables>((), |view, actables, cx| match actables {
-                Ok(actables) => {
-                    view.actables = actables;
-                    cx.notify();
-                }
-                Err(refused) => cx.log_refused("what the slot's views act on", &refused),
-            })
-            .detach();
-        }
     }
 
     fn preview(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -1158,7 +1161,7 @@ impl Sidebar {
                 let writes = self.rows.titled(program, &titles.rows);
                 self.write(writes, cx);
                 self.hand_trails(cx);
-                self.offer_findable(cx);
+                self.offer(cx);
                 cx.notify();
             }
             Err(refused) => cx.log_refused("a program's titles", &refused),
@@ -1490,12 +1493,8 @@ impl Sidebar {
         let held = (self.rows.open).contains_key(&self.rows.key(&item.program, &item.item));
         let desk = (!held).then_some(Offer::Desk);
         let files = self.ungrouped_here(item).then_some(Offer::File);
-        let acts = (self.actables.rows.iter().enumerate())
-            .filter(|(_, row)| row.program == item.program)
-            .map(|(at, _)| Offer::Act(at));
         (desk.into_iter().chain(files))
             .chain([Offer::Star])
-            .chain(acts)
             .collect()
     }
 
@@ -1560,10 +1559,6 @@ impl Sidebar {
                 self.star(&item.program, &item.item, &item.title, cx);
                 window.focus(LIST);
             }
-            (Offer::Act(at), Target::Item(item)) => {
-                self.act(at, item, cx);
-                window.focus(LIST);
-            }
             (Offer::Leave, Target::Leaving) => {
                 if let Some((held, landing)) = self.leaving.take() {
                     self.landed(held, landing, cx);
@@ -1602,34 +1597,6 @@ impl Sidebar {
             Ok(Created::Made(item)) => view.made(&program, &item, folder, cx),
             Ok(Created::Cancelled) => {}
             Err(refused) => cx.log_refused("the slot's create", &refused),
-        })
-        .detach();
-    }
-
-    fn act(&mut self, at: usize, item: Picked, cx: &mut Context<Self>) {
-        let Some(action) = (self.actables.rows.get(at)).map(|row| row.action.clone()) else {
-            return;
-        };
-        let Some(link) = self.listed_link(&item.program, &item.item) else {
-            return;
-        };
-        let asked = cx.host().ask::<SlotAct>(ActOn {
-            program: item.program,
-            item: item.item,
-            link,
-            action,
-        });
-        cx.land(asked, |view, acted, cx| match acted {
-            Ok(Acted::Refused(why)) => {
-                view.refused = Some(why);
-                cx.notify();
-            }
-            Ok(Acted::Done | Acted::Cancelled) => {}
-            Err(refused) => {
-                cx.log_refused("the slot's act", &refused);
-                view.refused = Some(NOT_HEARD.to_owned());
-                cx.notify();
-            }
         })
         .detach();
     }
@@ -1883,7 +1850,7 @@ impl Sidebar {
         let held = self.followed.len();
         self.followed.retain(|level, _| wanted.contains_key(level));
         if self.followed.len() != held {
-            self.offer_findable(cx);
+            self.offer(cx);
         }
         for (level, by_level) in wanted {
             let kept = (self.followed.get(&level))
@@ -1990,7 +1957,7 @@ impl Sidebar {
         if fold.ended() {
             fold.rows.clear();
         }
-        self.offer_findable(cx);
+        self.offer(cx);
         self.follow_unfolded(cx);
         cx.notify();
     }

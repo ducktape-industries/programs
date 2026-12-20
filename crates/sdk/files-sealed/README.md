@@ -36,7 +36,8 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   this device, a pending request, an update past the last one read) runs one pass: custody,
   then the exchange, which reads updates past its cursor and publishes staged batches with
   `PublishPersonal`. Edits made during a pass wait for it. `shared_changed` names the keys
-  whose value moved.
+  whose value moved, and `shared_loaded` says that the values this device kept for the seat
+  `Shared::open` was last given are read, whether or not any of them moved.
 - **Trust.** The boundary is the account: Files checks that a registration of the account
   asks, not which view. Folders apart per program follow from `store.secret` being apart per
   program; they do not isolate views from each other.

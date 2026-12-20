@@ -20,40 +20,7 @@ impl Chat {
         if name.is_empty() || unchanged {
             return;
         }
-        let acting = (self.details.as_mut()).and_then(|details| details.acting.take());
-        self.sent(
-            Op::RenameChannel { channel_id, name },
-            |_, _| {},
-            acting,
-            cx,
-        );
-    }
-
-    pub(crate) fn act_asked(&mut self, ask: view::methods::ActAsk, cx: &mut Context<Self>) {
-        let acting = view::act::Acting::new(cx.host().clone(), ask.ask);
-        if chat::is_direct(&ask.item) {
-            return acting.refused(format!("A direct conversation has no {}.", ask.action));
-        }
-        match ask.action.as_str() {
-            "rename" => {
-                self.open(ask.item, cx);
-                if self.details.is_none() {
-                    self.toggle_details(cx);
-                }
-                if let Some(details) = &mut self.details {
-                    details.acting = Some(acting);
-                }
-                cx.notify();
-            }
-            "delete" => {
-                let op = Op::SetChannelArchived {
-                    channel_id: ask.item,
-                    archived: true,
-                };
-                self.sent(op, |_, _| {}, Some(acting), cx);
-            }
-            action => acting.refused(format!("Chat has no {action}.")),
-        }
+        self.submit(Op::RenameChannel { channel_id, name }, cx);
     }
 
     pub(crate) fn set_archived(&mut self, archived: bool, cx: &mut Context<Self>) {
@@ -257,7 +224,6 @@ impl Chat {
                     member_draft: Default::default(),
                     notices_at: None,
                     sheet: None,
-                    acting: None,
                 });
                 self.load_choices(cx);
             }
@@ -294,31 +260,13 @@ impl Chat {
         undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.sent(op, undo, None, cx);
-    }
-
-    fn sent<O: Write>(
-        &mut self,
-        op: O,
-        undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
-        acting: Option<view::act::Acting>,
-        cx: &mut Context<Self>,
-    ) {
         self.notice.clear();
         let submit = cx.host().ask::<Submit<O::To>>(op);
         cx.land(submit, |chat, result, cx| {
             cx.notify();
             match design::failure(&result) {
-                None => {
-                    if let Some(acting) = acting {
-                        acting.done();
-                    }
-                    chat.refresh(cx)
-                }
+                None => chat.refresh(cx),
                 Some(said) => {
-                    if let Some(acting) = acting {
-                        acting.refused(said.clone());
-                    }
                     chat.notice = said;
                     undo(chat, cx);
                 }

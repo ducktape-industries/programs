@@ -65,6 +65,7 @@ pub trait Sharing: View {
     fn shared(&mut self) -> &mut Shared;
     fn shared_changed(&mut self, keys: Vec<String>, cx: &mut Context<Self>);
     fn shared_held(&mut self, _held: bool, _cx: &mut Context<Self>) {}
+    fn shared_loaded(&mut self, _cx: &mut Context<Self>) {}
 }
 
 #[derive(Default)]
@@ -182,6 +183,7 @@ impl Shared {
             });
             shared.loaded = true;
             Self::show(view, values.unwrap_or_default(), cx);
+            view.shared_loaded(cx);
             Self::kick(view, cx);
         })
         .detach();

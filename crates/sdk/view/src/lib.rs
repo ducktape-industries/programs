@@ -100,7 +100,7 @@ pub mod prelude {
 }
 mod text;
 pub use text::TextField;
-pub mod act;
+pub mod acts;
 pub mod borsh_bytes;
 pub mod create;
 pub mod design;
@@ -169,7 +169,6 @@ pub struct Manifested {
     pub stills: bool,
     pub creates: &'static [&'static str],
     pub takes: &'static [&'static str],
-    pub acts: &'static [&'static str],
 }
 
 impl Manifested {
@@ -190,7 +189,6 @@ impl Manifested {
             stills: V::STILLS,
             creates: V::CREATES,
             takes: V::TAKES,
-            acts: V::ACTS,
         }
     }
 
@@ -211,7 +209,6 @@ impl Manifested {
             stills: false,
             creates: &[],
             takes: &[],
-            acts: &[],
         }
     }
 
@@ -269,11 +266,6 @@ impl Manifested {
             i += 1;
         }
         len += 1;
-        let mut i = 0;
-        while i < self.acts.len() {
-            len += self.acts[i].len() + 1;
-            i += 1;
-        }
         len
     }
 
@@ -392,16 +384,6 @@ impl Manifested {
             i += 1;
         }
         at = put(&mut out, at, b"\n");
-        let mut i = 0;
-        while i < self.acts.len() {
-            assert!(
-                wire::manifest::is_creates_label(self.acts[i]),
-                "ACTS lists labels of one line with no comma (rename)"
-            );
-            at = put(&mut out, at, self.acts[i].as_bytes());
-            at = put(&mut out, at, b",");
-            i += 1;
-        }
         assert!(at == N);
         out
     }

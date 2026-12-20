@@ -523,14 +523,16 @@ impl Sidebar {
             .consumes_click()
             .on_click(cx.listener(move |view, _, _, cx| {
                 let (program, item, title) = &starred;
-                view.star(program, item, title, cx)
+                view.star(program, item, title, cx);
             }));
         let removes = div()
             .id(SharedString::from(format!("remove-{key}")))
             .cursor_pointer()
             .child(design::icon("x", ladder.icon_row))
             .consumes_click()
-            .on_click(cx.listener(move |view, _, _, cx| view.remove(&remove_key, cx)));
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.remove(&remove_key, cx);
+            }));
         let row = row
             .child(pressable(stars, star_name))
             .child(pressable(removes, "Remove"));
@@ -768,16 +770,6 @@ impl Sidebar {
                     }
                     _ => ("star".to_owned(), "Star".to_owned(), "star"),
                 },
-                Offer::Act(at) => {
-                    let action = (self.actables.rows.get(at))
-                        .map_or_else(String::new, |row| row.action.clone());
-                    let (label, glyph) = match action.as_str() {
-                        "rename" => ("Rename".to_owned(), "pencil"),
-                        "delete" => ("Delete".to_owned(), "trash-2"),
-                        other => (other.to_owned(), "circle"),
-                    };
-                    (format!("act-{action}"), label, glyph)
-                }
                 Offer::Tidier(at) => {
                     let agent = self.tidy.agents.get(at);
                     let picked = agent.is_some_and(|agent| Some(agent.agent) == self.tidier());
@@ -790,13 +782,7 @@ impl Sidebar {
                     (format!("tidier-{slug}"), name, glyph)
                 }
             };
-            let danger = match offer {
-                Offer::Delete | Offer::Leave => true,
-                Offer::Act(at) => {
-                    (self.actables.rows.get(at)).is_some_and(|row| row.action == "delete")
-                }
-                _ => false,
-            };
+            let danger = matches!(offer, Offer::Delete | Offer::Leave);
             let run = cx.listener(move |view, _: &ClickEvent, window, cx| {
                 view.run_offer(offer, window, cx)
             });

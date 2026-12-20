@@ -47,12 +47,6 @@ impl Pages {
             Err(refused) => cx.log_refused("the host's create asks", &refused),
         })
         .detach();
-        cx.follow::<view::methods::WatchActAsks>((), |view, ask, cx| match ask {
-            Ok(ask) => view.act_asked(ask, cx),
-            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => cx.log_refused("the host's act asks", &refused),
-        })
-        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => {
                 view.make_head(head.height, cx);
@@ -374,7 +368,6 @@ impl Pages {
         self.leave_page(cx);
         self.reading = Some(page);
         self.removing = false;
-        self.leave_acts(page);
         self.menu = None;
         self.page_menu = None;
         self.selected.clear();
@@ -400,8 +393,8 @@ impl Pages {
             view.reading = None;
             match read {
                 Ok(Some(((row, sync), seed))) => view.opened(row, sync, seed, cx),
-                Ok(None) => view.act_unread(page, words::GONE.into()),
-                Err(refusal) => view.act_unread(page, design::sentence(&refusal)),
+                Ok(None) => view.note = Some(words::GONE.into()),
+                Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
         })
@@ -413,7 +406,6 @@ impl Pages {
         self.leave_page(cx);
         self.doc = None;
         self.removing = false;
-        self.acting = None;
         self.kept = None;
         self.visits.replaces();
         self.focus = None;
@@ -447,7 +439,6 @@ impl Pages {
         if let Some(landing) = landing {
             self.arrive(landing.target, cx);
         }
-        self.take_act(cx);
     }
 
     pub(crate) fn may_remove(&self) -> bool {
@@ -464,28 +455,20 @@ impl Pages {
             return;
         };
         self.removing = false;
-        let acting = self.confirmed_act(page);
         let removed = store::remove(cx.host(), page);
         cx.land(removed, move |view, removed, cx| {
-            let refused = match removed {
+            match removed {
                 Ok(Submitted::Applied { .. }) => {
                     if view.doc.as_ref().is_some_and(|doc| doc.page.id == page) {
                         view.close(cx);
                     }
                     view.note = Some(words::PAGE_DELETED.into());
-                    None
                 }
-                Ok(Submitted::Refused { refusal, .. }) => Some(design::sentence(&refusal)),
-                Ok(Submitted::InDoubt { .. }) => Some(words::REMOVE_IN_DOUBT.to_owned()),
-                Err(refusal) => Some(design::sentence(&refusal)),
-            };
-            if let Some(said) = &refused {
-                view.note = Some(said.clone());
-            }
-            match (acting, refused) {
-                (Some(acting), None) => acting.done(),
-                (Some(acting), Some(said)) => acting.refused(said),
-                (None, _) => {}
+                Ok(Submitted::Refused { refusal, .. }) => {
+                    view.note = Some(design::sentence(&refusal));
+                }
+                Ok(Submitted::InDoubt { .. }) => view.note = Some(words::REMOVE_IN_DOUBT.into()),
+                Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
         })

@@ -290,18 +290,24 @@ making one and answers once with `host.created` (`CreateAnswer`): the item it ma
 the view goes before answering. `slot.create` is refused `unheard` when no view the app runs
 names that label. A host before level 57 refuses all four `unknown_request`.
 
-A view that names actions in `ACTS` takes them on its own items when the app asks. The
-sidebar lists every action the app's views name (`slot.actables`: `Actable` rows of a program
-and an action, an item at subscribe and one per change) and asks for one with `slot.act`
-(`ActOn`: a program, an item, its link and an action). The host opens that link where a link
-opens, or raises the pane already showing the item, and hands its view the ask on `host.act_asks` (`ActAsk`: a number, the item and the
-action). The view acts its own way, with its own program's ops, and answers once with
-`host.acted` (`ActAnswer`): `Acted::Done`, `Acted::Refused` with its reason in the reader's
-words, or `Acted::Cancelled` when the person let it go; `view::act::Acting` holds an ask and
-answers `Cancelled` when dropped unanswered. The host answers `slot.act` the same, and
-`Cancelled` when that pane closes or the view goes before answering. `slot.act` is refused
-`unheard` when no view the app runs names that action for that program. A host before level
-76 refuses all four `unknown_request`.
+A view offers acts: what a person, or an agent the person let use the app's windows, can run
+on what the view shows right now, such as unstarring one Desk row. `view::acts::Acts` holds
+them: started from `attach` with a function that runs one, it hands the app the view's whole
+current list on `host.acts` (`ActsOffered`, each `ActOffer` under a key of its own) and from
+then on only what changed, whenever the view hands it its list again (`Acts::offer`, each
+`Act` under an id of the view's own that names one target and one action, never another). The
+app lists them in Spotlight and in its gateway under the view's network and account, and drops
+them when the view goes or its connection moves, so the view calls `Acts::moved` when
+`host.session` names another chain or account, and offers nothing for the new account until it
+has read what the act would change. A run reaches only the view that offered the act, on
+`host.act_runs` (`ActRun`: a number, the key and a value per input, in order); `Acts` hands
+the view the act's id and the values with a `Running`, refuses a key it no longer offers or the
+wrong number of values itself, and the view answers once after the act with `Running::done`
+(one line of what came of it) or `Running::refused` (why, in the reader's words); a `Running`
+dropped unanswered answers that the person let it go. The view re-checks that the id still
+names what it acts on before acting. Acts are for how the person's own screen is arranged; a
+fact a program keeps for others changes only through that program's ops. A host before level
+89 answers none of the three, and `Acts` then offers nothing.
 
 `link.open_from` (`LinkFrom`: a link and the opener's own number) opens a link as
 `link.open` does. When the pane it lands in opens the item the link names, `slot.showing_from`
@@ -928,10 +934,9 @@ for none (`manifest::takes`, since level 59: the app's router opens a conversati
 resource of one of those types in this view, handed the route `host.route`'s doc spells and
 `manifest::Taken` writes and reads (from level 71 its kind first, `room:<id>`, so it never reads as
 a route of the view's own; `Taken::of_taken` also reads an older app's unmarked form), and in conversations' own view where no view takes it;
-no comma or space each, or the build fails); then `ACTS`, the actions the view takes on its own
-items, each followed by a comma, or empty or absent for none (`manifest::acts`, since level 76:
-the app lists them in `slot.actables` and hands the view `slot.act`'s asks; one line with no
-comma each, or the build fails); the line list is
+no comma or space each, or the build fails); then an empty line, where a view from level 76
+to 88 named the actions an app of those levels asks for on `slot.act` (`manifest::acts`; a view
+offers acts at run time through `view::acts` instead); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or

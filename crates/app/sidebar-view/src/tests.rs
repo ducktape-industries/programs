@@ -2818,13 +2818,10 @@ struct Workspace {
     cx: TestAppContext,
     view: view::Entity<Sidebar>,
     openings: Openings,
-    actables: view::testing::StreamSender<view::methods::WatchSlotActables>,
 }
 
 fn notes_filed() -> Workspace {
-    use view::methods::{
-        HostSession, Session, WatchSlotActables, WatchSlotFolderListed, WatchSlotListed,
-    };
+    use view::methods::{HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
@@ -2835,7 +2832,6 @@ fn notes_filed() -> Workspace {
     let rail = cx.host().stream::<WatchSlotRail>();
     let listed = cx.host().stream::<WatchSlotListed>();
     let by_level = cx.host().stream::<WatchSlotFolderListed>();
-    let actables = cx.host().stream::<WatchSlotActables>();
     let openings = openings(&cx);
     cx.host().never::<Asked<Programs>>();
     let view = cx.open::<Sidebar>();
@@ -2848,12 +2844,7 @@ fn notes_filed() -> Workspace {
     listed.send(chat_listed());
     by_level.send(chat_listed());
     cx.run_until_parked();
-    Workspace {
-        cx,
-        view,
-        openings,
-        actables,
-    }
+    Workspace { cx, view, openings }
 }
 
 #[test]
@@ -2916,47 +2907,17 @@ fn right_press(cx: &mut TestAppContext, key: &str) {
 }
 
 #[test]
-fn an_item_lines_menu_offers_desk_star_and_its_views_acts_and_shows_what_the_view_refuses() {
-    use view::methods::{Actable, Actables, Acted, SlotAct};
-    let Workspace {
-        mut cx,
-        view,
-        actables,
-        ..
-    } = notes_filed();
-    cx.host()
-        .handle::<SlotAct>(|_| Ok(Acted::Refused("Only its owner renames it.".into())));
-    actables.send(Actables {
-        rows: vec![
-            Actable {
-                program: "pages".into(),
-                action: "delete".into(),
-            },
-            Actable {
-                program: "chat".into(),
-                action: "rename".into(),
-            },
-        ],
-    });
-    cx.run_until_parked();
+fn an_item_lines_menu_offers_desk_and_star_and_nothing_its_program_keeps() {
+    let Workspace { mut cx, view, .. } = notes_filed();
     right_press(&mut cx, "filed-chat/notes");
-    for slug in ["desk", "star", "act-rename"] {
+    for slug in ["desk", "star"] {
         let id = format!("sidebar-menu/{slug}");
         assert!(cx.find(&id).is_some(), "{id}");
     }
-    assert!(
-        cx.find("sidebar-menu/act-delete").is_none(),
-        "another program's action is not offered"
-    );
-    cx.simulate_click("sidebar-menu/act-rename");
-    cx.run_until_parked();
-    let asked = cx.host().requests::<SlotAct>();
-    let asked: Vec<(&str, &str, &str)> = (asked.iter())
-        .map(|on| (on.program.as_str(), on.item.as_str(), on.action.as_str()))
-        .collect();
-    assert_eq!(asked, [("chat", "notes", "rename")]);
-    assert!(cx.has_text("Only its owner renames it."));
-
+    for slug in ["act-rename", "act-delete"] {
+        let id = format!("sidebar-menu/{slug}");
+        assert!(cx.find(&id).is_none(), "a room's name is chat's: {id}");
+    }
     right_press(&mut cx, "filed-chat/notes");
     cx.simulate_click("sidebar-menu/desk");
     cx.run_until_parked();
@@ -2971,31 +2932,6 @@ fn an_item_lines_menu_offers_desk_star_and_its_views_acts_and_shows_what_the_vie
     cx.simulate_click("sidebar-menu/star");
     cx.run_until_parked();
     assert!(view.read(|sidebar| sidebar.rows.is_starred("chat", "notes")));
-}
-
-#[test]
-fn an_act_the_host_could_not_deliver_shows_on_the_refused_line() {
-    use view::methods::{Actable, Actables, SlotAct};
-    let Workspace {
-        mut cx, actables, ..
-    } = notes_filed();
-    cx.host()
-        .handle::<SlotAct>(|_| Err(view::host::malformed("no view holds it".to_owned())));
-    actables.send(Actables {
-        rows: vec![Actable {
-            program: "chat".into(),
-            action: "rename".into(),
-        }],
-    });
-    cx.run_until_parked();
-    right_press(&mut cx, "filed-chat/notes");
-    cx.simulate_click("sidebar-menu/act-rename");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("The item's view did not answer."),
-        "{:?}",
-        cx.texts()
-    );
 }
 
 #[test]
@@ -3792,4 +3728,237 @@ fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so(
             }]
         }]
     );
+}
+
+fn offered_acts(cx: &TestAppContext) -> Vec<(u64, String, String)> {
+    let mut held: Vec<view::methods::ActOffer> = Vec::new();
+    for offered in cx.host().requests::<view::methods::OfferActs>() {
+        if offered.whole {
+            held.clear();
+        }
+        held.retain(|offer| !offered.gone.contains(&offer.key));
+        for offer in offered.put {
+            match held.iter_mut().find(|kept| kept.key == offer.key) {
+                Some(kept) => *kept = offer,
+                None => held.push(offer),
+            }
+        }
+    }
+    (held.into_iter())
+        .map(|offer| (offer.key, offer.target, offer.name))
+        .collect()
+}
+
+fn acts_named(cx: &TestAppContext) -> Vec<(String, String)> {
+    let mut named: Vec<(String, String)> = (offered_acts(cx).into_iter())
+        .map(|(_, target, name)| (target, name))
+        .collect();
+    named.sort();
+    named
+}
+
+fn act_key(cx: &TestAppContext, target: &str, name: &str) -> u64 {
+    (offered_acts(cx).into_iter())
+        .find(|(_, on, does)| (on.as_str(), does.as_str()) == (target, name))
+        .map(|(key, ..)| key)
+        .unwrap()
+}
+
+fn named(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    (pairs.iter())
+        .map(|(target, name)| ((*target).to_owned(), (*name).to_owned()))
+        .collect()
+}
+
+struct Acting {
+    cx: TestAppContext,
+    view: view::Entity<Sidebar>,
+    session: view::testing::StreamSender<view::methods::HostSession>,
+    runs: view::testing::StreamSender<view::methods::WatchActRuns>,
+}
+
+fn desk_of_two() -> Acting {
+    use view::methods::{HostSession, Session, WatchActRuns};
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let runs = cx.host().stream::<WatchActRuns>();
+    let openings = openings(&cx);
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, "programs", "b", "Plans"));
+    cx.run_until_parked();
+    Acting {
+        cx,
+        view,
+        session,
+        runs,
+    }
+}
+
+fn answered(cx: &TestAppContext) -> Vec<view::methods::ActRan> {
+    cx.host().requests::<view::methods::AnswerActRun>()
+}
+
+#[test]
+fn each_desk_row_offers_its_star_or_unstar_and_its_removal() {
+    let Acting { mut cx, .. } = desk_of_two();
+    assert_eq!(
+        acts_named(&cx),
+        named(&[
+            ("Plans", "Remove"),
+            ("Plans", "Star"),
+            ("Roster", "Remove"),
+            ("Roster", "Star"),
+        ])
+    );
+    let plans = open_key("programs", "b");
+    cx.simulate_click(&format!("star-{plans}"));
+    cx.run_until_parked();
+    assert_eq!(
+        acts_named(&cx),
+        named(&[
+            ("Plans", "Remove"),
+            ("Plans", "Unstar"),
+            ("Roster", "Remove"),
+            ("Roster", "Star"),
+        ]),
+        "a star pressed on the row turns its act to Unstar"
+    );
+}
+
+#[test]
+fn a_run_acts_on_the_row_its_act_names_and_answers_once_it_is_done() {
+    use view::methods::{ActOutcome, ActRan, ActRun};
+    let Acting {
+        mut cx, view, runs, ..
+    } = desk_of_two();
+    let star = act_key(&cx, "Plans", "Star");
+    runs.send(ActRun {
+        run: 1,
+        key: star,
+        values: Vec::new(),
+    });
+    cx.run_until_parked();
+    assert!(view.read(|sidebar| sidebar.rows.is_starred("programs", "b")));
+    assert_eq!(
+        answered(&cx),
+        [ActRan {
+            run: 1,
+            outcome: ActOutcome::Done("Starred Plans".into()),
+        }]
+    );
+    runs.send(ActRun {
+        run: 2,
+        key: star,
+        values: Vec::new(),
+    });
+    let remove = act_key(&cx, "Roster", "Remove");
+    runs.send(ActRun {
+        run: 3,
+        key: remove,
+        values: Vec::new(),
+    });
+    cx.run_until_parked();
+    let roster = open_key("programs", "a");
+    assert!(view.read(move |sidebar| !sidebar.rows.open.contains_key(&roster)));
+    let outcomes: Vec<(u64, ActOutcome)> = (answered(&cx).into_iter())
+        .map(|ran| (ran.run, ran.outcome))
+        .collect();
+    assert!(
+        matches!(outcomes[1], (2, ActOutcome::Refused(_))),
+        "a star already turned to Unstar is no longer offered: {outcomes:?}"
+    );
+    assert_eq!(
+        outcomes[2],
+        (3, ActOutcome::Done("Removed Roster from Desk".into()))
+    );
+    assert_eq!(
+        acts_named(&cx),
+        named(&[("Plans", "Remove"), ("Plans", "Unstar")])
+    );
+    runs.send(ActRun {
+        run: 4,
+        key: act_key(&cx, "Plans", "Remove"),
+        values: vec!["now".into()],
+    });
+    cx.run_until_parked();
+    let last = answered(&cx).pop().map(|ran| (ran.run, ran.outcome));
+    assert!(
+        matches!(last, Some((4, ActOutcome::Refused(_)))),
+        "an act that asks for nothing takes no value: {last:?}"
+    );
+    assert!(view.read(|sidebar| !sidebar.rows.open.is_empty()));
+}
+
+#[test]
+fn another_account_seated_withdraws_every_act_until_its_desk_is_read() {
+    use view::methods::{OfferActs, Session};
+    let Acting {
+        mut cx, session, ..
+    } = desk_of_two();
+    let before = cx.host().requests::<OfferActs>().len();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        signer: "aa01".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    let after = cx.host().requests::<OfferActs>();
+    let first = &after[before];
+    assert!(first.whole, "the new account's offer starts whole");
+    assert!(first.put.is_empty(), "and empty, until its Desk is read");
+}
+
+#[test]
+fn a_run_while_this_devices_store_is_unread_writes_nothing_closes_nothing_and_is_refused() {
+    use view::methods::{ActOutcome, ActRun, CloseSlotItem};
+    let Acting {
+        mut cx, view, runs, ..
+    } = desk_of_two();
+    let remove = act_key(&cx, "Roster", "Remove");
+    cx.update(&view, |sidebar, _, _| sidebar.loaded = false);
+    runs.send(ActRun {
+        run: 1,
+        key: remove,
+        values: Vec::new(),
+    });
+    cx.run_until_parked();
+    let roster = open_key("programs", "a");
+    assert!(view.read(move |sidebar| sidebar.rows.open.contains_key(&roster)));
+    assert!(cx.host().requests::<CloseSlotItem>().is_empty());
+    let last = answered(&cx).pop().map(|ran| (ran.run, ran.outcome));
+    assert!(
+        matches!(last, Some((1, ActOutcome::Refused(_)))),
+        "a write Desk did not take is refused, never done: {last:?}"
+    );
+}
+
+#[test]
+fn a_host_that_takes_no_acts_is_offered_none() {
+    use view::methods::{HostMethods, HostSession, Hosted, OfferActs, Session};
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    cx.host().handle::<HostMethods>(|()| {
+        Ok(Hosted {
+            level: 88,
+            kinds: Vec::new(),
+        })
+    });
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.host().requests::<OfferActs>().is_empty());
 }

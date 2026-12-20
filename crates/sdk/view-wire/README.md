@@ -261,6 +261,19 @@ Each page is one current observation with its time; the node keeps no history,
 so growth needs earlier observations of the same node. Unknown values stay
 unknown, not zero.
 
+At wire level 89 a view can offer acts: things a person, or an agent the person let use the
+app's windows, can run on what the view shows right now, such as unstarring one Desk row. The
+view sends its whole list on `host.acts`, then what changed, each act under a key of its own that
+names one target and one action and is never used for another, with the target and the action in
+the reader's words, where it sits, and the text it asks for first. The app lists them in
+Spotlight and in its gateway beside its own commands, under the view's network and account, and
+forgets them when the view goes or its connection moves (an account switch). A run reaches only
+the view that offered the act, on `host.act_runs`, as the key and a value for each input, and
+the view answers once on `host.act_ran` when the act is done or refused, so the asker learns the
+outcome only after it happened. Acts are for how the person's own screen is arranged (their
+Desk, what is open), never for a fact a program keeps for others, such as a room's name: that
+changes only through the program's own ops, which an agent sends with its own account.
+
 ## Scenarios
 
 `scenarios/*.txt` (feature `scenario`, `src/scenario.rs`) are transcripts of

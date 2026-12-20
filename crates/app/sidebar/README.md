@@ -120,11 +120,14 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   and every change after it). The view follows it where the host answers it
   (`host.methods`), and opens a Workspace line with `link.open_from`; a change it tagged is a look.
   An older host is followed on `slot.showing` and opened with `link.open`, as before.
-- `slot.actables` (level 76): what the app's views act on, a row per program and action their
-  manifest's `acts` line names (chat's and pages' rename and delete, task's rename).
-- `slot.act` (level 76): asks the view of an item's program to act on that item. The host opens the
-  item's link and hands that pane's view the ask (`host.act_asks`); the view answers once
-  (`host.acted`) with `Done`, `Refused` and its reason, or `Cancelled`.
+- `host.acts` (level 89): the view offers each Desk row's acts through `view::acts`: Star or
+  Unstar, whichever the row is not, and Remove, each named by what it does and the row's key, so
+  Spotlight and the app gateway can run them. It offers them only while Desk is ready to write
+  (`desk_ready`: the seated account's shared rows read, `Sharing::shared_loaded`, and this
+  device's store read, the one condition every Desk write obeys), and withdraws them all when
+  `host.session` moves. A run (`host.act_runs`) acts on the row its act names, if Desk still
+  holds it, and is answered (`host.act_ran`) Done only once the write landed, as the row's own
+  star and × would; a write Desk did not take answers refused, and closes no tab.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`, or `slot.showing`
@@ -262,9 +265,9 @@ drawn. Each row has a star and a ×. Below the picker the view shows
 one of two ways, picked there and kept in the store (a view state saved with the Linear way this
 view once had reads as Workspace). An item line of either opens its menu by a right press or the
 Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
-Ungrouped (filed last at the top, and Workspace shows), Star or Unstar, then each action its
-program's view declares (`slot.actables`, such as Rename and Delete), which `slot.act` hands that
-view to do; what the view refuses shows as one line at the top until it is pressed:
+Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A room's name, a
+page's or a task's is its program's own, renamed in that item's view; a filing the hierarchy
+refuses shows as one line at the top until it is pressed:
 
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,

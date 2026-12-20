@@ -1548,6 +1548,69 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::OfferActs>(
+            methods::ActsOffered {
+                whole: true,
+                put: vec![
+                    methods::ActOffer {
+                        key: 1,
+                        target: "QA".into(),
+                        name: "Unstar".into(),
+                        place: "Desk".into(),
+                        inputs: Vec::new(),
+                    },
+                    methods::ActOffer {
+                        key: 2,
+                        target: "QA".into(),
+                        name: "Note".into(),
+                        place: "Desk".into(),
+                        inputs: vec![methods::ActInput {
+                            name: "note".into(),
+                            about: "one line beside the row".into(),
+                        }],
+                    },
+                ],
+                gone: Vec::new(),
+            },
+            (),
+        ),
+        exchange::<methods::OfferActs>(
+            methods::ActsOffered {
+                whole: false,
+                put: Vec::new(),
+                gone: vec![1],
+            },
+            (),
+        ),
+        exchange::<methods::WatchActRuns>(
+            (),
+            methods::ActRun {
+                run: 11,
+                key: 2,
+                values: vec!["ship it".into()],
+            },
+        ),
+        exchange::<methods::AnswerActRun>(
+            methods::ActRan {
+                run: 11,
+                outcome: methods::ActOutcome::Done("noted".into()),
+            },
+            (),
+        ),
+        exchange::<methods::AnswerActRun>(
+            methods::ActRan {
+                run: 12,
+                outcome: methods::ActOutcome::Refused("QA is no longer on Desk".into()),
+            },
+            (),
+        ),
+        exchange::<methods::AnswerActRun>(
+            methods::ActRan {
+                run: 13,
+                outcome: methods::ActOutcome::Cancelled,
+            },
+            (),
+        ),
         exchange::<methods::LinkOpenFrom>(
             methods::LinkFrom {
                 link: "duck://net/chat/general".into(),

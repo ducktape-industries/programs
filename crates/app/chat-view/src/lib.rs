@@ -60,7 +60,6 @@ impl View for Chat {
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
     const CREATES: &'static [&'static str] = &[words::CHAT];
-    const ACTS: &'static [&'static str] = &["rename", "delete"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -88,12 +87,6 @@ impl View for Chat {
             Ok(ask) => chat.create_asked(ask, cx),
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the host's create asks", &refused),
-        })
-        .detach();
-        cx.follow::<view::methods::WatchActAsks>((), |chat, ask, cx| match ask {
-            Ok(ask) => chat.act_asked(ask, cx),
-            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => cx.log_refused("the host's act asks", &refused),
         })
         .detach();
         self.seat_inbox(window, cx);

@@ -1,7 +1,6 @@
 //! Pages: the program's pages, edited block by block, each edit sent as it is made and others' heard
 //! as they land, with history, versions and conversations. Model `doc.rs`, sync `sync.rs`/`blocks.rs`,
 //! the program `page.rs`/`store.rs`, history `history.rs`, discussion `discussion.rs`, tree `tree.rs`.
-mod acts;
 mod block;
 mod blocks;
 mod byline;
@@ -228,8 +227,6 @@ pub struct Pages {
     pub(crate) host_draws_found: bool,
     #[serde(skip)]
     pub(crate) host_frames_hear: bool,
-    #[serde(skip)]
-    pub(crate) acting: Option<acts::Act>,
 }
 
 impl Default for Pages {
@@ -299,7 +296,6 @@ impl Default for Pages {
             find: None,
             host_draws_found: false,
             host_frames_hear: false,
-            acting: None,
         }
     }
 }
@@ -313,7 +309,6 @@ impl View for Pages {
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
     const CREATES: &'static [&'static str] = &[PAGE];
-    const ACTS: &'static [&'static str] = &["rename", "delete"];
     const TAKES: &'static [&'static str] = &["ducktape-industries/pages/page"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,

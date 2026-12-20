@@ -288,7 +288,6 @@ impl View for Tasks {
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Work";
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
-    const ACTS: &'static [&'static str] = &["rename"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
@@ -326,12 +325,6 @@ impl View for Tasks {
             }
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the host's item asks", &refused),
-        })
-        .detach();
-        cx.follow::<view::methods::WatchActAsks>((), |view, ask, cx| match ask {
-            Ok(ask) => view.act_asked(ask, cx),
-            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => cx.log_refused("the host's act asks", &refused),
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
@@ -733,7 +726,6 @@ impl Tasks {
     }
 
     pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
-        self.settle_rename();
         let title = match (self.opened, self.opened_task()) {
             (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
             (Some(id), None) => format!("T-{id}"),
