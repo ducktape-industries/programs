@@ -162,10 +162,6 @@ fn image_tool(image: &Image) -> Value {
 }
 
 pub fn body(request: &Request) -> Value {
-    body_with_status(request, None)
-}
-
-pub(crate) fn body_with_status(request: &Request, status: Option<&str>) -> Value {
     let request = &crate::fit::fit(request, PROVIDER);
     let mut input: Vec<Value> = Vec::new();
     let system: Vec<Value> = request.system.iter().map(|text| input_text(text)).collect();
@@ -175,9 +171,6 @@ pub(crate) fn body_with_status(request: &Request, status: Option<&str>) -> Value
             Message::User { blocks } => user(&mut input, blocks),
             Message::Assistant { blocks, .. } => assistant(&mut input, blocks),
         }
-    }
-    if let Some(summary) = status {
-        input.extend(said("developer", vec![input_text(summary)]));
     }
     let mut tools: Vec<Value> = request
         .tools

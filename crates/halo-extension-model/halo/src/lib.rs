@@ -41,11 +41,7 @@ fn replying(ctx: &Ctx, row: &Call) -> Result<Option<Replying>, Error> {
     let streamed = !matches!(row.delivery, Delivery::Whole);
     Ok(assigned
         .and_then(model::AttemptState::active)
-        .map(|assignment| {
-            let mut reply = Replying::new(assignment.attempt, streamed);
-            reply.summary = assignment.summary;
-            reply
-        }))
+        .map(|assignment| Replying::new(assignment.attempt, streamed)))
 }
 
 pub(crate) fn lost_without_attempt(row: &Call, why: String) -> contract::Op {

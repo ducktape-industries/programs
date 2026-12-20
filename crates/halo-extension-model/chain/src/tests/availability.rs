@@ -607,35 +607,23 @@ fn delivery_survives_replacement_but_no_evidence_crosses_registrations() {
 }
 
 #[test]
-fn only_the_opted_in_turn_gets_the_assigned_accounts_snapshot_again_on_handoff() {
+fn a_turn_gets_no_account_snapshot_whatever_its_head_asks() {
     let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "not-in-input-a");
-    say(&chain, OWNER_KEY, NODE, "not-in-input-b");
+    say(&chain, OWNER_KEY, NODE, "login");
     report(
         &chain,
         NODE,
-        "not-in-input-a",
-        vec![
-            window("five_hour", 20_000, 500),
-            window("not-in-input-text", 55, 70),
-        ],
+        "login",
+        vec![window("seven_day", 990_000, 600)],
     );
-    report(
-        &chain,
-        NODE,
-        "not-in-input-b",
-        vec![window("seven_day", 60_000, 600)],
-    );
-    ask(&chain, HARNESS, None);
-    assert!(assignment(&chain, 1).unwrap().summary.is_none());
     let op = Op::Request {
         provider: "anthropic".into(),
         prefer: None,
-        head: with_quota(Head {
+        head: Head {
             method: Method::Post,
             target: model_wire::TURN.into(),
-            headers: vec![],
-        }),
+            headers: vec![("x-harness-account-context".into(), "quota".into())],
+        },
         body: vec![],
         delivery: Delivery::Whole,
         wait: None,
@@ -643,19 +631,7 @@ fn only_the_opted_in_turn_gets_the_assigned_accounts_snapshot_again_on_handoff()
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), HARNESS, &Fake::Call(op))
         .unwrap();
-    let first = assignment(&chain, 2).unwrap();
-    let summary = first.summary.unwrap();
-    assert!(summary.contains("2.0000%"));
-    assert!(!summary.contains("not-in-input"));
-    assert!(!summary.contains("6.0000%"));
-    chain.at(2, 0);
-    node_says(&chain, NODE, &denied(&chain, 2, Some(200))).unwrap();
-    let next = assignment(&chain, 2).unwrap();
-    assert_ne!(first.attempt, next.attempt);
-    let summary = next.summary.unwrap();
-    assert!(summary.contains("6.0000%"));
-    assert!(!summary.contains("2.0000%"));
-    assert!(!summary.contains("not-in-input"));
+    assert_eq!(assignment(&chain, 1).unwrap().summary, None);
 }
 
 #[test]

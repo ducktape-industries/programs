@@ -1649,7 +1649,7 @@ async fn ask(
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
     crate::usage::model_started(ctx, id, "")?;
-    let head = model::with_quota(wire::turn_head(asked.wire));
+    let head = wire::turn_head(asked.wire);
     let delivery = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(id),
     };

@@ -95,14 +95,10 @@ A user message answering a turn whose server tool the API deferred (a `server_to
 result in its own message, which the API runs once that turn's calls are answered) holds only
 `tool_result` blocks, as the Messages API requires there. Each result keeps what it carries, a
 failed result holding a note in place of each image (it may hold only text); whatever else the
-message carries, a turn's status included, goes inside its last result, which then holds the
-cache mark.
+message carries goes inside its last result, which then holds the cache mark.
 
-A turn's status is the account context model builds at assignment. `adapt::account_context`
-spells it for every provider: the snapshot inside an `<account_context>` envelope, followed by a
-line saying the harness attaches it to every turn, that it is not a message and that it asks
-nothing. Without that frame it is the last thing said in the request, and the model answers it
-instead of going on with its work.
+A turn is spelled from its request alone: the adapter adds nothing about the account that sends
+it.
 
 ## Codex web search
 

@@ -1,5 +1,5 @@
-//! The call id and delivery survive handoff. Each assignment owns one registration, its start
-//! revision and its own snapshot. Evidence is final even if delivery waits for earlier events.
+//! The call id and delivery survive handoff. Each assignment owns one registration and its start
+//! revision. Evidence is final even if delivery waits for earlier events.
 //! A call its node lost before delivering anything is assigned again, never ended lost.
 use super::*;
 
@@ -33,7 +33,6 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
     let key = (ask.provider.clone(), ask.account.clone());
     let account = registered(&key, number(ctx, &key)?);
     let former = ASSIGNMENTS.get(ctx, &call)?;
-    let include = ask.head.target == model_wire::TURN && asks_quota(&ask.head);
     let previous = match former {
         None => 0,
         Some(AttemptState::Returned(turn)) => turn,
@@ -48,13 +47,12 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
         account,
     };
     let since = readings::revision(ctx, &key)?;
-    let summary = include.then(|| context::summary(ctx, &key)).transpose()?;
     let target = ask.head.target.split('?').next().unwrap_or_default();
     let consumes = matches!(target, model_wire::TURN | model_wire::SUMMARY);
     let assignment = Assignment {
         attempt,
         since,
-        summary,
+        summary: None,
         consumes,
         ended: false,
     };

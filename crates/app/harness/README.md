@@ -304,12 +304,10 @@ readings of one period that ran side by side are ordered by the provider's own r
 and one that cannot be placed so is marked conflicting until a fresh reading replaces it. A completed use can clear a prior limit, not a newer limit
 or one reported with that success. Local metadata and a transport status alone are not use.
 
-Ordinary conversation turns opt in with `x-harness-account-context: quota` in the internal `/turn`
-request. Model builds the snapshot at assignment and again on reassignment. The node appends it, framed by model-wire's `adapt::account_context` as context that asks
-nothing, after the reusable conversation, outside the last Anthropic cache mark; after a turn whose server tool the API deferred it goes
-inside the last tool result, which then holds the mark, since that answer takes only tool results. It contains no account name,
-label, credential or provider error text. The header is not forwarded to the provider. The stored
-prompt, metadata, image and compaction requests don't carry a snapshot.
+A turn carries nothing about the pool's accounts. Which account answers is model's alone, and
+model hands a limited account's calls to the next ready one, so no single account's usage tells an
+agent whether it can go on. People read usage in Models; an agent that needs it queries model's
+`Status` or `Availability`.
 
 `Availability { provider, usage: Known }` counts ready
 unlimited accounts, counting a login only with a readable measurement. With none it reports the

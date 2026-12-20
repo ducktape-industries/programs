@@ -116,10 +116,6 @@ fn thought(body: &mut Map<String, Value>, thinking: Thinking) {
 }
 
 pub fn body(request: &Request, ask: Ask) -> Value {
-    body_with_status(request, ask, None)
-}
-
-pub(crate) fn body_with_status(request: &Request, ask: Ask, status: Option<&str>) -> Value {
     let request = &crate::fit::fit(request, PROVIDER);
     let mut tools: Vec<Value> = request
         .tools
@@ -167,10 +163,6 @@ pub(crate) fn body_with_status(request: &Request, ask: Ask, status: Option<&str>
     if ask == Ask::Turn {
         let last = messages.last_mut();
         mark(last.and_then(|message| message["content"].as_array_mut()?.last_mut()));
-        let last_follows_a_deferral = follows_a_deferral[messages.len().saturating_sub(1)];
-        if let Some(text) = status.and_then(text_block) {
-            place_status(&mut messages, text, last_follows_a_deferral);
-        }
     }
     body.insert("messages".into(), Value::Array(messages));
     body.insert("stream".into(), json!(true));
@@ -215,27 +207,6 @@ fn defers_a_server_tool(message: &Message) -> bool {
         Block::ServerToolUse { id, .. } => !answered.contains(id),
         _ => false,
     })
-}
-
-fn place_status(messages: &mut Vec<Value>, status: Value, follows_a_deferral: bool) {
-    let last_is_user = messages
-        .last()
-        .is_some_and(|message| message["role"] == "user");
-    if !last_is_user {
-        messages.push(json!({ "role": "user", "content": [status] }));
-        return;
-    }
-    let last = messages
-        .last_mut()
-        .and_then(|message| message["content"].as_array_mut());
-    let Some(blocks) = last else {
-        return;
-    };
-    if follows_a_deferral {
-        into_last_result(blocks, status);
-        return;
-    }
-    blocks.push(status);
 }
 
 fn into_last_result(blocks: &mut Vec<Value>, block: Value) {

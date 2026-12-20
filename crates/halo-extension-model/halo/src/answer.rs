@@ -183,13 +183,7 @@ pub(crate) async fn answer(
         return replying.failed(ctx, why).await;
     };
     let credential = account.credential();
-    let spelled = match adapt::spell_with_status(
-        asking.provider,
-        &asking.ask,
-        &asking.request,
-        credential,
-        replying.summary.as_deref(),
-    ) {
+    let spelled = match adapt::spell(asking.provider, &asking.ask, &asking.request, credential) {
         Ok(spelled) => spelled,
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };

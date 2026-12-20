@@ -16,7 +16,6 @@ type Landing = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>>>>;
 
 pub(crate) struct Replying {
     pub(crate) attempt: Attempt,
-    pub(crate) summary: Option<String>,
     pub(crate) evidence: Evidence,
     streamed: bool,
     seq: u64,
@@ -35,7 +34,6 @@ impl Replying {
     pub(crate) fn new(attempt: Attempt, streamed: bool) -> Replying {
         Replying {
             attempt,
-            summary: None,
             evidence: Evidence::default(),
             streamed,
             seq: 0,

@@ -2,7 +2,6 @@
 //! takes it under the first unlimited account it holds, or the one whose limit ends soonest.
 //! Availability counts only unlimited accounts.
 mod attempts;
-mod context;
 mod readings;
 
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};

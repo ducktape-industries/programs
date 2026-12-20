@@ -20,20 +20,6 @@ mod examples;
 pub const PROGRAM: &str = "ducktape-industries/model";
 pub const LIMITED: &str = "model_limited";
 pub const REFUSED: &str = "model_refused";
-const ACCOUNT_CONTEXT: &str = "x-harness-account-context";
-const QUOTA: &str = "quota";
-
-pub fn with_quota(mut head: Head) -> Head {
-    head.headers.push((ACCOUNT_CONTEXT.into(), QUOTA.into()));
-    head
-}
-
-pub fn asks_quota(head: &Head) -> bool {
-    head.headers
-        .iter()
-        .any(|(key, value)| key.eq_ignore_ascii_case(ACCOUNT_CONTEXT) && value == QUOTA)
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Kind {
     None,
@@ -151,7 +137,7 @@ pub enum Op {
         name: String,
         state: State,
     } = 3,
-    #[tool_op(description = "A calling program asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. On /turn the optional x-harness-account-context: quota requests a transient snapshot for the account actually assigned. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
+    #[tool_op(description = "A calling program asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. The ask goes to the provider as the caller wrote it, with nothing about the pool's accounts added. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
     Request {
         provider: String,
         prefer: Option<String>,

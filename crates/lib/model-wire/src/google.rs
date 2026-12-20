@@ -256,10 +256,6 @@ fn push_content(contents: &mut Vec<Value>, role: &str, parts: Vec<Value>) {
 }
 
 pub fn body(request: &Request) -> Value {
-    body_with_status(request, None)
-}
-
-pub(crate) fn body_with_status(request: &Request, status: Option<&str>) -> Value {
     let request = &crate::fit::fit(request, PROVIDER);
     let names = call_names(request);
     let mut contents = Vec::new();
@@ -272,9 +268,6 @@ pub(crate) fn body_with_status(request: &Request, status: Option<&str>) -> Value
                 push_content(&mut contents, "model", model_parts(blocks))
             }
         }
-    }
-    if let Some(summary) = status {
-        push_content(&mut contents, "user", vec![json!({ "text": summary })]);
     }
     let mut thinking = json!({ "includeThoughts": true });
     if let Some(asked) = request.thinking {

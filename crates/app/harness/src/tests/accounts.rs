@@ -87,10 +87,7 @@ fn turn_open_on(chain: &MockChain, provider: &str, thread: u64) -> (Called, Opti
 pub(super) fn pinned_to(chain: &MockChain, row: &Called) -> Option<String> {
     let head = &row.ask.head;
     let expected = if head.target == model_wire::TURN {
-        vec![
-            ("content-type".to_owned(), "application/json".to_owned()),
-            ("x-harness-account-context".to_owned(), "quota".to_owned()),
-        ]
+        vec![("content-type".to_owned(), "application/json".to_owned())]
     } else {
         Vec::new()
     };
@@ -327,7 +324,10 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
     let assigned = model::ASSIGNMENTS.get(&ctx, &call.id).unwrap();
     let assigned = assigned.and_then(|state| state.active()).unwrap();
     assert_eq!(assigned.attempt.account.name, "b");
-    assert!(assigned.summary.unwrap().contains("Assigned account quota"));
+    assert_eq!(
+        assigned.summary, None,
+        "a handed-on turn carries no account snapshot"
+    );
     says_as(chain, thread, "b");
     assert_eq!(route_now(chain, thread), on("b"));
     let routed = (thread, SERVICE.to_owned(), Some("b".to_owned()));
