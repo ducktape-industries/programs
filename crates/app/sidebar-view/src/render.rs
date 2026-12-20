@@ -197,6 +197,7 @@ impl Sidebar {
         if self.desk_folded {
             return vec![desk.into_any_element()];
         }
+        let desk = desk.children(self.tidy_status(theme, cx));
         let desk = match self.desk_height {
             Some(height) => desk.h(view::px(height)),
             None => desk.max_h(relative(crate::DESK_SHARE)),
@@ -284,6 +285,8 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let unfolded = !self.desk_folded;
+        let tidies = clears | self.tidying().is_some();
+        let tidy = (tidies & unfolded).then(|| self.tidy_head(ladder, theme, cx));
         let clear = (clears & unfolded).then(|| {
             let clear = div()
                 .id("desk-clear")
@@ -315,8 +318,77 @@ impl Sidebar {
         .relative()
         .child(drawn)
         .child(pressable(names, "Desk"))
+        .children(tidy)
         .children(clear)
         .child(pressable(fold, "Fold Desk"))
+    }
+
+    fn tidy_head(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let words = match self.tidying() {
+            Some(_) => "Tidying…",
+            None => "Tidy",
+        };
+        let tidy = div()
+            .id("desk-tidy")
+            .cursor_pointer()
+            .child(design::sidebar_caption(words, theme))
+            .on_click(cx.listener(|view, _, window, cx| view.press_tidy(window, cx)));
+        let waits = (self.menu.as_ref()).is_some_and(|menu| {
+            let tidier = matches!(menu.target, Target::Tidier { .. });
+            tidier & menu.at.is_none()
+        });
+        let pick = div()
+            .id("desk-tidier")
+            .relative()
+            .cursor_pointer()
+            .child(design::icon("chevron-down", ladder.icon).text_color(theme.sidebar_muted))
+            .on_click(cx.listener(|view, _, window, cx| view.pick_tidier(false, window, cx)))
+            .when(waits, |pick| pick.child(self.anchor(cx)));
+        div()
+            .flex()
+            .items_center()
+            .child(pressable(tidy, "Tidy Desk"))
+            .child(pressable(pick, "Pick who tidies Desk"))
+    }
+
+    fn tidy_status(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let (words, undoes) = match (self.tidying(), &self.tidy.undo, &self.tidy.said) {
+            (Some(tidying), _, Some(said)) => {
+                (format!("{}: {said}", self.agent_name(tidying.agent)), false)
+            }
+            (Some(tidying), _, None) => {
+                let agent = self.agent_name(tidying.agent);
+                (format!("{agent} is tidying in quickchat"), false)
+            }
+            (None, Some(undo), _) => {
+                let agent = self.agent_name(undo.agent);
+                (
+                    format!("Tidied by {agent} · {} removed", undo.removed),
+                    true,
+                )
+            }
+            (None, None, Some(said)) => (said.clone(), false),
+            (None, None, None) => return None,
+        };
+        let undo = undoes.then(|| {
+            let undo = div()
+                .id("desk-tidy-undo")
+                .cursor_pointer()
+                .child(design::sidebar_caption("Undo", theme))
+                .on_click(cx.listener(|view, _, _, cx| view.undo_tidy(cx)));
+            pressable(undo, "Undo the tidy")
+        });
+        let line = div()
+            .id("desk-tidy-status")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(design::space::SM)
+            .px(design::space::SM)
+            .py(design::space::XS)
+            .child(design::sidebar_caption(words, theme).flex_1().min_w_0())
+            .children(undo);
+        Some(line)
     }
 
     fn dragged(
@@ -645,6 +717,7 @@ impl Sidebar {
             Target::Folder(None) => "New",
             Target::Item(_) => "Item",
             Target::Leaving => "Leave Personal Workspace",
+            Target::Tidier { .. } => "Tidy with",
         };
         let popup = design::menu(MENU, label, at, theme)
             .active(menu.active)
@@ -697,6 +770,17 @@ impl Sidebar {
                         other => (other.to_owned(), "circle"),
                     };
                     (format!("act-{action}"), label, glyph)
+                }
+                Offer::Tidier(at) => {
+                    let agent = self.tidy.agents.get(at);
+                    let picked = agent.is_some_and(|agent| Some(agent.agent) == self.tidier());
+                    let glyph = match picked {
+                        true => "check",
+                        false => "bot",
+                    };
+                    let name = agent.map_or_else(String::new, |agent| agent.name.clone());
+                    let slug = agent.map_or(0, |agent| agent.agent);
+                    (format!("tidier-{slug}"), name, glyph)
                 }
             };
             let danger = match offer {

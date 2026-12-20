@@ -132,7 +132,7 @@ line's menu, taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 stays, and the new item gets a row of its own), renamed only by a
 retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
-the user (its × removes one row, Desk's Clear every unstarred row), or when its program's
+the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program's
 notifier tells its item ended (`slot.endings`), unless the row is starred. The view asks each program `slot.titled` names for
 the titles and the endings of the rows it holds of that program, asks afresh when those rows
 change, and lets the ask go when the program leaves
@@ -201,6 +201,30 @@ rows this device kept under `open/<hex program>.<hex item>` before are offered o
 values, which never replace a row the account already holds. A row's dot is the centre's: it
 shows while `slot.unread` names the row's item.
 
+Tidy asks an agent to tidy Desk's unstarred rows. The agent is the one the person picks from the
+chevron beside Tidy, among harness's `Askable` agents, kept in the shared field `desk/tidier` (an
+account number); with none kept, pressing Tidy opens that picker first, and no agent is assumed.
+Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`, which
+opens a new quickchat the sidebar then opens. The request numbers each unstarred row by its item's
+duck link, with no titles since a quickchat is not sealed, and asks for one code block whose
+language is `desk-tidy`, holding JSON `{"order": [numbers kept, in their new order], "remove":
+[numbers to take off]}`. Until it is applied or stopped, the shared text field `desk/tidying` is
+the one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once
+opened and `sent` (the row keys, in the request's numbering). Every device shows the record
+under Desk's head, and any of them stops it with Tidy; the rest is the pressing device's alone. It
+keeps the ask's message id in its own store (`tidy/asked`), and of its sidebars only the one that
+files notices (`slot.windows`) sends the ask, once, opens the quickchat, reads it and applies the
+answer. An ask whose outcome is in doubt is settled by conversations' `MessageById`, read again as
+conversations' changes come, never sent again. That sidebar reads the quickchat from where it last
+read when the record changes and when conversations' changes name its conversation: the first
+message of the record's agent that holds a `desk-tidy` block is applied in the same shared edit
+that clears the record; a message without one shows its first sentence under the head and the
+record stays. An answer touches only rows it was sent that are still on Desk and unstarred: each removed
+one goes as its × takes it (closing its open panes), the ordered ones take the section's places in
+the order given, and the rest follow as they were, so a row removed meanwhile never comes back.
+Undo, on the device that pressed Tidy, writes back the rows it changed, and goes once any row moves
+otherwise. Pressing Tidy while it is tidying clears the record.
+
 The device store keeps three kinds of key:
 
 - `open/<hex program>.<hex item>`: the rows kept here before Desk followed the account; read
@@ -224,7 +248,7 @@ Workspace arrivals that raised rows before only notices did. A row's section is 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, a row dragged onto another of its section
 taking its place. Its head folds it (kept in the store) and, while an
-unstarred row is there, offers Clear. Until its height is set it takes at most half the column's
+unstarred row is there, offers Tidy and Clear. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
 move it a step; the wheel over it moves nothing. Each grows or shrinks

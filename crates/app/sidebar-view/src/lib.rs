@@ -11,6 +11,7 @@ mod resources;
 mod shape;
 #[cfg(test)]
 mod tests;
+mod tidy;
 mod trails;
 mod workspace;
 
@@ -140,6 +141,8 @@ pub struct Sidebar {
     desk_drawn: DeskDrawn,
     #[serde(skip)]
     involved: involved::Involved,
+    #[serde(skip)]
+    tidy: tidy::Tidy,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -249,13 +252,14 @@ pub(crate) struct Menu {
     active: usize,
 }
 
-/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, or a line
-/// let go out of a Personal Workspace.
+/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a line let
+/// go out of a Personal Workspace, or the agent Desk's Tidy asks (tidying once picked, or not).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Folder(Option<u64>),
     Item(Picked),
     Leaving,
+    Tidier { then_tidy: bool },
 }
 
 /// What a menu offers.
@@ -273,6 +277,7 @@ pub(crate) enum Offer {
     File,
     Leave,
     Stay,
+    Tidier(usize),
 }
 
 /// What a name being written is for: a new folder under a folder or the top, a new Personal
@@ -418,6 +423,7 @@ impl View for Sidebar {
             Ok(windows) => {
                 view.windows = windows;
                 view.settle(cx);
+                view.read_tidy(cx);
             }
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
@@ -430,7 +436,10 @@ impl View for Sidebar {
         cx.follow::<view::methods::Changes<conversations::Conversations>>(
             (),
             |view, change, cx| match change {
-                Ok(change) => view.conversations_moved(change, cx),
+                Ok(change) => {
+                    view.tidy_heard(change.as_ref(), cx);
+                    view.conversations_moved(change, cx)
+                }
                 Err(refusal) => cx.log_refused("conversations' changes", &refusal),
             },
         )
@@ -543,6 +552,7 @@ impl Sidebar {
             let shape = Shape::read(&store).await;
             let kept = kept_under::<OpenItem>(&store, OPEN).await;
             let noticed = store.get::<u64>(NOTICED).await.ok().flatten();
+            let asked = store.get::<String>(tidy::ASKED).await.ok().flatten();
             for retired in RETIRED {
                 for key in store.list(retired).await.unwrap_or_default() {
                     store.remove(&key);
@@ -564,6 +574,7 @@ impl Sidebar {
                 view.settle_items(cx);
                 view.settle(cx);
                 view.ask_titles(cx);
+                view.asked_here(asked, cx);
             });
         })
         .detach();
@@ -595,6 +606,9 @@ impl Sidebar {
     }
 
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
+        if key == tidy::ASKED {
+            return self.reread_asked(cx);
+        }
         let the_notifiers_place = self.account.map(notifier::since_key);
         if the_notifiers_place.as_ref() == Some(&key) {
             return self.reread_shown(key, cx);
@@ -794,7 +808,17 @@ impl Sidebar {
     }
 
     fn write(&mut self, writes: Writes, cx: &mut Context<Self>) {
-        if writes.is_empty() || !self.loaded {
+        self.write_with(writes, Vec::new(), cx);
+    }
+
+    fn write_with(
+        &mut self,
+        writes: Writes,
+        more: Vec<(String, files_sealed::settings::Value)>,
+        cx: &mut Context<Self>,
+    ) {
+        let nothing = writes.is_empty() & more.is_empty();
+        if nothing | !self.loaded {
             return;
         }
         let store = cx.store();
@@ -804,7 +828,7 @@ impl Sidebar {
         if let Some(point) = writes.noticed {
             store.set(NOTICED, &point);
         }
-        self.share_writes(&writes, cx);
+        self.share_writes(&writes, more, cx);
         self.rows.apply(&writes);
         self.ask_titles(cx);
         self.settle_items(cx);
@@ -1458,6 +1482,9 @@ impl Sidebar {
             }
             Target::Item(item) => item,
             Target::Leaving => return vec![Offer::Leave, Offer::Stay],
+            Target::Tidier { .. } => {
+                return (0..self.tidy.agents.len()).map(Offer::Tidier).collect();
+            }
         };
         let held = (self.rows.open).contains_key(&self.rows.key(&item.program, &item.item));
         let desk = (!held).then_some(Offer::Desk);
@@ -1544,6 +1571,10 @@ impl Sidebar {
             }
             (Offer::Stay, Target::Leaving) => {
                 self.leaving = None;
+                window.focus(LIST);
+            }
+            (Offer::Tidier(at), Target::Tidier { then_tidy }) => {
+                self.tidier_picked(at, then_tidy, cx);
                 window.focus(LIST);
             }
             _ => {}

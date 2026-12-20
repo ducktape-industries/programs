@@ -57,6 +57,15 @@ impl Sidebar {
         self.ask_involved(cx);
     }
 
+    pub(crate) fn conversations_wrote(&self, change: Option<&Change>, at: &Resource) -> bool {
+        match (change, &self.involved.stored) {
+            (Some(change), Some(stored)) => {
+                conversations::view::heads_written(&change.keys, stored).contains(at)
+            }
+            _ => true,
+        }
+    }
+
     pub(crate) fn conversations_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
         let involved = &mut self.involved;
         let heads_moved = match (&change, &involved.stored) {

@@ -7,6 +7,7 @@ use files_sealed::settings::{self, Field, Kind, Seat, Shared, Sharing, Value, Wr
 use view::prelude::*;
 
 use crate::model::{OPEN, OpenItem, Writes, open_key};
+use crate::tidy;
 
 const PROGRAM: &str = "sidebar";
 const ROW: &str = "desk/row/";
@@ -14,11 +15,19 @@ const STAR: &str = "desk/star/";
 const PLACE: &str = "desk/place/";
 
 pub(super) fn fields() -> Vec<Field> {
-    vec![
+    let rows = [
         settings::children(ROW, Kind::TextList),
         settings::children(STAR, Kind::Flag),
         settings::children(PLACE, Kind::Number),
-    ]
+    ];
+    rows.into_iter().chain(tidy::fields()).collect()
+}
+
+fn open_of(field: &str) -> Option<String> {
+    let rest = [ROW, STAR, PLACE]
+        .into_iter()
+        .find_map(|prefix| field.strip_prefix(prefix))?;
+    Some(format!("{OPEN}{rest}"))
 }
 
 fn name(prefix: &str, open: &str) -> String {
@@ -79,7 +88,12 @@ impl Sharing for crate::Sidebar {
         if !keys.iter().any(|key| key.starts_with("desk/")) {
             return;
         }
-        self.rows.open = rows(&self.shared);
+        let now = rows(&self.shared);
+        for key in keys.iter().filter_map(|field| open_of(field)) {
+            self.tidy
+                .moved(&key, self.rows.open.get(&key), now.get(&key));
+        }
+        self.rows.open = now;
         for item in self.rows.open.values_mut() {
             let id = (item.program.clone(), item.item.clone());
             if let Some(title) = self.entry_titles.get(&id) {
@@ -90,6 +104,11 @@ impl Sharing for crate::Sidebar {
         self.settle_items(cx);
         self.offer_findable(cx);
         self.settle(cx);
+        let tidy_moved =
+            (keys.iter()).any(|key| [tidy::TIDIER, tidy::TIDYING].contains(&key.as_str()));
+        if tidy_moved {
+            self.tidy_shared(cx);
+        }
     }
 }
 
@@ -123,8 +142,14 @@ impl crate::Sidebar {
         }
     }
 
-    pub(super) fn share_writes(&mut self, writes: &Writes, cx: &mut Context<Self>) {
-        let edits = edits(writes);
+    pub(super) fn share_writes(
+        &mut self,
+        writes: &Writes,
+        more: Vec<(String, Value)>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut edits = edits(writes);
+        edits.extend(more);
         if edits.is_empty() {
             return;
         }
