@@ -1880,7 +1880,7 @@ mod row_tests {
     }
 
     #[test]
-    fn a_long_table_draws_the_lines_in_view_and_a_line_found_far_below_is_drawn_once_sent_to() {
+    fn a_long_table_lowers_every_line_so_the_app_measures_the_whole_page() {
         let words: Vec<[String; 2]> = (0..150)
             .map(|line| [format!("when {line}"), format!("what {line}")])
             .collect();
@@ -1903,22 +1903,12 @@ mod row_tests {
         cx.run_until_parked();
         let drawn =
             |cx: &TestAppContext, line: usize| cx.find(&format!("pages-cell-6-{line}-0")).is_some();
-        assert!(drawn(&cx, 0));
         let lowered = (0..150).filter(|line| drawn(&cx, *line)).count();
-        assert!(lowered < 150, "every line of the table was drawn");
-        assert!(!drawn(&cx, 140), "a line far below the window was drawn");
-        cx.update(&pages, |view, _, cx| {
-            let far = (view.doc.as_ref())
-                .and_then(|doc| doc.row(6)?.lines.get(140).map(|(line, _)| *line));
-            view.scroll_to_block(far.expect("the table holds line 140"));
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert!(drawn(&cx, 140), "the line sent to is drawn");
+        assert_eq!(lowered, 150, "every line of the table is lowered");
     }
 
     #[test]
-    fn a_caret_sent_to_a_block_the_list_has_not_drawn_lands_in_its_field() {
+    fn a_caret_sent_to_a_block_far_below_lands_in_its_field() {
         let block = |id: u64, kind, text: String, pos: u8| pages::PageBlock {
             id,
             parent: None,
@@ -1949,10 +1939,6 @@ mod row_tests {
         });
         cx.run_until_parked();
         let far = crate::doc::field_id(145);
-        assert!(
-            cx.find(&far).is_none(),
-            "a block far below the window is drawn"
-        );
         cx.update(&pages, |view, _, cx| {
             view.pending_focus = Some(145);
             cx.notify();

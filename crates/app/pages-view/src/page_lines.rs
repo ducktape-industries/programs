@@ -1,6 +1,6 @@
 //! The open page as its list draws it: a line for each block, one for each line of a table and one
-//! for the page's end, laid by the doc when its shape changes; the list kept across renders and
-//! turned to the line a reader or a caret is sent to.
+//! for the page's end, every line lowered so the app measures the whole page; laid by the doc when
+//! its shape changes, the list kept across renders and turned to where a reader or caret is sent.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -126,7 +126,9 @@ impl Listed {
                 }
                 state
             }
-            None => ListState::new(laid.lines.len(), ListAlignment::Top, px(0.)),
+            None => {
+                ListState::new(laid.lines.len(), ListAlignment::Top, px(0.)).measure_every_row()
+            }
         };
         let aimed = (held.aim.take()).and_then(|aim| position(&laid, aim));
         if let Some(at) = aimed {
@@ -170,7 +172,7 @@ impl Pages {
     }
 
     /// Gives the keyboard to `row`'s field, turning the list to its line first: a field is focused
-    /// only where the frame draws it, and the list draws only the lines near the ones in view.
+    /// only where the app draws it, and the app draws only the lines in view.
     pub(crate) fn focus_row(&self, row: BlockId, window: &mut Window) {
         let line = (self.doc.as_ref()).and_then(|doc| line_of(&doc.rows, row));
         if let Some(line) = line {

@@ -23,6 +23,7 @@ struct Inner {
     following_tail: bool,
     revision: u64,
     commands: Vec<wire::ListCommand>,
+    every_row: bool,
 }
 
 impl std::fmt::Debug for ListState {
@@ -56,6 +57,7 @@ impl ListState {
                 following_tail: false,
                 revision: 0,
                 commands: Vec::new(),
+                every_row: false,
             }),
             scroll_handler: RefCell::new(None),
         }));
@@ -65,6 +67,10 @@ impl ListState {
             .borrow_mut()
             .push(wire::ListCommand::Reset { count: item_count });
         state
+    }
+    pub fn measure_every_row(self) -> Self {
+        self.0.inner.borrow_mut().every_row = true;
+        self
     }
     pub fn reset(&self, count: usize) {
         let mut inner = self.0.inner.borrow_mut();
@@ -208,6 +214,9 @@ impl ListState {
     }
     fn request(&self, request: &wire::ListRequest) -> bool {
         let mut inner = self.0.inner.borrow_mut();
+        if inner.every_row {
+            return false;
+        }
         let held = inner.requested.clone();
         inner.hold(request.start..request.end);
         inner.requested != held
@@ -243,6 +252,12 @@ impl ListState {
     }
 }
 impl Inner {
+    fn lowered_rows(&self) -> Range<usize> {
+        match self.every_row {
+            true => 0..self.item_count,
+            false => self.requested.clone(),
+        }
+    }
     fn hold(&mut self, asked: Range<usize>) {
         let count = self.item_count;
         let asked = bounded_range(asked, count);
@@ -375,7 +390,7 @@ impl Element for List {
                 inner.tail_mode,
                 inner.revision,
                 std::mem::take(&mut inner.commands),
-                inner.requested.clone(),
+                inner.lowered_rows(),
             )
         };
         let mut children = Vec::with_capacity(range.len());
@@ -639,6 +654,70 @@ mod tests {
             assert_eq!(view.state.logical_scroll_top().item_ix, 1_990);
             assert!(!view.state.is_following_tail());
         });
+    }
+
+    #[test]
+    fn a_list_measuring_every_row_lowers_every_row_whatever_the_host_asks_or_shows() {
+        let (mut cx, view) = opened();
+        let state = ListState::new(300, ListAlignment::Top, px(0.)).measure_every_row();
+        let held = state.clone();
+        cx.update(&view, |view, _, cx| {
+            view.state = held;
+            cx.notify();
+        });
+        cx.tick(vec![]);
+        let lowered = |cx: &TestAppContext| match cx.root() {
+            wire::Node::List {
+                range_start,
+                children,
+                ..
+            } => *range_start..*range_start + children.len(),
+            other => panic!("expected list, got {other:?}"),
+        };
+        assert_eq!(lowered(&cx), 0..300);
+        let (handler, scroll_handler) = match cx.root() {
+            wire::Node::List {
+                request_handler,
+                scroll_handler,
+                ..
+            } => (
+                *request_handler,
+                scroll_handler.expect("settled scroll route"),
+            ),
+            other => panic!("expected list, got {other:?}"),
+        };
+        let renders = cx.renders();
+        cx.tick(vec![wire::Event::ListRequest {
+            handler,
+            request: wire::ListRequest {
+                start: 290,
+                end: 300,
+            },
+        }]);
+        assert_eq!(
+            cx.renders(),
+            renders,
+            "every row asked for is lowered already"
+        );
+        cx.tick(vec![wire::Event::ListScroll {
+            handler: scroll_handler,
+            event: wire::ListScroll {
+                visible_start: 140,
+                visible_end: 150,
+                count: 300,
+                is_scrolled: true,
+                is_following_tail: false,
+                offset: wire::ListOffset {
+                    item_ix: 140,
+                    offset_in_item: 0.,
+                },
+            },
+        }]);
+        assert_eq!(lowered(&cx), 0..300, "a settled scroll keeps every row");
+        state.splice(10..20, 30);
+        cx.app_mut().notify();
+        cx.tick(vec![]);
+        assert_eq!(lowered(&cx), 0..320, "rows put by a splice are lowered too");
     }
 
     #[test]

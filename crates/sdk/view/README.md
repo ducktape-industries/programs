@@ -187,6 +187,12 @@ Ours, defined in this crate:
   `canvas` is drawn by calls (`rect`, `circle`, `line`, or any wire
   commands with `draw`), since gpui's paint
   closures cannot cross.
+  A `list` lowers the window of rows the host asks for, and scrolls as far
+  as the rows the host has measured reach. A list whose rows are a whole
+  document (a page) is made with `ListState::measure_every_row`: it lowers
+  every row in each frame, the host holds and measures them all, and the
+  list scrolls exactly to its last row while the host still lays out and
+  paints only the rows in view.
 
 `deferred(element)` draws its child on the view's layer: after everything the
 view draws in place, in `with_priority` order, inside the view's pane.
