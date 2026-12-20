@@ -14,38 +14,6 @@ pub(crate) fn shown(view: &Pages) -> bool {
     spare / 2. >= design::width::SIDE as f32
 }
 
-pub(crate) fn sensed(view: &Pages, block: u64, drawn: AnyElement, cx: Cx) -> AnyElement {
-    let Some(page) = view.doc.as_ref().map(|doc| doc.page.id) else {
-        return drawn;
-    };
-    let heard = cx.listener(move |view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
-        view.contents
-            .heard_head(page, block, f32::from(bounds.origin.y));
-        cx.notify();
-    });
-    sensor(ElementId::Name(format!("pages-head-{block}").into()), drawn)
-        .w_full()
-        .flex()
-        .flex_col()
-        .on_bounds(heard)
-        .into_any_element()
-}
-
-pub(crate) fn sensed_content(view: &Pages, content: AnyElement, cx: Cx) -> AnyElement {
-    let Some(page) = view.doc.as_ref().map(|doc| doc.page.id) else {
-        return content;
-    };
-    let heard = cx.listener(move |view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
-        view.contents
-            .heard_content(page, f32::from(bounds.origin.y));
-        cx.notify();
-    });
-    sensor("pages-content", content)
-        .w_full()
-        .on_bounds(heard)
-        .into_any_element()
-}
-
 pub(crate) fn around(view: &Pages, scroll: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
     let (beside, over) = drawn(view, cx, k);
     let page = div()
@@ -74,7 +42,10 @@ fn at(slot: Slot) -> &'static str {
 fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
     let doc = view.doc.as_ref();
     let entries = doc.map(|doc| contents(&doc.rows)).unwrap_or_default();
-    let read = doc.and_then(|doc| reading(&entries, &view.contents, doc.page.id));
+    let read = doc.and_then(|doc| {
+        let laid = doc.laid();
+        reading(&entries, &view.contents, doc.page.id, &laid.heads)
+    });
     let slot = match (entries.is_empty(), shown(view)) {
         (true, _) => Slot::Empty,
         (false, true) => Slot::Docked,
@@ -85,9 +56,8 @@ fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
         Slot::Docked => (list(entries, read, cx, k).into_any_element(), None),
         Slot::Rail => edge(view, entries, read, cx, k),
     };
-    let heard = cx.listener(move |view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
-        let (top, height) = (f32::from(bounds.origin.y), f32::from(bounds.size.height));
-        view.contents.heard_view(top, height, slot);
+    let heard = cx.listener(move |view: &mut Pages, _: &Bounds<Pixels>, _, cx| {
+        view.contents.heard_slot(slot);
         cx.notify();
     });
     let beside = sensor(at(slot), beside)
@@ -388,8 +358,6 @@ mod tests {
         assert!(cx.find("pages-contents-2").is_some());
         assert!(cx.find("pages-contents-4").is_some());
         assert!(cx.find("pages-contents-5").is_some());
-        assert!(cx.find("pages-head-2").is_some());
-        assert!(cx.find("pages-content").is_some());
         cx.simulate_click("pages-contents-4");
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| {
@@ -400,7 +368,6 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.find("pages-contents").is_none());
         assert!(cx.find("pages-contents-rail").is_some());
-        assert!(cx.find("pages-head-2").is_some());
         cx.simulate_click("pages-contents-rail");
         cx.run_until_parked();
         assert!(cx.find("pages-contents-over").is_some());

@@ -50,19 +50,16 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         theme: *cx.global::<Theme>(),
         ladder: design::POINTER,
     };
+    let body = match view.doc.is_some() {
+        true => blocks::paper(view, cx, k).into_any_element(),
+        false => empty(view, k),
+    };
     let scroll = div()
         .id("pages-scroll")
         .flex_1()
         .min_w_0()
         .h_full()
-        .overflow_y_scroll()
-        .child(match view.doc.is_some() {
-            true => {
-                let paper = blocks::paper(view, cx, k).into_any_element();
-                contents::sensed_content(view, paper, cx)
-            }
-            false => empty(view, k),
-        });
+        .child(body);
     let main = div()
         .id("pages-main")
         .flex_1()

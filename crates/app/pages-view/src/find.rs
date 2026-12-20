@@ -106,9 +106,19 @@ impl Pages {
             return;
         };
         if let Step::Landed(place) = find.step(forward) {
-            self.scroll_to_block(place.row());
+            let block = self.line_block(place);
+            self.scroll_to_block(block);
         }
         cx.notify();
+    }
+
+    fn line_block(&self, place: Place) -> u64 {
+        let line = match place {
+            Place::Cell(table, line, _) => (self.doc.as_ref())
+                .and_then(|doc| doc.row(table)?.lines.get(line).map(|(block, _)| *block)),
+            Place::Block(_) => None,
+        };
+        line.unwrap_or(place.row())
     }
 
     pub(crate) fn find_fresh(&mut self) {

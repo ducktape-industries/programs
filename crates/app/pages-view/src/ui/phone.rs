@@ -161,7 +161,6 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
                 .id("pages-scroll")
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
                 .child(super::blocks::paper(view, cx, k)),
         )
         .children(view.focus.is_some().then(|| keyboard_bar(cx, k)))

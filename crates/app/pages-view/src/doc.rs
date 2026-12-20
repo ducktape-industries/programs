@@ -1,7 +1,9 @@
 //! The page being edited: its blocks as rows, each over a host field, and the edits made between
 //! blocks (split, join, turn into, paste). It answers the asks the view sends the host; it never
 //! sends one itself.
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use pages::markdown;
 use pages::text::{self as splices, transform};
@@ -12,6 +14,7 @@ use view::wire::{Mark, TextChange, WidgetCommand, carry_marks};
 use crate::block::{Block, Kind, Shape};
 use crate::blocks;
 use crate::inline::{Inline, Names};
+use crate::page_lines::{self, Laid};
 use crate::sync::{Gap, Shown, Sync, Tree, splice_between};
 
 /// One block on screen: its kind, its field, its table's cells and a toggle's blocks.
@@ -44,6 +47,7 @@ pub(crate) struct Doc {
     pub(crate) next: u64,
     pub(crate) sync: Sync,
     moved: Moved,
+    laid: OnceCell<Rc<Laid>>,
 }
 
 #[derive(Default)]
@@ -282,6 +286,7 @@ impl Doc {
                 rows: BTreeSet::new(),
                 shape: true,
             },
+            laid: OnceCell::new(),
         }
     }
 
@@ -399,7 +404,7 @@ impl Doc {
     }
 
     pub(crate) fn reread(&mut self, page: pages::Page, sync: Sync) -> Vec<WidgetCommand> {
-        self.moved.shape = true;
+        self.reshaped();
         let shown = self.shown_texts();
         let before = std::mem::replace(&mut self.sync, sync).shadow;
         self.page = page;
@@ -504,7 +509,7 @@ impl Doc {
     }
 
     fn put(&mut self, row: Row) {
-        self.moved.shape = true;
+        self.reshaped();
         let tree = &self.sync.shadow;
         let Some(parent) = tree.nodes.get(&row.id).map(|node| node.parent) else {
             return;
@@ -540,6 +545,7 @@ impl Doc {
     }
 
     fn rebuild(&mut self, id: BlockId) {
+        self.reshaped();
         let Some(fresh) = blocks::row_of(&self.sync.shadow, id) else {
             return;
         };
@@ -550,7 +556,7 @@ impl Doc {
     }
 
     fn rekind(&mut self, id: BlockId) {
-        self.moved.shape = true;
+        self.reshaped();
         let Some(node) = self.sync.shadow.nodes.get(&id) else {
             return;
         };
@@ -609,7 +615,7 @@ impl Doc {
     }
 
     fn list_mut(&mut self, above: &[usize]) -> &mut Vec<Row> {
-        self.moved.shape = true;
+        self.reshaped();
         self.rows_under(above)
     }
 
@@ -619,6 +625,17 @@ impl Doc {
             rows = &mut rows[*index].children;
         }
         rows
+    }
+
+    /// The lines the page's list draws, laid once each time the rows' shape changes.
+    pub(crate) fn laid(&self) -> Rc<Laid> {
+        let lay = || Rc::new(page_lines::laid(&self.rows));
+        Rc::clone(self.laid.get_or_init(lay))
+    }
+
+    fn reshaped(&mut self) {
+        self.moved.shape = true;
+        self.laid = OnceCell::new();
     }
 
     pub(crate) fn take_moved(&mut self) -> Moved {
@@ -744,7 +761,7 @@ impl Doc {
     }
 
     pub(crate) fn split(&mut self, id: u64, at: usize) -> Option<(Caret, Vec<WidgetCommand>)> {
-        self.moved.shape = true;
+        self.reshaped();
         let row = self.row(id)?;
         let kind = row.block.kind.clone();
         let (typing, pending) = (row.typing, row.asked.is_some());
@@ -802,7 +819,7 @@ impl Doc {
     }
 
     pub(crate) fn join_back(&mut self, id: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
-        self.moved.shape = true;
+        self.reshaped();
         let row = self.row(id)?;
         let kind = row.block.kind.clone();
         if !matches!(kind, Kind::Paragraph | Kind::Title) {
@@ -851,7 +868,7 @@ impl Doc {
     }
 
     pub(crate) fn join_forward(&mut self, id: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
-        self.moved.shape = true;
+        self.reshaped();
         let next = self.below(id)?;
         let next_row = self.row(next)?;
         if !next_row.block.kind.has_inline() {
@@ -881,7 +898,7 @@ impl Doc {
     }
 
     pub(crate) fn turn_into(&mut self, id: u64, kind: Kind) {
-        self.moved.shape = true;
+        self.reshaped();
         let Some(row) = self.row_mut(id) else {
             return;
         };
@@ -998,7 +1015,7 @@ impl Doc {
     }
 
     pub(crate) fn toggle_open(&mut self, id: u64) {
-        self.moved.shape = true;
+        self.reshaped();
         let kind = self.row_mut(id).map(|row| &mut row.block.kind);
         if let Some(Kind::Toggle { open }) = kind {
             *open = !*open;
@@ -1059,7 +1076,7 @@ impl Doc {
         text: &str,
         names: &Names,
     ) -> Option<(Caret, Vec<WidgetCommand>)> {
-        self.moved.shape = true;
+        self.reshaped();
         let text = text.replace("\r\n", "\n");
         let row = self.row(id)?;
         if !row.block.kind.has_inline() {
@@ -1160,6 +1177,7 @@ impl Doc {
         row.block.inline = words;
         row.block.kind = kind.clone();
         row.block.checked = typed == "[x] ";
+        self.reshaped();
         let mut commands = vec![command];
         if kind == Kind::Divider {
             commands.clear();
@@ -1270,6 +1288,7 @@ mod tests {
             next,
             sync: Sync::default(),
             moved: Moved::default(),
+            laid: std::cell::OnceCell::new(),
         }
     }
 

@@ -527,6 +527,10 @@ impl Pages {
     pub(crate) fn scroll_to_block(&mut self, block: BlockId) {
         self.reveals += 1;
         self.reveal = Some((block, self.reveals));
+        let line = (self.doc.as_ref()).and_then(|doc| crate::page_lines::line_of(&doc.rows, block));
+        if let Some(line) = line {
+            self.listed.aim(line);
+        }
     }
 
     pub(crate) fn people(&self) -> Vec<MentionChoice> {

@@ -2,6 +2,7 @@
 //! level or above and who else is editing in them now; and its contents, the headings and
 //! subheadings with the one being read.
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use pages::{BlockId, Editor, PageId};
 
@@ -25,17 +26,12 @@ pub(crate) struct Entry {
     pub(crate) words: String,
 }
 
-/// Where the open page's headings stand in its scrolled content, where that content and the view
-/// it scrolls in stand in the window, the headings heard since the content last spoke, and the
-/// heading the reader last went to from the contents, and whether they float over a narrow page.
+/// The lines of the open page its list shows, the heading the reader last went to from the
+/// contents, and whether they float over a narrow page.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Contents {
     pub(crate) page: Option<PageId>,
-    pub(crate) top: Option<f32>,
-    pub(crate) height: Option<f32>,
-    pub(crate) content: Option<f32>,
-    pub(crate) heard: BTreeMap<BlockId, f32>,
-    pub(crate) heads: BTreeMap<BlockId, f32>,
+    pub(crate) seen: Option<Range<usize>>,
     pub(crate) chosen: Option<BlockId>,
     floating: Floating,
 }
@@ -69,26 +65,21 @@ impl Contents {
     fn on(&mut self, page: PageId) {
         if self.page != Some(page) {
             *self = Contents {
-                top: self.top,
-                height: self.height,
                 page: Some(page),
                 ..Contents::default()
             };
         }
     }
 
-    pub(crate) fn heard_head(&mut self, page: PageId, block: BlockId, y: f32) {
+    pub(crate) fn heard_lines(
+        &mut self,
+        page: PageId,
+        seen: Range<usize>,
+        heads: &BTreeMap<BlockId, usize>,
+    ) {
         self.on(page);
-        self.heard.insert(block, y);
-    }
-
-    pub(crate) fn heard_content(&mut self, page: PageId, y: f32) {
-        self.on(page);
-        for (block, at) in std::mem::take(&mut self.heard) {
-            self.heads.insert(block, at - y);
-        }
-        self.content = Some(y);
-        let chosen_left = self.chosen.is_some_and(|chosen| !self.in_view(chosen));
+        self.seen = Some(seen);
+        let chosen_left = (self.chosen).is_some_and(|chosen| !self.in_view(chosen, heads));
         if chosen_left {
             self.chosen = None;
         }
@@ -133,25 +124,18 @@ impl Contents {
         self.floating == Floating::Peek
     }
 
-    pub(crate) fn heard_view(&mut self, top: f32, height: f32, slot: Slot) {
-        self.top = Some(top);
-        self.height = Some(height);
+    pub(crate) fn heard_slot(&mut self, slot: Slot) {
         let rail_gone = slot != Slot::Rail;
         if rail_gone {
             self.pointer_left_rail();
         }
     }
 
-    fn shown(&self) -> Option<(f32, f32)> {
-        let (top, height, content) = (self.top?, self.height?, self.content?);
-        Some((top - content, height))
-    }
-
-    fn in_view(&self, block: BlockId) -> bool {
-        let Some((from, height)) = self.shown() else {
+    fn in_view(&self, block: BlockId, heads: &BTreeMap<BlockId, usize>) -> bool {
+        let Some(seen) = &self.seen else {
             return false;
         };
-        (self.heads.get(&block)).is_some_and(|at| (*at >= from) & (*at < from + height))
+        (heads.get(&block)).is_some_and(|at| seen.contains(at))
     }
 }
 
@@ -228,17 +212,22 @@ pub(crate) fn contents(rows: &[Row]) -> Vec<Entry> {
         .collect()
 }
 
-pub(crate) fn reading(entries: &[Entry], contents: &Contents, page: PageId) -> Option<BlockId> {
+pub(crate) fn reading(
+    entries: &[Entry],
+    contents: &Contents,
+    page: PageId,
+    heads: &BTreeMap<BlockId, usize>,
+) -> Option<BlockId> {
     if contents.page != Some(page) {
         return None;
     }
-    let (from, height) = contents.shown()?;
-    if let Some(chosen) = contents.chosen.filter(|chosen| contents.in_view(*chosen)) {
+    let seen = contents.seen.clone()?;
+    if let Some(chosen) = (contents.chosen).filter(|chosen| contents.in_view(*chosen, heads)) {
         return Some(chosen);
     }
-    let middle = from + height / 2.;
+    let middle = seen.start + seen.len() / 2;
     (entries.iter().rev())
-        .find(|entry| (contents.heads.get(&entry.block)).is_some_and(|at| *at <= middle))
+        .find(|entry| (heads.get(&entry.block)).is_some_and(|at| *at <= middle))
         .map(|entry| entry.block)
 }
 
@@ -363,34 +352,29 @@ mod tests {
     }
 
     #[test]
-    fn the_heading_read_follows_the_content_through_a_jump_and_a_chosen_one_holds_while_in_view() {
+    fn the_heading_read_is_the_last_above_the_middle_line_seen_or_a_chosen_one_in_view() {
         let doc = headed();
         let entries = contents(&doc.rows);
+        let laid = doc.laid();
+        let heads = &laid.heads;
         let mut contents = Contents::default();
-        contents.heard_view(100., 400., Slot::Rail);
-        contents.heard_head(1, 2, 150.);
-        contents.heard_content(1, 100.);
-        assert_eq!(reading(&entries, &contents, 1), Some(2));
-        assert_eq!(reading(&entries, &contents, 2), None);
-        contents.heard_head(1, 4, 100.);
-        contents.heard_content(1, -900.);
-        assert_eq!(reading(&entries, &contents, 1), Some(4));
-        contents.heard_head(1, 7, 300.);
-        contents.heard_content(1, -1700.);
-        assert_eq!(contents.heads, [(2, 50.), (4, 1000.), (7, 2000.)].into());
-        assert_eq!(reading(&entries, &contents, 1), Some(7));
-        contents.chosen = Some(7);
-        contents.heard_head(1, 7, 350.);
-        contents.heard_content(1, -1650.);
-        assert_eq!(reading(&entries, &contents, 1), Some(7));
-        contents.heard_head(1, 4, 100.);
-        contents.heard_content(1, -900.);
+        assert_eq!(reading(&entries, &contents, 1, heads), None);
+        contents.heard_lines(1, 0..5, heads);
+        assert_eq!(reading(&entries, &contents, 1, heads), Some(2));
+        assert_eq!(reading(&entries, &contents, 2, heads), None);
+        contents.heard_lines(1, 3..7, heads);
+        assert_eq!(reading(&entries, &contents, 1, heads), Some(4));
+        contents.heard_lines(1, 6..10, heads);
+        assert_eq!(reading(&entries, &contents, 1, heads), Some(7));
+        contents.chosen = Some(6);
+        contents.heard_lines(1, 5..10, heads);
+        assert_eq!(reading(&entries, &contents, 1, heads), Some(6));
+        contents.heard_lines(1, 0..5, heads);
         assert_eq!(contents.chosen, None);
-        assert_eq!(reading(&entries, &contents, 1), Some(4));
-        contents.heard_content(1, 100.);
-        assert_eq!(reading(&entries, &contents, 1), Some(2));
-        contents.heard_content(2, 100.);
-        assert!(contents.heads.is_empty());
+        assert_eq!(reading(&entries, &contents, 1, heads), Some(2));
+        contents.chosen = Some(2);
+        contents.heard_lines(2, 0..5, &BTreeMap::new());
+        assert_eq!((contents.page, contents.chosen), (Some(2), None));
     }
 
     #[test]
@@ -405,13 +389,13 @@ mod tests {
         assert!(contents.pointer_left_rail());
         assert!(!contents.pointer_left_rail());
         assert!(contents.mouse_moved_on_rail());
-        contents.heard_view(0., 400., Slot::Rail);
+        contents.heard_slot(Slot::Rail);
         assert!(contents.peeks());
-        contents.heard_view(0., 400., Slot::Docked);
+        contents.heard_slot(Slot::Docked);
         assert!(!contents.peeks());
         assert!(contents.mouse_moved_on_rail());
         contents.went_to_heading();
-        contents.heard_view(0., 400., Slot::Empty);
+        contents.heard_slot(Slot::Empty);
         assert!(contents.mouse_moved_on_rail());
     }
 
@@ -421,7 +405,7 @@ mod tests {
         contents.open();
         assert!(!contents.mouse_moved_on_rail());
         assert!(!contents.pointer_left_rail());
-        contents.heard_view(0., 400., Slot::Docked);
+        contents.heard_slot(Slot::Docked);
         assert!(contents.floats());
         assert!(!contents.peeks());
         contents.went_to_heading();

@@ -18,6 +18,7 @@ mod keys;
 mod lists;
 mod more;
 mod page;
+mod page_lines;
 mod places;
 mod pointer;
 mod search;
@@ -194,6 +195,10 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) reveals: u64,
     #[serde(skip)]
+    pub(crate) listed: page_lines::Listed,
+    #[serde(skip)]
+    pub(crate) table_x: BTreeMap<u64, f32>,
+    #[serde(skip)]
     pub(crate) contents: sections::Contents,
     #[serde(skip)]
     pub(crate) pictures: std::collections::BTreeMap<String, Loadable<Option<store::Picture>>>,
@@ -277,6 +282,8 @@ impl Default for Pages {
             landing: None,
             reveal: None,
             reveals: 0,
+            listed: Default::default(),
+            table_x: BTreeMap::new(),
             contents: sections::Contents::default(),
             pictures: Default::default(),
             note: None,
@@ -355,7 +362,7 @@ impl Render for Pages {
             window.dispatch(command);
         }
         if let Some(row) = self.pending_focus.take() {
-            window.focus(ElementId::Name(doc::field_id(row).into()));
+            self.focus_row(row, window);
         }
         match window.touch() {
             true => ui::phone::render(self, cx),

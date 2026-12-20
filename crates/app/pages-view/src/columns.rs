@@ -14,6 +14,24 @@ pub(crate) fn widths(count: usize, kept: &[u32], room: f32, narrowest: f32) -> V
         .collect()
 }
 
+/// Where a table slid sideways `slid` rems lands moved `by`: never before its start nor past
+/// `most`, how far its columns reach past the page.
+pub(crate) fn slid(slid: f32, by: f32, most: f32) -> f32 {
+    (slid + by).clamp(0., most)
+}
+
+impl crate::Pages {
+    pub(crate) fn slide_table(&mut self, table: u64, by: f32, most: f32, cx: crate::Cx) {
+        let was = self.table_x.get(&table).copied().unwrap_or_default();
+        let now = slid(was, by, most);
+        let moved = (now - was).abs() > 0.;
+        if moved {
+            self.table_x.insert(table, now);
+            cx.notify();
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Sizing {
     pub(crate) table: u64,

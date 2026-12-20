@@ -105,7 +105,7 @@ impl Pages {
         for command in commands {
             window.dispatch(command);
         }
-        window.focus(ElementId::Name(field_id(caret.row).into()));
+        self.focus_row(caret.row, window);
     }
 
     pub(crate) fn keyed(
@@ -442,7 +442,7 @@ impl Pages {
             mark => crate::keys::Act::Mark(mark),
         };
         self.act(id, act, window, cx);
-        window.focus(ElementId::Name(field_id(id).into()));
+        self.focus_row(id, window);
     }
 
     pub(crate) fn copy_selected(&mut self, cx: &mut Context<Self>) {
