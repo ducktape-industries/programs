@@ -1,6 +1,6 @@
 //! What each op checks and writes and each query answers: opening numbers a quickchat, lists it
-//! for both its peers and binds its agent, asking also posts its first message as the opener;
-//! naming it is its two peers', the opener's name final.
+//! for both its peers and binds its agent, asking also titles it with its first message's first
+//! line and posts that message as the opener; naming it is its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
 use crate::discussed::{bind, follow, post_as};
@@ -20,6 +20,14 @@ fn stored(ctx: &QueryCtx, id: QuickchatId) -> Result<QuickchatRow, Error> {
 }
 
 pub(crate) fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<QuickchatId, Error> {
+    open_titled(ctx, agent, None)
+}
+
+fn open_titled(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    title: Option<Title>,
+) -> Result<QuickchatId, Error> {
     let opener = ctx.sender_account()?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(id + 1));
@@ -32,7 +40,7 @@ pub(crate) fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<QuickchatId, E
             height: env.height,
             time: env.time,
         },
-        title: None,
+        title,
     };
     QUICKCHATS.put(ctx, &id, &row);
     MINE.insert(ctx, &(opener, newest_first(id)));
@@ -49,9 +57,18 @@ pub(crate) fn ask(
     message_id: String,
     blocks: Vec<conversations::Block>,
 ) -> Result<QuickchatId, Error> {
-    let id = open(ctx, agent)?;
+    let id = open_titled(ctx, agent, titled_by_its_question(&blocks))?;
     post_as(ctx, id, ctx.sender_account()?, message_id, blocks);
     Ok(id)
+}
+
+fn titled_by_its_question(blocks: &[conversations::Block]) -> Option<Title> {
+    let said = conversations::plain_text(blocks);
+    let first_line = said.lines().map(str::trim).find(|line| !line.is_empty())?;
+    Some(Title {
+        text: first_line.to_owned(),
+        by: Titler::Question,
+    })
 }
 
 fn titler(row: &QuickchatRow, sender: AccountNumber) -> Result<Titler, Error> {

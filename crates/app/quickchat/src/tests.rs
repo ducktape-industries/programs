@@ -284,11 +284,58 @@ fn asking_opens_a_quickchat_and_posts_its_first_message_as_the_opener() {
         }
     );
     let second = row(&host, 2);
+    let question = Title {
+        text: "Why is the release build slow?".into(),
+        by: Titler::Question,
+    };
     assert_eq!(
         (second.opener, second.agent, second.title),
-        (EDDY, TECH, None)
+        (EDDY, TECH, Some(question))
     );
     assert_eq!(ids(&mine(&host, TECH, first(10))), [2, 1]);
+}
+
+#[test]
+fn an_asked_quickchat_takes_its_first_line_as_its_title_until_a_peer_names_it() {
+    let host = MockHost::default();
+    let said = |text: &str| {
+        conversations::Block::Paragraph(vec![conversations::Span {
+            marks: vec![],
+            text: text.into(),
+        }])
+    };
+    let ask_with = |message_id: &str, blocks: Vec<conversations::Block>| {
+        let op = Op::Ask {
+            agent: TECH,
+            message_id: message_id.into(),
+            blocks,
+        };
+        send(&host, EDDY, op).unwrap();
+        abi::decode::<QuickchatId>(&host.borrow().output).unwrap()
+    };
+    let tidy = vec![
+        conversations::Block::Divider,
+        said("\n  Tidy my desk  \nthe rest of it"),
+    ];
+    let asked = ask_with("ask-18-1", tidy);
+    assert_eq!(
+        row(&host, asked).title,
+        Some(Title {
+            text: "Tidy my desk".into(),
+            by: Titler::Question,
+        })
+    );
+    assert_eq!(label(&host, asked).title, "Tidy my desk");
+    retitle(&host, TECH, asked, "Desk tidy").unwrap();
+    assert_eq!(
+        row(&host, asked).title.map(|title| title.by),
+        Some(Titler::Agent)
+    );
+    let renamed = ask_with("ask-18-2", vec![said("Why is the release build slow?")]);
+    retitle(&host, EDDY, renamed, "Build speed").unwrap();
+    assert!(retitle(&host, TECH, renamed, "Release build").is_err());
+    let wordless = ask_with("ask-18-3", vec![conversations::Block::Divider]);
+    assert_eq!(row(&host, wordless).title, None);
 }
 
 #[test]

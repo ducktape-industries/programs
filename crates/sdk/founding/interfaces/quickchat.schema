@@ -1579,6 +1579,11 @@
               1,
               "Agent",
               "Titler__Agent"
+            ],
+            [
+              2,
+              "Question",
+              "Titler__Question"
             ]
           ]
         }
@@ -1594,6 +1599,14 @@
     ],
     [
       "Titler__Opener",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Titler__Question",
       {
         "struct": {
           "fields": "empty"

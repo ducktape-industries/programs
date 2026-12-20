@@ -1,6 +1,6 @@
 # quickchat
 
-A quickchat is one light conversation between one person and one agent, opened at once with no room to create or name. The agent names it after its first answer, so a person's list of quickchats stays readable without anyone titling them. quickchat keeps one row per quickchat; its messages are the conversations program's conversation at `quickchat/<n>`, which quickchat never holds: it answers the hooks conversations asks.
+A quickchat is one light conversation between one person and one agent, opened at once with no room to create or name. One asked with a first message opens titled with that message's first line, and its agent may rename it after its first answer, so a person's list of quickchats stays readable without anyone titling them. quickchat keeps one row per quickchat; its messages are the conversations program's conversation at `quickchat/<n>`, which quickchat never holds: it answers the hooks conversations asks.
 
 ## Params
 
@@ -8,18 +8,18 @@ None. Quickchats are numbered from 1.
 
 ## Rows
 
-- `q/` n → `QuickchatRow { id, opener, agent, opened, title }`. `opened` is the `Stamp { height, time }` of the open; `title` is `Title { text, by }` once someone names it, `by` being `Opener` or `Agent`.
+- `q/` n → `QuickchatRow { id, opener, agent, opened, title }`. `opened` is the `Stamp { height, time }` of the open; `title` is `Title { text, by }` once someone names it, `by` being `Opener`, `Agent`, or `Question` for the first line of the message it was asked with.
 - `next` → the number the next quickchat takes.
 - `m/` (account, u64::MAX − n): each account's quickchats newest first, for its opener and for its agent.
 
 ## Ops
 
 - `Open { agent }`, any account: the sender opens a quickchat with `agent`. It takes the next number, is listed for both, and the sender follows its conversation (conversations `Follow`). quickchat sends harness `OpenThread { agent, place: quickchat/<n> }`, so a conversation of the agent's own is bound to this quickchat alone, or, for an agent whose configuration keeps one conversation, that one conversation hears it as it hears every place. harness's refusal (an account that is no agent) refuses the open, so no quickchat stands without its agent. Returns the number.
-- `Ask { agent, message_id, blocks }`, any account: what `Open` does, and in the same run quickchat relays the sender's first message to conversations (`Relay { author: the sender, write: Post { blocks, message_id } }`). Either refusal (an account that is no agent, a message id conversations already holds) refuses the whole, so no quickchat stands without the message it was opened for, and a resend under the same message id is refused rather than opening a second quickchat. Returns the number.
-- `Retitle { quickchat, title }`, the quickchat's opener or its agent: names it. A blank title is refused. Once the opener has named it, the agent's `Retitle` is refused (`wrong_state`), so a name the person gave stays. Naming it as it is named writes nothing.
+- `Ask { agent, message_id, blocks }`, any account: what `Open` does, and in the same run quickchat relays the sender's first message to conversations (`Relay { author: the sender, write: Post { blocks, message_id } }`), and the quickchat opens titled with the first non-blank line of that message's plain text (`Title { by: Question }`); a message with no text leaves it untitled. Either refusal (an account that is no agent, a message id conversations already holds) refuses the whole, so no quickchat stands without the message it was opened for, and a resend under the same message id is refused rather than opening a second quickchat. Returns the number.
+- `Retitle { quickchat, title }`, the quickchat's opener or its agent: names it. A blank title is refused. A `Question` title gives way to either peer's name. Once the opener has named it, the agent's `Retitle` is refused (`wrong_state`), so a name the person gave stays. Naming it as it is named writes nothing.
 - `Register`, anyone: sends conversations the same `Register`, `RegisterHearing` and `Switch` as init. init runs only when the program is first admitted and a Set swaps code without it, so a Set whose code registers something new is followed by one `Register`.
 
-An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries: after its first answer in a quickchat, and again only when the topic has clearly changed.
+An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries: after its first answer in a quickchat, and again only when the topic has clearly changed. Its title until then is the first line it was asked with; a quickchat opened by `Open`, with no first message, stays `New quickchat` until a peer names it.
 
 ## Queries
 
