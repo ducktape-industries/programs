@@ -111,7 +111,8 @@ pub enum Strength {
     Alert,
     /// A notice only for a reader following as it happens; one catching up later passes it over.
     Present,
-    /// Listed among the account's notices, with no banner and no push.
+    /// Kept among the account's notices in this record and told nowhere: no notification row,
+    /// banner or push.
     Quiet,
 }
 

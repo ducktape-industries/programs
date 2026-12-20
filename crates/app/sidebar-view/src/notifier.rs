@@ -1,9 +1,9 @@
-//! The one notification stream: for each reader, its notices in the notifications record, each
-//! handed to the host as `notify.change`, new only where its strength tells the person and, caught
-//! up on, it still stands and no device received it; worded as conversations' Label names its item.
+//! The one notification stream: for each reader, its notices in the notifications record whose
+//! strength tells the person, each handed to the host as `notify.change`, new only where, caught up
+//! on, it still stands and no device received it; worded as conversations' Label names its item.
 use std::collections::{BTreeMap, BTreeSet};
 
-use attribution::{Attribution, Change, Kind, Notice, PageRequest, Reason, Strength};
+use attribution::{Attribution, Change, Kind, Notice, PageRequest, Reason};
 use conversations::{Conversations, Resource};
 use huddle::told::{KNOCK, LET_IN, RING};
 use view::methods::{
@@ -13,7 +13,7 @@ use view::methods::{
 use view::prelude::*;
 use view::{Notifier, store};
 
-use crate::model::told_the_person;
+use crate::model::{tells, told_the_person};
 
 #[cfg(test)]
 mod tests;
@@ -471,8 +471,8 @@ async fn notice_of(
             ..NoticeOfChange::default()
         }));
     }
-    let passed_over = matches!(told.strength, Strength::Present) & !following;
-    if passed_over {
+    let told_nowhere = !tells(told.strength, !following);
+    if told_nowhere {
         return Ok(None);
     }
     if raised_by_its_programs_own_notifier(change) {

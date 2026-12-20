@@ -25,10 +25,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   The sidebar's notifier reads the reader's notices in the notifications record (`LiveNotices` on
   a first run, `Notices` after the last it read, `Notice` for each `notice/` key a block wrote)
   and files each under the place its object sits at, by the item that place's label names. A
-  notice is new, a banner, only where its strength tells the person (`model::told_the_person`, the
-  rule Desk's rows follow too): `ring` and `alert` are; `present` is while it is followed as it
-  happens, and is passed over when caught up on or read for another account; `quiet` is filed
-  read. Caught up on after the last change it read, a notice is new only while it still stands
+  notice is filed only where its strength tells the person (`model::tells`, the rule Desk's rows
+  follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
+  over when caught up on or read for another account; `quiet` never, so no notification row,
+  banner or push shows a quiet notice (orthory QA 5893). Caught up on after the last change it
+  read, a filed notice is new, a banner, only while it still stands
   (attribution's `Standing` over each page's numbers) and is past the change through which the
   account's devices received their notices (`Received`), so a notice taken back meanwhile, or
   already shown on another device, is filed read. This device's own `Received` never passes the

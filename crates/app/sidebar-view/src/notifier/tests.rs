@@ -4,7 +4,7 @@ use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use attribution::{Actor, Cause, Object, PageResponse, Source};
+use attribution::{Actor, Cause, Object, PageResponse, Source, Strength};
 use view::methods::{HostSession, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::TestNotifier;
 
@@ -498,7 +498,7 @@ fn a_change_to_a_part_of_an_item_is_filed_under_its_place() {
 }
 
 #[test]
-fn a_notice_is_new_only_where_its_strength_tells_the_person() {
+fn a_notice_is_filed_only_where_its_strength_tells_the_person() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
@@ -528,8 +528,8 @@ fn a_notice_is_new_only_where_its_strength_tells_the_person() {
         .collect();
     assert_eq!(
         seqs,
-        [(4, false), (5, false), (6, true), (7, true)],
-        "quiet is listed read; alert, and present while followed, are new"
+        [(4, false), (6, true), (7, true)],
+        "quiet is filed nowhere; alert, and present while followed, are new"
     );
 }
 
@@ -570,6 +570,12 @@ fn a_restart_catches_up_after_the_kept_change_withdrawals_included() {
     };
     world.heard(here);
     world.strengths.borrow_mut().insert(11, Strength::Present);
+    let requested = Change {
+        reason: Reason::Defined("requester".into()),
+        ..assigned(12)
+    };
+    world.heard(requested);
+    world.strengths.borrow_mut().insert(12, Strength::Quiet);
     let cx = started(&world);
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();

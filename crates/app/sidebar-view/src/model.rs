@@ -106,13 +106,16 @@ impl Writes {
     }
 }
 
-pub(crate) fn told_the_person(notice: &Notice, catching_up: bool) -> bool {
-    let told = match notice.strength {
+pub(crate) fn tells(strength: Strength, catching_up: bool) -> bool {
+    match strength {
         Strength::Ring | Strength::Alert => true,
         Strength::Present => !catching_up,
         Strength::Quiet => false,
-    };
-    told & matches!(notice.change.kind, Kind::Added)
+    }
+}
+
+pub(crate) fn told_the_person(notice: &Notice, catching_up: bool) -> bool {
+    tells(notice.strength, catching_up) & matches!(notice.change.kind, Kind::Added)
 }
 
 impl Rows {

@@ -1,6 +1,6 @@
 //! What task tells the notifications role about each task: its owner (an assignment) and its
-//! requester while it is open, both withdrawn once it finishes. Every one is told quietly: a task
-//! is listed and dotted, and only an explicit tag raises a banner or a push.
+//! requester while it is open, both withdrawn once it finishes. Every one is told quietly: kept in
+//! the record and told nowhere, so only an explicit tag notifies the person.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid, unexpected_reply};
 use notifications_contract::{Actor, Object, Reason, Relation, Report, Source, Strength};
 

@@ -33,7 +33,8 @@ and in a thread reply everyone who took part in the thread before it
 
 An account's notices are the changes it is told of, each with its strength: `ring` stands
 until its source withdraws it, `alert` may raise a banner or a push, `present` is a notice
-only for a reader following as it happens, `quiet` is listed and no more. A change that adds a
+only for a reader following as it happens, `quiet` stays in the record and is told nowhere (no
+notification row, banner or push). A change that adds a
 relation joins its recipient's notices when the report names a strength for it and another
 than the recipient made it: what an account did itself is no notice to it. An `Attribute`
 names no strength, so what it adds joins as `quiet`. A change that withdraws a relation whose
