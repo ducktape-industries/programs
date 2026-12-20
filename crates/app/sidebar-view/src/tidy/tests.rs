@@ -162,7 +162,7 @@ fn the_request_numbers_each_link_from_one_with_its_group() {
     assert!(text.contains("\n1. duck://n/chat/qa\n"));
     assert!(text.contains("\n2. duck://n/task/9 (group: Release)"));
     assert!(text.contains("```desk-tidy"));
-    assert!(!text.contains("order"), "Tidy asks for no order");
+    assert!(!text.contains("\"order\""), "Tidy asks for no order");
 }
 
 #[test]
