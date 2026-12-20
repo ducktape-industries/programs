@@ -23,14 +23,15 @@ impl Keys {
         let (horizontal, vertical) = axes(self.movement);
         let (x, y) = axes(self.aim);
         let arrow = (x, y) != (0, 0);
-        let point = |d, v: i32, wall| match d {
-            -1 => 0,
-            1 => wall,
-            _ => v,
+        let reach = |d, v: i32, wall| match d {
+            -1 => v,
+            1 => wall - v,
+            _ => i32::MAX,
         };
+        let span = reach(x, origin.x, WIDTH).min(reach(y, origin.y, HEIGHT));
         let direction = Point {
-            x: point(x, origin.x, WIDTH),
-            y: point(y, origin.y, HEIGHT),
+            x: origin.x + i32::from(x) * span,
+            y: origin.y + i32::from(y) * span,
         };
         Control {
             horizontal,
@@ -45,10 +46,10 @@ impl Keys {
 
 impl Pulse {
     fn changed(&mut self, w: &Window, cx: &mut Context<Self>) {
-        let Some((game, me)) = self.ui.stage.court() else {
+        let Some((round, me)) = self.ui.stage.court() else {
             return;
         };
-        let Some(ship) = game.pilots.get(&me) else {
+        let Some(ship) = round.game.pilots.get(&me) else {
             return;
         };
         let intent = self.ui.keys.intent(ship.pos);
@@ -59,6 +60,12 @@ impl Pulse {
     }
 
     pub(super) fn key(&mut self, key: &str, down: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let again = down && key == "enter" && self.ui.stage.result().is_some();
+        let solo = down && key == "p" && matches!(self.ui.stage, Stage::Lobby);
+        let start = again || solo;
+        if start {
+            return self.practice(w, cx);
+        }
         let keys = &mut self.ui.keys;
         let slot = match key {
             "enter" if down => return self.participate(w, cx),
@@ -110,7 +117,9 @@ impl Pulse {
         let mut target = div()
             .id("court")
             .role(Role::Group)
-            .aria_label("Court. Hold a point or an arrow key to fire. Release to reload.")
+            .aria_label(
+                "Court. Hold a point or an arrow key to fire. Release after five shots to dash.",
+            )
             .relative()
             .size_full()
             .overflow_hidden()

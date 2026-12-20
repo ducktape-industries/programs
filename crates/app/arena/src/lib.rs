@@ -6,13 +6,14 @@ pub mod practice;
 
 use abi::session::{Call, Declared, Event, INPUT_TRACKS, STATE_TRACK, Session};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use game::{Control, Game};
+use game::{Control, Round};
 use program::{Error, ExecCtx, Principal, Program, QueryCtx, code, live};
 use sessions_contract as sessions;
 
 pub const PROGRAM: &str = "ducktape-industries/arena";
 pub const ROOM: &str = "pulse";
 pub const COURT: &[u8] = b"court/1";
+pub const RUSH: &[u8] = b"rush/1";
 pub const CADENCE: Declared = Declared {
     tick_micros: 1_000,
     commit_every: 60,
@@ -101,11 +102,14 @@ impl Program for Arena {
                 "arena input sender mismatch",
             ));
         }
-        let mut game = ctx.record::<Game>(COURT)?.unwrap_or_default();
-        game.advance(call.tick);
+        let mut round = Round {
+            game: ctx.record(COURT)?.unwrap_or_default(),
+            rush: ctx.record(RUSH)?.unwrap_or_default(),
+        };
+        round.advance(call.tick);
         match call.input.event {
-            Event::Joined => game.join(id),
-            Event::Left => game.leave(id),
+            Event::Joined => round.game.join(id),
+            Event::Left => round.leave(id),
             Event::Sent(sent) => {
                 let mut key = b"input/1/".to_vec();
                 key.extend(abi::encode(&(id, sent.key)));
@@ -113,12 +117,13 @@ impl Program for Arena {
                 if previous.is_none_or(|seq| sent.seq > seq) {
                     ctx.put(key, &sent.seq);
                     if let Some(control) = Control::read(&sent.body) {
-                        game.steer(id, control);
+                        round.steer(id, control);
                     }
                 }
             }
         }
-        ctx.put(COURT.to_vec(), &game);
+        ctx.put(COURT.to_vec(), &round.game);
+        ctx.put(RUSH.to_vec(), &round.rush);
         Ok(())
     }
 }

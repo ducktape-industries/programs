@@ -13,6 +13,11 @@ pub const HEALTH: u8 = 5;
 pub const SALVOS: u8 = 5;
 pub const STEP: u64 = 10;
 pub const BEAT: u64 = 12;
+pub const TILE: i32 = 80 * UNIT;
+pub const DASH: i32 = TILE * 2;
+pub const RADIUS: i32 = TILE / 2;
+pub const VALUE: u64 = 2;
+pub const GOAL: u64 = VALUE * HEALTH as u64;
 const SPEED: i32 = 3 * UNIT;
 const SHOT: i32 = SPEED * 3;
 const LANES: [i32; 5] = [-2, -1, 0, 1, 2];
@@ -130,6 +135,24 @@ impl Ship {
         }
     }
 
+    pub fn landing(&self) -> Option<Point> {
+        let fired = self.fired?;
+        let spent = self.control.pressed && self.remaining == 0;
+        let alive = self.knockout.is_none_or(|(step, _)| fired > step);
+        let charged = spent && alive;
+        if !charged {
+            return None;
+        }
+        let target = self.control.target;
+        let distance = self.pos.distance(target).isqrt().min(i64::from(DASH));
+        let path = Point::toward(
+            target.x - self.pos.x,
+            target.y - self.pos.y,
+            distance as i32,
+        );
+        Some(self.pos.slide(path, 1))
+    }
+
     fn fire(&mut self, id: u64, step: u64, shots: &mut Vec<Bolt>) {
         let ready = self.fired.is_none_or(|last| step >= last + BEAT);
         let firing = self.remaining > 0 && ready;
@@ -202,20 +225,9 @@ impl Game {
         self.pilots.entry(id).or_insert_with(|| Ship::new(pad));
     }
 
-    pub fn leave(&mut self, id: u64) {
+    fn leave(&mut self, id: u64) {
         self.pilots.remove(&id);
         self.shots.retain(|shot| shot.owner != id);
-    }
-
-    pub fn steer(&mut self, id: u64, control: Control) {
-        let Some(ship) = self.pilots.get_mut(&id) else {
-            return;
-        };
-        if control.pressed != ship.control.pressed {
-            ship.remaining = if control.pressed { SALVOS } else { 0 };
-        }
-        ship.control = control;
-        ship.fire(id, self.step, &mut self.shots);
     }
 
     pub fn moving(&self) -> bool {
@@ -225,30 +237,7 @@ impl Game {
             })
     }
 
-    pub fn advance(&mut self, tick: u64) {
-        self.advance_to(tick, true);
-    }
-
-    pub fn project(&mut self, tick: u64) {
-        self.advance_to(tick, false);
-    }
-
-    fn advance_to(&mut self, tick: u64, resolve: bool) {
-        let goal = tick / STEP;
-        while self.step < goal {
-            let firing = self.pilots.values().any(|ship| ship.remaining > 0);
-            let quiet = !firing && self.shots.is_empty();
-            let steps = if quiet { goal - self.step } else { 1 };
-            self.step += steps;
-            for (&id, ship) in &mut self.pilots {
-                ship.pos = ship.pos.slide(ship.control.velocity(), steps);
-                ship.fire(id, self.step, &mut self.shots);
-            }
-            self.collisions(resolve);
-        }
-    }
-
-    fn collisions(&mut self, resolve: bool) {
+    fn collisions(&mut self, rush: &mut Rush, resolve: bool) -> Option<u64> {
         let mut kills = Vec::new();
         self.shots.retain_mut(|shot| {
             shot.pos.x += shot.velocity.x;
@@ -261,7 +250,12 @@ impl Game {
                 **id != shot.owner && shot.pos.distance(ship.pos) <= i64::from(HULL).pow(2)
             });
             let Some((&id, ship)) = victim else {
-                return true;
+                let strike = rush.armor > 0 && rush.in_reach(shot.pos);
+                let damage = strike && resolve;
+                if damage {
+                    rush.armor -= 1;
+                }
+                return !strike;
             };
             if !resolve {
                 return false;
@@ -275,9 +269,13 @@ impl Game {
             }
             false
         });
+        let mut winner = None;
         for (victim, scorer) in kills {
             if let Some(ship) = self.pilots.get_mut(&scorer) {
                 ship.score += 1;
+                if rush.points(scorer, ship) >= GOAL {
+                    winner.get_or_insert(scorer);
+                }
             }
             let pad = self.spawn();
             if let Some(ship) = self.pilots.get_mut(&victim) {
@@ -287,5 +285,206 @@ impl Game {
                 ship.remaining = 0;
             }
         }
+        winner
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+pub struct Rush {
+    pub core: Point,
+    pub armor: u8,
+    pub captures: BTreeMap<u64, u64>,
+    pub prize: Option<(u64, Point, u64)>,
+    pub trail: Option<(u64, Point, Point, u64)>,
+    pub champion: Option<Victory>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+pub enum Victory {
+    Knockout(u64),
+    Core(u64),
+}
+
+impl Victory {
+    pub fn winner(self) -> u64 {
+        match self {
+            Self::Knockout(id) | Self::Core(id) => id,
+        }
+    }
+}
+
+impl Default for Rush {
+    fn default() -> Self {
+        Self {
+            core: Point {
+                x: WIDTH / 2,
+                y: HEIGHT / 4,
+            },
+            armor: HEALTH,
+            captures: BTreeMap::new(),
+            prize: None,
+            trail: None,
+            champion: None,
+        }
+    }
+}
+
+impl Rush {
+    pub fn points(&self, id: u64, ship: &Ship) -> u64 {
+        ship.score + self.captures.get(&id).copied().unwrap_or_default() * VALUE
+    }
+
+    fn in_reach(&self, pos: Point) -> bool {
+        self.core.distance(pos) <= i64::from(RADIUS).pow(2)
+    }
+
+    pub(crate) fn relocate(&mut self, step: u64) {
+        let right = self.core.x < WIDTH / 2 || self.core.x == WIDTH / 2 && step.is_multiple_of(2);
+        self.core.x = if right { WIDTH - DASH } else { DASH };
+        self.core.y = DASH + (step % 3) as i32 * DASH;
+        self.armor = HEALTH;
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Round {
+    pub game: Game,
+    pub rush: Rush,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Play {
+    Public,
+    Solo,
+    Project,
+}
+
+impl Round {
+    pub fn leave(&mut self, id: u64) {
+        self.game.leave(id);
+        self.rush.captures.remove(&id);
+        if self.game.pilots.is_empty() {
+            self.rush = Rush::default();
+        }
+    }
+
+    pub fn steer(&mut self, id: u64, control: Control) {
+        self.input(id, control, Play::Public);
+    }
+
+    pub fn predict(&mut self, id: u64, control: Control) {
+        self.input(id, control, Play::Project);
+    }
+
+    pub(crate) fn practice_input(&mut self, id: u64, control: Control) {
+        self.input(id, control, Play::Solo);
+    }
+
+    fn input(&mut self, id: u64, control: Control, play: Play) {
+        let Some(ship) = self.game.pilots.get_mut(&id) else {
+            return;
+        };
+        let changed = control.pressed != ship.control.pressed;
+        let landing = ship.landing().filter(|_| changed);
+        if changed {
+            ship.remaining = if control.pressed { SALVOS } else { 0 };
+        }
+        ship.control = control;
+        ship.fire(id, self.game.step, &mut self.game.shots);
+        if let Some(to) = landing {
+            self.rush.trail = Some((self.game.step, ship.pos, to, id));
+            ship.pos = to;
+            self.resolve(play, None);
+        }
+    }
+
+    pub fn advance(&mut self, tick: u64) {
+        self.advance_to(tick / STEP, Play::Public);
+    }
+
+    pub fn project(&mut self, tick: u64) {
+        self.advance_to(tick / STEP, Play::Project);
+    }
+
+    pub(crate) fn practice_step(&mut self) {
+        self.advance_to(self.game.step + 1, Play::Solo);
+    }
+
+    fn advance_to(&mut self, goal: u64, play: Play) {
+        while self.game.step < goal {
+            let game = &mut self.game;
+            let firing = game.pilots.values().any(|ship| ship.remaining > 0);
+            let quiet = !firing && game.shots.is_empty();
+            let pickup = self.rush.armor == 0 && play != Play::Project;
+            let contest = pickup
+                && game.pilots.values().any(|ship| {
+                    self.rush.in_reach(ship.pos)
+                        || ship.pos.slide(ship.control.velocity(), 1) != ship.pos
+                });
+            let skip = quiet && !contest;
+            let steps = if skip { goal - game.step } else { 1 };
+            game.step += steps;
+            for (&id, ship) in &mut game.pilots {
+                ship.pos = ship.pos.slide(ship.control.velocity(), steps);
+                ship.fire(id, game.step, &mut game.shots);
+            }
+            let victor = game.collisions(&mut self.rush, play != Play::Project);
+            self.resolve(play, victor);
+        }
+    }
+
+    fn resolve(&mut self, play: Play, knockout: Option<u64>) {
+        if play == Play::Project {
+            return;
+        }
+        let win = knockout
+            .map(Victory::Knockout)
+            .or_else(|| self.collect().map(Victory::Core));
+        if let Some(result) = win {
+            if play == Play::Public {
+                self.rematch();
+            }
+            self.rush.champion = Some(result);
+        }
+    }
+
+    fn collect(&mut self) -> Option<u64> {
+        if self.rush.armor != 0 {
+            return None;
+        }
+        let (&id, ship) = self
+            .game
+            .pilots
+            .iter_mut()
+            .filter(|(_, pilot)| self.rush.in_reach(pilot.pos))
+            .min_by_key(|(_, pilot)| self.rush.core.distance(pilot.pos))?;
+        ship.health = HEALTH;
+        *self.rush.captures.entry(id).or_default() += 1;
+        let won = self.rush.points(id, ship) >= GOAL;
+        self.rush.prize = Some((self.game.step, self.rush.core, id));
+        self.rush.relocate(self.game.step);
+        for x in -1..=1 {
+            for y in -1..=1 {
+                if (x, y) != (0, 0) {
+                    self.game.shots.push(Bolt {
+                        owner: id,
+                        pos: ship.pos,
+                        velocity: Point::toward(x * UNIT, y * UNIT, SHOT),
+                    });
+                }
+            }
+        }
+        won.then_some(id)
+    }
+
+    fn rematch(&mut self) {
+        self.game.shots.clear();
+        for ship in self.game.pilots.values_mut() {
+            let control = ship.control;
+            *ship = Ship::new(ship.pos);
+            ship.control = control;
+        }
+        self.rush = Rush::default();
+        self.rush.relocate(self.game.step);
     }
 }

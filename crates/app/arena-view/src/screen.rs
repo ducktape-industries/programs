@@ -2,6 +2,7 @@
 //! outside the combat surface.
 
 use super::*;
+use arena::game::{GOAL, SALVOS, VALUE};
 use design::{space, text};
 
 impl Pulse {
@@ -26,11 +27,57 @@ impl Pulse {
             }
             Some(Court::Opening) => Prompt::Waits("Waiting for a host"),
             Some(Court::Recovering) => Prompt::Waits("Replaying the court before play resumes"),
-            Some(Court::Ready) => Prompt::Says(
-                "Dodge the spread. Five hits score a knockout.",
-                Some("Join"),
-            ),
+            Some(Court::Ready) => Prompt::Says("Public court open", Some("Join public")),
         }
+    }
+}
+
+fn outcome(win: Victory, me: u64) -> String {
+    let name = pilot_name(win.winner(), me);
+    let by = match win {
+        Victory::Core(_) => "core",
+        Victory::Knockout(_) => "KO",
+    };
+    format!("{name} won by {by}")
+}
+
+fn race(round: &Round, me: u64) -> Option<String> {
+    let rush = &round.rush;
+    let pilots = &round.game.pilots;
+    let score = rush.points(me, pilots.get(&me)?);
+    let rival = pilots
+        .iter()
+        .filter(|(id, _)| **id != me)
+        .map(|(&id, ship)| (rush.points(id, ship), id))
+        .max();
+    Some(match rival {
+        Some((other, id)) => format!("You {score}/{GOAL}   {} {other}", pilot_name(id, me)),
+        None => format!("You {score}/{GOAL}"),
+    })
+}
+
+impl Stage {
+    pub(super) fn cue(&self) -> Option<String> {
+        if matches!(self, Stage::Practice(solo) if !solo.practice.started) {
+            return Some("Move or fire to start".into());
+        }
+        let (round, me) = self.court()?;
+        let ship = round.game.pilots.get(&me)?;
+        let target = if round.rush.armor == 0 {
+            "Grab the core"
+        } else {
+            "Shoot the core"
+        };
+        let charge = if ship.landing().is_some() {
+            "Release to dash".into()
+        } else if ship.remaining > 0 {
+            format!("Charging {}/{SALVOS}", SALVOS - ship.remaining)
+        } else if ship.control.pressed {
+            "Release to reload".into()
+        } else {
+            format!("Hold for {SALVOS} shots")
+        };
+        Some(format!("{target}   /   {charge}"))
     }
 }
 
@@ -49,7 +96,7 @@ impl Render for Pulse {
             .focusable()
             .tab_index(0)
             .role(Role::Group)
-            .aria_label("Pulse Arena. Enter to play. Escape to leave.")
+            .aria_label("Pulse Arena. P for solo. Enter for public play or a solo rematch. Escape to leave.")
             .size_full()
             .flex()
             .flex_col()
@@ -77,12 +124,12 @@ impl Render for Pulse {
                 .ui
                 .stage
                 .standing()
-                .map(|(pilots, score)| format!("{pilots} pilots  /  {score} KOs"));
+                .and_then(|(round, me)| race(round, me));
             let leave = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| {
                 v.leave(cx);
                 w.focus("arena");
             });
-            let standing = div().flex_1().text_color(t.success);
+            let standing = div().flex_1().min_w_0().text_color(t.success);
             let standing = match score {
                 Some(score) => standing.child(score),
                 None => design::in_progress_after(standing.child("Joining"), "Joining", &t),
@@ -96,7 +143,36 @@ impl Render for Pulse {
             body = body.child(div().text_color(t.warning).child(message.clone()));
         }
         let mut stage = div().relative().flex_1().min_h_0().overflow_hidden();
-        if joined {
+        let solo = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.practice(w, cx));
+        let finished = self.ui.stage.result();
+        if let Some(win) = finished {
+            let me = practice::PLAYER;
+            stage = stage
+                .bg(t.surface)
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(space::LG)
+                .child(div().font_weight(t.strong).child(outcome(win, me)));
+            if let Some((round, _)) = self.ui.stage.standing() {
+                let kos = round.game.pilots[&me].score;
+                let cores = round.rush.captures.get(&me).copied().unwrap_or_default();
+                stage = stage.child(format!("You: {cores} cores × {VALUE} + {kos} KOs"));
+            }
+            stage = stage.child(design::button("rematch", "Play again", &ladder, &t, solo));
+        } else if joined {
+            if let Some(cue) = self.ui.stage.cue() {
+                body = body.child(div().text_color(t.warning).child(cue));
+            }
+            let last = self
+                .ui
+                .stage
+                .standing()
+                .and_then(|(round, me)| round.rush.champion.map(|win| outcome(win, me)));
+            if let Some(last) = last {
+                body = body.child(design::quiet(format!("Last round: {last}"), &t));
+            }
             stage = stage.child(self.surface(&t, cx));
         } else {
             let (title, action) = match self.prompt() {
@@ -114,27 +190,37 @@ impl Render for Pulse {
                 .justify_center()
                 .gap(space::LG)
                 .child(paint::crest(&t))
+                .child(
+                    div()
+                        .font_weight(t.strong)
+                        .child(format!("First to {GOAL}")),
+                )
+                .child(format!("Break and grab the core +{VALUE}   /   KO +1"))
                 .child(title);
             let mut choices = div().flex().gap(space::SM);
             if let Some(label) = action {
                 let go = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.participate(w, cx));
                 choices = choices.child(design::button("play", label, &ladder, &t, go));
             }
-            let alone = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.practice(w, cx));
-            let practice = design::button("practice", "Practice vs computer", &ladder, &t, alone);
+            let practice = design::button("practice", "Play solo", &ladder, &t, solo);
             stage = stage.child(choices.child(practice));
         }
         body = body.child(stage);
+        if finished.is_some() {
+            return body;
+        }
         if w.touch() {
-            body = body.child(design::quiet("Hold to fire · Release to reload", &t));
+            body = body.child(design::quiet("Drag to aim · Lift after 5 to dash", &t));
             if joined {
                 body = body.child(self.pad(cx));
             }
         } else {
-            body = body.child(design::quiet(
-                "WASD to move · Hold mouse or arrows to fire · Release to reload · Esc to leave",
-                &t,
-            ));
+            let help = if joined {
+                "WASD move · Hold mouse or arrows · Release after 5 to dash · Core +2 · KO +1 · Esc leave"
+            } else {
+                "P solo · Enter public · Hold to fire · Release after 5 to dash"
+            };
+            body = body.child(design::quiet(help, &t));
         }
         body
     }

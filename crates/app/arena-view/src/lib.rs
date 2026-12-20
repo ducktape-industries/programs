@@ -8,9 +8,9 @@ mod screen;
 #[cfg(test)]
 mod tests;
 
-use arena::game::{Control, Game};
+use arena::game::{Control, Round, Victory};
 use arena::practice::{self, Practice};
-use arena::{Arena, CADENCE, COURT, Court, ROOM, Reply};
+use arena::{Arena, CADENCE, COURT, Court, ROOM, RUSH, Reply};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
@@ -42,35 +42,56 @@ enum Stage {
     Lobby,
     Public {
         _watch: Task<()>,
-        play: Option<Play>,
+        play: Option<Box<Play>>,
     },
     Practice(Solo),
 }
 
+fn pilot_name(id: u64, me: u64) -> String {
+    if id == me {
+        return "You".into();
+    }
+    if me == practice::PLAYER {
+        match id {
+            1 => return "Runner".into(),
+            2 => return "Hunter".into(),
+            3 => return "Guard".into(),
+            _ => {}
+        }
+    }
+    format!("#{id}")
+}
+
 impl Stage {
-    fn court(&self) -> Option<(&Game, u64)> {
+    fn court(&self) -> Option<(&Round, u64)> {
         match self {
             Stage::Lobby => None,
             Stage::Public { play, .. } => play.as_ref().map(|play| (&play.picture, play.me)),
-            Stage::Practice(solo) => Some((&solo.practice.game, practice::PLAYER)),
+            Stage::Practice(solo) => Some((&solo.practice.round, practice::PLAYER)),
         }
     }
 
-    fn standing(&self) -> Option<(usize, u64)> {
-        let (game, me) = match self {
-            Stage::Lobby => return None,
+    fn result(&self) -> Option<Victory> {
+        match self {
+            Self::Practice(solo) => solo.practice.round.rush.champion,
+            _ => None,
+        }
+    }
+
+    fn standing(&self) -> Option<(&Round, u64)> {
+        match self {
+            Stage::Lobby => None,
             Stage::Public { play, .. } => {
                 let play = play.as_ref()?;
-                (&play.received, play.me)
+                Some((&play.received, play.me))
             }
-            Stage::Practice(solo) => (&solo.practice.game, practice::PLAYER),
-        };
-        Some((game.pilots.len(), game.pilots.get(&me)?.score))
+            Stage::Practice(_) => self.court(),
+        }
     }
 
     fn play(&mut self) -> Option<&mut Play> {
         match self {
-            Stage::Public { play, .. } => play.as_mut(),
+            Stage::Public { play, .. } => play.as_deref_mut(),
             _ => None,
         }
     }
@@ -93,8 +114,8 @@ struct Play {
     me: u64,
     tick: u64,
     at: u64,
-    picture: Game,
-    received: Game,
+    picture: Round,
+    received: Round,
     controls: BTreeMap<u64, Pending>,
     echoed: BTreeMap<Vec<u8>, u64>,
     next: u64,
@@ -106,8 +127,17 @@ struct Pending {
     _sending: Task<()>,
 }
 
+fn apply(round: &mut Round, key: &[u8], value: Option<&[u8]>) -> Option<()> {
+    match key {
+        COURT => round.game = abi::decode(value?).ok()?,
+        RUSH => round.rush = abi::decode(value?).ok()?,
+        _ => {}
+    }
+    Some(())
+}
+
 impl Play {
-    fn new(me: u64, tick: u64, at: u64, game: Game) -> Self {
+    fn new(me: u64, tick: u64, at: u64, game: Round) -> Self {
         Self {
             me,
             tick,
@@ -131,7 +161,7 @@ impl Play {
         });
         self.picture.clone_from(&self.received);
         for pending in self.controls.values() {
-            self.picture.steer(self.me, pending.control);
+            self.picture.predict(self.me, pending.control);
         }
     }
 
@@ -145,7 +175,7 @@ impl View for Pulse {
     const NAME: &'static str = "Pulse Arena";
     const GROUP: &'static str = "More";
     const DESCRIPTION: &'static str =
-        "Dodge volleys. Score knockouts. Drop in at any time, or practice against the computer.";
+        "Shoot the core, dash in and steal it. Race to ten solo or on the public court.";
     const ICON: &'static str = "icons/crosshair.svg";
     const TINT: Tint = Tint::Lime;
     const CAPABILITIES: &'static [Capability] = &[
@@ -284,20 +314,22 @@ impl Pulse {
     }
 
     fn practice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !matches!(self.ui.stage, Stage::Lobby) {
-            return;
+        match &mut self.ui.stage {
+            Stage::Lobby => {
+                self.ui.stage = Stage::Practice(Solo {
+                    start: None,
+                    practice: Practice::default(),
+                })
+            }
+            Stage::Practice(solo) if solo.practice.round.rush.champion.is_some() => {
+                solo.practice.rematch();
+                solo.start = None;
+            }
+            _ => return,
         }
         window.focus("arena");
-        let mut solo = Solo {
-            start: None,
-            practice: Practice::default(),
-        };
-        if let Some(at) = window.event_at() {
-            solo.sample(at.as_micros() as u64);
-        }
         self.ui.keys = controls::Keys::default();
         self.ui.warning = None;
-        self.ui.stage = Stage::Practice(solo);
         cx.notify();
     }
 
@@ -322,12 +354,13 @@ impl Pulse {
                 state,
                 at_micros,
             } => {
-                let court = state.iter().find(|entry| entry.key == COURT);
-                let game = court.map(|entry| abi::decode(&entry.value)).transpose();
-                let Ok(game) = game else {
-                    return self.fail("Cannot read the new court.".into(), cx);
-                };
-                *play = Some(Play::new(me, tick, at_micros, game.unwrap_or_default()));
+                let mut round = Round::default();
+                for entry in state {
+                    if apply(&mut round, &entry.key, Some(&entry.value)).is_none() {
+                        return self.fail("Cannot read the new court.".into(), cx);
+                    }
+                }
+                *play = Some(Box::new(Play::new(me, tick, at_micros, round)));
                 self.ui.keys = controls::Keys::default();
                 self.ui.warning = None;
             }
@@ -346,12 +379,10 @@ impl Pulse {
                         *latest = (*latest).max(seq);
                     }
                 }
-                if let Some(change) = writes.iter().find(|entry| entry.key == COURT) {
-                    let value = change.value.as_deref().and_then(|b| abi::decode(b).ok());
-                    let Some(game) = value else {
+                for change in writes {
+                    if apply(&mut play.received, &change.key, change.value.as_deref()).is_none() {
                         return self.fail("Cannot read the court update.".into(), cx);
-                    };
-                    play.received = game;
+                    }
                 }
                 play.tick = tick;
                 play.at = at_micros;
@@ -366,7 +397,9 @@ impl Pulse {
         let at = window.event_at().map(|at| at.as_micros() as u64);
         let play = match &mut self.ui.stage {
             Stage::Practice(solo) => {
-                if let Some(at) = at {
+                if !solo.practice.started {
+                    solo.start = at;
+                } else if let Some(at) = at {
                     solo.sample(at);
                 }
                 solo.practice.steer(control);
@@ -421,7 +454,7 @@ impl Pulse {
         if let Some(at) = at {
             play.sample(at);
         }
-        play.picture.steer(play.me, control);
+        play.picture.predict(play.me, control);
         cx.notify();
     }
 
@@ -434,7 +467,9 @@ impl Pulse {
             Stage::Public { play, .. } => play
                 .as_ref()
                 .is_some_and(|play| paint::animated(&play.picture)),
-            Stage::Practice(_) => true,
+            Stage::Practice(solo) => {
+                solo.practice.started && solo.practice.round.rush.champion.is_none()
+            }
         };
         if !running {
             return;

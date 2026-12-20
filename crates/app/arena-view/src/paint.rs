@@ -2,7 +2,7 @@
 //! effects sample the leader's hit marks, never predicted damage.
 
 use super::*;
-use arena::game::{BEAT, HEALTH, HEIGHT, Point, UNIT, WIDTH};
+use arena::game::{BEAT, HEALTH, HEIGHT, Point, RADIUS, SALVOS, UNIT, VALUE, WIDTH};
 use std::f32::consts::{PI, TAU};
 use view::wire::{
     CanvasCommand as Draw, CanvasLineCap, CanvasLineJoin, CanvasSegment as Seg,
@@ -32,8 +32,17 @@ fn age(now: u64, at: u64) -> f32 {
     now.saturating_sub(at) as f32 / BEAT as f32
 }
 
-pub(super) fn animated(game: &Game) -> bool {
+pub(super) fn animated(round: &Round) -> bool {
+    let game = &round.game;
     game.moving()
+        || round
+            .rush
+            .trail
+            .is_some_and(|(step, ..)| age(game.step, step) < 2.)
+        || round
+            .rush
+            .prize
+            .is_some_and(|(step, ..)| age(game.step, step) < 3.)
         || game.pilots.values().any(|s| {
             s.fired.is_some_and(|step| age(game.step, step) < 1.)
                 || s.impact.is_some_and(|(step, _)| age(game.step, step) < 1.)
@@ -76,13 +85,41 @@ impl Field {
         ]
     }
 
-    pub fn paint(self, game: &Game, me: u64, t: &Theme) -> Vec<AnyElement> {
+    pub fn paint(self, round: &Round, me: u64, t: &Theme) -> Vec<AnyElement> {
         if self.scale <= 0. {
             return Vec::new();
         }
         let mut art = Art::new(self);
         art.court(t);
         let mut labels = Vec::new();
+        let game = &round.game;
+        let rush = &round.rush;
+        art.core(xy(rush.core), rush.armor, t);
+        if rush.armor == 0 {
+            let [x, y] = self.screen(xy(rush.core));
+            labels.push(
+                div()
+                    .absolute()
+                    .left(px(x - 24.))
+                    .top(px(y + 44. * self.scale))
+                    .text_color(t.warning)
+                    .text_size(design::text::CAPTION)
+                    .child(format!("TAKE +{VALUE}"))
+                    .into_any_element(),
+            );
+        }
+        if let Some((step, from, to, owner)) = rush.trail {
+            let fade = age(game.step, step) / 2.;
+            if fade < 1. {
+                let mut ink = if owner == me { t.success } else { t.danger };
+                ink.a *= 1. - fade;
+                art.line(xy(from), xy(to), ink, 12. * (1. - fade));
+                art.ring(xy(to), 32. * fade, ink, 3.);
+            }
+        }
+        if let Some((step, core, _)) = rush.prize {
+            art.sparks(xy(core), age(game.step, step) / 3., t.warning, 120.);
+        }
         for (&id, ship) in &game.pilots {
             let own = id == me;
             let ink = if own { t.success } else { t.danger };
@@ -92,8 +129,17 @@ impl Field {
             let kick = ship.fired.map_or(0., |s| (1. - age(game.step, s)).max(0.));
             if own {
                 art.ring(at, 24. + 4. * kick, ink, 2.);
-                if ship.control.pressed {
+                if let Some(to) = ship.landing() {
+                    let exit = xy(to);
+                    art.line(at, exit, t.warning, 2.);
+                    art.ring(exit, 18., t.warning, 3.);
+                    art.ring(at, 30., t.warning, 2.);
+                } else if ship.remaining > 0 {
                     art.ring(target, 10., t.muted, 1.);
+                    for i in 0..SALVOS - ship.remaining {
+                        let a = angle + PI + (f32::from(i) - 2.) * PI / 8.;
+                        art.line(polar(at, a, 26.), polar(at, a, 31.), t.warning, 4.);
+                    }
                 }
             }
             art.ship(at, angle, ink, kick, t);
@@ -115,17 +161,21 @@ impl Field {
                 art.sparks(xy(pos), age(game.step, step) / 3., ink, 86.);
             }
             let [x, y] = self.screen(at);
-            let name = if own { "YOU".into() } else { format!("#{id}") };
+            let name = pilot_name(id, me);
+            let points = rush.points(id, ship);
             let below = at[1] < H - 72.;
             let offset = if below { 28. } else { -64. };
             labels.push(
                 div()
                     .absolute()
-                    .left(px(x - 24. * self.scale))
+                    .left(px((x - 24.).clamp(
+                        self.inset[0],
+                        self.inset[0] + (W * self.scale - 56.).max(0.),
+                    )))
                     .top(px(y + offset * self.scale))
                     .text_color(ink)
                     .text_size(design::text::CAPTION)
-                    .child(format!("{name}  {}", ship.score))
+                    .child(format!("{name}  {points}"))
                     .into_any_element(),
             );
         }
@@ -260,6 +310,35 @@ impl Art {
             let a = i as f32 * TAU / 12.;
             let length = (1. - progress) * (10. + (i % 3) as f32 * 4.);
             self.line(polar(at, a, r), polar(at, a, r + length), ink, 3.);
+        }
+    }
+
+    fn core(&mut self, at: XY, armor: u8, t: &Theme) {
+        let r = (RADIUS / UNIT) as f32;
+        let diamond = |size| [0., PI / 2., PI, -PI / 2.].map(|a| polar(at, a, size));
+        self.polygon(diamond(r * 0.6), t.warning);
+        self.polygon(diamond(r * 0.3), t.surface);
+        if armor == 0 {
+            for a in [0., PI] {
+                let tip = polar(at, a, r * 0.7);
+                for side in [-1., 1.] {
+                    self.line(tip, polar(tip, a + side * PI / 4., 16.), t.warning, 5.);
+                }
+            }
+            return;
+        }
+        self.ring(at, r, t.border_strong, 3.);
+        for i in 0..armor {
+            let arc = TAU / f32::from(HEALTH);
+            let a = i as f32 * arc - PI / 2.;
+            let segment = Seg::Ellipse {
+                center: self.field.screen(at),
+                radius: [r * self.field.scale; 2],
+                rotation: 0.,
+                start: a,
+                end: a + arc * 0.85,
+            };
+            self.path(vec![segment], t.warning, 6.);
         }
     }
 

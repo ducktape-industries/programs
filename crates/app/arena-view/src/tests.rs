@@ -1,4 +1,5 @@
 use super::*;
+use arena::game::{GOAL, Game, Rush, VALUE};
 use view::testing::TestAppContext;
 
 #[test]
@@ -34,17 +35,28 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     assert_eq!(aim.role, Some(Role::Group));
     assert_eq!(
         aim.aria.label.as_deref(),
-        Some("Court. Hold a point or an arrow key to fire. Release to reload.")
+        Some("Court. Hold a point or an arrow key to fire. Release after five shots to dash.")
     );
     let mut game = Game::default();
     game.join(23);
     let reset = |tick| SessionItem::Reset {
         tick,
         at_micros: 0,
-        state: vec![SessionEntry {
-            key: COURT.to_vec(),
-            value: abi::encode(&game),
-        }],
+        state: {
+            let mut snapshot = vec![SessionEntry {
+                key: COURT.to_vec(),
+                value: abi::encode(&game),
+            }];
+            if tick != 0 {
+                let mut rush = Rush::default();
+                rush.captures.insert(23, 1);
+                snapshot.push(SessionEntry {
+                    key: RUSH.to_vec(),
+                    value: abi::encode(&rush),
+                });
+            }
+            snapshot
+        },
     };
     cx.host().stream::<SessionWatch>().send(reset(10));
     cx.run_until_parked();
@@ -52,8 +64,9 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
         v.key("right", true, w, cx);
         v.key("right", true, w, cx);
         let play = v.ui.stage.play().unwrap();
-        assert!(!play.picture.shots.is_empty());
-        assert!(play.received.shots.is_empty());
+        assert!(!play.picture.game.shots.is_empty());
+        assert!(play.received.game.shots.is_empty());
+        assert_eq!(play.picture.rush.captures[&23], 1);
     });
     cx.run_until_parked();
     cx.host()
@@ -63,7 +76,8 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     cx.run_until_parked();
     cx.update(&pulse, |v, w, cx| {
         let play = v.ui.stage.play().unwrap();
-        assert_eq!(play.picture, game);
+        assert_eq!(play.picture.game, game);
+        assert!(play.picture.rush.captures.is_empty());
         assert!(play.controls.is_empty());
         v.key("escape", true, w, cx);
         assert!(matches!(v.ui.stage, Stage::Lobby));
@@ -77,19 +91,57 @@ fn practice_runs_in_the_view_with_no_court_and_no_seat() {
     let pulse = cx.open::<Pulse>();
     cx.run_until_parked();
     cx.update(&pulse, |v, w, cx| {
-        v.practice(w, cx);
+        v.key("p", true, w, cx);
+        assert_eq!(v.ui.stage.cue().as_deref(), Some("Move or fire to start"));
         v.key("d", true, w, cx);
         let Stage::Practice(solo) = &mut v.ui.stage else {
             panic!("practice did not start");
         };
-        let player = &solo.practice.game.pilots[&practice::PLAYER];
+        let player = &solo.practice.round.game.pilots[&practice::PLAYER];
         assert_eq!(player.control.horizontal, 1);
         let start = *solo.start.get_or_insert(0);
-        solo.sample(start + 5_000_000);
-        assert_eq!(solo.practice.game.step, 500);
-        assert_eq!(v.ui.stage.standing().map(|(pilots, _)| pilots), Some(4));
+        solo.sample(start + 500_000);
+        assert_eq!(solo.practice.round.game.step, 50);
+        assert_eq!(v.ui.stage.standing().unwrap().0.game.pilots.len(), 4);
         v.key("escape", true, w, cx);
         assert!(matches!(v.ui.stage, Stage::Lobby));
+    });
+    assert!(cx.host().requests::<SessionWatch>().is_empty());
+    assert!(cx.host().requests::<SessionSendInput>().is_empty());
+}
+
+#[test]
+fn solo_win_has_a_keyboard_rematch_without_opening_the_public_room() {
+    let mut cx = TestAppContext::new();
+    let pulse = cx.open::<Pulse>();
+    cx.run_until_parked();
+    cx.update(&pulse, |v, w, cx| {
+        v.practice(w, cx);
+        let Stage::Practice(solo) = &mut v.ui.stage else {
+            panic!()
+        };
+        let race = &mut solo.practice.round;
+        let ship = race.game.pilots.get_mut(&practice::PLAYER).unwrap();
+        ship.score = GOAL - VALUE;
+        ship.pos = race.rush.core;
+        race.rush.armor = 0;
+        v.key("w", true, w, cx);
+        let Stage::Practice(solo) = &mut v.ui.stage else {
+            panic!()
+        };
+        let start = *solo.start.get_or_insert(0);
+        solo.sample(start + 50_000);
+        assert_eq!(v.ui.stage.result(), Some(Victory::Core(practice::PLAYER)));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(&pulse, |v, w, cx| {
+        v.key("enter", true, w, cx);
+        assert!(v.ui.stage.result().is_none());
+        let (round, me) = v.ui.stage.standing().unwrap();
+        assert_eq!(round.game.pilots[&me].score, 0);
+        assert!(round.rush.captures.is_empty());
+        v.key("escape", true, w, cx);
     });
     assert!(cx.host().requests::<SessionWatch>().is_empty());
     assert!(cx.host().requests::<SessionSendInput>().is_empty());
