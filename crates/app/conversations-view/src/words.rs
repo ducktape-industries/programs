@@ -101,7 +101,8 @@ pub(crate) const NOTICE_FOR: &str = "for";
 pub(crate) const CHAT: &str = "Chat";
 
 // someone answering in a room before they post: who, and what they say they are doing
-pub(crate) const ANSWERING: &str = "is answering…";
+pub(crate) const ANSWERING: &str = "is answering";
+pub(crate) const TYPING: &str = "typing";
 
 pub(crate) fn answering(name: &str) -> String {
     format!("{name} {ANSWERING}")
@@ -112,12 +113,8 @@ pub(crate) fn answering_under(names: &[String]) -> Option<String> {
     match names {
         [] => None,
         [name] => Some(answering(name)),
-        [names @ .., last] => Some(format!("{} and {last} are answering…", names.join(", "))),
+        [names @ .., last] => Some(format!("{} and {last} are answering", names.join(", "))),
     }
-}
-
-pub(crate) fn doing(what: &str) -> String {
-    format!("{what}…")
 }
 
 pub(crate) fn busy(name: Option<&str>, height: Option<u64>) -> String {
@@ -218,7 +215,7 @@ pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
 pub(crate) const HIDE_THREAD: &str = "Hide thread";
 pub(crate) const LINK_PREVIEW: &str = "Link preview";
-pub(crate) const PREVIEW_READING: &str = "Reading the preview…";
+pub(crate) const PREVIEW_READING: &str = "Reading the preview";
 pub(crate) const EDIT_MESSAGE: &str = "Edit message";
 pub(crate) const DELETE_MESSAGE: &str = "Delete message";
 pub(crate) const DELETE_QUESTION: &str = "Delete this message?";
@@ -293,17 +290,17 @@ pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
 
 pub(crate) const PLAY: &str = "Play";
 pub(crate) const STOP: &str = "Stop";
-pub(crate) const PLAYING: &str = "Playing…";
+pub(crate) const PLAYING: &str = "Playing";
 pub(crate) const PAUSE: &str = "Pause";
 pub(crate) const VIDEO_UNSUPPORTED: &str =
     "This device doesn't play videos here yet: Save it to watch it.";
 pub(crate) const VIDEO_FAILED: &str = "The video didn't play.";
 pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
-pub(crate) const UPLOADING: &str = "Uploading…";
+pub(crate) const UPLOADING: &str = "Uploading";
 pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the file";
 pub(crate) const NOT_THERE: &str = "The file isn’t there";
-pub(crate) const FILE_READING: &str = "Reading…";
-pub(crate) const OPENING: &str = "Opening…";
+pub(crate) const FILE_READING: &str = "Reading";
+pub(crate) const OPENING: &str = "Opening";
 pub(crate) const FILE_FAILED: &str = "Couldn’t read the file";
 pub(crate) const FILE_MISSING: &str = "Missing from files";
 pub(crate) const NOT_LANDED: &str =

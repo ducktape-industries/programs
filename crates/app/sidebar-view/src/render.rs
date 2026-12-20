@@ -577,6 +577,7 @@ impl Sidebar {
         let previewing = self.previewing.as_ref()?;
         let bounds = self.drawn_rows.get(&previewing.key)?;
         let item = self.rows.open.get(&previewing.key)?;
+        let reading = matches!(previewing.shown, Shown::Reading);
         let (title, caption, said) = match &previewing.shown {
             Shown::Reading => (item.shown_title(), LOADING.to_owned(), None),
             Shown::Unread => (item.shown_title(), String::new(), None),
@@ -610,12 +611,16 @@ impl Sidebar {
             .shadow_lg()
             .occlude()
             .child(div().font_weight(FontWeight::MEDIUM).child(title))
-            .child(
-                div()
+            .child({
+                let line = div()
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
-                    .child(caption),
-            )
+                    .child(caption.clone());
+                match reading {
+                    true => design::in_progress_after(line, caption, theme),
+                    false => line,
+                }
+            })
             .children(said);
         let beside = anchored()
             .position(bounds.top_right())

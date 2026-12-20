@@ -58,6 +58,11 @@ pub(crate) fn render(
             ))
             .into_any_element();
     }
+    if forge.comparing_refs() {
+        let comparing =
+            design::waiting(id("forge-refs-comparing"), words::COMPARING_BRANCHES, theme);
+        column = column.child(comparing.px_2());
+    }
     let Some(shared) = forge.shared(&forge.refs_query()) else {
         return column.into_any_element();
     };

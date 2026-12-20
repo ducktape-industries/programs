@@ -78,6 +78,7 @@ pub(crate) fn view(
                 .text_color(theme.foreground)
                 .text_type(ladder.caption)
                 .child(words::OPENING);
+            let said = design::in_progress_after(said, words::OPENING, &theme);
             div()
                 .id(format!("{id}/opening"))
                 .absolute()
@@ -152,16 +153,16 @@ pub(crate) fn view(
         .map(|(_, sentence)| sentence)
         .or_else(|| chat.watch_refused.get(&key))
         .cloned();
-    let (said, tone) = match (shown, unread, refused) {
-        (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted),
-        (Some(_), _, Some(sentence)) => (sentence, theme.danger),
-        (Some(_), _, None) => (words::size(file.size), theme.muted),
-        (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger),
+    let (said, tone, waits) = match (shown, unread, refused) {
+        (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted, true),
+        (Some(_), _, Some(sentence)) => (sentence, theme.danger, false),
+        (Some(_), _, None) => (words::size(file.size), theme.muted, false),
+        (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger, false),
         (None, Some(Unread::Failed | Unread::Refused), _) => {
-            (words::FILE_FAILED.to_owned(), theme.danger)
+            (words::FILE_FAILED.to_owned(), theme.danger, false)
         }
         (None, None | Some(Unread::Reading | Unread::ReadingAgain | Unread::Retrying), _) => {
-            (words::FILE_READING.to_owned(), theme.muted)
+            (words::FILE_READING.to_owned(), theme.muted, true)
         }
     };
     let sound = preview == view::file_preview::Preview::Sound;
@@ -191,13 +192,17 @@ pub(crate) fn view(
                 .text_type(ladder.body)
                 .child(file.name.clone()),
         )
-        .child(
-            div()
+        .child({
+            let line = div()
                 .id(ElementId::Name(format!("{id}/status").into()))
                 .text_type(ladder.caption)
                 .text_color(tone)
-                .child(said),
-        );
+                .child(said.clone());
+            match waits {
+                true => design::in_progress_after(line, said, theme),
+                false => line,
+            }
+        });
     let row = div()
         .flex()
         .items_center()

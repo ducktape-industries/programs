@@ -14,6 +14,7 @@ impl Forge {
     fn moved(&mut self, cx: &mut Context<Self>) {
         self.stepped = true;
         self.notice.clear();
+        self.copied = None;
         self.nav.gone = None;
         self.sheet = None;
         self.details = false;

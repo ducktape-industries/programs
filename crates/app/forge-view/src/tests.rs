@@ -3417,3 +3417,13 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
         assert!(cx.has_text(verdict));
     }
 }
+
+#[test]
+fn a_copy_confirmation_is_dropped_once_the_view_moves() {
+    let (mut cx, view) = booted("default");
+    cx.update(&view, |forge, _, cx| {
+        forge.copied = Some("duck://testnet-0a1b2c3d/@ducktape-industries/forge/default/1".into());
+        forge.open_change(Some(1), cx);
+    });
+    view.read(|forge| assert!(forge.copied.is_none(), "moving drops what was copied"));
+}

@@ -154,17 +154,21 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
             );
         }
         Some(blocked) => {
-            column = column.child(
-                div()
-                    .id(id("forge-merge-refusal"))
-                    .mt(design::space::SM)
-                    .px(design::space::LG)
-                    .py(design::space::MD)
-                    .bg(theme.warning_soft)
-                    .text_color(theme.warning)
-                    .text_size(design::text::SECONDARY)
-                    .child(blocked.sentence()),
-            );
+            let comparing = matches!(blocked, crate::actions::MergeBlock::Comparing);
+            let said = blocked.sentence();
+            let strip = div()
+                .id(id("forge-merge-refusal"))
+                .mt(design::space::SM)
+                .px(design::space::LG)
+                .py(design::space::MD)
+                .bg(theme.warning_soft)
+                .text_color(theme.warning)
+                .text_size(design::text::SECONDARY)
+                .child(said);
+            column = column.child(match comparing {
+                true => design::in_progress_after(strip, said, theme),
+                false => strip,
+            });
         }
         None => {}
     }
@@ -285,7 +289,12 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
 
 fn files(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let Some(query) = forge.diff_query() else {
-        return quiet(words::COMPARING_ENDPOINTS, theme);
+        let comparing = design::waiting(
+            id("forge-files-comparing"),
+            words::COMPARING_ENDPOINTS,
+            theme,
+        );
+        return comparing.into_any_element();
     };
     let columns = div()
         .id(id("forge-files"))

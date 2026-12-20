@@ -580,7 +580,7 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
     let pointed = forge.editor.pointed.as_ref()?;
     let (name, found) = forge.aimed()?;
     let (signature, doc, caption) = match &found {
-        Found::Asking => (name.clone(), None, format!("Looking up {name}…")),
+        Found::Asking => (name.clone(), None, format!("Looking up {name}")),
         Found::Failed(why) => (
             name.clone(),
             None,
@@ -625,13 +625,17 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
                 .text_color(theme.muted)
                 .child(doc)
         }))
-        .child(
-            div()
+        .child({
+            let line = div()
                 .pt(space::XXS)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.faint)
-                .child(caption),
-        );
+                .child(caption.clone());
+            match found {
+                Found::Asking => design::in_progress_after(line, caption, theme),
+                _ => line,
+            }
+        });
     let (x, y) = pointed.at;
     Some(
         view::anchored()

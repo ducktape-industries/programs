@@ -1,47 +1,91 @@
-//! The in-progress mark, three dots lit in turn as a GIF the host plays on its own, and the waiting
-//! line that sets it after its words. A view draws either exactly while its own state says work is
-//! under way, so nothing of the view's state or logic follows time.
+//! The in-progress mark: three dots lit in turn, each lit for its own step and dimming over the two
+//! after it by a stepped motion the host repeats. A view draws it, alone or after a line's words,
+//! exactly while its own state says work is under way, so nothing of its state follows time.
 use super::*;
-use crate::{Image, ImageFormat, Img, img};
-use std::cell::RefCell;
-use std::sync::Arc;
+use crate::motion::{Leg, Motion, Pose};
+use crate::wire::{Curve, Timing};
+use gpui::StyleRefinement;
 
-pub const IN_PROGRESS_STEP_CENTISECONDS: u16 = 40;
-const DOTS: u16 = 3;
-const DRAWN_PER_PIXEL: u16 = 4;
-
-type Colours = ([u8; 3], [u8; 3]);
-
-thread_local! {
-    static ENCODED: RefCell<Option<(Colours, Arc<Image>)>> = const { RefCell::new(None) };
-}
+pub const IN_PROGRESS_STEP_MS: u32 = 400;
+const DOTS: u32 = 3;
+// gpui-kit's skeleton dims its secondary bars to half: an unlit dot on a ground of its own tone.
+const UNLIT: f32 = 0.5;
 
 pub fn in_progress(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     theme: &Theme,
-) -> Stateful<Img> {
-    let colours = (rgb(theme.muted), rgb(theme.faint));
-    let picture = ENCODED.with_borrow_mut(|held| {
-        let drawn = held
-            .as_ref()
-            .filter(|(drawn_in, _)| *drawn_in == colours)
-            .map(|(_, picture)| picture.clone());
-        drawn.unwrap_or_else(|| {
-            let bytes = in_progress_gif(colours.0, colours.1);
-            let picture = Arc::new(Image::from_bytes(ImageFormat::Gif, bytes));
-            *held = Some((colours, picture.clone()));
-            picture
-        })
-    });
-    let dot = ::design::spacing::XXS;
-    img(picture)
-        .w(rem(dot * f64::from(2 * DOTS - 1)))
-        .h(rem(dot))
+) -> Stateful<Div> {
+    dots(id, label, theme.faint, theme.foreground)
+}
+
+pub fn in_progress_toned(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    lit: Hsla,
+) -> Stateful<Div> {
+    dots(id, label, lit.opacity(UNLIT), lit)
+}
+
+fn dots(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    unlit: Hsla,
+    lit: Hsla,
+) -> Stateful<Div> {
+    let dot = rem(::design::spacing::XXS);
+    div()
+        .flex()
         .flex_none()
+        .items_center()
+        .gap(dot)
+        .children((0..DOTS).map(|place| {
+            div()
+                .id(SharedString::from(format!("dot-{place}")))
+                .size(dot)
+                .flex_none()
+                .rounded_full()
+                .bg(lit)
+                .motion(dims_after_its_turn(place, unlit))
+        }))
         .id(id)
         .role(Role::Image)
         .aria_label(label)
+}
+
+fn dims_after_its_turn(place: u32, unlit: Hsla) -> Motion {
+    Motion {
+        repeat: Some(Leg {
+            pose: Pose {
+                style: Some(StyleRefinement {
+                    background: Some(unlit.into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            timing: Timing {
+                duration_ms: IN_PROGRESS_STEP_MS * DOTS,
+                delay_ms: IN_PROGRESS_STEP_MS * place,
+                curve: Curve {
+                    steps: Some(DOTS),
+                    ..Default::default()
+                },
+            },
+            alternate: false,
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn in_progress_after<E: Styled + ParentElement>(
+    line: E,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+) -> E {
+    line.flex()
+        .items_center()
+        .gap(space::XS)
+        .child(in_progress("dots", label, theme))
 }
 
 pub fn waiting(
@@ -50,60 +94,7 @@ pub fn waiting(
     theme: &Theme,
 ) -> Stateful<Div> {
     let text = text.into();
-    quiet(text.clone(), theme)
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(space::XS)
+    in_progress_after(quiet(text.clone(), theme).id(id), text, theme)
         .role(Role::Status)
         .aria_live(gpui::accesskit::Live::Polite)
-        .child(in_progress("dots", text, theme))
-}
-
-pub fn in_progress_gif(lit: [u8; 3], resting: [u8; 3]) -> Vec<u8> {
-    let side = DRAWN_PER_PIXEL * ::design::spacing::XXS as u16;
-    let width = side * (2 * DOTS - 1);
-    let palette = [[0, 0, 0], lit, resting].concat();
-    let mut encoder = gif::Encoder::new(Vec::new(), width, side, &palette)
-        .expect("a GIF of a fixed size encodes into memory");
-    encoder
-        .set_repeat(gif::Repeat::Infinite)
-        .expect("a GIF in memory takes its repeat");
-    for step in 0..DOTS {
-        let buffer: Vec<u8> = (0..side)
-            .flat_map(|y| (0..width).map(move |x| pixel(x, y, side, step)))
-            .collect();
-        let frame = gif::Frame {
-            width,
-            height: side,
-            buffer: buffer.into(),
-            delay: IN_PROGRESS_STEP_CENTISECONDS,
-            transparent: Some(0),
-            dispose: gif::DisposalMethod::Background,
-            ..gif::Frame::default()
-        };
-        encoder
-            .write_frame(&frame)
-            .expect("a frame of the GIF's own size encodes");
-    }
-    encoder.into_inner().expect("a GIF in memory finishes")
-}
-
-fn pixel(x: u16, y: u16, side: u16, step: u16) -> u8 {
-    let cell = x / side;
-    let is_dot = cell.is_multiple_of(2);
-    let centre = f32::from(side) / 2.;
-    let across = f32::from(x % side) + 0.5 - centre;
-    let down = f32::from(y) + 0.5 - centre;
-    let inside = across * across + down * down <= centre * centre;
-    match (is_dot && inside, cell / 2 == step) {
-        (false, _) => 0,
-        (true, true) => 1,
-        (true, false) => 2,
-    }
-}
-
-fn rgb(colour: Hsla) -> [u8; 3] {
-    let gpui::Rgba { r, g, b, .. } = gpui::Rgba::from(colour);
-    [r, g, b].map(|channel| (channel.clamp(0., 1.) * 255.).round() as u8)
 }

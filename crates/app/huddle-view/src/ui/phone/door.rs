@@ -61,7 +61,10 @@ pub(super) fn screen(
                         .id("huddle-door-title")
                         .text_type(ladder.title)
                         .font_weight(FontWeight::MEDIUM)
-                        .child(title),
+                        .child(title.clone())
+                        .when(matches!(door.stage, DoorStage::Waiting), |line| {
+                            design::in_progress_after(line, title, theme)
+                        }),
                 )
                 .when(!line.is_empty(), |caller| {
                     caller.child(

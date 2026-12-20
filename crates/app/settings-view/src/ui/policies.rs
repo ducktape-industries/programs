@@ -15,7 +15,8 @@ use crate::words;
 const SHEET: &str = "settings/policies/sheet";
 const HELP: &str = "A policy says who may change what you own: your channels, messages, \
     repositories, changes, reviews, models and agents' conversations. You always may.";
-const READING: &str = "Reading your policies…";
+const READING: &str = "Reading your policies";
+const COUNTING: &str = "Counting the items on it";
 const NONE_YET: &str = "No policies yet: what you own is open to anyone until you make one.";
 const DEFAULTS_HELP: &str =
     "What each new item of yours links to. A row left on Inherit takes the wider one's.";
@@ -52,7 +53,8 @@ pub(crate) fn pane(
             .into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            line("settings/policies/loading", READING, ladder, theme).into_any_element()
+            let line = line("settings/policies/loading", READING, ladder, theme);
+            design::in_progress_after(line, READING, theme).into_any_element()
         }
     }
 }
@@ -505,15 +507,19 @@ fn party_id(party: &Party) -> String {
     }
 }
 
-fn items(view: &Settings) -> String {
-    match &view.policy_items {
+fn items(view: &Settings, ladder: &Ladder, theme: &Theme) -> Div {
+    let said = match &view.policy_items {
         Loadable::Ready(count) | Loadable::Reloading(count, _) => format!(
             "On it now: {}.",
             design::plural(*count as u64, "item", "items")
         ),
         Loadable::Failed(refusal) => design::sentence(refusal),
-        Loadable::Idle | Loadable::Loading(_) => "Counting the items on it…".to_owned(),
-    }
+        Loadable::Idle | Loadable::Loading(_) => {
+            let line = note(COUNTING, theme.foreground, ladder);
+            return design::in_progress_after(line, COUNTING, theme);
+        }
+    };
+    note(said, theme.foreground, ladder)
 }
 
 fn remove(
@@ -545,7 +551,7 @@ fn remove(
                 .flex_col()
                 .gap(design::space::LG)
                 .p(SHEET_INSET)
-                .child(note(items(view), theme.foreground, ladder))
+                .child(items(view, ladder, theme))
                 .child(note(KEPT, theme.muted, ladder))
                 .children(refused(&view.policy_write, ladder, theme))
                 .child(verbs(
@@ -608,14 +614,15 @@ fn switch(
                 .gap(design::space::SM)
                 .px(SHEET_INSET)
                 .py(design::space::LG)
-                .child(note(items(view), theme.foreground, ladder))
+                .child(items(view, ladder, theme))
                 .child(note(
                     if nowhere { NOWHERE } else { MOVED },
                     theme.muted,
                     ladder,
                 ))
                 .when(busy, |about| {
-                    about.child(note(words::WORKING, theme.muted, ladder))
+                    let line = note(words::WORKING, theme.muted, ladder);
+                    about.child(design::in_progress_after(line, words::WORKING, theme))
                 }),
         )
         .children(targets)

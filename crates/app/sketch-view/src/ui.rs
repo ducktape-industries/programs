@@ -171,9 +171,15 @@ impl Render for Sketches {
             let name = if self.editor.missing {
                 "Board not found"
             } else {
-                self.editor.failed.as_deref().unwrap_or("Opening drawing…")
+                self.editor.failed.as_deref().unwrap_or("Opening drawing")
             };
-            let mut empty = column().p(space::BLOCK).child(name.to_owned());
+            let opening = !self.editor.missing && self.editor.failed.is_none();
+            let said = div().child(name.to_owned());
+            let said = match opening {
+                true => design::in_progress_after(said, name.to_owned(), &k.t),
+                false => said,
+            };
+            let mut empty = column().p(space::BLOCK).child(said);
             if self.editor.failed.is_some() {
                 empty = empty.child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh(cx)));
             }
@@ -625,7 +631,11 @@ impl Sketches {
                 v.editor.rejected.pop();
             }))
         } else if !e.paper.pending.is_empty() {
-            strip.child("Saving…")
+            strip.child(design::in_progress_after(
+                div().child("Saving"),
+                "Saving",
+                &k.t,
+            ))
         } else if let Some(text) = &e.notice {
             strip
                 .child(text.clone())

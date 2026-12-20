@@ -41,13 +41,21 @@ fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
             let row = place_row("home", HOME_GLYPH, words::HOME, &path, &path, cx, k);
             place_menu(view, row, "home", &path, cx)
         }
-        Err(why) => row_look(
-            "files/place/home",
-            HOME_GLYPH,
-            words::HOME.into(),
-            words::no_home(&why),
-            k,
-        ),
+        Err(why) => {
+            let row = row_look(
+                "files/place/home",
+                HOME_GLYPH,
+                words::HOME.into(),
+                words::no_home(&why),
+                k,
+            );
+            match why {
+                crate::state::NoHome::Asking => {
+                    design::in_progress_after(row, words::FINDING_HOME, &k.theme)
+                }
+                _ => row,
+            }
+        }
     }
 }
 

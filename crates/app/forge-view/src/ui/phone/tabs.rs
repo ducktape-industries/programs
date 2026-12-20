@@ -766,8 +766,16 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
         .filter(|info| info.name.starts_with(prefix))
         .map(|info| info.name.clone())
         .collect();
-    page.child(ref_list(forge, names, cx, ladder, theme))
-        .into_any_element()
+    page.when(!forge.refs_tags && forge.comparing_refs(), |page| {
+        page.child(parts::waiting(
+            id("forge-refs-comparing"),
+            words::COMPARING_BRANCHES,
+            ladder,
+            theme,
+        ))
+    })
+    .child(ref_list(forge, names, cx, ladder, theme))
+    .into_any_element()
 }
 
 fn ref_list(

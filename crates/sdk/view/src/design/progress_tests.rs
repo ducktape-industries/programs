@@ -1,36 +1,75 @@
-//! The in-progress mark's GIF: one step per dot, each lighting the next dot for one step.
+//! The in-progress mark: three dots and no picture, each dot lit in turn by a repeating motion of
+//! one step per dot that starts one step after the dot before it.
 use super::*;
+use crate::wire;
 
 #[test]
-fn each_step_lights_the_next_dot_for_one_step() {
-    let (lit, resting) = ([10, 20, 30], [200, 210, 220]);
-    let bytes = in_progress_gif(lit, resting);
-    let mut options = gif::DecodeOptions::new();
-    options.set_color_output(gif::ColorOutput::RGBA);
-    let mut decoder = options.read_info(bytes.as_slice()).unwrap();
-    let width = usize::from(decoder.width());
-    let side = usize::from(decoder.height());
-    let mut steps = Vec::new();
-    while let Some(frame) = decoder.read_next_frame().unwrap() {
-        assert_eq!(frame.delay, IN_PROGRESS_STEP_CENTISECONDS);
-        let centre_of = |dot: usize| {
-            let at = 4 * ((side / 2) * width + dot * 2 * side + side / 2);
-            [frame.buffer[at], frame.buffer[at + 1], frame.buffer[at + 2]]
-        };
-        let between = 4 * ((side / 2) * width + side + side / 2);
+fn the_mark_is_three_dots_each_lit_in_turn_by_a_stepped_repeat() {
+    let theme = Theme::light();
+    let (mark, styles, _) =
+        crate::testing::lower(|_: &mut Context<()>| in_progress("dots", "Sending", &theme));
+    assert!(!matches!(mark, wire::Node::Image { .. }), "no picture");
+    let dots = mark.children();
+    assert_eq!(dots.len(), 3);
+    for (place, dot) in dots.iter().enumerate() {
+        assert!(!matches!(dot, wire::Node::Image { .. }), "no picture");
+        let repeat = dot
+            .interactivity()
+            .and_then(|interactivity| interactivity.motion.as_ref())
+            .and_then(|motion| motion.repeat.as_ref())
+            .expect("each dot repeats");
+        assert_eq!(repeat.timing.curve.steps, Some(3));
+        assert_eq!(repeat.timing.duration_ms, 3 * IN_PROGRESS_STEP_MS);
+        assert_eq!(repeat.timing.delay_ms, place as u32 * IN_PROGRESS_STEP_MS);
+        assert!(!repeat.alternate);
         assert_eq!(
-            frame.buffer[between + 3],
-            0,
-            "the gap between dots is clear"
+            styles[dot.style().expect("a styled dot")].background,
+            Some(theme.foreground.into()),
+            "a stepped leg holds its start for the first step: the dot's turn"
         );
-        steps.push([0, 1, 2].map(centre_of));
+        assert!(repeat.pose.style.is_some(), "each dot dims toward one look");
     }
-    assert_eq!(
-        steps,
-        [
-            [lit, resting, resting],
-            [resting, lit, resting],
-            [resting, resting, lit]
-        ]
+}
+
+#[test]
+fn a_line_in_progress_keeps_its_words_and_sets_the_mark_after_them() {
+    let theme = Theme::light();
+    let (line, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+        in_progress_after(div().child("Saving"), "Saving", &theme)
+    });
+    let children = line.children();
+    assert_eq!(children.len(), 2);
+    assert!(
+        matches!(&children[0], wire::Node::Text(_)),
+        "the words come first"
     );
+    assert_eq!(
+        children[1].children().len(),
+        3,
+        "the mark follows the words"
+    );
+}
+
+#[test]
+fn a_toned_mark_lights_its_dots_in_the_tone_it_is_given() {
+    let white = gpui::white();
+    let (mark, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+        in_progress_toned("dots", "Reconnecting", white)
+    });
+    for dot in mark.children() {
+        let lit = styles[dot.style().expect("a styled dot")]
+            .background
+            .clone();
+        assert_eq!(lit, Some(white.into()));
+        let repeat = dot
+            .interactivity()
+            .and_then(|interactivity| interactivity.motion.as_ref())
+            .and_then(|motion| motion.repeat.as_ref())
+            .expect("each dot repeats");
+        let unlit = repeat
+            .pose
+            .style
+            .and_then(|style| styles[style].background.clone());
+        assert_eq!(unlit, Some(white.opacity(0.5).into()));
+    }
 }

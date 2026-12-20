@@ -16,12 +16,25 @@ fn stage_status(voice: &Voice, theme: &Theme) -> Stateful<Div> {
         Stage::Idle => ("Ready".to_owned(), Tone::Quiet),
         Stage::Offering => ("Calling".to_owned(), Tone::Quiet),
         Stage::Connecting => ("Connecting".to_owned(), Tone::Quiet),
-        Stage::Live if voice.reconnecting => ("Reconnecting…".to_owned(), Tone::Warning),
+        Stage::Live if voice.reconnecting => ("Reconnecting".to_owned(), Tone::Warning),
         Stage::Live => (live_line(voice), Tone::Good),
         Stage::Ending => ("Hanging up".to_owned(), Tone::Warning),
         Stage::Ended(_) => ("Ended".to_owned(), Tone::Quiet),
     };
-    design::status("voice-state", word, tone, theme)
+    let waits = match &voice.stage {
+        Stage::Offering | Stage::Connecting | Stage::Ending => true,
+        Stage::Live => voice.reconnecting,
+        Stage::Idle | Stage::Ended(_) => false,
+    };
+    let status = design::status("voice-state", word.clone(), tone, theme);
+    match waits {
+        true => design::in_progress_after(status, word, theme),
+        false => status,
+    }
+}
+
+fn doing(word: &'static str, theme: &Theme) -> AnyElement {
+    design::in_progress_after(div().child(word), word, theme).into_any_element()
 }
 
 fn live_line(voice: &Voice) -> String {
@@ -336,9 +349,9 @@ impl Voice {
                 .child(format!("writing: {}", activity.text))
                 .into_any_element(),
             (_, Some(tool)) => design::mono(tool.name.clone()).into_any_element(),
-            (harness::ActivityState::Retrying, None) => div().child("retrying…").into_any_element(),
-            (harness::ActivityState::Waiting, None) => div().child("waiting…").into_any_element(),
-            _ => div().child("thinking…").into_any_element(),
+            (harness::ActivityState::Retrying, None) => doing("retrying", theme),
+            (harness::ActivityState::Waiting, None) => doing("waiting", theme),
+            _ => doing("thinking", theme),
         };
         let body = div()
             .flex()
@@ -784,7 +797,7 @@ impl Render for Voice {
             }
         }
         let caption = match &self.stage {
-            Stage::Live if self.reconnecting => "Reconnecting…".to_owned(),
+            Stage::Live if self.reconnecting => "Reconnecting".to_owned(),
             Stage::Live => live_line(self),
             Stage::Ended(_) => "Ended".to_owned(),
             Stage::Idle => "Ready".to_owned(),

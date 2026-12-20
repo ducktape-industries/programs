@@ -34,7 +34,12 @@ pub(super) fn shown(others: usize) -> usize {
 }
 
 /// The network row under the stage: one line, no numbers.
-pub(super) fn network_row(glyph: &'static str, line: String, theme: &Theme) -> Stateful<Div> {
+pub(super) fn network_row(
+    glyph: &'static str,
+    line: String,
+    waits: bool,
+    theme: &Theme,
+) -> Stateful<Div> {
     div()
         .id("huddle-network")
         .h(px(22.))
@@ -49,11 +54,14 @@ pub(super) fn network_row(glyph: &'static str, line: String, theme: &Theme) -> S
         .role(Role::Status)
         .aria_live(view::accesskit::Live::Polite)
         .child(design::icon(glyph, design::rem(12.)))
-        .child(div().min_w(px(0.)).truncate().child(line))
+        .child(div().min_w(px(0.)).truncate().child(line.clone()))
+        .when(waits, |row| {
+            row.child(design::in_progress_toned("waiting", line, theme.warning))
+        })
 }
 
 /// The same line on the glass over the compact room's strip.
-pub(super) fn network_glass(glyph: &'static str, line: String) -> Stateful<Div> {
+pub(super) fn network_glass(glyph: &'static str, line: String, waits: bool) -> Stateful<Div> {
     div()
         .id("huddle-network")
         .absolute()
@@ -71,7 +79,10 @@ pub(super) fn network_glass(glyph: &'static str, line: String) -> Stateful<Div> 
         .role(Role::Status)
         .aria_live(view::accesskit::Live::Polite)
         .child(design::icon(glyph, design::rem(12.)))
-        .child(div().min_w(px(0.)).truncate().child(line))
+        .child(div().min_w(px(0.)).truncate().child(line.clone()))
+        .when(waits, |row| {
+            row.child(design::in_progress_toned("waiting", line, white()))
+        })
 }
 
 /// Your thumbnail in the compact room with others: your tile a third of

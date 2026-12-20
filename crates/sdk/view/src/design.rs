@@ -52,12 +52,16 @@ pub use chart::{
 };
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
-pub use motion::{ARRIVE, CHANGE, LEAVE, STAGGER_MS, appears, appears_in_turn, changes, reorders};
+pub use motion::{
+    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, appears, appears_in_turn, changes, pulses, reorders,
+};
 pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };
 pub use parts::{Figure, Meter, Tone, figure, meter, status};
-pub use progress::{IN_PROGRESS_STEP_CENTISECONDS, in_progress, in_progress_gif, waiting};
+pub use progress::{
+    IN_PROGRESS_STEP_MS, in_progress, in_progress_after, in_progress_toned, waiting,
+};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
 
@@ -486,7 +490,8 @@ where
 /// One action of a sheet (the Expo kit's `SheetRow`, `Sheet.tsx:154-175`):
 /// [`Ladder::sheet_row`] tall, the whole row the press, `label` in body
 /// text taking the slack; [`SheetRow::icon`] leads it, [`SheetRow::hint`]
-/// trails it, and [`SheetRow::danger`] marks a row that destroys:
+/// trails it, [`SheetRow::danger`] marks a row that destroys, and
+/// [`SheetRow::busy`] shows the in-progress mark while its work runs:
 /// `design::sheet_row("delete", "Delete", &ladder, &theme, delete)
 /// .icon("trash").danger()`.
 pub fn sheet_row<F>(
@@ -505,6 +510,7 @@ where
         icon: None,
         hint: None,
         danger: false,
+        busy: false,
         ladder: *ladder,
         theme: *theme,
         click,
@@ -518,6 +524,7 @@ pub struct SheetRow<F> {
     icon: Option<SharedString>,
     hint: Option<SharedString>,
     danger: bool,
+    busy: bool,
     ladder: Ladder,
     theme: Theme,
     click: F,
@@ -545,6 +552,13 @@ where
         self.danger = true;
         self
     }
+    /// The row's work is under way: the in-progress mark moves beside its
+    /// label, it says it is busy and it takes no press until its state
+    /// clears.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
 }
 
 impl<F> gpui::prelude::FluentBuilder for SheetRow<F> where
@@ -563,7 +577,7 @@ where
             true => (theme.danger, theme.danger),
             false => (theme.muted, theme.foreground),
         };
-        div()
+        let row = div()
             .id(self.id)
             .w_full()
             .h(ladder.sheet_row)
@@ -572,30 +586,35 @@ where
             .gap(SHEET_ROW_GAP)
             .px(SHEET_INSET)
             .map(|row| pressed(row, &ladder))
-            .role(Role::Button)
-            .focusable()
-            .on_click(self.click)
-            .children(
-                self.icon
-                    .map(|name| icon(&name, ladder.icon_sheet).text_color(glyph)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_type(ladder.body)
-                    .text_color(words)
-                    .child(self.label),
-            )
-            .children(self.hint.map(|hint| {
-                div()
-                    .flex_none()
-                    .truncate()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(hint)
-            }))
+            .role(Role::Button);
+        let row = match self.busy {
+            true => row.aria_busy(true),
+            false => row.focusable().on_click(self.click),
+        };
+        row.children(
+            self.icon
+                .map(|name| icon(&name, ladder.icon_sheet).text_color(glyph)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_type(ladder.body)
+                .text_color(words)
+                .child(self.label.clone()),
+        )
+        .when(self.busy, |row| {
+            row.child(in_progress_toned("busy", self.label, words))
+        })
+        .children(self.hint.map(|hint| {
+            div()
+                .flex_none()
+                .truncate()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(hint)
+        }))
     }
 }
 
@@ -1521,10 +1540,10 @@ where
         self.small = true;
         self
     }
-    /// An op in flight (`Button.tsx:20-21`): the click is dropped and the
-    /// button says it is busy. Under a finger it keeps its look, as the
-    /// Expo kit's does; under a pointer it looks disabled. The Expo kit's
-    /// spinner beside the label is not drawn.
+    /// An op in flight (`Button.tsx:20-21`): the click is dropped, the
+    /// button says it is busy and the in-progress mark moves beside its
+    /// label, as the Expo kit's spinner does. Under a finger it keeps its
+    /// look, as the Expo kit's does; under a pointer it looks disabled.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
@@ -1558,9 +1577,10 @@ where
             .min_h(self.ladder.hit)
             .flex()
             .items_center()
+            .gap(space::SM)
             .text_type(self.ladder.label)
             .role(Role::Button)
-            .child(self.label);
+            .child(self.label.clone());
         element = match (self.kind, selected) {
             (Kind::Primary, _) if !enabled => {
                 element.bg(theme.faint).text_color(theme.primary_foreground)
@@ -1601,11 +1621,15 @@ where
             element = element.font_weight(FontWeight::MEDIUM);
         }
         if !enabled {
-            let element = match self.kind {
-                Kind::Primary => element.aria_disabled(true),
-                _ => element.text_color(theme.muted).aria_disabled(true),
+            let (element, words) = match self.kind {
+                Kind::Primary => (element, theme.primary_foreground),
+                _ => (element.text_color(theme.muted), theme.muted),
             };
-            return element.when(self.busy, |element| element.aria_busy(true));
+            return element.aria_disabled(true).when(self.busy, |element| {
+                element
+                    .aria_busy(true)
+                    .child(in_progress_toned("busy", self.label, words))
+            });
         }
         element = match (self.kind, selected) {
             (Kind::Quiet, false) => element.hover(move |style| style.text_color(theme.foreground)),
@@ -1683,7 +1707,10 @@ where
                 button.font_weight(FontWeight::MEDIUM)
             })
             .when_some(ground, |button, ground| button.bg(ground))
-            .child(label.clone());
+            .child(label.clone())
+            .when(busy, |button| {
+                button.child(in_progress_toned("busy", label.clone(), tone))
+            });
         let press = ButtonPress {
             selected,
             enabled,
@@ -3548,11 +3575,49 @@ mod tests {
         assert!(control.on_click.is_none() && !control.focusable);
         assert_eq!(control.aria.disabled, Some(true));
         assert!(control.aria.busy);
+        let dot = lit_dot(&node).expect("the mark moves beside the label");
+        assert_eq!(
+            look(dot, &styles).background,
+            Some(theme.primary_foreground.into())
+        );
         assert_eq!(look(&node, &styles).background, Some(theme.primary.into()));
         let (node, styles) = busy(&POINTER);
         let control = interactivity(&node);
         assert!(control.on_click.is_none() && control.aria.busy);
+        let dot = lit_dot(&node).expect("the mark moves beside the label");
+        assert_eq!(
+            look(dot, &styles).background,
+            Some(theme.primary_foreground.into())
+        );
         assert_eq!(look(&node, &styles).background, Some(theme.faint.into()));
+    }
+
+    #[test]
+    fn a_busy_sheet_row_shows_the_mark_and_takes_no_press() {
+        let theme = Theme::light();
+        let row = |busy: bool| {
+            let remove = sheet_row("remove", "Removing", &TOUCH, &theme, |_, _, _| {});
+            lower_styled(remove.danger().busy(busy))
+        };
+        let (idle, _) = row(false);
+        assert!(interactivity(&idle).on_click.is_some());
+        assert!(lit_dot(&idle).is_none());
+        let (busy, styles) = row(true);
+        let control = interactivity(&busy);
+        assert!(control.on_click.is_none() && !control.focusable && control.aria.busy);
+        let dot = lit_dot(&busy).expect("the mark moves beside the words");
+        assert_eq!(look(dot, &styles).background, Some(theme.danger.into()));
+    }
+
+    fn lit_dot(node: &wire::Node) -> Option<&wire::Node> {
+        let repeats = node
+            .interactivity()
+            .and_then(|interactivity| interactivity.motion.as_ref())
+            .is_some_and(|motion| motion.repeat.is_some());
+        match repeats {
+            true => Some(node),
+            false => node.children().iter().find_map(lit_dot),
+        }
     }
 
     fn field_node(node: &wire::Node) -> Option<&wire::Node> {

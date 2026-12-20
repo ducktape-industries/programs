@@ -224,6 +224,7 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
         .child(
             design::button("files/write/submit", verb, &k.ladder, &k.theme, commit)
                 .kind(design::Kind::Primary)
-                .enabled(form.committable()),
+                .enabled(form.committable())
+                .busy(form.sending),
         )
 }

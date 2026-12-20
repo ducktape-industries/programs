@@ -19,7 +19,7 @@ pub(crate) fn shown_title(title: &str) -> String {
 
 pub(crate) const SAVED: &str = "Saved";
 pub(crate) const EDITED: &str = "Edited";
-pub(crate) const SAVING: &str = "Saving…";
+pub(crate) const SAVING: &str = "Saving";
 pub(crate) const COMMENTS: &str = "Comments";
 pub(crate) const CLOSE: &str = "Close";
 pub(crate) const REMOVED: &str = "Removed";

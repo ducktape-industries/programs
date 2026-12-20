@@ -1,5 +1,6 @@
 //! The house motion every view shares: one timing for what arrives, one for what leaves, one
-//! for a look that changes in place, and the motions built from them.
+//! for a look that changes in place, one for what pulses while a read runs, and the motions
+//! built from them.
 use crate::motion::{Leg, Motion, Pose};
 use crate::wire::{Curve, Timing};
 use gpui::StyleRefinement;
@@ -35,6 +36,18 @@ pub const CHANGE: Timing = Timing {
 };
 
 pub const STAGGER_MS: u32 = 30;
+
+// gpui-kit's skeleton (`skeleton.rs`): opacity 1 to 0.5 and back over two seconds, eased in
+// and out each way.
+pub const PULSE: Timing = Timing {
+    duration_ms: 1000,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: Some([0.42, 0.0, 0.58, 1.0]),
+        spring_damping: None,
+        steps: None,
+    },
+};
 
 fn faded(rise: f32) -> Pose {
     Pose {
@@ -76,6 +89,23 @@ pub fn reorders() -> Motion {
     Motion {
         layout: Some(CHANGE),
         ..appears()
+    }
+}
+
+pub fn pulses() -> Motion {
+    Motion {
+        repeat: Some(Leg {
+            pose: Pose {
+                style: Some(StyleRefinement {
+                    opacity: Some(0.5),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            timing: PULSE,
+            alternate: true,
+        }),
+        ..Default::default()
     }
 }
 

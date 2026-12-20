@@ -1,6 +1,6 @@
-//! What stands where a read has not landed: static shapes in the skeleton's colour, no words and
-//! no pictures, laid out as the rows that replace them lay out. The patch that brings the data
-//! replaces them; nothing here moves or waits on time.
+//! What stands where a read has not landed: shapes in the skeleton's colour, no words and no
+//! pictures, laid out as the rows that replace them lay out, the region pulsing while it stands.
+//! The patch that brings the data replaces them; the pulse is the host's, no state waits on time.
 use super::{Face, Type};
 use crate::prelude::*;
 use crate::{Div, Hsla, Pixels, Rems, Stateful, px};
@@ -41,6 +41,7 @@ pub fn region(id: impl Into<ElementId>, label: impl Into<SharedString>) -> State
         .role(Role::Group)
         .aria_label(label)
         .aria_busy(true)
+        .motion(super::pulses())
 }
 
 #[cfg(test)]
@@ -73,6 +74,14 @@ mod tests {
         assert_eq!(held.role, Some(Role::Group));
         assert_eq!(held.aria.label.as_deref(), Some("Loading messages…"));
         assert!(held.aria.busy);
+        let pulse = held
+            .motion
+            .as_ref()
+            .and_then(|motion| motion.repeat.as_ref());
+        assert!(
+            pulse.is_some_and(|leg| leg.alternate),
+            "the region pulses while it stands"
+        );
         assert_eq!(node.children().len(), ROWS);
         assert!(!holds_words(&node), "{node:?}");
         assert!(wire::audit(&node).is_empty());

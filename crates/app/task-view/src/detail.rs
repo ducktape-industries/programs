@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::read::status_word;
-use crate::ui::{caption, quiet_line, tone};
+use crate::ui::{caption, reading_line, tone};
 use crate::words::task_title;
 use crate::{Head, Placement, Tasks, held};
 
@@ -404,7 +404,7 @@ pub(crate) fn task_page(
                 retry,
             ));
         }
-        _ => return page.child(quiet_line("Reading…", theme)),
+        _ => return page.child(reading_line(theme)),
     };
     view.show_labels(cx);
     let top = title_row(view, &task, ladder, theme, cx)
@@ -457,7 +457,7 @@ pub(crate) fn task_page(
     let (edge, docked) = docked.unzip();
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
-        None => quiet_line("Reading…", theme).into_any_element(),
+        None => reading_line(theme).into_any_element(),
     };
     let body = div()
         .relative()

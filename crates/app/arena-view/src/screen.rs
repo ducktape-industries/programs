@@ -5,31 +5,38 @@ use super::*;
 use design::{space, text};
 
 impl Pulse {
-    fn prompt(&self) -> (&'static str, Option<&'static str>) {
+    fn prompt(&self) -> Prompt {
         let ui = &self.ui;
         if !ui.seat.connected {
-            return ("Offline", None);
+            return Prompt::Says("Offline", None);
         }
         if ui.seat.account.is_none() {
-            return ("Sign in to fly", None);
+            return Prompt::Says("Sign in to fly", None);
         }
         if ui.status.is_none() {
-            return ("Court unavailable", Some("Check court"));
+            return Prompt::Says("Court unavailable", Some("Check court"));
         }
         if ui.opening.is_some() {
-            return ("Opening the court…", None);
+            return Prompt::Waits("Opening the court");
         }
         match ui.court {
-            None => ("Checking the court…", None),
-            Some(Court::Closed) => ("Open a public court for this network", Some("Open court")),
-            Some(Court::Opening) => ("Waiting for a host…", None),
-            Some(Court::Recovering) => ("Replaying the court before play resumes…", None),
-            Some(Court::Ready) => (
+            None => Prompt::Waits("Checking the court"),
+            Some(Court::Closed) => {
+                Prompt::Says("Open a public court for this network", Some("Open court"))
+            }
+            Some(Court::Opening) => Prompt::Waits("Waiting for a host"),
+            Some(Court::Recovering) => Prompt::Waits("Replaying the court before play resumes"),
+            Some(Court::Ready) => Prompt::Says(
                 "Dodge the spread. Five hits score a knockout.",
                 Some("Join"),
             ),
         }
     }
+}
+
+enum Prompt {
+    Says(&'static str, Option<&'static str>),
+    Waits(&'static str),
 }
 
 impl Render for Pulse {
@@ -75,13 +82,13 @@ impl Render for Pulse {
                 v.leave(cx);
                 w.focus("arena");
             });
+            let standing = div().flex_1().text_color(t.success);
+            let standing = match score {
+                Some(score) => standing.child(score),
+                None => design::in_progress_after(standing.child("Joining"), "Joining", &t),
+            };
             bar = bar
-                .child(
-                    div()
-                        .flex_1()
-                        .text_color(t.success)
-                        .child(score.unwrap_or_else(|| "Joining…".into())),
-                )
+                .child(standing)
                 .child(design::button("leave", "Leave", &ladder, &t, leave));
         }
         body = body.child(bar);
@@ -92,7 +99,13 @@ impl Render for Pulse {
         if joined {
             stage = stage.child(self.surface(&t, cx));
         } else {
-            let (title, action) = self.prompt();
+            let (title, action) = match self.prompt() {
+                Prompt::Says(title, action) => (div().child(title), action),
+                Prompt::Waits(title) => (
+                    design::in_progress_after(div().child(title), title, &t),
+                    None,
+                ),
+            };
             stage = stage
                 .bg(t.surface)
                 .flex()

@@ -157,6 +157,7 @@ pub(crate) fn sheet(
             pressed,
         )
         .danger()
+        .busy(busy)
     });
     let refused = form.and_then(|form| form.problem.as_ref()).map(|problem| {
         line("refused", words::problem_text(problem, ""), theme.danger)

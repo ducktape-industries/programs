@@ -78,9 +78,11 @@ pub(crate) async fn shown(host: Host, asked: Asked) -> Shown {
 
 pub(crate) fn words(shown: &Shown) -> String {
     match shown {
-        Shown::Asking => "Asking its node which login this is…".to_owned(),
+        Shown::Asking => ASKING.to_owned(),
         Shown::Named(login) => format!("{login} · only you see this"),
         Shown::Unnamed(_) => "Its provider didn't say which login this is.".to_owned(),
         Shown::Failed(why) => format!("Couldn't ask which login this is: {why}"),
     }
 }
+
+pub(crate) const ASKING: &str = "Asking its node which login this is";

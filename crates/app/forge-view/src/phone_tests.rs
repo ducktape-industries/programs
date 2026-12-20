@@ -829,7 +829,7 @@ fn the_delete_switch_saves_the_settings_on_screen_with_it_flipped() {
     };
     assert_eq!(configured(&cx), vec![flipped]);
     assert!(
-        cx.has_text("Saving these settings · Waiting for the next block…"),
+        cx.has_text("Saving these settings · Waiting for the next block"),
         "{:?}",
         cx.texts()
     );
@@ -952,7 +952,7 @@ fn a_reply_keeps_its_text_until_it_lands() {
     press(&mut cx, "forge-change-project-1");
     cx.simulate_input("forge-reply", "Looks good");
     press(&mut cx, "forge-reply-send");
-    assert!(cx.has_text("Replying… · Submitting…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Replying · Submitting"), "{:?}", cx.texts());
     view.read(|forge| assert_eq!(forge.reply.text(), "Looks good"));
     assert!(disabled(&cx, "forge-reply-send"), "Send waits");
     let mut cx = change("default");
@@ -964,7 +964,7 @@ fn a_reply_keeps_its_text_until_it_lands() {
             .len(),
         1
     );
-    assert!(!cx.has_text("Replying… · Submitting…"));
+    assert!(!cx.has_text("Replying · Submitting"));
     assert!(
         disabled(&cx, "forge-reply-send"),
         "an empty box sends nothing"
@@ -990,7 +990,7 @@ fn a_refused_reply_says_why_and_keeps_its_text() {
     assert!(
         cx.texts()
             .iter()
-            .any(|text| text.starts_with("Replying… · That didn’t go through: ")),
+            .any(|text| text.starts_with("Replying · That didn’t go through: ")),
         "{:?}",
         cx.texts()
     );
@@ -1239,7 +1239,7 @@ fn a_refused_commit_says_why_and_retries() {
         "{:?}",
         cx.texts()
     );
-    assert!(!cx.has_text("Reading the commit…"));
+    assert!(!cx.has_text("Reading the commit"));
     let asked = cx.host().requests::<Ask>().len();
     press(&mut cx, "forge-commit-retry");
     assert!(

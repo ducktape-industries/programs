@@ -106,7 +106,7 @@ pub(super) fn screen(
     let no_rooms = view.entry.rooms.is_empty() && view.entry.next.is_none();
     let message = match &view.entry.status {
         DirectoryStatus::Idle => Some("Connect to browse public huddles.".to_owned()),
-        DirectoryStatus::Loading => Some("Loading public huddles…".to_owned()),
+        DirectoryStatus::Loading => Some(LOADING.to_owned()),
         DirectoryStatus::Failed(message) => Some(message.clone()),
         DirectoryStatus::Ready if no_rooms => Some("No public huddles right now.".to_owned()),
         DirectoryStatus::Ready => None,
@@ -117,7 +117,11 @@ pub(super) fn screen(
                 .id("huddle-public-status")
                 .role(Role::Status)
                 .aria_live(view::accesskit::Live::Polite)
-                .child(message),
+                .child(message)
+                .when(
+                    matches!(view.entry.status, DirectoryStatus::Loading),
+                    |line| design::in_progress_after(line, LOADING, theme),
+                ),
         );
     }
     if view.entry.next.is_some() {
@@ -189,3 +193,5 @@ pub(super) fn back(cx: &mut Context<Huddle>, theme: &Theme, touch: bool) -> impl
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_room(cx)),
     )
 }
+
+const LOADING: &str = "Loading public huddles";

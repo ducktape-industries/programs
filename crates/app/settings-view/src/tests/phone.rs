@@ -138,7 +138,7 @@ fn an_agents_account_has_the_agents_pane() {
 
 #[test]
 fn the_account_says_it_is_being_read() {
-    assert!(phone("loading").has_text("Reading your account…"));
+    assert!(phone("loading").has_text("Reading your account"));
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn an_unregistered_key_creates_its_account() {
         sent(&cx)[..],
         [identity::Op::Create { ref name, scheme: abi::Scheme::Ed25519 }] if name == "Maya"
     ));
-    assert!(cx.has_text("Creating…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Creating"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -688,7 +688,7 @@ fn a_remove_waits_for_a_choice_that_is_out() {
     let anyone = press(&cx, "settings/agents/12/answers/anyone");
     let remove = press(&cx, "settings/agents/12/answers/8/remove");
     cx.tick(vec![anyone, remove]);
-    assert!(cx.has_text("Who it answers · Saving…"));
+    assert!(cx.has_text("Who it answers · Saving"));
     assert!(
         cx.interactivity("settings/agents/12/answers/8/remove")
             .on_click
@@ -740,7 +740,7 @@ fn whom_it_answers_waits_while_any_write_is_out() {
     cx.simulate_click("settings/agents/12");
     cx.simulate_click("settings/agents/12/suspend");
     cx.simulate_click("settings/agents/12/answers/open");
-    has_all(&cx, &["Who it answers · Saving…", "Adding…"]);
+    has_all(&cx, &["Who it answers · Saving", "Adding"]);
     for off in [
         "settings/agents/12/answers/8/remove",
         "settings/agents/12/answers/add",

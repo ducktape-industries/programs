@@ -56,13 +56,21 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
 fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
     match view.reader.home() {
         Ok(path) => place_row("home", HOME_GLYPH, words::HOME, &path, &path, cx, k),
-        Err(why) => still_row(
-            "files/place/home",
-            HOME_GLYPH,
-            words::HOME,
-            words::no_home(&why),
-            k,
-        ),
+        Err(why) => {
+            let row = still_row(
+                "files/place/home",
+                HOME_GLYPH,
+                words::HOME,
+                words::no_home(&why),
+                k,
+            );
+            match why {
+                crate::state::NoHome::Asking => {
+                    design::in_progress_after(row, words::FINDING_HOME, &k.theme)
+                }
+                _ => row,
+            }
+        }
     }
 }
 

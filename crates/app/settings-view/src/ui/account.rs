@@ -93,7 +93,7 @@ pub(super) fn account(
             .into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            secondary("settings/account/loading", words::READING, theme).into_any_element()
+            design::waiting("settings/account/loading", words::READING, theme).into_any_element()
         }
     }
 }
@@ -536,7 +536,7 @@ fn answers(
         ))
         .child(choices)
         .when(busy, |line| {
-            line.child(secondary(
+            line.child(design::waiting(
                 format!("settings/agents/{number}/answers/saving"),
                 words::SAVING,
                 theme,

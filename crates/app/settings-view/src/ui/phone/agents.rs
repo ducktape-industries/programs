@@ -286,7 +286,9 @@ fn actions(
             false => words::CHANGE_PHOTO,
         };
         let id = format!("settings/agents/{number}/photo/change");
-        design::sheet_row(id, label, ladder, theme, pressed).icon("camera")
+        design::sheet_row(id, label, ladder, theme, pressed)
+            .icon("camera")
+            .busy(view.photo_opening(number))
     });
     let remove = agent.avatar.is_some().then(|| {
         let pressed =
@@ -296,7 +298,9 @@ fn actions(
             false => words::REMOVE_PHOTO,
         };
         let id = format!("settings/agents/{number}/photo/remove");
-        design::sheet_row(id, label, ladder, theme, pressed).icon("trash")
+        design::sheet_row(id, label, ladder, theme, pressed)
+            .icon("trash")
+            .busy(view.photo_removing(number))
     });
     let photo_refused = view
         .photo_stopped(number)
@@ -428,6 +432,7 @@ fn standing_row(
         press,
     )
     .icon(glyph)
+    .busy(view.agent_standing.busy)
 }
 
 fn rename(
@@ -496,11 +501,17 @@ fn answers_form(
         .gap(design::space::LG)
         .p(SHEET_INSET)
         .pb(design::space::BLOCK)
-        .child(note(
-            format!("{}{saving}", words::WHO_IT_ANSWERS),
-            theme.muted,
-            ladder,
-        ))
+        .child({
+            let line = note(
+                format!("{}{saving}", words::WHO_IT_ANSWERS),
+                theme.muted,
+                ladder,
+            );
+            match writing {
+                true => design::in_progress_after(line, words::SAVING, theme),
+                false => line,
+            }
+        })
         .child(ownership_choices(agent, shown, cx, ladder, theme))
         .when(agent.ownership == Ownership::Anyone, |block| {
             block.child(note(words::ANYONE_WARNING, theme.warning, ladder))

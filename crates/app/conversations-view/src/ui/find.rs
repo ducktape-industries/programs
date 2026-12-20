@@ -29,8 +29,11 @@ pub(crate) fn bar(
         chat.find_close(window);
         cx.notify();
     });
+    let said = chat.find_said();
+    let searching = said.as_ref().is_some_and(|(_, searching)| *searching);
     let bar = Bar::new(FIELD, &room.find, FIND_IN_CHANNEL)
-        .said(chat.find_said())
+        .said(said.map(|(said, _)| said))
+        .searching(searching)
         .forward_up()
         .on_change(changed)
         .on_step(step)

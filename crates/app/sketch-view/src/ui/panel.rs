@@ -396,10 +396,12 @@ impl Sketches {
         let q = &self.editor.question;
         let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
         if q.loading.is_some() {
-            body = body.child("Finding agents…");
+            let line = div().child("Finding agents");
+            body = body.child(design::in_progress_after(line, "Finding agents", &k.t));
         }
         if !q.basis.waiting.is_empty() {
-            body = body.child("Saving selection…");
+            let line = div().child("Saving selection");
+            body = body.child(design::in_progress_after(line, "Saving selection", &k.t));
         }
         if let Some(error) = &q.fault {
             body = body.child(div().text_color(k.t.danger).child(error.clone()));
@@ -437,16 +439,20 @@ impl Sketches {
                 &k.t,
             ));
         }
-        let label = if q.asking.kept_id().is_some() {
-            "Check conversation"
+        let (label, waits) = if q.asking.kept_id().is_some() {
+            ("Check conversation", false)
         } else if q.queued {
-            "Waiting for selection…"
+            ("Waiting for selection", true)
         } else if q.asking.sending() {
-            "Sending…"
+            ("Sending", true)
         } else {
-            "Send"
+            ("Send", false)
         };
-        body.child(k.button("send", label, q.can_send(), cx, Self::queue_question))
+        let send = k.button("send", label, q.can_send(), cx, Self::queue_question);
+        match waits {
+            true => body.child(design::in_progress_after(div().child(send), label, &k.t)),
+            false => body.child(send),
+        }
     }
     fn changes(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;

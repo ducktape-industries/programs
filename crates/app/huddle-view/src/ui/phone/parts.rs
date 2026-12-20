@@ -162,7 +162,15 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
             div()
                 .text_type(ladder.body)
                 .font_weight(FontWeight::MEDIUM)
-                .child(words::OPENING_CAMERA),
+                .flex()
+                .items_center()
+                .gap(design::space::XS)
+                .child(words::OPENING_CAMERA)
+                .child(design::in_progress_toned(
+                    "opening",
+                    words::OPENING_CAMERA,
+                    white(),
+                )),
         )
         .child(
             div()

@@ -312,7 +312,7 @@ impl Pulse {
             SessionItem::Reopening => {
                 *play = None;
                 self.ui.keys = controls::Keys::default();
-                self.ui.warning = Some("Reconnecting…".into());
+                self.ui.warning = Some("Reconnecting".into());
             }
             SessionItem::Rejected { reason } => {
                 self.ui.warning = Some(reason);

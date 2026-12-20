@@ -182,7 +182,7 @@ pub(crate) const NO_RULES: &str = "No agent instructions";
 pub(crate) const SET_RULES: &str = "Save instructions";
 pub(crate) const CLEAR_RULES: &str = "Clear instructions";
 pub(crate) const HAS_RULES: &str = "Agent instructions";
-pub(crate) const RULES_READING: &str = "Reading agent instructions…";
+pub(crate) const RULES_READING: &str = "Reading agent instructions";
 pub(crate) const RULES_FILES: &str = "files' live heads, for the room's rules";
 
 pub(crate) fn rules_from(path: &str) -> String {
@@ -224,7 +224,7 @@ pub(crate) fn managed_notices(name: &str) -> String {
 pub(crate) const NOT_THERE: &str = "The file isn’t there";
 
 pub(crate) const WIDGET: &str = "Widget";
-pub(crate) const WIDGET_LOADING: &str = "Loading…";
+pub(crate) const WIDGET_LOADING: &str = "Loading";
 pub(crate) const WIDGET_EMPTY: &str = "Nothing to show.";
 pub(crate) const WIDGET_NOT_TEXT: &str =
     "The widget’s file is not text: save the widget file as UTF-8 text";

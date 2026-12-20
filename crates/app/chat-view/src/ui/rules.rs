@@ -7,11 +7,18 @@ use crate::rules::Said;
 use crate::{Chat, words};
 
 pub(crate) fn said(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
-    let (text, from) = match chat.rules_said()? {
+    let said = chat.rules_said()?;
+    let reading = matches!(said, Said::Reading(_));
+    let (text, from) = match said {
         Said::Text(text) => (text.to_owned(), None),
         Said::Reading(path) => (words::RULES_READING.to_owned(), Some(path)),
         Said::File { path, text } => (text.to_owned(), Some(path)),
         Said::Failed { path, why } => (why.to_owned(), Some(path)),
+    };
+    let body = div().text_type(ladder.body).child(text.clone());
+    let body = match reading {
+        true => design::in_progress_after(body, text, theme),
+        false => body,
     };
     let from = from.map(|path| {
         div()
@@ -25,7 +32,7 @@ pub(crate) fn said(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
             .flex()
             .flex_col()
             .gap(design::space::XXS)
-            .child(div().text_type(ladder.body).child(text))
+            .child(body)
             .children(from)
             .into_any_element(),
     )

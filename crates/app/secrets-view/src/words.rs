@@ -5,7 +5,7 @@ pub(crate) const NONE_YET: &str = "No secrets yet";
 pub(crate) const NONE_YET_HINT: &str =
     "Make one, then put its value in. The vault keeps it until you ask for it on a device.";
 pub(crate) const MORE: &str = "More secrets than this page shows";
-pub(crate) const READING: &str = "Reading…";
+pub(crate) const READING: &str = "Reading";
 pub(crate) const NEW: &str = "New secret";
 pub(crate) const NEW_NAME: &str = "Name, like github";
 pub(crate) const NEW_LABEL: &str = "What it is, in a few words";

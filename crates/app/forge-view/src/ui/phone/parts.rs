@@ -514,8 +514,11 @@ pub(crate) fn pending(
                 )
             };
             match &op.progress {
-                Progress::Submitting => strip(words::SUBMITTING, Tone::Quiet),
-                Progress::Accepted => strip(words::WAITING_FOR_BLOCK, Tone::Quiet),
+                Progress::Submitting => strip(words::SUBMITTING, Tone::Quiet)
+                    .child(design::in_progress("waiting", words::SUBMITTING, theme)),
+                Progress::Accepted => strip(words::WAITING_FOR_BLOCK, Tone::Quiet).child(
+                    design::in_progress("waiting", words::WAITING_FOR_BLOCK, theme),
+                ),
                 Progress::Refused(answer) => {
                     let at = op.id;
                     let dismiss =

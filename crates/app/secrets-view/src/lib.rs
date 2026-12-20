@@ -281,7 +281,9 @@ impl Render for Secrets {
         let ladder = &design::ladder(window.touch());
         let touch = window.touch();
         let body = match (self.route, self.mine().cloned()) {
-            (_, None) => design::quiet(words::READING, &theme).into_any_element(),
+            (_, None) => {
+                design::waiting("secrets-reading", words::READING, &theme).into_any_element()
+            }
             (Route::Ask(id), Some(mine)) => self.ask_pane(id, &mine, ladder, &theme, cx),
             (Route::List, Some(mine)) => {
                 let detail = self.detail_pane(&mine, ladder, &theme, cx);
@@ -414,7 +416,9 @@ impl Secrets {
                     theme,
                 )
                 .into_any_element(),
-                Some(_) => design::quiet(words::READING, theme).into_any_element(),
+                Some(_) => {
+                    design::waiting("secrets-reading", words::READING, theme).into_any_element()
+                }
             };
         };
         let busy = self.busy.is_some();

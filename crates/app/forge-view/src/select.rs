@@ -861,8 +861,19 @@ impl Forge {
                 }
             }
             Some(Loadable::Failed(refusal)) => design::sentence(refusal),
-            _ => words::COMPARING.to_owned(),
+            _ => return None,
         })
+    }
+
+    // Whether the Refs tab's standings are still being read: one wait for every branch row.
+    pub(crate) fn comparing_refs(&self) -> bool {
+        let Some(query) = self.compares_query() else {
+            return false;
+        };
+        !matches!(
+            self.data.get(&query),
+            Some(Loadable::Ready(_) | Loadable::Reloading(..) | Loadable::Failed(_))
+        )
     }
 
     // Every branch but the browsed one against it, in one read: the Refs tab's standings.

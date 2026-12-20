@@ -1489,7 +1489,7 @@ pub(crate) fn in_flight(
     chat: &Conversation,
     message: &ChatMessage,
     theme: &Theme,
-) -> Option<Stateful<view::Img>> {
+) -> Option<Stateful<view::Div>> {
     use crate::delivery::Stage;
     let said = match &pending_delivery(chat, message)?.stage {
         Stage::Registered | Stage::Failed(_) => return None,

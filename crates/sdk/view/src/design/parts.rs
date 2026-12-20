@@ -69,18 +69,21 @@ pub fn figure(
         label: label.into(),
         value: value.into(),
         note: None,
+        waiting: false,
         ladder: *ladder,
         theme: *theme,
     }
 }
 
 /// A number with its sentence-case label above it and, if it needs one, a
-/// note under it, the number in the UI face.
+/// note under it, the number in the UI face; a figure still being read
+/// moves beside its note.
 pub struct Figure {
     id: ElementId,
     label: SharedString,
     value: SharedString,
     note: Option<SharedString>,
+    waiting: bool,
     ladder: Ladder,
     theme: Theme,
 }
@@ -88,6 +91,11 @@ pub struct Figure {
 impl Figure {
     pub fn note(mut self, note: impl Into<SharedString>) -> Self {
         self.note = Some(note.into());
+        self
+    }
+
+    pub fn waiting(mut self) -> Self {
+        self.waiting = true;
         self
     }
 }
@@ -116,10 +124,14 @@ impl IntoElement for Figure {
                     .child(self.value),
             )
             .children(self.note.map(|note| {
-                div()
+                let line = div()
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
-                    .child(note)
+                    .child(note.clone());
+                match self.waiting {
+                    true => super::in_progress_after(line, note, &theme),
+                    false => line,
+                }
             }))
     }
 }
@@ -280,6 +292,23 @@ mod tests {
             assert_eq!(word.content, "Ready");
             assert_eq!(look(&node, &styles).text.color, Some(theme.foreground));
         }
+    }
+
+    #[test]
+    fn a_figure_still_being_read_moves_beside_its_note() {
+        let theme = Theme::light();
+        let figure = |waiting: bool| {
+            let figure = figure("state", "Program state", "-", &POINTER, &theme).note("Counting");
+            let figure = if waiting { figure.waiting() } else { figure };
+            lower_styled(figure).0
+        };
+        let note = |node: &wire::Node| node.children().last().cloned().expect("a note");
+        assert_eq!(note(&figure(false)).children().len(), 1, "its words alone");
+        assert_eq!(
+            note(&figure(true)).children().len(),
+            2,
+            "its words, then the mark"
+        );
     }
 
     #[test]

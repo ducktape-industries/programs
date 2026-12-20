@@ -660,11 +660,11 @@ pub(crate) fn chips<V: 'static>(
     let presses = presses(editable, &editor_id, handle, cx);
     let chips = files.into_iter().map(|file| {
         let id = format!("{key}/file/{}", file.id);
-        let (status, tone) = match (file.failed(), file.progress()) {
-            (Some(why), _) => (why.to_owned(), theme.danger),
-            (None, Some(progress)) => (words::uploading(progress), theme.muted),
-            (None, None) if file.landed().is_some() => (words::size(file.size), theme.muted),
-            (None, None) => (words::UPLOADING.to_owned(), theme.muted),
+        let (status, tone, waits) = match (file.failed(), file.progress()) {
+            (Some(why), _) => (why.to_owned(), theme.danger, false),
+            (None, Some(progress)) => (words::uploading(progress), theme.muted, true),
+            (None, None) if file.landed().is_some() => (words::size(file.size), theme.muted, false),
+            (None, None) => (words::UPLOADING.to_owned(), theme.muted, true),
         };
         let edge = match file.failed() {
             Some(_) => theme.danger,
@@ -686,13 +686,17 @@ pub(crate) fn chips<V: 'static>(
                     .child(file.name.clone()),
             )
             // said whole, wrapping: why a file failed is always read in full
-            .child(
-                div()
+            .child({
+                let line = div()
                     .id(ElementId::Name(format!("{id}/status").into()))
                     .text_type(ladder.caption)
                     .text_color(tone)
-                    .child(status),
-            );
+                    .child(status.clone());
+                match waits {
+                    true => design::in_progress_after(line, status, &theme),
+                    false => line,
+                }
+            });
         let remove = design::icon_button(
             ElementId::Name(format!("{id}/remove").into()),
             design::icon("x", ladder.icon),

@@ -154,7 +154,7 @@ fn invites(
             submit(
                 "settings/invite/mint",
                 "Mint invite",
-                "Minting…",
+                "Minting",
                 minting,
                 true,
                 theme,
@@ -213,7 +213,7 @@ fn invites(
         Loadable::Failed(refusal) => refusal_line("invite", &design::sentence(refusal), theme)
             .mt(design::space::MD)
             .into_any_element(),
-        Loadable::Loading(_) => secondary("settings/invite/loading", "Minting invite…", theme)
+        Loadable::Loading(_) => design::waiting("settings/invite/loading", "Minting invite", theme)
             .py(design::space::MD)
             .into_any_element(),
         Loadable::Idle => secondary("settings/invite/empty", "No invite minted yet.", theme)
@@ -245,11 +245,7 @@ pub(crate) fn device_invite(
         DEVICE_INVITE,
         design::button(
             "settings/device-invite/button",
-            if device.busy {
-                "Making…"
-            } else {
-                "Make invite"
-            },
+            if device.busy { "Making" } else { "Make invite" },
             ladder,
             theme,
             make,
@@ -317,7 +313,7 @@ pub(crate) fn device_invite(
                                 design::button(
                                     "settings/device-invite/withdraw",
                                     if device.busy {
-                                        "Withdrawing…"
+                                        "Withdrawing"
                                     } else {
                                         "Withdraw"
                                     },
@@ -386,7 +382,7 @@ fn standing_invites(
                 .child(
                     design::button(
                         format!("{id}/withdraw"),
-                        if busy { "Withdrawing…" } else { "Withdraw" },
+                        if busy { "Withdrawing" } else { "Withdraw" },
                         ladder,
                         theme,
                         withdraw,
@@ -499,7 +495,10 @@ fn submit(
     };
     button
         .aria_disabled(busy)
-        .when(busy, |b| b.opacity(0.5).tab_stop(false))
+        .when(busy, |b| {
+            let b = b.opacity(0.5).tab_stop(false).aria_busy(true);
+            design::in_progress_after(b, busy_label.to_owned(), theme)
+        })
         .when(!busy, |b| b.on_click(pressed))
 }
 

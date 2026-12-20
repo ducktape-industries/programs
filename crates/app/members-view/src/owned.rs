@@ -156,6 +156,7 @@ struct Listing<T> {
     rows: Vec<T>,
     goes_on: bool,
     instead: Option<String>,
+    reading: bool,
 }
 
 fn listing<T: Clone>(paged: &Option<Paged<T, Members>>, reading: &'static str) -> Listing<T> {
@@ -164,17 +165,19 @@ fn listing<T: Clone>(paged: &Option<Paged<T, Members>>, reading: &'static str) -
             rows: Vec::new(),
             goes_on: false,
             instead: Some(reading.to_owned()),
+            reading: true,
         };
     };
-    let instead = match (paged.failed(), paged.is_loading()) {
-        (Some(refusal), _) => Some(design::sentence(refusal)),
-        (None, true) => Some(reading.to_owned()),
-        (None, false) => None,
+    let (instead, reads) = match (paged.failed(), paged.is_loading()) {
+        (Some(refusal), _) => (Some(design::sentence(refusal)), false),
+        (None, true) => (Some(reading.to_owned()), true),
+        (None, false) => (None, false),
     };
     Listing {
         rows: paged.rows().to_vec(),
         goes_on: paged.goes_on(),
         instead,
+        reading: reads,
     }
 }
 
@@ -225,6 +228,15 @@ fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyE
         .into_any_element()
 }
 
+fn reading(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
+    div()
+        .id(id)
+        .px(space::BLOCK)
+        .py(space::SM)
+        .child(design::waiting("reading", text, theme))
+        .into_any_element()
+}
+
 pub(crate) fn policy_rows(
     view: &Members,
     cx: &mut Context<Members>,
@@ -235,7 +247,10 @@ pub(crate) fn policy_rows(
     if let Some(instead) = &listing.instead {
         return (
             String::new(),
-            vec![quiet("members-policies-reading", instead.clone(), theme)],
+            vec![match listing.reading {
+                true => reading("members-policies-reading", instead.clone(), theme),
+                false => quiet("members-policies-reading", instead.clone(), theme),
+            }],
         );
     }
     if listing.rows.is_empty() {
@@ -370,7 +385,7 @@ pub(crate) fn group_page(
             quiet("members-no-group", words::NO_GROUP, theme)
         }
         (Loadable::Idle | Loadable::Loading(_), None) => {
-            quiet("members-group-reading", words::READING_GROUP, theme)
+            reading("members-group-reading", words::READING_GROUP, theme)
         }
     };
     let (policies_count, policies) = policy_rows(view, cx, ladder, theme);
@@ -452,11 +467,10 @@ fn member_rows(
     if let Some(instead) = &listing.instead {
         return (
             String::new(),
-            vec![quiet(
-                "members-group-members-reading",
-                instead.clone(),
-                theme,
-            )],
+            vec![match listing.reading {
+                true => reading("members-group-members-reading", instead.clone(), theme),
+                false => quiet("members-group-members-reading", instead.clone(), theme),
+            }],
         );
     }
     if listing.rows.is_empty() {

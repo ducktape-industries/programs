@@ -10,7 +10,7 @@ use view::methods::Submit;
 use view::prelude::*;
 
 use crate::resources::{Line, Mark, Picked};
-use crate::{Holding, LOADING, MORE, Mode, Node, Sidebar, shape};
+use crate::{Holding, MORE, Mode, Node, Sidebar, shape};
 
 /// What a level sits under: the top, a folder or an entry of the shared hierarchy, the reader's
 /// direct rooms, or what a program registered that is filed nowhere.
@@ -549,11 +549,13 @@ impl Sidebar {
         let level = self.levels.get(holder);
         let shown = level.and_then(Held::shown);
         let Some((level, rows)) = level.zip(shown) else {
-            let words = match level.map(|level| &**level.rows) {
-                Some(Loadable::Failed(refusal)) => refusal.to_string(),
-                _ => LOADING.to_owned(),
+            let line = match level.map(|level| &**level.rows) {
+                Some(Loadable::Failed(refusal)) => {
+                    Line::Held(holder.clone(), refusal.to_string(), false)
+                }
+                _ => Line::Reading(format!("held-end-{holder:?}")),
             };
-            lines.push((depth, Line::Held(holder.clone(), words, false)));
+            lines.push((depth, line));
             return;
         };
         for row in &rows.rows {

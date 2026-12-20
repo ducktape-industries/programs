@@ -52,7 +52,16 @@ pub(crate) fn view(
                                 .id(format!("{key}/picture"))
                                 .into_any_element()
                         }
-                        Tile::Opening => named(words::OPENING.to_owned()),
+                        Tile::Opening => div()
+                            .flex()
+                            .flex_col()
+                            .child(file.name.clone())
+                            .child(design::in_progress_after(
+                                div().child(words::OPENING),
+                                words::OPENING,
+                                &theme,
+                            ))
+                            .into_any_element(),
                         Tile::Missing => named(words::FILE_MISSING.to_owned()),
                         Tile::Failed => named(words::FILE_FAILED.to_owned()),
                         Tile::NoPicture => named(words::size(file.size)),

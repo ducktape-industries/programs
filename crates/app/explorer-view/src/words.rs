@@ -11,7 +11,7 @@ use crate::{Network, Note};
 
 pub(crate) const READING_CHAIN: &str = "Reading the chain";
 pub(crate) const READING_BLOCK: &str = "Reading the block";
-pub(crate) const READING_TXS: &str = "Reading transactions…";
+pub(crate) const READING_TXS: &str = "Reading transactions";
 pub(crate) const READING_TX: &str = "Reading the transaction";
 pub(crate) const READING_ACCOUNTS: &str = "Reading accounts";
 pub(crate) const READING_ACCOUNT: &str = "Reading the account";

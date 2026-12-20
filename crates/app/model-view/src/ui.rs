@@ -139,6 +139,10 @@ fn identity(
         .text_type(ladder.caption)
         .text_color(colour)
         .child(line.collect::<Vec<_>>().join(" · "));
+    let said = match shown {
+        Some(Shown::Asking) => design::in_progress_after(said, login::ASKING, theme),
+        _ => said,
+    };
     let asks = names_login && matches!(shown, None | Some(Shown::Failed(_)));
     let ask = asks.then(|| {
         let asked = account.clone();

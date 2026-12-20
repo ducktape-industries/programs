@@ -1091,7 +1091,11 @@ pub(crate) fn metrics(
         .filter(|data| Some(data.interval) == state.interval);
     let Some(data) = data else {
         return body
-            .child(caption("Reading the selected range…", theme))
+            .child(design::in_progress_after(
+                caption("Reading the selected range", theme),
+                "Reading the selected range",
+                theme,
+            ))
             .into_any_element();
     };
     let mut notes = Vec::new();
@@ -1341,7 +1345,11 @@ pub(crate) fn calls(
         .filter(|calls| calls.filter == state.filter);
     let Some(calls) = calls else {
         return body
-            .child(caption("Reading the calls…", theme))
+            .child(design::in_progress_after(
+                caption("Reading the calls", theme),
+                "Reading the calls",
+                theme,
+            ))
             .into_any_element();
     };
     let rows: Vec<_> = view::keyed(&calls.records, |record| {

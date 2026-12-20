@@ -32,8 +32,8 @@ pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful
         .aria_live(view::accesskit::Live::Polite)
         .aria_label(said.clone())
         .text_color(theme.muted)
-        .child(said);
-    Some(mark)
+        .child(said.clone());
+    Some(design::in_progress_after(mark, said, theme))
 }
 
 pub(crate) fn row(
@@ -45,15 +45,17 @@ pub(crate) fn row(
     held: Option<Stateful<Div>>,
 ) -> AnyElement {
     let name = name(chat, &draft.author);
-    let doing = words::doing("typing");
+    let doing = words::TYPING;
     let label = format!("{name} {doing}");
     let key = format!("chat-{}", answering_key(draft));
-    let muted = |text: String| {
+    let typing = design::in_progress_after(
         div()
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .child(text)
-    };
+            .child(doing),
+        doing,
+        theme,
+    );
     let author = div()
         .flex()
         .flex_wrap()
@@ -65,7 +67,7 @@ pub(crate) fn row(
                 .font_weight(FontWeight::MEDIUM)
                 .child(name),
         )
-        .child(muted(doing));
+        .child(typing);
     let column = div()
         .flex_1()
         .min_w(px(0.))

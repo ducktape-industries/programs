@@ -171,7 +171,7 @@ struct DeskSpan {
 
 const UNLISTED: &str = "This program keeps no list now.";
 const GONE: &str = "Its list went away. It comes back when its program does.";
-const LOADING: &str = "Loading…";
+const LOADING: &str = "Loading";
 const MORE: &str = "Show more";
 const NOT_HEARD: &str = "The item's view did not answer.";
 const SETTINGS_GROUP: &str = "Settings";
@@ -2000,7 +2000,10 @@ impl Sidebar {
             lines.push((depth, entry));
         }
         let shown = match &fold.state {
-            FoldState::Asking => Some((LOADING.to_owned(), false)),
+            FoldState::Asking => {
+                lines.push((depth, Line::Reading(format!("fold-end-{program}"))));
+                None
+            }
             FoldState::Failed(why) | FoldState::Ended(why) => Some((why.clone(), false)),
             FoldState::Shown if fold.more => Some((MORE.to_owned(), true)),
             FoldState::Shown => None,
@@ -2019,7 +2022,7 @@ fn spot_of(line: &Line) -> Option<Spot> {
         Line::Held(holder, ..) => Spot::Held(holder.clone()),
         Line::Refused(_) => Spot::Refused,
         Line::Ungrouped { program, .. } => Spot::Ungrouped(program.clone()),
-        Line::Head(..) | Line::Naming => return None,
+        Line::Head(..) | Line::Naming | Line::Reading(_) => return None,
         Line::End {
             program, folder, ..
         } => Spot::End((program.clone(), folder.clone())),

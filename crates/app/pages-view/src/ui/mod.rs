@@ -250,7 +250,10 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         )
     });
     design::page_header("pages-head", title, &k.ladder, &theme)
-        .state(design::quiet(state, &theme))
+        .state(match view.saving {
+            Saving::Sending => design::waiting("pages-saving", state, &theme).into_any_element(),
+            _ => design::quiet(state, &theme).into_any_element(),
+        })
         .action(action(
             "pages-wide",
             "maximize",

@@ -107,11 +107,16 @@ pub(crate) fn render(
         hours.agent == state.agent && length == state.range.hours() * HOUR
     });
     let Some(hours) = hours else {
-        let words = match state.data.failed() {
-            Some(error) => format!("Token use not read: {}", error.message),
-            None => "Reading token use…".to_owned(),
+        let said = match state.data.failed() {
+            Some(error) => {
+                let words = format!("Token use not read: {}", error.message);
+                design::quiet(words, theme).into_any_element()
+            }
+            None => {
+                design::waiting("tokens-reading", "Reading token use", theme).into_any_element()
+            }
         };
-        return block.child(design::quiet(words, theme)).into_any_element();
+        return block.child(said).into_any_element();
     };
     let mut totals: BTreeMap<String, Group> = BTreeMap::new();
     for row in &hours.rows {

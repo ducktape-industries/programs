@@ -31,7 +31,7 @@ pub(crate) const SYSTEM_DEFAULT: &str = "System default";
 pub(crate) const NONE_FOUND: &str = "None found";
 
 /// A device list the host has not answered yet.
-pub(crate) const LISTING: &str = "Looking for devices\u{2026}";
+pub(crate) const LISTING: &str = "Looking for devices";
 
 /// Your tile's and your chip's name.
 pub(crate) const YOU: &str = "You";
@@ -47,14 +47,14 @@ pub(crate) const SPEAKING: &str = "Speaking";
 pub(crate) const CAMERA_IS_OFF: &str = "Your camera is off";
 
 /// A camera slow to open.
-pub(crate) const OPENING_CAMERA: &str = "Opening the camera\u{2026}";
+pub(crate) const OPENING_CAMERA: &str = "Opening the camera";
 
 /// The microphone's level, as a reader names the meter.
 pub(crate) const MICROPHONE_LEVEL: &str = "Microphone level";
 
 /// The speaker test, and the test while it sounds.
 pub(crate) const TEST: &str = "Test";
-pub(crate) const PLAYING: &str = "Playing\u{2026}";
+pub(crate) const PLAYING: &str = "Playing";
 
 /// Why the last speaker test did not sound, as the host said.
 pub(crate) fn test_failed(why: &str) -> String {
@@ -215,7 +215,7 @@ pub(crate) fn at_the_door(stage: DoorStage, caller: &str) -> (String, &'static s
             "You were not asked in. Ask to join, and someone in the call can let you in.",
         ),
         DoorStage::Waiting => (
-            "Waiting for someone to let you in\u{2026}".into(),
+            "Waiting for someone to let you in".into(),
             "The people in the call see you asking.",
         ),
         DoorStage::TurnedAway => ("You were not let in.".into(), ""),
@@ -235,7 +235,7 @@ pub(crate) const BACK: &str = "Back";
 pub(crate) const NO_SUCH_CALL: &str = "There is no such call.";
 
 /// The network row: the call's tracks are not through.
-pub(crate) const RECONNECTING: &str = "Reconnecting\u{2026}";
+pub(crate) const RECONNECTING: &str = "Reconnecting";
 
 /// A call refused by the program or the node, said in the room.
 pub(crate) fn call_trouble(why: &str) -> String {
@@ -324,10 +324,13 @@ pub(crate) fn record_line(muted: bool, playback: &Playback) -> &'static str {
     match playback {
         _ if muted => "Unmute to test your microphone.",
         Playback::Recording => RECORDING,
-        Playback::Playing => "Playing it back\u{2026}",
+        Playback::Playing => PLAYING_BACK,
         Playback::Idle => "Hear how you sound to others.",
     }
 }
+
+/// A recording played back to you.
+pub(crate) const PLAYING_BACK: &str = "Playing it back";
 
 /// A recording under way, before its countdown.
 pub(crate) const RECORDING: &str = "Recording\u{2026} say something \u{b7}\u{a0}";

@@ -18,6 +18,7 @@ pub(super) fn transactions(
         None => (TxList::Window, "Transactions".into()),
     };
     let matching = view.shown_count(&of);
+    let reading = matches!(&of, TxList::To(_)) && !view.shown_ended(&of);
     let counted = match &of {
         TxList::To(_) => {
             let read = view.shown_read(&of) as u64;
@@ -28,7 +29,13 @@ pub(super) fn transactions(
     let refused = shown_refused(view, &of, cx, theme, &design::POINTER);
     let list = rows("explorer-transactions-list", "Transactions", view);
     let rows = (matching > 0).then(|| tx_list(list, of, matching).build(cx));
-    let count = caption(counted, theme);
+    let count = match reading {
+        true => {
+            let line = div().child(caption(counted.clone(), theme));
+            design::in_progress_after(line, counted, theme).into_any_element()
+        }
+        false => caption(counted, theme),
+    };
     let empty =
         (matching == 0).then(|| quiet("explorer-no-txs", words::no_transactions_in(blocks), theme));
     let older = match view.chain.unlisted_below().filter(|_| view.chain.complete) {

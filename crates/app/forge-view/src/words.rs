@@ -65,11 +65,12 @@ pub(crate) const READING_CONVERSATION: &str = "Reading the conversation";
 pub(crate) const READING_DIFF: &str = "Reading the diff";
 pub(crate) const READING_ROSTER: &str = "Reading the roster";
 pub(crate) const COMPARING_ENDPOINTS: &str = "Comparing the endpoints";
-pub(crate) const COMPARING: &str = "comparing…";
+pub(crate) const COMPARING: &str = "comparing";
+pub(crate) const COMPARING_BRANCHES: &str = "Comparing branches";
 
-pub(crate) const SUBMITTING: &str = "Submitting…";
-pub(crate) const WAITING_FOR_BLOCK: &str = "Waiting for the next block…";
-pub(crate) const REPLYING: &str = "Replying…";
+pub(crate) const SUBMITTING: &str = "Submitting";
+pub(crate) const WAITING_FOR_BLOCK: &str = "Waiting for the next block";
+pub(crate) const REPLYING: &str = "Replying";
 
 pub(crate) const NO_REPOSITORIES_YET: &str = "No repositories yet";
 pub(crate) const CREATE_ONE: &str = "Create one with New repository, then push to it.";

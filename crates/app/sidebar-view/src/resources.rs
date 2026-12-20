@@ -48,6 +48,7 @@ pub(crate) enum Line {
     },
     Head(&'static str, &'static str),
     Refused(String),
+    Reading(String),
     Held(Holder, String, bool),
     Naming,
     End {
@@ -74,6 +75,7 @@ impl Line {
             Line::Held(holder, ..) => format!("held-end-{holder:?}"),
             Line::Naming => "folder-naming".to_owned(),
             Line::Refused(_) => "workspace-refused".to_owned(),
+            Line::Reading(id) => id.clone(),
             Line::End { program, .. } => format!("fold-end-{program}"),
             Line::Ungrouped { program, .. } => format!("ungrouped-{program}"),
         }
@@ -293,11 +295,21 @@ pub(crate) fn line(
             depth,
         )
         .child(design::sidebar_caption(words.clone(), theme)),
+        Line::Reading(_) => indented(
+            design::sidebar_row(id.clone(), active, ladder, theme),
+            depth,
+        )
+        .child(design::in_progress_after(
+            design::sidebar_caption(crate::LOADING, theme),
+            crate::LOADING,
+            theme,
+        )),
     };
     let presses = !matches!(
         line,
         Line::End { more: false, .. }
             | Line::Held(_, _, false)
+            | Line::Reading(_)
             | Line::Filed { .. }
             | Line::Entry { .. }
     );
@@ -309,6 +321,7 @@ pub(crate) fn line(
         Line::Head(_, label) => (*label).to_owned(),
         Line::Ungrouped { .. } => UNGROUPED.to_owned(),
         Line::Naming => String::new(),
+        Line::Reading(_) => crate::LOADING.to_owned(),
     };
     let (pressed, hovered, drawn, menu) =
         (raise.clone(), raise.clone(), raise.clone(), raise.clone());

@@ -506,6 +506,17 @@ fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
             true => words::OPENING_CAMERA,
             false => words::YOU,
         })
+        .when(opening, |chip| {
+            let lit = match off {
+                true => theme.foreground,
+                false => white(),
+            };
+            chip.child(design::in_progress_toned(
+                "opening",
+                words::OPENING_CAMERA,
+                lit,
+            ))
+        })
         .when(mirrored && !opening, |chip| {
             chip.child(
                 div()
@@ -726,6 +737,7 @@ fn speaker_test(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl 
     design::button("huddle-speaker-test", label, &design::POINTER, theme, chime)
         .kind(design::Kind::Outline)
         .enabled(view.can_test())
+        .busy(view.chiming)
 }
 
 /// Record five seconds and hear them back, and the line under it.
@@ -765,6 +777,12 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
                     .child(view.countdown()),
             )
             .into_any_element(),
+        (Playback::Playing, true) => design::in_progress_after(
+            div().child(caption(words::PLAYING_BACK, theme)),
+            words::PLAYING_BACK,
+            theme,
+        )
+        .into_any_element(),
         _ => caption(words::record_line(false, &playback), theme),
     };
     div()
@@ -1019,8 +1037,11 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
         .children(people::agents(view, cx, theme))
         .child(stage(view, compact, network.clone(), cx, theme))
         .when(!compact, |room| {
-            room.children(network.map(|line| call::network_row(line_glyph(view), line, theme)))
-                .child(bar(view, cx, theme))
+            let waits = !view.noting() && view.reconnecting();
+            room.children(
+                network.map(|line| call::network_row(line_glyph(view), line, waits, theme)),
+            )
+            .child(bar(view, cx, theme))
         })
 }
 
@@ -1084,7 +1105,10 @@ fn stage(
             .child(float_strip(view, main, cx, theme))
             .children(call::knocks(view, cx, theme))
             .children(trouble_rows(view, cx, theme))
-            .children(network.map(|line| call::network_glass(line_glyph(view), line)))
+            .children(network.map(|line| {
+                let waits = !view.noting() && view.reconnecting();
+                call::network_glass(line_glyph(view), line, waits)
+            }))
             .when(view.no_keep_on_top_line, |stage| {
                 stage.child(no_keep_on_top_line(cx))
             });
@@ -2085,6 +2109,9 @@ fn menu_row(
                 .truncate()
                 .child(row.name.clone()),
         )
+        .when(row.listing, |line| {
+            line.child(design::in_progress("listing", row.name.clone(), &theme))
+        })
         .children(row.twin.clone().map(|id| {
             div()
                 .flex_none()

@@ -502,12 +502,17 @@ pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
         .px_2()
         .py_1();
     for op in ops {
-        let (tone, status) = match &op.progress {
-            Progress::Submitting => (theme.surface_raised, words::SUBMITTING.to_owned()),
-            Progress::Accepted => (theme.surface_raised, words::WAITING_FOR_BLOCK.to_owned()),
+        let (tone, status, waits) = match &op.progress {
+            Progress::Submitting => (theme.surface_raised, words::SUBMITTING.to_owned(), true),
+            Progress::Accepted => (
+                theme.surface_raised,
+                words::WAITING_FOR_BLOCK.to_owned(),
+                true,
+            ),
             Progress::Refused(answer) => (
                 theme.danger_soft,
                 design::failure(answer).unwrap_or_default(),
+                false,
             ),
         };
         column = column.child(
@@ -520,7 +525,10 @@ pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
                 .bg(tone)
                 .text_size(design::text::SECONDARY)
                 .child(op.label.clone())
-                .child(quiet(status, theme)),
+                .child(quiet(status.clone(), theme))
+                .when(waits, |line| {
+                    line.child(design::in_progress("waiting", status, theme))
+                }),
         );
     }
     column.into_any_element()

@@ -274,7 +274,7 @@ fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
                 )
                 .into_any_element()
         }
-        Err(sentence) => quiet(sentence),
+        Err(sentence) => design::waiting("files-picture-note", sentence, &theme).into_any_element(),
     }
 }
 

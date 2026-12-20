@@ -256,6 +256,7 @@ fn card(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
+    let reading = matches!(peeking.shown, Shown::Reading);
     let (title, caption) = match &peeking.shown {
         Shown::Reading => (peeking.link.clone(), words::PREVIEW_READING.to_owned()),
         Shown::Preview(preview) | Shown::Message { preview, .. } => {
@@ -279,12 +280,16 @@ fn card(
         .px(design::space::BLOCK)
         .py(design::space::SM)
         .child(div().font_weight(FontWeight::MEDIUM).child(title))
-        .child(
-            div()
+        .child({
+            let line = div()
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(caption),
-        )
+                .child(caption.clone());
+            match reading {
+                true => design::in_progress_after(line, caption, theme),
+                false => line,
+            }
+        })
         .on_click(opens)
         .consumes_click();
     let body = match &peeking.shown {

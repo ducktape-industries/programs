@@ -1347,14 +1347,14 @@ fn a_live_call_that_loses_its_network_says_reconnecting_and_comes_back_live() {
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Reconnecting);
     cx.run_until_parked();
-    assert!(cx.has_text("Reconnecting…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Reconnecting"), "{:?}", cx.texts());
     let posted = cx
         .host()
         .requests::<Submit<conversations::Conversations>>()
         .len();
     call.send(VoiceItem::Connected);
     cx.run_until_parked();
-    assert!(!cx.has_text("Reconnecting…"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Reconnecting"), "{:?}", cx.texts());
     assert_eq!(
         cx.host()
             .requests::<Submit<conversations::Conversations>>()

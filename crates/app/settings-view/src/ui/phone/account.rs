@@ -127,7 +127,8 @@ fn account_pane(
             .into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            quiet("settings/account/loading", words::READING, ladder, theme).into_any_element()
+            let line = quiet("settings/account/loading", words::READING, ladder, theme);
+            design::in_progress_after(line, words::READING, theme).into_any_element()
         }
     }
 }

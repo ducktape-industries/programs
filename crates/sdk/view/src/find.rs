@@ -259,6 +259,7 @@ pub struct Bar {
     field: TextField,
     label: String,
     said: Option<String>,
+    searching: bool,
     forward_up: bool,
     changed: Option<OnChange>,
     step: Option<OnStep>,
@@ -272,6 +273,7 @@ impl Bar {
             field: find.draft.clone(),
             label: label.into(),
             said: None,
+            searching: false,
             forward_up: false,
             changed: None,
             step: None,
@@ -281,6 +283,11 @@ impl Bar {
 
     pub fn said(mut self, said: Option<String>) -> Self {
         self.said = said;
+        self
+    }
+
+    pub fn searching(mut self, searching: bool) -> Self {
+        self.searching = searching;
         self
     }
 
@@ -313,6 +320,7 @@ impl Bar {
             field,
             label,
             said,
+            searching,
             forward_up,
             changed,
             step,
@@ -355,14 +363,18 @@ impl Bar {
             None => input,
         };
         let said = said.map(|said| {
-            div()
+            let line = div()
                 .id(ElementId::Name(format!("{id}-said").into()))
                 .flex_none()
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
                 .role(Role::Status)
                 .aria_live(crate::accesskit::Live::Polite)
-                .child(said)
+                .child(said.clone());
+            match searching {
+                true => design::in_progress_after(line, said, theme),
+                false => line,
+            }
         });
         let stepping = |forward: bool| {
             let step = step.clone();

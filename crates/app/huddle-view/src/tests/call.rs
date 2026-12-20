@@ -889,7 +889,7 @@ fn a_slow_track_says_reconnecting() {
     assert!(line.cx.find("huddle-network").is_none(), "a second is fine");
     line.second();
     line.second();
-    assert!(line.cx.has_text("Reconnecting\u{2026}"));
+    assert!(line.cx.has_text("Reconnecting"));
     line.tell("huddle-voice-2", speaking(false));
     assert!(line.cx.find("huddle-network").is_none());
 }
@@ -1211,7 +1211,7 @@ fn a_start_landing_after_you_left_says_leave() {
 
 /// Why an op of the call did not go through is the room's line for five
 /// seconds, then the call goes on without it; while a track of yours is
-/// not up, "Reconnecting…" is the line instead.
+/// not up, "Reconnecting" is the line instead.
 #[test]
 fn a_note_in_the_room_gives_way_to_reconnecting_and_goes() {
     let mut line = line(false);
@@ -1229,7 +1229,7 @@ fn a_note_in_the_room_gives_way_to_reconnecting_and_goes() {
     assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
     let key = mic(&line);
     line.tell(&key, waiting());
-    assert!(line.cx.has_text("Reconnecting\u{2026}"));
+    assert!(line.cx.has_text("Reconnecting"));
     assert!(!line.cx.has_text(note), "reconnecting wins");
     line.tell(&key, up());
     assert!(line.cx.has_text(note), "said again, from now");
@@ -1313,10 +1313,7 @@ fn a_link_to_a_call_you_were_not_asked_into_is_the_door() {
         line.sent.borrow().as_slice(),
         [Op::Knock { call: ADAS.into() }]
     );
-    assert!(
-        line.cx
-            .has_text("Waiting for someone to let you in\u{2026}")
-    );
+    assert!(line.cx.has_text("Waiting for someone to let you in"));
     assert!(line.cx.find("huddle-ask").is_none(), "one knock at a time");
     line.block(
         ADA,
@@ -1365,10 +1362,7 @@ fn turned_away_or_unanswered_the_door_says_so_and_asks_again() {
             Op::Knock { call: ADAS.into() },
         ]
     );
-    assert!(
-        line.cx
-            .has_text("Waiting for someone to let you in\u{2026}")
-    );
+    assert!(line.cx.has_text("Waiting for someone to let you in"));
     line.pass(line.now.get() + huddle::KNOCK_BLOCKS);
     assert!(
         line.cx.has_text("No one answered."),
@@ -1663,10 +1657,7 @@ fn on_a_phone_the_door_is_the_whole_screen_and_knocks_a_strip() {
     );
     line.cx.simulate_click("huddle-ask");
     line.cx.run_until_parked();
-    assert!(
-        line.cx
-            .has_text("Waiting for someone to let you in\u{2026}")
-    );
+    assert!(line.cx.has_text("Waiting for someone to let you in"));
     line.block(
         ADA,
         Op::Admit {

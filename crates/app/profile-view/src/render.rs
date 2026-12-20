@@ -55,9 +55,10 @@ impl Render for Editor {
         if matches!(self.edit, Edit::Uploading { .. }) {
             let cancel = cx.listener(|editor, _: &ClickEvent, _, cx| editor.cancel(cx));
             return page
-                .child(tile.child("…"))
+                .child(tile.child(design::in_progress("uploading", "Uploading", &theme)))
+                .child(design::waiting("profile-uploading", "Uploading", &theme))
                 .child(design::quiet(
-                    "Uploading… The current logo stays until this one is saved.",
+                    "The current logo stays until this one is saved.",
                     &theme,
                 ))
                 .child(
@@ -80,8 +81,16 @@ impl Render for Editor {
         let mut page = page.child(tile);
         match &self.edit {
             Edit::Failed(message) => page = page.child(design::quiet(message.clone(), &theme)),
-            Edit::Picking { .. } => return page.child(design::quiet("Choosing an image…", &theme)),
-            Edit::Saving { .. } => return page.child(design::quiet("Saving…", &theme)),
+            Edit::Picking { .. } => {
+                return page.child(design::waiting(
+                    "profile-picking",
+                    "Choosing an image",
+                    &theme,
+                ));
+            }
+            Edit::Saving { .. } => {
+                return page.child(design::waiting("profile-saving", "Saving", &theme));
+            }
             Edit::Idle | Edit::Uploading { .. } => {}
         }
         if !matches!(access, Access::Membership { member: true, .. }) {

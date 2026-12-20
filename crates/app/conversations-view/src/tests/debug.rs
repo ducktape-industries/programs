@@ -106,7 +106,7 @@ fn a_hold_keeps_its_status_and_break_action_alone_and_beside_typing() {
             assert!(cx.has_text(text), "{:?}", cx.texts());
             assert!(cx.find("chat-busy-timeline-break").is_some());
         };
-        shows(&cx, "ada is answering…");
+        shows(&cx, "ada is answering");
         debug(&mut cx, true);
         shows(&cx, "ada is answering here since block 42");
         let typing = LiveAnnounce {
@@ -122,7 +122,7 @@ fn a_hold_keeps_its_status_and_break_action_alone_and_beside_typing() {
         shows(&cx, "since block 42");
         debug(&mut cx, false);
         shows(&cx, "Answering here");
-        assert!(cx.has_text("typing…"));
+        assert!(cx.has_text("typing"));
         assert!(!cx.texts().iter().any(|text| text.contains("block 42")));
     }
 }

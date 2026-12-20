@@ -16,7 +16,7 @@ pub const ZOOM_IN: &str = "Zoom in";
 pub const ZOOM_OUT: &str = "Zoom out";
 pub const FIT_WIDTH: &str = "Fit width";
 pub const DELETE: &str = "Delete";
-pub const DELETING: &str = "Deleting…";
+pub const DELETING: &str = "Deleting";
 pub const TITLE: &str = "Files";
 pub const PLACES: &str = "Places";
 pub const HOME: &str = "Home";
@@ -39,7 +39,7 @@ pub const SHARED_CAPTION: &str = "Any account writes here";
 pub const EVERYTHING_CAPTION: &str = "The whole tree";
 pub const NO_NAME: &str = "No home: your account has no name in identity";
 pub const SIGNED_OUT: &str = "Sign in to have a home";
-pub const FINDING_HOME: &str = "Finding your home…";
+pub const FINDING_HOME: &str = "Finding your home";
 
 pub const READING_FOLDER: &str = "Reading the folder";
 pub const READING_FILE: &str = "Reading the file";
@@ -49,7 +49,7 @@ pub const VIDEO_UNSUPPORTED: &str = "This device doesn't play videos here yet.";
 pub const VIDEO_FAILED: &str = "The video didn't play.";
 pub const READING_HISTORY: &str = "Reading the history";
 pub const READING_SNAPSHOT: &str = "Reading the snapshot";
-pub const READING_PICTURE: &str = "Reading the image…";
+pub const READING_PICTURE: &str = "Reading the image";
 /// What an image that does not draw says in its place.
 pub const NOT_DRAWN: &str = "This image does not draw here.";
 
@@ -97,7 +97,7 @@ pub const TEXT: &str = "Text";
 pub const MESSAGE: &str = "Message";
 pub const CANCEL: &str = "Cancel";
 pub const COMMIT: &str = "Commit";
-pub const COMMITTING: &str = "Committing…";
+pub const COMMITTING: &str = "Committing";
 pub const ACTIONS: &str = "Actions";
 pub const OPEN: &str = "Open";
 pub const COPY_LINK: &str = "Copy link";
@@ -288,7 +288,7 @@ pub fn form_title(write: &Write) -> String {
 pub fn commit(sending: bool, progress: Option<(u64, u64)>) -> String {
     match (sending, progress) {
         (true, Some((held, all))) if held < all => {
-            format!("Sending {} of {}…", grouped(held + 1), grouped(all))
+            format!("Sending {} of {}", grouped(held + 1), grouped(all))
         }
         (true, _) => COMMITTING.into(),
         (false, _) => COMMIT.into(),

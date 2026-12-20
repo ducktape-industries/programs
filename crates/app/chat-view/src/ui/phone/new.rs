@@ -71,7 +71,7 @@ fn create_button(
 ) -> Stateful<Div> {
     let enabled = account && !create.name.is_blank() && !create.busy;
     let label = match create.busy {
-        true => "Creating…",
+        true => "Creating",
         false => "Create",
     };
     let button = div()
@@ -92,6 +92,10 @@ fn create_button(
         .aria_label(label)
         .aria_disabled(!enabled)
         .child(label);
+    let button = match create.busy {
+        true => design::in_progress_after(button.aria_busy(true), label, theme),
+        false => button,
+    };
     match enabled {
         true => design::pressed(button.focusable(), ladder).on_click(cx.listener(
             |chat, _: &ClickEvent, _window, cx| {

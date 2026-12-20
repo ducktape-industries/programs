@@ -295,7 +295,7 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
 }
 #[test]
 fn four_states_are_honest() {
-    assert!(fixture("loading", false).has_text("Reading your account…"));
+    assert!(fixture("loading", false).has_text("Reading your account"));
     assert!(fixture("refused", false).has_text("Account query refused."));
     assert!(fixture("empty", false).has_text("No account"));
     let cx = fixture("ready", false);
@@ -402,7 +402,7 @@ fn invite_ttl_copy_and_refusal() {
     cx.run_until_parked();
     assert!(cx.has_text("long-lived"));
     assert!(fixture("invite-refused", false).has_text("This node does not allow minting invites."));
-    assert!(fixture("invite-loading", false).has_text("Minting invite…"));
+    assert!(fixture("invite-loading", false).has_text("Minting invite"));
 }
 #[test]
 fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
@@ -614,7 +614,7 @@ fn unregistered_key_creates_an_account() {
     });
     cx.simulate_click("settings/account/create/submit");
     cx.run_until_parked();
-    assert!(cx.has_text("Creating…"), "{:?}", cx.texts());
+    assert!(cx.has_text("Creating"), "{:?}", cx.texts());
     props.send(Session {
         signer: "abcd".into(),
         account: Some(9),
@@ -634,7 +634,7 @@ fn create_account_disables_controls_while_busy() {
     cx.simulate_input("settings/account/create/name", "Maya");
     cx.simulate_click("settings/account/create/submit");
     cx.run_until_parked();
-    assert!(cx.has_text("Creating…"));
+    assert!(cx.has_text("Creating"));
     let Some(wire::Node::Container(wire::ContainerNode {
         interactivity: Some(interactivity),
         ..
@@ -1114,7 +1114,7 @@ fn an_identity_head_re_reads_the_account_in_place() {
     heads.send(head());
     cx.run_until_parked();
     assert!(cx.has_text("Maya"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Reading your account…"));
+    assert!(!cx.has_text("Reading your account"));
     cx.host().handle::<Query<Identity>>(|q| {
         Ok(match q {
             identity::Query::Get { number } => {

@@ -635,7 +635,7 @@ fn record_then_play_back() {
             ..live("Phone microphone")
         },
     );
-    has_all(&cx, &["Stop playback", "Playing it back\u{2026}"]);
+    has_all(&cx, &["Stop playback", "Playing it back"]);
     cx.simulate_click("huddle-record");
     assert_eq!(mic_piece(&cx).unwrap().4, [MicCommand::Stop]);
 }
@@ -645,14 +645,14 @@ fn record_then_play_back() {
 #[test]
 fn a_camera_slow_to_open_says_the_phone_is_asking() {
     let (mut cx, ticks) = phone();
-    assert!(!cx.has_text("Opening the camera\u{2026}"));
+    assert!(!cx.has_text("Opening the camera"));
     ticks.send(());
     ticks.send(());
     cx.run_until_parked();
     has_all(
         &cx,
         &[
-            "Opening the camera\u{2026}",
+            "Opening the camera",
             "Allow the camera when your phone asks.",
         ],
     );

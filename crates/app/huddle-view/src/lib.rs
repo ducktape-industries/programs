@@ -861,17 +861,22 @@ impl Huddle {
             Kind::Person => {
                 let people = self.invitable.ready().map_or(&[][..], Vec::as_slice);
                 if people.is_empty() {
+                    let (name, listing) = match &self.invitable {
+                        Loadable::Ready(_) | Loadable::Reloading(..) => {
+                            (words::NO_ONE_TO_INVITE.to_owned(), false)
+                        }
+                        other => {
+                            let (said, listing) = nothing(other);
+                            (said.to_owned(), listing)
+                        }
+                    };
                     return vec![Row {
                         kind,
                         id: None,
-                        name: match &self.invitable {
-                            Loadable::Ready(_) | Loadable::Reloading(..) => {
-                                words::NO_ONE_TO_INVITE.into()
-                            }
-                            other => nothing(other).into(),
-                        },
+                        name,
                         twin: None,
                         picked: false,
+                        listing,
                     }];
                 }
                 people
@@ -882,6 +887,7 @@ impl Huddle {
                         name: person.name.clone(),
                         twin: None,
                         picked: false,
+                        listing: false,
                     })
                     .collect()
             }
@@ -897,7 +903,7 @@ impl Huddle {
     }
 
     /// The speaker test: the host's chime on the picked speaker, apart
-    /// from the microphone (it works muted), "Playing…" until the host
+    /// from the microphone (it works muted), "Playing" until the host
     /// answers that it sounded.
     pub(crate) fn chime(&mut self, cx: &mut Context<Self>) {
         self.chiming = true;
@@ -947,6 +953,8 @@ pub(crate) struct Row {
     /// The id beside the name, where another device shares the name.
     pub(crate) twin: Option<String>,
     pub(crate) picked: bool,
+    /// The row that says the list is still being asked for.
+    pub(crate) listing: bool,
 }
 
 /// What a menu reads of a device: a camera and a microphone or speaker
@@ -987,7 +995,7 @@ fn rows<D: Listed>(
     (kind, order): (Kind, Order),
     devices: &[D],
     picked: Option<&str>,
-    nothing: &str,
+    (nothing, listing): (&str, bool),
 ) -> Vec<Row> {
     if devices.is_empty() {
         return vec![Row {
@@ -996,6 +1004,7 @@ fn rows<D: Listed>(
             name: nothing.to_owned(),
             twin: None,
             picked: false,
+            listing,
         }];
     }
     let in_use = in_use(devices, picked).map(Listed::id);
@@ -1011,6 +1020,7 @@ fn rows<D: Listed>(
             name: device.name().to_owned(),
             twin: twin(devices, device),
             picked: in_use == Some(device.id()),
+            listing: false,
         })
         .collect()
 }
@@ -1031,12 +1041,12 @@ fn holds<D: Listed>(devices: &[D], pick: &Option<String>) -> bool {
 }
 
 /// What a menu says where `list` holds no device: that it is still being
-/// asked, the host's refusal, or that there is none.
-fn nothing<T>(list: &Loadable<T>) -> &str {
+/// asked (and so moves), the host's refusal, or that there is none.
+fn nothing<T>(list: &Loadable<T>) -> (&str, bool) {
     match list {
-        Loadable::Idle | Loadable::Loading(_) => words::LISTING,
-        Loadable::Failed(error) => &error.message,
-        Loadable::Ready(_) | Loadable::Reloading(..) => words::NONE_FOUND,
+        Loadable::Idle | Loadable::Loading(_) => (words::LISTING, true),
+        Loadable::Failed(error) => (&error.message, false),
+        Loadable::Ready(_) | Loadable::Reloading(..) => (words::NONE_FOUND, false),
     }
 }
 

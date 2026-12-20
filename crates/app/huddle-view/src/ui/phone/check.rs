@@ -258,6 +258,7 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         theme,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.chime(cx)),
     )
+    .busy(view.chiming)
     .small()
     .enabled(view.can_test());
     // the fixes' line, under the words: an empty lead keeps them in line
@@ -318,6 +319,9 @@ fn record(
                 .font_family(design::fonts::FAMILY_MONO)
                 .child(view.countdown()),
         ),
+        Playback::Playing if !view.muted => {
+            design::in_progress_after(design::row_caption(line, ladder, theme), line, theme)
+        }
         _ => design::row_caption(line, ladder, theme),
     };
     let row = design::row("huddle-record", ladder, theme)

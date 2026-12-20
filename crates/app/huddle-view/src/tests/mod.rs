@@ -609,14 +609,14 @@ fn record_then_play_back() {
             ..live("Built-in Microphone")
         },
     );
-    assert!(cx.has_text("Playing it back…"));
+    assert!(cx.has_text("Playing it back"));
     cx.simulate_click("huddle-record");
     assert_eq!(mic_piece(&cx).unwrap().4, [MicCommand::Stop]);
 }
 
 /// Test asks the host for its chime on the picked speaker
 /// (`microphone.chime`), apart from the microphone piece, and says
-/// "Playing…" until the host answers that it sounded.
+/// "Playing" until the host answers that it sounded.
 #[test]
 fn the_speaker_test_chimes() {
     let (mut cx, view, _) = opened();
@@ -639,13 +639,13 @@ fn the_speaker_test_chimes() {
         mic_piece(&cx).unwrap().4.is_empty(),
         "the piece is not asked"
     );
-    assert!(cx.has_text("Playing…"));
+    assert!(cx.has_text("Playing"));
     assert!(disabled(&cx, "huddle-speaker-test"), "one chime at a time");
     assert!(disabled(&cx, "huddle-record"), "one sound at a time");
 }
 
 /// Test works while muted (the microphone let go) and while the
-/// microphone is in trouble: the host's answer ends "Playing…", and its
+/// microphone is in trouble: the host's answer ends "Playing", and its
 /// refusal is said under the speaker.
 #[test]
 fn test_works_while_muted() {
@@ -657,7 +657,7 @@ fn test_works_while_muted() {
     cx.simulate_click("huddle-speaker-test");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<MicrophoneChime>(), [None]);
-    assert!(!cx.has_text("Playing…"), "answered: the chime has sounded");
+    assert!(!cx.has_text("Playing"), "answered: the chime has sounded");
     assert!(!disabled(&cx, "huddle-speaker-test"));
     // unmuted, the microphone refused: the speaker still tests, and says
     // when it does not play
@@ -914,7 +914,7 @@ fn a_list_not_answered_yet_says_so() {
     });
     cx.run_until_parked();
     cx.simulate_click("huddle-pick-camera");
-    assert!(cx.has_text("Looking for devices\u{2026}"));
+    assert!(cx.has_text("Looking for devices"));
     assert!(!cx.has_text("None found"));
     assert!(disabled(&cx, "huddle-menu-0"));
 }

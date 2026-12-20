@@ -188,6 +188,8 @@ fn picture(file: &Opened, k: &Kit) -> AnyElement {
                     }),
             )
             .into_any_element(),
-        Err(sentence) => quiet("files-picture-note", sentence, k),
+        Err(sentence) => {
+            design::waiting("files-picture-note", sentence, &k.theme).into_any_element()
+        }
     }
 }

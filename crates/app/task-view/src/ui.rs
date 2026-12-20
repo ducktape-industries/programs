@@ -44,6 +44,12 @@ pub(crate) fn quiet_line(text: &'static str, theme: &Theme) -> Div {
         .child(design::quiet(text, theme))
 }
 
+const READING: &str = "Reading";
+
+pub(crate) fn reading_line(theme: &Theme) -> Div {
+    design::in_progress_after(quiet_line(READING, theme), READING, theme)
+}
+
 pub(crate) fn more_button(
     id: &'static str,
     ladder: &Ladder,
@@ -65,7 +71,7 @@ pub(crate) fn listing_state<T>(held: &Held<T>, theme: &Theme) -> Option<Div> {
         );
     }
     match (held.loading, held.rows.is_empty()) {
-        (true, _) => Some(quiet_line("Reading…", theme)),
+        (true, _) => Some(reading_line(theme)),
         (false, true) => Some(quiet_line("None.", theme)),
         (false, false) => None,
     }

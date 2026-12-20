@@ -271,17 +271,17 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn find_said(&self) -> Option<String> {
+    pub(crate) fn find_said(&self) -> Option<(String, bool)> {
         let room = self.find.as_ref()?;
         if room.find.terms().is_empty() {
             return None;
         }
         if let Some(refusal) = &room.refusal {
-            return Some(format!("Couldn’t search further: {refusal}"));
+            return Some((format!("Couldn’t search further: {refusal}"), false));
         }
         if room.asking.is_some() {
-            return Some("Searching…".to_owned());
+            return Some(("Searching".to_owned(), true));
         }
-        room.find.said()
+        room.find.said().map(|said| (said, false))
     }
 }

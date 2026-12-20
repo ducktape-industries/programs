@@ -42,15 +42,16 @@ pub(crate) fn line(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
             _ => summary(chat, &widget.view, reply, rows),
         },
     };
-    Some(
-        div()
-            .id(key(Slot::Header, "line"))
-            .text_type(ladder.secondary)
-            .text_color(theme.muted)
-            .truncate()
-            .child(format!("{}: {said}", shown.title()))
-            .into_any_element(),
-    )
+    let line = div()
+        .id(key(Slot::Header, "line"))
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .truncate()
+        .child(format!("{}: {said}", shown.title()));
+    Some(match shown {
+        Shown::Loading => design::in_progress_after(line, said, theme).into_any_element(),
+        _ => line.into_any_element(),
+    })
 }
 
 // A text widget's header line: the words of the file's first paragraph or
@@ -281,7 +282,15 @@ pub(crate) fn body(
         return div().into_any_element();
     };
     let (widget, reply, rows, text) = match shown {
-        Shown::Loading => return quiet("loading", words::WIDGET_LOADING.into(), theme.muted),
+        Shown::Loading => {
+            let line = div()
+                .id(key(slot, "loading"))
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(words::WIDGET_LOADING);
+            return design::in_progress_after(line, words::WIDGET_LOADING, theme)
+                .into_any_element();
+        }
         Shown::Failed { why, .. } => return quiet("failed", why.clone(), theme.danger),
         Shown::Ready {
             widget,

@@ -145,7 +145,10 @@ impl Render for Agents {
             .focusable()
             .aria_disabled(creating)
             .when(!creating, |button| button.on_click(pressed))
-            .child(if creating { "Creating…" } else { "Create" });
+            .child(if creating { "Creating" } else { "Create" })
+            .when(creating, |button| {
+                design::in_progress_after(button.aria_busy(true), "Creating", &theme)
+            });
         let agents = match &*self.agents {
             Loadable::Idle | Loadable::Loading(_) => {
                 design::waiting("example-reading", "Reading", &theme).into_any_element()

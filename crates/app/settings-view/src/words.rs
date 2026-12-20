@@ -22,7 +22,7 @@ pub(crate) const CREATE_ACCOUNT: FormWords = FormWords {
     prompt: "Name the new account",
     empty: "Enter an account name.",
     verb: "Create account",
-    busy: "Creating…",
+    busy: "Creating",
 };
 
 pub(crate) const AGENT_NAME: &str = "Agent name";
@@ -30,7 +30,7 @@ pub(crate) const CREATE_AGENT: FormWords = FormWords {
     prompt: "Name the new agent",
     empty: "Enter an agent name.",
     verb: "Create agent",
-    busy: "Creating…",
+    busy: "Creating",
 };
 
 pub(crate) const KEY_REQUEST: &str = "Agent key request";
@@ -38,7 +38,7 @@ pub(crate) const ADD_KEY: FormWords = FormWords {
     prompt: "Paste an agent's key request",
     empty: "",
     verb: "Add key",
-    busy: "Adding…",
+    busy: "Adding",
 };
 
 pub(crate) fn rename_field(agent: &str) -> String {
@@ -48,7 +48,7 @@ pub(crate) const RENAME: FormWords = FormWords {
     prompt: "New name",
     empty: "Enter the agent's new name.",
     verb: "Save",
-    busy: "Renaming…",
+    busy: "Renaming",
 };
 
 pub(crate) fn person_field(agent: &str) -> String {
@@ -58,10 +58,10 @@ pub(crate) const ADD_PERSON: FormWords = FormWords {
     prompt: "Name, account number or program",
     empty: "Enter a name, an account number or a program.",
     verb: "Add",
-    busy: "Adding…",
+    busy: "Adding",
 };
 
-pub(crate) const READING: &str = "Reading your account…";
+pub(crate) const READING: &str = "Reading your account";
 pub(crate) const NO_ACCOUNT: &str = "No account";
 pub(crate) const NO_KEY: &str = "No host key is selected. Sign in with a key to create an account.";
 pub(crate) const UNREGISTERED: &str = "Unregistered key";
@@ -84,8 +84,8 @@ pub(crate) const WHO_IT_ANSWERS: &str = "Who it answers";
 pub(crate) const ANYONE_WARNING: &str = "Anyone on the network can tell this agent what to do.";
 pub(crate) const NOBODY_LISTED: &str =
     "Add people by name or account number, or a program by its name.";
-pub(crate) const WORKING: &str = "Working…";
-pub(crate) const SAVING: &str = "Saving…";
+pub(crate) const WORKING: &str = "Working";
+pub(crate) const SAVING: &str = "Saving";
 pub(crate) const ADD: &str = "Add";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const RENAME_AGENT: &str = "Rename";
@@ -99,9 +99,9 @@ pub(crate) const REMOVE_AND_SIGN_OUT: &str = "Remove and sign out";
 pub(crate) const SIGNS_THIS_DEVICE_OUT: &str =
     "This device signs with this key. Removing it signs this device out of your account.";
 pub(crate) const CHANGE_PHOTO: &str = "Change photo…";
-pub(crate) const OPENING: &str = "Opening…";
+pub(crate) const OPENING: &str = "Opening";
 pub(crate) const REMOVE_PHOTO: &str = "Remove photo";
-pub(crate) const REMOVING: &str = "Removing…";
+pub(crate) const REMOVING: &str = "Removing";
 pub(crate) const PHOTO_TITLE: &str = "Change photo";
 pub(crate) const PHOTO_HELP: &str = "Drag the picture to place it in the circle.";
 pub(crate) const PHOTO_FRAME: &str = "Move the picture in the circle";

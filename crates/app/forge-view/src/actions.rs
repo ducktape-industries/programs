@@ -1,6 +1,6 @@
 //! The operations the reader issues, and the forms that stage them.
 //!
-//! An operation is optimistic: the row that issued it says "Submitting…"
+//! An operation is optimistic: the row that issued it says "Submitting"
 //! straight away, keeps saying so while the block that carries it is on its
 //! way, and a refusal replaces it with the reason inline. Nothing is guessed
 //! into the lists — the next query reconciles them.
@@ -70,7 +70,7 @@ impl MergeBlock {
             Self::EndpointGone => {
                 "One of the endpoints of this change no longer exists: restore the missing branch or open a change with existing endpoints"
             }
-            Self::Comparing => "Comparing the endpoints…",
+            Self::Comparing => "Comparing the endpoints",
             Self::UpToDate => {
                 "The target already contains this change: close the change or push new changes before merging"
             }

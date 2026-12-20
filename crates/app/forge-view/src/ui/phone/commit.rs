@@ -94,9 +94,9 @@ fn head(forge: &Forge, oid: &str, heads: &[usize], cx: &mut Context<Forge>) -> A
         let query = forge.commit_query(oid);
         let refusal = forge.logs.get(&query).and_then(|log| log.failed().cloned());
         let Some(refusal) = refusal else {
-            return parts::quiet(
+            return parts::waiting(
                 id("forge-commit-loading"),
-                "Reading the commit…",
+                "Reading the commit",
                 ladder,
                 &theme,
             )

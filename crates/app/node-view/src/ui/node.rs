@@ -151,7 +151,8 @@ fn figures(view: &Nodes, page: &StoragePage, ladder: &Ladder, theme: &Theme) -> 
             ladder,
             theme,
         )
-        .note("Counting program state…"),
+        .note(COUNTING)
+        .waiting(),
     };
     let growth = match view.storage.growth() {
         Some(growth) => {
@@ -293,7 +294,7 @@ fn namespaces(
         return div()
             .id("nodes-storage-namespaces")
             .child(header)
-            .child(design::quiet("Counting program state…", theme));
+            .child(design::waiting("nodes-storage-counting", COUNTING, theme));
     };
     let lines = rows.rows.iter().enumerate().map(|(index, row)| {
         let owner = match row.programs.is_empty() {
@@ -630,3 +631,5 @@ fn pages(
             .small(),
         )
 }
+
+const COUNTING: &str = "Counting program state";

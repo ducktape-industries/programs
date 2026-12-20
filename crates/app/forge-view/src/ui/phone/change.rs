@@ -602,16 +602,15 @@ fn merge_gate(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElemen
     let block = forge
         .merge_block()
         .filter(|block| *block != MergeBlock::Loading)?;
-    Some(
-        parts::notice(
-            id("forge-merge-block"),
-            block.sentence(),
-            Tone::Warning,
-            ladder,
-            theme,
-        )
-        .into_any_element(),
-    )
+    let comparing = matches!(block, MergeBlock::Comparing);
+    let said = block.sentence();
+    let strip = parts::notice(id("forge-merge-block"), said, Tone::Warning, ladder, theme);
+    Some(match comparing {
+        true => strip
+            .child(design::in_progress("comparing", said, theme))
+            .into_any_element(),
+        false => strip.into_any_element(),
+    })
 }
 
 /// Merge (primary) and Start review, or Finish review once one is under
@@ -742,7 +741,7 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         .flex_col();
     let Some(query) = forge.diff_query() else {
         return column
-            .child(parts::quiet(
+            .child(parts::waiting(
                 id("forge-files-comparing"),
                 words::COMPARING_ENDPOINTS,
                 ladder,
@@ -1031,19 +1030,18 @@ fn merge_status(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement
             theme,
         )
     });
-    std::iter::once(parts::key_value(
-        "Mergeability",
-        div().child(word),
-        ladder,
-        theme,
-    ))
-    .chain(distance)
-    .chain([
-        parts::key_value(words::SOURCE_HEAD, parts::data(head(source)), ladder, theme),
-        parts::key_value(words::TARGET_HEAD, parts::data(head(target)), ladder, theme),
-    ])
-    .map(IntoElement::into_any_element)
-    .collect()
+    let said = match comparison {
+        Some(_) => div().child(word),
+        None => design::in_progress_after(div().child(word), word, theme),
+    };
+    std::iter::once(parts::key_value("Mergeability", said, ladder, theme))
+        .chain(distance)
+        .chain([
+            parts::key_value(words::SOURCE_HEAD, parts::data(head(source)), ladder, theme),
+            parts::key_value(words::TARGET_HEAD, parts::data(head(target)), ladder, theme),
+        ])
+        .map(IntoElement::into_any_element)
+        .collect()
 }
 
 /// "Line comments" and every one, mine pending first, each opening its
@@ -1102,9 +1100,6 @@ fn line_comments(
 
 // --------------------------------------------------------------- Actions
 
-/// What an open change offers behind ⋮ (`Sheet`): Edit to its author,
-/// Close to a writer, Copy link to all. Close asks again on the sheet
-/// itself (the Expo app's `Dialog`): "Close for good".
 fn link_copied(forge: &Forge, n: u64, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
     let repo = forge.repo_name();
     let number = n.to_string();
@@ -1128,6 +1123,9 @@ fn link_copied(forge: &Forge, n: u64, ladder: &Ladder, theme: &Theme) -> Option<
     })
 }
 
+/// What an open change offers behind ⋮ (`Sheet`): Edit to its author,
+/// Close to a writer, Copy link to all. Close asks again on the sheet
+/// itself (the Expo app's `Dialog`): "Close for good".
 pub(super) fn actions_sheet(
     forge: &Forge,
     cx: &mut Context<Forge>,

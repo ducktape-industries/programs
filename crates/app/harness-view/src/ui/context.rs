@@ -220,13 +220,17 @@ pub(crate) fn panel(
                 .into_any_element();
         }
         None => {
-            let words = match view.context.report.failed() {
-                Some(error) => format!("Context not read: {}", error.message),
-                None => "Reading the context…".to_owned(),
+            let said = match view.context.report.failed() {
+                Some(error) => {
+                    let words = format!("Context not read: {}", error.message);
+                    design::quiet(words, theme).into_any_element()
+                }
+                None => design::waiting("context-reading", "Reading the context", theme)
+                    .into_any_element(),
             };
             return block
                 .child(design::row_title("Context", ladder, theme))
-                .child(design::quiet(words, theme))
+                .child(said)
                 .into_any_element();
         }
     };

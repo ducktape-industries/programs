@@ -117,7 +117,7 @@ impl Quickchats {
         let rows = match self.listing() {
             Listing::Unseated | Listing::Reading => div()
                 .p(design::space::MD)
-                .child(design::quiet(words::READING, theme))
+                .child(design::waiting("quickchat-reading", words::READING, theme))
                 .into_any_element(),
             Listing::Refused(why) => {
                 let retry = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
@@ -151,7 +151,11 @@ impl Quickchats {
                                 }
                                 None => div()
                                     .px(design::space::MD)
-                                    .child(design::quiet(words::READING, &theme))
+                                    .child(design::in_progress_after(
+                                        design::quiet(words::READING, &theme),
+                                        words::READING,
+                                        &theme,
+                                    ))
                                     .into_any_element(),
                             })
                             .collect::<Vec<_>>()
@@ -332,7 +336,7 @@ impl Quickchats {
                 theme,
             )
             .into_any_element(),
-            _ => design::quiet(words::READING, theme).into_any_element(),
+            _ => design::waiting("quickchat-reading", words::READING, theme).into_any_element(),
         };
         div()
             .size_full()

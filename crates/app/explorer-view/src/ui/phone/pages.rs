@@ -172,6 +172,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
         None => (TxList::Window, "Transactions".to_owned()),
     };
     let matching = view.shown_count(&of);
+    let reading = matches!(&of, TxList::To(_)) && !view.shown_ended(&of);
     let count = match &of {
         TxList::To(_) => {
             let read = view.shown_read(&of) as u64;
@@ -204,7 +205,13 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
         .child(section(
             "explorer-transactions-heading",
             title,
-            Some(aside(count)),
+            Some(match reading {
+                true => {
+                    let line = div().child(aside(count.clone()));
+                    design::in_progress_after(line, count, &k.theme).into_any_element()
+                }
+                false => aside(count),
+            }),
             k,
         ))
         .children(refusal)

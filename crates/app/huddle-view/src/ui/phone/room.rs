@@ -289,7 +289,10 @@ fn network(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div
             .role(Role::Status)
             .aria_live(view::accesskit::Live::Polite)
             .child(design::icon(look::line_glyph(view), ladder.icon_row))
-            .child(div().min_w_0().truncate().child(line)),
+            .child(div().min_w_0().truncate().child(line.clone()))
+            .when(!view.noting() && view.reconnecting(), |row| {
+                row.child(design::in_progress_toned("waiting", line, theme.warning))
+            }),
     )
 }
 
