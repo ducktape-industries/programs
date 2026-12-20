@@ -20,7 +20,7 @@ use openmls::prelude::{
     BasicCredential, Capabilities, Ciphersuite, CredentialWithKey, ExtensionType, GroupId,
     KeyPackage, KeyPackageIn, LeafNodeIndex, MIXED_PLAINTEXT_WIRE_FORMAT_POLICY, MlsGroup,
     MlsGroupCreateConfig, MlsGroupJoinConfig, MlsMessageBodyIn, MlsMessageIn, MlsMessageOut,
-    ProcessedMessageContent, ProtocolMessage, ProtocolVersion, StagedWelcome,
+    ProcessedMessageContent, ProtocolMessage, ProtocolVersion, Sender, StagedWelcome,
 };
 use openmls::prelude::{GroupEpoch, LeafNode, LeafNodeParameters};
 use openmls_basic_credential::SignatureKeyPair;
@@ -550,7 +550,10 @@ impl Member {
         leafing: Leafing<'_>,
     ) -> Result<(Vec<u8>, Option<Vec<u8>>), Refused> {
         let mut group = self.group(place)?;
-        let _ = group.clear_pending_commit(self.provider.storage());
+        if group.pending_commit().is_some() {
+            let _ = group.clear_pending_commit(self.provider.storage());
+            self.pending.remove(place);
+        }
         let signer = self.own_signer(&group)?;
         let mut packages = Vec::new();
         for bytes in adds {
@@ -609,20 +612,20 @@ impl Member {
     }
 
     pub fn settle(&mut self, place: &str, landed: bool) -> Result<(), Refused> {
-        self.pending.remove(place);
+        let entry = (self.pending.remove(place)).is_some_and(|commit| is_entry(&commit));
         let mut group = self.group(place)?;
         if landed {
             return group
                 .merge_pending_commit(&self.provider)
                 .map_err(refused("own commit"));
         }
+        if entry {
+            self.forget(place);
+            return Ok(());
+        }
         group
             .clear_pending_commit(self.provider.storage())
-            .map_err(refused("own commit"))?;
-        if group.pending_commit().is_some() {
-            self.forget(place);
-        }
-        Ok(())
+            .map_err(refused("own commit"))
     }
 
     pub fn door(&self, place: &str) -> Result<Vec<u8>, Refused> {
@@ -922,6 +925,18 @@ fn vc_leaf() -> Result<LeafNodeParameters, Refused> {
         .with_capabilities(vc_capabilities())
         .with_extensions(vc_extensions()?)
         .build())
+}
+
+fn is_entry(commit: &[u8]) -> bool {
+    let Ok(message) = MlsMessageIn::tls_deserialize_exact(commit) else {
+        return false;
+    };
+    match message.extract() {
+        MlsMessageBodyIn::PublicMessage(public) => {
+            matches!(public.sender(), Sender::NewMemberCommit)
+        }
+        _ => false,
+    }
 }
 
 fn wire(message: &MlsMessageOut) -> Result<Vec<u8>, Refused> {

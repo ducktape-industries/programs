@@ -364,3 +364,27 @@ fn an_entry_another_commit_overtook_is_forgotten_and_a_lost_device_enters_again(
         bo.export(ROOM, "key", 32).unwrap()
     );
 }
+
+#[test]
+fn a_refused_commit_drops_the_pending_one_it_cleared_and_an_overtaken_own_commit_keeps_the_group() {
+    set_time(1_800_000_000_000);
+    let mut ada = member(1);
+    ada.found(ROOM).unwrap();
+    ada.advertise(ROOM).unwrap();
+    assert!(ada.pending(ROOM).is_some());
+    let refused = ada.propose(ROOM, &[b"no package".to_vec()], &[]);
+    assert!(refused.is_err());
+    assert_eq!(
+        ada.pending(ROOM),
+        None,
+        "the commit it cleared is no longer pending"
+    );
+
+    ada.advertise(ROOM).unwrap();
+    ada.settle(ROOM, false).unwrap();
+    assert_eq!(
+        ada.epoch(ROOM),
+        Some(0),
+        "an own commit that did not land leaves the group where it was"
+    );
+}
