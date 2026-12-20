@@ -502,11 +502,8 @@ fn answers_form(
         .p(SHEET_INSET)
         .pb(design::space::BLOCK)
         .child({
-            let line = note(
-                format!("{}{saving}", words::WHO_IT_ANSWERS),
-                theme.muted,
-                ladder,
-            );
+            let said = format!("{}{saving}", words::WHO_IT_ANSWERS);
+            let line = note(said, theme.muted, ladder).id("answering-note");
             match writing {
                 true => design::in_progress_after(line, words::SAVING, theme),
                 false => line,

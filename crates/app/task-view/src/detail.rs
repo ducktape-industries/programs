@@ -404,7 +404,7 @@ pub(crate) fn task_page(
                 retry,
             ));
         }
-        _ => return page.child(reading_line(theme)),
+        _ => return page.child(reading_line("task-reading", theme)),
     };
     view.show_labels(cx);
     let top = title_row(view, &task, ladder, theme, cx)
@@ -457,7 +457,7 @@ pub(crate) fn task_page(
     let (edge, docked) = docked.unzip();
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
-        None => reading_line(theme).into_any_element(),
+        None => reading_line("task-talk-reading", theme).into_any_element(),
     };
     let body = div()
         .relative()

@@ -1007,6 +1007,20 @@ fn a_refusal_is_shown_and_retried() {
 }
 
 #[test]
+fn every_section_still_reading_says_so_in_a_line_of_its_own() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    answer_the_host(&cx);
+    cx.host().never::<Asked<::task::Task>>();
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    for word in ["Active", "Waiting", "Todo"] {
+        let line = format!("tasks-reading-{word}");
+        assert!(cx.find(&line).is_some(), "{line}");
+    }
+}
+
+#[test]
 fn no_task_says_how_one_appears() {
     let cx = opened_with(true, false);
     has(&cx, &["No tasks"]);

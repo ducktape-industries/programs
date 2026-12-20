@@ -72,6 +72,7 @@ pub(crate) fn view(
         };
         let note = opening.then(|| {
             let said = div()
+                .id("said")
                 .px(design::space::SM)
                 .py(design::space::XS)
                 .bg(theme.surface)

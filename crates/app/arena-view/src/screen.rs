@@ -129,7 +129,11 @@ impl Render for Pulse {
                 v.leave(cx);
                 w.focus("arena");
             });
-            let standing = div().flex_1().min_w_0().text_color(t.success);
+            let standing = div()
+                .id("arena-standing")
+                .flex_1()
+                .min_w_0()
+                .text_color(t.success);
             let standing = match score {
                 Some(score) => standing.child(score),
                 None => design::in_progress_after(standing.child("Joining"), "Joining", &t),
@@ -176,9 +180,9 @@ impl Render for Pulse {
             stage = stage.child(self.surface(&t, cx));
         } else {
             let (title, action) = match self.prompt() {
-                Prompt::Says(title, action) => (div().child(title), action),
+                Prompt::Says(title, action) => (div().id("prompt").child(title), action),
                 Prompt::Waits(title) => (
-                    design::in_progress_after(div().child(title), title, &t),
+                    design::in_progress_after(div().id("prompt").child(title), title, &t),
                     None,
                 ),
             };

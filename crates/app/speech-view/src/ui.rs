@@ -34,7 +34,7 @@ fn stage_status(voice: &Voice, theme: &Theme) -> Stateful<Div> {
 }
 
 fn doing(word: &'static str, theme: &Theme) -> AnyElement {
-    design::in_progress_after(div().child(word), word, theme).into_any_element()
+    design::in_progress_after(div().id(word).child(word), word, theme).into_any_element()
 }
 
 fn live_line(voice: &Voice) -> String {

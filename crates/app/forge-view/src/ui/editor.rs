@@ -627,6 +627,7 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
         }))
         .child({
             let line = div()
+                .id("found-caption")
                 .pt(space::XXS)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.faint)

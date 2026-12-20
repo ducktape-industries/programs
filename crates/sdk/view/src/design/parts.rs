@@ -125,6 +125,7 @@ impl IntoElement for Figure {
             )
             .children(self.note.map(|note| {
                 let line = div()
+                    .id("note")
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
                     .child(note.clone());

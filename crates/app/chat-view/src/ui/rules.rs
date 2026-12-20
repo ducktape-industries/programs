@@ -15,7 +15,10 @@ pub(crate) fn said(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
         Said::File { path, text } => (text.to_owned(), Some(path)),
         Said::Failed { path, why } => (why.to_owned(), Some(path)),
     };
-    let body = div().text_type(ladder.body).child(text.clone());
+    let body = div()
+        .id("chat-rules-said")
+        .text_type(ladder.body)
+        .child(text.clone());
     let body = match reading {
         true => design::in_progress_after(body, text, theme),
         false => body,

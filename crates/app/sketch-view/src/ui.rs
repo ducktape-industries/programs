@@ -174,7 +174,7 @@ impl Render for Sketches {
                 self.editor.failed.as_deref().unwrap_or("Opening drawing")
             };
             let opening = !self.editor.missing && self.editor.failed.is_none();
-            let said = div().child(name.to_owned());
+            let said = div().id("opening").child(name.to_owned());
             let said = match opening {
                 true => design::in_progress_after(said, name.to_owned(), &k.t),
                 false => said,
@@ -632,7 +632,7 @@ impl Sketches {
             }))
         } else if !e.paper.pending.is_empty() {
             strip.child(design::in_progress_after(
-                div().child("Saving"),
+                div().id("saving").child("Saving"),
                 "Saving",
                 &k.t,
             ))

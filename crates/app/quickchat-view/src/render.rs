@@ -152,7 +152,7 @@ impl Quickchats {
                                 None => div()
                                     .px(design::space::MD)
                                     .child(design::in_progress_after(
-                                        design::quiet(words::READING, &theme),
+                                        design::quiet(words::READING, &theme).id("reading"),
                                         words::READING,
                                         &theme,
                                     ))

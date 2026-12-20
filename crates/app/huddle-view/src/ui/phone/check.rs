@@ -312,17 +312,16 @@ fn record(
     let playback = view.mic_state.playback.clone();
     let under_way = playback != Playback::Idle;
     let line = words::record_line(view.muted, &playback);
+    let under = design::row_caption(line, ladder, theme).id("huddle-record-line");
     let under = match playback {
         // the countdown in the data face
-        Playback::Recording => design::row_caption(line, ladder, theme).child(
+        Playback::Recording => under.child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
                 .child(view.countdown()),
         ),
-        Playback::Playing if !view.muted => {
-            design::in_progress_after(design::row_caption(line, ladder, theme), line, theme)
-        }
-        _ => design::row_caption(line, ladder, theme),
+        Playback::Playing if !view.muted => design::in_progress_after(under, line, theme),
+        _ => under,
     };
     let row = design::row("huddle-record", ladder, theme)
         .min_h(ladder.row_tall)
@@ -333,7 +332,7 @@ fn record(
         ))
         .child(
             design::row_words(design::row_title(words::record(&playback), ladder, theme))
-                .child(under.id("huddle-record-line").flex()),
+                .child(under.flex()),
         );
     match view.can_record() {
         true => design::pressed(row, ladder)

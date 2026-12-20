@@ -35,7 +35,7 @@ fn the_mark_is_three_dots_each_lit_in_turn_by_a_stepped_repeat() {
 fn a_line_in_progress_keeps_its_words_and_sets_the_mark_after_them() {
     let theme = Theme::light();
     let (line, _, _) = crate::testing::lower(|_: &mut Context<()>| {
-        in_progress_after(div().child("Saving"), "Saving", &theme)
+        in_progress_after(div().id("saving").child("Saving"), "Saving", &theme)
     });
     let children = line.children();
     assert_eq!(children.len(), 2);
@@ -48,6 +48,26 @@ fn a_line_in_progress_keeps_its_words_and_sets_the_mark_after_them() {
         3,
         "the mark follows the words"
     );
+}
+
+#[test]
+fn two_lines_in_progress_under_one_parent_file_each_mark_under_its_own_line() {
+    let theme = Theme::light();
+    let (parent, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+        div()
+            .id("sections")
+            .child(in_progress_after(
+                div().id("active").child("Reading"),
+                "Reading",
+                &theme,
+            ))
+            .child(in_progress_after(
+                div().id("waiting").child("Reading"),
+                "Reading",
+                &theme,
+            ))
+    });
+    assert_eq!(parent.children().len(), 2);
 }
 
 #[test]

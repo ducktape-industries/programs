@@ -170,7 +170,10 @@ fn merge_status(forge: &Forge, theme: &Theme) -> Stateful<Div> {
         Some(Mergeability::Diverged) => theme.warning,
         Some(Mergeability::Unrelated) => theme.danger,
     };
-    let said = div().text_color(tone).child(verdict);
+    let said = div()
+        .id("forge-mergeability-verdict")
+        .text_color(tone)
+        .child(verdict);
     let said = match comparison {
         Some(_) => said,
         None => design::in_progress_after(said, verdict, theme),

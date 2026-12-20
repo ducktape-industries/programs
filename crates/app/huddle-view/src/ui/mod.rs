@@ -778,7 +778,9 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
             )
             .into_any_element(),
         (Playback::Playing, true) => design::in_progress_after(
-            div().child(caption(words::PLAYING_BACK, theme)),
+            div()
+                .id("huddle-playback-line")
+                .child(caption(words::PLAYING_BACK, theme)),
             words::PLAYING_BACK,
             theme,
         )

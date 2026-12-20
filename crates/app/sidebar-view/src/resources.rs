@@ -300,7 +300,7 @@ pub(crate) fn line(
             depth,
         )
         .child(design::in_progress_after(
-            design::sidebar_caption(crate::LOADING, theme),
+            design::sidebar_caption(crate::LOADING, theme).id("sidebar-reading"),
             crate::LOADING,
             theme,
         )),

@@ -1092,7 +1092,7 @@ pub(crate) fn metrics(
     let Some(data) = data else {
         return body
             .child(design::in_progress_after(
-                caption("Reading the selected range", theme),
+                caption("Reading the selected range", theme).id("range-reading"),
                 "Reading the selected range",
                 theme,
             ))
@@ -1346,7 +1346,7 @@ pub(crate) fn calls(
     let Some(calls) = calls else {
         return body
             .child(design::in_progress_after(
-                caption("Reading the calls", theme),
+                caption("Reading the calls", theme).id("calls-reading"),
                 "Reading the calls",
                 theme,
             ))

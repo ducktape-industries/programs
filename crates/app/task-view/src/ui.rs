@@ -46,8 +46,8 @@ pub(crate) fn quiet_line(text: &'static str, theme: &Theme) -> Div {
 
 const READING: &str = "Reading";
 
-pub(crate) fn reading_line(theme: &Theme) -> Div {
-    design::in_progress_after(quiet_line(READING, theme), READING, theme)
+pub(crate) fn reading_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
+    design::in_progress_after(quiet_line(READING, theme).id(id), READING, theme)
 }
 
 pub(crate) fn more_button(
@@ -61,18 +61,22 @@ pub(crate) fn more_button(
         .child(design::button(id, "Show more", ladder, theme, pressed).small())
 }
 
-pub(crate) fn listing_state<T>(held: &Held<T>, theme: &Theme) -> Option<Div> {
+pub(crate) fn listing_state<T>(held: &Held<T>, named: &str, theme: &Theme) -> Option<AnyElement> {
     if let Some(refusal) = &held.failed {
         return Some(
             div()
                 .px(design::space::BLOCK)
                 .py(design::space::SM)
-                .child(design::quiet(design::sentence(refusal), theme)),
+                .child(design::quiet(design::sentence(refusal), theme))
+                .into_any_element(),
         );
     }
     match (held.loading, held.rows.is_empty()) {
-        (true, _) => Some(reading_line(theme)),
-        (false, true) => Some(quiet_line("None.", theme)),
+        (true, _) => {
+            let reading = reading_line(format!("tasks-reading-{named}"), theme);
+            Some(reading.into_any_element())
+        }
+        (false, true) => Some(quiet_line("None.", theme).into_any_element()),
         (false, false) => None,
     }
 }
@@ -299,7 +303,7 @@ fn list(
             continue;
         };
         let named = status_word(word);
-        if let Some(state) = listing_state(&rows, theme) {
+        if let Some(state) = listing_state(&rows, named, theme) {
             grid = grid.child(state);
         }
         let mut options = (div()

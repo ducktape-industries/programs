@@ -396,11 +396,11 @@ impl Sketches {
         let q = &self.editor.question;
         let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
         if q.loading.is_some() {
-            let line = div().child("Finding agents");
+            let line = div().id("finding-agents").child("Finding agents");
             body = body.child(design::in_progress_after(line, "Finding agents", &k.t));
         }
         if !q.basis.waiting.is_empty() {
-            let line = div().child("Saving selection");
+            let line = div().id("saving-selection").child("Saving selection");
             body = body.child(design::in_progress_after(line, "Saving selection", &k.t));
         }
         if let Some(error) = &q.fault {
@@ -450,7 +450,10 @@ impl Sketches {
         };
         let send = k.button("send", label, q.can_send(), cx, Self::queue_question);
         match waits {
-            true => body.child(design::in_progress_after(div().child(send), label, &k.t)),
+            true => {
+                let line = div().id("send-waiting").child(send);
+                body.child(design::in_progress_after(line, label, &k.t))
+            }
             false => body.child(send),
         }
     }

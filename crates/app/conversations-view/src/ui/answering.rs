@@ -50,6 +50,7 @@ pub(crate) fn row(
     let key = format!("chat-{}", answering_key(draft));
     let typing = design::in_progress_after(
         div()
+            .id("typing")
             .text_type(ladder.caption)
             .text_color(theme.muted)
             .child(doing),

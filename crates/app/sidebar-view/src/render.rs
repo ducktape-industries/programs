@@ -685,6 +685,7 @@ impl Sidebar {
             .child(div().font_weight(FontWeight::MEDIUM).child(title))
             .child({
                 let line = div()
+                    .id("caption")
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
                     .child(caption.clone());

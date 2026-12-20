@@ -1,6 +1,6 @@
 //! The in-progress mark: three dots lit in turn, each lit for its own step and dimming over the two
-//! after it by a stepped motion the host repeats. A view draws it, alone or after a line's words,
-//! exactly while its own state says work is under way, so nothing of its state follows time.
+//! after it by a stepped motion the host repeats, drawn exactly while a view's state says work is
+//! under way. A line the mark follows carries its own id, so the mark is filed under that line.
 use super::*;
 use crate::motion::{Leg, Motion, Pose};
 use crate::wire::{Curve, Timing};
@@ -78,10 +78,10 @@ fn dims_after_its_turn(place: u32, unlit: Hsla) -> Motion {
 }
 
 pub fn in_progress_after<E: Styled + ParentElement>(
-    line: E,
+    line: Stateful<E>,
     label: impl Into<SharedString>,
     theme: &Theme,
-) -> E {
+) -> Stateful<E> {
     line.flex()
         .items_center()
         .gap(space::XS)

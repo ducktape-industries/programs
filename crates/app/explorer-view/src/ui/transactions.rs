@@ -31,7 +31,9 @@ pub(super) fn transactions(
     let rows = (matching > 0).then(|| tx_list(list, of, matching).build(cx));
     let count = match reading {
         true => {
-            let line = div().child(caption(counted.clone(), theme));
+            let line = div()
+                .id("explorer-transactions-reading")
+                .child(caption(counted.clone(), theme));
             design::in_progress_after(line, counted, theme).into_any_element()
         }
         false => caption(counted, theme),

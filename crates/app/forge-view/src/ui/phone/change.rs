@@ -1031,8 +1031,8 @@ fn merge_status(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement
         )
     });
     let said = match comparison {
-        Some(_) => div().child(word),
-        None => design::in_progress_after(div().child(word), word, theme),
+        Some(_) => div().id("mergeability").child(word),
+        None => design::in_progress_after(div().id("mergeability").child(word), word, theme),
     };
     std::iter::once(parts::key_value("Mergeability", said, ladder, theme))
         .chain(distance)
