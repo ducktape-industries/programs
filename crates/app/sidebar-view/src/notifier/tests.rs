@@ -121,6 +121,7 @@ struct World {
     fanned: bool,
     paged: bool,
     received: Rc<Cell<Option<u64>>>,
+    taken_back: Rc<RefCell<BTreeSet<u64>>>,
 }
 
 impl World {
@@ -189,8 +190,14 @@ impl World {
                 Ok(attribution::Reply::Received(world.received.get()))
             }
             attribution::Query::Standing { seqs, .. } => {
-                let live = world.live.borrow();
-                let stands = |seq: &u64| live.iter().any(|change| change.seq == *seq);
+                let (changes, live) = (world.changes.borrow(), world.live.borrow());
+                let taken_back = world.taken_back.borrow();
+                let added = |seq: &u64| {
+                    let change = changes.get(seq);
+                    change.is_some_and(|change| matches!(change.kind, Kind::Added))
+                };
+                let listed = |seq: &u64| live.iter().any(|change| change.seq == *seq);
+                let stands = |seq: &u64| (added(seq) || listed(seq)) && !taken_back.contains(seq);
                 let standing = seqs.into_iter().filter(stands);
                 Ok(attribution::Reply::Standing(standing.collect()))
             }
@@ -582,11 +589,10 @@ fn a_catch_up_raises_only_the_notices_that_still_stand() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     drop(started(&world));
-    let standing = mention(7, Actor::Account(8), Kind::Added);
     world.heard(mention(6, Actor::Account(8), Kind::Added));
-    world.heard(standing.clone());
+    world.heard(mention(7, Actor::Account(8), Kind::Added));
     world.heard(mention(8, Actor::Account(8), Kind::Withdrawn));
-    world.live.borrow_mut().push(standing);
+    world.taken_back.borrow_mut().insert(6);
     let cx = started(&world);
     assert_eq!(
         raised(&cx),
@@ -601,9 +607,7 @@ fn a_catch_up_raises_none_another_device_received() {
     world.live.borrow_mut().push(assigned(4));
     drop(started(&world));
     for seq in [6, 9] {
-        let added = mention(seq, Actor::Account(8), Kind::Added);
-        world.heard(added.clone());
-        world.live.borrow_mut().push(added);
+        world.heard(mention(seq, Actor::Account(8), Kind::Added));
     }
     world.received.set(Some(7));
     let cx = started(&world);

@@ -126,6 +126,7 @@ pub struct Sidebar {
     notices: Live<(Vec<Notice>, bool)>,
     #[serde(skip)]
     reading_head: bool,
+    #[serde(skip)]
     shown_through: Option<u64>,
     #[serde(skip)]
     filing: Option<Task<()>>,
