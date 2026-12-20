@@ -493,6 +493,59 @@ fn shaped(args: &PostArgs) -> Vec<conversations::Block> {
     conversations::citations::normalize(&conversations::parse_message(&args.text), &args.citations)
 }
 
+fn spec_source(block: &conversations::Block) -> Option<&str> {
+    match block {
+        conversations::Block::Code {
+            lang: Some(lang),
+            text,
+        } if json_render_spec::is_spec_fence(lang) => Some(text),
+        _ => None,
+    }
+}
+
+fn specs_read(blocks: &[conversations::Block]) -> Result<(), Error> {
+    let mut said = Vec::new();
+    for (index, source) in blocks.iter().filter_map(spec_source).enumerate() {
+        let spec_number = index + 1;
+        for issue in json_render_spec::check(source) {
+            let place = match issue.element.is_empty() {
+                true => format!("spec {spec_number}"),
+                false => format!("spec {spec_number}, element {}", issue.element),
+            };
+            said.push(format!("{place}: {}", issue.message));
+        }
+    }
+    match said.is_empty() {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "a spec block does not read, so nothing was posted: {}",
+            said.join("; ")
+        ))),
+    }
+}
+
+fn text_schema() -> Value {
+    let fences: Vec<String> = json_render_spec::FENCES
+        .iter()
+        .map(|fence| format!("`{fence}`"))
+        .collect();
+    let components: Vec<&str> = json_render_spec::CATALOG
+        .iter()
+        .map(|component| component.name)
+        .collect();
+    let description = format!(
+        "the message, in Markdown. A fenced block whose language is {} holds a json-render {} \
+         spec, which readers see drawn as a screen in its place: {{\"root\": \"<key>\", \
+         \"elements\": {{\"<key>\": {{\"type\": \"<component>\", \"props\": {{..}}, \
+         \"children\": [\"<key>\", ..]}}}}, \"state\": {{..}}}}. Its components: {}. A post \
+         whose spec does not read whole, or names what the catalog lacks, is refused saying why.",
+        fences.join(" or "),
+        json_render_spec::VERSION,
+        components.join(", "),
+    );
+    json!({ "type": "string", "description": description })
+}
+
 fn attached(
     ctx: &QueryCtx,
     seat: &Seat,
@@ -668,7 +721,7 @@ pub(crate) struct Post;
 impl Tool for Post {
     const NAME: &'static str = "post";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it back to the agent whose tag gave you this turn there, if one did, and to no one else. A turn that posts ends with it unless another of its calls brings a result back, so post once the turn's work is done.";
+    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). Figures, comparisons, status and charts read better drawn than told: a fenced block in `text` draws as a screen of cards, tables, metrics and graphs, as `text` says. It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it back to the agent whose tag gave you this turn there, if one did, and to no one else. A turn that posts ends with it unless another of its calls brings a result back, so post once the turn's work is done.";
     const WRITES: bool = true;
     type Args = PostArgs;
 
@@ -706,7 +759,7 @@ impl Tool for Post {
                     "additionalProperties": false
                 },
                 "reply_to": { "type": "integer", "description": "the seq of the message whose thread this replies in" },
-                "text": { "type": "string" },
+                "text": text_schema(),
                 "citations": {
                     "type": "array",
                     "description": "Sources for [^reference] in text. Carry recorded source titles and URLs; a provider turn ID alone is not a URL. Omit unavailable sources or set source to null.",
@@ -748,6 +801,7 @@ impl Tool for Post {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
         let mut blocks = shaped(&args);
+        specs_read(&blocks)?;
         blocks.extend(attached(ctx, seat, &args.attachments)?);
         let placed = Placed {
             at: args.at,
@@ -868,5 +922,40 @@ mod tests {
             let spelled = format!("\"program\": \"{}\"", chat::PROGRAM);
             assert!(text.contains(&named) || text.contains(&spelled), "{text}");
         }
+    }
+
+    #[test]
+    fn the_post_tool_names_every_fence_and_component_a_spec_may_hold() {
+        let taught = Post::schema().to_string();
+        for fence in json_render_spec::FENCES {
+            assert!(taught.contains(&format!("`{fence}`")), "{fence}");
+        }
+        for component in json_render_spec::CATALOG {
+            assert!(taught.contains(component.name), "{}", component.name);
+        }
+    }
+
+    fn refusal(text: &str) -> Option<String> {
+        let blocks = conversations::parse_message(text);
+        specs_read(&blocks).err().map(|error| error.message)
+    }
+
+    #[test]
+    fn a_post_whose_spec_does_not_read_is_refused_saying_why() {
+        let unknown = concat!(
+            "This week:\n\n```spec\n",
+            "{\"root\":\"a\",\"elements\":{\"a\":{\"type\":\"Marquee\",\"props\":{}}}}\n```\n",
+        );
+        let marquee = "spec 1, element a: Marquee is not a component of the catalog";
+        assert!(refusal(unknown).is_some_and(|said| said.contains(marquee)));
+        let cut = "```json-render\n{\"root\":\"a\",\"elements\":{\n```\n";
+        let not_whole = "spec 1: the spec is not whole JSON";
+        assert!(refusal(cut).is_some_and(|said| said.contains(not_whole)));
+        let drawn = concat!(
+            "```spec\n{\"root\":\"t\",\"elements\":{\"t\":",
+            "{\"type\":\"Text\",\"props\":{\"text\":\"hi\"}}}}\n```\n",
+        );
+        assert_eq!(refusal(drawn), None);
+        assert_eq!(refusal("```json\n{\"root\":\n```\n"), None);
     }
 }

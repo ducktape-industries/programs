@@ -1,0 +1,157 @@
+use std::rc::Rc;
+
+use serde_json::json;
+
+use crate::{Hydrator, Spec, check, partial, pointer, read_whole};
+
+fn spec_of(source: &str) -> Rc<Spec> {
+    Hydrator::default().feed(source)
+}
+
+fn messages(source: &str) -> Vec<String> {
+    check(source)
+        .into_iter()
+        .map(|issue| issue.message)
+        .collect()
+}
+
+#[test]
+fn a_cut_off_spec_reads_up_to_the_word_it_stopped_in() {
+    let cut = r#"{"root":"a","elements":{"a":{"type":"Text","props":{"text":"Hel"#;
+    let value = partial::complete(cut).expect("a value");
+    assert_eq!(value["elements"]["a"]["props"]["text"], json!("Hel"));
+    let spec = spec_of(cut);
+    assert_eq!(spec.root.as_deref(), Some("a"));
+    assert!(!spec.complete);
+}
+
+#[test]
+fn a_cut_off_key_or_literal_falls_back_to_the_last_whole_value() {
+    let value = partial::complete(r#"{"a":"x","b":tru"#).expect("a value");
+    assert_eq!(value, json!({"a": "x"}));
+    let value = partial::complete(r#"{"a":[1,2,"#).expect("a value");
+    assert_eq!(value, json!({"a": [1, 2]}));
+    let value = partial::complete(r#"{"a":{"b":1},"ke"#).expect("a value");
+    assert_eq!(value, json!({"a": {"b": 1}}));
+}
+
+#[test]
+fn spec_stream_lines_apply_once_each_as_the_source_grows() {
+    let mut hydrator = Hydrator::default();
+    let first = concat!(
+        "{\"op\":\"add\",\"path\":\"/root\",\"value\":\"card\"}\n",
+        "{\"op\":\"add\",\"path\":\"/elements/card\",\"value\":{\"type\":\"Card\",\"props\":{\"title\":\"Hi\"},\"children\":[\"t\"]}}\n",
+        "{\"op\":\"add\",\"path\":\"/elements/t\",\"value\":{\"type\":\"Te",
+    );
+    let spec = hydrator.feed(first);
+    assert_eq!(spec.root.as_deref(), Some("card"));
+    assert_eq!(spec.elements.len(), 1);
+    let whole = format!(
+        "{}{}",
+        first,
+        "xt\",\"props\":{\"text\":\"there\"}}}\n{\"op\":\"replace\",\"path\":\"/elements/card/props/title\",\"value\":\"Hello\"}\n"
+    );
+    let spec = hydrator.feed(&whole);
+    assert_eq!(spec.elements.len(), 2);
+    assert_eq!(spec.elements["card"].props["title"], json!("Hello"));
+    assert_eq!(spec.elements["t"].props["text"], json!("there"));
+}
+
+#[test]
+fn a_nested_tree_reads_as_a_flat_spec() {
+    let spec = spec_of(
+        r#"{"type":"Stack","props":{},"children":[{"type":"Text","props":{"text":"a"}},{"type":"Text","props":{"text":"b"}}]}"#,
+    );
+    let root = spec.root.clone().expect("a root");
+    assert_eq!(spec.elements[&root].children.len(), 2);
+    assert_eq!(spec.elements.len(), 3);
+}
+
+#[test]
+fn fields_written_into_props_move_out_to_the_element() {
+    let spec = spec_of(
+        r#"{"root":"b","elements":{"b":{"type":"Button","props":{"label":"Go","on":{"press":{"action":"setState","params":{"statePath":"/x","value":1}}}}}}}"#,
+    );
+    let button = &spec.elements["b"];
+    assert!(!button.props.contains_key("on"));
+    assert_eq!(button.on["press"].len(), 1);
+}
+
+#[test]
+fn pointers_insert_append_and_build_what_is_missing() {
+    let mut state = json!({"list": [1, 3]});
+    pointer::write(&mut state, "/list/1", json!(2), pointer::Write::Add);
+    pointer::write(&mut state, "/list/-", json!(4), pointer::Write::Add);
+    pointer::write(&mut state, "/form/name", json!("Ada"), pointer::Write::Set);
+    pointer::write(&mut state, "/rows/0/done", json!(true), pointer::Write::Set);
+    assert_eq!(state["list"], json!([1, 2, 3, 4]));
+    assert_eq!(state["form"]["name"], json!("Ada"));
+    assert_eq!(state["rows"], json!([{"done": true}]));
+    assert_eq!(pointer::remove(&mut state, "/list/0"), Some(json!(1)));
+}
+
+#[test]
+fn the_catalog_refuses_what_it_does_not_hold() {
+    let spec = spec_of(
+        r#"{"root":"a","elements":{
+            "a":{"type":"Stack","props":{"gap":"huge"},"children":["b","c","missing"]},
+            "b":{"type":"Marquee","props":{}},
+            "c":{"type":"Button","props":{"variant":"primary"},"on":{"press":{"action":"launch"}}},
+            "d":{"type":"Text","props":{"text":{"$state":"/t"}}}
+        }}"#,
+    );
+    let said: Vec<String> = crate::validate(&spec)
+        .into_iter()
+        .map(|issue| format!("{}: {}", issue.element, issue.message))
+        .collect();
+    assert_eq!(
+        said,
+        vec![
+            "a: Stack's gap must be one of none, sm, md, lg, xl",
+            "a: child missing is not an element",
+            "b: Marquee is not a component of the catalog",
+            "c: Button needs label",
+            "c: action \"launch\" is not in the catalog",
+        ]
+    );
+    assert_eq!(crate::CATALOG.len(), 41);
+}
+
+#[test]
+fn a_whole_spec_reads_as_the_view_hydrates_it() {
+    let source = r#"{"root":"c","elements":{
+        "c":{"type":"Card","props":{"title":"This week"},"children":["sales","days"]},
+        "sales":{"type":"Metric","props":{"label":"Sales","value":"1,240","change":"+12%","changeType":"positive"}},
+        "days":{"type":"BarGraph","props":{"data":[{"label":"Mon","value":3},{"label":"Tue","value":5}]}}
+    }}"#;
+    assert_eq!(read_whole(source), Ok(spec_of(source).as_ref().clone()));
+    assert_eq!(messages(source), Vec::<String>::new());
+}
+
+#[test]
+fn spec_stream_patches_read_whole_only_when_every_line_applies() {
+    let source = concat!(
+        "{\"op\":\"add\",\"path\":\"/root\",\"value\":\"t\"}\n",
+        "{\"op\":\"add\",\"path\":\"/elements/t\",\"value\":{\"type\":\"Text\",\"props\":{\"text\":\"hi\"}}}\n",
+    );
+    assert_eq!(read_whole(source), Ok(spec_of(source).as_ref().clone()));
+    assert_eq!(messages(source), Vec::<String>::new());
+    let stray = format!("{source}not a patch\n");
+    assert_eq!(messages(&stray), vec!["line 3 is not a JSON patch"]);
+}
+
+#[test]
+fn a_spec_that_does_not_read_whole_is_refused_saying_why() {
+    let cut = r#"{"root":"a","elements":{"a":{"type":"Text","props":{"text":"Hel"#;
+    let said = messages(cut);
+    assert_eq!(said.len(), 1);
+    assert!(
+        said[0].starts_with("the spec is not whole JSON: "),
+        "{said:?}"
+    );
+    let unknown = r#"{"root":"a","elements":{"a":{"type":"Marquee","props":{}}}}"#;
+    assert_eq!(
+        messages(unknown),
+        vec!["Marquee is not a component of the catalog"]
+    );
+}

@@ -13,23 +13,6 @@ static EMAIL: LazyLock<Regex> =
 static URL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s]+$").expect("the url pattern"));
 
-pub const KNOWN: [&str; 14] = [
-    "required",
-    "email",
-    "url",
-    "numeric",
-    "minLength",
-    "maxLength",
-    "min",
-    "max",
-    "pattern",
-    "matches",
-    "equalTo",
-    "lessThan",
-    "greaterThan",
-    "requiredIf",
-];
-
 fn filled(value: &Value) -> bool {
     match value {
         Value::Null => false,

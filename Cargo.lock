@@ -3936,6 +3936,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "image",
+ "json-render-spec",
  "model",
  "model-wire",
  "notifications-contract",
@@ -4713,11 +4714,19 @@ dependencies = [
 name = "json-render"
 version = "0.1.0"
 dependencies = [
+ "json-render-spec",
  "regex",
  "serde",
  "serde_json",
  "view",
  "view-gpui",
+]
+
+[[package]]
+name = "json-render-spec"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

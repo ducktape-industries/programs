@@ -22,6 +22,12 @@ A chat message carries a spec in a fenced block whose language is `spec` (json-r
 inline fence) or `json-render`. A file whose name ends in `.spec.json` is one spec (or its
 SpecStream), which Files draws as its screen (`Preview::Spec` in the view SDK's `file_preview`).
 
+The spec, its reading and the catalog are `crates/sdk/json-render-spec`, which draws nothing and
+needs no GPUI, so a program judges a spec by the reading a view draws it with; this crate
+re-exports them. `read_whole` reads a spec text that is done arriving: a whole JSON spec, or
+SpecStream patches every line of which applies, and otherwise says why it does not read. `check`
+gives each `Issue` the catalog finds in a whole spec, or the one saying why it does not read.
+
 ## What it does
 
 - Props resolve `$state`, `$bindState`, `$bindItem`, `$item`, `$index`, `$cond`/`$then`/`$else`,

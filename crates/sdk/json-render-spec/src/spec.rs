@@ -168,6 +168,42 @@ fn patch_of(line: &str) -> Option<Value> {
         .filter(pointer::is_patch)
 }
 
+fn empty_document() -> Value {
+    json!({ "root": null, "elements": {} })
+}
+
+fn whole_json(body: &str) -> Result<Value, String> {
+    serde_json::from_str(body).map_err(|error| format!("the spec is not whole JSON: {error}"))
+}
+
+fn patched_whole(body: &str) -> Result<Value, String> {
+    let mut document = empty_document();
+    for (index, line) in body.lines().enumerate() {
+        let line_number = index + 1;
+        let is_blank = line.trim().is_empty();
+        if is_blank {
+            continue;
+        }
+        let Some(patch) = patch_of(line) else {
+            return Err(format!("line {line_number} is not a JSON patch"));
+        };
+        pointer::apply(&mut document, &patch)
+            .map_err(|why| format!("line {line_number}: {why}"))?;
+    }
+    Ok(document)
+}
+
+pub fn read_whole(source: &str) -> Result<Spec, String> {
+    let body = source.trim();
+    let document = match starts_as_patches(body) {
+        true => patched_whole(body),
+        false => whole_json(body),
+    }?;
+    let mut spec = Spec::read(&document);
+    spec.complete = true;
+    Ok(spec)
+}
+
 /// What a source has built so far: fed the source again each time it grows, it applies only the
 /// SpecStream lines it has not applied yet.
 #[derive(Clone, Debug, Default)]
@@ -189,7 +225,7 @@ impl Hydrator {
         if !grows {
             *self = Self {
                 patches: starts_as_patches(source),
-                document: json!({ "root": null, "elements": {} }),
+                document: empty_document(),
                 ..Self::default()
             };
         }

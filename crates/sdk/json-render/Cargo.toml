@@ -8,6 +8,7 @@ publish = false
 # it, hydrated as it streams, its state model, directives, checks and actions, the shadcn catalog
 # drawn through the design kit, and an approved op sent as the reader.
 [dependencies]
+json-render-spec = { path = "../json-render-spec" }
 view = { path = "../view" }
 gpui.workspace = true
 serde_json.workspace = true

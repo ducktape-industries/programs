@@ -1,0 +1,10 @@
+[package]
+name = "json-render-spec"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# json-render 0.24.0's spec without drawing it: read from its text as it streams, the catalog of
+# what it may name, and the check of a whole spec against both, for a view and a program alike.
+[dependencies]
+serde_json.workspace = true

@@ -3,8 +3,7 @@
 //! props, events and children; and the check of a spec against it.
 use serde_json::Value;
 
-use crate::checks;
-use crate::spec::{Element, Spec};
+use crate::spec::{Element, Spec, read_whole};
 
 /// What a prop may hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -532,6 +531,23 @@ pub static CATALOG: &[Component] = &[
     },
 ];
 
+pub const CHECKS: [&str; 14] = [
+    "required",
+    "email",
+    "url",
+    "numeric",
+    "minLength",
+    "maxLength",
+    "min",
+    "max",
+    "pattern",
+    "matches",
+    "equalTo",
+    "lessThan",
+    "greaterThan",
+    "requiredIf",
+];
+
 pub const BUILT_IN_ACTIONS: [&str; 4] = ["setState", "pushState", "removeState", "validateForm"];
 
 pub const OP_ACTION: &str = "op";
@@ -576,7 +592,7 @@ fn fits(kind: PropKind, value: &Value) -> bool {
                 .get("type")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            checks::KNOWN.contains(&kind)
+            CHECKS.contains(&kind)
         }),
         _ => false,
     }
@@ -592,10 +608,7 @@ fn describe(kind: PropKind) -> String {
         Texts => "a list of strings".to_owned(),
         Rows => "a list of rows of strings".to_owned(),
         Records(fields) => format!("a list of objects with {}", fields.join(", ")),
-        Checks => format!(
-            "a list of checks, each of type {}",
-            checks::KNOWN.join(", ")
-        ),
+        Checks => format!("a list of checks, each of type {}", CHECKS.join(", ")),
     }
 }
 
@@ -622,7 +635,7 @@ fn action_issues(key: &str, bindings: &[Value], out: &mut Vec<Issue>) {
     }
 }
 
-pub(crate) fn follow_ups(binding: &Value, outcome: &str) -> Vec<Value> {
+pub fn follow_ups(binding: &Value, outcome: &str) -> Vec<Value> {
     match binding.get(outcome) {
         Some(Value::Array(steps)) => steps.clone(),
         Some(step) => vec![step.clone()],
@@ -688,4 +701,14 @@ pub fn validate(spec: &Spec) -> Vec<Issue> {
         }
     }
     out
+}
+
+pub fn check(source: &str) -> Vec<Issue> {
+    match read_whole(source) {
+        Ok(spec) => validate(&spec),
+        Err(message) => vec![Issue {
+            element: String::new(),
+            message,
+        }],
+    }
 }

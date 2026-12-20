@@ -8,7 +8,8 @@
 #                   natively), `store` (optional typed tables and paging over
 #                   program's contexts), `ducklink` (the `duck://`
 #                   grammar), the view contract (`view-wire`,
-#                   `view`, `design`, `policy-view`, `markdown`, `json-render`), `conformance` (the
+#                   `view`, `design`, `policy-view`, `markdown`, `json-render`,
+#                   `json-render-spec`), `conformance` (the
 #                   role suite a program proves it fills a role with), and `protocol` (what
 #                   crosses a link to a `crosspond/<name>` role: its versions, records and the
 #                   `entry!` a program takes other networks' ops by)

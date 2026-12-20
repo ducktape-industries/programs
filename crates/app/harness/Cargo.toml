@@ -35,6 +35,8 @@ notifications-contract = { path = "../attribution/contract" }
 identity = { path = "../../system/identity" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
+# whether a post's spec block reads, by the reading the conversations view draws it with
+json-render-spec = { path = "../../sdk/json-render-spec" }
 ducklink = { path = "../../sdk/ducklink" }
 files = { path = "../files" }
 forge = { path = "../forge" }
