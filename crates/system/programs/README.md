@@ -192,7 +192,10 @@ works and which programs it is used with. `returns` names the type an op's outpu
 the derive lists it as `Op::RETURNS`, which `Tools::of::<Op, Query>()`
 carries, so the schema's `returns` and `network_call`'s reading of the output
 come from it. A query
-needs none: the `Reply` variant its `#[ask(..)]` names is what it returns.
+needs none: its `#[ask(..)]` names the `Reply` variant callers expect.
+With typed dispatch the contract's `#[answers]` selects the reply variant and the provider implements `Respond` for each question on its own type.
+`program::answers!` binds them so the SDK constructs the wire reply and exports that same binding in `ducktape.answers`.
+Without typed dispatch the description alone does not constrain the handler.
 `example` is a real value of the variant: a path names a fn that makes one, any
 other expression is one, so the compiler checks it. Each is optional; a
 variant with no example gets one `borsh_json::example` makes. `impl Program`

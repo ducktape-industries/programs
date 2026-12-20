@@ -31,6 +31,8 @@ pub trait Program {
 
     const CROSSPOND: Option<crate::crosspond::Entry> = None;
 
+    const ANSWERS: Option<crate::answers::Answers<Self::Query, Self::Reply>> = None;
+
     fn tools() -> crate::tools::Tools {
         crate::tools::Tools::default()
     }
@@ -229,11 +231,13 @@ pub fn hooks<M: Program>(ctx: &ExecCtx, records: Vec<Record>) -> Result<(), Erro
     M::hooks(ctx, records)
 }
 
-/// A query's request decoded as `M::Query`, and its [`Program::answer`]
-/// handed to the host.
 pub fn query<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<(), Error> {
     let query = decoded::<M::Query>(&ctx.env().program, "Query", request)?;
-    ctx.respond(M::answer(ctx, query)?);
+    let bytes = match M::ANSWERS {
+        Some(answers) => abi::encode(&(answers.dispatch)(ctx, query)?),
+        None => M::answer(ctx, query)?,
+    };
+    ctx.respond(bytes);
     Ok(())
 }
 
@@ -369,6 +373,8 @@ pub mod exports {
 #[macro_export]
 macro_rules! export {
     ($program:ty) => {
+        $crate::export_answers!($program);
+
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
         pub extern "C" fn alloc(len: u32) -> u32 {

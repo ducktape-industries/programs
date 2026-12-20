@@ -294,6 +294,8 @@ pub mod exports {
 #[macro_export]
 macro_rules! export_awaiting {
     ($program:ty) => {
+        $crate::export_answers!($program);
+
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
         pub extern "C" fn alloc(len: u32) -> u32 {

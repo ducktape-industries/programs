@@ -1,4 +1,5 @@
 //! The program SDK, its contexts, awaiting calls and native test chain.
+pub mod answers;
 pub mod awaiting;
 #[cfg(not(target_arch = "wasm32"))]
 mod chain;

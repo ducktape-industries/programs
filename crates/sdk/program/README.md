@@ -64,3 +64,21 @@ count calls, including same-value sets, not distinct committed state changes.
 `MockHost` answers a scan as the kernel does: it takes an entry before it checks the limit, so a
 scan limited to zero rows still answers the first entry its range admits. A program that wants
 no rows sends no scan.
+
+## Binding an answer to a query
+
+A free-form `Program::query` chooses a reply variant, and `Program::answer` can even return raw bytes.
+A query's `#[ask]` alone describes the reply to its callers but does not constrain either handler.
+To make that association binding, derive `Ask` with `#[answers]` on the query enum and give every variant an `#[ask]`.
+Use `program::answers!(Query);` instead of implementing `query` by hand.
+The contract crate generates `Query::answers::<Provider>()` without linking a provider.
+In the provider crate import the contract's `ask` module and implement `answers::Respond<ask::Variant>` on the local program for each query, or write those implementations together with `program::respond!` as in `tests/answers.rs`.
+The same arrangement works when the contract and the program share a crate.
+The handler returns only its payload (a tuple in declaration order for named reply fields) or an error.
+The derive wraps the payload and generates one `QueryVariant ReplyVariant` line per arm, separated by a space and terminated by a newline, in the same `Answers` value.
+
+The SDK uses that dispatcher for wire queries even if a raw `answer` exists.
+Both `export!` and `export_awaiting!` emit its lines as the `ducktape.answers` wasm custom section for the exported program only.
+The deploy checker can then tell which answers only a newer caller can receive.
+Only generated dispatch carries this evidence: never supply an independent route list.
+A program without typed dispatch keeps its previous wire behavior and supplies no routes.

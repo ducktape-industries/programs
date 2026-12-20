@@ -11,7 +11,7 @@ use syn::{
     Token, Type, Variant, braced, parenthesized, parse_macro_input,
 };
 
-#[proc_macro_derive(Ask, attributes(ask, reads, reads_every_block_of))]
+#[proc_macro_derive(Ask, attributes(ask, answers, reads, reads_every_block_of))]
 pub fn derive_ask(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     asks(&input)
@@ -166,12 +166,22 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
     let mut types = Vec::new();
     let mut impls = Vec::new();
     let mut touched = Vec::new();
+    let typed = input.attrs.iter().any(|a| a.path().is_ident("answers"));
+    let mut dispatch = Vec::new();
+    let mut routes = String::new();
+    let context = Ident::new("context", proc_macro2::Span::mixed_site());
     for variant in &data.variants {
         let name = &variant.ident;
         let (touched_by, bound) = touched_by(variant, &program)?;
         let (fields, held): (Vec<Ident>, Vec<Ident>) = bound.into_iter().unzip();
         touched.push(quote!(#query::#name { #(#fields: #held,)* .. } => #touched_by));
         let Some(attr) = ask_attr(&variant.attrs) else {
+            if typed {
+                return Err(Error::new_spanned(
+                    name,
+                    "every typed query needs an answer",
+                ));
+            }
             continue;
         };
         let answer: Answer = attr.parse_args()?;
@@ -210,6 +220,31 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
             #[derive(Debug)]
             pub struct #name #shape
         });
+        if typed {
+            let (Answer::One(path, _) | Answer::Fields(path, _)) = &answer;
+            let Some(segment) = path.segments.last() else {
+                return Err(Error::new_spanned(path, "missing reply variant"));
+            };
+            let reply = &segment.ident;
+            let wrapped = match &answer {
+                Answer::One(..) => quote!(WireReply::#reply(payload)),
+                Answer::Fields(_, fields) => {
+                    let names = fields.iter().map(|(name, _)| name);
+                    let values = names.clone();
+                    quote!({ let (#(#names,)*) = payload; WireReply::#reply { #(#values),* } })
+                }
+            };
+            routes.push_str(&format!("{name} {reply}\n"));
+            dispatch.push(quote! {
+                #pack => {
+                    let payload = <Provider as ::program::answers::Respond<ask::#name>>::respond(
+                        #context, #unpack,
+                    )?;
+                    type WireReply = <#program as ::program::Interface>::Reply;
+                    ::core::result::Result::Ok(#wrapped)
+                }
+            });
+        }
         let (reply, arm) = match answer {
             Answer::One(variant, ty) => (
                 quote!(#ty),
@@ -271,8 +306,28 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
             }
         }
     });
+    let answers = typed.then(|| {
+        let routes = syn::LitByteStr::new(routes.as_bytes(), query.span());
+        let names = data.variants.iter().map(|variant| &variant.ident);
+        quote! {
+            impl #query {
+                pub const fn answers<Provider>() -> ::program::answers::Answers<
+                    Self, <#program as ::program::Interface>::Reply,
+                >
+                where
+                    #(Provider: ::program::answers::Respond<ask::#names>,)*
+                {
+                    ::program::answers::Answers {
+                        routes: #routes,
+                        dispatch: |#context, query| match query { #(#dispatch,)* },
+                    }
+                }
+            }
+        }
+    });
     Ok(quote! {
         #asks
+        #answers
 
         impl ::program::Reads for #query {
             // a `Query` with no `#[reads]` answers `true` without reading either

@@ -84,6 +84,7 @@ pub enum Availability {
     ::program::Described,
 )]
 #[ask(Model)]
+#[answers]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
@@ -337,42 +338,34 @@ impl Program for Model {
         Ok(())
     }
 
-    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        match query {
-            Query::Accounts { page } => Ok(Reply::Accounts(accounts(ctx, &page)?)),
-            Query::Status { page } => status::page(ctx, &page).map(Reply::Status),
-            Query::Node { node, page } => Ok(Reply::Node(on_node(ctx, &node, &page)?)),
-            Query::Sealed { node, page } => Ok(Reply::Sealed(sealed(ctx, &node, &page)?)),
-            Query::Pending { node, page } => {
-                Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
-            }
-            Query::Ready { provider } => {
-                let pool = destinations(ctx, &provider, Purpose::Route)?;
-                Ok(Reply::Ready(pool.routable()))
-            }
-            Query::Availability { provider, usage } => {
-                let pool = destinations(ctx, &provider, Purpose::Check(usage))?;
-                Ok(Reply::Availability(pool.availability(ctx.env().height)))
-            }
-            Query::Delivering {
-                requester,
-                delivery,
-            } => Ok(Reply::Delivering(halo_queue::delivering(
-                ctx, &requester, &delivery,
-            )?)),
-            Query::Call { id } => Ok(Reply::Call(halo_queue::row(ctx, id)?)),
-            Query::Usage { page } => Ok(Reply::Usage(usage_of(ctx, &page)?)),
-            Query::Limits { page } => Ok(Reply::Limits(limits_of(ctx, &page)?)),
-            Query::Answerers { page } => Ok(Reply::Answerers(answerers(ctx, &page)?)),
-            Query::Opener => Ok(Reply::Opener(config(ctx)?.opener)),
-            Query::Order { provider } => Ok(Reply::Order(names(&ordered(ctx, &provider)?))),
-            Query::Owners => Ok(Reply::Owners(OWNERS.get(ctx)?)),
-            Query::Calls { node, page } => {
-                Ok(Reply::Calls(halo_queue::pending_calls(ctx, &node, &page)?))
-            }
-            Query::Queued { page } => Ok(Reply::Queued(halo_queue::queued(ctx, &page)?)),
-        }
-    }
+    ::program::answers!(Query);
+}
+
+::program::respond! {
+    Model;
+    Accounts(ctx, request) => accounts(ctx, &request.page),
+    Status(ctx, request) => status::page(ctx, &request.page),
+    Node(ctx, request) => on_node(ctx, &request.node, &request.page),
+    Sealed(ctx, request) => sealed(ctx, &request.node, &request.page),
+    Pending(ctx, request) => halo_queue::pending(ctx, &request.node, &request.page),
+    Ready(ctx, request) => {
+        let pool = destinations(ctx, &request.provider, Purpose::Route)?;
+        Ok(pool.routable())
+    },
+    Availability(ctx, request) => {
+        let pool = destinations(ctx, &request.provider, Purpose::Check(request.usage))?;
+        Ok(pool.availability(ctx.env().height))
+    },
+    Delivering(ctx, request) => halo_queue::delivering(ctx, &request.requester, &request.delivery),
+    Call(ctx, request) => halo_queue::row(ctx, request.id),
+    Usage(ctx, request) => usage_of(ctx, &request.page),
+    Limits(ctx, request) => limits_of(ctx, &request.page),
+    Answerers(ctx, request) => answerers(ctx, &request.page),
+    Opener(ctx, _) => Ok(config(ctx)?.opener),
+    Order(ctx, request) => Ok(names(&ordered(ctx, &request.provider)?)),
+    Owners(ctx, _) => OWNERS.get(ctx),
+    Calls(ctx, request) => halo_queue::pending_calls(ctx, &request.node, &request.page),
+    Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
 }
 
 impl Awaiting for Model {
