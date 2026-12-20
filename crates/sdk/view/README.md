@@ -190,11 +190,11 @@ Ours, defined in this crate:
   A `list` lowers the window of rows the host asks for, and scrolls as far
   as the rows the host has measured reach. A list whose rows are a whole
   document (a page) is made with `ListState::lower_every_row`: it lowers
-  every row in each frame, the host holds them all and counts each row it
-  has not laid out yet at an estimate (its last height, else the mean of the
-  rows laid out), so the list's reach spans the whole document and the
-  list scrolls exactly to its last row while the host still lays out and
-  paints only the rows in view.
+  every row in each frame, the host holds them all and measures the ones it
+  has not measured yet a view ahead per frame, so a few frames after the
+  list opens its reach is the document's real height and the list scrolls
+  exactly to its last row, while no frame lays out more than its view and
+  one view ahead.
 
 `deferred(element)` draws its child on the view's layer: after everything the
 view draws in place, in `with_priority` order, inside the view's pane.
