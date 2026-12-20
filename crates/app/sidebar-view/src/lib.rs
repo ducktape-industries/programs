@@ -125,6 +125,7 @@ pub struct Sidebar {
     notices: Live<(Vec<Notice>, bool)>,
     #[serde(skip)]
     reading_head: bool,
+    shown_through: Option<u64>,
     #[serde(skip)]
     filing: Option<Task<()>>,
     #[serde(skip)]
@@ -522,6 +523,7 @@ impl Sidebar {
         self.signer = Some(signer);
         if self.account != account {
             self.account = account;
+            self.shown_through = None;
             self.levels.remove(&Holder::Direct);
             self.follow_workspace(cx);
             self.follow_notices(cx);
@@ -593,6 +595,10 @@ impl Sidebar {
     }
 
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
+        let the_notifiers_place = self.account.map(notifier::since_key);
+        if the_notifiers_place.as_ref() == Some(&key) {
+            return self.reread_shown(key, cx);
+        }
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let kept = match key.as_str() {
@@ -695,6 +701,7 @@ impl Sidebar {
             return;
         };
         let catching_up = !self.rows.caught_up;
+        let account = self.account;
         let read = notices.last().map(|notice| notice.change.seq);
         let raising: Vec<attribution::Change> = (notices.into_iter())
             .filter(|notice| model::told_the_person(notice, catching_up))
@@ -702,6 +709,29 @@ impl Sidebar {
             .collect();
         let host = cx.host().clone();
         let filing = cx.spawn(async move |this, cx| {
+            let raising = match (catching_up, account) {
+                (true, Some(account)) => {
+                    let seqs = raising.iter().map(|change| change.seq).collect();
+                    match notifier::standing(&host, account, seqs).await {
+                        Ok(standing) => (raising.into_iter())
+                            .filter(|change| standing.contains(&change.seq))
+                            .collect(),
+                        Err(failed) if notifier::unanswered(&failed) => {
+                            host.log(format!(
+                                "Sidebar: Desk keeps its place in the notices: {failed}"
+                            ));
+                            return;
+                        }
+                        Err(refused) => {
+                            host.log(format!(
+                                "Sidebar: Desk raised none of a page it caught up on: {refused}"
+                            ));
+                            Vec::new()
+                        }
+                    }
+                }
+                _ => raising,
+            };
             let mut told = Vec::new();
             for change in &raising {
                 match notifier::filed(&host, change).await {
@@ -721,15 +751,33 @@ impl Sidebar {
             }
             let _ = this.update(cx, |view, cx| {
                 let writes = view.rows.noticed(&view.windows, read, &told);
-                let received = writes.noticed;
                 view.rows.caught_up |= last;
                 view.write(writes, cx);
-                if let Some(through) = received {
-                    view.received(through, cx);
-                }
             });
         });
         self.filing = Some(filing);
+    }
+
+    fn reread_shown(&mut self, key: String, cx: &mut Context<Self>) {
+        let store = cx.store();
+        cx.spawn(async move |this, cx| {
+            let shown = store.get::<u64>(&key).await.ok().flatten();
+            let _ = this.update(cx, |view, cx| view.shown_moved(shown, cx));
+        })
+        .detach();
+    }
+
+    fn shown_moved(&mut self, shown: Option<u64>, cx: &mut Context<Self>) {
+        let Some(through) = shown else {
+            return;
+        };
+        let before = self.shown_through;
+        self.shown_through = before.max(shown);
+        let moved_on = before.is_some_and(|before| through > before);
+        let files_notices = model::filer(&self.windows) == Some(self.windows.here);
+        if moved_on & files_notices {
+            self.received(through, cx);
+        }
     }
 
     fn received(&mut self, through: u64, cx: &mut Context<Self>) {

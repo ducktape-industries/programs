@@ -120,6 +120,7 @@ struct World {
     refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
     fanned: bool,
     paged: bool,
+    received: Rc<Cell<Option<u64>>>,
 }
 
 impl World {
@@ -184,6 +185,15 @@ impl World {
                     .cloned()
                     .map(|change| world.told(change)),
             )),
+            attribution::Query::Received { .. } => {
+                Ok(attribution::Reply::Received(world.received.get()))
+            }
+            attribution::Query::Standing { seqs, .. } => {
+                let live = world.live.borrow();
+                let stands = |seq: &u64| live.iter().any(|change| change.seq == *seq);
+                let standing = seqs.into_iter().filter(stands);
+                Ok(attribution::Reply::Standing(standing.collect()))
+            }
             other => panic!("the notifier asked attribution {other:?}"),
         });
         let world = self.clone();
@@ -557,6 +567,51 @@ fn a_restart_catches_up_after_the_kept_change_withdrawals_included() {
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
     assert_eq!(seqs, [9]);
+}
+
+fn raised(cx: &TestNotifier<SidebarNotices>) -> Vec<(u64, bool)> {
+    let posted = cx.host().requests::<NotifyChange>();
+    posted
+        .iter()
+        .map(|notice| (notice.seq, notice.fresh))
+        .collect()
+}
+
+#[test]
+fn a_catch_up_raises_only_the_notices_that_still_stand() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    drop(started(&world));
+    let standing = mention(7, Actor::Account(8), Kind::Added);
+    world.heard(mention(6, Actor::Account(8), Kind::Added));
+    world.heard(standing.clone());
+    world.heard(mention(8, Actor::Account(8), Kind::Withdrawn));
+    world.live.borrow_mut().push(standing);
+    let cx = started(&world);
+    assert_eq!(
+        raised(&cx),
+        [(6, false), (7, true), (8, false)],
+        "a notice taken back while the device was away is filed read, then comes down"
+    );
+}
+
+#[test]
+fn a_catch_up_raises_none_another_device_received() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    drop(started(&world));
+    for seq in [6, 9] {
+        let added = mention(seq, Actor::Account(8), Kind::Added);
+        world.heard(added.clone());
+        world.live.borrow_mut().push(added);
+    }
+    world.received.set(Some(7));
+    let cx = started(&world);
+    assert_eq!(
+        raised(&cx),
+        [(6, false), (9, true)],
+        "what a device of the account received through 7 is filed read here"
+    );
 }
 
 #[test]

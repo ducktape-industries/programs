@@ -1219,7 +1219,9 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     use attribution::{Attribution, Kind, PageResponse, Strength};
     use conversations::Conversations;
     use std::cell::RefCell;
-    use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
+    use view::methods::{
+        HostSession, Session, StoreChanges, Submit, WatchSlotUnread, WatchSlotWindows,
+    };
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     shared(&cx, &tree);
@@ -1273,6 +1275,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
     let centre = cx.host().stream::<WatchSlotUnread>();
+    let store_changes = cx.host().stream::<StoreChanges>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
     session.send(Session {
@@ -1316,10 +1319,19 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     );
     assert!(!row(&cx, "pages", "p4"), "a quiet one raises none");
     assert_eq!(cx.host().kept::<u64>("noticed"), Some(6));
+    assert!(
+        cx.host().requests::<Submit<Attribution>>().is_empty(),
+        "a page Desk takes in tells attribution nothing"
+    );
+    for shown in [5u64, 6] {
+        cx.host().keep("stream/7", &shown);
+        store_changes.send("stream/7".to_string());
+        cx.run_until_parked();
+    }
     assert_eq!(
         cx.host().requests::<Submit<Attribution>>(),
         [attribution::Op::Received { through: 6 }],
-        "the page Desk took in is received through its last notice"
+        "a move of the notifier's place on this device is told, the first place Desk sees is not"
     );
 
     tree.put(Parent::Top, filed("chat/later", Parent::Top));
@@ -1329,6 +1341,85 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         !row(&cx, "chat", "later"),
         "an entry filed in Workspace raises no row"
     );
+}
+
+#[test]
+fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
+    use attribution::{Attribution, Kind, PageResponse, Strength};
+    use conversations::Conversations;
+    use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let _workspace = cx.host().stand::<Hierarchy>();
+    cx.host().handle::<Asked<Programs>>(|query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 10,
+                programs: Vec::new(),
+                views: Vec::new(),
+            },
+            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    cx.host().handle::<Asked<Attribution>>(|query| {
+        Ok(match query {
+            attribution::Query::Notices {
+                recipient: READER,
+                after,
+                ..
+            } => attribution::Reply::Notices(PageResponse {
+                height: 1,
+                items: ([4, 5].into_iter())
+                    .filter(|seq| *seq > after)
+                    .map(|seq| notice(seq, Strength::Alert, Kind::Added))
+                    .collect(),
+                next: None,
+            }),
+            attribution::Query::Standing {
+                recipient: READER,
+                seqs,
+            } => attribution::Reply::Standing(seqs.into_iter().filter(|seq| *seq == 4).collect()),
+            other => panic!("Desk asked attribution {other:?}"),
+        })
+    });
+    let _notices = cx.host().stand::<Attribution>();
+    cx.host()
+        .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().handle::<Asked<Conversations>>(|query| {
+        Ok(match query {
+            conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
+            conversations::Query::Label { resource } => {
+                conversations::Reply::Label(Some(conversations::Label {
+                    title: format!("#{}", resource.id),
+                    path: vec![resource.id],
+                }))
+            }
+            other => panic!("Desk asked conversations {other:?}"),
+        })
+    });
+    cx.host().keep("noticed", &3u64);
+    let session = cx.host().stream::<HostSession>();
+    let slot_windows = cx.host().stream::<WatchSlotWindows>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(READER),
+        connected: true,
+        ..Session::default()
+    });
+    slot_windows.send(filer_here());
+    centre.send(unread(&[]));
+    cx.run_until_parked();
+    let row = |item: &str| {
+        cx.find(&format!("row-{}", open_key("pages", item)))
+            .is_some()
+    };
+    assert!(row("p4"), "a notice that still stands raises its row");
+    assert!(!row("p5"), "one taken back while Desk was away raises none");
+    assert_eq!(cx.host().kept::<u64>("noticed"), Some(5));
 }
 
 #[test]

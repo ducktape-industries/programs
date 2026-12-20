@@ -49,7 +49,9 @@ A reader starts from what stands now (`LiveNotices`, newest first, one withdrawn
 and goes on from the last change it read (`Notices { recipient, after }`, oldest first,
 withdrawals included); `Notice { seq }` reads one. A reader that never followed the account
 reads `Head`, the newest change number, before what stands, and goes on after it, so it reads
-none of the account's past. Notices keep the numbers of the changes
+none of the account's past. A reader that catches up on `Notices` after being away asks
+`Standing { recipient, seqs }` which of the numbers it read still stand, and raises only those,
+so a notice taken back while it was away never rings. Notices keep the numbers of the changes
 they are, so a number read from `ChangesToAfter` resumes `Notices`. Something off the network
 follows the rows themselves, `seq`, `change/<seq>`, `notice/<recipient>/<seq>`,
 `live-notice/<recipient>/<seq counted down>` and `received/<account>`, which the contract's
@@ -78,7 +80,7 @@ withdrawal joins as `quiet`.
 - `Register`: a program, for itself.
 - `Received` (the op): an account, for itself.
 - `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
-- `Notices`, `LiveNotices` and `Received` are not answered to anyone: only to a key identity says acts as
+- `Notices`, `LiveNotices`, `Standing` and `Received` are not answered to anyone: only to a key identity says acts as
   the recipient or reads as it, to the program whose own account the recipient is, and to the
   chain. `Notice` is answered to those and to the program whose object the notice is about.
 - Every other query is answered to anyone.

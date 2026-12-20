@@ -160,6 +160,13 @@ pub enum Query {
     #[reads(tables::RECEIVED)]
     #[tool_query(description = "The change number through which one account has received its notices; null for one that never recorded any. Answered as Notices is.", example = crate::examples::received)]
     Received { account: AccountNumber },
+    #[ask(Reply::Standing(Vec<u64>))]
+    #[reads(tables::LIVE_NOTICES)]
+    #[tool_query(description = "Which of the given notice numbers of one account still stand, in the order asked: each whose relation no later change withdrew or transferred out. A reader catching up on Notices raises only these, so a notice taken back while it was away never rings. Answered as Notices is.", example = crate::examples::standing)]
+    Standing {
+        recipient: AccountNumber,
+        seqs: Vec<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -172,6 +179,7 @@ pub enum Reply {
     Notice(Option<Notice>),
     Head(u64),
     Received(Option<u64>),
+    Standing(Vec<u64>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {

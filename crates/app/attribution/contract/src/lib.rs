@@ -200,6 +200,11 @@ pub enum Query {
     Received {
         account: AccountNumber,
     } = 12,
+    /// Which of these notices of one account still stand: those no later change withdrew.
+    Standing {
+        recipient: AccountNumber,
+        seqs: Vec<u64>,
+    } = 13,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -211,6 +216,7 @@ pub enum Reply {
     Notice(Option<Box<Notice>>) = 5,
     Head(u64) = 6,
     Received(Option<u64>) = 7,
+    Standing(Vec<u64>) = 8,
 }
 
 pub mod tables {

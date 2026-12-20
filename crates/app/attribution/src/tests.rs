@@ -992,6 +992,15 @@ fn the_notifications_interface_is_this_programs_own_wire() {
         asked(role::Query::Received { account: 1 }),
         role::Reply::Received(None)
     );
+    let standing = |seqs: Vec<u64>| role::Query::Standing { recipient: 1, seqs };
+    assert_eq!(
+        abi::encode(&standing(vec![seq])),
+        abi::encode(&Query::Standing {
+            recipient: 1,
+            seqs: vec![seq]
+        })
+    );
+    assert_eq!(asked(standing(vec![seq])), role::Reply::Standing(vec![seq]));
     assert_eq!(role::tables::SEQ.key(), b"seq".to_vec());
     assert!(role::tables::CHANGES.key(&seq).starts_with(b"change/"));
     assert!(role::tables::RECEIVED.key(&1u64).starts_with(b"received/"));
@@ -1034,5 +1043,37 @@ fn an_account_records_how_far_it_received_its_notices_forward_only_and_reads_it_
         Origin::Program(LISTENER.into()),
     ] {
         assert_eq!(read(origin).unwrap_err().code, code::UNAUTHORIZED);
+    }
+}
+
+#[test]
+fn a_reader_asks_which_of_its_notices_still_stand_and_is_answered_alone() {
+    let chain = chain();
+    let alert = || vec![noted(1, Some(Strength::Alert))];
+    tell(&chain, telling("t", 1, Actor::System, alert()));
+    tell(&chain, telling("u", 1, Actor::System, alert()));
+    tell(&chain, telling("t", 2, Actor::Account(1), Vec::new()));
+    let told = notices_after(&chain, 1, 0);
+    let seqs: Vec<u64> = told.iter().map(|notice| notice.change.seq).collect();
+    let [taken_back, kept, withdrawal] = seqs[..] else {
+        panic!("{seqs:?}")
+    };
+    let ask = |origin, seqs| {
+        let asked = Query::Standing { recipient: 1, seqs };
+        asked_by(&chain, origin, asked)
+    };
+    assert_eq!(
+        ask(signed(ADA), vec![withdrawal, kept, taken_back, 999]).unwrap(),
+        Reply::Standing(vec![kept]),
+        "only the notice no later change withdrew stands, in the order asked"
+    );
+    for origin in [
+        signed(b"a key of no account"),
+        Origin::Program(LISTENER.into()),
+    ] {
+        assert_eq!(
+            ask(origin, vec![kept]).unwrap_err().code,
+            code::UNAUTHORIZED
+        );
     }
 }

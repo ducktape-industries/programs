@@ -1,6 +1,6 @@
 //! The one notification stream: for each reader, its notices in the notifications record, each
-//! handed to the host as `notify.change`, new only where its strength tells the person, and worded
-//! as conversations' Label names its item.
+//! handed to the host as `notify.change`, new only where its strength tells the person and, caught
+//! up on, it still stands and no device received it; worded as conversations' Label names its item.
 use std::collections::{BTreeMap, BTreeSet};
 
 use attribution::{Attribution, Change, Kind, Notice, PageRequest, Reason, Strength};
@@ -18,7 +18,7 @@ use crate::model::told_the_person;
 #[cfg(test)]
 mod tests;
 
-fn since_key(account: u64) -> String {
+pub(crate) fn since_key(account: u64) -> String {
     format!("stream/{account}")
 }
 
@@ -250,15 +250,21 @@ async fn read_stream(
     let passed = since.unwrap_or(0);
     let catching_up = matches!(wanted, Wanted::Whole);
     let following = !(away || catching_up);
-    let read = match (wanted, since) {
-        (Wanted::Whole, None) => live_now(host, account).await?,
-        (Wanted::Whole, Some(since)) => notices_after(host, account, since).await?,
-        (Wanted::Seqs(seqs), _) => notices_numbered(host, passed, seqs).await?,
+    let (read, untold) = match (wanted, since) {
+        (Wanted::Whole, None) => (live_now(host, account).await?, None),
+        (Wanted::Whole, Some(since)) => {
+            let (read, untold) = notices_after(host, account, since).await?;
+            (read, Some(untold))
+        }
+        (Wanted::Seqs(seqs), _) => (notices_numbered(host, passed, seqs).await?, None),
     };
     let nothing_new = read.is_empty();
     let newest = read.iter().map(|told| told.change.seq).max();
     for told in read {
-        let worded = notice_of(host, following, &told, first_run, false).await;
+        let seq = told.change.seq;
+        let untold_elsewhere = untold.as_ref().is_none_or(|untold| untold.contains(&seq));
+        let may_raise = !first_run & untold_elsewhere;
+        let worded = notice_of(host, following, &told, may_raise, false).await;
         match worded {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
@@ -324,7 +330,7 @@ async fn sweep_page(
         .await?;
     let mut notices = Vec::new();
     for told in &read.items {
-        match notice_of(host, false, told, true, true).await {
+        match notice_of(host, false, told, false, true).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
@@ -388,9 +394,12 @@ async fn notices_after(
     host: &Host,
     account: u64,
     since: u64,
-) -> Result<Vec<Notice>, view::host::Error> {
+) -> Result<(Vec<Notice>, BTreeSet<u64>), view::host::Error> {
+    let received = host.query(attribution::ask::Received { account }).await?;
+    let received = received.unwrap_or(0);
     let mut page = PageRequest::default();
     let mut told = Vec::new();
+    let mut untold = BTreeSet::new();
     loop {
         let read = host
             .query(attribution::ask::Notices {
@@ -399,15 +408,37 @@ async fn notices_after(
                 page,
             })
             .await?;
+        let added = (read.items.iter()).filter(|told| matches!(told.change.kind, Kind::Added));
+        let unreceived = added
+            .map(|told| told.change.seq)
+            .filter(|seq| *seq > received);
+        untold.extend(standing(host, account, unreceived.collect()).await?);
         told.extend(read.items);
         let Some(next) = read.next else {
-            return Ok(told);
+            return Ok((told, untold));
         };
         page = PageRequest {
             after: Some(next),
             limit: None,
         };
     }
+}
+
+pub(crate) async fn standing(
+    host: &Host,
+    account: u64,
+    seqs: Vec<u64>,
+) -> Result<BTreeSet<u64>, view::host::Error> {
+    if seqs.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let standing = host
+        .query(attribution::ask::Standing {
+            recipient: account,
+            seqs,
+        })
+        .await?;
+    Ok(standing.into_iter().collect())
 }
 
 async fn notices_numbered(
@@ -428,7 +459,7 @@ async fn notice_of(
     host: &Host,
     following: bool,
     told: &Notice,
-    first_run: bool,
+    may_raise: bool,
     sweeping: bool,
 ) -> Result<Option<NoticeOfChange>, view::host::Error> {
     let change = &told.change;
@@ -457,7 +488,7 @@ async fn notice_of(
         return Ok(None);
     };
     let (item, title) = (at.item, at.title);
-    let fresh = told_the_person(told, !following) & !first_run & !sweeping;
+    let fresh = told_the_person(told, !following) & may_raise;
     let said = match a_message {
         true => said(host, &source.id).await?,
         false => None,

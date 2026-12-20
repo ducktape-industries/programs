@@ -692,3 +692,13 @@ pub(crate) fn received_by(ctx: &QueryCtx, account: AccountNumber) -> Result<Opti
     Reader::asking(ctx)?.reads(account)?;
     RECEIVED.get(ctx, &account)
 }
+
+pub(crate) fn standing(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    seqs: Vec<u64>,
+) -> Result<Vec<u64>, Error> {
+    Reader::asking(ctx)?.reads(recipient)?;
+    let stands = |seq: &u64| LIVE_NOTICES.has(ctx, &(recipient, newest_first(*seq)));
+    Ok(seqs.into_iter().filter(stands).collect())
+}

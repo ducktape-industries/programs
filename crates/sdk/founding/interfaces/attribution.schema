@@ -1017,6 +1017,11 @@
               12,
               "Received",
               "Query__Received"
+            ],
+            [
+              13,
+              "Standing",
+              "Query__Standing"
             ]
           ]
         }
@@ -1236,6 +1241,25 @@
       }
     ],
     [
+      "Query__Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "seqs",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reason",
       {
         "enum": {
@@ -1444,6 +1468,11 @@
               7,
               "Received",
               "Reply__Received"
+            ],
+            [
+              8,
+              "Standing",
+              "Reply__Standing"
             ]
           ]
         }
@@ -1540,6 +1569,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Relations>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Standing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -1921,6 +1962,19 @@
       {
         "sequence": {
           "elements": "Update",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

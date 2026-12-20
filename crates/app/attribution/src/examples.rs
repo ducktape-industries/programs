@@ -167,3 +167,10 @@ pub(crate) fn received_through() -> Op {
 pub(crate) fn received() -> Query {
     Query::Received { account: 17 }
 }
+
+pub(crate) fn standing() -> Query {
+    Query::Standing {
+        recipient: 17,
+        seqs: vec![41, 42],
+    }
+}

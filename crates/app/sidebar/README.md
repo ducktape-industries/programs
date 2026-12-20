@@ -28,7 +28,12 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   notice is new, a banner, only where its strength tells the person (`model::told_the_person`, the
   rule Desk's rows follow too): `ring` and `alert` are; `present` is while it is followed as it
   happens, and is passed over when caught up on or read for another account; `quiet` is filed
-  read. A notice its program will not word for the reader (it refuses
+  read. Caught up on after the last change it read, a notice is new only while it still stands
+  (attribution's `Standing` over each page's numbers) and is past the change through which the
+  account's devices received their notices (`Received`), so a notice taken back meanwhile, or
+  already shown on another device, is filed read. This device's own `Received` never passes the
+  place its notifier already kept (Desk tells it from that place, below), so the gate is decided
+  only by what other devices showed, never by how this device's views race. A notice its program will not word for the reader (it refuses
   the reader the place or the message) is passed and the reader's place moves past it; one the
   host or node did not answer, or that its program says is behind (`stale`, `not_yet`), keeps
   the place for the next move. A message's notice is filed only when it addresses the reader
@@ -139,7 +144,9 @@ task 1631). Only the copy that files notices (`slot.windows`, below) reads them:
 `Notices` to the session's account after Desk's point, a page at a time, as a standing question
 that the next block with a new notice answers again. A notice raises a row when it adds a
 relation at `ring` or `alert`, or at `present` while Desk follows as it happens, not on the pages
-it catches up on after it loads; a `quiet` one, a withdrawal or a transfer raises none. Its item
+it catches up on after it loads; a `quiet` one, a withdrawal or a transfer raises none. On a page
+it catches up on, only notices that still stand raise a row (attribution's `Standing`), so one
+taken back while Desk was away raises none. Its item
 is the one the sidebar's notifier files it under (`notifier::filed`: the program of the place its
 object sits at and the item that place's label names), read through the renames and folded by
 its program's items as any row is. A notice about an item already a row adds nothing, and after
@@ -147,10 +154,12 @@ each page Desk moves its point to the page's last notice, so a row the person re
 until a later notice. A notice the host or node did not answer keeps the point where it was for
 the next page, as the notifier keeps its place; one its program will not word is passed. With no
 point yet, Desk reads attribution's `Head` and starts after it, so a first launch takes in only
-what comes from then on. Each time a page moves the point, Desk tells attribution, as the
-account, that its notices are received through it (`Received { through }`, forward only), so the
-push sender wakes no other device for what this device took in; starting at `Head` tells nothing,
-since nothing was shown. Nothing else raises a row by itself: not the centre's unread list, and
+what comes from then on. Desk also tells attribution, as the account, how far this device has
+shown the account's notices: the sidebar's notifier keeps its place (`stream/<account>`) only after
+it has handed every notice up to it to the host, and each time that place moves on, the copy that
+files notices sends `Received { through: place }`, forward only, so the push sender wakes no other
+device for what this device showed. The first place Desk sees after it starts or the account
+changes tells nothing, and a page Desk takes in tells nothing by itself. Nothing else raises a row by itself: not the centre's unread list, and
 not an entry filed in Workspace.
 
 Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and

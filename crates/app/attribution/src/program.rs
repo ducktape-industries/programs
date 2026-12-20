@@ -6,7 +6,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use crate::rules::{
     attribute, change_at, changes, changes_of, changes_to, changes_to_after, head, index,
     index_notices, live_notices, live_to, migrate, notice, notices, received, received_by,
-    register, registered, relations, report,
+    register, registered, relations, report, standing,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -77,6 +77,9 @@ impl Program for Attribution {
             Query::Notice { seq } => Ok(Reply::Notice(notice(ctx, seq)?)),
             Query::Head => Ok(Reply::Head(head(ctx)?)),
             Query::Received { account } => Ok(Reply::Received(received_by(ctx, account)?)),
+            Query::Standing { recipient, seqs } => {
+                Ok(Reply::Standing(standing(ctx, recipient, seqs)?))
+            }
         }
     }
 }
