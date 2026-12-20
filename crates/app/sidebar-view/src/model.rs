@@ -1,6 +1,6 @@
 //! Desk's rows as one state machine: what the store holds, what each opening, notice the person was
 //! told, program's titles, endings and items, star, clear and placing by hand do to them, and the
-//! order they show in. The view hands it the host's events and writes what it answers.
+//! order and groups they show in. The view hands it the host's events and writes what it answers.
 use std::collections::{BTreeMap, BTreeSet};
 
 use attribution::{Kind, Notice, Strength};
@@ -17,9 +17,22 @@ pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";
 pub(crate) const RETIRED: [&str; 4] = ["group/", "in/", "pushed/", "arrived"];
 
-/// One row the user has: an item they opened, or one a notice pushed to them.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize)]
+/// One row the user has, an item they opened or a notice pushed, with the Desk group it sits in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OpenItem {
+    pub(crate) program: String,
+    pub(crate) item: String,
+    pub(crate) title: String,
+    pub(crate) place: u64,
+    pub(crate) favourite: bool,
+    pub(crate) pushed: bool,
+    #[serde(default)]
+    pub(crate) group: Option<String>,
+}
+
+/// A row as this device's store kept it under `open/` before Desk followed the account.
+#[derive(BorshSerialize, BorshDeserialize)]
+pub(crate) struct KeptRow {
     pub(crate) program: String,
     pub(crate) item: String,
     pub(crate) title: String,
@@ -28,7 +41,25 @@ pub(crate) struct OpenItem {
     pub(crate) pushed: bool,
 }
 
+impl From<KeptRow> for OpenItem {
+    fn from(kept: KeptRow) -> Self {
+        OpenItem {
+            program: kept.program,
+            item: kept.item,
+            title: kept.title,
+            place: kept.place,
+            favourite: kept.favourite,
+            pushed: kept.pushed,
+            group: None,
+        }
+    }
+}
+
 impl OpenItem {
+    pub(crate) fn shown_group(&self) -> Option<&str> {
+        self.group.as_deref().filter(|_| !self.favourite)
+    }
+
     pub(crate) fn shown_title(&self) -> String {
         match self.title.is_empty() {
             true => self.item.clone(),
@@ -175,6 +206,7 @@ impl Rows {
             place: self.next_place(),
             favourite: false,
             pushed: false,
+            group: None,
         };
         Writes {
             open: vec![(key, row)],
@@ -206,9 +238,9 @@ impl Rows {
             }
             (None, true) => {}
             (None, false) => {
-                let place = match &taken_over {
-                    Some((_, frame)) => frame.place,
-                    None => self.next_place(),
+                let (place, group) = match &taken_over {
+                    Some((_, frame)) => (frame.place, frame.group.clone()),
+                    None => (self.next_place(), None),
                 };
                 let item = OpenItem {
                     program,
@@ -217,6 +249,7 @@ impl Rows {
                     place,
                     favourite: false,
                     pushed: false,
+                    group,
                 };
                 writes.open.push((key, item));
             }
@@ -460,6 +493,7 @@ impl Rows {
                 place,
                 favourite: false,
                 pushed: false,
+                group: None,
             };
             place += 1;
             writes.open.push((key, row));
@@ -483,6 +517,7 @@ impl Rows {
                 place: self.next_place(),
                 favourite: true,
                 pushed: false,
+                group: None,
             },
         };
         Writes {
@@ -537,17 +572,26 @@ impl Rows {
         };
         let held = keys.remove(from);
         keys.insert(to, held);
+        let joins = match favourite {
+            true => self.open[key].group.clone(),
+            false => self.open[onto].group.clone(),
+        };
         let mut lowest_free: Option<u64> = None;
-        for (key, kept) in keys.into_iter().zip(places) {
+        for (at, kept) in keys.into_iter().zip(places) {
             let place = lowest_free.map_or(kept, |lowest_free| kept.max(lowest_free));
             lowest_free = Some(place + 1);
-            let item = &self.open[key.as_str()];
-            if item.place != place {
-                let moved = OpenItem {
-                    place,
-                    ..item.clone()
-                };
-                writes.open.push((key.clone(), moved));
+            let item = &self.open[at.as_str()];
+            let group = match at.as_str() == key {
+                true => joins.clone(),
+                false => item.group.clone(),
+            };
+            let moved = OpenItem {
+                place,
+                group,
+                ..item.clone()
+            };
+            if moved != *item {
+                writes.open.push((at.clone(), moved));
             }
         }
         writes
@@ -572,15 +616,21 @@ impl Rows {
     }
 
     pub(crate) fn shown(&self) -> Vec<(&String, &OpenItem)> {
-        let mut shown: Vec<_> = self.open.iter().collect();
-        shown.sort_by(|(left_key, left), (right_key, right)| {
-            right
-                .favourite
-                .cmp(&left.favourite)
-                .then(left.place.cmp(&right.place))
-                .then(left_key.cmp(right_key))
-        });
-        shown
+        let mut firsts: BTreeMap<&str, (u64, &String)> = BTreeMap::new();
+        for (key, row) in &self.open {
+            if let Some(group) = row.shown_group() {
+                let first = firsts.entry(group).or_insert((row.place, key));
+                *first = (*first).min((row.place, key));
+            }
+        }
+        let mut shown: Vec<_> = (self.open.iter())
+            .map(|(key, row)| {
+                let first = (row.shown_group()).map_or((row.place, key), |group| firsts[group]);
+                ((!row.favourite, first, row.place, key), (key, row))
+            })
+            .collect();
+        shown.sort_unstable_by_key(|(order, _)| *order);
+        shown.into_iter().map(|(_, shown)| shown).collect()
     }
 }
 

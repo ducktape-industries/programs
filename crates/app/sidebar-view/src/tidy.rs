@@ -1,6 +1,6 @@
 //! Tidy: Desk's unstarred rows asked, in a new quickchat, of the agent the person picked, and the
 //! first desk-tidy answer that agent writes there applied once across devices as Desk's own remove
-//! and one order edit, with Undo while the rows it changed stand as it left them.
+//! and one group edit, with Undo while the rows it changed stand as it left them.
 #[cfg(test)]
 mod tests;
 
@@ -54,13 +54,29 @@ impl Tidying {
     }
 }
 
-/// An agent's tidy: the request's row numbers to keep, in their new order, and to take off Desk.
+/// An agent's tidy: the rows to take off Desk and, if it names groups, every sent row's group.
 #[derive(Debug, Default, PartialEq, Eq, Deserialize)]
 pub(crate) struct Answer {
     #[serde(default)]
-    pub(crate) order: Vec<usize>,
+    pub(crate) groups: Option<Vec<Group>>,
     #[serde(default)]
     pub(crate) remove: Vec<usize>,
+}
+
+/// One group of an answer: its name and the request's row numbers in it.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+pub(crate) struct Group {
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) rows: Vec<usize>,
+}
+
+impl Group {
+    fn name(&self) -> Option<&str> {
+        let name = self.name.trim();
+        let one_line = !name.is_empty() & !name.contains(['\n', '\r']);
+        one_line.then_some(name)
+    }
 }
 
 /// What one of the agent's messages in the quickchat says to Tidy.
@@ -100,18 +116,23 @@ fn first_sentence(text: &str) -> String {
     text[..ends].trim().to_owned()
 }
 
-pub(crate) fn request(links: &[String]) -> String {
+pub(crate) fn request(rows: &[(String, Option<String>)]) -> String {
     let mut text = String::from(
-        "Tidy my Desk. These are its unstarred rows, numbered, each by its item's link. Read each \
-         item from its link (a finished task, a merged or closed change, an archived room and the \
-         like), then answer with a sentence or two on why and one code block whose language is \
-         `desk-tidy`, holding JSON: `order`, the numbers of the rows to keep in their new order, \
-         and `remove`, the numbers of the rows to take off Desk. Rows named in neither stay after \
-         the ordered ones as they are; starred rows are not listed and stay where they are.\n\n\
-         ```desk-tidy\n{\"order\": [2, 1], \"remove\": [3]}\n```\n",
+        "Tidy my Desk. These are its unstarred rows, numbered, each by its item's link and the \
+         group it is in now, if any. Read each item from its link, then answer with a sentence or \
+         two on why and one code block whose language is `desk-tidy`, holding JSON: `remove`, the \
+         numbers of the rows to take off Desk (a finished task, a merged or closed change, an \
+         archived room and the like), and `groups`, the rows that stay sorted into groups by what \
+         they are about, each a one-line `name` and its `rows`. `groups` is the whole new grouping: \
+         a listed row in no group and not removed leaves its group. Desk keeps its own order, so \
+         give none; starred rows are not listed and stay as they are.\n\n\
+         ```desk-tidy\n{\"groups\": [{\"name\": \"Release\", \"rows\": [1, 4]}], \"remove\": [3]}\n```\n",
     );
-    for (at, link) in links.iter().enumerate() {
+    for (at, (link, group)) in rows.iter().enumerate() {
         text.push_str(&format!("\n{}. {link}", at + 1));
+        if let Some(group) = group {
+            text.push_str(&format!(" (group: {group})"));
+        }
     }
     text
 }
@@ -147,33 +168,31 @@ impl Rows {
             unstarred.then_some(key)
         };
         let removed: BTreeSet<&String> = answer.remove.iter().filter_map(&standing).collect();
-        let kept: Vec<&String> = (self.unstarred().into_iter())
-            .map(|(key, _)| key)
-            .filter(|key| !removed.contains(key))
-            .collect();
-        let mut places: Vec<u64> = (kept.iter())
-            .map(|key| self.open[key.as_str()].place)
-            .collect();
-        places.sort_unstable();
-        let mut order: Vec<&String> = Vec::new();
-        let asked = answer.order.iter().filter_map(&standing);
-        for key in asked.chain(kept.iter().copied()) {
-            let placed_already = order.contains(&key) | removed.contains(key);
-            if !placed_already {
-                order.push(key);
-            }
-        }
         let mut writes = Writes {
-            dropped: removed.into_iter().cloned().collect(),
+            dropped: removed.iter().map(|key| (*key).clone()).collect(),
             ..Writes::default()
         };
-        for (key, place) in order.into_iter().zip(places) {
+        let Some(groups) = &answer.groups else {
+            return writes;
+        };
+        let mut grouped: BTreeMap<&String, &str> = BTreeMap::new();
+        for group in groups {
+            let Some(name) = group.name() else {
+                continue;
+            };
+            for key in group.rows.iter().filter_map(&standing) {
+                grouped.entry(key).or_insert(name);
+            }
+        }
+        let regrouped = (1..=sent.len()).filter_map(|number| standing(&number));
+        for key in regrouped.filter(|key| !removed.contains(key)) {
             let row = &self.open[key.as_str()];
-            if row.place != place {
+            let group = grouped.get(key).map(|name| (*name).to_owned());
+            if row.group != group {
                 writes.open.push((
                     key.clone(),
                     OpenItem {
-                        place,
+                        group,
                         ..row.clone()
                     },
                 ));
@@ -183,10 +202,10 @@ impl Rows {
     }
 }
 
-type Standing = Option<(u64, bool)>;
+type Standing = Option<(u64, bool, Option<String>)>;
 
 fn standing(row: Option<&OpenItem>) -> Standing {
-    row.map(|row| (row.place, row.favourite))
+    row.map(|row| (row.place, row.favourite, row.group.clone()))
 }
 
 /// A tidy applied here: its agent, the rows it took off, those it changed as they were and as it left them.
@@ -530,18 +549,19 @@ impl Sidebar {
     }
 
     fn ask_tidy(&mut self, tidying: Tidying, cx: &mut Context<Self>) {
-        let links: Vec<String> = (tidying.sent.iter())
+        let rows: Vec<(String, Option<String>)> = (tidying.sent.iter())
             .map(|key| {
                 let link =
                     item_of(key).and_then(|(program, item)| self.listed_link(&program, &item));
-                link.unwrap_or_default()
+                let group = self.rows.open.get(key).and_then(|row| row.group.clone());
+                (link.unwrap_or_default(), group)
             })
             .collect();
         let asked = quickchat_ask::ask(
             cx.host(),
             tidying.agent,
             Some(tidying.ask.clone()),
-            request(&links),
+            request(&rows),
         );
         let ask = tidying.ask;
         self.tidy.asking = Some(cx.land(

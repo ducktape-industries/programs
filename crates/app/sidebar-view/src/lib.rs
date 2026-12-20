@@ -40,7 +40,7 @@ use view::prelude::*;
 use view::store::Store;
 use view::{Point, Task, TextField};
 
-use model::{Kept, NOTICED, OPEN, OpenItem, RETIRED, Rows, Writes};
+use model::{Kept, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, Rows, Writes};
 use resources::{Line, Mark, Picked};
 use shape::{Read, Shape};
 use workspace::{Held, Holder, Landing};
@@ -552,7 +552,10 @@ impl Sidebar {
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let shape = Shape::read(&store).await;
-            let kept = kept_under::<OpenItem>(&store, OPEN).await;
+            let kept: BTreeMap<String, OpenItem> = (kept_under::<KeptRow>(&store, OPEN).await)
+                .into_iter()
+                .map(|(key, row)| (key, row.into()))
+                .collect();
             let noticed = store.get::<u64>(NOTICED).await.ok().flatten();
             let asked = store.get::<String>(tidy::ASKED).await.ok().flatten();
             for retired in RETIRED {

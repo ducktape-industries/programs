@@ -134,7 +134,7 @@ owner: a row is added only by an opening the host tells (`slot.showing_from`, or
 from an app that predates it) other than the sidebar's own looks, a notice the person was told
 (below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
 line's menu, taken over only by an
-opening that turns a pane away from the row's item (the new item takes its place; a starred row
+opening that turns a pane away from the row's item (the new item takes its place and its Desk group; a starred row
 stays, and the new item gets a row of its own), renamed only by a
 retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
 the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program's
@@ -197,11 +197,14 @@ under a former id. A refused read leaves them unheard, logged, until the next bl
 or a reopened node link (`program.changes`) asks again. Openings and stars still land meanwhile,
 each under the id Desk can read then, and fold once the renames are heard.
 
-Desk's rows follow the reader across the account's approved devices. Each row is three fields
+Desk's rows follow the reader across the account's approved devices. Each row is four fields
 of the sidebar's shared settings, kept sealed in the sidebar's personal Files folder through
 files-sealed's `settings` (see its README): `desk/row/<hex program>.<hex item>` (program, item
 and title, the title as its view, a notice or its program's notifier last gave it),
-`desk/star/…` and `desk/place/…`, so a star on one device never undoes a move on another. The
+`desk/star/…`, `desk/place/…` and `desk/group/…` (the name of the Desk group the row sits in;
+absent, it sits in none), so a star on one device never undoes a move on another. A group is
+only the rows that name it: there is no list of groups, and one goes when its last row leaves it.
+The fields go together whenever a row leaves Desk. The
 rows this device kept under `open/<hex program>.<hex item>` before are offered once as first
 values, which never replace a row the account already holds. A row's dot is the centre's: it
 shows while `slot.unread` names the row's item.
@@ -211,9 +214,10 @@ chevron beside Tidy, among harness's `Askable` agents, kept in the shared field 
 account number); with none kept, pressing Tidy opens that picker first, and no agent is assumed.
 Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`, which
 opens a new quickchat the sidebar then opens. The request numbers each unstarred row by its item's
-duck link, with no titles since a quickchat is not sealed, and asks for one code block whose
-language is `desk-tidy`, holding JSON `{"order": [numbers kept, in their new order], "remove":
-[numbers to take off]}`. Until it is applied or stopped, the shared text field `desk/tidying` is
+duck link and the group it is in now, with no titles since a quickchat is not sealed, and asks
+for one code block whose language is `desk-tidy`, holding JSON `{"groups": [{"name": …,
+"rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks for no order: Desk keeps its
+own. Until it is applied or stopped, the shared text field `desk/tidying` is
 the one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once
 opened and `sent` (the row keys, in the request's numbering). Every device shows the record
 under Desk's head, and any of them stops it with Tidy; the rest is the pressing device's alone. It
@@ -225,8 +229,12 @@ read when the record changes and when conversations' changes name its conversati
 message of the record's agent that holds a `desk-tidy` block is applied in the same shared edit
 that clears the record; a message without one shows its first sentence under the head and the
 record stays. An answer touches only rows it was sent that are still on Desk and unstarred: each removed
-one goes as its × takes it (closing its open panes), the ordered ones take the section's places in
-the order given, and the rest follow as they were, so a row removed meanwhile never comes back.
+one goes as its × takes it (closing its open panes), so a row removed meanwhile never comes back.
+An answer with `groups` gives every sent row its group: a row in a group joins it (the first group
+naming it, and removal wins), and a sent row in none and not removed leaves its group. A name is
+trimmed, and a group whose name is blank or holds a line break is ignored whole. An answer
+without `groups`, such as one in the shape before groups (`order` and `remove`), leaves groups as
+they are and its `order` is not read.
 Undo, on the device that pressed Tidy, writes back the rows it changed, and goes once any row moves
 otherwise. Pressing Tidy while it is tidying clears the record.
 
@@ -251,8 +259,10 @@ device says it. So are the `pushed/` marks and the `arrived` point of the unread
 Workspace arrivals that raised rows before only notices did. A row's section is whether it is starred.
 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
-pinned first, then the rest in the order they came, a row dragged onto another of its section
-taking its place. Its head folds it (kept in the store) and, while an
+pinned first, then the rest in the order they came, each group gathered under its muted name
+where its first row comes. A row dragged onto another of its section takes its place and, when
+unstarred, that row's group (none when that row has none). A starred row draws outside its group
+and goes back into it when unstarred. Its head folds it (kept in the store) and, while an
 unstarred row is there, offers Tidy and Clear. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down

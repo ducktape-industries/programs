@@ -12,7 +12,7 @@ use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 use view::wire::manifest::Manifest;
 
-use crate::model::{OpenItem, Rows, Writes, open_key, told_the_person};
+use crate::model::{KeptRow, OpenItem, Rows, Writes, open_key, told_the_person};
 use crate::notifier::Filed;
 use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
@@ -486,6 +486,7 @@ fn starred_rows_come_first_then_the_order_they_were_opened() {
         place,
         favourite,
         pushed: false,
+        group: None,
     };
     rows.open
         .insert(open_key("chat", "a"), item("chat", "a", 0, false));
@@ -499,6 +500,91 @@ fn starred_rows_come_first_then_the_order_they_were_opened() {
         .map(|(_, item)| item.item.as_str())
         .collect();
     assert_eq!(order, ["b", "a", "c"]);
+}
+
+fn grouped_desk(rows: &[(&str, u64, bool, Option<&str>)]) -> Rows {
+    let mut desk = Rows::default();
+    for (item, place, favourite, group) in rows {
+        let row = OpenItem {
+            program: "chat".into(),
+            item: (*item).into(),
+            title: String::new(),
+            place: *place,
+            favourite: *favourite,
+            pushed: false,
+            group: group.map(str::to_owned),
+        };
+        desk.open.insert(open_key("chat", item), row);
+    }
+    desk
+}
+
+fn shown_groups(rows: &Rows) -> Vec<(&str, Option<&str>)> {
+    (rows.shown().into_iter())
+        .map(|(_, row)| (row.item.as_str(), row.shown_group()))
+        .collect()
+}
+
+#[test]
+fn a_group_shows_at_its_first_rows_place_and_a_starred_row_outside_its_group() {
+    let rows = grouped_desk(&[
+        ("a", 0, false, None),
+        ("b", 1, false, Some("Release")),
+        ("c", 2, false, None),
+        ("d", 3, false, Some("Release")),
+        ("e", 4, true, Some("Release")),
+    ]);
+    assert_eq!(
+        shown_groups(&rows),
+        [
+            ("e", None),
+            ("a", None),
+            ("b", Some("Release")),
+            ("d", Some("Release")),
+            ("c", None),
+        ]
+    );
+}
+
+#[test]
+fn a_row_placed_onto_a_row_of_another_group_joins_it_and_onto_an_ungrouped_row_leaves_its_own() {
+    let mut rows = grouped_desk(&[
+        ("a", 0, false, None),
+        ("b", 1, false, Some("Release")),
+        ("c", 2, false, None),
+        ("d", 3, false, Some("Release")),
+    ]);
+    let key = |item: &str| open_key("chat", item);
+    let writes = rows.placed(&key("c"), &key("b"));
+    applied(&mut rows, writes);
+    assert_eq!(
+        shown_groups(&rows),
+        [
+            ("a", None),
+            ("c", Some("Release")),
+            ("b", Some("Release")),
+            ("d", Some("Release")),
+        ]
+    );
+    let writes = rows.placed(&key("d"), &key("a"));
+    applied(&mut rows, writes);
+    assert_eq!(
+        shown_groups(&rows),
+        [
+            ("d", None),
+            ("a", None),
+            ("c", Some("Release")),
+            ("b", Some("Release")),
+        ]
+    );
+}
+
+#[test]
+fn a_frame_turning_to_another_item_hands_its_group_to_the_row_that_takes_its_place() {
+    let mut rows = grouped_desk(&[("a", 0, false, Some("Release")), ("b", 1, false, None)]);
+    let writes = rows.opened(&turned("chat", "a", "c", "#c"));
+    applied(&mut rows, writes);
+    assert_eq!(shown_groups(&rows), [("c", Some("Release")), ("b", None)]);
 }
 
 #[test]
@@ -562,6 +648,7 @@ fn rows_kept_on_one_place_are_placed_apart_when_one_is_dragged_onto_the_other() 
         place: 5,
         favourite: false,
         pushed: false,
+        group: None,
     };
     rows.open.insert(open_key("chat", "a"), item("a"));
     rows.open.insert(open_key("chat", "b"), item("b"));
@@ -720,6 +807,69 @@ fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
     });
     assert_eq!(shown, ["b", "c", "a"]);
     assert!(view.read(|sidebar| sidebar.drag.is_none()));
+}
+
+#[test]
+fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_one_joins_it() {
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    let openings = openings(&cx);
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    for item in ["a", "b", "c", "d"] {
+        openings.send(opened(0, "chat", item, &format!("#{item}")));
+    }
+    cx.run_until_parked();
+    let key = |item: &str| open_key("chat", item);
+    let tidy: crate::tidy::Answer = serde_json::from_str(
+        r#"{"groups": [{"name": "Release", "rows": [1, 3]}, {"name": "Review", "rows": [2]}]}"#,
+    )
+    .unwrap();
+    let sent = vec![key("a"), key("b"), key("c")];
+    cx.update(&view, |sidebar, _, cx| {
+        let writes = sidebar.rows.tidied(&sent, &tidy);
+        sidebar.write(writes, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("desk-group-Release").is_some());
+    assert!(cx.find("desk-group-Review").is_some());
+    let group =
+        |cx: &TestAppContext, item: &str| shared_row(cx, &key(item)).and_then(|row| row.group);
+    assert_eq!(
+        group(&cx, "a").as_deref(),
+        Some("Release"),
+        "the group is the account's, shared"
+    );
+    assert_eq!(
+        group(&cx, "d"),
+        None,
+        "a row the tidy was not sent keeps none"
+    );
+    let shown = |view: &view::Entity<Sidebar>| {
+        view.read(|sidebar| {
+            (sidebar.rows.shown().into_iter())
+                .map(|(_, item)| item.item.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(shown(&view), ["a", "c", "b", "d"]);
+    for (at, item) in ["a", "c", "b", "d"].iter().enumerate() {
+        let top = 30. * at as f32;
+        cx.simulate_bounds(&format!("bounds-{}", key(item)), (0., top), (200., 30.));
+    }
+    let at = |row: usize| view::Point {
+        x: view::px(100.),
+        y: view::px(15. + 30. * row as f32),
+    };
+    cx.simulate_mouse_down(&format!("row-{}", key("d")), press(at(3)));
+    cx.simulate_mouse_move(&format!("row-{}", key("c")), moved(at(1)));
+    cx.run_until_parked();
+    cx.simulate_mouse_up(&format!("row-{}", key("c")), release(at(1)));
+    cx.run_until_parked();
+    assert_eq!(shown(&view), ["a", "d", "c", "b"]);
+    assert_eq!(group(&cx, "d").as_deref(), Some("Release"));
 }
 
 #[test]
@@ -1455,7 +1605,7 @@ fn a_room_its_program_tells_ended_leaves_open_and_the_store() {
 #[test]
 fn a_key_seated_after_the_sidebar_opened_reads_that_keys_rows() {
     use view::methods::{HostSession, Session};
-    let item = |program: &str, item: &str, title: &str| OpenItem {
+    let item = |program: &str, item: &str, title: &str| KeptRow {
         program: program.into(),
         item: item.into(),
         title: title.into(),
@@ -3135,7 +3285,7 @@ fn rows_read_from_the_store_after_their_program_answered_fold_as_they_load() {
         signer: signer.into(),
         ..Session::default()
     };
-    let row = |item: &str| OpenItem {
+    let row = |item: &str| KeptRow {
         program: "pages".into(),
         item: item.into(),
         title: "Spec".into(),
@@ -3192,6 +3342,7 @@ fn shared_row(cx: &TestAppContext, key: &str) -> Option<OpenItem> {
     let [program, item, title] = <[String; 3]>::try_from(row).ok()?;
     let favourite = field("desk/star/").and_then(|star| view::methods::decode(&star).ok());
     let place = field("desk/place/").and_then(|place| view::methods::decode(&place).ok());
+    let group = field("desk/group/").and_then(|group| view::methods::decode(&group).ok());
     Some(OpenItem {
         program,
         item,
@@ -3199,6 +3350,7 @@ fn shared_row(cx: &TestAppContext, key: &str) -> Option<OpenItem> {
         favourite: favourite.unwrap_or_default(),
         place: place.unwrap_or_default(),
         pushed: false,
+        group,
     })
 }
 
@@ -3429,6 +3581,7 @@ fn kept_row(program: &str, item: &str, place: u64, favourite: bool) -> (String, 
         place,
         favourite,
         pushed: false,
+        group: None,
     };
     (open_key(program, item), row)
 }

@@ -1,6 +1,6 @@
-//! Desk's rows follow the account across its approved devices: each row's membership, star and
-//! place are separate fields of the sidebar's shared settings, so a star on one device never undoes
-//! a move on another. Rows from the shared settings fold under renamed ids as every row does.
+//! Desk's rows follow the account across its approved devices: each row's membership, star, place
+//! and group are separate fields of the sidebar's shared settings, so a star on one device never
+//! undoes a move on another. Shared rows fold under renamed ids as every row does.
 use std::collections::BTreeMap;
 
 use files_sealed::settings::{self, Field, Kind, Seat, Shared, Sharing, Value, WriteMode};
@@ -13,18 +13,21 @@ const PROGRAM: &str = "sidebar";
 const ROW: &str = "desk/row/";
 const STAR: &str = "desk/star/";
 const PLACE: &str = "desk/place/";
+const GROUP: &str = "desk/group/";
+const FIELDS: [&str; 4] = [ROW, STAR, PLACE, GROUP];
 
 pub(super) fn fields() -> Vec<Field> {
     let rows = [
         settings::children(ROW, Kind::TextList),
         settings::children(STAR, Kind::Flag),
         settings::children(PLACE, Kind::Number),
+        settings::children(GROUP, Kind::Text),
     ];
     rows.into_iter().chain(tidy::fields()).collect()
 }
 
 fn open_of(field: &str) -> Option<String> {
-    let rest = [ROW, STAR, PLACE]
+    let rest = FIELDS
         .into_iter()
         .find_map(|prefix| field.strip_prefix(prefix))?;
     Some(format!("{OPEN}{rest}"))
@@ -34,12 +37,13 @@ fn name(prefix: &str, open: &str) -> String {
     format!("{prefix}{}", open.strip_prefix(OPEN).unwrap_or(open))
 }
 
-fn row_fields(key: &str, row: &OpenItem) -> [(String, Value); 3] {
+fn row_fields(key: &str, row: &OpenItem) -> [(String, Value); 4] {
     let member = vec![&row.program, &row.item, &row.title];
     [
         (name(ROW, key), Some(settings::encode(&member))),
         (name(STAR, key), Some(settings::encode(&row.favourite))),
         (name(PLACE, key), Some(settings::encode(&row.place))),
+        (name(GROUP, key), row.group.as_ref().map(settings::encode)),
     ]
 }
 
@@ -58,6 +62,7 @@ pub(super) fn rows(shared: &Shared) -> BTreeMap<String, OpenItem> {
         let row = OpenItem {
             favourite: shared.value(&name(STAR, &key)).unwrap_or_default(),
             place: shared.value(&name(PLACE, &key)).unwrap_or_default(),
+            group: shared.value(&name(GROUP, &key)),
             program,
             item,
             title,
@@ -71,7 +76,7 @@ pub(super) fn rows(shared: &Shared) -> BTreeMap<String, OpenItem> {
 fn edits(writes: &Writes) -> Vec<(String, Value)> {
     let mut edits = BTreeMap::new();
     for key in writes.dropped.iter().filter(|key| key.starts_with(OPEN)) {
-        edits.extend([ROW, STAR, PLACE].map(|prefix| (name(prefix, key), None)));
+        edits.extend(FIELDS.map(|prefix| (name(prefix, key), None)));
     }
     for (key, row) in &writes.open {
         edits.extend(row_fields(key, row));
@@ -137,6 +142,7 @@ impl crate::Sidebar {
             .filter(|(key, row)| **key == open_key(&row.program, &row.item));
         let first: Vec<_> = current
             .flat_map(|(key, row)| row_fields(key, row))
+            .filter(|(_, value)| value.is_some())
             .collect();
         if first.is_empty() {
             return;

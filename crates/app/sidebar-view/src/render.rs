@@ -220,7 +220,13 @@ impl Sidebar {
         let menus: Menus = spots.iter().map(|_| None).collect();
         let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
         let mut children: Vec<AnyElement> = Vec::new();
+        let mut group = None;
         for (index, (key, item)) in rows.iter().enumerate() {
+            let shown = item.shown_group();
+            if let Some(name) = shown.filter(|_| shown != group) {
+                children.push(desk_group(name, theme).into_any_element());
+            }
+            group = shown;
             let active = Some(index) == at;
             let row = self.item_row(key, item, front.as_deref(), 0, active, index, &items, cx);
             children.push(row.into_any_element());
@@ -802,6 +808,15 @@ fn said(body: &PreviewBody) -> Option<String> {
         PreviewBody::Lines { lines, .. } => Some(lines.join("\n")),
         PreviewBody::Nothing | PreviewBody::Page | PreviewBody::Op { .. } => None,
     }
+}
+
+fn desk_group(name: &str, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("desk-group-{name}")))
+        .flex_none()
+        .px(design::space::SM)
+        .pt(design::space::SM)
+        .child(design::sidebar_caption(name.to_owned(), theme))
 }
 
 fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {
