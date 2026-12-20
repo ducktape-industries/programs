@@ -29,7 +29,7 @@ impl Point {
         y: HEIGHT / 2,
     };
 
-    fn distance(self, other: Self) -> i64 {
+    pub(crate) fn distance(self, other: Self) -> i64 {
         i64::from(self.x - other.x).pow(2) + i64::from(self.y - other.y).pow(2)
     }
 

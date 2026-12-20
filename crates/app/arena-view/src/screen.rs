@@ -64,13 +64,13 @@ impl Render for Pulse {
                 .font_weight(t.strong)
                 .child("Pulse Arena"),
         );
-        let joined = self.ui.watch.is_some();
+        let joined = !matches!(self.ui.stage, Stage::Lobby);
         if joined {
-            let score = self.ui.play.as_ref().and_then(|play| {
-                let pilots = &play.received.pilots;
-                let ship = pilots.get(&play.me)?;
-                Some(format!("{} pilots  /  {} KOs", pilots.len(), ship.score))
-            });
+            let score = self
+                .ui
+                .stage
+                .standing()
+                .map(|(pilots, score)| format!("{pilots} pilots  /  {score} KOs"));
             let leave = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| {
                 v.leave(cx);
                 w.focus("arena");
@@ -102,10 +102,14 @@ impl Render for Pulse {
                 .gap(space::LG)
                 .child(paint::crest(&t))
                 .child(title);
+            let mut choices = div().flex().gap(space::SM);
             if let Some(label) = action {
                 let go = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.participate(w, cx));
-                stage = stage.child(design::button("play", label, &ladder, &t, go));
+                choices = choices.child(design::button("play", label, &ladder, &t, go));
             }
+            let alone = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.practice(w, cx));
+            let practice = design::button("practice", "Practice vs computer", &ladder, &t, alone);
+            stage = stage.child(choices.child(practice));
         }
         body = body.child(stage);
         if w.touch() {

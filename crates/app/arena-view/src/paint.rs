@@ -76,16 +76,15 @@ impl Field {
         ]
     }
 
-    pub fn paint(self, play: &Play, t: &Theme) -> Vec<AnyElement> {
+    pub fn paint(self, game: &Game, me: u64, t: &Theme) -> Vec<AnyElement> {
         if self.scale <= 0. {
             return Vec::new();
         }
         let mut art = Art::new(self);
         art.court(t);
-        let game = &play.picture;
         let mut labels = Vec::new();
         for (&id, ship) in &game.pilots {
-            let own = id == play.me;
+            let own = id == me;
             let ink = if own { t.success } else { t.danger };
             let at = xy(ship.pos);
             let target = xy(ship.control.target);
@@ -134,7 +133,7 @@ impl Field {
             let at = xy(shot.pos);
             let [dx, dy] = xy(shot.velocity);
             let a = dy.atan2(dx);
-            let c = if shot.owner == play.me {
+            let c = if shot.owner == me {
                 t.success
             } else {
                 t.danger

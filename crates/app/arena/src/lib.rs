@@ -2,6 +2,7 @@
 //! the same session call runs in live play and in settlement.
 
 pub mod game;
+pub mod practice;
 
 use abi::session::{Call, Declared, Event, INPUT_TRACKS, STATE_TRACK, Session};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};

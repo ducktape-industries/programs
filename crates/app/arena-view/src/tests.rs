@@ -51,7 +51,7 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     cx.update(&pulse, |v, w, cx| {
         v.key("right", true, w, cx);
         v.key("right", true, w, cx);
-        let play = v.ui.play.as_ref().unwrap();
+        let play = v.ui.stage.play().unwrap();
         assert!(!play.picture.shots.is_empty());
         assert!(play.received.shots.is_empty());
     });
@@ -62,11 +62,35 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     cx.host().stream::<SessionWatch>().send(reset(0));
     cx.run_until_parked();
     cx.update(&pulse, |v, w, cx| {
-        let play = v.ui.play.as_ref().unwrap();
+        let play = v.ui.stage.play().unwrap();
         assert_eq!(play.picture, game);
         assert!(play.controls.is_empty());
         v.key("escape", true, w, cx);
-        assert!(v.ui.watch.is_none());
+        assert!(matches!(v.ui.stage, Stage::Lobby));
     });
     assert_eq!(cx.host().requests::<SessionSendInput>().len(), 1);
+}
+
+#[test]
+fn practice_runs_in_the_view_with_no_court_and_no_seat() {
+    let mut cx = TestAppContext::new();
+    let pulse = cx.open::<Pulse>();
+    cx.run_until_parked();
+    cx.update(&pulse, |v, w, cx| {
+        v.practice(w, cx);
+        v.key("d", true, w, cx);
+        let Stage::Practice(solo) = &mut v.ui.stage else {
+            panic!("practice did not start");
+        };
+        let player = &solo.practice.game.pilots[&practice::PLAYER];
+        assert_eq!(player.control.horizontal, 1);
+        let start = *solo.start.get_or_insert(0);
+        solo.sample(start + 5_000_000);
+        assert_eq!(solo.practice.game.step, 500);
+        assert_eq!(v.ui.stage.standing().map(|(pilots, _)| pilots), Some(4));
+        v.key("escape", true, w, cx);
+        assert!(matches!(v.ui.stage, Stage::Lobby));
+    });
+    assert!(cx.host().requests::<SessionWatch>().is_empty());
+    assert!(cx.host().requests::<SessionSendInput>().is_empty());
 }

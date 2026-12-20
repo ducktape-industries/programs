@@ -1,6 +1,6 @@
 # Pulse Arena
 
-Open the arena view, open the court if necessary, and join. Each account pilots one ship. Move with WASD, then hold a point on the court or an arrow key to fire. Release to arm the next burst. The aiming surface is a named group with its own firing instructions, even before the first snapshot. The arena holds keyboard focus. One point per knockout; the target respawns on the pad farthest from the nearest ship. Leaving takes your ship, shots and score out of play. There is no round timer or permanent score submission.
+Open the arena view, open the court if necessary, and join, or start a practice against the computer. Each account pilots one ship. Move with WASD, then hold a point on the court or an arrow key to fire. Release to arm the next burst. The aiming surface is a named group with its own firing instructions, even before the first snapshot. The arena holds keyboard focus. One point per knockout; the target respawns on the pad farthest from the nearest ship. Leaving takes your ship, shots and score out of play. There is no round timer or permanent score submission.
 
 ## Chain contract
 
@@ -12,4 +12,8 @@ The live session calls the same rules settlement replays. Track arrival and depa
 
 Court coordinates use eight fractional bits. The 960 by 640 court is twelve by eight 80-unit tiles. A ship with a 14-unit hit radius crosses three units per 10-tick step; a bolt travels three times as fast. A full burst has five salvos, each a fan of five lanes one eighth of forward speed apart before normalization. The gun recovers between salvos in twelve steps, long enough to escape a lane by moving more than a ship diameter. A five-hit hull can thus fall to one point-blank salvo or five precise center hits. Pressing faster cannot bypass the recovery. After the last projectile exits and the last burst ends, straight travel to the walls is calculated in one operation regardless of the gap to the next input.
 
-Controls change on input, not acknowledgments. With no new input, movement and ballistics on screen are projections only. The next session event resolves the intervening steps. Hits and scores come from the leader; a new snapshot replaces the projected and received court, even at an earlier tick. Never submit an old shot to repair a rollback.
+Controls on the public court change on input, not acknowledgments. With no new input, movement and ballistics on screen are projections only. The next session event resolves the intervening steps. Hits and scores come from the leader; a new snapshot replaces the projected and received court, even at an earlier tick. Never submit an old shot to repair a rollback.
+
+## Practice
+
+Practice is one person against three computer rivals under the same rules, run whole in the view. It opens no court, sends no input and stores nothing, and nobody else joins, so it plays signed out or offline. `practice::Practice` owns it: the player is pilot 0 and the rivals are pilots 1 to 3. Before every step each rival's control is decided from the game alone: close on the nearest pilot to between two and four tiles, strafe across it, flipping sides every two bursts, and fire bursts at it within five tiles. So a practice always advances one step at a time, and the court is the same however often it is sampled. The view advances it to the time of each input and each animation frame, and frames only decide when it is drawn, not what happens. Leaving or hiding the view ends it.

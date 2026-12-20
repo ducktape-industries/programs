@@ -45,13 +45,16 @@ impl Keys {
 
 impl Pulse {
     fn changed(&mut self, w: &Window, cx: &mut Context<Self>) {
-        let Some(play) = &self.ui.play else {
+        let Some((game, me)) = self.ui.stage.court() else {
             return;
         };
-        let Some(ship) = play.picture.pilots.get(&play.me) else {
+        let Some(ship) = game.pilots.get(&me) else {
             return;
         };
         let intent = self.ui.keys.intent(ship.pos);
+        if ship.control == intent {
+            return;
+        }
         self.send(intent, w, cx);
     }
 
@@ -140,8 +143,8 @@ impl Pulse {
                 cx.listener(|v: &mut Pulse, _: &MouseUpEvent, w, cx| v.release(w, cx)),
             )
             .on_press_cancel(cx.listener(|v: &mut Pulse, _, w, cx| v.release(w, cx)));
-        if let Some(play) = &self.ui.play {
-            target = target.children(field.paint(play, theme));
+        if let Some((game, me)) = self.ui.stage.court() {
+            target = target.children(field.paint(game, me, theme));
         }
         sensor("court-size", target)
             .absolute()

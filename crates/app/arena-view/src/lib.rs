@@ -1,5 +1,6 @@
-//! One court subscription per participant. A visitor only watches the public
-//! room status; opening the view never changes presence.
+//! One court subscription per participant, or a practice the view runs whole
+//! from its own inputs and frames. A visitor only watches the public room
+//! status; opening the view never changes presence.
 
 mod controls;
 mod paint;
@@ -8,6 +9,7 @@ mod screen;
 mod tests;
 
 use arena::game::{Control, Game};
+use arena::practice::{self, Practice};
 use arena::{Arena, CADENCE, COURT, Court, ROOM, Reply};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -27,12 +29,64 @@ struct Ui {
     reading: Option<Task<()>>,
     court: Option<Court>,
     opening: Option<Task<()>>,
-    watch: Option<Task<()>>,
+    stage: Stage,
     warning: Option<String>,
-    play: Option<Play>,
     keys: controls::Keys,
     field: paint::Field,
     frame: Option<AnimationFrameRequest>,
+}
+
+#[derive(Default)]
+enum Stage {
+    #[default]
+    Lobby,
+    Public {
+        _watch: Task<()>,
+        play: Option<Play>,
+    },
+    Practice(Solo),
+}
+
+impl Stage {
+    fn court(&self) -> Option<(&Game, u64)> {
+        match self {
+            Stage::Lobby => None,
+            Stage::Public { play, .. } => play.as_ref().map(|play| (&play.picture, play.me)),
+            Stage::Practice(solo) => Some((&solo.practice.game, practice::PLAYER)),
+        }
+    }
+
+    fn standing(&self) -> Option<(usize, u64)> {
+        let (game, me) = match self {
+            Stage::Lobby => return None,
+            Stage::Public { play, .. } => {
+                let play = play.as_ref()?;
+                (&play.received, play.me)
+            }
+            Stage::Practice(solo) => (&solo.practice.game, practice::PLAYER),
+        };
+        Some((game.pilots.len(), game.pilots.get(&me)?.score))
+    }
+
+    fn play(&mut self) -> Option<&mut Play> {
+        match self {
+            Stage::Public { play, .. } => play.as_mut(),
+            _ => None,
+        }
+    }
+}
+
+struct Solo {
+    start: Option<u64>,
+    practice: Practice,
+}
+
+impl Solo {
+    fn sample(&mut self, at: u64) {
+        let start = *self.start.get_or_insert(at);
+        let ticks = at.saturating_sub(start) / CADENCE.tick_micros;
+        self.practice.advance(ticks);
+    }
 }
 
 struct Play {
@@ -90,7 +144,8 @@ impl Play {
 impl View for Pulse {
     const NAME: &'static str = "Pulse Arena";
     const GROUP: &'static str = "More";
-    const DESCRIPTION: &'static str = "Dodge volleys. Score knockouts. Drop in at any time.";
+    const DESCRIPTION: &'static str =
+        "Dodge volleys. Score knockouts. Drop in at any time, or practice against the computer.";
     const ICON: &'static str = "icons/crosshair.svg";
     const TINT: Tint = Tint::Lime;
     const CAPABILITIES: &'static [Capability] = &[
@@ -107,7 +162,7 @@ impl View for Pulse {
                 Ok(seat) => v.ui.seat = seat,
                 Err(e) => return v.fail(e.to_string(), cx),
             }
-            v.leave(cx);
+            v.close_public(cx);
             v.ui.status = None;
             v.ui.court = None;
             v.ui.reading = None;
@@ -156,29 +211,38 @@ impl Pulse {
         }
         self.ui.court = Some(court);
         if court != Court::Ready {
-            self.leave(cx);
+            self.close_public(cx);
         }
         cx.notify();
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
-        self.ui.watch = None;
-        self.ui.play = None;
+        self.ui.stage = Stage::Lobby;
         self.ui.keys = controls::Keys::default();
         self.ui.opening = None;
         self.ui.warning = None;
         cx.notify();
     }
 
+    fn close_public(&mut self, cx: &mut Context<Self>) {
+        self.ui.opening = None;
+        self.ui.warning = None;
+        if matches!(self.ui.stage, Stage::Public { .. }) {
+            self.ui.stage = Stage::Lobby;
+            self.ui.keys = controls::Keys::default();
+        }
+        cx.notify();
+    }
+
     fn fail(&mut self, message: String, cx: &mut Context<Self>) {
-        self.leave(cx);
+        self.close_public(cx);
         self.ui.warning = Some(message);
     }
 
     fn participate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let busy = self.ui.watch.is_some() || self.ui.opening.is_some();
+        let in_lobby = matches!(self.ui.stage, Stage::Lobby);
         let seated = self.ui.seat.connected && self.ui.seat.account.is_some();
-        let available = seated && !busy;
+        let available = seated && in_lobby && self.ui.opening.is_none();
         if !available {
             return;
         }
@@ -205,16 +269,35 @@ impl Pulse {
             }
             Some(Court::Ready) => {
                 window.focus("arena");
-                self.ui.watch = Some(cx.follow::<SessionWatch>(
-                    ROOM.into(),
-                    |v, item, cx| match item {
-                        Ok(data) => v.receive(data, cx),
-                        Err(e) => v.fail(e.to_string(), cx),
-                    },
-                ));
+                let watch = cx.follow::<SessionWatch>(ROOM.into(), |v, item, cx| match item {
+                    Ok(data) => v.receive(data, cx),
+                    Err(e) => v.fail(e.to_string(), cx),
+                });
+                self.ui.stage = Stage::Public {
+                    _watch: watch,
+                    play: None,
+                };
             }
             _ => return,
         }
+        cx.notify();
+    }
+
+    fn practice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.ui.stage, Stage::Lobby) {
+            return;
+        }
+        window.focus("arena");
+        let mut solo = Solo {
+            start: None,
+            practice: Practice::default(),
+        };
+        if let Some(at) = window.event_at() {
+            solo.sample(at.as_micros() as u64);
+        }
+        self.ui.keys = controls::Keys::default();
+        self.ui.warning = None;
+        self.ui.stage = Stage::Practice(solo);
         cx.notify();
     }
 
@@ -222,9 +305,12 @@ impl Pulse {
         let Some(me) = self.ui.seat.account else {
             return;
         };
+        let Stage::Public { play, .. } = &mut self.ui.stage else {
+            return;
+        };
         match item {
             SessionItem::Reopening => {
-                self.ui.play = None;
+                *play = None;
                 self.ui.keys = controls::Keys::default();
                 self.ui.warning = Some("Reconnecting…".into());
             }
@@ -241,8 +327,8 @@ impl Pulse {
                 let Ok(game) = game else {
                     return self.fail("Cannot read the new court.".into(), cx);
                 };
+                *play = Some(Play::new(me, tick, at_micros, game.unwrap_or_default()));
                 self.ui.keys = controls::Keys::default();
-                self.ui.play = Some(Play::new(me, tick, at_micros, game.unwrap_or_default()));
                 self.ui.warning = None;
             }
             SessionItem::Tick {
@@ -251,7 +337,7 @@ impl Pulse {
                 writes,
                 at_micros,
             } => {
-                let Some(play) = self.ui.play.as_mut() else {
+                let Some(play) = play else {
                     return;
                 };
                 for input in inputs.into_iter().filter(|input| input.account == me) {
@@ -277,15 +363,20 @@ impl Pulse {
     }
 
     fn send(&mut self, control: Control, window: &Window, cx: &mut Context<Self>) {
-        let Some(play) = &mut self.ui.play else {
-            return;
+        let at = window.event_at().map(|at| at.as_micros() as u64);
+        let play = match &mut self.ui.stage {
+            Stage::Practice(solo) => {
+                if let Some(at) = at {
+                    solo.sample(at);
+                }
+                solo.practice.steer(control);
+                return cx.notify();
+            }
+            Stage::Public {
+                play: Some(play), ..
+            } => play,
+            _ => return,
         };
-        let Some(ship) = play.picture.pilots.get(&play.me) else {
-            return;
-        };
-        if ship.control == control {
-            return;
-        }
         let token = play.next;
         play.next += 1;
         let answer = cx.host().ask::<SessionSendInput>(SessionSend {
@@ -293,7 +384,7 @@ impl Pulse {
             body: control.body(),
         });
         let sending = cx.land(answer, move |v, result, cx| {
-            let Some(play) = &mut v.ui.play else {
+            let Some(play) = v.ui.stage.play() else {
                 return;
             };
             let Some(input) = play.controls.get_mut(&token) else {
@@ -327,8 +418,8 @@ impl Pulse {
                 _sending: sending,
             },
         );
-        if let Some(at) = window.event_at() {
-            play.sample(at.as_micros() as u64);
+        if let Some(at) = at {
+            play.sample(at);
         }
         play.picture.steer(play.me, control);
         cx.notify();
@@ -338,18 +429,27 @@ impl Pulse {
         if self.ui.frame.is_some() {
             return;
         }
-        let Some(play) = &self.ui.play else {
-            return;
+        let running = match &self.ui.stage {
+            Stage::Lobby => false,
+            Stage::Public { play, .. } => play
+                .as_ref()
+                .is_some_and(|play| paint::animated(&play.picture)),
+            Stage::Practice(_) => true,
         };
-        if !paint::animated(&play.picture) {
+        if !running {
             return;
         }
         let sample = cx.listener(|v: &mut Pulse, frame: &AnimationFrame, _, cx| {
             v.ui.frame = None;
-            if let Some(play) = &mut v.ui.play {
-                play.sample(frame.at.as_micros() as u64);
-                cx.notify();
+            let at = frame.at.as_micros() as u64;
+            match &mut v.ui.stage {
+                Stage::Public {
+                    play: Some(play), ..
+                } => play.sample(at),
+                Stage::Practice(solo) => solo.sample(at),
+                _ => return,
             }
+            cx.notify();
         });
         self.ui.frame = Some(window.request_animation_frame(sample));
     }
