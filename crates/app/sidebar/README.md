@@ -212,31 +212,35 @@ shows while `slot.unread` names the row's item.
 Tidy asks an agent to tidy Desk's unstarred rows. The agent is the one the person picks from the
 chevron beside Tidy, among harness's `Askable` agents, kept in the shared field `desk/tidier` (an
 account number); with none kept, pressing Tidy opens that picker first, and no agent is assumed.
-Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`, which
-opens a new quickchat the sidebar then opens. The request numbers each unstarred row by its item's
-duck link and the group it is in now, with no titles since a quickchat is not sealed, and asks
-for one code block whose language is `desk-tidy`, holding JSON `{"groups": [{"name": …,
-"rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks for no order: Desk keeps its
-own. Until it is applied or stopped, the shared text field `desk/tidying` is
-the one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once
-opened and `sent` (the row keys, in the request's numbering). Every device shows the record
-under Desk's head, and any of them stops it with Tidy; the rest is the pressing device's alone. It
-keeps the ask's message id in its own store (`tidy/asked`), and of its sidebars only the one that
-files notices (`slot.windows`) sends the ask, once, opens the quickchat, reads it and applies the
-answer. An ask whose outcome is in doubt is settled by conversations' `MessageById`, read again as
-conversations' changes come, never sent again. That sidebar reads the quickchat from where it last
-read when the record changes and when conversations' changes name its conversation: the first
-message of the record's agent that holds a `desk-tidy` block is applied in the same shared edit
-that clears the record; a message without one shows its first sentence under the head and the
-record stays. An answer touches only rows it was sent that are still on Desk and unstarred: each removed
+Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`, once,
+and the sidebar it was pressed in opens the quickchat it opened. The request numbers each unstarred
+row by its item's duck link and the group it is in now, with no titles since a quickchat is not
+sealed, and asks for one message holding one code block whose language is `desk-tidy`, holding
+JSON `{"groups": [{"name": …, "rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks
+for no order: Desk keeps its own. Until the ask ends, the shared text field `desk/tidying` is the
+one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once opened and
+`sent` (the row keys, in the request's numbering). Every device shows the record under Desk's head,
+and any of them stops it with Tidy. On every device the sidebar that files notices
+(`slot.windows`) reads the record's quickchat from where it last read, when the record changes and
+when conversations' changes name its conversation; while the record names no quickchat yet, it
+settles the ask by conversations' `MessageById`, never sending it again. The agent's first standing
+message there ends the ask either way, in one shared edit that clears the record and keeps how it
+ended in the shared text field `desk/tidied`: JSON of `agent` and `end`, which is the tidy applied
+with what Undo needs (`before`, the rows it changed as they were, and `left`, every row's place,
+star and group as it left Desk), a block that does not read, words with no block (Desk as it was),
+or a refused ask. Every device draws that end under Desk's head until the next ask or Undo clears
+it. Every device that reads the message reaches the same end, so one applying after another writes
+the same rows. An agent that never answers leaves the record until Tidy is pressed again.
+An answer touches only rows it was sent that are still on Desk and unstarred: each removed
 one goes as its × takes it (closing its open panes), so a row removed meanwhile never comes back.
 An answer with `groups` gives every sent row its group: a row in a group joins it (the first group
 naming it, and removal wins), and a sent row in none and not removed leaves its group. A name is
 trimmed, and a group whose name is blank or holds a line break is ignored whole. An answer
 without `groups`, such as one in the shape before groups (`order` and `remove`), leaves groups as
 they are and its `order` is not read.
-Undo, on the device that pressed Tidy, writes back the rows it changed, and goes once any row moves
-otherwise. Pressing Tidy while it is tidying clears the record.
+Undo, on any device, writes back the rows it changed and clears `desk/tidied`; it is offered only
+while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
+it away. Pressing Tidy while it is tidying clears the record.
 
 The device store keeps three kinds of key:
 
@@ -256,7 +260,8 @@ The device store keeps three kinds of key:
 The per-device groups this view once kept (`group/` and `in/` keys) are removed as it loads: which
 folder a thing sits in is the network's one Workspace, the hierarchy program, and no title or
 device says it. So are the `pushed/` marks and the `arrived` point of the unread posts and
-Workspace arrivals that raised rows before only notices did. A row's section is whether it is starred.
+Workspace arrivals that raised rows before only notices did, and the `tidy/asked` mark Tidy kept
+while only the device that asked read the answer. A row's section is whether it is starred.
 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, each group gathered under its muted name

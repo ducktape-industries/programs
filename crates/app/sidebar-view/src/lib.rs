@@ -557,7 +557,6 @@ impl Sidebar {
                 .map(|(key, row)| (key, row.into()))
                 .collect();
             let noticed = store.get::<u64>(NOTICED).await.ok().flatten();
-            let asked = store.get::<String>(tidy::ASKED).await.ok().flatten();
             for retired in RETIRED {
                 for key in store.list(retired).await.unwrap_or_default() {
                     store.remove(&key);
@@ -579,7 +578,7 @@ impl Sidebar {
                 view.settle_items(cx);
                 view.settle(cx);
                 view.ask_titles(cx);
-                view.asked_here(asked, cx);
+                view.read_tidy(cx);
                 view.offer_acts(cx);
             });
         })
@@ -612,9 +611,6 @@ impl Sidebar {
     }
 
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
-        if key == tidy::ASKED {
-            return self.reread_asked(cx);
-        }
         let the_notifiers_place = self.account.map(notifier::since_key);
         if the_notifiers_place.as_ref() == Some(&key) {
             return self.reread_shown(key, cx);

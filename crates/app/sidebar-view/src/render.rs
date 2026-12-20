@@ -12,6 +12,7 @@ use view::{
 
 use crate::model::OpenItem;
 use crate::resources::{self, Line, Raise, Raised, Wears};
+use crate::tidy::End;
 use crate::workspace::Holder;
 use crate::{
     DESK, LIST, LOADING, MENU, MORE, Menu, Mode, NAMING, Naming, Offer, Shown, Sidebar, Spot,
@@ -361,23 +362,31 @@ impl Sidebar {
     }
 
     fn tidy_status(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let (words, undoes) = match (self.tidying(), &self.tidy.undo, &self.tidy.said) {
-            (Some(tidying), _, Some(said)) => {
-                (format!("{}: {said}", self.agent_name(tidying.agent)), false)
-            }
-            (Some(tidying), _, None) => {
+        let (words, undoes) = match (self.tidying(), self.tidied()) {
+            (Some(tidying), _) => {
                 let agent = self.agent_name(tidying.agent);
-                (format!("{agent} is tidying in quickchat"), false)
+                let words = match self.tidy.in_doubt {
+                    true => format!("{agent}: not yet known whether the ask went through"),
+                    false => format!("{agent} is tidying in quickchat"),
+                };
+                (words, false)
             }
-            (None, Some(undo), _) => {
-                let agent = self.agent_name(undo.agent);
-                (
-                    format!("Tidied by {agent} · {} removed", undo.removed),
-                    true,
-                )
+            (None, Some(tidied)) => {
+                let agent = self.agent_name(tidied.agent);
+                match tidied.end {
+                    End::Applied(undo) => {
+                        let removed = undo.removed;
+                        match self.tidy.undoable {
+                            true => (format!("Tidied by {agent} · {removed} removed"), true),
+                            false => return None,
+                        }
+                    }
+                    End::Unread(why) => (format!("{agent}'s tidy did not read: {why}"), false),
+                    End::Said(words) => (format!("{agent} did not tidy: {words}"), false),
+                    End::Refused(why) => (format!("{agent} was not asked: {why}"), false),
+                }
             }
-            (None, None, Some(said)) => (said.clone(), false),
-            (None, None, None) => return None,
+            (None, None) => return None,
         };
         let undo = undoes.then(|| {
             let undo = div()

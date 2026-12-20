@@ -26,13 +26,6 @@ pub(super) fn fields() -> Vec<Field> {
     rows.into_iter().chain(tidy::fields()).collect()
 }
 
-fn open_of(field: &str) -> Option<String> {
-    let rest = FIELDS
-        .into_iter()
-        .find_map(|prefix| field.strip_prefix(prefix))?;
-    Some(format!("{OPEN}{rest}"))
-}
-
 fn name(prefix: &str, open: &str) -> String {
     format!("{prefix}{}", open.strip_prefix(OPEN).unwrap_or(open))
 }
@@ -97,12 +90,7 @@ impl Sharing for crate::Sidebar {
         if !keys.iter().any(|key| key.starts_with("desk/")) {
             return;
         }
-        let now = rows(&self.shared);
-        for key in keys.iter().filter_map(|field| open_of(field)) {
-            self.tidy
-                .moved(&key, self.rows.open.get(&key), now.get(&key));
-        }
-        self.rows.open = now;
+        self.rows.open = rows(&self.shared);
         for item in self.rows.open.values_mut() {
             let id = (item.program.clone(), item.item.clone());
             if let Some(title) = self.entry_titles.get(&id) {
@@ -113,8 +101,9 @@ impl Sharing for crate::Sidebar {
         self.settle_items(cx);
         self.offer(cx);
         self.settle(cx);
-        let tidy_moved =
-            (keys.iter()).any(|key| [tidy::TIDIER, tidy::TIDYING].contains(&key.as_str()));
+        self.settle_undo();
+        let tidy_keys = [tidy::TIDIER, tidy::TIDYING, tidy::TIDIED];
+        let tidy_moved = (keys.iter()).any(|key| tidy_keys.contains(&key.as_str()));
         if tidy_moved {
             self.tidy_shared(cx);
         }

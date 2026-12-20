@@ -2,7 +2,9 @@
 //! remove and group edits an answer makes of Desk's rows, with their Undo.
 use conversations::{Block, MsgRow, Principal};
 
-use super::{Answer, Group, Heard, Tidying, Undo, first_sentence, heard, item_of, request};
+use super::{
+    Answer, End, Group, Heard, Tidied, Tidying, Undo, first_sentence, heard, item_of, request,
+};
 use crate::model::{OpenItem, Rows, Writes, open_key};
 
 fn row(item: &str, place: u64, favourite: bool) -> (String, OpenItem) {
@@ -127,7 +129,7 @@ fn an_answer_in_the_shape_before_groups_still_reads_and_only_removes() {
 }
 
 #[test]
-fn words_without_a_tidy_are_heard_as_their_first_sentence() {
+fn words_without_a_tidy_are_heard_as_their_first_sentence_and_a_broken_block_as_unread() {
     let message = said_by(
         17,
         "Which tasks count as done? I can keep them.",
@@ -138,7 +140,10 @@ fn words_without_a_tidy_are_heard_as_their_first_sentence() {
         Some(Heard::Said("Which tasks count as done?".into()))
     );
     let broken = said_by(17, "Here.", vec![tidy_block("not json")]);
-    assert_eq!(heard(&broken, 17), Some(Heard::Said("Here.".into())));
+    assert!(
+        matches!(heard(&broken, 17), Some(Heard::Unread(_))),
+        "a block that does not read ends the ask as unread, not as words"
+    );
 }
 
 #[test]
@@ -163,6 +168,10 @@ fn the_request_numbers_each_link_from_one_with_its_group() {
     assert!(text.contains("\n2. duck://n/task/9 (group: Release)"));
     assert!(text.contains("```desk-tidy"));
     assert!(!text.contains("\"order\""), "Tidy asks for no order");
+    assert!(
+        text.contains("Your first message here is the answer"),
+        "the agent is told its first message ends the ask"
+    );
 }
 
 #[test]
@@ -186,6 +195,13 @@ fn the_record_reads_back_as_it_was_kept() {
     let value = tidying.value().expect("a record encodes");
     let text: String = borsh::from_slice(&value).expect("a record is text");
     assert_eq!(Tidying::read(&text), Some(tidying));
+    let tidied = Tidied {
+        agent: 17,
+        end: End::Said("Which rows are done?".into()),
+    };
+    let value = tidied.value().expect("an end encodes");
+    let text: String = borsh::from_slice(&value).expect("an end is text");
+    assert_eq!(Tidied::read(&text), Some(tidied));
 }
 
 #[test]
@@ -284,9 +300,8 @@ fn undo_puts_back_what_the_tidy_changed() {
     let before = groups_of(&rows);
     let tidy = answer(r#"{"groups": [{"name": "Release", "rows": [3]}], "remove": [1]}"#);
     let writes = rows.tidied(&sent(&["a", "b", "c"]), &tidy);
-    let undo = Undo::before(&rows, &writes, 17);
+    let undo = Undo::of(&rows, &writes);
     applied(&mut rows, &writes);
-    let undo = undo.left(&rows);
     assert_eq!(undo.removed, 1);
     applied(&mut rows, &undo.writes());
     assert_eq!(groups_of(&rows), before);
@@ -294,42 +309,31 @@ fn undo_puts_back_what_the_tidy_changed() {
 }
 
 #[test]
-fn undo_outlives_retitles_and_its_own_echo_but_not_a_later_move() {
+fn undo_stands_through_retitles_but_not_a_row_added_moved_or_regrouped_since() {
     let mut rows = desk(&[("a", 1, false), ("b", 2, false)]);
     let tidy = answer(r#"{"groups": [{"name": "Release", "rows": [2, 1]}]}"#);
     let writes = rows.tidied(&sent(&["a", "b"]), &tidy);
-    let undo = Undo::before(&rows, &writes, 17);
+    let undo = Undo::of(&rows, &writes);
     applied(&mut rows, &writes);
-    let undo = undo.left(&rows);
+    assert!(undo.stands(&rows), "Desk as the tidy left it");
     let (a, b) = (open_key("chat", "a"), open_key("chat", "b"));
-    let now_b = rows.open[&b].clone();
-    assert!(
-        undo.outlives(&b, None, Some(&now_b)),
-        "its own edit read back"
-    );
-    let retitled = OpenItem {
-        title: "renamed".into(),
-        ..now_b.clone()
-    };
-    assert!(undo.outlives(&b, Some(&now_b), Some(&retitled)));
+    if let Some(row) = rows.open.get_mut(&b) {
+        row.title = "renamed".into();
+    }
+    assert!(undo.stands(&rows), "a retitle moves nothing");
     let (other, other_row) = row("x", 9, false);
-    assert!(
-        !undo.outlives(&other, None, Some(&other_row)),
-        "a row added after"
-    );
-    let moved = OpenItem {
-        place: 7,
-        ..rows.open[&a].clone()
-    };
-    assert!(!undo.outlives(&a, rows.open.get(&a), Some(&moved)));
-    let regrouped = OpenItem {
-        group: Some("Other".into()),
-        ..rows.open[&a].clone()
-    };
-    assert!(
-        !undo.outlives(&a, rows.open.get(&a), Some(&regrouped)),
-        "a row moved to another group since"
-    );
+    rows.open.insert(other.clone(), other_row);
+    assert!(!undo.stands(&rows), "a row added after");
+    rows.open.remove(&other);
+    if let Some(row) = rows.open.get_mut(&a) {
+        row.group = Some("Other".into());
+    }
+    assert!(!undo.stands(&rows), "a row moved to another group after");
+    if let Some(row) = rows.open.get_mut(&a) {
+        row.group = Some("Release".into());
+        row.place = 7;
+    }
+    assert!(!undo.stands(&rows), "a row moved after");
 }
 
 #[test]

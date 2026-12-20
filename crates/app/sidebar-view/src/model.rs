@@ -15,7 +15,7 @@ use crate::notifier::Filed;
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";
-pub(crate) const RETIRED: [&str; 4] = ["group/", "in/", "pushed/", "arrived"];
+pub(crate) const RETIRED: [&str; 5] = ["group/", "in/", "pushed/", "arrived", "tidy/"];
 
 /// One row the user has, an item they opened or a notice pushed, with the Desk group it sits in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

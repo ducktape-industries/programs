@@ -4115,3 +4115,214 @@ fn a_host_that_takes_no_acts_is_offered_none() {
     cx.run_until_parked();
     assert!(cx.host().requests::<OfferActs>().is_empty());
 }
+
+type Quickchat = Rc<std::cell::RefCell<Vec<conversations::MsgRow>>>;
+
+const TIDIER: u64 = 17;
+
+fn posted(
+    seq: u64,
+    author: u64,
+    text: &str,
+    blocks: Vec<conversations::Block>,
+) -> conversations::MsgRow {
+    conversations::MsgRow {
+        seq,
+        text: text.into(),
+        blocks,
+        ..conversations::MsgRow::by(conversations::Principal::Account(author))
+    }
+}
+
+fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
+    use view::methods::{HostRandom, Submit};
+    shared(cx, &Rc::new(Tree::default()));
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|query| match query {
+            harness::Query::Askable { .. } => Ok(harness::Reply::Askable(harness::PageResponse {
+                height: 1,
+                items: vec![harness::AskableAgent {
+                    agent: TIDIER,
+                    name: "chief".into(),
+                }],
+                next: None,
+            })),
+            other => panic!("Tidy asked harness {other:?}"),
+        });
+    cx.host()
+        .handle::<Asked<identity::Identity>>(|query| match query {
+            identity::Query::Profile { number } => {
+                Ok(identity::Reply::Profile(Some(identity::Profile {
+                    number,
+                    name: "chief".into(),
+                    kind: identity::Kind::User,
+                })))
+            }
+            other => panic!("Tidy asked identity {other:?}"),
+        });
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&7u64))));
+    let read = quickchat.clone();
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(move |query| {
+            Ok(match query {
+                conversations::Query::MessagesAround { seq, .. } => conversations::Reply::Messages(
+                    (read.borrow().iter())
+                        .filter(|row| row.seq >= seq)
+                        .cloned()
+                        .collect(),
+                ),
+                conversations::Query::MessageById { .. } => conversations::Reply::Message(None),
+                conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
+                conversations::Query::Label { .. } => conversations::Reply::Label(None),
+                other => panic!("Tidy asked conversations {other:?}"),
+            })
+        });
+}
+
+fn seated(cx: &mut TestAppContext) -> Openings {
+    use view::methods::{HostSession, Session, WatchSlotWindows};
+    let session = cx.host().stream::<HostSession>();
+    let slot_windows = cx.host().stream::<WatchSlotWindows>();
+    let openings = openings(cx);
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(READER),
+        connected: true,
+        ..Session::default()
+    });
+    slot_windows.send(filer_here());
+    cx.run_until_parked();
+    openings
+}
+
+fn tidy_with_chief(cx: &mut TestAppContext) {
+    cx.simulate_click("desk-tidy");
+    cx.run_until_parked();
+    cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
+    cx.run_until_parked();
+    cx.simulate_click(&format!("sidebar-menu/tidier-{TIDIER}"));
+    cx.run_until_parked();
+}
+
+fn on_desk(cx: &TestAppContext, item: &str) -> bool {
+    cx.find(&format!("row-{}", open_key("programs", item)))
+        .is_some()
+}
+
+#[test]
+fn an_agent_answering_without_a_tidy_ends_the_ask_with_its_words_and_desk_as_it_was() {
+    let quickchat: Quickchat = Rc::default();
+    quickchat
+        .borrow_mut()
+        .push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &quickchat);
+    let moved = cx
+        .host()
+        .stream::<view::methods::Changes<conversations::Conversations>>();
+    let openings = seated(&mut cx);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, "programs", "b", "Plans"));
+    cx.run_until_parked();
+    tidy_with_chief(&mut cx);
+    assert!(cx.has_text("Tidying…"), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("chief is tidying in quickchat"),
+        "{:?}",
+        cx.texts()
+    );
+
+    quickchat.borrow_mut().push(posted(
+        2,
+        TIDIER,
+        "Which of these are finished? I can't tell from the links.",
+        Vec::new(),
+    ));
+    moved.send(None);
+    cx.run_until_parked();
+    assert!(
+        !cx.has_text("Tidying…"),
+        "the agent's first message ends the ask: {:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.has_text("chief did not tidy: Which of these are finished?"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        on_desk(&cx, "a") & on_desk(&cx, "b"),
+        "Desk stays as it was"
+    );
+}
+
+#[test]
+fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
+    use files_sealed::settings::Values;
+    let quickchat: Quickchat = Rc::default();
+    quickchat
+        .borrow_mut()
+        .push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+    let mut asker = TestAppContext::new();
+    tidy_host(&asker, &quickchat);
+    let openings = seated(&mut asker);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, "programs", "b", "Plans"));
+    asker.run_until_parked();
+    tidy_with_chief(&mut asker);
+    assert!(asker.has_text("Tidying…"), "{:?}", asker.texts());
+    let record = (asker.host())
+        .kept::<Values>("files-settings/values")
+        .expect("the shared record is kept");
+
+    let block = conversations::Block::Code {
+        lang: Some("desk-tidy".into()),
+        text: r#"{"order": [], "remove": [1]}"#.into(),
+    };
+    quickchat
+        .borrow_mut()
+        .push(posted(2, TIDIER, "Roster is finished.", vec![block]));
+    let mut other = TestAppContext::new();
+    tidy_host(&other, &quickchat);
+    other.host().keep("files-settings/values", &record);
+    let _ = seated(&mut other);
+    assert!(
+        !other.has_text("Tidying…"),
+        "a device that never pressed Tidy ends the record: {:?}",
+        other.texts()
+    );
+    assert!(!on_desk(&other, "a"), "the answer took row 1 off");
+    assert!(on_desk(&other, "b"), "and kept row 2");
+    assert!(
+        other.has_text("Tidied by chief · 1 removed"),
+        "{:?}",
+        other.texts()
+    );
+
+    let ended = (other.host())
+        .kept::<Values>("files-settings/values")
+        .expect("the ended record is kept");
+    let mut pressing = TestAppContext::new();
+    tidy_host(&pressing, &quickchat);
+    pressing.host().share_store(&asker.host());
+    pressing.host().keep("files-settings/values", &ended);
+    let _ = seated(&mut pressing);
+    assert!(
+        pressing.has_text("Tidied by chief · 1 removed"),
+        "the device that pressed Tidy shows the end another device read: {:?}",
+        pressing.texts()
+    );
+    pressing.simulate_click("desk-tidy-undo");
+    pressing.run_until_parked();
+    assert!(on_desk(&pressing, "a"), "its Undo puts row 1 back");
+    assert!(
+        !pressing.has_text("Tidied by chief · 1 removed"),
+        "and ends the line on every device: {:?}",
+        pressing.texts()
+    );
+}

@@ -1,6 +1,6 @@
-//! Tidy: Desk's unstarred rows asked, in a new quickchat, of the agent the person picked, and the
-//! first desk-tidy answer that agent writes there applied once across devices as Desk's own remove
-//! and one group edit, with Undo while the rows it changed stand as it left them.
+//! Tidy: Desk's unstarred rows asked, in a new quickchat, of the agent the person picked; that
+//! agent's first message there ends the ask, and how it ended (its desk-tidy block applied as Desk's
+//! own remove and one group edit with Undo, or why not) is kept for every device.
 #[cfg(test)]
 mod tests;
 
@@ -19,13 +19,14 @@ use crate::{Sidebar, Target};
 
 pub(crate) const TIDIER: &str = "desk/tidier";
 pub(crate) const TIDYING: &str = "desk/tidying";
+pub(crate) const TIDIED: &str = "desk/tidied";
 const ANSWER: &str = "desk-tidy";
-pub(crate) const ASKED: &str = "tidy/asked";
 
-pub(crate) fn fields() -> [Field; 2] {
+pub(crate) fn fields() -> [Field; 3] {
     [
         settings::field(TIDIER, Kind::Number),
         settings::field(TIDYING, Kind::Text),
+        settings::field(TIDIED, Kind::Text),
     ]
 }
 
@@ -48,10 +49,48 @@ impl Tidying {
     }
 
     pub(crate) fn value(&self) -> Value {
-        serde_json::to_string(self)
-            .ok()
-            .map(|text| settings::encode(&text))
+        encoded(self)
     }
+}
+
+fn encoded(record: &impl Serialize) -> Value {
+    serde_json::to_string(record)
+        .ok()
+        .map(|text| settings::encode(&text))
+}
+
+/// How the last ask ended, its agent and end, kept for every device until the next ask or Undo.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Tidied {
+    pub(crate) agent: u64,
+    pub(crate) end: End,
+}
+
+impl Tidied {
+    pub(crate) fn kept(shared: &Shared) -> Option<Self> {
+        Self::read(&shared.value::<String>(TIDIED)?)
+    }
+
+    pub(crate) fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+
+    pub(crate) fn value(&self) -> Value {
+        encoded(self)
+    }
+}
+
+/// One way an ask ends.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum End {
+    /// The agent's tidy, applied, with what Undo writes back.
+    Applied(Undo),
+    /// The agent's desk-tidy block did not read, with why.
+    Unread(String),
+    /// The agent answered without a desk-tidy block, as its first sentence.
+    Said(String),
+    /// The ask was refused, with why.
+    Refused(String),
 }
 
 /// An agent's tidy: the rows to take off Desk and, if it names groups, every sent row's group.
@@ -79,11 +118,13 @@ impl Group {
     }
 }
 
-/// What one of the agent's messages in the quickchat says to Tidy.
+/// What the agent's first message in the quickchat says to Tidy; each of them ends the ask.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Heard {
     /// The answer its desk-tidy block holds.
     Tidy(Answer),
+    /// A desk-tidy block that does not read as an answer, with why.
+    Unread(String),
     /// Words with no desk-tidy block, as their first sentence.
     Said(String),
 }
@@ -94,17 +135,19 @@ pub(crate) fn heard(row: &MsgRow, agent: u64) -> Option<Heard> {
     if !standing {
         return None;
     }
-    let answer = row.blocks.iter().find_map(|block| match block {
+    let block = row.blocks.iter().find_map(|block| match block {
         Block::Code {
             lang: Some(lang),
             text,
-        } if lang == ANSWER => serde_json::from_str(text).ok(),
+        } if lang == ANSWER => Some(text),
         _ => None,
     });
-    Some(match answer {
-        Some(answer) => Heard::Tidy(answer),
+    let heard = match block.map(|text| serde_json::from_str::<Answer>(text)) {
+        Some(Ok(answer)) => Heard::Tidy(answer),
+        Some(Err(unread)) => Heard::Unread(unread.to_string()),
         None => Heard::Said(first_sentence(&row.text)),
-    })
+    };
+    Some(heard)
 }
 
 fn first_sentence(text: &str) -> String {
@@ -119,13 +162,14 @@ fn first_sentence(text: &str) -> String {
 pub(crate) fn request(rows: &[(String, Option<String>)]) -> String {
     let mut text = String::from(
         "Tidy my Desk. These are its unstarred rows, numbered, each by its item's link and the \
-         group it is in now, if any. Read each item from its link, then answer with a sentence or \
-         two on why and one code block whose language is `desk-tidy`, holding JSON: `remove`, the \
-         numbers of the rows to take off Desk (a finished task, a merged or closed change, an \
-         archived room and the like), and `groups`, the rows that stay sorted into groups by what \
-         they are about, each a one-line `name` and its `rows`. `groups` is the whole new grouping: \
-         a listed row in no group and not removed leaves its group. Desk keeps its own order, so \
-         give none; starred rows are not listed and stay as they are.\n\n\
+         group it is in now, if any. Read each item from its link, then answer in one message: a \
+         sentence or two on why and one code block whose language is `desk-tidy`, holding JSON: \
+         `remove`, the numbers of the rows to take off Desk (a finished task, a merged or closed \
+         change, an archived room and the like), and `groups`, the rows that stay sorted into \
+         groups by what they are about, each a one-line `name` and its `rows`. `groups` is the \
+         whole new grouping: a listed row in no group and not removed leaves its group. Desk \
+         keeps each row where it sits, and starred rows are not listed and stay as they are. \
+         Your first message here is the answer: without that block, Desk stays as it is.\n\n\
          ```desk-tidy\n{\"groups\": [{\"name\": \"Release\", \"rows\": [1, 4]}], \"remove\": [3]}\n```\n",
     );
     for (at, (link, group)) in rows.iter().enumerate() {
@@ -202,50 +246,45 @@ impl Rows {
     }
 }
 
-type Standing = Option<(u64, bool, Option<String>)>;
+/// Desk's rows by key, each as its place, star and group: what a tidy left and Undo checks.
+type Standings = BTreeMap<String, (u64, bool, Option<String>)>;
 
-fn standing(row: Option<&OpenItem>) -> Standing {
-    row.map(|row| (row.place, row.favourite, row.group.clone()))
+fn standings(rows: &Rows) -> Standings {
+    (rows.open.iter())
+        .map(|(key, row)| (key.clone(), (row.place, row.favourite, row.group.clone())))
+        .collect()
 }
 
-/// A tidy applied here: its agent, the rows it took off, those it changed as they were and as it left them.
+/// A tidy applied: the rows it took off, those it changed as they were, and Desk as it left it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Undo {
-    pub(crate) agent: u64,
     pub(crate) removed: usize,
     before: Vec<(String, OpenItem)>,
-    left: BTreeMap<String, Standing>,
+    left: Standings,
 }
 
 impl Undo {
-    pub(crate) fn before(rows: &Rows, writes: &Writes, agent: u64) -> Self {
+    pub(crate) fn of(rows: &Rows, writes: &Writes) -> Self {
         let touched = (writes.dropped.iter()).chain(writes.open.iter().map(|(key, _)| key));
         let before = touched
             .filter_map(|key| Some((key.clone(), rows.open.get(key)?.clone())))
             .collect();
+        let mut left = standings(rows);
+        for key in &writes.dropped {
+            left.remove(key);
+        }
+        for (key, row) in &writes.open {
+            left.insert(key.clone(), (row.place, row.favourite, row.group.clone()));
+        }
         Self {
-            agent,
             removed: writes.dropped.len(),
             before,
-            left: BTreeMap::new(),
+            left,
         }
     }
 
-    pub(crate) fn left(self, rows: &Rows) -> Self {
-        let left = (self.before.iter())
-            .map(|(key, _)| (key.clone(), standing(rows.open.get(key))))
-            .collect();
-        Self { left, ..self }
-    }
-
-    pub(crate) fn outlives(
-        &self,
-        key: &str,
-        was: Option<&OpenItem>,
-        now: Option<&OpenItem>,
-    ) -> bool {
-        let unmoved = standing(was) == standing(now);
-        let as_left = self.left.get(key) == Some(&standing(now));
-        unmoved | as_left
+    pub(crate) fn stands(&self, rows: &Rows) -> bool {
+        standings(rows) == self.left
     }
 
     pub(crate) fn writes(&self) -> Writes {
@@ -256,11 +295,12 @@ impl Undo {
     }
 }
 
-/// What the quickchat holds for Tidy past a point: the agent's first tidy, its latest words, where reading goes on.
-pub(crate) struct Read {
-    tidy: Option<Answer>,
-    said: Option<String>,
-    next: u64,
+/// What the quickchat holds for Tidy past a point.
+pub(crate) enum Read {
+    /// The agent's first message, which ends the ask.
+    Answered(Heard),
+    /// No message of the agent's yet; reading goes on from this seq.
+    Awaiting(u64),
 }
 
 async fn read_answer(
@@ -270,16 +310,12 @@ async fn read_answer(
     agent: u64,
     from: u64,
 ) -> Result<Read, Error> {
-    let mut read = Read {
-        tidy: None,
-        said: None,
-        next: from,
-    };
+    let mut next = from;
     loop {
         let rows = host
             .query(conversations::ask::MessagesAround {
                 resource: resource.clone(),
-                seq: read.next,
+                seq: next,
                 viewer: vec![Principal::Account(account)],
                 page: conversations::PageRequest {
                     after: None,
@@ -287,27 +323,18 @@ async fn read_answer(
                 },
             })
             .await?;
-        let ahead: Vec<MsgRow> = (rows.into_iter())
-            .filter(|row| row.seq >= read.next)
-            .collect();
+        let ahead: Vec<MsgRow> = (rows.into_iter()).filter(|row| row.seq >= next).collect();
         let Some(last) = ahead.last().map(|row| row.seq) else {
-            return Ok(read);
+            return Ok(Read::Awaiting(next));
         };
-        for row in &ahead {
-            match heard(row, agent) {
-                Some(Heard::Tidy(answer)) => {
-                    read.tidy = Some(answer);
-                    return Ok(read);
-                }
-                Some(Heard::Said(said)) => read.said = Some(said),
-                None => {}
-            }
+        if let Some(answer) = ahead.iter().find_map(|row| heard(row, agent)) {
+            return Ok(Read::Answered(answer));
         }
-        read.next = last + 1;
+        next = last + 1;
     }
 }
 
-/// What Tidy holds on this device beside the shared record.
+/// What Tidy holds in this sidebar beside the shared record.
 #[derive(Default)]
 pub(crate) struct Tidy {
     pub(crate) agents: Vec<harness::AskableAgent>,
@@ -316,20 +343,11 @@ pub(crate) struct Tidy {
     reading: Option<Task<()>>,
     read_again: bool,
     read_from: Option<(String, u64)>,
-    pub(crate) said: Option<String>,
-    pub(crate) undo: Option<Undo>,
+    pub(crate) in_doubt: bool,
+    pub(crate) undoable: bool,
     names: BTreeMap<u64, String>,
-    asked: Option<String>,
+    pressed_here: Option<String>,
     naming: BTreeMap<u64, Task<()>>,
-}
-
-impl Tidy {
-    pub(crate) fn moved(&mut self, key: &str, was: Option<&OpenItem>, now: Option<&OpenItem>) {
-        let outlived = (self.undo.as_ref()).is_some_and(|undo| !undo.outlives(key, was, now));
-        if outlived {
-            self.undo = None;
-        }
-    }
 }
 
 impl Sidebar {
@@ -339,6 +357,18 @@ impl Sidebar {
 
     pub(crate) fn tidying(&self) -> Option<Tidying> {
         Tidying::kept(&self.shared)
+    }
+
+    pub(crate) fn tidied(&self) -> Option<Tidied> {
+        Tidied::kept(&self.shared)
+    }
+
+    pub(crate) fn settle_undo(&mut self) {
+        let applied = self.tidied().map(|tidied| tidied.end);
+        self.tidy.undoable = match applied {
+            Some(End::Applied(undo)) => undo.stands(&self.rows),
+            _ => false,
+        };
     }
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
@@ -379,23 +409,28 @@ impl Sidebar {
     }
 
     pub(crate) fn undo_tidy(&mut self, cx: &mut Context<Self>) {
-        let Some(undo) = self.tidy.undo.take() else {
+        let applied = self.tidied().map(|tidied| tidied.end);
+        let Some(End::Applied(undo)) = applied else {
             return;
         };
-        self.write(undo.writes(), cx);
+        if !self.tidy.undoable {
+            return;
+        }
+        self.write_with(undo.writes(), vec![(TIDIED.to_owned(), None)], cx);
         cx.notify();
     }
 
     pub(crate) fn tidy_shared(&mut self, cx: &mut Context<Self>) {
+        if let Some(tidied) = self.tidied() {
+            self.name_agent(tidied.agent, cx);
+        }
         match self.tidying() {
             None => {
                 self.tidy.reading = None;
                 self.tidy.read_again = false;
                 self.tidy.read_from = None;
-                self.tidy.said = None;
-                if self.tidy.asked.take().is_some() {
-                    cx.store().remove(ASKED);
-                }
+                self.tidy.in_doubt = false;
+                self.tidy.pressed_here = None;
             }
             Some(tidying) => {
                 self.name_agent(tidying.agent, cx);
@@ -462,8 +497,6 @@ impl Sidebar {
         if sent.is_empty() {
             return;
         }
-        self.tidy.said = None;
-        self.tidy.undo = None;
         let random = cx.host().ask::<HostRandom>(16);
         self.tidy.asking = Some(cx.land(random, move |view, random, cx| {
             view.tidy.asking = None;
@@ -476,36 +509,20 @@ impl Sidebar {
                         quickchat: None,
                         sent,
                     };
-                    cx.store().set(ASKED, &tidying.ask);
-                    view.tidy.asked = Some(tidying.ask.clone());
+                    view.tidy.pressed_here = Some(tidying.ask.clone());
                     view.ask_tidy(tidying.clone(), cx);
                     view.keep_tidying(Some(&tidying), cx);
                 }
-                Err(refused) => view.tidy.said = Some(refused.message),
+                Err(refused) => view.end_tidy(agent, End::Refused(refused.message), cx),
             }
             cx.notify();
         }));
         cx.notify();
     }
 
-    fn tidies_here(&self, tidying: &Tidying) -> bool {
-        let asked_here = self.tidy.asked.as_deref() == Some(tidying.ask.as_str());
+    fn tidies_here(&self) -> bool {
         let files_here = model::filer(&self.windows) == Some(self.windows.here);
-        asked_here & files_here
-    }
-
-    pub(crate) fn reread_asked(&mut self, cx: &mut Context<Self>) {
-        let store = cx.store();
-        cx.spawn(async move |this, cx| {
-            let asked = store.get::<String>(ASKED).await.ok().flatten();
-            let _ = this.update(cx, |view, cx| view.asked_here(asked, cx));
-        })
-        .detach();
-    }
-
-    pub(crate) fn asked_here(&mut self, asked: Option<String>, cx: &mut Context<Self>) {
-        self.tidy.asked = asked;
-        self.read_tidy(cx);
+        self.loaded & files_here
     }
 
     fn settle_ask(&mut self, tidying: Tidying, cx: &mut Context<Self>) {
@@ -540,11 +557,15 @@ impl Sidebar {
         if !still_this_ask {
             return;
         }
-        self.tidy.said = None;
+        self.tidy.in_doubt = false;
         tidying.quickchat = Some(quickchat);
         self.keep_tidying(Some(&tidying), cx);
-        let link = self.link(quickchat::PROGRAM, &[quickchat.to_string()]);
-        self.open(link, cx);
+        let pressed_here = self.tidy.pressed_here.as_deref() == Some(ask);
+        if pressed_here {
+            self.tidy.pressed_here = None;
+            let link = self.link(quickchat::PROGRAM, &[quickchat.to_string()]);
+            self.open(link, cx);
+        }
         cx.notify();
     }
 
@@ -582,13 +603,10 @@ impl Sidebar {
         match asked.unwrap_or_else(|refused| Asked::Refused(refused.message)) {
             Asked::Opened(quickchat) => self.tidy_opened(ask, quickchat, cx),
             Asked::InDoubt(_) => {
-                self.tidy.said = Some("not yet known whether the ask went through".into());
+                self.tidy.in_doubt = true;
                 self.settle_ask(tidying, cx);
             }
-            Asked::Refused(why) => {
-                self.keep_tidying(None, cx);
-                self.tidy.said = Some(why);
-            }
+            Asked::Refused(why) => self.end_tidy(tidying.agent, End::Refused(why), cx),
         }
         cx.notify();
     }
@@ -597,7 +615,7 @@ impl Sidebar {
         let Some(tidying) = self.tidying() else {
             return;
         };
-        if !self.tidies_here(&tidying) {
+        if !self.tidies_here() {
             return;
         }
         let Some(quickchat) = tidying.quickchat else {
@@ -627,16 +645,12 @@ impl Sidebar {
         if !current {
             return;
         }
+        let agent = tidying.agent;
         match read {
-            Ok(Read {
-                tidy: Some(answer), ..
-            }) => self.apply_tidy(&tidying, &answer, cx),
-            Ok(Read { said, next, .. }) => {
-                self.tidy.read_from = Some((tidying.ask.clone(), next));
-                if said.is_some() {
-                    self.tidy.said = said;
-                }
-            }
+            Ok(Read::Answered(Heard::Tidy(answer))) => self.apply_tidy(&tidying, &answer, cx),
+            Ok(Read::Answered(Heard::Unread(why))) => self.end_tidy(agent, End::Unread(why), cx),
+            Ok(Read::Answered(Heard::Said(words))) => self.end_tidy(agent, End::Said(words), cx),
+            Ok(Read::Awaiting(next)) => self.tidy.read_from = Some((tidying.ask.clone(), next)),
             Err(refusal) => cx.log_refused("reading Tidy's quickchat", &refusal),
         }
         let again = std::mem::take(&mut self.tidy.read_again);
@@ -648,21 +662,39 @@ impl Sidebar {
 
     fn apply_tidy(&mut self, tidying: &Tidying, answer: &Answer, cx: &mut Context<Self>) {
         let writes = self.rows.tidied(&tidying.sent, answer);
-        let undo = Undo::before(&self.rows, &writes, tidying.agent);
+        let undo = Undo::of(&self.rows, &writes);
         let closed: Vec<OpenItem> = (writes.dropped.iter())
             .filter_map(|key| self.rows.open.get(key).cloned())
             .collect();
-        self.write_with(writes, vec![(TIDYING.to_owned(), None)], cx);
+        let tidied = Tidied {
+            agent: tidying.agent,
+            end: End::Applied(undo),
+        };
+        let ended = vec![
+            (TIDYING.to_owned(), None),
+            (TIDIED.to_owned(), tidied.value()),
+        ];
+        self.write_with(writes, ended, cx);
         for item in closed {
             self.close_item(item, cx);
         }
-        self.name_agent(tidying.agent, cx);
-        self.tidy.undo = Some(undo.left(&self.rows));
+    }
+
+    fn end_tidy(&mut self, agent: u64, end: End, cx: &mut Context<Self>) {
+        let tidied = Tidied { agent, end };
+        let ended = vec![
+            (TIDYING.to_owned(), None),
+            (TIDIED.to_owned(), tidied.value()),
+        ];
+        self.edit_tidy(ended, cx);
     }
 
     fn keep_tidying(&mut self, tidying: Option<&Tidying>, cx: &mut Context<Self>) {
         let value = tidying.and_then(Tidying::value);
-        self.edit_tidy(vec![(TIDYING.to_owned(), value)], cx);
+        self.edit_tidy(
+            vec![(TIDYING.to_owned(), value), (TIDIED.to_owned(), None)],
+            cx,
+        );
     }
 
     fn edit_tidy(&mut self, items: Vec<(String, Value)>, cx: &mut Context<Self>) {
