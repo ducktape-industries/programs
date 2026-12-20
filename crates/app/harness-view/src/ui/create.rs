@@ -98,39 +98,26 @@ fn steps(draft: &Draft, theme: &Theme) -> view::Div {
     let created = draft
         .created
         .map(|agent| format!("Account {agent} created"));
-    let committed = draft.committed.then(|| draft.path());
     div()
         .flex()
         .flex_col()
         .gap(space::SM)
         .child(design::heading("create-sends", "What this sends", 2, theme))
-        .child(caption("Each op is confirmed before it is signed.", theme))
-        .children(
-            draft
-                .steps()
-                .into_iter()
-                .enumerate()
-                .map(|(index, (what, done))| {
-                    let mark = match done {
-                        true => "✓".to_owned(),
-                        false => (index + 1).to_string(),
-                    };
-                    div()
-                        .id(SharedString::from(format!("create-step-{}", index + 1)))
-                        .flex()
-                        .items_center()
-                        .gap(space::SM)
-                        .child(
-                            div()
-                                .w(size::AVATAR)
-                                .text_color(if done { theme.success } else { theme.muted })
-                                .child(mark),
-                        )
-                        .child(what)
-                }),
-        )
+        .child(caption(
+            "You confirm them together on one card, and they land together or not at all.",
+            theme,
+        ))
+        .children(draft.steps().into_iter().enumerate().map(|(index, what)| {
+            let mark = (index + 1).to_string();
+            div()
+                .id(SharedString::from(format!("create-step-{}", index + 1)))
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .child(div().w(size::AVATAR).text_color(theme.muted).child(mark))
+                .child(what)
+        }))
         .children(created.map(|created| caption(created, theme)))
-        .children(committed.map(|committed| caption(committed, theme)))
 }
 
 fn labelled(
@@ -233,9 +220,7 @@ fn fields(
             .placeholder("What this agent does, and how"),
         theme,
     ))
-    .when(draft.again || !draft.scripted, |form| {
-        form.child(answers(draft, cx, theme, ladder))
-    })
+    .child(answers(draft, cx, theme, ladder))
     .when(draft.again, |form| {
         form.child(changers(draft, cx, theme, ladder))
     })

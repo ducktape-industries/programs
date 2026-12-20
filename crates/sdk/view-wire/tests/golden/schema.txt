@@ -104,6 +104,7 @@ notify.seen_all None () -> ()
 notify.title None TitleAnswer -> ()
 notify.titles None () -> TitleAsked
 op.allow None String -> ()
+op.bulk None Vec<BulkStep> -> Bulked
 op.catalog_put None CatalogPut -> ()
 op.held None () -> Held
 op.model_seal None ModelSealAsk -> ModelSealAnswer
@@ -201,6 +202,12 @@ BlockPage = Struct { fields: NamedFields([("before", "Option<u64>"), ("limit", "
 BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1, "Id", "BlockRef__Id")] }
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
+BulkFill = Struct { fields: NamedFields([("step", "u32"), ("len", "u32"), ("at", "u32")]) }
+BulkStep = Struct { fields: NamedFields([("target", "String"), ("body", "Vec<u8>"), ("fills", "Vec<BulkFill>")]) }
+Bulked = Enum { tag_width: 1, variants: [(0, "Applied", "Bulked__Applied"), (1, "Refused", "Bulked__Refused"), (2, "InDoubt", "Bulked__InDoubt")] }
+Bulked__Applied = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64"), ("outputs", "Vec<Vec<u8>>")]) }
+Bulked__InDoubt = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64")]) }
+Bulked__Refused = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64"), ("step", "u32"), ("refusal", "Error")]) }
 Call = Struct { fields: NamedFields([("target", "String"), ("body", "Vec<u8>")]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
 Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text")] }
@@ -560,6 +567,8 @@ Vec<(u64, u64)> = Sequence { length_width: 4, length_range: 0..=4294967295, elem
 Vec<Actable> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Actable" }
 Vec<AudioDevice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "AudioDevice" }
 Vec<Block> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Block" }
+Vec<BulkFill> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "BulkFill" }
+Vec<BulkStep> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "BulkStep" }
 Vec<Call> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Call" }
 Vec<CameraDevice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "CameraDevice" }
 Vec<Capability> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Capability" }

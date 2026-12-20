@@ -4,7 +4,7 @@ What a view shows of the `ownership` program's policies, written once for every
 view that links it (settings-view's Policies pane; chat-view's, files-view's, forge-view's
 and harness-view's "Who can edit" rows; members-view's policy pages). It links
 `ownership`, `identity` and `store`, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
-`Create`, `Relink` and access `Set`.
+`Create`, `Relink` and access `Set`, which it returns as steps of the caller's one `op.bulk`.
 
 - `KINDS`: every kind of owned item (`chat.channel`, `chat.message`,
   `forge.repo`, `forge.settings`, `forge.change`, `forge.review`, `harness.route`,
@@ -64,15 +64,16 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   switched policy's page says its items follow the one it was switched to. A policy a program names in its own settings
   (an egress route) links no item, and the empty list says so.
 - `link`: who writes an item, set to what a person picked ("Only me", a list,
-  anyone). `link::link(host, item, owner, write)` relinks it to one of its
-  owner's live policies whose writers are exactly `write` (`link::same`), made
-  first with `Create` under the item's label when they keep none, and answers
-  the last write, or the first that didn't land. `link::access_list` sets
-  access's own list beside it while programs' `Roles` still binds the access
-  role, which gates every write until the vote that unbinds it, and sends
-  nothing once it's unbound. `link::list`/`link::writers` convert between
-  access's lists and ownership's writers. files-view, forge-view and
-  harness-view narrow who writes through it.
+  anyone). `link::link(host, item, owner, write, first)` returns the steps that
+  relink it to one of its owner's live policies whose writers are exactly `write`
+  (`link::same`): the `Relink` alone, or `Create` under the item's label and a
+  `Relink` whose policy is filled from that `Create`, which runs as step `first`
+  of the caller's bulk. It sends nothing: the caller sends its whole act as one
+  `op.bulk`, so the act lands whole or not at all. `link::access_step` is
+  access's own list as a step, while programs' `Roles` still binds the access
+  role, and none once it's unbound. `link::step` makes any program's op a step.
+  `link::list`/`link::writers` convert between access's lists and ownership's
+  writers. files-view, forge-view and harness-view narrow who writes through it.
 
 ## Repository overview
 

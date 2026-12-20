@@ -397,14 +397,14 @@ fn the_root_holds_no_model_accounts() {
 }
 
 #[test]
-fn the_create_form_is_one_page_and_says_how_far_a_create_got() {
+fn the_create_form_is_one_page_and_a_refused_create_keeps_nothing() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     identity_takes(&cx);
     cx.host()
         .refuse::<Submit<files::Files>>("stale", "the file changed since the base snapshot");
     tap(&mut cx, &["agents-create"]);
     assert!(
-        cx.has_text("account, file, harness · each op confirmed"),
+        cx.has_text("account, file, harness · one confirm"),
         "{:?}",
         cx.texts()
     );
@@ -412,11 +412,11 @@ fn the_create_form_is_one_page_and_says_how_far_a_create_got() {
     fill(&mut cx);
     tap(&mut cx, &["create-next"]);
     assert!(
-        cx.has_text("1 of 5 sent · next: write its configuration"),
+        cx.has_text("That didn’t go through: the file changed since the base snapshot"),
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text("Continue"), "{:?}", cx.texts());
+    assert!(cx.has_text("Create"), "{:?}", cx.texts());
 }
 
 #[test]

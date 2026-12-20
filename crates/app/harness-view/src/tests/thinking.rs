@@ -23,7 +23,7 @@ fn the_create_form_writes_the_thinking_level_it_picks() {
             "/shared/agents/rover/agent.md",
             &thinks,
             None,
-            "Configure agent Rover (account 31)".into()
+            "Configure agent Rover".into()
         )]
     );
 }

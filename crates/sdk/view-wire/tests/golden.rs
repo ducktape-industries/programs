@@ -894,6 +894,45 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<methods::OpAllow>("chat".into(), ()),
+        exchange::<methods::OpBulk>(
+            vec![
+                methods::BulkStep {
+                    target: "identity".into(),
+                    body: vec![1, 2],
+                    fills: Vec::new(),
+                },
+                methods::BulkStep {
+                    target: "identity".into(),
+                    body: vec![3; 9],
+                    fills: vec![methods::BulkFill {
+                        step: 0,
+                        len: 8,
+                        at: 1,
+                    }],
+                },
+            ],
+            methods::Bulked::Applied {
+                frame: [4; 32],
+                until: 9,
+                outputs: vec![vec![5; 8], Vec::new()],
+            },
+        ),
+        exchange::<methods::OpBulk>(
+            Vec::new(),
+            methods::Bulked::Refused {
+                frame: [4; 32],
+                until: 9,
+                step: 1,
+                refusal: Error::new("invalid_input", "step 1: no"),
+            },
+        ),
+        exchange::<methods::OpBulk>(
+            Vec::new(),
+            methods::Bulked::InDoubt {
+                frame: [4; 32],
+                until: 9,
+            },
+        ),
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),
         exchange::<methods::StoreSecretSet>(("dc/2".into(), Some(vec![1, 2, 3])), ()),

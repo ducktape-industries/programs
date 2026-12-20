@@ -1,6 +1,6 @@
 //! The create and edit form, one page: its fields full width, the model named and its provider a
 //! pick from model's accounts, thinking and whom it answers as segments, then its one verb. The
-//! title row's caption says what a create sends; once its first op lands, how far it got is said.
+//! title row's caption says what a create sends, confirmed once and kept all or none.
 use harness::Thinking;
 use view::Div;
 use view::design::{Ladder, space};
@@ -26,24 +26,10 @@ pub(super) fn page(
         ),
         false => (
             "Create an agent".to_owned(),
-            "account, file, harness · each op confirmed",
+            "account, file, harness · one confirm",
         ),
     };
     let advance = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.advance(cx));
-    let steps = draft.steps();
-    let done = steps.iter().filter(|(_, done)| *done).count();
-    let progress = (!draft.again && draft.created.is_some()).then(|| {
-        let next = steps.iter().find(|(_, done)| !done).map(|(what, _)| *what);
-        let mut words = format!("{done} of {} sent", steps.len());
-        if let Some(next) = next {
-            words.push_str(&format!(" · next: {}", next.to_lowercase()));
-        }
-        div()
-            .id("create-progress")
-            .text_type(ladder.caption)
-            .text_color(theme.muted)
-            .child(words)
-    });
     let body = div()
         .flex()
         .flex_col()
@@ -59,7 +45,6 @@ pub(super) fn page(
                 .aria_live(view::accesskit::Live::Assertive)
                 .child(problem)
         }))
-        .children(progress)
         .child(
             div().flex().flex_col().child(
                 design::button("create-next", draft.verb(), ladder, theme, advance)
@@ -194,9 +179,7 @@ fn fields(
         )
         .label("System prompt"),
     )
-    .when(draft.again || !draft.scripted, |form| {
-        form.child(answers(view, cx, theme, ladder))
-    })
+    .child(answers(view, cx, theme, ladder))
     .when(draft.again, |form| {
         form.child(changers(view, cx, theme, ladder))
     })

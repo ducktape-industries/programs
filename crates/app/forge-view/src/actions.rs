@@ -427,17 +427,24 @@ impl Forge {
         let host = cx.host();
         let work = async move {
             let key = forge::repo_key(&repo);
-            let listed = link::access_list(&host, forge::PROGRAM, &key, &write).await?;
-            match (owner, listed) {
-                (Some(owner), None) => link::link(&host, item, owner, write).await,
-                (Some(owner), Some(listed)) if link::landed(&listed) => {
-                    link::link(&host, item, owner, write).await
+            let mut steps: Vec<_> = link::access_step(&host, forge::PROGRAM, &key, &write)
+                .await?
+                .into_iter()
+                .collect();
+            match owner {
+                Some(owner) => {
+                    let first = steps.len() as u32;
+                    steps.extend(link::link(&host, item, owner, write, first).await?);
                 }
-                (_, Some(listed)) => Ok(listed),
-                (None, None) => Err(view::host::malformed(format!(
-                    "{repo} has no owner on record to set who writes it"
-                ))),
+                None if steps.is_empty() => {
+                    return Err(view::host::malformed(format!(
+                        "{repo} has no owner on record to set who writes it"
+                    )));
+                }
+                None => {}
             }
+            let sent = host.ask::<view::methods::OpBulk>(steps).await;
+            sent.map(view::methods::Bulked::submitted)
         };
         cx.land(work, move |forge, answer, cx| {
             cx.notify();

@@ -1,15 +1,13 @@
 //! Who writes an item, set to what a person picked: one of its owner's live policies that says
-//! exactly that, else a new one named as the item, then a Relink; and access's own list beside it
-//! while the roster binds the access role, which gates every write too: who writes is the narrower.
+//! exactly that, else a new one named as the item, then a Relink, as steps of one `op.bulk`; and
+//! access's own list beside it while the roster binds the access role: who writes is the narrower.
 use ::program::{Ownership as List, Party as Listed};
 use ownership::{Ownership, Party, PolicyId, Writers};
 use view::host::Error;
-use view::methods::Submitted;
+use view::methods::{BulkStep, Bulked, bulk_fill, encode};
 use view::prelude::*;
 
 use crate::{Holdings, Item, holdings};
-
-pub type Answer = Result<Submitted, Error>;
 
 pub fn same(holdings: &Holdings, write: &Writers) -> Option<PolicyId> {
     holdings
@@ -18,34 +16,43 @@ pub fn same(holdings: &Holdings, write: &Writers) -> Option<PolicyId> {
         .map(|policy| policy.id)
 }
 
-pub fn landed(answer: &Submitted) -> bool {
-    matches!(answer, Submitted::Applied { .. })
+pub fn landed(answer: &Bulked) -> bool {
+    matches!(answer, Bulked::Applied { .. })
 }
 
-pub async fn link(host: &Host, item: Item, owner: Party, write: Writers) -> Answer {
+pub fn step<P: view::methods::Program>(op: &P::Op) -> BulkStep {
+    BulkStep {
+        target: P::NAME.to_owned(),
+        body: encode(op),
+        fills: Vec::new(),
+    }
+}
+
+pub async fn link(
+    host: &Host,
+    item: Item,
+    owner: Party,
+    write: Writers,
+    first: u32,
+) -> Result<Vec<BulkStep>, Error> {
     let held = holdings(host.clone(), owner).await?;
-    let policy = match same(&held, &write) {
-        Some(policy) => policy,
-        None => {
-            let create = ownership::Op::Create {
-                name: item.label.clone(),
-                write,
-            };
-            let made = host.ask::<Submit<Ownership>>(create).await?;
-            let Submitted::Applied { output, .. } = &made else {
-                return Ok(made);
-            };
-            view::methods::decode::<PolicyId>(output).map_err(|error| {
-                view::host::malformed(format!("ownership's Create named no policy: {error}"))
-            })?
-        }
-    };
-    let relink = ownership::Op::Relink {
-        program: item.program,
-        key: item.key,
+    let relink = |policy: PolicyId| ownership::Op::Relink {
+        program: item.program.clone(),
+        key: item.key.clone(),
         policy,
     };
-    host.ask::<Submit<Ownership>>(relink).await
+    if let Some(policy) = same(&held, &write) {
+        return Ok(vec![step::<Ownership>(&relink(policy))]);
+    }
+    let create = ownership::Op::Create {
+        name: item.label.clone(),
+        write,
+    };
+    let fill = bulk_fill(first, &encode(&relink(0)), &encode(&relink(PolicyId::MAX)))
+        .map_err(|why| view::host::malformed(format!("a Relink has no policy slot: {why}")))?;
+    let mut relinked = step::<Ownership>(&relink(0));
+    relinked.fills.push(fill);
+    Ok(vec![step::<Ownership>(&create), relinked])
 }
 
 pub async fn access_gates(host: &Host) -> Result<bool, Error> {
@@ -53,12 +60,12 @@ pub async fn access_gates(host: &Host) -> Result<bool, Error> {
     Ok(::program::access_checker(&roles).is_some())
 }
 
-pub async fn access_list(
+pub async fn access_step(
     host: &Host,
     program: &str,
     key: &str,
     write: &Writers,
-) -> Result<Option<Submitted>, Error> {
+) -> Result<Option<BulkStep>, Error> {
     if !access_gates(host).await? {
         return Ok(None);
     }
@@ -73,7 +80,7 @@ pub async fn access_list(
         key: key.to_owned(),
         list: Some(list(write)),
     };
-    host.ask::<Submit<access::Access>>(set).await.map(Some)
+    Ok(Some(step::<access::Access>(&set)))
 }
 
 pub async fn access_writers(host: &Host, program: &str, key: &str) -> Result<Option<List>, Error> {

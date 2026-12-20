@@ -1,10 +1,10 @@
-//! The create form: identity's `CreateAgent`, a files commit of its configuration (chunk blobs put
-//! first), the file's own guard and policy, identity's `SetScript`, identity's `SetOwnership` of
-//! whom it answers; a refused step resumes there. An edit writes the file's body alone, and moved lists.
+//! The create form as one `op.bulk`: identity's `CreateAgent`, a files commit of its configuration
+//! (chunk blobs put first), the file's guard and policy, `SetScript` and `SetOwnership` filled with
+//! the new account; all land or none. Resume and edit send the same steps for an account that is.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use view::methods::{BlobBody, NewBlob, PutBlobs};
+use view::methods::{BlobBody, BulkStep, Bulked, NewBlob, OpBulk, PutBlobs, bulk_fill, encode};
 use view::prelude::*;
 
 use access_contract::Writers;
@@ -38,10 +38,6 @@ pub(crate) struct Draft {
     /// the two lists as an edit opened with them: what it sends only when they change
     pub was: Option<Lists>,
     pub created: Option<u64>,
-    pub committed: bool,
-    pub kept: bool,
-    pub scripted: bool,
-    pub answered: bool,
     pub again: bool,
     pub base: Option<[u8; 32]>,
     pub script_path: Option<String>,
@@ -85,13 +81,18 @@ pub(crate) enum Writes {
     Edit { body: Option<String> },
 }
 
-enum Next {
-    Create(String),
-    Commit(u64),
-    Keep(String, Ownership),
-    Script(u64),
-    Answer(u64, Ownership),
-    Done(u64),
+struct Plan {
+    keep: Option<Ownership>,
+    script: bool,
+    answer: Option<Ownership>,
+}
+
+struct Made {
+    name: String,
+    account: Option<u64>,
+    base: Option<[u8; 32]>,
+    from: String,
+    me: u64,
 }
 
 pub(crate) const VENDOR_HINT: &str = "The model as its vendor names it, like claude-opus-5-5.";
@@ -127,14 +128,14 @@ impl Draft {
         }
     }
 
-    /// What a create sends, each step with whether it landed.
-    pub fn steps(&self) -> Vec<(&'static str, bool)> {
+    /// What a create sends, as one confirm.
+    pub fn steps(&self) -> Vec<&'static str> {
         vec![
-            ("Create the account", self.created.is_some()),
-            ("Write its configuration", self.committed),
-            ("Make it yours alone to change", self.kept),
-            ("Hand it to harness", self.scripted),
-            ("Who it answers, if more than you", self.answered),
+            "Create the account",
+            "Write its configuration",
+            "Make it yours alone to change",
+            "Hand it to harness",
+            "Who it answers, if more than you",
         ]
     }
 
@@ -229,33 +230,21 @@ impl Draft {
         }
     }
 
-    fn next(&self, form: &Form) -> Next {
-        let Some(agent) = self.created else {
-            return Next::Create(self.name.text().trim().to_owned());
-        };
-        if !self.committed {
-            return Next::Commit(agent);
-        }
+    fn plan(&self, form: &Form) -> Plan {
         let moved = self.script_path.as_deref() != Some(form.path.as_str());
         let (now, was) = (self.lists(), self.was.clone().unwrap_or_default());
         let relisted = self.again
             && now.changers.is_some()
             && (now.changers, &now.changers_listed) != (was.changers, &was.changers_listed);
-        if (moved || relisted) && !self.kept {
-            let list = form.changers.clone().unwrap_or(Ownership::Owner);
-            return Next::Keep(form.path.clone(), list);
-        }
-        if moved && !self.scripted {
-            return Next::Script(agent);
-        }
         let answers_more = match self.again {
             true => (now.answers, &now.listed) != (was.answers, &was.listed),
             false => form.ownership != Ownership::Anyone,
         };
-        if answers_more && !self.answered {
-            return Next::Answer(agent, form.ownership.clone());
+        Plan {
+            keep: (moved || relisted).then(|| form.changers.clone().unwrap_or(Ownership::Owner)),
+            script: moved,
+            answer: answers_more.then(|| form.ownership.clone()),
         }
-        Next::Done(agent)
     }
 }
 
@@ -367,6 +356,17 @@ pub(crate) async fn write_file(
     bytes: Vec<u8>,
     message: String,
 ) -> Result<(), String> {
+    let op = commit_of(host, path, base, bytes, message).await?;
+    applied(host.ask::<Submit<files::Files>>(op).await).map(|_| ())
+}
+
+async fn commit_of(
+    host: &Host,
+    path: String,
+    base: Option<[u8; 32]>,
+    bytes: Vec<u8>,
+    message: String,
+) -> Result<files::Op, String> {
     let size = bytes.len() as u64;
     let blobs: Vec<NewBlob> = bytes
         .chunks(files::CHUNK_SIZE as usize)
@@ -383,7 +383,7 @@ pub(crate) async fn write_file(
             .map_err(|refusal| design::sentence(&refusal))?,
     };
     let chunks = digests.into_iter().map(BlobId::Sha256).collect();
-    let op = files::Op::Commit {
+    Ok(files::Op::Commit {
         base: base.map(BlobId::Sha256),
         message,
         changes: vec![files::Change::Put {
@@ -392,8 +392,110 @@ pub(crate) async fn write_file(
             meta: BTreeMap::new(),
             content: files::Content::Chunks { size, chunks },
         }],
+    })
+}
+
+async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<BulkStep>, String> {
+    let said = |refusal: Error| design::sentence(&refusal);
+    let mut steps = Vec::new();
+    if made.account.is_none() {
+        let create = identity::Op::CreateAgent {
+            name: made.name.clone(),
+        };
+        steps.push(link::step::<Identity>(&create));
+    }
+    if let Some(commit) = configuration(host, made, &form).await? {
+        steps.push(link::step::<files::Files>(&commit));
+    }
+    if let Some(list) = plan.keep {
+        let path = form.path.clone();
+        let write = link::writers(&list);
+        let listed = link::access_step(host, files::PROGRAM, &path, &write).await;
+        steps.extend(listed.map_err(said)?);
+        let guarded = host
+            .query(files::ask::Guarded { path: path.clone() })
+            .await
+            .map_err(said)?;
+        if guarded.as_deref() != Some(path.as_str()) {
+            let guard = files::Op::Guard { path: path.clone() };
+            steps.push(link::step::<files::Files>(&guard));
+        }
+        let item = policy_view::Item {
+            program: files::PROGRAM.to_owned(),
+            key: files::guard_key(&path),
+            label: path,
+        };
+        let owner = ownership::Party::Account(made.me);
+        let first = steps.len() as u32;
+        let linked = link::link(host, item, owner, write, first).await;
+        steps.extend(linked.map_err(said)?);
+    }
+    if plan.script {
+        let script = Script {
+            calls: harness::PROGRAM.to_owned(),
+            config: form.path.clone(),
+        };
+        steps.push(for_agent(made.account, |account| {
+            identity::Op::SetScript {
+                account,
+                script: Some(script.clone()),
+            }
+        })?);
+    }
+    if let Some(ownership) = plan.answer {
+        steps.push(for_agent(made.account, |account| {
+            identity::Op::SetOwnership {
+                account,
+                ownership: ownership.clone(),
+            }
+        })?);
+    }
+    Ok(steps)
+}
+
+async fn configuration(host: &Host, made: &Made, form: &Form) -> Result<Option<files::Op>, String> {
+    let bytes = match &form.writes {
+        Writes::Whole { config, provider } => {
+            let pin = Pin {
+                provider: Some(provider.clone()),
+                ..Pin::default()
+            };
+            let whole = config.write(&pin).into_bytes();
+            if holds(host, &form.path, &whole).await? {
+                return Ok(None);
+            }
+            whole
+        }
+        Writes::Edit { body } => {
+            let file = read::file(host, &made.from, made.base.map(BlobId::Sha256)).await?;
+            match body {
+                Some(system) => harness::config::with_body(&file, system)
+                    .map_err(|malformed| {
+                        format!(
+                            "The file keeps no front matter to write the prompt under: {malformed}."
+                        )
+                    })?
+                    .into_bytes(),
+                None => file,
+            }
+        }
     };
-    applied(host.ask::<Submit<files::Files>>(op).await).map(|_| ())
+    let message = match made.account {
+        Some(account) => format!("Configure agent {} (account {account})", made.name),
+        None => format!("Configure agent {}", made.name),
+    };
+    let commit = commit_of(host, form.path.clone(), made.base, bytes, message).await?;
+    Ok(Some(commit))
+}
+
+fn for_agent(account: Option<u64>, op: impl Fn(u64) -> identity::Op) -> Result<BulkStep, String> {
+    let Some(account) = account else {
+        let fill = bulk_fill(0, &encode(&op(0)), &encode(&op(u64::MAX)))?;
+        let mut step = link::step::<Identity>(&op(0));
+        step.fills.push(fill);
+        return Ok(step);
+    };
+    Ok(link::step::<Identity>(&op(account)))
 }
 
 impl Agents {
@@ -435,154 +537,86 @@ impl Agents {
                 return cx.notify();
             }
         };
-        self.draft.problem = None;
-        match self.draft.next(&form) {
-            Next::Create(name) => self.send(identity::Op::CreateAgent { name }, cx),
-            Next::Commit(agent) => self.commit(agent, form, cx),
-            Next::Script(account) => {
-                let script = Some(Script {
-                    calls: harness::PROGRAM.to_owned(),
-                    config: form.path,
-                });
-                self.send(identity::Op::SetScript { account, script }, cx)
-            }
-            Next::Keep(path, list) => self.keep(path, list, cx),
-            Next::Answer(account, ownership) => {
-                self.send(identity::Op::SetOwnership { account, ownership }, cx)
-            }
-            Next::Done(agent) => {
-                self.draft = Draft::default();
-                self.go(Screen::Agent(agent), cx);
-            }
-        }
-    }
-
-    fn send(&mut self, op: identity::Op, cx: &mut Context<Self>) {
-        let submit = cx.host().ask::<Submit<Identity>>(op.clone());
-        self.draft.sending = Some(cx.land(submit, move |view, answer, cx| {
-            view.draft.sending = None;
-            let in_doubt = matches!(answer, Ok(view::methods::Submitted::InDoubt { .. }));
-            let landed = applied(answer)
-                .map_err(|said| match &op {
-                    identity::Op::CreateAgent { .. } if in_doubt => {
-                        format!("{said} Look for the account before you create another.")
-                    }
-                    _ => said,
-                })
-                .and_then(|output| match op {
-                    identity::Op::CreateAgent { .. } => {
-                        let number = view::methods::decode::<u64>(&output)
-                            .map_err(|error| format!("No account number came back: {error}"))?;
-                        view.draft.created = Some(number);
-                        Ok(())
-                    }
-                    identity::Op::SetScript { .. } => {
-                        view.draft.scripted = true;
-                        Ok(())
-                    }
-                    identity::Op::SetOwnership { .. } => {
-                        view.draft.answered = true;
-                        Ok(())
-                    }
-                    _ => Ok(()),
-                });
-            view.landed(landed, cx);
-        }));
-        cx.notify();
-    }
-
-    fn keep(&mut self, path: String, list: Ownership, cx: &mut Context<Self>) {
         let Some(me) = self.me else {
             return;
         };
+        self.draft.problem = None;
+        let plan = self.draft.plan(&form);
+        let made = Made {
+            name: self.draft.name.text().trim().to_owned(),
+            account: self.draft.created,
+            base: self.draft.base,
+            from: (self.draft.script_path.clone()).unwrap_or_else(|| form.path.clone()),
+            me,
+        };
+        let creating = made.account.is_none();
         let host = cx.host();
-        let write = link::writers(&list);
         let work = async move {
-            if let Some(listed) = link::access_list(&host, files::PROGRAM, &path, &write).await?
-                && !link::landed(&listed)
-            {
-                return Ok(listed);
-            }
-            let guarded = host
-                .query(files::ask::Guarded { path: path.clone() })
-                .await?;
-            if guarded.as_deref() != Some(path.as_str()) {
-                let guard = files::Op::Guard { path: path.clone() };
-                let made = host.ask::<Submit<files::Files>>(guard).await?;
-                if !link::landed(&made) {
-                    return Ok(made);
-                }
-            }
-            let item = policy_view::Item {
-                program: files::PROGRAM.to_owned(),
-                key: files::guard_key(&path),
-                label: path,
+            let steps = match bundle(&host, &made, form, plan).await {
+                Ok(steps) => steps,
+                Err(problem) => return Ok(Err(problem)),
             };
-            link::link(&host, item, ownership::Party::Account(me), write).await
+            if steps.is_empty() {
+                return Ok(Ok(None));
+            }
+            host.ask::<OpBulk>(steps)
+                .await
+                .map(|bulked| Ok(Some(bulked)))
         };
-        self.draft.sending = Some(cx.land(work, |view, answer, cx| {
+        self.draft.sending = Some(cx.land(work, move |view, answer, cx| {
             view.draft.sending = None;
-            let landed = applied(answer).map(|_| view.draft.kept = true);
-            view.landed(landed, cx);
+            view.bulked(answer, creating, cx);
         }));
         cx.notify();
     }
 
-    fn commit(&mut self, agent: u64, form: Form, cx: &mut Context<Self>) {
-        let message = format!(
-            "Configure agent {} (account {agent})",
-            self.draft.name.text()
-        );
-        let (host, base) = (cx.host(), self.draft.base);
-        let from = self
-            .draft
-            .script_path
-            .clone()
-            .unwrap_or_else(|| form.path.clone());
-        let writing = async move {
-            let bytes = match form.writes {
-                Writes::Whole { config, provider } => {
-                    let pin = Pin {
-                        provider: Some(provider),
-                        ..Pin::default()
-                    };
-                    let whole = config.write(&pin).into_bytes();
-                    if holds(&host, &form.path, &whole).await? {
-                        return Ok(());
-                    }
-                    whole
-                }
-                Writes::Edit { body } => {
-                    let file = read::file(&host, &from, base.map(BlobId::Sha256)).await?;
-                    match body {
-                        Some(system) => harness::config::with_body(&file, &system)
-                            .map_err(|malformed| {
-                                format!("The file keeps no front matter to write the prompt under: {malformed}.")
-                            })?
-                            .into_bytes(),
-                        None => file,
-                    }
-                }
-            };
-            write_file(&host, form.path, base, bytes, message).await
+    fn bulked(
+        &mut self,
+        answer: Result<Result<Option<Bulked>, String>, Error>,
+        creating: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let sent = match answer {
+            Ok(Ok(Some(sent))) => Ok(sent),
+            Ok(Ok(None)) => return self.finish(self.draft.created, cx),
+            Ok(Err(problem)) => return self.refused(problem, cx),
+            Err(unsent) => Err(unsent),
         };
-        let sent = async move { Ok::<_, Error>(writing.await) };
-        self.draft.sending = Some(cx.land(sent, |view, written, cx| {
-            view.draft.sending = None;
-            let written = written.unwrap_or_else(|refusal| Err(design::sentence(&refusal)));
-            let landed = written.map(|_| view.draft.committed = true);
-            view.landed(landed, cx);
-        }));
-        cx.notify();
-    }
-
-    fn landed(&mut self, landed: Result<(), String>, cx: &mut Context<Self>) {
-        match landed {
-            Ok(()) => self.advance(cx),
-            Err(problem) => {
-                self.draft.problem = Some(problem);
-                cx.notify();
-            }
+        if let Ok(Bulked::Applied { outputs, .. }) = &sent {
+            let agent = match self.draft.created {
+                Some(agent) => Ok(agent),
+                None => outputs
+                    .first()
+                    .ok_or_else(|| "No account number came back.".to_owned())
+                    .and_then(|output| {
+                        view::methods::decode::<u64>(output)
+                            .map_err(|error| format!("No account number came back: {error}"))
+                    }),
+            };
+            return match agent {
+                Ok(agent) => self.finish(Some(agent), cx),
+                Err(problem) => self.refused(problem, cx),
+            };
         }
+        let in_doubt = matches!(sent, Ok(Bulked::InDoubt { .. }));
+        let mut problem = design::failure(&sent.map(Bulked::submitted))
+            .expect("only a landed bulk has no failure");
+        if creating && in_doubt {
+            problem.push_str(" Look for the account before you create another.");
+        }
+        self.refused(problem, cx);
+    }
+
+    fn finish(&mut self, agent: Option<u64>, cx: &mut Context<Self>) {
+        self.draft = Draft::default();
+        match agent {
+            Some(agent) => self.go(Screen::Agent(agent), cx),
+            None => cx.notify(),
+        }
+    }
+
+    fn refused(&mut self, problem: String, cx: &mut Context<Self>) {
+        self.draft.problem = Some(problem);
+        cx.notify();
     }
 }

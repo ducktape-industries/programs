@@ -1683,7 +1683,7 @@ fn the_create_flow_sends_its_ops_in_order() {
             "/shared/agents/rover/agent.md",
             &rover(),
             None,
-            "Configure agent Rover (account 31)".into()
+            "Configure agent Rover".into()
         )]
     );
     assert_eq!(
@@ -1774,7 +1774,7 @@ fn a_path_typed_in_the_form_is_the_one_committed_and_scripted() {
             "/home/Eddy/rover.md",
             &rover(),
             None,
-            "Configure agent Rover (account 31)".into()
+            "Configure agent Rover".into()
         )]
     );
     assert_eq!(
@@ -1794,7 +1794,7 @@ fn a_path_typed_in_the_form_is_the_one_committed_and_scripted() {
 }
 
 #[test]
-fn a_refused_commit_resumes_without_a_second_account() {
+fn a_refused_step_keeps_nothing_and_the_next_press_sends_the_whole_create_again() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     identity_takes(&cx);
     cx.host()
@@ -1819,7 +1819,7 @@ fn a_refused_commit_resumes_without_a_second_account() {
         .into_iter()
         .filter(|op| matches!(op, identity::Op::CreateAgent { .. }))
         .count();
-    assert_eq!(created, 1);
+    assert_eq!(created, 2);
     assert_eq!(commits(&cx).len(), 2);
     assert!(
         cx.host()

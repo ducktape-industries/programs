@@ -55,6 +55,14 @@ settings across its account's devices seals them into its program's personal Fil
 itself, with files-sealed's `settings`, over the generic `store`, `store.secret`,
 `program.query`, `program.watch`, `op.put` and `op.submit` methods.
 
+`op.bulk` sends several ops as one frame of the seated key (the kernel's `$bulk`, from
+protocol 3): they run in order and land all or none, a step's `fills` writing an earlier
+step's whole output into its body first, and the person confirms every step on one card
+where any needs one. It answers `Bulked`: every output, the refused step, or in doubt.
+`bulk_fill` finds a fill's slot from the body encoded with the filled value as all 0x00
+and all 0xFF bytes. A view sends one `op.bulk` for each act of a person's that takes more
+than one op, never a chain of `op.submit`s that a refusal could leave half done.
+
 At level 81 the sidebar asks each program which of its items an address belongs to.
 `slot.itemed` lists the programs whose notifier answers, an item at subscribe and one
 per change. `slot.items_of` subscribes to one program's answer for some addresses, with

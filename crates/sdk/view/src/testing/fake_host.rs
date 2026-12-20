@@ -485,6 +485,10 @@ impl FakeHost {
                         let answered = answer(request);
                         held = answered.is_none();
                         answered
+                    } else if kind == methods::OpBulk::KIND {
+                        let answered = bulk(&mut state, request);
+                        held = answered.is_none();
+                        answered
                     } else if let Some(answer) = kept(&mut state, request) {
                         Some(answer)
                     } else if find(&mut state.streams, kind, target).is_some() {
@@ -569,6 +573,108 @@ fn answer<C: Method>(
             result: reply.map(|reply| C::encode_reply(&reply)),
             done: true,
         })
+    })
+}
+
+// An `op.bulk` no test answers itself: each step asked as its own `op.submit` of the same id,
+// recorded with the rest so `requests::<Submit<P>>` lists it, its fills taken from the steps
+// before it, until one is refused or answers in doubt.
+fn bulk(state: &mut State, request: &Request) -> Option<Event> {
+    let steps = match methods::OpBulk::decode_request(&request.payload) {
+        Ok(steps) => steps,
+        Err(error) => {
+            return Some(Event::Response {
+                id: request.id,
+                result: Err(malformed(error)),
+                done: true,
+            });
+        }
+    };
+    let (mut frame, mut until) = ([0; 32], 0);
+    let mut outputs: Vec<Vec<u8>> = Vec::new();
+    let mut reply = None;
+    for (index, step) in steps.into_iter().enumerate() {
+        let mut body = step.body;
+        for fill in step.fills {
+            let output = outputs
+                .get(fill.step as usize)
+                .expect("a fill names a step before its own");
+            let at = fill.at as usize;
+            body.get_mut(at..at + output.len())
+                .expect("a fill lands inside its step's body")
+                .copy_from_slice(output);
+        }
+        let call = methods::Call {
+            target: step.target.clone(),
+            body,
+        };
+        let sent = Request {
+            id: request.id,
+            kind: "op.submit".into(),
+            payload: methods::encode(&call),
+        };
+        state.requests.push(sent.clone());
+        let answer = find(&mut state.asks, "op.submit", Some(&step.target)).unwrap_or_else(|| {
+            panic!(
+                "unhandled step {index} of `op.bulk` to `{}`: say what its `op.submit` answers \
+                 with `handle` or `refuse`",
+                step.target
+            )
+        });
+        let Event::Response { result, .. } = answer(&sent)? else {
+            panic!("an `op.submit` handler answers with a response");
+        };
+        let submitted = match result {
+            Ok(bytes) => methods::decode::<methods::Submitted>(&bytes).map_err(malformed),
+            Err(error) => Err(error),
+        };
+        let step = index as u32;
+        match submitted {
+            Ok(methods::Submitted::Applied {
+                frame: id,
+                until: last,
+                output,
+            }) => {
+                (frame, until) = (id, last);
+                outputs.push(output);
+            }
+            Ok(methods::Submitted::Refused {
+                frame,
+                until,
+                refusal,
+            }) => {
+                reply = Some(methods::Bulked::Refused {
+                    frame,
+                    until,
+                    step,
+                    refusal,
+                });
+                break;
+            }
+            Ok(methods::Submitted::InDoubt { frame, until }) => {
+                reply = Some(methods::Bulked::InDoubt { frame, until });
+                break;
+            }
+            Err(refusal) => {
+                reply = Some(methods::Bulked::Refused {
+                    frame,
+                    until,
+                    step,
+                    refusal,
+                });
+                break;
+            }
+        }
+    }
+    let reply = reply.unwrap_or(methods::Bulked::Applied {
+        frame,
+        until,
+        outputs,
+    });
+    Some(Event::Response {
+        id: request.id,
+        result: Ok(methods::OpBulk::encode_reply(&reply)),
+        done: true,
     })
 }
 

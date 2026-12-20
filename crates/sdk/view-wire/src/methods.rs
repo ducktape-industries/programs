@@ -184,6 +184,130 @@ pub enum Submitted {
     /// Sent with no outcome known: a guest write its home network took, or, without `op.held`, a lost answer.
     InDoubt { frame: [u8; 32], until: u64 },
 }
+// One op of `op.bulk`: `body` to `target`, each fill writing an earlier step's whole output into
+// `body` at `at` before it runs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct BulkStep {
+    pub target: String,
+    #[serde(with = "crate::codec::bin")]
+    pub body: Vec<u8>,
+    pub fills: Vec<BulkFill>,
+}
+
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct BulkFill {
+    pub step: u32,
+    pub len: u32,
+    pub at: u32,
+}
+
+// What `op.bulk` answers, as [`Submitted`] does for one op: every step's output when all ran, else
+// the step that was refused; nothing of a refused bulk stays.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Bulked {
+    Applied {
+        frame: [u8; 32],
+        until: u64,
+        outputs: Vec<Vec<u8>>,
+    },
+    Refused {
+        frame: [u8; 32],
+        until: u64,
+        step: u32,
+        refusal: crate::Error,
+    },
+    InDoubt {
+        frame: [u8; 32],
+        until: u64,
+    },
+}
+
+impl Bulked {
+    pub fn submitted(self) -> Submitted {
+        match self {
+            Bulked::Applied {
+                frame,
+                until,
+                outputs,
+            } => Submitted::Applied {
+                frame,
+                until,
+                output: encode(&outputs),
+            },
+            Bulked::Refused {
+                frame,
+                until,
+                refusal,
+                ..
+            } => Submitted::Refused {
+                frame,
+                until,
+                refusal,
+            },
+            Bulked::InDoubt { frame, until } => Submitted::InDoubt { frame, until },
+        }
+    }
+}
+
+// Where a step's fill goes: `low` and `high` are its body encoded with the filled value all 0x00
+// and all 0xFF bytes, and exactly one run of bytes may differ between them, which is the slot.
+pub fn bulk_fill(step: u32, low: &[u8], high: &[u8]) -> Result<BulkFill, String> {
+    if low.len() != high.len() {
+        return Err(
+            "the two encodings differ in length, so the filled value is not fixed-width".into(),
+        );
+    }
+    let differs: Vec<usize> = (0..low.len()).filter(|&at| low[at] != high[at]).collect();
+    let (Some(&first), Some(&last)) = (differs.first(), differs.last()) else {
+        return Err("the two encodings are the same, so no value is filled".into());
+    };
+    if last - first + 1 != differs.len() {
+        return Err(
+            "the encodings differ in more than one place, so the fill has no one slot".into(),
+        );
+    }
+    let index =
+        |value: usize| u32::try_from(value).map_err(|_| "the body is past 4 GiB".to_owned());
+    Ok(BulkFill {
+        step,
+        len: index(differs.len())?,
+        at: index(first)?,
+    })
+}
+
+#[cfg(test)]
+mod bulk_fill_tests {
+    use super::*;
+
+    #[test]
+    fn the_slot_is_the_one_run_the_sentinels_change() {
+        let body = |value: u64| encode(&(7u8, value, 9u8));
+        let fill = bulk_fill(0, &body(0), &body(u64::MAX)).unwrap();
+        assert_eq!(
+            fill,
+            BulkFill {
+                step: 0,
+                len: 8,
+                at: 1
+            }
+        );
+    }
+
+    #[test]
+    fn no_slot_or_two_slots_is_refused() {
+        let same = encode(&1u64);
+        assert!(bulk_fill(0, &same, &same).is_err());
+        let twice = |value: u64| encode(&(value, 3u8, value));
+        assert!(bulk_fill(0, &twice(0), &twice(u64::MAX)).is_err());
+        assert!(bulk_fill(0, &encode(&0u8), &encode(&(0u8, 1u8))).is_err());
+    }
+}
+
 impl<P: Program> sealed::Sealed for Submit<P> {}
 impl<P: Program> Method for Submit<P> {
     const KIND: &'static str = "op.submit";
@@ -2214,6 +2338,9 @@ methods! {
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.
     OpAllow, "op.allow", String, ();
+    // `op.bulk`: the steps as one frame of the seated key, run in order and kept all or none, the
+    // person confirming every step on one card where any step needs one ([`Bulked`]).
+    OpBulk, "op.bulk", Vec<BulkStep>, Bulked;
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;

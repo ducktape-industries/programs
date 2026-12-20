@@ -4,7 +4,7 @@
 use ownership::{Ownership, Writers};
 use policy_view::{Editing, Item, item, link};
 use view::design::Ladder;
-use view::methods::{Change, Submitted};
+use view::methods::{Bulked, Change, OpBulk, Submitted};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -74,18 +74,16 @@ impl Files {
         };
         let host = cx.host();
         let work = async move {
-            if let Some(listed) = link::access_list(&host, files::PROGRAM, &path, &write).await?
-                && !link::landed(&listed)
-            {
-                return Ok(listed);
-            }
+            let mut steps: Vec<_> = link::access_step(&host, files::PROGRAM, &path, &write)
+                .await?
+                .into_iter()
+                .collect();
             let guard = files::Op::Guard { path: path.clone() };
-            let guarded = host.ask::<Submit<files::Files>>(guard).await?;
-            if !link::landed(&guarded) {
-                return Ok(guarded);
-            }
+            steps.push(link::step::<files::Files>(&guard));
             let owner = ownership::Party::Account(account);
-            link::link(&host, guard_item(&path), owner, write).await
+            let first = steps.len() as u32;
+            steps.extend(link::link(&host, guard_item(&path), owner, write, first).await?);
+            host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
         };
         cx.land(work, |view, answer, cx| view.written(answer, cx))
             .detach();
