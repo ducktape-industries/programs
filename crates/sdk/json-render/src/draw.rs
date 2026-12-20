@@ -717,7 +717,7 @@ impl Draw {
     ) -> Stateful<Div> {
         let glyph = if open { "chevron-up" } else { "chevron-down" };
         let title_cell = cell_taking_the_room_left(format!("{id}-title"));
-        div()
+        let head = div()
             .id(id)
             .w_full()
             .min_h(self.ladder.hit)
@@ -726,6 +726,7 @@ impl Draw {
             .justify_between()
             .gap(space::SM)
             .cursor_pointer()
+            .focusable()
             .role(Role::Button)
             .aria_expanded(open)
             .text_type(self.ladder.label)
@@ -733,7 +734,8 @@ impl Draw {
             .text_color(self.theme.foreground)
             .on_click(click)
             .child(title_cell.child(title))
-            .child(design::icon(glyph, self.ladder.icon).text_color(self.theme.muted))
+            .child(design::icon(glyph, self.ladder.icon).text_color(self.theme.muted));
+        design::focus_shown(head, &self.theme, |style| style)
     }
 
     fn accordion(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
@@ -1068,6 +1070,7 @@ impl Draw {
             .border_color(ink)
             .bg(soft)
             .role(Role::Alert)
+            .aria_live(gpui::accesskit::Live::Assertive)
             .child(design::icon(glyph, self.ladder.icon).text_color(ink))
             .child(
                 cell_taking_the_room_left(format!("{id}-words"))
