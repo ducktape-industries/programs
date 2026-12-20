@@ -114,6 +114,16 @@ a checkbox, a badge and a button spread as `justify` says. Nothing takes a share
 width, because the row's width is still being measured. A checkbox draws its label inside its
 press target (`design::checkbox`); a switch draws its pill with the label beside it.
 
+Words never run past the row they sit in. The layout engine takes the narrowest a run of words
+can be as its whole unwrapped line, so every row cell that holds words may narrow below that line.
+Inside a component, the words beside something take the room it leaves: an alert's title and
+message beside its icon, a collapsible's or an accordion's title beside its chevron, a dialog's
+heading beside its close button, a switch's label, a radio option and a spinner's label. In a
+horizontal `Stack`, a `Text`, `Heading`, `Metric`, `Spinner`, `Tooltip`, `Checkbox` or `Switch`
+(`NARROWS_TO_ITS_ROW` names them) keeps its own width while it fits, and once it doesn't it wraps,
+or a checkbox's label cuts short; a graph's labels cut short too. `cell_that_wraps` and
+`cell_taking_the_room_left` are the two cells every row of the renderer uses for this.
+
 ## Drawing one
 
 A view keeps a `Surfaces` (a handle; `#[serde(skip)]` in its snapshot) and draws a spec with

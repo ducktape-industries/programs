@@ -118,6 +118,14 @@ fn at_right() -> Div {
     div().self_stretch().flex().justify_end().gap(space::SM)
 }
 
+fn cell_that_wraps(id: impl Into<ElementId>) -> Stateful<Div> {
+    div().id(id).min_w_0().flex().flex_col()
+}
+
+fn cell_taking_the_room_left(id: impl Into<ElementId>) -> Stateful<Div> {
+    cell_that_wraps(id).flex_1()
+}
+
 fn number(props: &Map<String, Value>, name: &str) -> Option<f64> {
     props.get(name).and_then(expr::number)
 }
@@ -184,6 +192,10 @@ const SPANS_ITS_COLUMN: [&str; 19] = [
     "Slider",
     "BarGraph",
     "LineGraph",
+];
+
+const NARROWS_TO_ITS_ROW: [&str; 7] = [
+    "Text", "Heading", "Metric", "Spinner", "Tooltip", "Checkbox", "Switch",
 ];
 
 const PLOT_HEIGHT: f32 = 160.;
@@ -533,16 +545,15 @@ impl Draw {
         in_row: bool,
     ) -> AnyElement {
         let takes_the_room_left = in_row & Self::fills_its_parent(&element.kind, props);
-        match takes_the_room_left {
-            true => div()
-                .id(format!("{id}-room"))
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
+        let narrows_to_its_row = in_row & NARROWS_TO_ITS_ROW.contains(&element.kind.as_str());
+        match (takes_the_room_left, narrows_to_its_row) {
+            (true, _) => cell_taking_the_room_left(format!("{id}-room"))
                 .child(drawn)
                 .into_any_element(),
-            false => drawn,
+            (false, true) => cell_that_wraps(format!("{id}-words"))
+                .child(drawn)
+                .into_any_element(),
+            (false, false) => drawn,
         }
     }
 
@@ -705,6 +716,7 @@ impl Draw {
         click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Stateful<Div> {
         let glyph = if open { "chevron-up" } else { "chevron-down" };
+        let title_cell = cell_taking_the_room_left(format!("{id}-title"));
         div()
             .id(id)
             .w_full()
@@ -720,7 +732,7 @@ impl Draw {
             .font_weight(FontWeight::MEDIUM)
             .text_color(self.theme.foreground)
             .on_click(click)
-            .child(title)
+            .child(title_cell.child(title))
             .child(design::icon(glyph, self.ladder.icon).text_color(self.theme.muted))
     }
 
@@ -833,9 +845,7 @@ impl Draw {
             .justify_between()
             .gap(space::SM)
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                cell_taking_the_room_left(format!("{id}-heading"))
                     .gap(space::XXS)
                     .child(self.title(text(props, "title").unwrap_or_default()))
                     .children(text(props, "description").map(|words| self.muted(words))),
@@ -1060,9 +1070,7 @@ impl Draw {
             .role(Role::Alert)
             .child(design::icon(glyph, self.ladder.icon).text_color(ink))
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                cell_taking_the_room_left(format!("{id}-words"))
                     .gap(space::XXS)
                     .child(
                         div()
@@ -1140,15 +1148,17 @@ impl Draw {
             _ => self.ladder.icon,
         };
         let label = text(props, "label");
+        let label_cell = cell_taking_the_room_left(format!("{id}-label"));
         div()
             .id(id.to_owned())
+            .max_w_full()
             .flex()
             .items_center()
             .gap(space::XS)
             .aria_label(label.clone().unwrap_or_else(|| "Loading".to_owned()))
             .aria_busy(true)
             .child(design::icon("loader-circle", size).text_color(self.theme.muted))
-            .children(label.map(|label| self.muted(label)))
+            .children(label.map(|label| label_cell.child(self.muted(label))))
             .into_any_element()
     }
 
@@ -1460,7 +1470,7 @@ impl Draw {
                     toggle,
                 ))
                 .child(
-                    div()
+                    cell_taking_the_room_left(format!("{id}-label"))
                         .text_type(self.ladder.body)
                         .text_color(self.theme.foreground)
                         .child(label),
@@ -1525,6 +1535,7 @@ impl Draw {
                 div()
                     .id(format!("{id}-option-{at}"))
                     .min_h(self.ladder.hit)
+                    .min_w_0()
                     .flex()
                     .items_center()
                     .gap(space::SM)
@@ -1536,7 +1547,7 @@ impl Draw {
                     .on_click(click)
                     .child(dot)
                     .child(
-                        div()
+                        cell_taking_the_room_left(format!("{id}-option-{at}-words"))
                             .text_type(self.ladder.body)
                             .text_color(self.theme.foreground)
                             .child(option),
@@ -2291,7 +2302,7 @@ impl Draw {
             .collect();
         let labels = data
             .iter()
-            .map(|point| self.caption(field_of(point, "label")));
+            .map(|point| self.caption(field_of(point, "label")).min_w_0().truncate());
         div()
             .id(id.to_owned())
             .w_full()
