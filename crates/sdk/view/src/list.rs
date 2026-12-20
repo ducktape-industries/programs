@@ -68,7 +68,7 @@ impl ListState {
             .push(wire::ListCommand::Reset { count: item_count });
         state
     }
-    pub fn measure_every_row(self) -> Self {
+    pub fn lower_every_row(self) -> Self {
         self.0.inner.borrow_mut().every_row = true;
         self
     }
@@ -657,9 +657,9 @@ mod tests {
     }
 
     #[test]
-    fn a_list_measuring_every_row_lowers_every_row_whatever_the_host_asks_or_shows() {
+    fn a_list_lowering_every_row_lowers_them_whatever_the_host_asks_or_shows() {
         let (mut cx, view) = opened();
-        let state = ListState::new(300, ListAlignment::Top, px(0.)).measure_every_row();
+        let state = ListState::new(300, ListAlignment::Top, px(0.)).lower_every_row();
         let held = state.clone();
         cx.update(&view, |view, _, cx| {
             view.state = held;

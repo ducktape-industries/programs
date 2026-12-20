@@ -189,8 +189,10 @@ Ours, defined in this crate:
   closures cannot cross.
   A `list` lowers the window of rows the host asks for, and scrolls as far
   as the rows the host has measured reach. A list whose rows are a whole
-  document (a page) is made with `ListState::measure_every_row`: it lowers
-  every row in each frame, the host holds and measures them all, and the
+  document (a page) is made with `ListState::lower_every_row`: it lowers
+  every row in each frame, the host holds them all and counts each row it
+  has not laid out yet at an estimate (its last height, else the mean of the
+  rows laid out), so the list's reach spans the whole document and the
   list scrolls exactly to its last row while the host still lays out and
   paints only the rows in view.
 

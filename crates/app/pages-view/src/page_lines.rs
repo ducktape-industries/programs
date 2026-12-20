@@ -1,5 +1,5 @@
 //! The open page as its list draws it: a line for each block, one for each line of a table and one
-//! for the page's end, every line lowered so the app measures the whole page; laid by the doc when
+//! for the page's end, every line lowered so the app's reach spans the whole page; laid by the doc when
 //! its shape changes, the list kept across renders and turned to where a reader or caret is sent.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -126,9 +126,7 @@ impl Listed {
                 }
                 state
             }
-            None => {
-                ListState::new(laid.lines.len(), ListAlignment::Top, px(0.)).measure_every_row()
-            }
+            None => ListState::new(laid.lines.len(), ListAlignment::Top, px(0.)).lower_every_row(),
         };
         let aimed = (held.aim.take()).and_then(|aim| position(&laid, aim));
         if let Some(at) = aimed {
