@@ -409,10 +409,15 @@ pub async fn apply<G: Program>(
                 )));
             }
             let heard = match heard(&keys, place, commit).await {
+                Ok(Heard::Unheard) => Err(None),
+                Ok(heard) => Ok(heard),
+                Err(fault) => Err(Some(fault)),
+            };
+            let heard = match heard {
                 Ok(heard) => heard,
                 Err(fault) => {
                     let Some(resumed) = recovered(host, held, place, at).await? else {
-                        return Err(fault);
+                        return fault.map_or(Ok(false), Err);
                     };
                     at = resumed;
                     G::entered(host, held, place, at).await?;

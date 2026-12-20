@@ -73,7 +73,8 @@ of its own. Its rules are `mls-groups`', read from identity's own state.
 
 `FoundDeviceGroup { program, generation, chain }` starts it from a device with a live entry: the
 first group takes the generation the founder names, a later one is the next generation and only
-once the current group holds no live device. `PublishDeviceKeyPackages` offers a device's
+once the current group holds no live device but the founder's own (a device that lost the group's
+state founds the next one itself; another live device adds it instead). `PublishDeviceKeyPackages` offers a device's
 KeyPackages, and `CommitDeviceGroup { program, commit, welcome, chain }` adds, removes or updates
 on the current epoch, framed by the committer's own key. Each commit carries `chain`, the archive
 key of the epoch it leaves sealed under the one it makes, and a founding may carry the archive

@@ -34,6 +34,7 @@ pub enum Heard {
     Said { plain: Vec<u8>, sender: Vec<u8> },
     Moved,
     Removed,
+    Unheard,
 }
 
 impl From<mls_member::Heard> for Heard {

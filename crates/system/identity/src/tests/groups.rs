@@ -231,6 +231,22 @@ fn a_device_founds_its_accounts_group_and_adds_the_next_device() {
 }
 
 #[test]
+fn a_device_whose_own_leaf_is_the_only_live_one_founds_the_next_generation() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let mut laptop = device(&store, ALICE, alice);
+    laptop.found(&device_group_key(CHAT, alice, 0));
+    run(&store, &signed(&store, ALICE), found(0, b"")).unwrap();
+    run(&store, &signed(&store, ALICE), found(1, b"")).unwrap();
+    let kept = group(&store, alice).unwrap();
+    assert_eq!((kept.generation, kept.epoch), (1, 0));
+    let keys: Vec<Vec<u8>> = (kept.leaves.iter().flatten())
+        .map(|leaf| leaf.key.clone())
+        .collect();
+    assert_eq!(keys, [ALICE.to_vec()]);
+}
+
+#[test]
 fn the_account_key_and_an_epochs_share_are_set_by_a_device_of_the_group() {
     let Pair { store, alice, .. } = two_devices();
     let as_phone = signed(&store, SECOND);

@@ -307,8 +307,12 @@ impl<S: Store> Keys for KeptAt<'_, S> {
     }
 
     async fn hear(&self, place: String, sent: Vec<u8>) -> Result<Heard, Error> {
-        self.kept
-            .change(|member| member.hear(&place, &sent).map(Heard::from))
+        self.kept.change(|member| {
+            Ok(match member.hear(&place, &sent) {
+                Ok(heard) => Heard::from(heard),
+                Err(_) => Heard::Unheard,
+            })
+        })
     }
 
     async fn found(&self, place: String) -> Result<(), Error> {

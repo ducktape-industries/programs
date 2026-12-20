@@ -119,10 +119,11 @@ pub(crate) fn found(
     let at = (program.clone(), account);
     if let Some(kept) = GENERATIONS.get(ctx, &at)? {
         let group = group_of(ctx, &device_group_key(&program, account, kept))?;
+        let founder = ctx.env().signer()?;
         for leaf in group.leaves.iter().flatten() {
-            if live(ctx, &program, leaf)? {
+            if leaf.device != founder && live(ctx, &program, leaf)? {
                 return Err(wrong_state(format!(
-                    "generation {kept} of your device group for {program} holds a live device of yours: that device adds this one with CommitDeviceGroup"
+                    "generation {kept} of your device group for {program} holds another live device of yours: that device adds this one with CommitDeviceGroup"
                 )));
             }
         }

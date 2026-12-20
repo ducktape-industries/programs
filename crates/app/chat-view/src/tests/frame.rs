@@ -238,3 +238,29 @@ fn a_frames_own_report_to_the_centre_is_not_echoed_by_chat() {
     assert_eq!(given(&cx).entry, entry);
     assert!(cx.host().requests::<view::methods::TellShown>().is_empty());
 }
+
+#[test]
+fn a_send_in_a_sealed_room_publishes_a_missing_device_entry() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        let seal = crate::sealing::RoomSeal {
+            slot: chat.seals.slot.clone(),
+            channel: "general".into(),
+            me: 7,
+            mls: true,
+            joined: false,
+            owed: false,
+            owes: false,
+            keys: Default::default(),
+        };
+        let seal = std::rc::Rc::new(std::cell::RefCell::new(seal));
+        chat.seals.rooms.insert("general".into(), seal);
+        chat.seals.publication = crate::sealing::Publication::Missing;
+        chat.route("general", cx);
+        assert_eq!(
+            chat.seals.publication,
+            crate::sealing::Publication::Asking,
+            "the send's press publishes this device's entry"
+        );
+    });
+}

@@ -109,12 +109,29 @@ fn a_room_founded_and_joined_through_calls_carries_a_message_once() {
         let hello = ada.say(room(), b"hello".to_vec()).await.unwrap();
         let heard = bo.hear(room(), hello.clone()).await.unwrap();
         assert!(matches!(heard, Heard::Said { plain, .. } if plain == b"hello"));
-        assert!(
-            bo.hear(room(), hello).await.is_err(),
+        assert_eq!(
+            bo.hear(room(), hello).await.unwrap(),
+            Heard::Unheard,
             "a message key opens once"
         );
         ada_turn.end().await.unwrap();
         bo_turn.end().await.unwrap();
+    });
+}
+
+#[test]
+fn a_commit_the_member_refuses_is_unheard_and_a_hear_outside_a_turn_is_a_fault() {
+    let store = Memory::default();
+    let ada = kept(&store, 1);
+    let ada = ada.at(&store);
+    block_on(async {
+        let turn = ada.turn().await.unwrap();
+        ada.found(room()).await.unwrap();
+        let heard = ada.hear(room(), vec![0xde, 0xad]).await.unwrap();
+        assert_eq!(heard, Heard::Unheard);
+        turn.end().await.unwrap();
+        let fault = ada.hear(room(), vec![0xde, 0xad]).await.unwrap_err();
+        assert_eq!(fault.code, "wrong_state");
     });
 }
 

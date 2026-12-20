@@ -111,7 +111,7 @@ An account's devices for a program form one more MLS group, its device group. id
 (`crates/system/identity/README.md`, Device groups), with that account as its only reader:
 `FoundDeviceGroup { program, generation, chain }` starts a generation from a device of the
 account, which becomes leaf 0, and the next generation starts only once no leaf of the current
-one is a live device of the account. `CommitDeviceGroup { program, commit, welcome, chain }`
+one is a live device of the account other than the founder itself. `CommitDeviceGroup { program, commit, welcome, chain }`
 commits to it and carries `chain`, the archive key of the epoch it leaves sealed under the
 archive key of the epoch it makes (`DeviceGroupChain`), so a device that joins at any epoch walks
 the chain back to every earlier archive key. identity also keeps the account's MLS key for the
@@ -205,8 +205,10 @@ room with a peer who has no chat entry yet stays open and says so.
 
 The account's device group is identity's (`conversations_sealed::devices`). A device follows the
 group identity holds and adds the account's devices by the KeyPackages they offer there
-(`PublishDeviceKeyPackages`); a device no live device of the group has added offers its own and
-waits, and when no device of the group is live it founds the next generation. A founder carries
+(`PublishDeviceKeyPackages`); a device that does not follow the group, because no live device
+has added it or because its member refuses a commit there (mls-keys `hear` answers `Unheard`)
+and nothing recovers it, offers its own and waits, and when no other device of the group is
+live it founds the next generation. A keeper call that fails is an error, never a reason to found. A founder carries
 the archive key it still holds of the generation before, sealed under the new group's first key
 as the chain link at epoch 0 (`carried`: generation, epoch, key), so a device that joins later
 walks back through every generation (`key_at`). An account whose group conversations kept before

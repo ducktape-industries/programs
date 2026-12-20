@@ -57,7 +57,7 @@ impl Chat {
             None => self.direct_peer(channel),
             Some(_) => None,
         };
-        if direct.is_some() {
+        if sealer.is_some() || direct.is_some() {
             self.publish_at_press(cx);
         }
         Route {
