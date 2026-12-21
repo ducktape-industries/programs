@@ -3,6 +3,7 @@
 //! account alone; whether a page is one account's alone; and who has written each page.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
 use hierarchy::keeping;
+use store::PageRequest;
 
 use crate::state::{PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
 use crate::{Op, PageId, Place, Query, Reply, rules};
@@ -99,7 +100,8 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::IndexWords { .. }
         | Op::RegisterExisting { .. }
         | Op::Kept { .. }
-        | Op::IndexWriters { .. } => return Ok(()),
+        | Op::IndexWriters { .. }
+        | Op::RetellKept { .. } => return Ok(()),
     };
     for page in pages {
         keeping::changes(ctx, &address(ctx, page))?;
@@ -123,6 +125,20 @@ pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
     if let Ok(page) = rest.parse::<PageId>() {
         crate::discussed::retell(ctx, page);
     }
+    Ok(())
+}
+
+pub(crate) fn retell_kept(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let walked = PAGES.range(ctx, &list)?;
+    let pages: Vec<PageId> = walked.items.iter().map(|(page, _)| *page).collect();
+    let addresses: Vec<String> = pages.iter().map(|page| address(ctx, *page)).collect();
+    let keepers = keeping::keepers(ctx, &addresses)?;
+    for (page, keeper) in pages.into_iter().zip(keepers) {
+        if keeper.is_some() {
+            crate::discussed::retell(ctx, page);
+        }
+    }
+    ctx.set_return_data(abi::encode(&walked.next));
     Ok(())
 }
 

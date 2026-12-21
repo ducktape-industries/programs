@@ -510,6 +510,8 @@ pub enum Op {
     Kept { rest: String } = 19,
     #[tool_op(description = "Index who has written each page, for the edits a build that kept no writers made: every edit before pages kept its writers, and any a network makes while it runs such a build again. A pass goes over every page in id order from where pages' own last call stopped, up to limit rows a call (each page and each run read counts one): a page whose writers are whole through its latest edit is passed over, and any other has the author of every run of it put among its writers (every edit is in a run of its author's and no run is ever removed) and is whole through its latest edit once they are all read with no edit landing between. Returns true once a whole pass has found every page whole already, so the pass that writes is followed by one more; a call after that starts a new pass. Where the pass stands is pages' alone, so no caller can mark a page whole early. Anyone: it writes only what the authors already say.", returns = bool, example = crate::examples::index_writers)]
     IndexWriters { limit: u32 } = 20,
+    #[tool_op(description = "Tell conversations again who reads each page a Personal Workspace keeps, for a network that ran a pages build knowing no Personal Workspace after pages were kept: conversations keeps the access it read when a discussion opened, so a kept page's discussion first opened under such a build stays open to anyone until pages retells it. A walk over every page in id order, list.limit pages a call (20 when null), each page the program filling the hierarchy role keeps retold. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it only has conversations read again what pages answers.", returns = Option<Vec<u8>>, example = crate::examples::retell_kept)]
+    RetellKept { list: PageRequest } = 21,
 }
 
 #[derive(
@@ -795,6 +797,10 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("page", Value::text(rest.clone()))],
         ),
         Op::IndexWriters { .. } => ("Index who has written each page".to_owned(), Vec::new()),
+        Op::RetellKept { .. } => (
+            "Tell conversations again who reads each kept page".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -824,7 +830,8 @@ fn op_variants_only_append() {
             "-",
             "RegisterExisting",
             "Kept",
-            "IndexWriters"
+            "IndexWriters",
+            "RetellKept"
         ]
     );
 }

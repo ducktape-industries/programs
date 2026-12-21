@@ -334,6 +334,12 @@ pub(crate) fn index_writers() -> Op {
     Op::IndexWriters { limit: 20 }
 }
 
+pub(crate) fn retell_kept() -> Op {
+    Op::RetellKept {
+        list: PageRequest::first(50),
+    }
+}
+
 pub(crate) fn alone() -> Query {
     Query::Alone {
         rest: "1796975457".into(),

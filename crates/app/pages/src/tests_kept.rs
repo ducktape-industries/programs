@@ -391,6 +391,36 @@ fn may_post(host: &MockHost, page: PageId, account: u64) -> bool {
 }
 
 #[test]
+fn retell_kept_has_conversations_read_each_kept_page_again_and_no_other() {
+    let host = host();
+    for page in [6, 7, 8] {
+        send(&host, ORTHORY, make(page, Place::Shared)).unwrap();
+    }
+    host.take_emitted();
+    let mut after = None;
+    loop {
+        let list = PageRequest {
+            after,
+            limit: Some(2),
+        };
+        send(&host, TECH, Op::RetellKept { list }).unwrap();
+        after = abi::decode::<Option<Vec<u8>>>(&host.borrow().output).unwrap();
+        if after.is_none() {
+            break;
+        }
+    }
+    let retold: Vec<conversations::Op> = (host.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == conversations::PROGRAM)
+        .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+        .collect();
+    let retells_page_seven_alone = matches!(
+        retold.as_slice(),
+        [conversations::Op::Retell { kind, id }] if kind == "page" && id == "7"
+    );
+    assert!(retells_page_seven_alone, "{retold:?}");
+}
+
+#[test]
 fn a_kept_pages_conversation_and_title_are_its_owners_alone() {
     let host = host();
     send(&host, ORTHORY, make(7, Place::Shared)).unwrap();

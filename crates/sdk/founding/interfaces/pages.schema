@@ -2583,6 +2583,11 @@
               20,
               "IndexWriters",
               "Op__IndexWriters"
+            ],
+            [
+              21,
+              "RetellKept",
+              "Op__RetellKept"
             ]
           ]
         }
@@ -2806,6 +2811,21 @@
               [
                 "page",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RetellKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
               ]
             ]
           }
@@ -5078,6 +5098,10 @@
               [
                 "IndexWriters",
                 "bool"
+              ],
+              [
+                "RetellKept",
+                "Option<Vec<u8>>"
               ]
             ]
           }

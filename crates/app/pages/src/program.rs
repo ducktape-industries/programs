@@ -88,6 +88,7 @@ impl Program for Pages {
             Op::IndexWords { list } => index_words(ctx, list),
             Op::Kept { rest } => crate::kept::kept(ctx, &rest),
             Op::IndexWriters { limit } => crate::kept::index_writers(ctx, limit),
+            Op::RetellKept { list } => crate::kept::retell_kept(ctx, list),
             Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
         }
     }

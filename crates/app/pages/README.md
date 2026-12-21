@@ -199,6 +199,12 @@ this one.
   so no caller marks a page whole early. Answers true once a whole pass found every page whole
   already, so the pass that writes is followed by one more; a call after that starts a new pass.
   Send it until true once a network runs this build after one that kept no writers.
+- `RetellKept { list }` — anyone. Walks `page/` in id order, `list.limit` a call, asks the program
+  filling the hierarchy role which of them it keeps, and has conversations read each kept page's
+  access again (`Retell`). conversations keeps the access it read when a discussion opened, so a
+  kept page's discussion first opened while the network ran a pages build that knew no Personal
+  Workspace stays open to anyone until it is retold: send it until null once a network runs this
+  build after such a build. Answers the cursor for `list.after`, null once the walk is done.
 - `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
   into or came out of a Personal Workspace: pages retells conversations, which reads the page's
   access again.
