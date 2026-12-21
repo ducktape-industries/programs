@@ -274,6 +274,14 @@ outcome only after it happened. Acts are for how the person's own screen is arra
 Desk, what is open), never for a fact a program keeps for others, such as a room's name: that
 changes only through the program's own ops, which an agent sends with its own account.
 
+At wire level 90 a view can say it has no door of its own: its manifest's `doorless` line is `1`
+(`manifest::doorless`). Such a view shows what a link names, such as one conversation of any
+place, so opened bare it has nothing to show. The app leaves it out of every list of doors it
+draws (its rail, Home, Spotlight, its Settings) and names it to the sidebar's view on
+`slot.doorless`, which leaves it out of Resources; a link to what it shows still opens it. A
+manifest without the line, every view's before level 90, has a door, and a host before level 90
+reads the line past and lists the view as it did.
+
 ## Scenarios
 
 `scenarios/*.txt` (feature `scenario`, `src/scenario.rs`) are transcripts of

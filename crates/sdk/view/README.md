@@ -937,7 +937,10 @@ resource of one of those types in this view, handed the route `host.route`'s doc
 a route of the view's own; `Taken::of_taken` also reads an older app's unmarked form), and in conversations' own view where no view takes it;
 no comma or space each, or the build fails); then an empty line, where a view from level 76
 to 88 named the actions an app of those levels asks for on `slot.act` (`manifest::acts`; a view
-offers acts at run time through `view::acts` instead); the line list is
+offers acts at run time through `view::acts` instead); then `DOORLESS`, `1` where the view has no
+door of its own, or empty for one that has (`manifest::doorless`, since level 90: a view that shows
+only what a link names, such as one conversation of any place, which the app then lists in none of
+its lists of doors, the sidebar's Resources included, while a link still opens it); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or

@@ -321,7 +321,9 @@ refuses shows as one line at the top until it is pressed:
   folder op) shows as one line at the Workspace's top until it is pressed or the next op is sent.
 - Resources: every program `slot.rail` names in its order (the programs of one group, their view's
   `GROUP`, under one folder; a group named `Settings` is left to the app's Settings), the one door
-  to each program's view. A program whose notifier lists (`slot.listed` or `slot.folder_listed`)
+  to each program's view. A program `slot.doorless` names is left out: its view has no door of its
+  own (`manifest::doorless`), such as Conversations or Network profile, and a link opens it; a host
+  before wire level 90 refuses `slot.doorless`, and every program on its rail is listed. A program whose notifier lists (`slot.listed` or `slot.folder_listed`)
   shows a fold, and pressing it unfolds its first level under it in place, flat, without folders,
   every line above and below staying as it was; any other opens its own view. An unfolded list
   follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many

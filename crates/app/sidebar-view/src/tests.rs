@@ -1709,6 +1709,69 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
 }
 
 #[test]
+fn resources_leaves_out_a_program_whose_view_has_no_door_and_an_older_host_lists_every_one() {
+    use view::methods::{SlotDoorless, WatchSlotDoorless, refusal};
+    let rail_of = || SlotRail {
+        rows: vec![
+            SlotRow {
+                program: "chat".into(),
+                label: "Chat".into(),
+                ..SlotRow::default()
+            },
+            SlotRow {
+                program: "conversations".into(),
+                label: "Conversations".into(),
+                ..SlotRow::default()
+            },
+        ],
+    };
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let doorless = cx.host().stream::<WatchSlotDoorless>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    doorless.send(SlotDoorless {
+        programs: vec!["conversations".into()],
+    });
+    rail.send(rail_of());
+    cx.run_until_parked();
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    assert!(cx.find("program-chat").is_some());
+    assert!(
+        cx.find("program-conversations").is_none(),
+        "a view with no door of its own is no line of Resources"
+    );
+    doorless.send(SlotDoorless::default());
+    cx.run_until_parked();
+    assert!(
+        cx.find("program-conversations").is_some(),
+        "a view that has a door again is listed again"
+    );
+
+    let mut older = TestAppContext::new();
+    let rail = older.host().stream::<WatchSlotRail>();
+    older
+        .host()
+        .refuse::<WatchSlotDoorless>(refusal::UNKNOWN_REQUEST, "no such method");
+    older.host().never::<Asked<Programs>>();
+    shared(&older, &Rc::new(Tree::default()));
+    older.open::<Sidebar>();
+    older.run_until_parked();
+    rail.send(rail_of());
+    older.run_until_parked();
+    older.simulate_click("mode-resources");
+    older.run_until_parked();
+    assert!(
+        older.find("program-conversations").is_some(),
+        "a host that names no doorless programs has every program listed"
+    );
+    assert!(older.find("program-chat").is_some());
+}
+
+#[test]
 fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
     use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();

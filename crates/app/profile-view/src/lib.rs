@@ -54,6 +54,7 @@ enum Edit {
 impl View for Editor {
     const NAME: &'static str = "Network profile";
     const DESCRIPTION: &'static str = "See this network’s logo. Owners can change or remove it.";
+    const DOORLESS: bool = true;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

@@ -724,6 +724,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const ORDER: Option<u32> = Some(3);
         const CREATES: &'static [&'static str] = &["Chat", "Page"];
         const TAKES: &'static [&'static str] = &["chat/room"];
+        const DOORLESS: bool = true;
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -737,7 +738,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\n",
             wire::WIRE_LEVEL
         )
     );
@@ -774,6 +775,9 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         Some(3)
     );
     assert_eq!((&*manifest.name, &*manifest.description), ("App", "Words"));
+    assert!(wire::manifest::doorless(
+        std::str::from_utf8(&bytes).unwrap()
+    ));
     assert_eq!(<UniformProbe as View>::MIN_WINDOW_WIDTH, design::rem(480.));
     assert_eq!(<UniformProbe as View>::WINDOW_WIDTH, None);
     assert_eq!(<UniformProbe as View>::WINDOW_HEIGHT, None);
@@ -785,6 +789,9 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     let manifest = wire::manifest::Manifest::parse(std::str::from_utf8(&bytes).unwrap()).unwrap();
     assert_eq!(manifest.min_width, 480);
     assert_eq!(manifest.name, "UniformProbe");
+    assert!(!wire::manifest::doorless(
+        std::str::from_utf8(&bytes).unwrap()
+    ));
     assert_eq!(manifest.icon, "");
     assert_eq!(manifest.tint, Tint::None);
     assert_eq!(manifest.width, None);
@@ -819,6 +826,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         stills: false,
         creates: &[],
         takes: &[],
+        doorless: false,
     }
 }
 

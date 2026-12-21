@@ -11,7 +11,7 @@ pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape.
-pub const LINES: [&str; 20] = [
+pub const LINES: [&str; 21] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -32,6 +32,7 @@ pub const LINES: [&str; 20] = [
     "creates",
     "takes",
     "acts",
+    "doorless",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -203,6 +204,10 @@ pub fn order(text: &str) -> Option<u32> {
 
 pub fn stills(text: &str) -> bool {
     text.split('\n').nth(16) == Some("1")
+}
+
+pub fn doorless(text: &str) -> bool {
+    text.split('\n').nth(20) == Some("1")
 }
 
 pub fn creates(text: &str) -> Vec<String> {
@@ -436,6 +441,11 @@ pub fn read_takes(bytes: &[u8]) -> Vec<String> {
 #[cfg(feature = "manifest")]
 pub fn read_acts(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes).map(acts).unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_doorless(bytes: &[u8]) -> bool {
+    manifest_section_text(bytes).is_some_and(doorless)
 }
 
 #[cfg(feature = "manifest")]
@@ -879,6 +889,22 @@ mod tests {
             assert!(!stills(&format!("{base}\n{unreadable}")), "{unreadable}");
         }
         assert_eq!(order(&format!("{base}\n1")), Some(2));
+    }
+
+    #[test]
+    fn a_manifest_says_whether_its_view_has_no_door_and_one_built_before_it_has_one() {
+        let base =
+            "ducktape.view.manifest\nApp\n\n\n320\n90\n\n\nnone\n420\n\n13\n\n\n780\n2\n\n\n\n";
+        assert!(doorless(&format!("{base}\n1")));
+        assert!(doorless(&format!("{base}\n1\nlater")));
+        assert!(!doorless(&format!("{base}\n")));
+        assert!(!doorless(base));
+        for unreadable in ["0", "true", "01", " 1"] {
+            assert!(!doorless(&format!("{base}\n{unreadable}")), "{unreadable}");
+        }
+        assert!(!stills(&format!("{base}\n1")));
+        assert_eq!(order(&format!("{base}\n1")), Some(2));
+        assert!(Manifest::parse(&format!("{base}\n1")).is_some());
     }
 
     #[test]

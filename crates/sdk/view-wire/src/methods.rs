@@ -2538,6 +2538,8 @@ methods! {
     WatchActRuns, "host.act_runs", (), ActRun;
     /// `host.act_ran`: this view's one answer to a run, once its act is done or refused ([`ActRan`]). A run whose view, connection or subscription ends first reads to its asker as not confirmed, and an answer after that is dropped. `unknown_request` before.
     AnswerActRun, "host.act_ran", ActRan, ();
+    /// `slot.doorless`: a subscription for the slot's view: the programs on `slot.rail` whose view declares no door of its own (`manifest::doorless`), which a link opens and no list of doors shows, an item per change, the first at subscribe. `unknown_request` before.
+    WatchSlotDoorless, "slot.doorless", (), SlotDoorless;
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.
@@ -2881,6 +2883,14 @@ pub struct SlotPane {
     pub program: String,
     pub item: String,
     pub title: String,
+}
+/// The programs on the slot's rail whose view has no door of its own.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotDoorless {
+    pub programs: Vec<String>,
 }
 /// The rail as the slot's view sees it.
 #[derive(

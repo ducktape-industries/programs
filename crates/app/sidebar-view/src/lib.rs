@@ -32,9 +32,9 @@ use view::methods::{
     FolderPage, FolderRow, HostSession, Hosted, ItemsOf, ListAsk, Listing, Method, SetSlotFindable,
     SlotCreate, SlotEndings, SlotFindable, SlotFolderList, SlotItem, SlotItemsOf, SlotList,
     SlotRail, SlotRow, SlotShowing, SlotTitles, SlotWindows, StoreChanges, TitleAsk, Titles,
-    WatchSlotCreatables, WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail,
-    WatchSlotShowing, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows,
-    refusal,
+    WatchSlotCreatables, WatchSlotDoorless, WatchSlotFolderListed, WatchSlotItemed,
+    WatchSlotListed, WatchSlotRail, WatchSlotShowing, WatchSlotShowingFrom, WatchSlotTitled,
+    WatchSlotUnread, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -83,6 +83,8 @@ pub struct Sidebar {
     windows: SlotWindows,
     #[serde(skip)]
     rail: SlotRail,
+    #[serde(skip)]
+    doorless: BTreeSet<String>,
     #[serde(skip)]
     pressed: BTreeMap<(String, String), read::Pressed>,
     #[serde(skip)]
@@ -500,6 +502,15 @@ impl View for Sidebar {
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the slot's itemed programs", &refused),
+        })
+        .detach();
+        cx.follow::<WatchSlotDoorless>((), |view, doorless, cx| match doorless {
+            Ok(doorless) => {
+                view.doorless = doorless.programs.into_iter().collect();
+                cx.notify();
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the slot's doorless programs", &refused),
         })
         .detach();
         cx.follow::<WatchSlotRail>((), |view, rail, cx| match rail {
@@ -1968,7 +1979,8 @@ impl Sidebar {
             lines.push((0, Line::Refused(refused.clone())));
         }
         let mut shelves: Vec<&str> = Vec::new();
-        for row in (self.rail.rows.iter()).filter(|row| shelved(row)) {
+        let a_door = |row: &&SlotRow| shelved(row) & !self.doorless.contains(&row.program);
+        for row in (self.rail.rows.iter()).filter(a_door) {
             let Some(name) = row.group.as_deref() else {
                 self.program_lines(row, 0, &mut lines);
                 continue;
@@ -1989,7 +2001,7 @@ impl Sidebar {
                 continue;
             }
             let shelf = (self.rail.rows.iter())
-                .filter(|row| shelved(row) & (row.group.as_deref() == Some(name)));
+                .filter(|row| a_door(row) & (row.group.as_deref() == Some(name)));
             for row in shelf {
                 self.program_lines(row, 1, &mut lines);
             }

@@ -169,6 +169,7 @@ pub struct Manifested {
     pub stills: bool,
     pub creates: &'static [&'static str],
     pub takes: &'static [&'static str],
+    pub doorless: bool,
 }
 
 impl Manifested {
@@ -189,6 +190,7 @@ impl Manifested {
             stills: V::STILLS,
             creates: V::CREATES,
             takes: V::TAKES,
+            doorless: V::DOORLESS,
         }
     }
 
@@ -209,6 +211,7 @@ impl Manifested {
             stills: false,
             creates: &[],
             takes: &[],
+            doorless: false,
         }
     }
 
@@ -266,12 +269,14 @@ impl Manifested {
             i += 1;
         }
         len += 1;
+        len += 1 + self.doorless as usize + 1;
         len
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, hosts, root, group, opens, height, order, stills, creates, takes), at compile time: a window
+    // tint, width, hosts, root, group, opens, height, order, stills, creates, takes, an empty line
+    // where acts were, doorless), at compile time: a window
     // width under the min width, a window height under 1 px, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
@@ -384,6 +389,11 @@ impl Manifested {
             i += 1;
         }
         at = put(&mut out, at, b"\n");
+        at = put(&mut out, at, b"\n");
+        if self.doorless {
+            at = put(&mut out, at, b"1");
+        }
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -394,14 +404,14 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 20);
+const _: () = assert!(wire::manifest::LINES.len() == 21);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
 // [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
 // [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`], [`View::STILLS`],
-// [`View::CREATES`].
+// [`View::CREATES`], [`View::TAKES`], [`View::DOORLESS`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }

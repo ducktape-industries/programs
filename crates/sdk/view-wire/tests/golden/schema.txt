@@ -128,6 +128,7 @@ slot.actables None () -> Actables
 slot.close None SlotItem -> ()
 slot.creatables None () -> Creatables
 slot.create None Creatable -> Created
+slot.doorless None () -> SlotDoorless
 slot.endings None TitleAsk -> Endings
 slot.findable None SlotFindable -> ()
 slot.folder_list None FolderAsk -> FolderListing
@@ -501,6 +502,7 @@ SessionSend = Struct { fields: NamedFields([("room", "String"), ("body", "Vec<u8
 SessionWrite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("value", "Option<Vec<u8>>")]) }
 Shows = Struct { fields: NamedFields([("stills", "bool")]) }
 Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<u8>")]) }
+SlotDoorless = Struct { fields: NamedFields([("programs", "Vec<String>")]) }
 SlotFindable = Struct { fields: NamedFields([("rows", "Vec<Findable>")]) }
 SlotItem = Struct { fields: NamedFields([("program", "String"), ("item", "String")]) }
 SlotListed = Struct { fields: NamedFields([("programs", "Vec<String>")]) }
@@ -2391,3 +2393,4 @@ stills
 creates
 takes
 acts
+doorless

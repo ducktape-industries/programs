@@ -1359,6 +1359,12 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 }],
             },
         ),
+        exchange::<WatchSlotDoorless>(
+            (),
+            SlotDoorless {
+                programs: vec!["conversations".into()],
+            },
+        ),
         exchange::<WatchSlotUnread>(
             (),
             SlotUnread {

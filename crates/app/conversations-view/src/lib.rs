@@ -63,6 +63,7 @@ impl View for Conversation {
     const DESCRIPTION: &'static str = "One conversation of a page, a block, a change or a room: its messages, threads and composer.";
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
+    const DOORLESS: bool = true;
     const CAPABILITIES: &'static [Capability] = &[
         // the heads' time: which day "Today" is
         Capability::Chain,
