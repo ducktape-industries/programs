@@ -4430,6 +4430,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
         })
     });
     let notices = cx.host().stand::<Attribution>();
+    let _workspace = cx.host().stand::<Hierarchy>();
     cx.host().handle::<Asked<Programs>>(|query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
