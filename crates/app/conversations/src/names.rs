@@ -160,7 +160,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::RetireTurns { .. }
-        | Op::IndexSeats { .. } => Ok(()),
+        | Op::IndexSeats { .. }
+        | Op::IndexThreadLinks { .. } => Ok(()),
     }
 }
 
@@ -170,6 +171,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         Query::Roots { at, .. }
         | Query::MessagesAroundAt { at, .. }
         | Query::InTimelineAt { at, .. }
+        | Query::ThreadLinks { at, .. }
         | Query::PlaceLabel { at } => names.address(at),
         Query::ThreadAttention { resource, .. }
         | Query::MessagesAround { resource, .. }
@@ -324,6 +326,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Hearers(_)
         | Reply::Members(_)
         | Reply::Nameable(_)
-        | Reply::Unread(_) => Ok(()),
+        | Reply::Unread(_)
+        | Reply::ThreadLinks(_) => Ok(()),
     }
 }

@@ -47,14 +47,16 @@ pub fn status(
         .items_center()
         .gap(space::XS)
         .text_color(theme.foreground)
-        .child(
-            div()
-                .flex_none()
-                .size(DOT)
-                .rounded_full()
-                .bg(tone.colour(theme)),
-        )
+        .child(dot(tone, theme))
         .child(word.into())
+}
+
+pub fn dot(tone: Tone, theme: &Theme) -> Div {
+    div()
+        .flex_none()
+        .size(DOT)
+        .rounded_full()
+        .bg(tone.colour(theme))
 }
 
 pub fn figure(

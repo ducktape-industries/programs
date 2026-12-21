@@ -3,6 +3,9 @@
 #[cfg(test)]
 mod tests;
 
+mod stands;
+pub use stands::{Hold, Line, Names, Stands, Stood, line};
+
 use std::collections::BTreeSet;
 
 use harness::{ActivityState, Mark, WorkingTurn};

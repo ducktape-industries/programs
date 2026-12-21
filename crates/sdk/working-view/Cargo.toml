@@ -8,5 +8,7 @@ publish = false
 view = { path = "../view" }
 # who works at a conversation: harness's Marks read and its place
 harness = { path = "../../app/harness" }
+# how a linked thing's own program says it stands
+store = { path = "../store" }
 # mints the link of the agent's conversation a mark opens
 ducklink = { path = "../ducklink" }

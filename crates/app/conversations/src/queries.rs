@@ -316,6 +316,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Members(_)
         | Reply::Nameable(_)
         | Reply::OldSeats { .. }
+        | Reply::ThreadLinks(_)
         | Reply::Unread(_) => vec![],
     }
 }

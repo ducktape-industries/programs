@@ -278,6 +278,7 @@ impl Program for Conversations {
             Op::FillDiscussions { .. } => crate::discussion::walked(),
             Op::RetireTurns { limit } => crate::retired::retire_turns(ctx, limit),
             Op::IndexSeats { limit } => crate::seats::index(ctx, limit),
+            Op::IndexThreadLinks { limit } => crate::thread_links::index(ctx, limit),
         }
     }
 
@@ -718,6 +719,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 _ => (Vec::new(), None),
             };
             (Reply::OldSeats { seats, next }, vec![])
+        }
+        Query::ThreadLinks { at, page } => {
+            let (root_key, root) = place(&at)?;
+            let root = root.ok_or_else(|| {
+                ::program::invalid("ThreadLinks reads a thread: name its first message in at")
+            })?;
+            reader.room(ctx, &root_key)?;
+            let links = crate::thread_links::in_thread(ctx, &root_key, root, &page)?;
+            (Reply::ThreadLinks(links), vec![])
         }
         Query::DeviceGroup { program, account } => (
             Reply::DeviceGroup(crate::legacy::device_group(ctx, &program, account)?),

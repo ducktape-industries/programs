@@ -63,6 +63,17 @@
       }
     ],
     [
+      "(String, BoundConversation)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "BoundConversation"
+          ]
+        }
+      }
+    ],
+    [
       "(String, Option<String>)",
       {
         "tuple": {
@@ -7442,6 +7453,29 @@
       }
     ],
     [
+      "PageResponse<(String, BoundConversation)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, BoundConversation)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(Vec<String>, Option<String>)>",
       {
         "struct": {
@@ -9524,6 +9558,11 @@
               95,
               "StandingOf",
               "Query__StandingOf"
+            ],
+            [
+              96,
+              "StandingAt",
+              "Query__StandingAt"
             ]
           ]
         }
@@ -10492,6 +10531,25 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__StandingAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -11618,6 +11676,11 @@
               80,
               "BoundHere",
               "Reply__BoundHere"
+            ],
+            [
+              81,
+              "StandingAt",
+              "Reply__StandingAt"
             ]
           ]
         }
@@ -12158,6 +12221,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Settings>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__StandingAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(String, BoundConversation)>"
             ]
           }
         }
@@ -16382,6 +16457,19 @@
       {
         "sequence": {
           "elements": "(String, BlobId)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, BoundConversation)>",
+      {
+        "sequence": {
+          "elements": "(String, BoundConversation)",
           "length_range": {
             "end": 4294967295,
             "start": 0

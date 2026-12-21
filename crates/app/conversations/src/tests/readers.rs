@@ -382,3 +382,20 @@ fn saved_leaves_out_a_saved_message_of_a_direct_room_its_reader_does_not_read() 
     );
     assert_eq!(rooms_saved(Origin::Signed(key_of(3))), [key("general")]);
 }
+
+#[test]
+fn a_direct_rooms_thread_links_are_read_by_its_peers_alone() {
+    const TASK: &str = "duck://net-725bcad1/@ducktape-industries/task/7";
+    let mut chat = rooms_with(listing(&[]));
+    chat.ok(&ADA, post(DM, "linked", &format!("see {TASK}"), Some(1)));
+    let asked = Query::ThreadLinks {
+        at: at(DM, Some(1)),
+        page: PageRequest::every(),
+    };
+    let signed = |number| Origin::Signed(key_of(number));
+    let Ok(Reply::ThreadLinks(page)) = chat.read_as(signed(2), asked.clone()) else {
+        panic!("a peer reads the links");
+    };
+    assert_eq!(page.items, [(2, TASK.to_owned())]);
+    assert!(chat.read_as(signed(3), asked).is_err());
+}

@@ -5,7 +5,7 @@ use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
-use store::{Item, Map, PageRequest, PageResponse, Set};
+use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, Set};
 
 use crate::state::{ALSO, ARMED, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS, WAITS};
 use crate::{Asking, Frame, ModelKept, Place, Tally, ThreadRow, Usage, WaitFor};
@@ -54,16 +54,7 @@ pub(crate) fn bound_here(
     let room = crate::rooms::of(&crate::place_names::address(ctx, at)?);
     OPEN_AT
         .range_of(ctx, &room, page)?
-        .try_map(|(_, conversation)| {
-            let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
-                corrupt(
-                    "open-at",
-                    &conversation.to_be_bytes(),
-                    "a place names a conversation that is gone",
-                )
-            })?;
-            standing(ctx, row)
-        })
+        .try_map(|(_, conversation)| standing(ctx, open_row(ctx, conversation)?))
 }
 
 pub(crate) fn standing_of(
@@ -84,6 +75,60 @@ pub(crate) fn standing_of(
         height: selected.height,
         items,
         next: selected.next,
+    })
+}
+
+pub(crate) fn standing_at(
+    ctx: &QueryCtx,
+    mut links: Vec<String>,
+    page: &PageRequest,
+) -> Result<PageResponse<(String, BoundConversation)>, Error> {
+    links.sort();
+    links.dedup();
+    let listing = page.listing(ctx, PageRequest::scope_of(&links))?;
+    let mut bound = Vec::new();
+    for link in links {
+        let Some(room) = worked_at(ctx, &link)? else {
+            continue;
+        };
+        let open = OPEN_AT.scan(ctx, OPEN_AT.prefix_of(&room))?;
+        for (_, conversation) in open {
+            let at = (link.clone(), conversation);
+            bound.push((at.key_bytes(), at));
+        }
+    }
+    listing.reply(bound).try_map(|(link, conversation)| {
+        let row = open_row(ctx, conversation)?;
+        Ok((link, standing(ctx, row)?))
+    })
+}
+
+fn worked_at(ctx: &QueryCtx, link: &str) -> Result<Option<String>, Error> {
+    let asked = ::conversations::Query::Linked {
+        link: link.to_owned(),
+    };
+    let named = match crate::place_names::ask(ctx, &asked)? {
+        ::conversations::Reply::Linked(named) => named,
+        other => {
+            let program = ::conversations::PROGRAM;
+            return Err(::program::unexpected_reply(program, "Linked", &other));
+        }
+    };
+    let Some((resource, None)) = named else {
+        return Ok(None);
+    };
+    let room = crate::rooms::of(&::conversations::Address::of(resource));
+    let is_a_chat_room = !room.starts_with('/');
+    Ok((!is_a_chat_room).then_some(room))
+}
+
+fn open_row(ctx: &QueryCtx, conversation: u64) -> Result<ThreadRow, Error> {
+    THREADS.get(ctx, &conversation)?.ok_or_else(|| {
+        corrupt(
+            "open-at",
+            &conversation.to_be_bytes(),
+            "a place names a conversation that is gone",
+        )
     })
 }
 

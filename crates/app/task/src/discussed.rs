@@ -44,10 +44,22 @@ pub(crate) fn hooks() -> Hooks {
             &Reply::MayPost(false),
         )),
         told: None,
-        link: None,
+        link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
         hand: None,
         label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
     }
+}
+
+pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+    let [task] = tail else {
+        return None;
+    };
+    let task: TaskId = task.parse().ok()?;
+    Some(conversations::Linked {
+        kind: TASK.to_owned(),
+        id: task.to_string(),
+        seq: None,
+    })
 }
 
 pub fn resource(task: TaskId) -> conversations::Resource {
@@ -227,7 +239,7 @@ fn agents_involved_but(
     Ok(involved)
 }
 
-fn is_agent(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+pub(crate) fn is_agent(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = identity_contract::Query::Profile { number: account };
     match ctx.query::<identity_contract::Query, identity_contract::Reply>(&identity, &asked)? {

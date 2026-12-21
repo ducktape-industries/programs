@@ -289,7 +289,7 @@ fn an_opened_task_lists_its_sessions_working_and_waiting() {
         "tech · conversation 41",
         "committing code · tool 3",
         "reviewer · conversation 42",
-        "waiting on programs change 1902",
+        "waiting on programs #1902",
     ] {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }

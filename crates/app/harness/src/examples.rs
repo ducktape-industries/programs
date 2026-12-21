@@ -670,3 +670,10 @@ pub(crate) fn standing_of() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn standing_at() -> Query {
+    Query::StandingAt {
+        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/task/1777".into()],
+        page: page(),
+    }
+}

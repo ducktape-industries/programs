@@ -3,10 +3,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use ::store::standings::{On, Stage, Standing};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use super::Labels;
+use super::{Labels, Standings};
 use crate::methods::{BlobSection, Call, Capability, NamedQuery, Query as Ask, Sectioned};
 use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, Render, View, Window};
@@ -22,12 +23,14 @@ pub(crate) enum Op {
 enum Asked {
     Other(u8),
     LinkPreviews(::store::labels::LinkPreviews),
+    LinkStandings(::store::standings::LinkStandings),
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 enum Answered {
     Other(u8),
     LinkPreviews(::store::labels::Labels),
+    LinkStandings(::store::standings::Standings),
 }
 
 struct Titled;
@@ -84,6 +87,8 @@ fn shown() -> Vec<String> {
 struct Linked {
     #[serde(skip)]
     labels: Labels,
+    #[serde(skip)]
+    standings: Standings,
 }
 
 impl View for Linked {
@@ -97,6 +102,10 @@ impl View for Linked {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.labels
             .show(CHAIN, shown(), 1, cx, |view: &mut Linked| &mut view.labels);
+        self.standings
+            .show(CHAIN, shown(), 1, cx, |view: &mut Linked| {
+                &mut view.standings
+            });
     }
 }
 
@@ -104,6 +113,41 @@ impl Render for Linked {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         crate::div()
     }
+}
+
+fn held_by_a_person() -> Standing {
+    Standing {
+        stage: Stage::Waiting {
+            on: On::Account(18),
+        },
+        since: 7,
+    }
+}
+
+fn over() -> Standing {
+    Standing {
+        stage: Stage::Over {
+            word: "Done".into(),
+            tone: ::program::preview::Tone::Good,
+        },
+        since: 8,
+    }
+}
+
+fn stood(ask: ::store::standings::LinkStandings) -> Answered {
+    Answered::LinkStandings(::store::standings::Standings {
+        height: 1,
+        items: (ask.paths.into_iter())
+            .map(|path| {
+                let standing = match path[0].as_str() {
+                    "7" => held_by_a_person(),
+                    _ => over(),
+                };
+                (path, Some(standing))
+            })
+            .collect(),
+        next: None,
+    })
 }
 
 fn host_with_programs(cx: &mut TestAppContext, titled_answers: Rc<Cell<bool>>) {
@@ -144,8 +188,10 @@ fn host_with_programs(cx: &mut TestAppContext, titled_answers: Rc<Cell<bool>>) {
                 message: "the node is away".into(),
             });
         }
-        let Asked::LinkPreviews(ask) = abi::decode(&call.body).unwrap() else {
-            panic!("link_previews")
+        let ask = match abi::decode(&call.body).unwrap() {
+            Asked::LinkPreviews(ask) => ask,
+            Asked::LinkStandings(ask) => return Ok(abi::encode(&stood(ask))),
+            Asked::Other(_) => panic!("a question of links"),
         };
         let labels = ::store::labels::Labels {
             height: 1,
@@ -182,6 +228,11 @@ fn labelled_unlabelled_and_failed_reads() {
         let elsewhere = ducklink::mint("elsewhere#0a1b2c3e", "titled", &["7"]).unwrap();
         assert_eq!(labels.label(&elsewhere), None);
         assert_eq!(labels.by_link().len(), 2);
+        let standings = &linked.standings;
+        let standing = |tail: &str| standings.answer(&link("titled", &[tail])).cloned();
+        assert_eq!(standing("7"), Some(held_by_a_person()));
+        assert_eq!(standing("8"), Some(over()));
+        assert_eq!(standings.answer(&link("plain", &["a", "b"])), None);
     });
 
     let mut cx = TestAppContext::new();

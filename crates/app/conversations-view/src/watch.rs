@@ -44,6 +44,7 @@ impl Conversation {
             if turns_unstood {
                 chat.read_turns(cx);
             }
+            chat.harness_wrote_for_linked(cx);
             match change {
                 Ok(_)
                     if chat
@@ -91,6 +92,7 @@ impl Conversation {
                     chat.due = None;
                     chat.check_deliveries(cx);
                 }
+                chat.linked_ticked(head.time, cx);
                 let today = Some(crate::message::day_of(head.time));
                 if chat.today != today {
                     chat.today = today;

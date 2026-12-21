@@ -652,8 +652,8 @@ kept, and an op sent with it is refused.
 A change's conversation is the resource `<forge>/change/<repo>:<n>` in conversations
 (`change_conversation`, read back by `change_named`); `Conversation { repo, n }` answers it, null
 where there is no such change. forge registers its changes with conversations with `Register`
-(its `init`, and `Discuss`, anyone's, which a network founded before it sends once), naming two
-hooks: `Discussable { kind, id }` answers anyone reading and posting for a change that exists,
+(its `init`, and `Discuss`, anyone's, which a network founded before it sends once), naming three
+hooks: `Link { tail }` answers the change a change link names (Link previews), `Discussable { kind, id }` answers anyone reading and posting for a change that exists,
 null otherwise, and `Label { kind, id }` its title `<repo> #<n>: <title>` and path
 `[<repo>, change, <n>]`, read live, so a new title needs no step of its own. A change's
 conversation stays open once it merges or closes.
@@ -943,6 +943,13 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state.
+
+`LinkStandings { paths, page }` answers how the changes those same paths name stand, the
+link_standings contract (`store::standings`): merged or closed, or open and waiting on whoever
+moves next: its checks while it is in its merge line, else the first of its reviewers it still asks for
+a review (the ones `ReviewRequests` lists it for), else its author. `Link { tail }` is the hook by which
+conversations learns the change a change link names, so harness finds the conversations bound to it
+from a link (`StandingAt`). A network running before forge had the hook registers it with `Discuss`.
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. A code link

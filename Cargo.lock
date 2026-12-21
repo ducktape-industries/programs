@@ -1840,6 +1840,7 @@ dependencies = [
  "programs",
  "serde",
  "serde_json",
+ "store",
  "unicode-normalization",
  "valset",
  "view",
@@ -9848,6 +9849,7 @@ version = "0.1.0"
 dependencies = [
  "ducklink",
  "harness",
+ "store",
  "view",
 ]
 

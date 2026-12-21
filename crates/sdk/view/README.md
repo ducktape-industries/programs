@@ -482,6 +482,8 @@ schema (`schema::read`: the code's schema section, read with `blob.section` once
 the whole view however many readers in it ask at once, so the code itself stays on the host), a page of `limit` at a time, and
 reads again when the program writes or its code changes; `label(link)` is what to draw. A
 program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
+`labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
+what a link names stands, none for a program with no such query.
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
 through it; a markdown document's bare links are `markdown::labels`.
 

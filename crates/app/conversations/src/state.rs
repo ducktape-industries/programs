@@ -83,6 +83,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PART_LABELS.table(),
     PLACES_OF.table(),
     HANDING.table(),
+    crate::thread_links::THREAD_LINKS.table(),
     FOLLOWING.table(),
     FOLLOWED.table(),
     HEADS.table(),
@@ -244,6 +245,7 @@ pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let key = (row.root_key.clone(), row.seq);
     let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
     crate::attached::rewrite(ctx, before.as_deref(), row)?;
+    crate::thread_links::rewrite(ctx, before.as_deref(), row);
     crate::index::rewrite(ctx, before, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
     if let Some((resource, anchor)) = crate::address::part_key(&row.root_key) {

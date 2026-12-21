@@ -37,31 +37,56 @@ pub fn answer(
     ask: LinkPreviews,
     mut label: impl FnMut(&[String]) -> Result<Option<String>, Error>,
 ) -> Result<Labels, Error> {
-    let LinkPreviews { mut paths, page } = ask;
+    each_path(ctx, "link-previews", ask.paths, ask.page, |path| {
+        Ok(label(path)?.filter(|text| !text.trim().is_empty()))
+    })
+}
+
+/// What each path answers, or null.
+pub(crate) type Each<T> = PageResponse<(Vec<String>, Option<T>)>;
+
+pub(crate) fn each_path<T>(
+    ctx: &QueryCtx,
+    listing: &str,
+    mut paths: Vec<Vec<String>>,
+    page: PageRequest,
+    mut read: impl FnMut(&[String]) -> Result<Option<T>, Error>,
+) -> Result<Each<T>, Error> {
     paths.sort();
     paths.dedup();
     let one_reference_unless_asked = PageRequest {
         after: page.after,
         limit: Some(page.limit.unwrap_or(1)),
     };
-    let scope = PageRequest::scope_of(&("link-previews", &paths));
+    let scope = PageRequest::scope_of(&(listing, &paths));
     one_reference_unless_asked
         .listing(ctx, scope)?
         .slice(&paths)?
         .try_map(|path| {
-            let labelled = label(&path)?.filter(|text| !text.trim().is_empty());
-            Ok((path, labelled))
+            let answer = read(&path)?;
+            Ok((path, answer))
         })
 }
 
 #[cfg(feature = "json")]
-pub fn query(paths: &[Vec<String>], after: &serde_json::Value, limit: u64) -> serde_json::Value {
-    serde_json::json!({ QUERY: { "paths": paths, "page": { "after": after, "limit": limit } } })
+pub fn query(
+    name: &str,
+    paths: &[Vec<String>],
+    after: &serde_json::Value,
+    limit: u64,
+) -> serde_json::Value {
+    serde_json::json!({ name: { "paths": paths, "page": { "after": after, "limit": limit } } })
 }
 
 #[cfg(feature = "json")]
-pub fn page(reply: &serde_json::Value) -> Option<(Vec<Labelled>, serde_json::Value)> {
-    let page = reply.get(QUERY)?;
+pub type Answered<T> = Vec<(Vec<String>, Option<T>)>;
+
+#[cfg(feature = "json")]
+pub fn page<T: serde::de::DeserializeOwned>(
+    name: &str,
+    reply: &serde_json::Value,
+) -> Option<(Answered<T>, serde_json::Value)> {
+    let page = reply.get(name)?;
     let items = serde_json::from_value(page.get("items")?.clone()).ok()?;
     Some((items, page.get("next")?.clone()))
 }

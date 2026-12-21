@@ -31,6 +31,10 @@ fn named(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
     let Ok(link) = ducklink::Link::parse(address) else {
         return Ok(None);
     };
+    let another_task = ctx.same_program(&link.program, crate::PROGRAM)?;
+    if another_task {
+        return Ok(None);
+    }
     if !ctx.same_program(&link.program, forge::PROGRAM)? {
         return placed(ctx, address);
     }

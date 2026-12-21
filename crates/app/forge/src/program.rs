@@ -97,6 +97,12 @@ impl Program for Forge {
                     crate::previews::label(ctx, path)
                 })?)
             }
+            Query::LinkStandings(ask) => {
+                Reply::LinkStandings(::store::standings::answer(ctx, ask.clone(), |path| {
+                    crate::standings::standing(ctx, path)
+                })?)
+            }
+            Query::Link { tail } => Reply::Link(crate::conversation::link(tail)),
             Query::LinkPreview { path, lines } => {
                 Reply::LinkPreview(crate::previews::preview(ctx, &bounds, path, *lines)?)
             }

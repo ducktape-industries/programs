@@ -174,6 +174,13 @@ fn body(
                 .into_any_element()
         }
     };
+    body.extend(super::foot::foot(
+        chat,
+        thread_state.root,
+        cx,
+        theme,
+        ladder,
+    ));
     body.push(field);
     body
 }

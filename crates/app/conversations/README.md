@@ -229,6 +229,18 @@ Channel rows (`Channels`, `Channel`, `Names`, `Seated`) and each account's own l
 `Notices`, `Watching`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `HasPosted`, `Unread`, `Busy`, `Holders`)
 still answer anyone.
 
+
+## The links a thread writes
+
+`Query::ThreadLinks { at, page }` answers the duck:// links the messages of one thread write, its first
+message (which `at` names as its last part) and its replies, newest message first, each beside the seq of the
+message that writes it, to whoever may read the conversation. It reads `thread-link/` (`src/thread_links.rs`),
+which every write of a message keeps: a post adds its links, an edit swaps them, a delete takes them out.
+A link is a paragraph's link mark whose address parses as a duck:// link, so one in
+a quote or in a fold's summary is left out. `IndexThreadLinks { limit }`, from
+anyone, notes the messages kept before that, a page a block, booking its own next page, and does nothing once
+done. A sealed message's links are never seen here, so none is noted.
+
 ## Attachments
 
 An `Attachment` block names a file of files by `path` and `snapshot`, and files lets a

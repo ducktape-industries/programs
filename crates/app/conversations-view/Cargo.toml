@@ -53,6 +53,7 @@ borsh-json = { path = "../../lib/borsh-json" }
 programs = { path = "../../system/programs" }
 
 [dev-dependencies]
+store = { path = "../../sdk/store" }
 valset = { path = "../../system/valset" }
 view = { path = "../../sdk/view", features = ["rig"] }
 chat = { path = "../chat" }

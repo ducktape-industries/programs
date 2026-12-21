@@ -68,6 +68,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod text;
+mod thread_links;
 pub mod view;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -325,6 +326,8 @@ pub enum Op {
     } = 52,
     #[tool_op(description = "Sent by anyone: notes, for the sealed conversations kept before they were noted as they change, which MLS key each account leaf stands on (what OldSeats answers), limit groups a block, and lets go of the doors kept for them; then lets go of each account key kept here before identity owned it that no leaf stands on. Books its next page for the next block while a row is left, and does nothing once done.", example = examples::index_seats)]
     IndexSeats { limit: u64 } = 53,
+    #[tool_op(description = "Sent by anyone: notes, for the messages kept before they were noted as they are written, the duck:// links each writes in its thread (what ThreadLinks answers), limit messages a block. Books its next page for the next block while a message is left, and does nothing once done.", example = examples::index_thread_links)]
+    IndexThreadLinks { limit: u64 } = 54,
 }
 
 #[derive(
@@ -898,6 +901,11 @@ pub enum Query {
         after: Option<AccountSeat>,
         limit: u32,
     } = 80,
+    #[ask(Reply::ThreadLinks(PageResponse<(u64, String)>))]
+    #[reads(thread_links::THREAD_LINKS)]
+    #[tool_query(description = "The duck:// links the messages of one thread write, its first message (named by at's last part, message) and its replies, newest message first, each with the seq of the message that writes it: a link two messages write is answered for each. A link in a quote or in the summary of a fold is not the message's own and is left out. A deleted message writes none.", example = examples::thread_links)]
+    #[reads(state::NAMES)]
+    ThreadLinks { at: Address, page: PageRequest } = 81,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -980,6 +988,7 @@ pub enum Reply {
         seats: Vec<AccountSeat>,
         next: Option<AccountSeat>,
     } = 72,
+    ThreadLinks(PageResponse<(u64, String)>) = 73,
 }
 
 #[derive(
@@ -1386,6 +1395,7 @@ fn op_variants_only_append() {
             "Enter",
             "OpenDoor",
             "IndexSeats",
+            "IndexThreadLinks",
         ]
     );
 }

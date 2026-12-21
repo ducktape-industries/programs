@@ -45,6 +45,7 @@ mod sealed;
 mod search;
 mod switches;
 mod tags;
+mod thread_links;
 mod unread;
 
 const ADA: Principal = Principal::Account(1);

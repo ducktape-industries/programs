@@ -403,30 +403,34 @@ fn a_canonical_turn_heard_in_a_direct_room_works_there_and_not_where_it_sidepost
     assert!(shown(&world.chain).is_empty());
 }
 
-const BOARDS: &str = "boards";
+pub(super) const BOARDS: &str = "boards";
 
 #[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
-enum BoardsOp {
+pub(super) enum BoardsOp {
     Discuss = 0,
 }
 
 #[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
-enum BoardsQuery {
+pub(super) enum BoardsQuery {
     PlaceOf { kind: String, id: String } = 0,
+    Link { tail: Vec<String> } = 1,
+    Discussable { kind: String, id: String } = 2,
 }
 
 #[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
-enum BoardsReply {
+pub(super) enum BoardsReply {
     Place(Option<::conversations::Address>) = 0,
+    Link(Option<::conversations::Linked>) = 1,
+    Discussable(Option<::conversations::Access>) = 2,
 }
 
-struct Boards;
+pub(super) struct Boards;
 
 fn card(id: &str) -> ::conversations::Address {
     let board = ::conversations::Resource::new(BOARDS, "board", "1");
@@ -445,12 +449,36 @@ impl ::program::Program for Boards {
             place_of: ::conversations::Tags { query: 0, reply: 0 },
         };
         ctx.emit(::conversations::PROGRAM, &hook, ::program::Reply::None);
+        let hooks = ::conversations::Op::Register {
+            hooks: ::conversations::Hooks {
+                discussable: ::conversations::Tags { query: 2, reply: 2 },
+                may_post: None,
+                told: None,
+                link: Some(::conversations::Tags { query: 1, reply: 1 }),
+                hand: None,
+                label: None,
+            },
+        };
+        ctx.emit(::conversations::PROGRAM, &hooks, ::program::Reply::None);
         Ok(())
     }
 
     fn query(_: &::program::QueryCtx, query: BoardsQuery) -> Result<BoardsReply, Error> {
-        let BoardsQuery::PlaceOf { kind, id } = query;
-        Ok(BoardsReply::Place((kind == "card").then(|| card(&id))))
+        Ok(match query {
+            BoardsQuery::PlaceOf { kind, id } => {
+                BoardsReply::Place((kind == "card").then(|| card(&id)))
+            }
+            BoardsQuery::Link { tail } => {
+                BoardsReply::Link(tail.first().map(|id| ::conversations::Linked {
+                    kind: "board".into(),
+                    id: id.clone(),
+                    seq: None,
+                }))
+            }
+            BoardsQuery::Discussable { .. } => {
+                BoardsReply::Discussable(Some(::conversations::Access::OPEN))
+            }
+        })
     }
 }
 

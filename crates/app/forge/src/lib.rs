@@ -40,6 +40,7 @@ mod ops;
 mod queries;
 mod reach;
 mod reads;
+mod standings;
 mod state;
 mod told;
 pub mod tool;

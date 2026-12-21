@@ -1,7 +1,7 @@
-//! A link a view opens, under its block: the view SDK's link card, unfolded and folded by this
-//! view's folds, at most a third of the pane tall, and opened in a pane as any of its links is; a link to
-//! a message is titled by its place, captioned by the message and opened at the place (`cards`).
-use view::design::{Ladder, LinkCard};
+//! A link a view opens, under its block: the view SDK's link card, folded by this view's folds, at most
+//! a third of the pane tall. A link to a message is titled by its place, captioned by the message and
+//! opened at the place (`cards`); any other link's card says how what it links stands (`linked`).
+use view::design::{Ladder, LinkCard, LinkStanding};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -28,10 +28,20 @@ pub(crate) fn view(
     let label = (message.as_ref())
         .and_then(|card| card.title.as_deref())
         .or_else(|| chat.preview_label(&link));
+    let standing = match &message {
+        Some(_) => None,
+        None => chat.linked_line(&link),
+    };
+    let standing = standing.map(|line| LinkStanding {
+        words: line.words(),
+        line: working_view::line(format!("{id}-stands"), &line, None, theme, ladder)
+            .into_any_element(),
+    });
     let card = LinkCard {
         link: &link,
         label,
         caption: message.as_ref().and_then(|card| card.caption.as_deref()),
+        standing,
         unfolded: chat.opened(&id),
         frame_h: px(chat.embed_cap()),
     };

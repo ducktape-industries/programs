@@ -1,5 +1,6 @@
 use super::*;
-use harness::Place;
+use harness::{Asking, BoundConversation, Place, WaitFor};
+use store::standings::{On, Stage, Standing};
 
 fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
     let place = match root {
@@ -136,4 +137,123 @@ fn one_conversation_in_two_places_is_two_marks_and_in_one_place_is_one() {
     assert_eq!(mark_key(&working), mark_key(&moved_on));
     assert_ne!(mark_key(&working), mark_key(&another));
     assert_eq!(Shown::of(&held, None, "tech".into()).key, mark_key(&held));
+}
+
+fn at_place(conversation: u64, asking: Asking, waiting: Option<WaitFor>) -> BoundConversation {
+    BoundConversation {
+        conversation,
+        agent: 21,
+        asking,
+        opened: 1,
+        last_time: 1_000 * conversation,
+        kept: None,
+        waiting,
+    }
+}
+
+fn standing(stage: Stage) -> Standing {
+    Standing { stage, since: 500 }
+}
+
+fn said(owner: Option<Stage>, there: &[BoundConversation]) -> Option<String> {
+    let owner = owner.map(standing);
+    let there: Vec<&BoundConversation> = there.iter().collect();
+    stood_as(owner.as_ref(), Some(&there))
+}
+
+fn stood_as(owner: Option<&Standing>, there: Option<&[&BoundConversation]>) -> Option<String> {
+    let stood = Stood::of(owner, there, &Turns::default())?;
+    let mut names = Names {
+        account: &mut |account| match account {
+            18 => "eddy".into(),
+            _ => "tech".into(),
+        },
+        place: &|channel| (channel == "eng").then(|| "#engineering".into()),
+    };
+    Some(Line::of(&stood, &mut names, None).words())
+}
+
+fn message(channel: &str, from: Option<u64>) -> WaitFor {
+    WaitFor::Message {
+        channel: channel.into(),
+        from,
+        mentions_me: false,
+    }
+}
+
+#[test]
+fn a_thing_under_way_stands_as_whoever_works_there_then_what_it_waits_on_then_stopped() {
+    let under_way = || Some(Stage::UnderWay);
+    let working = at_place(1, Asking::Running, None);
+    let asked = at_place(2, Asking::Idle, Some(message("eng", Some(18))));
+    let both = [working, asked.clone()];
+    assert_eq!(said(under_way(), &both).unwrap(), "tech · thinking");
+    assert_eq!(
+        said(under_way(), &[asked]).unwrap(),
+        "Waiting on eddy’s answer in #engineering"
+    );
+    let resting = at_place(3, Asking::Idle, None);
+    assert_eq!(
+        said(under_way(), &[resting]).unwrap(),
+        "Stopped Nothing says what this waits on."
+    );
+}
+
+#[test]
+fn what_a_program_says_holds_it_comes_before_an_idle_agents_wait_and_over_before_all() {
+    let on_eddy = Stage::Waiting {
+        on: On::Account(18),
+    };
+    let change = WaitFor::Change {
+        repo: "programs".into(),
+        n: 2024,
+    };
+    let idle = [at_place(1, Asking::Idle, Some(change))];
+    assert_eq!(said(Some(on_eddy), &idle).unwrap(), "Waiting on eddy");
+    assert_eq!(
+        said(Some(Stage::UnderWay), &idle).unwrap(),
+        "Waiting on programs #2024"
+    );
+    let done = Stage::Over {
+        word: "Done".into(),
+        tone: store::standings::Tone::Good,
+    };
+    let working = [at_place(1, Asking::Running, None)];
+    assert_eq!(said(Some(done), &working).unwrap(), "Done");
+}
+
+#[test]
+fn until_harness_says_who_is_there_a_thing_under_way_stands_as_nothing() {
+    let stands = |stage| stood_as(Some(&standing(stage)), None);
+    assert_eq!(stands(Stage::UnderWay), None);
+    let on_eddy = Stage::Waiting {
+        on: On::Account(18),
+    };
+    assert_eq!(stands(on_eddy).unwrap(), "Waiting on eddy");
+}
+
+#[test]
+fn a_link_whose_program_says_no_standing_stands_only_while_an_agent_works_there() {
+    let working = [at_place(1, Asking::Running, None)];
+    assert_eq!(said(None, &working).unwrap(), "tech · thinking");
+    let waiting = [at_place(1, Asking::Idle, Some(message("eng", None)))];
+    assert_eq!(said(None, &waiting), None);
+    assert_eq!(said(None, &[]), None);
+}
+
+#[test]
+fn a_standing_waits_on_the_account_whose_move_or_answer_it_is() {
+    let stood = |wait| {
+        let row = at_place(1, Asking::Idle, Some(wait));
+        let under_way = standing(Stage::UnderWay);
+        Stood::of(Some(&under_way), Some(&[&row]), &Turns::default()).unwrap()
+    };
+    assert!(stood(message("eng", Some(18))).waits_on(18));
+    assert!(!stood(message("eng", None)).waits_on(18));
+    let on_eddy = standing(Stage::Waiting {
+        on: On::Account(18),
+    });
+    let stood = Stood::of(Some(&on_eddy), Some(&[]), &Turns::default()).unwrap();
+    assert!(stood.waits_on(18));
+    assert!(!stood.waits_on(15));
 }

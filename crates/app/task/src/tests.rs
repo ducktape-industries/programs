@@ -11,6 +11,7 @@ const PAGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/17959200
 const PAGE_TALK: &str = "duck://duckpond-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001";
 const ROOM: &str = "duck://duckpond-725bcad1/@ducktape-industries/chat/general";
 const MESSAGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/chat/general/3";
+const OTHER_TASK: &str = "duck://duckpond-725bcad1/@ducktape-industries/task/1105";
 
 const WORKSPACE: &str = "workspace-tree";
 const ASKED_IN: &str = "chat/general";
@@ -49,6 +50,7 @@ fn named(link: &str) -> Option<(conversations::Resource, Option<u64>)> {
     match link {
         PAGE_TALK => Some((page, None)),
         MESSAGE => Some((general(), Some(3))),
+        OTHER_TASK => Some((resource(1105), None)),
         _ => None,
     }
 }
@@ -1989,7 +1991,13 @@ fn a_link_naming_a_place_covers_it_in_harness_until_it_is_unlinked_or_the_task_f
         owner: Some(TECH),
         requester: Some(ORTHORY),
         now: String::new(),
-        links: vec![PAGE_TALK.into(), MESSAGE.into(), CHANGE.into(), PAGE.into()],
+        links: vec![
+            PAGE_TALK.into(),
+            MESSAGE.into(),
+            CHANGE.into(),
+            PAGE.into(),
+            OTHER_TASK.into(),
+        ],
         brief: String::new(),
     };
     send(&host, ORTHORY, op).unwrap();
@@ -2005,7 +2013,7 @@ fn a_link_naming_a_place_covers_it_in_harness_until_it_is_unlinked_or_the_task_f
     assert_eq!(
         opened.len(),
         2,
-        "a change, and a link no program names, cover nothing"
+        "a change, another task, and a link no program names, cover nothing"
     );
     assert!(opened.contains(&(page.clone(), true)));
     assert!(opened.contains(&(thread.clone(), true)));
@@ -2288,4 +2296,69 @@ fn a_network_filling_no_hierarchy_role_opens_a_task_under_a_parent_and_tells_no_
         .unwrap();
     assert_eq!(told_the_workspace(&host), Vec::<hierarchy::Op>::new());
     assert_eq!(task(&host, 1590).title, "file tasks where they were asked");
+}
+
+#[test]
+fn a_task_links_standing_is_its_status_and_waits_on_a_person_who_owns_it() {
+    use ::program::preview::Tone;
+    use store::standings::{LinkStandings, On, Stage};
+
+    let host = host_numbered_from(1104);
+    open(&host, "watched").unwrap();
+    let stands = |path: &str| {
+        let asked = Query::LinkStandings(LinkStandings {
+            paths: vec![vec![path.into()]],
+            page: page(),
+        });
+        let Reply::LinkStandings(page) = ask(&host, asked) else {
+            panic!("how a task stands")
+        };
+        page.items[0].1.clone().map(|standing| standing.stage)
+    };
+    let becomes = |status| {
+        let op = Op::SetStatus { task: 1104, status };
+        send(&host, TECH, op).unwrap();
+    };
+    let over = |word: &str, tone| Stage::Over {
+        word: word.into(),
+        tone,
+    };
+    becomes(Status::Todo);
+    let todo = Stage::Unstarted {
+        word: "Todo".into(),
+    };
+    assert_eq!(stands("1104"), Some(todo));
+    becomes(Status::Active);
+    assert_eq!(stands("1104"), Some(Stage::UnderWay));
+    let to_a_person = Op::Assign {
+        task: 1104,
+        owner: Some(ORTHORY),
+    };
+    send(&host, TECH, to_a_person).unwrap();
+    let on_a_person = Stage::Waiting {
+        on: On::Account(ORTHORY),
+    };
+    assert_eq!(stands("1104"), Some(on_a_person));
+    becomes(Status::Done);
+    assert_eq!(stands("1104"), Some(over("Done", Tone::Good)));
+    becomes(Status::Cancelled);
+    assert_eq!(stands("1104"), Some(over("Cancelled", Tone::Quiet)));
+    assert_eq!(stands("9"), None);
+    assert_eq!(stands("river"), None);
+}
+
+#[test]
+fn a_task_link_names_the_tasks_conversation() {
+    let host = host_numbered_from(1104);
+    let asked = |tail: &[&str]| {
+        let tail = tail.iter().map(|part| part.to_string()).collect();
+        let Reply::Link(linked) = ask(&host, Query::Link { tail }) else {
+            panic!("what a link names")
+        };
+        linked.map(|linked| (linked.kind, linked.id, linked.seq))
+    };
+    let named = Some((TASK.to_owned(), "1104".to_owned(), None));
+    assert_eq!(asked(&["1104"]), named);
+    assert_eq!(asked(&["1104", "steps"]), None);
+    assert_eq!(asked(&["river"]), None);
 }

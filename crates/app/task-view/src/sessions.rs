@@ -1,11 +1,11 @@
 //! The sessions of the opened task: each agent conversation bound to its seat (harness BoundHere)
 //! or linked to it by its harness link (StandingOf), how it stands, and what a working one's turn
 //! is doing (WorkingTurns); each read stands, so harness answers again as they move.
-use harness::{ActivityState, Asking, BoundConversation, PageRequest, WaitFor, WorkingTurn};
+use harness::{ActivityState, Asking, BoundConversation, PageRequest, WorkingTurn};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Live};
-use working_view::{Doing, Turns};
+use working_view::{Doing, Hold, Names, Turns};
 
 use crate::ui::caption;
 use crate::{PAGE, Tasks};
@@ -43,7 +43,11 @@ enum Standing {
 }
 
 impl Standing {
-    fn of(row: &BoundConversation, turn: Option<&WorkingTurn>) -> Standing {
+    fn of(
+        row: &BoundConversation,
+        turn: Option<&WorkingTurn>,
+        account: &mut dyn FnMut(u64) -> String,
+    ) -> Standing {
         let asking = row.asking != Asking::Idle;
         if asking {
             let state = match turn {
@@ -53,7 +57,14 @@ impl Standing {
             return Standing::Working(Doing::of(&state, turn).words());
         }
         match &row.waiting {
-            Some(wait) => Standing::Waiting(waiting_on(wait)),
+            Some(wait) => {
+                let mut names = Names {
+                    account,
+                    place: &|_| None,
+                };
+                let hold = Hold::of(wait).said(&mut names);
+                Standing::Waiting(format!("waiting on {hold}"))
+            }
             None => Standing::Resting,
         }
     }
@@ -70,23 +81,6 @@ impl Standing {
         match self {
             Standing::Working(words) | Standing::Waiting(words) => words.clone(),
             Standing::Resting => "resting".into(),
-        }
-    }
-}
-
-fn waiting_on(wait: &WaitFor) -> String {
-    match wait {
-        WaitFor::Height { height } => format!("waiting for block {height}"),
-        WaitFor::Pod { name } => format!("waiting on {name}"),
-        WaitFor::Message { .. } => "waiting for a message".into(),
-        WaitFor::Change { repo, n } | WaitFor::Settled { repo, n, .. } => {
-            format!("waiting on {repo} change {n}")
-        }
-        WaitFor::Ref { repo, reference } => format!("waiting on {repo} {reference}"),
-        WaitFor::File { path } => format!("waiting on {path}"),
-        WaitFor::Status { repo, commit, .. } => {
-            let short = &commit[..commit.len().min(12)];
-            format!("waiting on the checks of {repo} {short}")
         }
     }
 }
@@ -199,7 +193,10 @@ pub(crate) fn section(
     let mut list = div().flex().flex_col().gap(design::space::SM);
     for row in rows {
         let name = view.who(Some(row.agent), cx);
-        let standing = Standing::of(&row, view.sessions.turns.of(row.conversation));
+        let turn = view.sessions.turns.of(row.conversation).cloned();
+        let standing = Standing::of(&row, turn.as_ref(), &mut |account| {
+            view.who(Some(account), cx)
+        });
         let model = (row.kept.as_ref())
             .map_or_else(|| "no model yet".to_owned(), |kept| kept.model.clone());
         let meta = format!(

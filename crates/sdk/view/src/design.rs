@@ -61,7 +61,7 @@ pub use motion::{
 pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };
-pub use parts::{Figure, Meter, Tone, bar, figure, meter, status};
+pub use parts::{Figure, Meter, Tone, bar, dot, figure, meter, status};
 pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
 };
@@ -3329,15 +3329,22 @@ pub fn link(
         .child(label.into())
 }
 
-/// A link as a card: what it links, its label if known, the line under it (the link itself when
-/// none), whether its frame is unfolded in place and the most it grows to. Its chevron unfolds the
+/// A link as a card: what it links, its label if known, the line under it (how what it links stands,
+/// else a caption, else the link itself), whether its frame is unfolded in place and the most it grows to. Its chevron unfolds the
 /// frame; pressing its words opens the link in a pane.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
     pub caption: Option<&'a str>,
+    pub standing: Option<LinkStanding>,
     pub unfolded: bool,
     pub frame_h: Pixels,
+}
+
+/// How what a card links stands: the line under its title and the same in words.
+pub struct LinkStanding {
+    pub line: AnyElement,
+    pub words: String,
 }
 
 pub fn link_card(
@@ -3361,12 +3368,16 @@ pub fn link_card(
         toggle,
     );
     let title = card.label.unwrap_or_else(|| last_name(card.link));
-    let caption = card.caption.unwrap_or(card.link);
-    let words = row_words(row_title(title.to_owned(), ladder, theme)).child(row_caption(
-        caption.to_owned(),
-        ladder,
-        theme,
-    ));
+    let opens_it = format!("Open {title} separately");
+    let (under, name) = match card.standing {
+        Some(standing) => (standing.line, format!("{opens_it}, {}", standing.words)),
+        None => {
+            let caption = card.caption.unwrap_or(card.link).to_owned();
+            let caption = row_caption(caption, ladder, theme).into_any_element();
+            (caption, opens_it)
+        }
+    };
+    let words = row_words(row_title(title.to_owned(), ladder, theme)).child(under);
     let raised = theme.surface_raised;
     let opens = div()
         .id(format!("{id}-open"))
@@ -3380,7 +3391,7 @@ pub fn link_card(
         .child(words);
     let opens = pressed(opens, ladder)
         .role(Role::Button)
-        .aria_label(format!("Open {title} separately"))
+        .aria_label(name)
         .focusable()
         .on_click(open);
     let head = div()

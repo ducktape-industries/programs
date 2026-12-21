@@ -2226,3 +2226,73 @@ fn a_place_lists_every_conversation_bound_there_with_how_it_stands() {
         "the tallies still list a closed one"
     );
 }
+
+#[test]
+fn links_name_the_open_conversations_bound_to_what_they_link() {
+    use super::listen::Heard;
+    use super::public_activity::{BOARDS, Boards, BoardsOp};
+
+    let roles = ::program::MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
+    let mut world = world_founded(PROGRAM, roles);
+    world.chain.seat::<Heard>("crosspond");
+    world.chain.seat::<Boards>(BOARDS);
+    let chain = &world.chain;
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: BOARDS.into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    chain
+        .submit(signed(ADA), BOARDS, &BoardsOp::Discuss)
+        .unwrap();
+    room(&world, "j-a");
+    bind(&world, ADA, in_room("j-a")).unwrap();
+    let on_board = |id: &str| Place::Resource {
+        resource: ::conversations::Resource::new(BOARDS, "board", id),
+        root: None,
+    };
+    let first = bind(&world, ADA, on_board("1")).unwrap();
+    let second = bind(&world, ADA, on_board("2")).unwrap();
+    let label = String::from_utf8(chain.env(PROGRAM).chain_id.to_vec()).unwrap();
+    let here = ducklink::ChainId::of(&label, &[0x11; 32])
+        .unwrap()
+        .to_string();
+    let link = |program: &str, tail: &str| ducklink::mint(&here, program, &[tail]).unwrap();
+    let boards = [link(BOARDS, "1"), link(BOARDS, "2")];
+    let asked = |after| Query::StandingAt {
+        links: vec![
+            boards[1].clone(),
+            boards[0].clone(),
+            link(BOARDS, "3"),
+            link(chat::PROGRAM, "j-a"),
+            "https://example.com".into(),
+        ],
+        page: crate::PageRequest {
+            after,
+            limit: Some(1),
+        },
+    };
+    let read = |after| {
+        let Reply::StandingAt(page) = chain.query(PROGRAM, &asked(after)).unwrap() else {
+            panic!("who is at each link")
+        };
+        let listed: Vec<_> = (page.items.into_iter())
+            .map(|(link, row)| (link, row.conversation, row.agent))
+            .collect();
+        (listed, page.next)
+    };
+    let (page, next) = read(None);
+    assert_eq!(page, [(boards[0].clone(), first, world.agent)]);
+    let (page, next) = read(Some(next.expect("the second board")));
+    assert_eq!(page, [(boards[1].clone(), second, world.agent)]);
+    assert_eq!(
+        next, None,
+        "a room's link and a board nobody is at name none"
+    );
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: first })
+        .unwrap();
+    let (page, _) = read(None);
+    assert_eq!(page, [(boards[1].clone(), second, world.agent)]);
+}

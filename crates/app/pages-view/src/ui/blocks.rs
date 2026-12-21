@@ -869,6 +869,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
         link,
         label: view.labels.label(link),
         caption: None,
+        standing: None,
         unfolded: view.embed_open(row, link),
         frame_h: px(EMBED_MAX_H),
     };

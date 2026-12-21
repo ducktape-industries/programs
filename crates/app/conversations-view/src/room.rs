@@ -747,6 +747,13 @@ impl Conversation {
             if thread_busy_again {
                 self.read_thread_busy(root, cx);
             }
+            let links = conversations::ask::ThreadLinks {
+                at: crate::place::in_thread(&id, Some(root)),
+                page: PageRequest::every(),
+            };
+            if touched(&links) {
+                self.read_unstood_thread_links(root, cx);
+            }
         }
         if let Some(written) = catch_up {
             self.catch_up(written, cx);

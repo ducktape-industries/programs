@@ -56,6 +56,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
+    pub(crate) linked: crate::linked::Linked,
+    #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
@@ -461,6 +463,8 @@ pub struct Thread {
     pub(crate) busy: Live<Option<conversations::Holder>>,
     #[serde(skip)]
     pub(crate) question: Option<crate::questions::Question>,
+    #[serde(skip)]
+    pub(crate) links: crate::linked::ThreadLinks,
     #[serde(skip)]
     pub(crate) cursor: Cursor,
     #[serde(skip)]

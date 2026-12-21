@@ -758,6 +758,13 @@ pub enum Query {
         after: Option<String>,
         limit: u64,
     },
+    #[reads(REPOS, REFS, CHANGES, REVIEWS, AUTHORED, crate::tables::MERGE_PLACE)]
+    #[ask(Reply::LinkStandings(::store::standings::Standings))]
+    #[tool_query(description = "How the changes a reader's links [repo, change number] or [repo, change, change number] name stand, a page at a time: merged, closed, or open and waiting on the account whose move it is (the first of its reviewers it still asks for a review, as ReviewRequests lists them, else its author) or on its checks while it is in its merge line, each with when it last moved. Null for any other target. An omitted limit returns one reference.", example = crate::examples::link_standings)]
+    LinkStandings(::store::standings::LinkStandings),
+    #[ask(Reply::Link(Option<conversations_contract::Linked>))]
+    #[tool_query(description = "For conversations: the change a change link's tail, [repo, number] or [repo, change, number], names.", example = crate::examples::link)]
+    Link { tail: Vec<String> },
 }
 
 impl Query {
@@ -795,7 +802,9 @@ impl Query {
             | Query::Queued { page, .. }
             | Query::Lines { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
+            Query::LinkStandings(ask) => Some(&ask.page),
             Query::RefsAfter { .. }
+            | Query::Link { .. }
             | Query::Check { .. }
             | Query::Needs { .. }
             | Query::CheckOutputs { .. }
@@ -852,7 +861,9 @@ impl Query {
             | Query::Lines { page, .. } => Some(page),
             Query::Check { .. } | Query::Needs { .. } | Query::CheckOutputs { .. } => None,
             Query::LinkPreviews(ask) => Some(&mut ask.page),
+            Query::LinkStandings(ask) => Some(&mut ask.page),
             Query::RefsAfter { .. }
+            | Query::Link { .. }
             | Query::Advertise { .. }
             | Query::Boundaries { .. }
             | Query::Upload { .. }
@@ -1119,6 +1130,8 @@ pub enum Reply {
         refs: Vec<RefName>,
         more: bool,
     },
+    LinkStandings(::store::standings::Standings),
+    Link(Option<conversations_contract::Linked>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

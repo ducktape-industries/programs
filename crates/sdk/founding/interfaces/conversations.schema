@@ -174,6 +174,17 @@
       }
     ],
     [
+      "(u64, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Vec<MsgRow>)",
       {
         "tuple": {
@@ -1973,6 +1984,11 @@
               53,
               "IndexSeats",
               "Op__IndexSeats"
+            ],
+            [
+              54,
+              "IndexThreadLinks",
+              "Op__IndexThreadLinks"
             ]
           ]
         }
@@ -2264,6 +2280,21 @@
     ],
     [
       "Op__IndexSeats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexThreadLinks",
       {
         "struct": {
           "fields": {
@@ -3673,6 +3704,29 @@
       }
     ],
     [
+      "PageResponse<(u64, String)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u64, String)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Emoji>",
       {
         "struct": {
@@ -4499,6 +4553,11 @@
               80,
               "OldSeats",
               "Query__OldSeats"
+            ],
+            [
+              81,
+              "ThreadLinks",
+              "Query__ThreadLinks"
             ]
           ]
         }
@@ -5851,6 +5910,25 @@
       }
     ],
     [
+      "Query__ThreadLinks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Unread",
       {
         "struct": {
@@ -6356,6 +6434,11 @@
               72,
               "OldSeats",
               "Reply__OldSeats"
+            ],
+            [
+              73,
+              "ThreadLinks",
+              "Reply__ThreadLinks"
             ]
           ]
         }
@@ -7110,6 +7193,18 @@
       }
     ],
     [
+      "Reply__ThreadLinks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u64, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Unread",
       {
         "struct": {
@@ -7609,6 +7704,10 @@
                 "()"
               ],
               [
+                "thread-link/",
+                "()"
+              ],
+              [
                 "following/",
                 "()"
               ],
@@ -7997,6 +8096,19 @@
       {
         "sequence": {
           "elements": "(u64, PoolUpload)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, String)>",
+      {
+        "sequence": {
+          "elements": "(u64, String)",
           "length_range": {
             "end": 4294967295,
             "start": 0

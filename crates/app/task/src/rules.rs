@@ -1,7 +1,9 @@
 //! What each op writes and each query answers: every change to a task is a step of its own, every
 //! write wakes the task's owner unless the owner made it, and finishing a task closes its
 //! conversation.
+use ::program::preview::Tone;
 use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, wrong_state};
+use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, tell, wake};
@@ -666,12 +668,33 @@ pub(crate) fn lines(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<T
     }))
 }
 
-pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    let [number] = path else {
-        return Ok(None);
+pub(crate) fn standing(ctx: &QueryCtx, task: TaskRow) -> Result<Standing, Error> {
+    let over = |word: &str, tone: Tone| Stage::Over {
+        word: word.to_owned(),
+        tone,
     };
-    let Ok(id) = number.parse::<TaskId>() else {
-        return Ok(None);
+    let ended = task.finished.map_or(task.updated.time, |at| at.time);
+    let (stage, since) = match task.status {
+        Status::Todo => {
+            let word = "Todo".to_owned();
+            (Stage::Unstarted { word }, task.created.time)
+        }
+        Status::Active | Status::Waiting => (under_way(ctx, task.owner)?, task.updated.time),
+        Status::Done => (over("Done", Tone::Good), ended),
+        Status::Cancelled => (over("Cancelled", Tone::Quiet), ended),
     };
-    Ok(TASKS.get(ctx, &id)?.map(|task| task.title))
+    Ok(Standing { stage, since })
+}
+
+fn under_way(ctx: &QueryCtx, owner: Option<AccountNumber>) -> Result<Stage, Error> {
+    let Some(owner) = owner else {
+        return Ok(Stage::UnderWay);
+    };
+    let a_person_does_it = !crate::discussed::is_agent(ctx, owner)?;
+    Ok(match a_person_does_it {
+        true => Stage::Waiting {
+            on: On::Account(owner),
+        },
+        false => Stage::UnderWay,
+    })
 }

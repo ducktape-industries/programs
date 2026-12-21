@@ -66,6 +66,7 @@ impl Conversation {
         let chain = self.session.chain_id.parse::<ducklink::ChainId>().ok();
         let mut labelled = Vec::new();
         let mut shown_links = BTreeSet::new();
+        let mut embedded = BTreeSet::new();
         let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
         for row in self
             .panes()
@@ -101,9 +102,15 @@ impl Conversation {
                 }
             }
             for link in crate::markup::embedded_in(self, &row.blocks, Some(&row.author)) {
+                embedded.insert(link.clone());
                 if !labelled.contains(&link) {
                     labelled.push(link);
                 }
+            }
+        }
+        for link in self.thread_links() {
+            if !labelled.contains(&link) {
+                labelled.push(link);
             }
         }
         for link in self.hosted.links() {
@@ -119,6 +126,7 @@ impl Conversation {
                 &mut chat.previews.labels
             });
         self.settle_link_reads(shown_links, cx);
+        self.settle_linked(embedded, cx);
     }
 
     pub(crate) fn link_shown(&self, link: &str) -> Option<&LinkShown> {

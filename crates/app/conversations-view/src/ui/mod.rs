@@ -10,6 +10,7 @@ pub(crate) mod embedded;
 pub(crate) mod emoji_add;
 pub(crate) mod find;
 pub(crate) mod folded;
+pub(crate) mod foot;
 pub(crate) mod hosted;
 pub(crate) mod joined;
 pub(crate) mod link_card;

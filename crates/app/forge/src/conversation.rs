@@ -17,7 +17,7 @@ use crate::{Query, Reply, Watched, valid_repo_name};
 pub const NOTICE: &str = "change";
 
 pub fn change_conversation(program: &str, repo: &str, n: u64) -> Resource {
-    Resource::new(program, CHANGE_KIND, &format!("{repo}:{n}"))
+    Resource::new(program, CHANGE_KIND, &change_id(repo, n))
 }
 
 pub fn change_named(kind: &str, id: &str) -> Option<(String, u64)> {
@@ -53,7 +53,7 @@ pub(crate) fn hooks() -> Hooks {
         discussable: tags(&discussable, &Reply::Discussable(None)),
         may_post: None,
         told: None,
-        link: None,
+        link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
         hand: None,
         label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
     }
@@ -62,6 +62,19 @@ pub(crate) fn hooks() -> Hooks {
 pub(crate) fn discuss(ctx: &ExecCtx) {
     let register = conversations::Op::Register { hooks: hooks() };
     ctx.emit(conversations::PROGRAM, &register, Wanted::Wanted);
+}
+
+pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+    let (repo, n) = crate::change_link(tail)?;
+    Some(conversations::Linked {
+        kind: CHANGE_KIND.to_owned(),
+        id: change_id(&repo, n),
+        seq: None,
+    })
+}
+
+fn change_id(repo: &str, n: u64) -> String {
+    format!("{repo}:{n}")
 }
 
 fn held(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<(String, Change)>, Error> {

@@ -21,6 +21,7 @@ mod frame;
 mod gates;
 mod held;
 mod linear;
+mod linked;
 mod menus;
 mod phone;
 mod post_debug;
@@ -114,6 +115,29 @@ impl Talk {
             .collect()
     }
 
+    fn thread_links(&self, at: &Address) -> Vec<(u64, String)> {
+        let root = at.anchor.last().and_then(|part| part.id.parse().ok());
+        let (rows, replies) = (self.rows.borrow(), self.replies.borrow());
+        let of_the_thread = rows.iter().chain(replies.iter()).filter(|row| {
+            let in_it = row.thread == root;
+            root.is_some() && (Some(row.seq) == root || in_it)
+        });
+        let mut written = Vec::new();
+        for row in of_the_thread {
+            for block in conversations::every_block(&row.blocks) {
+                let conversations::Block::Paragraph(spans) = block else {
+                    continue;
+                };
+                for mark in spans.iter().flat_map(|span| &span.marks) {
+                    if let conversations::Mark::Link(link) = mark {
+                        written.push((row.seq, link.clone()));
+                    }
+                }
+            }
+        }
+        written
+    }
+
     fn answer(&self, query: conversations::Query) -> conversations::Reply {
         use conversations::{Query, Reply};
         match query {
@@ -169,6 +193,7 @@ impl Talk {
             Query::Saved { .. } => Reply::Saved(page(Vec::new())),
             Query::SavedIn { .. } => Reply::SavedIn(page(Vec::new())),
             Query::Busy { .. } => Reply::Busy(self.busy.clone()),
+            Query::ThreadLinks { at, .. } => Reply::ThreadLinks(page(self.thread_links(&at))),
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
@@ -240,6 +265,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
         .handle::<Ask<harness::Harness>>(|asked| match asked {
             harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
             harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
+            harness::Query::StandingAt { .. } => Ok(harness::Reply::StandingAt(empty())),
             _ => panic!("unexpected harness question"),
         });
     roster(cx, vec![person(7, "eddy"), person(8, "ada")]);

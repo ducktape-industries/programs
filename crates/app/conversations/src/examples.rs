@@ -439,6 +439,20 @@ pub(crate) fn index_seats() -> Op {
     Op::IndexSeats { limit: 20 }
 }
 
+pub(crate) fn index_thread_links() -> Op {
+    Op::IndexThreadLinks { limit: 100 }
+}
+
+pub(crate) fn thread_links() -> Query {
+    Query::ThreadLinks {
+        at: crate::Address::in_thread(crate::Resource::new("chat", "room", "general"), Some(12)),
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
 pub(crate) fn by_id() -> Query {
     Query::MessageById {
         message_id: "design-1".into(),

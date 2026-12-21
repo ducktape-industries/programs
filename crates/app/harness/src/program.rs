@@ -320,6 +320,9 @@ impl Program for Harness {
                 conversations,
                 &page,
             )?)),
+            Query::StandingAt { links, page } => Ok(Reply::StandingAt(
+                crate::channels::standing_at(ctx, links, &page)?,
+            )),
             Query::Tool { .. } | Query::Replied { .. } | Query::Look { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
                 "harness answers Tool, Replied and Look with bytes of their own, not with a Reply",

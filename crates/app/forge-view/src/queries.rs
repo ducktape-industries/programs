@@ -66,6 +66,7 @@ pub(crate) async fn log_page(
 fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
     match reply {
         Reply::LinkPreviews(page) => page.next.as_ref(),
+        Reply::LinkStandings(page) => page.next.as_ref(),
         Reply::Repos { page, .. } => page.next.as_ref(),
         Reply::RepoCards { page, .. } => page.next.as_ref(),
         Reply::Refs { page, .. } => page.next.as_ref(),
@@ -103,6 +104,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Commits { .. }
         | Reply::RefsAfter { .. }
         | Reply::LinkPreview(_)
+        | Reply::Link(_)
         | Reply::Review { .. }
         | Reply::Boundaries { .. }
         | Reply::Check { .. }
@@ -131,6 +133,7 @@ fn absorb<T>(page: &mut PageResponse<T>, more: PageResponse<T>) {
 fn extend(into: &mut Reply, more: Reply) {
     match (into, more) {
         (Reply::LinkPreviews(page), Reply::LinkPreviews(more)) => absorb(page, more),
+        (Reply::LinkStandings(page), Reply::LinkStandings(more)) => absorb(page, more),
         (Reply::Repos { page, .. }, Reply::Repos { page: more, .. }) => absorb(page, more),
         (Reply::RepoCards { page, .. }, Reply::RepoCards { page: more, .. }) => absorb(page, more),
         (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),

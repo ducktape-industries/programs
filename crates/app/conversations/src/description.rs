@@ -210,6 +210,10 @@ pub fn describe(op: &Op) -> Description {
             "Note which key each account leaf stands on",
             vec![field("limit", Value::text(limit.to_string()))],
         ),
+        Op::IndexThreadLinks { limit } => (
+            "Note the links each thread's older messages write",
+            vec![field("limit", Value::text(limit.to_string()))],
+        ),
         Op::SealDevices { program, .. } => (
             "Start your device group",
             vec![field("program", Value::text(program))],

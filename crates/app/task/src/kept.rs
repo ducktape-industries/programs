@@ -3,9 +3,10 @@
 //! account alone; and whether a task is one account's alone.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use hierarchy::keeping;
+use store::standings::Standing;
 
 use crate::state::{PARTICIPANTS, TASKS};
-use crate::{Op, Query, Reply, TaskId, rules};
+use crate::{Op, Query, Reply, TaskId, TaskRow, rules};
 
 fn address(ctx: &QueryCtx, task: TaskId) -> String {
     let number = task.to_string();
@@ -39,7 +40,10 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::NewestInStatus { .. }
         | Query::Numbered { .. }
         | Query::Counts => return Ok(()),
-        Query::LinkPreviews(_) | Query::Label { .. } => return Ok(()),
+        Query::LinkPreviews(_)
+        | Query::LinkStandings(_)
+        | Query::Label { .. }
+        | Query::Link { .. } => return Ok(()),
         Query::Discussable { .. }
         | Query::MayPost { .. }
         | Query::Hearing { .. }
@@ -58,14 +62,26 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
 }
 
 pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    let named = path.first().and_then(|task| task.parse::<TaskId>().ok());
-    if let Some(task) = named {
-        let is_shown = shown(ctx, task)?;
-        if !is_shown {
-            return Ok(None);
-        }
+    Ok(linked(ctx, path)?.map(|task| task.title))
+}
+
+pub(crate) fn link_standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {
+    (linked(ctx, path)?)
+        .map(|task| rules::standing(ctx, task))
+        .transpose()
+}
+
+fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<TaskRow>, Error> {
+    let [number] = path else {
+        return Ok(None);
+    };
+    let Ok(task) = number.parse::<TaskId>() else {
+        return Ok(None);
+    };
+    match shown(ctx, task)? {
+        true => TASKS.get(ctx, &task),
+        false => Ok(None),
     }
-    rules::link_label(ctx, path)
 }
 
 pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {

@@ -25,5 +25,14 @@ What an agent is doing in a conversation, and beside which message: what every c
   conversation by its number, which the agents view opens.
 - `under`: the row a message's marks stand in, under its text, on every pane width, so a mark
   takes no width from the text and covers none of it.
+- `Stood`, `Hold`, `Line` and `line` (`src/stands.rs`): how the thing a duck:// link names stands, for
+  a view that draws the link. `Stood::of` composes it from its program's own `Standing`
+  (`store::standings`), the open conversations bound there (harness's `StandingAt`) and their turns: over
+  in its program's word; else the agent at work there and what it does; else what holds it, as its
+  program says or else the first wait of an agent there; else `Stopped`, begun with nobody at work and
+  nothing said to hold it; else its program's word for not begun. Until harness has said who is at a thing,
+  one under way stands as nothing, never as `Stopped`. A link whose program says no standing
+  stands only while an agent works there. `Hold` is the one wording of harness's waits; `Line` is what a
+  row draws and compares, and `line` draws it.
 
-Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key` and `work_link`.
+Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key`, `work_link` and `Stood`.

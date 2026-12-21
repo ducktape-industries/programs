@@ -327,6 +327,7 @@ fn card(
         link,
         label: view.labels.label(link),
         caption: None,
+        standing: None,
         unfolded: view.unfolded.contains(link),
         frame_h,
     };

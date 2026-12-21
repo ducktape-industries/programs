@@ -42,7 +42,7 @@ where
     let mut cursors = BTreeSet::new();
     let mut labels = Vec::new();
     loop {
-        let query = store::labels::query(paths, &after, limit);
+        let query = store::labels::query(store::labels::QUERY, paths, &after, limit);
         let body = interface.encode_query(&query).unwrap_or_else(|e| {
             panic!("{program}: a reader's {query} does not encode by its schema: {e:?}")
         });
@@ -51,9 +51,10 @@ where
         let reply = interface.decode_reply(&bytes).unwrap_or_else(|e| {
             panic!("{program}: its link_previews reply does not decode: {e:?}")
         });
-        let (items, next) = store::labels::page(&reply).unwrap_or_else(|| {
-            panic!("{program}: its reply {reply} is not a page of (path, label)")
-        });
+        let (items, next) =
+            store::labels::page(store::labels::QUERY, &reply).unwrap_or_else(|| {
+                panic!("{program}: its reply {reply} is not a page of (path, label)")
+            });
         labels.extend(items);
         if next.is_null() {
             return labels;

@@ -7,6 +7,7 @@ use conversations::message::Status;
 use conversations::{Access, Address, Notice, Posting, Readers};
 use program::{Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted};
 use store::Item;
+use store::standings::{LinkStandings, On, Stage};
 
 const HEARD: Item<Vec<conversations::Op>> = Item::new("heard");
 const RUNNING: Item<Vec<ProgramId>> = Item::new("running");
@@ -458,7 +459,7 @@ fn conversations_reads_a_change_as_open_to_anyone_and_named_for_its_title() {
 }
 
 #[test]
-fn discuss_registers_the_discussable_and_label_hooks() {
+fn discuss_registers_the_discussable_label_and_link_hooks() {
     let sandbox = talked();
     act(&sandbox, STRANGER, &Op::Discuss).unwrap();
     let ops = heard(&sandbox);
@@ -475,7 +476,8 @@ fn discuss_registers_the_discussable_and_label_hooks() {
     let (kind, id) = empty();
     let label = hooks.label.as_ref().expect("a label hook");
     assert_eq!(label.query, tag(&Query::Label { kind, id }));
-    assert!(hooks.link.is_none());
+    let link = hooks.link.as_ref().expect("a link hook");
+    assert_eq!(link.query, tag(&Query::Link { tail: vec![] }));
     assert!(hooks.may_post.is_none());
 }
 
@@ -508,4 +510,123 @@ fn unwatch_drops_a_watcher_only_once_it_no_longer_runs() {
         .unwrap();
     act(&sandbox, STRANGER, &unwatch).unwrap();
     assert!(watching(&sandbox).is_empty());
+}
+
+fn stands(sandbox: &MemorySandbox) -> Stage {
+    let asked = Query::LinkStandings(LinkStandings {
+        paths: vec![vec![REPO.into(), "change".into(), "1".into()]],
+        page: forge::PageRequest::first(1),
+    });
+    let Reply::LinkStandings(page) = answered(sandbox, asked) else {
+        panic!("how the change stands")
+    };
+    let (_, standing) = page.items.into_iter().next().expect("one link");
+    standing.expect("a change that exists").stage
+}
+
+fn waits_on(account: u64) -> Stage {
+    Stage::Waiting {
+        on: On::Account(account),
+    }
+}
+
+fn decide(sandbox: &MemorySandbox, at: Oid, verdict: forge::Verdict) {
+    reviews(sandbox, WRITER, at, verdict);
+}
+
+fn reviews(sandbox: &MemorySandbox, reviewer: &[u8], at: Oid, verdict: forge::Verdict) {
+    let review = Op::ReviewSubmit {
+        repo: REPO.into(),
+        n: 1,
+        review: forge::ReviewDraft {
+            commit_oid: at.to_hex(),
+            base_oid: None,
+            verdict,
+            body: "Read.".into(),
+            comments: Vec::new(),
+        },
+    };
+    act(sandbox, reviewer, &review).unwrap();
+}
+
+fn pushed_after(sandbox: &MemorySandbox) -> Oid {
+    let mut source = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
+    let feature = file_commit(&mut source, &[root], 2, &[("a", b"2\n")]);
+    let next = file_commit(&mut source, &[feature], 3, &[("a", b"3\n")]);
+    let pack = pack_of(&source, &all_ids(&source));
+    let moved = [(feature, next, "refs/heads/feature")];
+    push(sandbox, OWNER, REPO, &moved, &pack).unwrap();
+    next
+}
+
+#[test]
+fn an_open_change_waits_on_whoever_moves_next_until_it_is_over() {
+    let sandbox = talked();
+    let feature = opened(&sandbox, vec![person(WRITER)]);
+    assert_eq!(stands(&sandbox), waits_on(12), "its reviewer reads first");
+    decide(&sandbox, feature, forge::Verdict::RequestChanges);
+    assert_eq!(stands(&sandbox), waits_on(11), "its author answers");
+    let next = pushed_after(&sandbox);
+    assert_eq!(stands(&sandbox), waits_on(12), "a new head is unread");
+    decide(&sandbox, next, forge::Verdict::Approve);
+    assert_eq!(stands(&sandbox), waits_on(11), "its author merges");
+    let require = Op::RequireStatus {
+        repo: REPO.into(),
+        context: "merge".into(),
+        reporter: person(WRITER),
+        required: true,
+    };
+    act(&sandbox, OWNER, &require).unwrap();
+    let ask = Op::MergeAsk {
+        repo: REPO.into(),
+        n: 1,
+        expected_from: next.to_hex(),
+    };
+    act(&sandbox, OWNER, &ask).unwrap();
+    let on_its_checks = Stage::Waiting {
+        on: On::Words("its checks".into()),
+    };
+    assert_eq!(stands(&sandbox), on_its_checks);
+    let close = Op::ChangeClose {
+        repo: REPO.into(),
+        n: 1,
+    };
+    act(&sandbox, OWNER, &close).unwrap();
+    let closed = Stage::Over {
+        word: "Closed".into(),
+        tone: program::preview::Tone::Quiet,
+    };
+    assert_eq!(stands(&sandbox), closed);
+}
+
+#[test]
+fn a_change_waits_on_the_first_reviewer_it_still_asks() {
+    let sandbox = talked();
+    let feature = opened(&sandbox, vec![person(WRITER), person(STRANGER)]);
+    assert_eq!(stands(&sandbox), waits_on(12));
+    reviews(&sandbox, OWNER, feature, forge::Verdict::Comment);
+    assert_eq!(stands(&sandbox), waits_on(12), "nobody asked has answered");
+    reviews(&sandbox, WRITER, feature, forge::Verdict::Approve);
+    assert_eq!(stands(&sandbox), waits_on(13), "the other still owes one");
+    reviews(&sandbox, STRANGER, feature, forge::Verdict::Comment);
+    assert_eq!(stands(&sandbox), waits_on(11), "each has answered");
+}
+
+#[test]
+fn a_change_link_names_the_change_s_conversation() {
+    let sandbox = talked();
+    opened(&sandbox, Vec::new());
+    let named = |tail: &[&str]| {
+        let tail = tail.iter().map(|part| part.to_string()).collect();
+        let Reply::Link(linked) = answered(&sandbox, Query::Link { tail }) else {
+            panic!("what a link names")
+        };
+        linked.map(|linked| (linked.kind, linked.id, linked.seq))
+    };
+    let here = change_one().resource;
+    let change = Some((here.kind, here.id, None));
+    assert_eq!(named(&["project", "change", "1"]), change);
+    assert_eq!(named(&["project", "1"]), change);
+    assert_eq!(named(&["project"]), None);
 }

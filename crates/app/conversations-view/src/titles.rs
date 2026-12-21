@@ -123,7 +123,7 @@ impl Conversation {
         }
     }
 
-    fn read_place_name(&mut self, place: &str, cx: &mut Context<Self>) {
+    pub(crate) fn read_place_name(&mut self, place: &str, cx: &mut Context<Self>) {
         if self.titles.by_place.contains_key(place) {
             return;
         }

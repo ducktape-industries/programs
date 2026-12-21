@@ -224,6 +224,22 @@ the whole conversation as one standing question (`working.rs`), and the turns of
 conversations it holds (`WorkingTurns`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
 
+## What a linked thing stands at
+
+A link's card says under its title how what it links stands, in place of the link: the agent at work
+there and what it does, what it waits on, `Stopped` where nothing says what it waits on, or its
+program's word once it is over (`linked.rs`). A thread's foot, over its reply field, lists the
+work its messages link that is not finished (`ui/foot.rs`): one line, the work waiting on the reader first,
+else the one that moved last, with the rest counted beside it and unfolded by pressing the count;
+pressing a line opens its work, and the foot goes once all of it is over. The view keeps none of it and
+nobody writes it: whether a thing is over is its program's (`link_standings`, read by
+`view::labels::Standings`), who is there is harness's (`StandingAt` over every link shown, one standing
+question, with `WorkingTurns` for the ones at work), and which links a thread's messages write, loaded
+here or not, is conversations' (`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until harness has
+answered for a link, one its program says is under way shows its address and is left out of the foot. A link to a
+message keeps the message under its title, and a sealed conversation's threads have no foot, since the
+network reads no links there. A listing longer than a screen is asked again twice as long until it is whole.
+
 ## Writing
 
 A post goes to `conversations::Op::Post` at the open address, a reply at its root's thread

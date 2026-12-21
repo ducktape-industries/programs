@@ -371,6 +371,13 @@ pub enum Query {
         id: String,
         sender: ::program::Principal,
     },
+    #[ask(Reply::LinkStandings(::store::standings::Standings))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "How the tasks a reader's links [n] name stand, a page at a time: not started, under way (waiting on its owner when a person owns it), done or cancelled, each with when it got there; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_standings)]
+    LinkStandings(::store::standings::LinkStandings),
+    #[ask(Reply::Link(Option<conversations::Linked>))]
+    #[tool_query(description = "For conversations: the task a task link's tail, [n], names.", example = crate::examples::linked)]
+    Link { tail: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -392,6 +399,8 @@ pub enum Reply {
     KindedLinks(PageResponse<(String, Option<String>)>),
     Alone(bool),
     MayPost(bool),
+    LinkStandings(::store::standings::Standings),
+    Link(Option<conversations::Linked>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -554,7 +563,9 @@ fn query_and_reply_variants_only_append() {
             "KindedLinks",
             "KindedLinksOf",
             "Alone",
-            "MayPost"
+            "MayPost",
+            "LinkStandings",
+            "Link"
         ]
     );
     assert_eq!(
@@ -576,7 +587,9 @@ fn query_and_reply_variants_only_append() {
             "Counts",
             "KindedLinks",
             "Alone",
-            "MayPost"
+            "MayPost",
+            "LinkStandings",
+            "Link"
         ]
     );
 }

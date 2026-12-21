@@ -1,7 +1,6 @@
-//! A thread (Expo `app/(tabs)/chat/[channel]/thread/[root].tsx`, boards 50/51): "Thread" over the
-//! channel's name, the root, its replies and the composer that replies in it; the same body drawn
-//! under its root when threads open below their message, and only the replies, in flow, where the
-//! place has no threads.
+//! A thread (Expo `app/(tabs)/chat/[channel]/thread/[root].tsx`, boards 50/51): the root, its replies,
+//! its unfinished linked work (`ui/foot.rs`) and the composer that replies in it; the same body drawn
+//! under its root when threads open below, and only the replies, in flow, where the place has none.
 use view::prelude::*;
 
 use super::{composer, timeline};
@@ -35,10 +34,13 @@ pub(crate) fn body(
         theme,
         ladder,
     );
-    vec![
-        timeline::list(chat, pane, cx, theme, ladder),
-        band.into_any_element(),
-    ]
+    let foot = crate::ui::foot::foot(chat, root, cx, theme, ladder);
+    let list = timeline::list(chat, pane, cx, theme, ladder);
+    [list]
+        .into_iter()
+        .chain(foot)
+        .chain([band.into_any_element()])
+        .collect()
 }
 
 pub(crate) fn replies(

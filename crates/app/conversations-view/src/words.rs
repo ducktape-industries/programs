@@ -3,6 +3,9 @@
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
 
 use crate::session::Gate;
+pub(crate) const UNFINISHED: &str = "Unfinished work linked in this thread";
+pub(crate) const UNFOLD_UNFINISHED: &str = "Show all unfinished work";
+pub(crate) const FOLD_UNFINISHED: &str = "Show only the first";
 pub(crate) const SEND: &str = "Send";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DELETE: &str = "Delete";

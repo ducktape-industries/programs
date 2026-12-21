@@ -142,6 +142,12 @@ impl Program for Task {
                     crate::kept::link_label(ctx, path)
                 })?)
             }
+            Query::LinkStandings(ask) => {
+                Reply::LinkStandings(::store::standings::answer(ctx, ask, |path| {
+                    crate::kept::link_standing(ctx, path)
+                })?)
+            }
+            Query::Link { tail } => Reply::Link(crate::discussed::link(&tail)),
             Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Involved { account, page } => Reply::Tasks(involved(ctx, account, &page)?),

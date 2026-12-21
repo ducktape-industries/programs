@@ -725,3 +725,16 @@ pub fn needs() -> Query {
 pub(crate) fn check_outputs() -> Query {
     Query::CheckOutputs { check: 42 }
 }
+
+pub(crate) fn link_standings() -> Query {
+    Query::LinkStandings(::store::standings::LinkStandings {
+        paths: vec![vec!["programs".into(), "change".into(), "7".into()]],
+        page: page(),
+    })
+}
+
+pub(crate) fn link() -> Query {
+    Query::Link {
+        tail: vec!["programs".into(), "change".into(), "7".into()],
+    }
+}

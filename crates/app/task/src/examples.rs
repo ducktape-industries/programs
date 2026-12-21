@@ -168,6 +168,19 @@ pub(crate) fn link_previews() -> Query {
     })
 }
 
+pub(crate) fn link_standings() -> Query {
+    Query::LinkStandings(::store::standings::LinkStandings {
+        paths: vec![vec!["1104".into()]],
+        page: first_page(),
+    })
+}
+
+pub(crate) fn linked() -> Query {
+    Query::Link {
+        tail: vec!["1104".into()],
+    }
+}
+
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
         kind: crate::TASK.into(),
