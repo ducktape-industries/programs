@@ -131,6 +131,7 @@ impl Program for Crosspond {
             )?)),
             Query::Meeting => Ok(Reply::Meeting(crate::state::MEETING.get(ctx)?)),
             Query::Meets { link } => Ok(Reply::Meeting(crate::state::MEETS.get(ctx, &link)?)),
+            Query::Letters { link } => Ok(Reply::Letters(crate::state::LETTERS.get(ctx, &link)?)),
         }
     }
 }
@@ -377,6 +378,17 @@ impl Awaiting for Crosspond {
                 meeting,
                 proof,
             } => crate::rules::meets(&ctx, link, height, header, meeting, proof),
+            Op::Reported {
+                link,
+                height,
+                header,
+                taken,
+                proof,
+            } => crate::rules::reported(&ctx, link, height, header, taken, proof),
+            Op::Written { link, reported } => crate::rules::carriage::written(&ctx, link, reported),
+            Op::Letters { link, known, met } => {
+                crate::rules::carriage::letters(&ctx, link, known, met)
+            }
         }
     }
 }

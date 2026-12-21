@@ -386,6 +386,44 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("coordinators", Value::count(meeting.list.len() as u64)),
             ],
         ),
+        Op::Written { link: id, reported } => (
+            "Keep which proven standing of the other end this end last wrote it".to_owned(),
+            vec![
+                link(id),
+                field(
+                    "its standing as of",
+                    reported.map_or(Value::Text("none yet".into()), Value::count),
+                ),
+            ],
+        ),
+        Op::Letters {
+            link: id,
+            known,
+            met,
+        } => (
+            match met {
+                Some(_) => "Keep the letter formats another network's relay knows".to_owned(),
+                None => "Keep that a link's ends know no letter format in common".to_owned(),
+            },
+            vec![
+                link(id),
+                field("formats known", Value::count(known.len() as u64)),
+            ],
+        ),
+        Op::Reported {
+            link: id,
+            height,
+            taken,
+            ..
+        } => (
+            "Take where the other end of a link stands".to_owned(),
+            vec![
+                link(id),
+                field("height", Value::count(*height)),
+                field("next in", Value::count(taken.next_in)),
+                field("lowest owed", Value::count(taken.low_out)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }

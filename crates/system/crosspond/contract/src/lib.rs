@@ -65,7 +65,28 @@ pub fn reads_key() -> Vec<u8> {
     b"reads".to_vec()
 }
 
+pub fn taken_key(link: LinkId) -> Vec<u8> {
+    [b"taken/".as_slice(), &link.to_be_bytes()].concat()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Taken {
+    pub next_in: u64,
+    pub epoch: u64,
+    pub validators: Vec<Vec<u8>>,
+    pub header: Option<u64>,
+    pub low_out: u64,
+    pub at: u64,
+    pub reported: Option<u64>,
+}
+
 pub use ::program::crosspond::{PROTOCOL_ROLES, Version, is_protocol_role};
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Letters {
+    pub known: Vec<Version>,
+    pub met: Option<Version>,
+}
 
 pub fn spoken_key(role: &str) -> Vec<u8> {
     [b"spoken/".as_slice(), role.as_bytes(), &[0, 0]].concat()
@@ -489,6 +510,22 @@ pub enum Op {
         meeting: Coordinators,
         proof: StateProof,
     } = 41,
+    Reported {
+        link: LinkId,
+        height: u64,
+        header: Option<Header>,
+        taken: Taken,
+        proof: StateProof,
+    } = 42,
+    Letters {
+        link: LinkId,
+        known: Vec<Version>,
+        met: Option<Version>,
+    } = 43,
+    Written {
+        link: LinkId,
+        reported: Option<u64>,
+    } = 44,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -618,6 +655,9 @@ pub enum Query {
     Meets {
         link: LinkId,
     } = 33,
+    Letters {
+        link: LinkId,
+    } = 34,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -670,6 +710,7 @@ pub enum Reply {
     Trust(Option<TrustPeriod>) = 30,
     Delegated(Option<LinkId>) = 31,
     Meeting(Option<Coordinators>) = 32,
+    Letters(Option<Letters>) = 33,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -14,3 +14,10 @@ abi = { workspace = true }
 borsh = { workspace = true }
 crosspond = { path = "../../system/crosspond", features = ["light"] }
 program = { path = "../../sdk/program" }
+
+[build-dependencies]
+protocol = { path = "../../sdk/protocol" }
+
+[dev-dependencies]
+founding = { path = "../../sdk/founding" }
+protocol = { path = "../../sdk/protocol" }

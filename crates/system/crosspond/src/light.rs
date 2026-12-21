@@ -397,6 +397,27 @@ pub(crate) fn meeting(
     Ok(())
 }
 
+pub(crate) fn taken(
+    root: &[u8; 32],
+    peer: LinkId,
+    taken: &crate::Taken,
+    proof: &StateProof,
+) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &crate::taken_key(peer),
+        &abi::encode(taken),
+    );
+    if !held {
+        return Err(invalid(
+            "the proof does not hold this row of where the other end of the link stands under the header's crosspond root",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn proven_height(header: &Header) -> Result<u64, Error> {
     Ok(Block::read(&header.block)?.settled()?.height)
 }

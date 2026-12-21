@@ -18,12 +18,12 @@ use crate::queries::home;
 use crate::state::{
     CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK,
     OFFERED, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS,
-    RELAYS, REPLIES, SETTLED, SINCE, STATUSES, Step, TO, TOLD, Trusted, WAITING,
+    RELAYS, REPLIES, REPORTED, SETTLED, SINCE, STATUSES, Step, TAKEN, TO, TOLD, Trusted, WAITING,
 };
 use crate::{
     AccountNumber, Acked, Anchor, BORSH_LENGTH, Carded, Cards, CertificateKind, Changed, Delivery,
     Door, Founding, Genesis, Header, HomeCard, LinkId, MAX_PAGE, NetworkId, Opened, Packet,
-    Picture, Proven, ProvenLow, READS_CARDS, Relay, Settled, StateProof, Status, Welcome,
+    Picture, Proven, ProvenLow, READS_CARDS, Relay, Settled, StateProof, Status, Taken, Welcome,
     cards_room, max_packet,
 };
 
@@ -319,7 +319,7 @@ fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Erro
     introduction::finish(ctx, row.network)?;
     LINKED.insert(ctx, &(row.name.clone(), id));
     TO.insert(ctx, &(row.network, id));
-    LINKS.put(ctx, &id, row);
+    put_link(ctx, id, row)?;
     SINCE.put(ctx, &id, &since);
     pin(ctx, id, row);
     Ok(())
@@ -442,7 +442,7 @@ pub(crate) fn confirm(
     if newer {
         trust(ctx, id, &mut row, checked);
     }
-    LINKS.put(ctx, &id, &row);
+    put_link(ctx, id, &row)?;
     pin(ctx, id, &row);
     Ok(())
 }
@@ -470,7 +470,7 @@ pub(crate) fn repin(
     let validators = light::seated(&validators)?;
     row.kind = kind;
     row.trusted = Trusted { epoch, validators };
-    LINKS.put(ctx, &id, &row);
+    put_link(ctx, id, &row)?;
     SINCE.put(ctx, &id, &ctx.env().time);
     pin(ctx, id, &row);
     Ok(())
@@ -482,7 +482,7 @@ pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let closing_now = !row.closed;
     if closing_now {
         row.closed = true;
-        LINKS.put(ctx, &id, &row);
+        put_link(ctx, id, &row)?;
         OPENED.remove(ctx, &id);
     }
     let lowest_owed = OUTBOX.prefix_of(&id).limit(u64::from(MAX_PAGE));
@@ -690,7 +690,7 @@ async fn commit(
             "the link has sent its last sequence number",
         )
     })?;
-    LINKS.put(ctx, &to, &row);
+    put_link(ctx, to, &row)?;
     ctx.set_return_data(abi::encode(&seq));
     Ok(())
 }
@@ -712,7 +712,7 @@ pub(crate) fn acked(ctx: &ExecCtx, id: LinkId, answer: Acked) -> Result<(), Erro
         tell(ctx, &packet, result.clone())?;
         changed(ctx, id, seq, Status::Done(result));
     }
-    LINKS.put(ctx, &id, &row);
+    put_link(ctx, id, &row)?;
     lowered(ctx, id, row.next_out)
 }
 
@@ -791,7 +791,78 @@ fn lowered(ctx: &ExecCtx, id: LinkId, next_out: u64) -> Result<(), Error> {
     if lowest > 1 {
         LOWS.insert(ctx, &(id, lowest));
     }
+    match LINKS.get(ctx, &id)? {
+        Some(row) => stand(ctx, id, &row),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn put_link(ctx: &ExecCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
+    LINKS.put(ctx, &id, row);
+    stand(ctx, id, row)
+}
+
+fn stand(ctx: &ExecCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
+    let reported = TAKEN.get(ctx, &id)?.and_then(|held| held.reported);
+    stand_as(ctx, id, row, reported)
+}
+
+fn stand_as(ctx: &ExecCtx, id: LinkId, row: &LinkRow, reported: Option<u64>) -> Result<(), Error> {
+    let low_out = LOWS
+        .scan(ctx, LOWS.prefix_of(&id).reverse().limit(1))?
+        .first()
+        .map_or(1, |(_, n)| *n);
+    let held = TAKEN.get(ctx, &id)?;
+    let mut taken = Taken {
+        next_in: row.next_in,
+        epoch: row.trusted.epoch,
+        validators: row.trusted.validators.clone(),
+        header: row.header.as_ref().map(|header| header.height),
+        low_out,
+        at: ctx.env().height,
+        reported,
+    };
+    if let Some(held) = held {
+        let unmoved = Taken {
+            at: held.at,
+            header: held.header,
+            reported: held.reported,
+            ..taken.clone()
+        } == held;
+        if unmoved {
+            taken.at = held.at;
+        }
+        if taken == held {
+            return Ok(());
+        }
+    }
+    TAKEN.put(ctx, &id, &taken);
     Ok(())
+}
+
+pub(crate) fn reported(
+    ctx: &ExecCtx,
+    id: LinkId,
+    height: u64,
+    header: Option<Header>,
+    taken: Taken,
+    proof: StateProof,
+) -> Result<(), Error> {
+    let mut row = open_link(ctx, id)?;
+    let peer = peer_of(id, &row)?;
+    let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
+    light::taken(&root, peer, &taken, &proof)?;
+    LINKS.put(ctx, &id, &row);
+    let held = TAKEN.get(ctx, &id)?.and_then(|held| held.reported);
+    let newer = REPORTED
+        .get(ctx, &id)?
+        .is_none_or(|(kept, _)| height > kept);
+    if !newer {
+        return stand_as(ctx, id, &row, held);
+    }
+    let at = taken.at;
+    REPORTED.put(ctx, &id, &(height, taken));
+    stand_as(ctx, id, &row, Some(at))
 }
 
 pub(crate) fn take_header(ctx: &ExecCtx, id: LinkId, header: Header) -> Result<(), Error> {
@@ -807,7 +878,7 @@ pub(crate) fn take_header(ctx: &ExecCtx, id: LinkId, header: Header) -> Result<(
     }
     if held != Some(height) {
         trust(ctx, id, &mut row, checked);
-        LINKS.put(ctx, &id, &row);
+        put_link(ctx, id, &row)?;
         pin(ctx, id, &row);
     }
     Ok(())
@@ -924,7 +995,7 @@ fn delivered(
         }
     }
     let name = row.name.clone();
-    LINKS.put(ctx, &id, &row);
+    put_link(ctx, id, &row)?;
     advertise(ctx)?;
     for (packet, cards) in taken {
         take(ctx, id, peer, &name, packet, cards)?;
@@ -1022,7 +1093,7 @@ pub(crate) fn peer_reads(
     peer_of(id, &row)?;
     let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
     light::reads(&root, level, &proof)?;
-    LINKS.put(ctx, &id, &row);
+    put_link(ctx, id, &row)?;
     advertise(ctx)?;
     let kept = PEER_READS.get(ctx, &id)?.unwrap_or(0);
     if level > kept {
@@ -1056,7 +1127,7 @@ pub(crate) fn meets(
     let mut row = open_link(ctx, id)?;
     let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
     light::meeting(&root, &meeting, &proof)?;
-    LINKS.put(ctx, &id, &row);
+    put_link(ctx, id, &row)?;
     let kept = crate::state::MEETS.get(ctx, &id)?;
     let newer = kept.is_none_or(|kept| meeting.sequence > kept.sequence);
     if newer {

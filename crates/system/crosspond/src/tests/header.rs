@@ -392,3 +392,26 @@ fn a_period_set_on_a_link_keeps_the_time_its_trust_already_counts_from() {
     };
     assert_eq!(trust_period(&chain), Some(held));
 }
+
+fn standing(chain: &MockChain) -> crate::Taken {
+    let row = raw(chain, &crate::state::TAKEN.key(&LINK)).expect("an open link stands");
+    abi::decode(&row).expect("a taken row reads")
+}
+
+#[test]
+fn a_later_header_of_the_trusted_epoch_moves_the_held_header_and_not_when_this_end_stood() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    header(&chain, &epoch_of(&[1, 2, 3, 4])).unwrap();
+    let first = standing(&chain);
+    let height = chain.env(PROGRAM).height;
+    chain.at(height + 1, 0);
+    let later = Epoch {
+        at: 1,
+        ..Epoch::seated(&[1, 2, 3, 4], Vec::new())
+    };
+    let later = there(vec![later]).pop().expect("one epoch was built");
+    header(&chain, &later).unwrap();
+    let second = standing(&chain);
+    assert_ne!(second.header, first.header);
+    assert_eq!((second.at, second.epoch), (first.at, first.epoch));
+}

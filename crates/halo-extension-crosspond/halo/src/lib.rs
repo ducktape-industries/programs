@@ -1,15 +1,20 @@
-//! crosspond's placed code: on each head it carries what this network owes each linked network to
-//! a relay of that network, keeps what its protocol roles speak and fetches the blobs asked of
-//! links, and it serves the linked networks' relays that open a stream to it.
+//! crosspond's placed code: on each head it writes each linked network's relay what that network
+//! lacks, as one-way letters it never waits on, keeps what its protocol roles speak and claims the
+//! blobs asked of links, and it takes the letters linked relays write to it.
 mod carried;
 mod discovery;
 mod hosted;
+mod letters;
 mod relay;
 mod served;
 mod wire;
 
 #[cfg(test)]
 mod tests;
+
+pub mod versions {
+    include!(concat!(env!("OUT_DIR"), "/versions.rs"));
+}
 
 use abi::role::halo::{Arrived, Event};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};

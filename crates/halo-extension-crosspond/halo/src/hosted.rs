@@ -59,10 +59,6 @@ pub(crate) async fn finish(ctx: &Ctx, stream: StreamId) -> Result<(), Error> {
     lane(ctx, &LaneAsk::Finish { stream }).await.map(drop)
 }
 
-pub(crate) async fn reset(ctx: &Ctx, stream: StreamId) -> Result<(), Error> {
-    lane(ctx, &LaneAsk::Reset { stream }).await.map(drop)
-}
-
 pub(crate) async fn prove(ctx: &Ctx, asked: &Prove) -> Result<(u64, Proved), Error> {
     let answer = ctx.call_raw(PROVE, abi::encode(asked)).await?;
     decoded(&answer)

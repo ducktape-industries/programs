@@ -1,8 +1,6 @@
-//! The far end of a linked network's relay: a stream from a relay this network names for that
-//! link, each ask answered from crosspond's own rows and each landing submitted as this node;
-//! a pairing stream from any relay, answered its pairings or one Join, landed if crosspond admits it,
-//! with how the block applied it; on either, a Meeting ask answered this network's proven Meeting
-//! row unless the asker holds that sequence already.
+//! The far end of a link: each stream a linked relay opens, by its meta: letters (`letters`), the
+//! formats a relay knows, an older relay's asks answered under the link's lock taken before the
+//! first read, or a pairing stream from any relay, answered its pairings or one Join crosspond admits.
 use abi::prove::{Asked, Found};
 use abi::role::halo::{Lock, StreamId};
 use abi::{NetworkId, Refusal, reason};
@@ -24,6 +22,14 @@ pub(crate) async fn serve(
         Ok(Meta::Link(link)) => served(ctx, stream, from, link).await,
         Ok(Meta::Pairing { network, peer }) => pairings(ctx, stream, from, network, peer).await,
         Ok(Meta::Reads(link)) => reads(ctx, stream, from, link).await,
+        Ok(Meta::Message {
+            link,
+            collects,
+            version,
+        }) => crate::letters::received(ctx, stream, from, link, collects, version).await,
+        Ok(Meta::Versions { link, known }) => {
+            crate::letters::versions(ctx, stream, from, link, known).await
+        }
         Err(_) => hosted::finish(ctx, stream).await,
     }
 }
@@ -32,27 +38,25 @@ async fn served(ctx: &Ctx, stream: StreamId, from: &[u8], link: LinkId) -> Resul
     if !names(ctx, link, from)? {
         return hosted::finish(ctx, stream).await;
     }
-    let mut stream = Stream::new(stream);
-    match stream.next::<Ask>(ctx).await? {
-        Some(Ask::Carry { asking }) => carried::serve(ctx, &stream, link, from, *asking).await?,
-        Some(first) => return conversation(ctx, stream, link, from, first).await,
-        None => {}
-    }
-    hosted::finish(ctx, stream.id).await
+    conversation(ctx, stream, link, from).await
 }
 
 pub(crate) async fn conversation(
     ctx: &Ctx,
-    mut stream: Stream,
+    stream: StreamId,
     link: LinkId,
     from: &[u8],
-    first: Ask,
 ) -> Result<(), Error> {
     let name = format!("served/{link}").into_bytes();
     if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
-        return hosted::finish(ctx, stream.id).await;
+        return hosted::finish(ctx, stream).await;
     }
-    let conversed = conversed(ctx, &mut stream, link, from, first).await;
+    let mut stream = Stream::new(stream);
+    let conversed = match stream.next::<Ask>(ctx).await {
+        Ok(Some(first)) => conversed(ctx, &mut stream, link, from, first).await,
+        Ok(None) => Ok(()),
+        Err(error) => Err(error),
+    };
     hosted::unlock(ctx, name).await?;
     conversed?;
     hosted::finish(ctx, stream.id).await
@@ -135,7 +139,7 @@ async fn proven_meeting(ctx: &Ctx, known: Option<u64>) -> Result<Option<Box<Meet
     }
 }
 
-fn names(ctx: &Ctx, link: LinkId, from: &[u8]) -> Result<bool, Error> {
+pub(crate) fn names(ctx: &Ctx, link: LinkId, from: &[u8]) -> Result<bool, Error> {
     Ok(relays_of(ctx, link)?.iter().any(|relay| relay.key == from))
 }
 
@@ -146,7 +150,22 @@ async fn pairings(
     network: NetworkId,
     peer: LinkId,
 ) -> Result<(), Error> {
-    let mut stream = Stream::new(stream);
+    let name = b"pairing".to_vec();
+    if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
+        return hosted::finish(ctx, stream).await;
+    }
+    let paired = paired(ctx, Stream::new(stream), from, network, peer).await;
+    hosted::unlock(ctx, name).await?;
+    paired
+}
+
+async fn paired(
+    ctx: &Ctx,
+    mut stream: Stream,
+    from: &[u8],
+    network: NetworkId,
+    peer: LinkId,
+) -> Result<(), Error> {
     while let Some(ask) = stream.next::<Ask>(ctx).await? {
         match ask {
             Ask::Opened { after } => {
@@ -298,7 +317,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::DeliverCarded { link: to, .. }
         | Op::DeliverPictures { link: to, .. }
         | Op::Acked { link: to, .. }
-        | Op::Heard { link: to, .. } => *to == link,
+        | Op::Heard { link: to, .. }
+        | Op::Reported { link: to, .. } => *to == link,
         Op::Open { .. }
         | Op::Repin { .. }
         | Op::Close { .. }
@@ -332,7 +352,9 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Unspoken { .. }
         | Op::Period { .. }
         | Op::Meet
-        | Op::Meets { .. } => false,
+        | Op::Meets { .. }
+        | Op::Letters { .. }
+        | Op::Written { .. } => false,
     }
 }
 

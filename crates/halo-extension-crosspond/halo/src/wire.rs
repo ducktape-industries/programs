@@ -1,9 +1,9 @@
-//! What two networks' relays say on a `crosspond/relay` stream: each ask and its answer, framed
-//! as a big-endian u32 length and the borsh bytes, at most a block's bytes.
+//! What two networks' relays say on a `crosspond/relay` stream: one-way letters, or an older
+//! relay's asks and their answers, each framed as a big-endian u32 length and the borsh bytes.
 use abi::prove::Changes;
 use abi::role::halo::StreamId;
 use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crosspond_contract::{Asking, Coordinators, Header, Link, LinkId, Op, StateProof, Version};
 use program::{Ctx, Error};
 
@@ -14,8 +14,52 @@ const LENGTH: usize = 4;
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Meta {
     Link(LinkId),
-    Pairing { network: NetworkId, peer: LinkId },
+    Pairing {
+        network: NetworkId,
+        peer: LinkId,
+    },
     Reads(LinkId),
+    Message {
+        link: LinkId,
+        collects: bool,
+        version: Version,
+    },
+    Versions {
+        link: LinkId,
+        known: Vec<Version>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Letter {
+    Land(Box<Op>),
+    Wants(Wants),
+    Unspoken {
+        role: String,
+    },
+    Unserved {
+        request: u64,
+        why: String,
+    },
+    Blob {
+        request: u64,
+        kind: String,
+        len: u64,
+    },
+    Part(Vec<u8>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Wants {
+    pub pictures: Vec<(AccountNumber, BlobId)>,
+    pub hearing: Vec<String>,
+    pub carriages: Vec<Asking>,
+}
+
+impl Wants {
+    pub fn is_empty(&self) -> bool {
+        self.pictures.is_empty() && self.hearing.is_empty() && self.carriages.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]

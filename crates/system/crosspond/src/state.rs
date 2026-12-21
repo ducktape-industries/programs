@@ -8,7 +8,9 @@
 //! protocol role speaks here, those last told to each link and those each link proved it speaks
 //! at the height proven, the ported roles still to hear, the blobs offered over each link, and
 //! each blob requested from a link with the halo that claimed it, the requests served, how long each link trusts its set,
-//! and the coordinators this network's nodes meet at and those each link proved its own meet at.
+//! the coordinators this network's nodes meet at and those each link proved its own meet at, and
+//! where each end of each link stands: this end's own and the other end's as it proved it, and the
+//! letter formats each link's other end said it knows.
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
@@ -99,6 +101,10 @@ pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
 pub(crate) const MEETING: Item<crate::Coordinators> = Item::new("meeting");
 pub(crate) const MEETS: Map<LinkId, crate::Coordinators> = Map::new("meets/");
+pub(crate) const TAKEN: Map<LinkId, crate::Taken> = Map::new("taken/");
+pub(crate) const REPORTED: Map<LinkId, (u64, crate::Taken)> = Map::new("reported/");
+pub(crate) const LETTERS: Map<LinkId, crate::Letters> = Map::new("letters/");
+pub(crate) const WRITTEN: Map<LinkId, Option<u64>> = Map::new("written/");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
 pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");
 pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introduction");

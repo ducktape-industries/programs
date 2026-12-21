@@ -832,6 +832,25 @@
       }
     ],
     [
+      "Letters",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "known",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "met",
+                "Option<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Link",
       {
         "struct": {
@@ -1091,6 +1110,21 @@
               41,
               "Meets",
               "Op__Meets"
+            ],
+            [
+              42,
+              "Reported",
+              "Op__Reported"
+            ],
+            [
+              43,
+              "Letters",
+              "Op__Letters"
+            ],
+            [
+              44,
+              "Written",
+              "Op__Written"
             ]
           ]
         }
@@ -1529,6 +1563,29 @@
       }
     ],
     [
+      "Op__Letters",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "known",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "met",
+                "Option<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Link",
       {
         "struct": {
@@ -1775,6 +1832,37 @@
       }
     ],
     [
+      "Op__Reported",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "taken",
+                "Taken"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Request",
       {
         "struct": {
@@ -2010,6 +2098,25 @@
       }
     ],
     [
+      "Op__Written",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "reported",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -2144,6 +2251,26 @@
               1,
               "Some",
               "Introduction"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Letters>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Letters"
             ]
           ]
         }
@@ -2738,6 +2865,11 @@
               33,
               "Meets",
               "Query__Meets"
+            ],
+            [
+              34,
+              "Letters",
+              "Query__Letters"
             ]
           ]
         }
@@ -2883,6 +3015,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Letters",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3408,6 +3555,11 @@
               32,
               "Meeting",
               "Reply__Meeting"
+            ],
+            [
+              33,
+              "Letters",
+              "Reply__Letters"
             ]
           ]
         }
@@ -3535,6 +3687,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Introduction>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Letters",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Letters>"
             ]
           }
         }
@@ -4015,6 +4179,45 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Taken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next_in",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "validators",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "header",
+                "Option<u64>"
+              ],
+              [
+                "low_out",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "reported",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

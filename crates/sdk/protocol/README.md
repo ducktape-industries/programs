@@ -39,5 +39,5 @@ version, and `via`, the role the packet came through there: crosspond hands the 
 both ends speak (`chosen`, over the versions crosspond proved the link's other end speaks,
 `heard`) and sends it with crosspond's `SendAbout`, which also carries the card of each account
 of this network `about` names (the accounts the op mentions). It is refused `not_yet` while the link has
-proved no version this program speaks: crosspond learns them on the link's relay stream once
-the role is ported there.
+proved no version this program speaks: crosspond learns them from the letters the link's relays write
+each other once the role is ported there.

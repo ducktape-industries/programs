@@ -7,12 +7,12 @@ use ::program::{
     not_found, stale, unauthorized, wrong_state,
 };
 
-use super::{not_yet, open_link, peer_of, proving_root};
+use super::{not_yet, open_link, peer_of, proving_root, put_link};
 use crate::light;
 use crate::queries::speaking;
 use crate::state::{
-    CARRIAGES, CLAIMS, HALOS, HEARD, HEARING, Heard, LINKS, NEXT_CARRIAGE, OFFERS, PORTS, SAID,
-    SERVED, SPOKEN, UNCLAIMED,
+    CARRIAGES, CLAIMS, HALOS, HEARD, HEARING, Heard, NEXT_CARRIAGE, OFFERS, PORTS, SAID, SERVED,
+    SPOKEN, UNCLAIMED,
 };
 use crate::{
     Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Version,
@@ -43,6 +43,38 @@ fn sent_by_port(ctx: &QueryCtx, port: &str) -> Result<ProgramId, Error> {
         )));
     }
     Ok(bound)
+}
+
+pub(crate) fn written(ctx: &ExecCtx, link: LinkId, reported: Option<u64>) -> Result<(), Error> {
+    our_halo(ctx)?;
+    open_link(ctx, link)?;
+    crate::state::WRITTEN.put(ctx, &link, &reported);
+    Ok(())
+}
+
+pub(crate) fn letters(
+    ctx: &ExecCtx,
+    link: LinkId,
+    known: Vec<Version>,
+    met: Option<Version>,
+) -> Result<(), Error> {
+    our_halo(ctx)?;
+    open_link(ctx, link)?;
+    let most = usize::try_from(crate::MAX_PAGE).unwrap_or(usize::MAX);
+    if known.len() > most {
+        return Err(invalid(format!(
+            "a link's other end is kept knowing at most {most} letter formats, not {}",
+            known.len()
+        )));
+    }
+    let met_known = met.is_none_or(|met| known.contains(&met));
+    if !met_known {
+        return Err(invalid(
+            "the format both ends write is one the other end knows",
+        ));
+    }
+    crate::state::LETTERS.put(ctx, &link, &crate::Letters { known, met });
+    Ok(())
 }
 
 fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
@@ -120,7 +152,7 @@ pub(crate) fn heard(ctx: &ExecCtx, hearing: Hearing) -> Result<(), Error> {
     peer_of(link, &row)?;
     let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
     light::spoken(&root, &key.1, &versions, &proof)?;
-    LINKS.put(ctx, &link, &row);
+    put_link(ctx, link, &row)?;
     HEARING.remove(ctx, &key);
     HEARD.put(ctx, &key, &Heard { height, versions });
     Ok(())
@@ -315,7 +347,7 @@ pub(crate) fn serve(
         )));
     }
     SERVED.insert(ctx, &(link, request));
-    LINKS.put(ctx, &link, &row);
+    put_link(ctx, link, &row)?;
     Ok(())
 }
 

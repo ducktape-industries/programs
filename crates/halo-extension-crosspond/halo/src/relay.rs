@@ -1,20 +1,19 @@
 //! The near end: on each head, every link's relays and the coordinators they meet at kept on the
-//! lane, and for each link what this network owes, its acks and pictures, landed there, and what it
-//! is owed fetched back when no halo of ours has an address; a link without a peer confirms or joins.
+//! lane, and for each link, one run at a time, a letter of what the other end lacks (`letters`); a
+//! link without a peer confirms or joins. The proofs and ops letters and older relays' asks carry.
 use abi::prove::{Asked, Change, Changes, Found, Prove};
 use abi::role::halo::Lock;
 use abi::{AccountNumber, BlobId, NetworkId};
 use crosspond::{Genesis, placed};
 use crosspond_contract::{
     Acked, Carded, Cards, Header, Link, LinkId, Op, Packet, Picture, Proven, ProvenAck, ProvenLow,
-    READS_CARDS, Relay, Settled, cards_key, commitment_key, halos_key, low_key, max_packet,
+    READS_CARDS, Relay, Settled, Taken, cards_key, commitment_key, halos_key, low_key, max_packet,
     opened_key, settled_key,
 };
 use program::{Ctx, Error};
 
-use crate::served::landable;
-use crate::wire::{Ask, Meeting, Meta, Paired, Stream, Told};
-use crate::{carried, hosted};
+use crate::wire::{Ask, Meta, Paired, Stream, Told};
+use crate::{hosted, letters};
 
 pub(crate) struct Proof {
     pub(crate) height: u64,
@@ -78,134 +77,7 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     let Some(peer) = ours.peer else {
         return confirm(ctx, link, &ours, relays).await;
     };
-    let owed = outbound(ctx, link, 0)?;
-    let answered = answered(ctx, link)?;
-    let fetches = undialable(&placed::halos(ctx, &hosted::crosspond(ctx)?)?);
-    let speech = carried::due(ctx, link)?;
-    let idle = owed.is_empty() && answered.is_empty() && !fetches && !speech;
-    if idle {
-        return Ok(());
-    }
-    let Some(mut there) = reach(ctx, &Meta::Link(peer), relays).await? else {
-        if fetches {
-            return Err(program::wrong_state(format!(
-                "link {link}: the linked network names no relay, so no stream can open"
-            )));
-        }
-        return Ok(());
-    };
-    let theirs = match there.ask(ctx, &Ask::Link).await? {
-        Told::Link(Some(row)) => row,
-        Told::Link(None) => {
-            return Err(program::wrong_state(format!(
-                "the other network keeps no link {peer}"
-            )));
-        }
-        _ => return Err(program::wrong_state("the relay answered Link with another")),
-    };
-    match theirs.peer {
-        None => return hosted::finish(ctx, there.id).await,
-        Some(paired) if paired != link => {
-            return Err(program::wrong_state(format!(
-                "the other network's link {peer} pairs with link {paired}, not {link}"
-            )));
-        }
-        Some(_) => {}
-    }
-    let level = match placed::peer_reads(ctx, &hosted::crosspond(ctx)?, link)? {
-        Some(level) => Some(level),
-        None => learn_reads(ctx, link, peer, relays).await?,
-    };
-    let reads_cards = level.is_some_and(|level| level >= READS_CARDS);
-    let still: Vec<u64> = owed.iter().map(|packet| packet.seq).collect();
-    let unsent = unsent(ctx, link, theirs.next_in)?;
-    let mut due = Vec::new();
-    due.extend(delivery(ctx, link, peer, &ours, &theirs, unsent, reads_cards).await?);
-    if !answered.is_empty() {
-        let outstanding = their_outbound(ctx, &mut there).await?;
-        due.extend(acks(ctx, link, peer, &ours, &theirs, answered, outstanding).await?);
-    }
-    let page = async |_: &mut Stream, after: Option<u64>| hosted::changes(ctx, after).await;
-    let header = async |there: &mut Stream, header: Header| {
-        land(ctx, there, Op::Header { link: peer, header }).await
-    };
-    let landing = async |there: &mut Stream, op: Op| land(ctx, there, op).await;
-    let mut trusting = Trusting::of(&theirs);
-    let pushed = carry(&mut there, &mut trusting, due, page, header, landing).await?;
-    if reads_cards {
-        bring_pictures(ctx, &mut there, peer, &ours).await?;
-    }
-    let fetched = match fetches {
-        true => fetch(ctx, &mut there, link, &ours, still, reads_cards).await?,
-        false => Ok(()),
-    };
-    carried::tell(ctx, &mut there, link, peer, &theirs).await?;
-    carried::hear(ctx, &mut there, link, &ours).await?;
-    meet_and_finish(ctx, &mut there, link).await?;
-    pushed.and(fetched)
-}
-
-async fn fetch(
-    ctx: &Ctx,
-    there: &mut Stream,
-    link: LinkId,
-    ours: &Link,
-    still: Vec<u64>,
-    reads_cards: bool,
-) -> Result<Result<(), Error>, Error> {
-    let mut asks = vec![
-        Ask::Deliveries {
-            theirs: Box::new(ours.clone()),
-        },
-        Ask::Acks {
-            theirs: Box::new(ours.clone()),
-            still,
-        },
-    ];
-    if reads_cards {
-        let (wanted, _) = placed::waiting(ctx, &hosted::crosspond(ctx)?, link, None)?;
-        if !wanted.is_empty() {
-            asks.push(Ask::Pictures { wanted });
-        }
-    }
-    let mut due = Vec::new();
-    for ask in asks {
-        let Told::Due(owed) = there.ask(ctx, &ask).await? else {
-            return Err(program::wrong_state(
-                "the relay answered a fetch with another",
-            ));
-        };
-        let Some(op) = owed else {
-            continue;
-        };
-        if !landable(&op, link) {
-            return Err(program::wrong_state(
-                "the relay answered a fetch with an op for another link",
-            ));
-        }
-        due.push(*op);
-    }
-    let page =
-        async |there: &mut Stream, after: Option<u64>| changes_there(ctx, there, after).await;
-    let header = async |_: &mut Stream, header: Header| {
-        hosted::land(ctx, &Op::Header { link, header }).await
-    };
-    let submit = async |_: &mut Stream, op: Op| hosted::submit(ctx, &op).await;
-    let mut trusting = Trusting::of(ours);
-    carry(there, &mut trusting, due, page, header, submit).await
-}
-
-async fn changes_there(
-    ctx: &Ctx,
-    there: &mut Stream,
-    after: Option<u64>,
-) -> Result<Changes, Error> {
-    match there.ask(ctx, &Ask::Changes { after }).await? {
-        Told::Changes(changes) => Ok(changes),
-        _ => Err(program::wrong_state(
-            "the relay answered Changes with another",
-        )),
-    }
+    letters::deliver(ctx, link, peer, &ours, relays).await
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,10 +87,10 @@ pub struct Trusting {
 }
 
 impl Trusting {
-    pub fn of(link: &Link) -> Trusting {
+    pub fn reported(taken: &Taken) -> Trusting {
         Trusting {
-            epoch: link.trusted,
-            validators: seated(&link.validators),
+            epoch: taken.epoch,
+            validators: seated(&taken.validators),
         }
     }
 }
@@ -236,7 +108,8 @@ fn carried_header(op: &Op) -> Option<&Header> {
         Op::DeliverCarded { header, .. }
         | Op::PeerReads { header, .. }
         | Op::Heard { header, .. }
-        | Op::Meets { header, .. } => header.as_ref(),
+        | Op::Meets { header, .. }
+        | Op::Reported { header, .. } => header.as_ref(),
         Op::Open { .. }
         | Op::Repin { .. }
         | Op::Close { .. }
@@ -270,7 +143,9 @@ fn carried_header(op: &Op) -> Option<&Header> {
         | Op::Cancel { .. }
         | Op::Said { .. }
         | Op::Unspoken { .. }
-        | Op::Meet => None,
+        | Op::Meet
+        | Op::Letters { .. }
+        | Op::Written { .. } => None,
     }
 }
 
@@ -303,24 +178,6 @@ pub async fn catch_up<T>(
     }
 }
 
-pub async fn carry<T>(
-    through: &mut T,
-    trusting: &mut Trusting,
-    due: Vec<Op>,
-    page: impl AsyncFnMut(&mut T, Option<u64>) -> Result<Changes, Error>,
-    header: impl AsyncFnMut(&mut T, Header) -> Result<(), Error>,
-    mut land: impl AsyncFnMut(&mut T, Op) -> Result<(), Error>,
-) -> Result<Result<(), Error>, Error> {
-    let caught = match due.iter().any(|op| rotated(op, trusting)) {
-        true => catch_up(through, trusting, page, header).await,
-        false => Ok(()),
-    };
-    for op in due {
-        land(through, op).await?;
-    }
-    Ok(caught)
-}
-
 pub(crate) async fn due_deliveries(
     ctx: &Ctx,
     link: LinkId,
@@ -333,7 +190,7 @@ pub(crate) async fn due_deliveries(
     let unsent = unsent(ctx, link, theirs.next_in)?;
     let reads_cards = placed::peer_reads(ctx, &hosted::crosspond(ctx)?, link)?
         .is_some_and(|level| level >= READS_CARDS);
-    delivery(ctx, link, peer, &ours, theirs, unsent, reads_cards).await
+    delivery(ctx, link, peer, &ours, theirs.header, unsent, reads_cards).await
 }
 
 pub(crate) async fn due_pictures(
@@ -351,58 +208,6 @@ pub(crate) async fn due_pictures(
         .next())
 }
 
-async fn learn_reads(
-    ctx: &Ctx,
-    link: LinkId,
-    peer: LinkId,
-    relays: &[Relay],
-) -> Result<Option<u8>, Error> {
-    let Some(mut there) = reach(ctx, &Meta::Reads(peer), relays).await? else {
-        return Ok(None);
-    };
-    let told = there.next::<Told>(ctx).await?;
-    hosted::finish(ctx, there.id).await?;
-    let Some(Told::Reads(Some(read))) = told else {
-        return Ok(None);
-    };
-    let level = read.level;
-    let op = Op::PeerReads {
-        link,
-        height: read.height,
-        header: Some(read.header),
-        level,
-        proof: read.proof,
-    };
-    hosted::submit(ctx, &op).await?;
-    Ok(Some(level))
-}
-
-async fn meet_and_finish(ctx: &Ctx, there: &mut Stream, link: LinkId) -> Result<(), Error> {
-    let crosspond = hosted::crosspond(ctx)?;
-    let known = placed::meets(ctx, &crosspond, link)?.map(|meeting| meeting.sequence);
-    let Ok(told) = there.ask(ctx, &Ask::Meeting { known }).await else {
-        return hosted::reset(ctx, there.id).await;
-    };
-    hosted::finish(ctx, there.id).await?;
-    let Told::Meeting(Some(met)) = told else {
-        return Ok(());
-    };
-    let Meeting {
-        height,
-        header,
-        meeting,
-        proof,
-    } = *met;
-    let op = Op::Meets {
-        link,
-        height,
-        header: Some(header),
-        meeting,
-        proof,
-    };
-    hosted::submit(ctx, &op).await
-}
-
 pub(crate) async fn due_acks(
     ctx: &Ctx,
     link: LinkId,
@@ -413,8 +218,11 @@ pub(crate) async fn due_acks(
     let Some(peer) = ours.peer else {
         return Ok(None);
     };
-    let answered = answered(ctx, link)?;
-    acks(ctx, link, peer, &ours, theirs, answered, still).await
+    let seqs = answered(ctx, link)?
+        .into_iter()
+        .filter(|seq| still.contains(seq))
+        .collect();
+    acks(ctx, link, peer, &ours, theirs.header, seqs).await
 }
 
 async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<(), Error> {
@@ -434,7 +242,7 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
     let settled = match pairings(ctx, &mut there).await {
         Ok(paired) if paired.is_empty() => join(ctx, &mut there, network, link).await,
         Ok(paired) => match confirmed(ctx, link, paired).await {
-            Ok(()) => return meet_and_finish(ctx, &mut there, link).await,
+            Ok(()) => return hosted::finish(ctx, there.id).await,
             Err(error) => Err(error),
         },
         Err(error) => Err(error),
@@ -547,12 +355,12 @@ async fn join(
     }
 }
 
-async fn delivery(
+pub(crate) async fn delivery(
     ctx: &Ctx,
     link: LinkId,
     peer: LinkId,
     ours: &Link,
-    theirs: &Link,
+    held: Option<u64>,
     mut unsent: Vec<Packet>,
     reads_cards: bool,
 ) -> Result<Option<Op>, Error> {
@@ -570,7 +378,7 @@ async fn delivery(
     if first_carries_cards {
         let cards: Vec<Cards> = carded.into_iter().map_while(|cards| cards).collect();
         unsent.truncate(cards.len());
-        return carded_delivery(ctx, link, peer, ours, theirs, unsent, cards).await;
+        return carded_delivery(ctx, link, peer, ours, held, unsent, cards).await;
     }
     let without_cards = carded.iter().take_while(|cards| cards.is_none()).count();
     if reads_cards {
@@ -596,7 +404,7 @@ async fn delivery(
     if packets.is_empty() {
         return Ok(None);
     }
-    let header = carried(theirs, proof.height, proof.header);
+    let header = carried(held, proof.height, proof.header);
     let deliver = |packets: Vec<Proven>| Op::DeliverProven {
         link: peer,
         height: proof.height,
@@ -612,7 +420,7 @@ async fn carded_delivery(
     link: LinkId,
     peer: LinkId,
     ours: &Link,
-    theirs: &Link,
+    held: Option<u64>,
     unsent: Vec<Packet>,
     cards: Vec<Cards>,
 ) -> Result<Option<Op>, Error> {
@@ -659,7 +467,7 @@ async fn carded_delivery(
     if packets.is_empty() {
         return Ok(None);
     }
-    let header = carried(theirs, proof.height, proof.header);
+    let header = carried(held, proof.height, proof.header);
     let deliver = |packets: Vec<Carded>| Op::DeliverCarded {
         link: peer,
         height: proof.height,
@@ -670,30 +478,7 @@ async fn carded_delivery(
     fitted(&ours.name, packets, deliver).map(Some)
 }
 
-async fn bring_pictures(
-    ctx: &Ctx,
-    there: &mut Stream,
-    peer: LinkId,
-    ours: &Link,
-) -> Result<(), Error> {
-    let mut after = None;
-    loop {
-        let Told::Waiting { waiting, next } = there.ask(ctx, &Ask::Waiting { after }).await? else {
-            return Err(program::wrong_state(
-                "the relay answered Waiting with another",
-            ));
-        };
-        for op in pictures(ctx, &ours.name, peer, waiting).await? {
-            land(ctx, there, op).await?;
-        }
-        let Some(next) = next else {
-            return Ok(());
-        };
-        after = Some(next);
-    }
-}
-
-async fn pictures(
+pub(crate) async fn pictures(
     ctx: &Ctx,
     network: &str,
     link: LinkId,
@@ -765,28 +550,14 @@ async fn our_picture(
     }))
 }
 
-async fn their_outbound(ctx: &Ctx, there: &mut Stream) -> Result<Vec<u64>, Error> {
-    match there.ask(ctx, &Ask::Outbound).await? {
-        Told::Outbound(still) => Ok(still),
-        _ => Err(program::wrong_state(
-            "the relay answered Outbound with another",
-        )),
-    }
-}
-
-async fn acks(
+pub(crate) async fn acks(
     ctx: &Ctx,
     link: LinkId,
     peer: LinkId,
     ours: &Link,
-    theirs: &Link,
-    answered: Vec<u64>,
-    still: Vec<u64>,
+    held: Option<u64>,
+    seqs: Vec<u64>,
 ) -> Result<Option<Op>, Error> {
-    let seqs: Vec<u64> = answered
-        .into_iter()
-        .filter(|seq| still.contains(seq))
-        .collect();
     if seqs.is_empty() {
         return Ok(None);
     }
@@ -799,7 +570,7 @@ async fn acks(
     if acks.is_empty() {
         return Ok(None);
     }
-    let header = carried(theirs, proof.height, proof.header);
+    let header = carried(held, proof.height, proof.header);
     let acked = |acks: Vec<ProvenAck>| Op::Acked {
         link: peer,
         acked: Acked {
@@ -809,13 +580,6 @@ async fn acks(
         },
     };
     fitted(&ours.name, acks, acked).map(Some)
-}
-
-async fn land(ctx: &Ctx, there: &mut Stream, op: Op) -> Result<(), Error> {
-    match there.ask(ctx, &Ask::Land(Box::new(op))).await? {
-        Told::Landed(landed) => landed.map_err(program::kernel::error_from),
-        _ => Err(program::wrong_state("the relay answered Land with another")),
-    }
 }
 
 pub(crate) async fn reach(
@@ -908,7 +672,7 @@ fn asked(key: Vec<u8>, value: Option<Vec<u8>>) -> Asked {
     }
 }
 
-fn unsent(ctx: &Ctx, link: LinkId, next_in: u64) -> Result<Vec<Packet>, Error> {
+pub(crate) fn unsent(ctx: &Ctx, link: LinkId, next_in: u64) -> Result<Vec<Packet>, Error> {
     outbound(ctx, link, next_in.saturating_sub(1))
 }
 
@@ -935,8 +699,8 @@ pub fn settled(found: Vec<Found>) -> Result<Vec<ProvenAck>, Error> {
     Ok(acks)
 }
 
-pub fn carried(theirs: &Link, height: u64, header: Header) -> Option<Header> {
-    let behind = theirs.header.is_none_or(|held| held < height);
+pub fn carried(held: Option<u64>, height: u64, header: Header) -> Option<Header> {
+    let behind = held.is_none_or(|held| held < height);
     behind.then_some(header)
 }
 
@@ -964,7 +728,7 @@ pub(crate) fn relays_of(ctx: &Ctx, link: LinkId) -> Result<Vec<Relay>, Error> {
     placed::relays_of(ctx, &hosted::crosspond(ctx)?, link)
 }
 
-fn our_link(ctx: &Ctx, link: LinkId) -> Result<Link, Error> {
+pub(crate) fn our_link(ctx: &Ctx, link: LinkId) -> Result<Link, Error> {
     placed::link(ctx, &hosted::crosspond(ctx)?, link)?
         .ok_or_else(|| program::wrong_state(format!("relays name link {link}, which is no link")))
 }
@@ -974,7 +738,7 @@ fn outbound(ctx: &Ctx, link: LinkId, after: u64) -> Result<Vec<Packet>, Error> {
     Ok(owed)
 }
 
-fn answered(ctx: &Ctx, link: LinkId) -> Result<Vec<u64>, Error> {
+pub(crate) fn answered(ctx: &Ctx, link: LinkId) -> Result<Vec<u64>, Error> {
     let receipts = placed::receipts(ctx, &hosted::crosspond(ctx)?, link)?;
     Ok(receipts
         .into_iter()

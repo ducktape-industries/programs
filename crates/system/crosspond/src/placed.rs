@@ -50,6 +50,30 @@ pub fn meets(
     crate::state::MEETS.row_of(ctx, program, &link)
 }
 
+pub fn taken(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<crate::Taken>, Error> {
+    crate::state::TAKEN.row_of(ctx, program, &link)
+}
+
+pub fn written(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Option<u64>>, Error> {
+    crate::state::WRITTEN.row_of(ctx, program, &link)
+}
+
+pub fn letters(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+) -> Result<Option<crate::Letters>, Error> {
+    crate::state::LETTERS.row_of(ctx, program, &link)
+}
+
+pub fn reported(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+) -> Result<Option<(u64, crate::Taken)>, Error> {
+    crate::state::REPORTED.row_of(ctx, program, &link)
+}
+
 pub fn door(ctx: &QueryCtx, program: &str) -> Result<Option<Door>, Error> {
     Ok(DOOR.row_of(ctx, program)?.flatten())
 }

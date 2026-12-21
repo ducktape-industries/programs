@@ -483,6 +483,42 @@ impl Described for Ops {
                     proof: proof(),
                 },
             ),
+            op(
+                "Reported",
+                "Take where the other end of a link stands: its taken row (the next packet it takes from here, the epoch and set it trusts of this network and the newest header of it it holds, the lowest packet it still owes here, the height its next packet, lowest owed packet or trusted set last changed, and the change of this end's row it holds), proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept when proven at a later height than the one kept; this network's relay reads it to know what to carry to that end, and this end's own taken row then names the change it holds. Anyone; a proof that does not hold refuses the frame, and a link with no peer refuses it.",
+                Op::Reported {
+                    link: LINK,
+                    height: 3,
+                    header: Some(header()),
+                    taken: crate::Taken {
+                        next_in: 5,
+                        epoch: 0,
+                        validators: vec![vec![1; 32]],
+                        header: Some(2),
+                        low_out: 3,
+                        at: 2,
+                        reported: Some(1),
+                    },
+                    proof: proof(),
+                },
+            ),
+            op(
+                "Written",
+                "Keep which reported this end last wrote the other end of a link in its own standing row: a halo this network names in Halos lands it once a letter carrying this end's Reported is written. The relay owes the other end this end's row again while taken's reported differs from it, so the other end learns once that its standing was proven here, and stops.",
+                Op::Written {
+                    link: LINK,
+                    reported: Some(2),
+                },
+            ),
+            op(
+                "Letters",
+                "Keep the letter formats the other end of a link says it knows, each the sha256 of a record of the letter its relay writes, and met: the newest of them this network's relay also knows, which it writes in, or null for none in common, when it writes nothing. A halo this network names in Halos lands it when the other end's relay opens back saying the formats it knows, or writes in one this network did not have; at most 64 formats.",
+                Op::Letters {
+                    link: LINK,
+                    known: vec![[7; 32]],
+                    met: Some([7; 32]),
+                },
+            ),
         ]
     }
 }
@@ -692,6 +728,12 @@ impl Described for Queries {
                 "Meets",
                 "The coordinators the other end of a link proved it meets at, sequence and list; null until it proved any.",
                 Query::Meets { link: LINK },
+            ),
+            answered_as(
+                "Letters",
+                "Letters",
+                "The letter formats the other end of a link said it knows and the newest of them this network's relay writes (met; null when none is in common and nothing is written); null until it said any.",
+                Query::Letters { link: LINK },
             ),
         ]
     }

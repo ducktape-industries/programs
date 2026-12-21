@@ -3707,9 +3707,11 @@ dependencies = [
  "borsh",
  "crosspond",
  "crosspond-contract",
+ "founding",
  "halo-contract",
  "identity-contract",
  "program 0.1.0",
+ "protocol",
 ]
 
 [[package]]

@@ -10,9 +10,8 @@ use abi::prove::{Change, Changes};
 use abi::role::halo::KeptPeer;
 use program::Error;
 
-use crate::relay::{
-    Trusting, carried, carry, catch_up, delivered, fitted, kept, rotated, undialable,
-};
+use crate::letters::{behind, still};
+use crate::relay::{Trusting, carried, catch_up, delivered, fitted, kept, rotated, undialable};
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
@@ -165,6 +164,15 @@ fn a_streams_meta_names_a_link_or_a_pairing_and_an_opened_row_reads_back() {
             network: [2; 32],
             peer: HOME,
         },
+        Meta::Message {
+            link: FAR,
+            collects: true,
+            version: [4; 32],
+        },
+        Meta::Versions {
+            link: FAR,
+            known: vec![[4; 32]],
+        },
     ] {
         assert_eq!(abi::decode::<Meta>(&abi::encode(&meta)).unwrap(), meta);
     }
@@ -236,15 +244,6 @@ fn a_relay_lands_only_its_own_links_headers_deliveries_and_acks() {
 }
 
 #[test]
-fn a_link_is_told_a_role_once_its_chain_took_the_telling_or_refused_it_as_settled() {
-    use crate::carried::told;
-    assert!(told(program::code::WRONG_STATE));
-    assert!(told(program::code::STALE));
-    assert!(!told(program::code::INVALID_INPUT));
-    assert!(!told(program::code::NOT_YET));
-}
-
-#[test]
 fn only_the_packets_proven_in_order_are_carried() {
     let packets = (1..5).map(|seq| packet(seq, Vec::new())).collect();
     let found = vec![written(10), written(11), Found::Absent, written(13)];
@@ -256,9 +255,9 @@ fn only_the_packets_proven_in_order_are_carried() {
 
 #[test]
 fn the_header_goes_along_only_when_the_far_end_holds_an_older_one() {
-    assert!(carried(&link(None), 9, header()).is_some());
-    assert!(carried(&link(Some(8)), 9, header()).is_some());
-    assert!(carried(&link(Some(9)), 9, header()).is_none());
+    assert!(carried(link(None).header, 9, header()).is_some());
+    assert!(carried(link(Some(8)).header, 9, header()).is_some());
+    assert!(carried(link(Some(9)).header, 9, header()).is_none());
 }
 
 #[test]
@@ -373,76 +372,6 @@ fn a_refused_change_stops_the_catch_up_at_the_last_set_it_took() {
     };
     assert!(ready(catch_up(&mut (), &mut trusted, page, land)).is_err());
     assert_eq!(trusted, trusting(5, &[1, 3]));
-}
-
-#[test]
-fn the_changes_between_go_before_the_frames_and_only_for_a_frame_under_another_set() {
-    let page = async |landed: &mut Vec<&str>, _: Option<u64>| {
-        landed.push("changes");
-        Ok::<_, Error>(Changes {
-            changes: vec![change(5, &[1, 3])],
-            next: None,
-        })
-    };
-    let header = async |landed: &mut Vec<&str>, _: Header| {
-        landed.push("header");
-        Ok::<_, Error>(())
-    };
-    let land = async |landed: &mut Vec<&str>, _: Op| {
-        landed.push("frame");
-        Ok::<_, Error>(())
-    };
-    let mut trusted = trusting(3, &[1, 2]);
-    let mut landed = Vec::new();
-    let due = vec![deliver(Vec::new()), under(&[1, 3])];
-    let caught = ready(carry(&mut landed, &mut trusted, due, page, header, land)).unwrap();
-    assert!(caught.is_ok());
-    assert_eq!(landed, ["changes", "header", "frame", "frame"]);
-    assert_eq!(trusted, trusting(5, &[1, 3]));
-}
-
-#[test]
-fn frames_under_a_trusted_set_ask_no_changes() {
-    let page = async |landed: &mut Vec<&str>, _: Option<u64>| {
-        landed.push("changes");
-        Ok::<_, Error>(Changes {
-            changes: Vec::new(),
-            next: None,
-        })
-    };
-    let header = async |_: &mut Vec<&str>, _: Header| Ok::<_, Error>(());
-    let land = async |landed: &mut Vec<&str>, _: Op| {
-        landed.push("frame");
-        Ok::<_, Error>(())
-    };
-    let mut trusted = trusting(3, &[1, 2]);
-    let mut landed = Vec::new();
-    let due = vec![deliver(Vec::new()), under(&[2, 1])];
-    let caught = ready(carry(&mut landed, &mut trusted, due, page, header, land)).unwrap();
-    assert!(caught.is_ok());
-    assert_eq!(landed, ["frame", "frame"]);
-}
-
-#[test]
-fn frames_still_land_when_the_other_end_answers_no_changes() {
-    let page = async |_: &mut Vec<&str>, _: Option<u64>| {
-        Err::<Changes, _>(program::wrong_state("the other end answers no Changes"))
-    };
-    let header = async |landed: &mut Vec<&str>, _: Header| {
-        landed.push("header");
-        Ok::<_, Error>(())
-    };
-    let land = async |landed: &mut Vec<&str>, _: Op| {
-        landed.push("frame");
-        Ok::<_, Error>(())
-    };
-    let mut trusted = trusting(3, &[1, 2]);
-    let mut landed = Vec::new();
-    let due = vec![under(&[1, 3]), deliver(Vec::new())];
-    let caught = ready(carry(&mut landed, &mut trusted, due, page, header, land)).unwrap();
-    assert!(caught.is_err());
-    assert_eq!(landed, ["frame", "frame"]);
-    assert_eq!(trusted, trusting(3, &[1, 2]));
 }
 
 #[test]
@@ -568,43 +497,289 @@ impl program::Program for Serves {
 
 impl program::Awaiting for Serves {
     async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
-        let stream = crate::wire::Stream::new(7);
-        crate::served::conversation(&ctx, stream, FAR, &[], Ask::Link).await
+        crate::served::conversation(&ctx, 7, FAR, &[]).await
+    }
+}
+
+fn taken(next_in: u64, low_out: u64, at: u64, reported: Option<u64>) -> crosspond_contract::Taken {
+    crosspond_contract::Taken {
+        next_in,
+        epoch: 0,
+        validators: seats(&[1]),
+        header: Some(4),
+        low_out,
+        at,
+        reported,
     }
 }
 
 #[test]
-fn a_links_served_conversation_ends_at_once_while_an_earlier_one_holds_its_lock() {
+fn a_letter_carries_this_ends_standing_until_the_other_end_proved_it_holds_the_newest() {
+    let mine = taken(3, 1, 9, None);
+    assert!(behind(None, &mine));
+    assert!(behind(Some(&taken(1, 1, 4, None)), &mine));
+    assert!(behind(Some(&taken(1, 1, 4, Some(8))), &mine));
+    assert!(!behind(Some(&taken(1, 1, 4, Some(9))), &mine));
+}
+
+#[test]
+fn acks_go_only_for_what_the_other_end_still_owes() {
+    let theirs = taken(1, 4, 2, None);
+    assert_eq!(still(vec![2, 3, 4, 6], &theirs), vec![4, 6]);
+}
+
+#[test]
+fn a_letter_names_what_it_wants_and_reads_back_whole() {
+    use crate::wire::{Letter, Wants};
+    let wants = Wants {
+        pictures: vec![(21, abi::BlobId::Sha256([3; 32]))],
+        hearing: vec!["crosspond/messaging".to_owned()],
+        carriages: Vec::new(),
+    };
+    assert!(!wants.is_empty());
+    assert!(Wants::default().is_empty());
+    let letters = [
+        Letter::Land(Box::new(deliver(Vec::new()))),
+        Letter::Wants(wants),
+        Letter::Unspoken {
+            role: "crosspond/messaging".to_owned(),
+        },
+        Letter::Blob {
+            request: 7,
+            kind: "chunk".to_owned(),
+            len: 3,
+        },
+        Letter::Part(vec![1, 2, 3]),
+        Letter::Unserved {
+            request: 8,
+            why: "unheld".to_owned(),
+        },
+    ];
+    let mut frames = Frames::default();
+    for letter in &letters {
+        frames.push(&framed(letter));
+    }
+    for letter in letters {
+        assert_eq!(frames.next::<Letter>().unwrap(), Some(letter));
+    }
+}
+
+struct Takes;
+
+impl program::Program for Takes {
+    const NAME: &'static str = "takes";
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl program::Awaiting for Takes {
+    async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
+        crate::letters::taking(&ctx, 7, &[], FAR, false, crate::versions::VERSIONS[0]).await
+    }
+}
+
+fn locked_first<P: program::Awaiting>(
+    name: &str,
+    lock: abi::role::halo::Lock,
+) -> (program::MockHost, program::awaiting::Step) {
     let host = program::MockHost::default();
-    let exec = host.exec(program::MockHost::env("serves"));
-    let program::awaiting::Step::Parked(parked) = program::awaiting::start::<Serves>(exec, &[])
-    else {
-        panic!("a served conversation asks for its link's lock before answering");
+    let exec = host.exec(program::MockHost::env(name));
+    let program::awaiting::Step::Parked(parked) = program::awaiting::start::<P>(exec, &[]) else {
+        panic!("a stream from a linked network takes its link's lock before it reads a byte");
     };
     let calls = host.take_calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].target, abi::role::halo::LOCK);
     let asked: abi::role::halo::LockAsk = abi::decode(&calls[0].payload).unwrap();
-    let abi::role::halo::LockAsk::Take { name } = asked else {
-        panic!("a served conversation takes its link's lock");
-    };
-    assert_eq!(name, b"served/5".to_vec());
-    let busy = Ok(abi::encode(&abi::role::halo::Lock::Busy));
-    let env = program::MockHost::env("serves");
-    let step = program::awaiting::resume(parked, env, calls[0].ticket, busy);
+    assert_eq!(
+        asked,
+        abi::role::halo::LockAsk::Take {
+            name: b"served/5".to_vec()
+        }
+    );
+    let env = program::MockHost::env(name);
+    let step = program::awaiting::resume(parked, env, calls[0].ticket, Ok(abi::encode(&lock)));
+    (host, step)
+}
+
+fn finishes(host: &program::MockHost, step: program::awaiting::Step, name: &str) {
     let program::awaiting::Step::Parked(parked) = step else {
-        panic!("a busy conversation finishes its stream");
+        panic!("a stream that finds its link busy finishes at once");
     };
     let calls = host.take_calls();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].target, abi::role::halo::LANE);
     let asked: abi::role::halo::LaneAsk = abi::decode(&calls[0].payload).unwrap();
-    assert!(matches!(
-        asked,
-        abi::role::halo::LaneAsk::Finish { stream: 7 }
-    ));
-    let env = program::MockHost::env("serves");
+    assert_eq!(asked, abi::role::halo::LaneAsk::Finish { stream: 7 });
+    let env = program::MockHost::env(name);
     let step = program::awaiting::resume(parked, env, calls[0].ticket, Ok(Vec::new()));
     assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
     assert!(host.take_calls().is_empty());
+}
+
+#[test]
+fn a_letter_finds_its_link_busy_and_its_stream_is_finished_unread() {
+    let (host, step) = locked_first::<Takes>("takes", abi::role::halo::Lock::Busy);
+    finishes(&host, step, "takes");
+}
+
+#[test]
+fn an_older_relays_second_stream_is_finished_unread_while_the_first_holds_the_link() {
+    let (host, step) = locked_first::<Serves>("serves", abi::role::halo::Lock::Busy);
+    finishes(&host, step, "serves");
+}
+
+#[test]
+fn an_older_relays_stream_that_ends_unasked_gives_its_link_back_and_is_finished() {
+    let (host, step) = locked_first::<Serves>("serves", abi::role::halo::Lock::Taken);
+    let program::awaiting::Step::Parked(parked) = step else {
+        panic!("a stream that holds its link reads its first ask");
+    };
+    let calls = host.take_calls();
+    assert_eq!(calls.len(), 1);
+    let asked: abi::role::halo::LaneAsk = abi::decode(&calls[0].payload).unwrap();
+    assert_eq!(asked, abi::role::halo::LaneAsk::Read { stream: 7 });
+    let env = program::MockHost::env("serves");
+    let step = program::awaiting::resume(parked, env, calls[0].ticket, Ok(Vec::new()));
+    let program::awaiting::Step::Parked(parked) = step else {
+        panic!("a stream that ended gives its link's lock back");
+    };
+    let calls = host.take_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].target, abi::role::halo::LOCK);
+    let asked: abi::role::halo::LockAsk = abi::decode(&calls[0].payload).unwrap();
+    assert_eq!(
+        asked,
+        abi::role::halo::LockAsk::Release {
+            name: b"served/5".to_vec()
+        }
+    );
+    let env = program::MockHost::env("serves");
+    let step = program::awaiting::resume(parked, env, calls[0].ticket, Ok(abi::encode(&())));
+    finishes(&host, step, "serves");
+}
+
+#[test]
+fn each_letter_format_grows_only_at_its_end_and_the_newest_is_the_wire() {
+    use founding::Change;
+    use protocol::{baseline, from_baseline, versions};
+    let current = baseline(&borsh::schema::BorshSchemaContainer::for_type::<
+        crate::wire::Letter,
+    >())
+    .unwrap();
+    let mut written: Vec<&[u8]> = crate::versions::RECORDS.to_vec();
+    written.push(current.as_slice());
+    for pair in written.windows(2) {
+        let (old, new) = (
+            from_baseline(pair[0]).unwrap(),
+            from_baseline(pair[1]).unwrap(),
+        );
+        let breaking: Vec<_> = founding::protocol(&old, &new)
+            .into_iter()
+            .filter(|difference| difference.change != Change::Appended)
+            .collect();
+        assert!(
+            breaking.is_empty(),
+            "a format reads its elder's letters otherwise: {breaking:?}"
+        );
+    }
+    let newest_is_current = crate::versions::RECORDS
+        .last()
+        .is_some_and(|newest| *newest == current.as_slice());
+    if newest_is_current {
+        return;
+    }
+    if std::env::var_os("RECORDS_WRITE").is_some() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("versions");
+        std::fs::write(versions::next_name(&dir).unwrap(), &current).unwrap();
+        return;
+    }
+    panic!("the letter is no recorded format: write it with RECORDS_WRITE=1 as the next record");
+}
+
+#[test]
+fn a_letter_is_written_in_the_newest_format_the_other_end_knows_and_in_none_it_does_not() {
+    use crate::letters::chosen_of;
+    use crate::versions::VERSIONS;
+    use crosspond_contract::Letters;
+    let newest = *VERSIONS.last().unwrap();
+    assert_eq!(chosen_of(None), Some(newest));
+    let knowing = |known: Vec<[u8; 32]>| Letters { known, met: None };
+    assert_eq!(
+        chosen_of(Some(&knowing(vec![[9; 32], VERSIONS[0]]))),
+        Some(VERSIONS[0])
+    );
+    assert_eq!(chosen_of(Some(&knowing(VERSIONS.to_vec()))), Some(newest));
+    assert_eq!(chosen_of(Some(&knowing(vec![[9; 32]]))), None);
+}
+
+#[test]
+fn a_carriages_parts_fit_only_within_the_length_the_chain_asks_whatever_the_relay_says() {
+    use crate::letters::fits;
+    assert!(fits(0, 10, 10));
+    assert!(fits(4, 6, 10));
+    assert!(!fits(4, 7, 10));
+    assert!(!fits(usize::MAX, 1, u64::MAX));
+}
+
+#[test]
+fn two_ends_that_owe_each_other_nothing_stop_writing_their_standing() {
+    use crate::letters::reports;
+    use crosspond_contract::Taken;
+    struct End {
+        mine: Taken,
+        theirs: Option<Taken>,
+        written: Option<Option<u64>>,
+    }
+    let stood = |at: u64| Taken {
+        next_in: 1,
+        epoch: 0,
+        validators: Vec::new(),
+        header: None,
+        low_out: 1,
+        at,
+        reported: None,
+    };
+    let mut ends = [
+        End {
+            mine: stood(3),
+            theirs: None,
+            written: None,
+        },
+        End {
+            mine: stood(5),
+            theirs: None,
+            written: None,
+        },
+    ];
+    let mut letters = 0;
+    for _ in 0..8 {
+        let mut wrote = false;
+        for from in [0, 1] {
+            let to = 1 - from;
+            let owes = reports(
+                ends[from].theirs.as_ref(),
+                &ends[from].mine,
+                ends[from].written,
+            );
+            if !owes {
+                continue;
+            }
+            let row = ends[from].mine.clone();
+            ends[from].written = Some(row.reported);
+            ends[to].mine.reported = Some(row.at);
+            ends[to].theirs = Some(row);
+            letters += 1;
+            wrote = true;
+        }
+        if !wrote {
+            assert_eq!(letters, 3);
+            return;
+        }
+    }
+    panic!("two ends still write their standing after {letters} letters");
 }
