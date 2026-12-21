@@ -1,6 +1,6 @@
-//! A file a message carries, as both designs draw it: the picture itself (a click opens it whole
-//! over the room, a phone's tap in the system's viewer), else a row with its name, Save
-//! (`file.save`) and its size once read, under a video's paused first picture where the host plays it.
+//! A file a message carries, as both designs draw it: the picture itself, or a video's first picture
+//! where the host plays it (a click opens either whole over the room, a phone's tap in the system's
+//! viewer), else a row with its name, Save (`file.save`) and its size once read.
 pub(crate) mod gallery;
 
 use conversations::message::Attachment;
@@ -10,7 +10,7 @@ use view::prelude::*;
 
 use super::INSET;
 use super::button;
-use crate::attach::{Enlarged, Picture, Unread, Watching};
+use crate::attach::{Enlarged, Picture, Place, Unread, Watching};
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
 
@@ -45,11 +45,13 @@ fn bounded(image: Img, (width, height): (u32, u32)) -> Img {
         .object_fit(ObjectFit::Contain)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn view(
     chat: &Conversation,
     id: String,
     file: &Attachment,
     holder: Option<Holder>,
+    at: Place,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -139,11 +141,8 @@ pub(crate) fn view(
         &file.name,
         chat.shows.unwrap_or_default(),
     );
-    let video = chat.host_plays_videos && preview == view::file_preview::Preview::Video;
-    let watching = chat
-        .watching
-        .as_ref()
-        .filter(|watching| watching.key == key);
+    let video = chat.plays_video(file);
+    let watching = chat.watching_at(&key, at);
     let playing = chat
         .playing
         .as_ref()
@@ -168,18 +167,19 @@ pub(crate) fn view(
     };
     let sound = preview == view::file_preview::Preview::Sound;
     let lead = match (video, sound) {
-        (true, _) => video_button(&id, file, playing, saves, cx, theme, ladder),
+        (true, _) => video_button(&id, file, at, playing, saves, cx, theme, ladder),
         (false, true) => sound_button(&id, file, playing, saves, cx, theme, ladder),
         (false, false) => design::icon(glyph, ladder.icon)
             .text_color(theme.muted)
             .into_any_element(),
     };
     let poster = (video && watching.is_none() && !chat.watch_refused.contains_key(&key))
-        .then(|| chat.unwatched(file))
+        .then(|| chat.unwatched(file, at))
         .flatten();
+    let touch = ladder.touch;
     let screen = match (watching, poster.as_ref()) {
-        (Some(watching), _) => Some(video_screen(&id, file, watching, true, cx, theme)),
-        (None, Some(poster)) => Some(video_screen(&id, file, poster, false, cx, theme)),
+        (Some(watching), _) => Some(video_screen(&id, file, watching, true, touch, cx, theme)),
+        (None, Some(poster)) => Some(video_screen(&id, file, poster, false, touch, cx, theme)),
         (None, None) => None,
     };
     let named = div()
@@ -229,9 +229,11 @@ pub(crate) fn view(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn video_button(
     id: &str,
     file: &Attachment,
+    at: Place,
     playing: bool,
     readable: bool,
     cx: &mut Context<Conversation>,
@@ -246,7 +248,7 @@ fn video_button(
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| match playing {
             true => chat.stop_video(cx),
-            false => chat.watch_video(&file, cx),
+            false => chat.watch_video(&file, at, cx),
         })
     };
     design::icon_button(
@@ -266,10 +268,11 @@ fn video_screen(
     file: &Attachment,
     watching: &Watching,
     watched: bool,
+    touch: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
-    let key = watching.key.clone();
+    let (key, at) = (watching.key.clone(), watching.at);
     let piece = match watched {
         true => "video",
         false => "poster",
@@ -277,22 +280,24 @@ fn video_screen(
     let heard = {
         let key = key.clone();
         cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
-            chat.video_state(&key, state, cx)
+            chat.video_state(&key, at, state, cx)
         })
     };
     let press = {
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            let watched = (chat.watching.as_ref()).is_some_and(|watching| watching.key == key);
-            match watched {
-                true => chat.pause_or_resume_video(cx),
-                false => chat.watch_video(&file, cx),
+            match (chat.watching_at(&key, at).is_some(), at) {
+                (true, _) => chat.pause_or_resume_video(cx),
+                (false, Place::Card) if touch => chat.preview_gallery(vec![file.clone()], 0, cx),
+                (false, Place::Card) => chat.open_gallery(vec![file.clone()], 0, cx),
+                (false, Place::Gallery) => chat.watch_video(&file, at, cx),
             }
         })
     };
-    let said = match watching.paused {
-        true => words::PLAY,
-        false => words::PAUSE,
+    let said = match (watched, at, watching.paused) {
+        (false, Place::Card, _) => words::open(&file.name),
+        (_, _, true) => words::PLAY.to_owned(),
+        (_, _, false) => words::PAUSE.to_owned(),
     };
     let video = view::video(
         ElementId::Name(format!("{id}/{piece}").into()),
@@ -355,7 +360,7 @@ pub(crate) fn over(
     ladder: &Ladder,
 ) -> AnyElement {
     let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.enlarged = None;
+        chat.enlarge(None);
         cx.notify();
     });
     let (label, whole) = match chat.enlarged.as_ref() {

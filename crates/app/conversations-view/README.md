@@ -189,9 +189,11 @@ when files has pruned that snapshot. The object and chunks still come from the h
 blob store, not a second copy. Reads belong to the individual attachments in the open
 window and drafts: one waiting for the network does not hold up any other.
 
-## Viewing attached pictures
+## Viewing attached pictures and videos
 
 On desktop a single picture and a gallery share the same modal. Pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses. A phone opens the selection in its device viewer instead.
+
+A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands its pictures and videos alike to the device viewer. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
 
 ## Debug mode
 

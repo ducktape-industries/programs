@@ -419,8 +419,8 @@ pub(crate) fn program_burst(
     format!("{program} · {count} messages{failed}")
 }
 
-pub(crate) const PREVIOUS_IMAGE: &str = "Previous image";
-pub(crate) const NEXT_IMAGE: &str = "Next image";
+pub(crate) const PREVIOUS_FILE: &str = "Previous";
+pub(crate) const NEXT_FILE: &str = "Next";
 pub(crate) const ZOOM_IN: &str = "Zoom in (+)";
 pub(crate) const ZOOM_OUT: &str = "Zoom out (-)";
 pub(crate) const FIT: &str = "Fit";

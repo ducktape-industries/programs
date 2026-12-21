@@ -1,7 +1,7 @@
 //! One open selection for one attachment or several, and handoff to the device viewer.
 use crate::{
     Conversation,
-    attach::{Enlarged, Opening, Unread},
+    attach::{Enlarged, Opening, Place, Unread},
 };
 use conversations::message::Attachment;
 use view::prelude::*;
@@ -368,10 +368,13 @@ impl Conversation {
         selected: usize,
         cx: &mut Context<Self>,
     ) {
-        if selected >= files.len() {
+        let Some(file) = files.get(selected).cloned() else {
             return;
+        };
+        self.enlarge(Some(Enlarged::Gallery(Gallery::open(files, selected))));
+        if self.plays_video(&file) {
+            self.watch_video(&file, Place::Gallery, cx);
         }
-        self.enlarged = Some(Enlarged::Gallery(Gallery::open(files, selected)));
         cx.notify();
     }
 
@@ -388,7 +391,11 @@ impl Conversation {
         let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging());
         let before = state(gallery);
         gallery.apply(action, size, self.layout.pixels(design::POINTER.row));
-        if state(gallery) != before {
+        let after = state(gallery);
+        if after.1 != before.1 {
+            self.leave_gallery_video();
+        }
+        if after != before {
             cx.notify();
         }
     }

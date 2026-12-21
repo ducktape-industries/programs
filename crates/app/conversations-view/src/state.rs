@@ -304,7 +304,8 @@ pub struct Folded {
 
 impl Conversation {
     pub(crate) fn back(&mut self) {
-        if self.enlarged.take().is_some() {
+        if self.enlarged.is_some() {
+            self.enlarge(None);
             return;
         }
         if self.adding.take().is_some() {

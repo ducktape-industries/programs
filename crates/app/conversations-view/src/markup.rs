@@ -87,6 +87,7 @@ pub(crate) fn embedded_in(
         &sites,
         chat.host_draws_embeds,
         shows,
+        chat.host_plays_videos,
     )
     .into_iter()
     .filter_map(|(_, piece)| match piece {
@@ -106,18 +107,19 @@ pub(crate) fn pieces<'a>(
     sites: &dyn Fn(&Attachment) -> bool,
     host_draws_embeds: bool,
     shows: Shows,
+    host_plays_videos: bool,
 ) -> Vec<(usize, Piece<'a>)> {
     let pages = embeds_links(author, host_draws_embeds);
     let images: Vec<_> = blocks
         .iter()
-        .filter_map(|block| picture(block, shows))
+        .filter_map(|block| galleried(block, shows, host_plays_videos))
         .collect();
     let grouped = images.len() > 1;
     let mut gallery_drawn = false;
     let mut out = Vec::new();
     let mut at = 0;
     while at < blocks.len() {
-        let in_gallery = grouped && picture(&blocks[at], shows).is_some();
+        let in_gallery = grouped && galleried(&blocks[at], shows, host_plays_videos).is_some();
         if in_gallery {
             if !gallery_drawn {
                 out.push((at, Piece::Gallery(images.clone())));
@@ -205,16 +207,13 @@ fn embedded_links(block: &Block, chain: &str) -> Vec<String> {
     links
 }
 
-// A file a message carries that draws as a picture, and so joins its gallery.
-fn picture(block: &Block, shows: Shows) -> Option<&Attachment> {
-    match block {
-        Block::Attachment(file)
-            if of_type(&file.content_type, &file.name, shows) == Preview::Picture =>
-        {
-            Some(file)
-        }
-        _ => None,
-    }
+fn galleried(block: &Block, shows: Shows, host_plays_videos: bool) -> Option<&Attachment> {
+    let Block::Attachment(file) = block else {
+        return None;
+    };
+    let picture = of_type(&file.content_type, &file.name, shows) == Preview::Picture;
+    let video = crate::attach::plays_video(file, shows, host_plays_videos);
+    (picture || video).then_some(file)
 }
 
 fn embeddable(url: &str, chain: &str) -> Option<String> {
@@ -282,7 +281,9 @@ mod tests {
         shows: Shows,
     ) -> Vec<(usize, Piece<'a>)> {
         let stored = Stored::default();
-        super::pieces(blocks, names, chain, &stored, author, sites, embeds, shows)
+        super::pieces(
+            blocks, names, chain, &stored, author, sites, embeds, shows, false,
+        )
     }
 
     fn plain(text: &str) -> Block {
@@ -422,6 +423,7 @@ mod tests {
             &|_| false,
             true,
             NONE,
+            false,
         );
         assert_eq!(
             from_elsewhere.len(),
@@ -437,6 +439,7 @@ mod tests {
             &|_| false,
             false,
             NONE,
+            false,
         );
         assert!(
             older
@@ -534,6 +537,47 @@ mod tests {
         };
         let names: Vec<&str> = pictures.iter().map(|file| file.name.as_str()).collect();
         assert_eq!(names, ["a.png", "H.svg"]);
+    }
+
+    #[test]
+    fn a_video_joins_the_gallery_only_where_the_host_plays_one() {
+        let blocks = vec![
+            attached("a.png", "image/png"),
+            attached("clip.mp4", "video/mp4"),
+        ];
+        let stored = Stored::default();
+        let names = Names::empty();
+        let drawn = |plays| {
+            super::pieces(
+                &blocks,
+                &names,
+                "",
+                &stored,
+                None,
+                &|_| false,
+                true,
+                NONE,
+                plays,
+            )
+        };
+        let played = drawn(true);
+        let [(0, Piece::Gallery(files))] = &played[..] else {
+            panic!("one gallery of the picture and the video");
+        };
+        let named: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(named, ["a.png", "clip.mp4"]);
+        let unplayed = drawn(false);
+        let [
+            (0, Piece::Conversation(Block::Attachment(picture))),
+            (1, Piece::Conversation(Block::Attachment(video))),
+        ] = &unplayed[..]
+        else {
+            panic!("the picture alone, then the video as a file");
+        };
+        assert_eq!(
+            (picture.name.as_str(), video.name.as_str()),
+            ("a.png", "clip.mp4")
+        );
     }
 
     #[test]

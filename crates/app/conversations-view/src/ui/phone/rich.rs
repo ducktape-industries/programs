@@ -91,6 +91,7 @@ fn whose_drawn(
         &sites,
         chat.host_draws_embeds,
         chat.shows.unwrap_or_default(),
+        chat.host_plays_videos,
     )
     .into_iter()
     .filter(|(_, piece)| !piece.drawn_by(whose.carded))
@@ -228,9 +229,16 @@ fn block_view(
                 .child(runs(id.into(), spans, names, &chat.custom, cx, theme))
                 .into_any_element(),
         },
-        Block::Attachment(file) => {
-            crate::ui::attachment::view(chat, id, file, whose.holder, cx, theme, ladder)
-        }
+        Block::Attachment(file) => crate::ui::attachment::view(
+            chat,
+            id,
+            file,
+            whose.holder,
+            crate::attach::Place::Card,
+            cx,
+            theme,
+            ladder,
+        ),
         Block::Notice(notice) => div()
             .id(format!("{id}-notice"))
             .flex()

@@ -107,6 +107,7 @@ fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
         &|_| false,
         true,
         Default::default(),
+        false,
     );
     assert!(matches!(
         &pieces[..],

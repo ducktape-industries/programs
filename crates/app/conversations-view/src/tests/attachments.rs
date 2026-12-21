@@ -626,3 +626,121 @@ fn device_preview_keeps_the_original_files_in_order_and_the_tapped_index() {
     assert_eq!(sent[0].files[1].blobs, vec![CHUNK]);
     assert!(cx.find("chat-gallery").is_none());
 }
+
+const CLIP: &str = "/chat/general/m4/clip.mp4";
+
+fn clip() -> conversations::message::Attachment {
+    conversations::message::Attachment {
+        path: CLIP.into(),
+        snapshot: SNAPSHOT,
+        name: "clip.mp4".into(),
+        size: 3,
+        content_type: "video/mp4".into(),
+    }
+}
+
+fn opened_carrying(
+    files: Vec<conversations::message::Attachment>,
+) -> (TestAppContext, Entity<Conversation>, Talk) {
+    let talk = Talk::new();
+    let mut held = rows();
+    held.push(MsgRow {
+        blocks: files
+            .into_iter()
+            .map(conversations::Block::Attachment)
+            .collect(),
+        ..row(4, 8, "")
+    });
+    *talk.rows.borrow_mut() = held;
+    open_on(talk, files_host)
+}
+
+fn watched(view: &Entity<Conversation>) -> Option<(String, crate::attach::Place, bool)> {
+    view.read(|chat| {
+        (chat.watching.as_ref())
+            .map(|watching| (watching.key.0.clone(), watching.at, watching.paused))
+    })
+}
+
+#[test]
+fn a_video_in_a_messages_gallery_plays_whole_and_stops_once_the_gallery_steps_off_it() {
+    use crate::attach::Place::Gallery;
+    let (mut cx, view, _) = opened_carrying(vec![tape(), clip()]);
+    assert!(cx.find("chat-message-m4-gallery/1/poster").is_some());
+    cx.simulate_click("chat-message-m4-gallery/1");
+    cx.run_until_parked();
+    assert!(cx.has_text("2 / 2"));
+    assert!(cx.find("chat-gallery/video").is_some());
+    assert!(cx.find("chat-gallery/grow").is_none());
+    assert_eq!(watched(&view), Some((CLIP.into(), Gallery, false)));
+    cx.simulate_click("chat-gallery/screen");
+    cx.run_until_parked();
+    assert_eq!(watched(&view), Some((CLIP.into(), Gallery, true)));
+    cx.simulate_click("chat-gallery/previous");
+    cx.run_until_parked();
+    assert!(cx.has_text("1 / 2"));
+    assert!(cx.find("chat-gallery/grow").is_some());
+    assert_eq!(watched(&view), None);
+    cx.simulate_key_down("chat-gallery", "right");
+    cx.run_until_parked();
+    assert!(cx.find("chat-gallery/poster").is_some());
+    assert_eq!(watched(&view), None);
+    cx.simulate_click("chat-gallery/screen");
+    cx.run_until_parked();
+    assert!(cx.find("chat-gallery/video").is_some());
+    assert_eq!(watched(&view), Some((CLIP.into(), Gallery, false)));
+    cx.simulate_click("chat-gallery/close");
+    cx.run_until_parked();
+    assert!(cx.find("chat-gallery").is_none());
+    assert_eq!(watched(&view), None);
+}
+
+#[test]
+fn a_lone_videos_screen_opens_it_whole_while_its_card_stays_still_and_play_keeps_it_in_place() {
+    use crate::attach::Place::{Card, Gallery};
+    let (mut cx, view, _) = opened_carrying(vec![clip()]);
+    let card = "chat-message-m4-block-0";
+    cx.simulate_click(&format!("{card}/screen"));
+    cx.run_until_parked();
+    assert!(cx.find("chat-gallery/video").is_some());
+    assert!(cx.find("chat-picture/open").is_some());
+    assert!(cx.find(&format!("{card}/poster")).is_some());
+    assert!(cx.find(&format!("{card}/video")).is_none());
+    assert_eq!(watched(&view), Some((CLIP.into(), Gallery, false)));
+    cx.simulate_click("chat-gallery/close");
+    cx.run_until_parked();
+    assert_eq!(watched(&view), None);
+    cx.simulate_click(&format!("{card}/play"));
+    cx.run_until_parked();
+    assert!(cx.find(&format!("{card}/video")).is_some());
+    assert_eq!(watched(&view), Some((CLIP.into(), Card, false)));
+    cx.simulate_click(&format!("{card}/screen"));
+    cx.run_until_parked();
+    assert!(cx.find("chat-gallery").is_none());
+    assert_eq!(watched(&view), Some((CLIP.into(), Card, true)));
+}
+
+#[test]
+fn a_phone_hands_a_messages_pictures_and_videos_to_the_device_viewer_from_either_tap() {
+    use view::methods::FilePreview;
+    for (files, tapped, selected) in [
+        (vec![tape(), clip()], "chat-message-m4-gallery/1", 1),
+        (vec![clip()], "chat-message-m4-block-0/screen", 0),
+    ] {
+        let named: Vec<String> = files.iter().map(|file| file.name.clone()).collect();
+        let (mut cx, view, _) = opened_carrying(files);
+        cx.host().never::<FilePreview>();
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 640.);
+        cx.run_until_parked();
+        cx.simulate_click(tapped);
+        cx.run_until_parked();
+        let sent = cx.host().requests::<FilePreview>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].selected, selected);
+        let sent: Vec<String> = sent[0].files.iter().map(|file| file.name.clone()).collect();
+        assert_eq!(sent, named);
+        assert!(cx.find("chat-gallery").is_none());
+        assert_eq!(watched(&view), None);
+    }
+}

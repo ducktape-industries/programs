@@ -9,7 +9,7 @@ use conversations::Block;
 use conversations::message::Attachment;
 use files::{BlobId, Change, Content};
 use futures::StreamExt;
-use view::file_preview::{Preview, Shows};
+use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
 use crate::composer::{Attaching, Target, Upload, attachments, editor_id};
@@ -67,11 +67,11 @@ pub(crate) enum Unread {
     Refused,
 }
 
-// What a picture's tile in a message shows: the picture once read, else where
-// its file's read stands, a file read whole that holds no picture included.
+// What a tile of a message's gallery shows.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Tile<'a> {
     Picture(&'a Picture),
+    Video(SaveFile),
     Opening,
     Missing,
     Failed,
@@ -107,6 +107,17 @@ pub(crate) struct Watching {
     pub(crate) key: FileKey,
     pub(crate) file: SaveFile,
     pub(crate) paused: bool,
+    pub(crate) at: Place,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    Card,
+    Gallery,
+}
+
+pub(crate) fn plays_video(file: &Attachment, shows: Shows, host_plays_videos: bool) -> bool {
+    host_plays_videos && of_type(&file.content_type, &file.name, shows) == Preview::Video
 }
 
 #[derive(Clone)]
@@ -635,6 +646,12 @@ impl Conversation {
         if let Some(picture) = shown.and_then(|shown| shown.picture.as_ref()) {
             return Tile::Picture(picture);
         }
+        let poster = (self.plays_video(file) && !self.watch_refused.contains_key(&key))
+            .then(|| self.unwatched(file, Place::Card))
+            .flatten();
+        if let Some(poster) = poster {
+            return Tile::Video(poster.file);
+        }
         let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
         match (unread, shown) {
             (Some(Unread::Absent), _) => Tile::Missing,
@@ -904,7 +921,15 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn unwatched(&self, file: &Attachment) -> Option<Watching> {
+    pub(crate) fn plays_video(&self, file: &Attachment) -> bool {
+        plays_video(file, self.shows.unwrap_or_default(), self.host_plays_videos)
+    }
+
+    pub(crate) fn watching_at(&self, key: &FileKey, at: Place) -> Option<&Watching> {
+        (self.watching.as_ref()).filter(|watching| watching.key == *key && watching.at == at)
+    }
+
+    pub(crate) fn unwatched(&self, file: &Attachment, at: Place) -> Option<Watching> {
         let key = (file.path.clone(), file.snapshot);
         let blobs = self.shown_files.get(&key)?.chunks.clone()?;
         let file = SaveFile {
@@ -915,11 +940,12 @@ impl Conversation {
             key,
             file,
             paused: true,
+            at,
         })
     }
 
-    pub(crate) fn watch_video(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        let Some(unwatched) = self.unwatched(file) else {
+    pub(crate) fn watch_video(&mut self, file: &Attachment, at: Place, cx: &mut Context<Self>) {
+        let Some(unwatched) = self.unwatched(file, at) else {
             return;
         };
         self.playing = None;
@@ -943,16 +969,25 @@ impl Conversation {
         cx.notify();
     }
 
+    pub(crate) fn leave_gallery_video(&mut self) {
+        if (self.watching.as_ref()).is_some_and(|watching| watching.at == Place::Gallery) {
+            self.watching = None;
+        }
+    }
+
+    pub(crate) fn enlarge(&mut self, enlarged: Option<Enlarged>) {
+        self.leave_gallery_video();
+        self.enlarged = enlarged;
+    }
+
     pub(crate) fn video_state(
         &mut self,
         key: &FileKey,
+        at: Place,
         state: &MediaState,
         cx: &mut Context<Self>,
     ) {
-        let watched_here = self
-            .watching
-            .as_ref()
-            .is_some_and(|watching| watching.key == *key);
+        let watched_here = self.watching_at(key, at).is_some();
         let refused = match &state.status {
             MediaStatus::Starting | MediaStatus::Live => return,
             MediaStatus::Gone => None,
@@ -1036,12 +1071,12 @@ impl Conversation {
 
     pub(crate) fn enlarge_face(&mut self, account: u64, name: String, cx: &mut Context<Self>) {
         self.close_menu();
-        self.enlarged = Some(Enlarged::Face { account, name });
+        self.enlarge(Some(Enlarged::Face { account, name }));
         cx.notify();
     }
 
     pub(crate) fn open_in_files(&mut self, path: &str, cx: &mut Context<Self>) {
-        self.enlarged = None;
+        self.enlarge(None);
         match crate::links::file_link(&self.session.chain_id, path) {
             Some(url) => cx.host().open_link(&url),
             None => cx.host().log("no link to open: the session names no chain"),

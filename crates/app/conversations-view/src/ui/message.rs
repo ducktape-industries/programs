@@ -120,9 +120,7 @@ impl Seen {
                         .filter(|(refused, _)| *refused == key)
                         .map(|(_, sentence)| sentence.clone());
                     let watching_paused = chat
-                        .watching
-                        .as_ref()
-                        .filter(|watching| watching.key == key)
+                        .watching_at(&key, crate::attach::Place::Card)
                         .map(|watching| watching.paused);
                     let watch_refused = chat.watch_refused.get(&key).cloned();
                     FileSeen {
@@ -945,6 +943,7 @@ fn found_drawn(
         &sites,
         chat.host_draws_embeds,
         chat.shows.unwrap_or_default(),
+        chat.host_plays_videos,
     )
     .into_iter()
     .filter(|(_, piece)| !piece.drawn_by(whose.carded))
@@ -1417,9 +1416,16 @@ fn block_view(
                 .child(rich_line(id, spans, names, &chat.custom, found, cx, theme))
                 .into_any_element(),
         },
-        Block::Attachment(file) => {
-            crate::ui::attachment::view(chat, key, file, whose.holder, cx, theme, &design::POINTER)
-        }
+        Block::Attachment(file) => crate::ui::attachment::view(
+            chat,
+            key,
+            file,
+            whose.holder,
+            crate::attach::Place::Card,
+            cx,
+            theme,
+            &design::POINTER,
+        ),
         Block::Notice(notice) => div()
             .id(format!("{key}-notice"))
             .flex()

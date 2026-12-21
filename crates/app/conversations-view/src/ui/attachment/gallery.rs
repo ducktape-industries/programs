@@ -1,6 +1,6 @@
-//! Shared message thumbnails and image-gallery overlay.
-use crate::attach::Tile;
+//! Shared message thumbnails and the gallery overlay: pictures fitted and zoomed, videos played.
 use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step};
+use crate::attach::{Place, Tile};
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
 use conversations::message::Attachment;
@@ -50,6 +50,27 @@ pub(crate) fn view(
                             super::drawn(picture, thumbnail(), file.name.clone(), theme)
                                 .max_w_full()
                                 .id(format!("{key}/picture"))
+                                .into_any_element()
+                        }
+                        Tile::Video(poster) => {
+                            let file_key = (file.path.clone(), file.snapshot);
+                            let heard = cx.listener(
+                                move |chat: &mut Conversation, state: &MediaState, _, cx| {
+                                    chat.video_state(&file_key, Place::Card, state, cx)
+                                },
+                            );
+                            let still = view::video(
+                                ElementId::Name(format!("{key}/poster").into()),
+                                poster,
+                            )
+                            .paused(true)
+                            .on_state(heard)
+                            .size_full();
+                            div()
+                                .relative()
+                                .size_full()
+                                .child(still)
+                                .child(played(ladder, &theme))
                                 .into_any_element()
                         }
                         Tile::Opening => div()
@@ -117,6 +138,71 @@ pub(crate) fn view(
         .flex_col()
         .gap(design::space::XXS)
         .children(rows)
+        .into_any_element()
+}
+
+fn played(ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(design::icon("circle-play", ladder.icon).text_color(theme.foreground))
+}
+
+fn video(
+    chat: &Conversation,
+    file: &Attachment,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let key = (file.path.clone(), file.snapshot);
+    let watched = chat.watching_at(&key, Place::Gallery);
+    let poster = (watched.is_none() && !chat.watch_refused.contains_key(&key))
+        .then(|| chat.unwatched(file, Place::Gallery))
+        .flatten();
+    let Some(watching) = watched.or(poster.as_ref()) else {
+        let id = "chat-gallery/file".into();
+        return super::view(chat, id, file, None, Place::Gallery, cx, theme, ladder);
+    };
+    let heard = {
+        let key = key.clone();
+        cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
+            chat.video_state(&key, Place::Gallery, state, cx)
+        })
+    };
+    let press = {
+        let file = file.clone();
+        cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            match chat.watching_at(&key, Place::Gallery).is_some() {
+                true => chat.pause_or_resume_video(cx),
+                false => chat.watch_video(&file, Place::Gallery, cx),
+            }
+        })
+    };
+    let (piece, said) = match (watched.is_some(), watching.paused) {
+        (false, _) => ("chat-gallery/poster", words::PLAY),
+        (true, true) => ("chat-gallery/video", words::PLAY),
+        (true, false) => ("chat-gallery/video", words::PAUSE),
+    };
+    let screen = view::video(ElementId::Name(piece.into()), watching.file.clone())
+        .paused(watching.paused)
+        .on_state(heard)
+        .size_full();
+    div()
+        .id("chat-gallery/screen")
+        .relative()
+        .size_full()
+        .role(Role::Button)
+        .aria_label(said)
+        .focusable()
+        .on_click(press)
+        .child(screen)
+        .when(watching.paused, |screen| {
+            screen.child(played(ladder, theme))
+        })
         .into_any_element()
 }
 
@@ -307,15 +393,17 @@ pub(crate) fn whole(
     let shown = chat.shown_files.get(&(file.path.clone(), file.snapshot));
     let picture = shown.and_then(|s| s.picture.as_ref());
     let draw = picture.and_then(|p| gallery.draw(p.size));
-    let content = match picture {
-        Some(picture) => draw
+    let content = match (picture, chat.plays_video(file)) {
+        (Some(picture), _) => draw
             .as_ref()
             .map(|d| image(d, picture, file.name.clone(), *theme).into_any_element()),
-        None => Some(super::view(
+        (None, true) => Some(video(chat, file, cx, theme, ladder)),
+        (None, false) => Some(super::view(
             chat,
             "chat-gallery/file".into(),
             file,
             None,
+            Place::Gallery,
             cx,
             theme,
             ladder,
@@ -325,7 +413,7 @@ pub(crate) fn whole(
     let press =
         |action| cx.listener(move |chat, _: &ClickEvent, _, cx| chat.picture_action(action, cx));
     let close = cx.listener(|chat, _: &ClickEvent, _, cx| {
-        chat.enlarged = None;
+        chat.enlarge(None);
         cx.notify();
     });
     let bar = || {
@@ -344,7 +432,7 @@ pub(crate) fn whole(
             head.child(tool(
                 "chat-gallery/previous",
                 "chevron-left",
-                words::PREVIOUS_IMAGE,
+                words::PREVIOUS_FILE,
                 gallery.can_step(Step::Previous),
                 theme,
                 press(Action::Select(Step::Previous)),
@@ -357,7 +445,7 @@ pub(crate) fn whole(
             .child(tool(
                 "chat-gallery/next",
                 "chevron-right",
-                words::NEXT_IMAGE,
+                words::NEXT_FILE,
                 gallery.can_step(Step::Next),
                 theme,
                 press(Action::Select(Step::Next)),
@@ -413,7 +501,7 @@ pub(crate) fn whole(
     };
     let footer = bar()
         .flex_wrap()
-        .child(zoom)
+        .when(picture.is_some(), |footer| footer.child(zoom))
         .child(div().flex_1())
         .child(
             super::button("chat-gallery/save", words::SAVE, ladder, theme, save)
