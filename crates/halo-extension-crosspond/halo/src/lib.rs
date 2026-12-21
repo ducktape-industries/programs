@@ -16,7 +16,7 @@ pub mod versions {
     include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 }
 
-use abi::role::halo::{Arrived, Event};
+use abi::role::halo::{Arrived, Event, HOLD};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 pub const LANE: &str = "crosspond/relay";
@@ -54,6 +54,7 @@ impl Awaiting for CrosspondHalo {
                 Err(program::wrong_state(why))
             }
             Event::Head { .. } => {
+                ctx.call_raw(HOLD, Vec::new()).await?;
                 let spoke = carried::speak(&ctx).await;
                 let fetched = carried::carry(&ctx).await;
                 let relayed = relay::every_link(&ctx).await;

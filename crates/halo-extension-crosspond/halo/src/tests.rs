@@ -440,6 +440,21 @@ fn a_placed_relay_asks_a_programs_answer_through_the_query_host_call_not_a_row_r
     assert_eq!(asked.query, abi::encode(&speaking));
 }
 
+#[test]
+fn a_head_run_holds_the_placements_heads_before_it_asks_anything_else() {
+    let host = program::MockHost::default();
+    let exec = host.exec(program::MockHost::env("crosspond"));
+    let head = abi::role::halo::Event::Head {
+        since: 9,
+        height: 10,
+    };
+    let step = program::awaiting::start::<crate::CrosspondHalo>(exec, &abi::encode(&head));
+    assert!(matches!(step, program::awaiting::Step::Parked(_)));
+    let calls = host.take_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].target, abi::role::halo::HOLD);
+}
+
 struct Relays;
 
 impl program::Program for Relays {
