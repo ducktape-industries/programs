@@ -3707,19 +3707,19 @@ mod tests {
         assert!(control.on_click.is_none() && !control.focusable);
         assert_eq!(control.aria.disabled, Some(true));
         assert!(control.aria.busy);
-        let dot = lit_dot(&node).expect("the mark moves beside the label");
+        let circle = turning_glyph(&node).expect("the circle turns beside the label");
         assert_eq!(
-            look(dot, &styles).background,
-            Some(theme.primary_foreground.into())
+            look(circle, &styles).text.color,
+            Some(theme.primary_foreground)
         );
         assert_eq!(look(&node, &styles).background, Some(theme.primary.into()));
         let (node, styles) = busy(&POINTER);
         let control = interactivity(&node);
         assert!(control.on_click.is_none() && control.aria.busy);
-        let dot = lit_dot(&node).expect("the mark moves beside the label");
+        let circle = turning_glyph(&node).expect("the circle turns beside the label");
         assert_eq!(
-            look(dot, &styles).background,
-            Some(theme.primary_foreground.into())
+            look(circle, &styles).text.color,
+            Some(theme.primary_foreground)
         );
         assert_eq!(look(&node, &styles).background, Some(theme.faint.into()));
     }
@@ -3733,22 +3733,22 @@ mod tests {
         };
         let (idle, _) = row(false);
         assert!(interactivity(&idle).on_click.is_some());
-        assert!(lit_dot(&idle).is_none());
+        assert!(turning_glyph(&idle).is_none());
         let (busy, styles) = row(true);
         let control = interactivity(&busy);
         assert!(control.on_click.is_none() && !control.focusable && control.aria.busy);
-        let dot = lit_dot(&busy).expect("the mark moves beside the words");
-        assert_eq!(look(dot, &styles).background, Some(theme.danger.into()));
+        let circle = turning_glyph(&busy).expect("the circle turns beside the words");
+        assert_eq!(look(circle, &styles).text.color, Some(theme.danger));
     }
 
-    fn lit_dot(node: &wire::Node) -> Option<&wire::Node> {
+    fn turning_glyph(node: &wire::Node) -> Option<&wire::Node> {
         let repeats = node
             .interactivity()
             .and_then(|interactivity| interactivity.motion.as_ref())
             .is_some_and(|motion| motion.repeat.is_some());
         match repeats {
-            true => Some(node),
-            false => node.children().iter().find_map(lit_dot),
+            true => node.children().first(),
+            false => node.children().iter().find_map(turning_glyph),
         }
     }
 
