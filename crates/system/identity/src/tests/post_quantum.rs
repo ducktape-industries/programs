@@ -4,14 +4,18 @@ use super::{ALICE, create, get, proof, run, signed};
 use crate::{Admission, CONSENT_NAMESPACE, Consent, Op};
 
 const MLDSA: &[u8] = &[7; 1952];
+const SLHDSA: &[u8] = &[8; 48];
 const THIRD: &[u8] = b"alice-third-key";
 
 fn schemed() -> MockHost {
     let host = MockHost::default();
     host.borrow_mut().verifier = Some(Box::new(|scheme, key, namespace, message, signature| {
-        let held = match key == MLDSA {
-            true => Scheme::MlDsa65,
-            false => Scheme::Ed25519,
+        let held = if key == MLDSA {
+            Scheme::MlDsa65
+        } else if key == SLHDSA {
+            Scheme::SlhDsaSha2_192s
+        } else {
+            Scheme::Ed25519
         };
         scheme == held && signature == proof(namespace, message)
     }));
@@ -48,13 +52,14 @@ fn scheme_of(store: &MockHost, key: &[u8]) -> Option<Scheme> {
 }
 
 #[test]
-fn an_mldsa_key_joins_by_consent_and_consents_by_its_own_scheme() {
-    let store = schemed();
-    create(&store, ALICE, "Alice");
-    let joined = add(ALICE, MLDSA, Scheme::MlDsa65);
-    run(&store, &signed(&store, MLDSA), joined).unwrap();
-    assert_eq!(scheme_of(&store, MLDSA), Some(Scheme::MlDsa65));
-    let consented = add(MLDSA, THIRD, Scheme::Ed25519);
-    run(&store, &signed(&store, THIRD), consented).unwrap();
-    assert_eq!(scheme_of(&store, THIRD), Some(Scheme::Ed25519));
+fn a_post_quantum_key_joins_by_consent_and_consents_by_its_own_scheme() {
+    for (key, scheme) in [(MLDSA, Scheme::MlDsa65), (SLHDSA, Scheme::SlhDsaSha2_192s)] {
+        let store = schemed();
+        create(&store, ALICE, "Alice");
+        run(&store, &signed(&store, key), add(ALICE, key, scheme)).unwrap();
+        assert_eq!(scheme_of(&store, key), Some(scheme));
+        let consented = add(key, THIRD, Scheme::Ed25519);
+        run(&store, &signed(&store, THIRD), consented).unwrap();
+        assert_eq!(scheme_of(&store, THIRD), Some(Scheme::Ed25519));
+    }
 }

@@ -768,6 +768,11 @@
               5,
               "MlDsa65",
               "Scheme__MlDsa65"
+            ],
+            [
+              6,
+              "SlhDsaSha2_192s",
+              "Scheme__SlhDsaSha2_192s"
             ]
           ]
         }
@@ -807,6 +812,14 @@
     ],
     [
       "Scheme__Secp256r1",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Scheme__SlhDsaSha2_192s",
       {
         "struct": {
           "fields": "empty"

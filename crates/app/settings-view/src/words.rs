@@ -216,6 +216,7 @@ pub(crate) fn scheme_name(scheme: abi::Scheme) -> &'static str {
         abi::Scheme::Secp256r1 => "P-256",
         abi::Scheme::Bls12381 => "BLS12-381",
         abi::Scheme::MlDsa65 => "ML-DSA-65",
+        abi::Scheme::SlhDsaSha2_192s => "SLH-DSA-SHA2-192s",
     }
 }
 
