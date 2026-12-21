@@ -723,7 +723,8 @@ fn a_carriages_parts_fit_only_within_the_length_the_chain_asks_whatever_the_rela
     assert!(fits(0, 10, 10));
     assert!(fits(4, 6, 10));
     assert!(!fits(4, 7, 10));
-    assert!(!fits(usize::MAX, 1, u64::MAX));
+    assert!(fits(0, 0, 0));
+    assert!(!fits(0, 1, 0));
 }
 
 #[test]

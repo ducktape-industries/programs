@@ -10,4 +10,7 @@ the ones it knows; the writer's network keeps them as the link's `Letters` row a
 newest format both know, or nothing while there is none.
 
 The crate's test writes the next record with `RECORDS_WRITE=1` and refuses one that does not only
-append to the one before it.
+append to the one before it. A `Land` letter carries crosspond's whole `Op`, so every op the
+contract grows is a new format, appended: `002` is `001` with `Op::Written`. A relay that knows only
+`001` reads nothing stamped `002` and opens back naming `001`; a relay that knows both then writes
+it in `001`, which carries every op that crosses a link, since `Written` never does.
