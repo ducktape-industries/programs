@@ -147,8 +147,11 @@ system prompt rides as `systemInstruction`, `max_tokens` as `maxOutputTokens`, t
 `parametersJsonSchema`, `WebSearch` as `googleSearch` and `WebFetch` as `urlContext` (with
 `includeServerSideToolInvocations`), and a tool result as a `functionResponse` named for its call
 (its words under `output`, or `error` when it failed), its pictures as `inlineData` beside it.
-The model list is `/models?pageSize=1000`, the models that offer `generateContent`; a model's
-window is its `inputTokenLimit`.
+The model list is `/models?pageSize=1000`, the models that offer `generateContent` (image models
+marked `draws: true`); a model's window is its `inputTokenLimit`. `ServerTool::ImageGeneration`
+requests `responseModalities: ["IMAGE", "TEXT"]` with `imageConfig` (`aspectRatio`, `imageSize`,
+uppercase `background`), tags the base reference image and `input_image_mask` with `imageMetadata`
+(`BASE_IMAGE` / `MASK`), and folds non-thought `inlineData` parts into `Block::Image` (failing as `Class::Wire` when an image part names no media type).
 
 A chunk's thought text reads as reasoning, which never goes back. A `thoughtSignature` reads as a
 reasoning block of its own whose seal is `{"thoughtSignature": …}`, placed before the function call
@@ -178,11 +181,17 @@ login (`Credential::Login`), and `interactions` speaks for it: each turn and sum
 when it failed), the model's words as `model_output`, its calls as `function_call` and its signed
 reasoning as `thought` with its `signature` and summary. The system prompt rides as
 `system_instruction`, tools as `function` tools whose schema goes whole as `parameters`,
-`max_tokens` as `max_output_tokens`, thinking as `thinking_level` as for a key, with
-`thinking_summaries: auto`. Server tools are not sent.
+`max_tokens` as `max_output_tokens` when positive, thinking as `thinking_level` as for a key, with
+`thinking_summaries: auto`. `ServerTool::ImageGeneration` sets `response_format` (`type: image`,
+optional `mime_type`, `background`, `aspect_ratio`, `image_size`), tags the base reference image and
+`input_image_mask` with `image_metadata` annotations (`base_image` / `mask`), and
+`interactions::MODELS` includes `gemini-nano-banana-3` (`draws: true`). Other server tools are not
+sent. `Provider::default_image_model` and `adapt::image_turn_model` own each drawing provider's
+default and turn-model selection.
 
-The answer streams step events: `step.start`, `step.delta` (`text`, `thought_summary`,
-`thought_signature`, `arguments_delta`) and `step.stop` open, grow and end a block. A thought's
+The answer streams step events: `step.start`, `step.delta` (`text`, `image`, `thought_summary`,
+`thought_signature`, `arguments_delta`) and `step.stop` open, grow and end a block; image outputs
+fold into `Block::Image` (failing as `Class::Wire` when an image part names no media type). A thought's
 signature seals it as `{"thoughtSignature": …}`, which goes back as a key's does, only to the same
 model and account (`fit`); a model message whose calls carry none gets `google::SKIP_SIGNATURE` in
 a thought before them. `interaction.completed` ends the reply: `completed` (a tool use where a call

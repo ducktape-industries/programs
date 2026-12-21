@@ -994,23 +994,24 @@ custody wait; a refused commit leaves the file as it was. A list refusal leaves 
 file write in place. The chunk rule is the existing one, so this changes no consensus rule.
 
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
-the call asks the one pool's `openai` accounts through program `ducktape-industries/model`: it asks them for their
-models (the harness wire's `GET /models`), then sends one turn, preferring the account the list's
-answer names (its `x-harness-account`), on the model that catalog ranks highest (the first with a `priority`), whose only
-tool is model-wire's `ImageGeneration`, each delivered whole (`Run::Model`). The call's options
-(size, quality, background, action, model, moderation, input_fidelity, output_format,
-output_compression) go to that tool as given, each optional. The Codex adapter in model-wire
-uses `gpt-image-2.5-flare` when the caller omits the image `model`. This never changes the
-turn's model. The call's `references` and `mask` are
-files paths read as the agent at the call's `snapshot` before anything is asked, each sent as
-the file holds it: the references as images ahead of the prompt, the mask as the tool's
-`input_image_mask`; one that is not a png, jpeg, gif or webp fails the call naming it. A list that is refused or ranks no model (a key's
-`/v1/models` ranks none) fails the call naming the service; a failed turn, or a reply with no image, fails it in the model's words. The model node keeps the drawn image as files chunk
-blobs, held as its bundle before it answers, and the reply's `Kept` block names them
-(model-wire README); harness commits those chunks as the agent at
-`/shared/images/<UTC date>/<first chunk id, 16 hex>.<the reply's media subtype>` (png unless
-another format was asked), and the result is
-`{path, snapshot, name, size, content_type, revised_prompt, model}`, `model` the turn's. The image never rides an
+the call selects an image-drawing provider (`provider` when given; else the calling conversation's
+provider if it draws and is available in `ducktape-industries/model`, else the first available
+drawing provider in `Provider::ALL`), asks that provider's pool for its models (`GET /models`),
+resolves the turn model through `model_wire::adapt::image_turn_model` (preferring the answering
+account from `x-harness-account` for the drawing turn), and sends one turn carrying model-wire's
+`ImageGeneration`, delivered whole (`Run::Model`). `Provider::default_image_model` owns each drawing
+provider's default model; harness has no provider-specific image branches. The call's options
+(provider, size, aspect_ratio, quality, background, action, model, moderation, input_fidelity,
+output_format, output_compression) go to that tool as given, each optional. The call's `references`
+and `mask` are files paths read as the agent at the call's `snapshot` before anything is asked, each
+sent as the file holds it: the references as images ahead of the prompt, the mask as the tool's
+`input_image_mask`; one that is not a png, jpeg, gif or webp fails the call naming it. A list that
+is refused or offers no drawing model fails the call naming the service; a failed turn, or a reply
+with no image, fails it in the model's words. The model node keeps the drawn image as files chunk
+blobs, held as its bundle before it answers, and the reply's `Kept` block names them (model-wire
+README); harness commits those chunks as the agent at
+`/shared/images/<UTC date>/<first chunk id, 16 hex>.<the reply's media subtype>`, and the result is
+`{path, snapshot, name, size, content_type, revised_prompt, provider, model}`, `model` the turn's. The image never rides an
 op: a reply that carries its bytes (`Image`) fails the call naming it.
 
 CurrentWork selects only running tool calls before applying its single-current-tool slice.

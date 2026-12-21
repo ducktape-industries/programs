@@ -329,3 +329,115 @@ fn the_list_offers_the_generating_models_and_a_model_reads_its_window() {
     assert_eq!(head.target, "/models/gemini-4-argon");
     assert_eq!(head.method, "GET");
 }
+
+#[test]
+fn google_generate_content_image_generation_skips_thought_images_and_tags_mask() {
+    use model_wire::{Image, ImageMask, Offered, ServerTool};
+    let request = Request {
+        model: google::DEFAULT_IMAGE_MODEL.into(),
+        messages: vec![Message::User {
+            blocks: vec![
+                UserBlock::Image {
+                    media: "image/png".into(),
+                    data: "AAAA".into(),
+                },
+                UserBlock::Text {
+                    text: "Draw a duck.".into(),
+                },
+            ],
+        }],
+        server_tools: vec![ServerTool::ImageGeneration(Box::new(Image {
+            size: Some("1024x1024".into()),
+            background: Some("opaque".into()),
+            input_image_mask: Some(ImageMask {
+                media: "image/png".into(),
+                data: "MMMM".into(),
+            }),
+            ..Image::default()
+        }))],
+        ..Request::default()
+    };
+    let sent = google::body(&request);
+    assert!(sent["generationConfig"].get("maxOutputTokens").is_none());
+    assert_eq!(
+        sent["generationConfig"]["responseModalities"],
+        json!(["IMAGE", "TEXT"])
+    );
+    assert_eq!(
+        sent["generationConfig"]["imageConfig"],
+        json!({ "aspectRatio": "1:1", "background": "OPAQUE" })
+    );
+    let parts = sent["contents"][0]["parts"].as_array().unwrap();
+    assert_eq!(
+        parts[0]["imageMetadata"],
+        json!({ "referenceType": "BASE_IMAGE" })
+    );
+    assert_eq!(
+        parts[2]["imageMetadata"],
+        json!({ "referenceType": "MASK" })
+    );
+
+    let events = folded(&[chunk(
+        json!([
+            { "inlineData": { "mimeType": "image/png", "data": "SKIP" }, "thought": true },
+            { "inlineData": { "mimeType": "image/png", "data": "iVBORw0KGgo=" } },
+        ]),
+        Some("STOP"),
+    )]);
+    let opened_image = events.iter().find_map(|event| match event {
+        Event::Block {
+            block: Block::Image { data, .. },
+            ..
+        } => Some(data.as_str()),
+        _ => None,
+    });
+    assert_eq!(opened_image, Some(""));
+    let r = reply(&events);
+    let images: Vec<&str> = r
+        .said
+        .iter()
+        .filter_map(|block| match block {
+            Block::Image { data, .. } => Some(data.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(images, vec!["iVBORw0KGgo="]);
+
+    let offered = vec![
+        Offered {
+            id: "gemini-2.5-flash-image".into(),
+            name: "Nano Banana".into(),
+            priority: None,
+            draws: true,
+        },
+        Offered {
+            id: google::DEFAULT_IMAGE_MODEL.into(),
+            name: "Nano Banana 3".into(),
+            priority: None,
+            draws: true,
+        },
+    ];
+    assert_eq!(
+        adapt::image_turn_model(Provider::Google, &offered, None).unwrap(),
+        google::DEFAULT_IMAGE_MODEL
+    );
+}
+
+#[test]
+fn an_image_part_without_a_media_type_fails_as_wire_error() {
+    let events = folded(&[chunk(
+        json!([{ "inlineData": { "data": "iVBORw0KGgo=" } }]),
+        Some("STOP"),
+    )]);
+    let ends: Vec<&Event> = events.iter().filter(|event| event.ends()).collect();
+    assert_eq!(ends.len(), 1);
+    let Some(Event::Failed(failure)) = ends.first() else {
+        panic!("expected failure: {events:?}");
+    };
+    assert_eq!(failure.class, Class::Wire);
+    assert!(
+        failure.message.contains("media type"),
+        "{}",
+        failure.message
+    );
+}

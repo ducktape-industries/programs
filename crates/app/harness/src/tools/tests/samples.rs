@@ -124,6 +124,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             vec![
                 json!({ "prompt": "a duck's \"pond\" at dusk\n🦆" }),
                 json!({ "prompt": PROSE, "size": "1024x1024", "quality": "high", "background": null }),
+                json!({ "prompt": "a duck", "provider": "google", "aspect_ratio": "16:9", "size": "2K" }),
             ],
         ),
         (

@@ -81,6 +81,7 @@ fn every_option_asked_reaches_the_image_tool_and_the_mask_goes_as_a_data_url() {
             media: "image/png".into(),
             data: "iVBORw0KGgo=".into(),
         }),
+        ..Image::default()
     }));
     let tool = json!({
         "type": "image_generation",

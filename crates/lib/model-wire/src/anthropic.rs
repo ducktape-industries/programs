@@ -61,6 +61,7 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
             id,
             name,
             priority: None,
+            draws: false,
         })
     });
     Some(offered.collect())

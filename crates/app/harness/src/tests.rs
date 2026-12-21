@@ -622,6 +622,7 @@ fn base_of(provider: &str) -> &'static str {
     match provider {
         model_wire::anthropic::PROVIDER => "https://api.anthropic.com",
         model_wire::codex::PROVIDER => "https://api.openai.com",
+        model_wire::google::PROVIDER => model_wire::google::BASE,
         other => panic!("model serves no provider {other}"),
     }
 }

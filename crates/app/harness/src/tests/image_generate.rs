@@ -104,7 +104,7 @@ fn content_of(chain: &MockChain, path: &str) -> Vec<u8> {
 }
 
 #[test]
-fn the_image_tool_tells_the_agent_which_model_codex_uses_when_omitted() {
+fn the_image_tool_schema_lists_each_drawing_provider_and_its_default_model() {
     let world = world();
     world.opened("draw", "draw a duck", Some(WINDOW));
     let (row, _) = open_request(&world.chain);
@@ -115,9 +115,17 @@ fn the_image_tool_tells_the_agent_which_model_codex_uses_when_omitted() {
         .iter()
         .find(|tool| tool["name"] == "image_generate")
         .unwrap();
-    let description = &tool["input_schema"]["properties"]["model"]["description"];
-    let default = format!("{} if omitted", codex::DEFAULT_IMAGE_MODEL);
-    assert!(description.as_str().unwrap().contains(&default));
+    let props = &tool["input_schema"]["properties"];
+    let provider_desc = props["provider"]["description"].as_str().unwrap();
+    let model_desc = props["model"]["description"].as_str().unwrap();
+    assert!(props["aspect_ratio"].is_object());
+    for provider in model_wire::adapt::Provider::ALL {
+        let Some(default_model) = provider.default_image_model() else {
+            continue;
+        };
+        assert!(provider_desc.contains(provider.word()), "{provider_desc}");
+        assert!(model_desc.contains(default_model), "{model_desc}");
+    }
 }
 
 #[test]
@@ -277,6 +285,7 @@ fn every_option_asked_reaches_the_drawing_turn_with_the_references_ahead_of_the_
             media: "image/png".into(),
             data: base64_of(PNG),
         }),
+        ..model_wire::Image::default()
     };
     assert_eq!(
         turn.server_tools,
@@ -362,4 +371,107 @@ fn the_drawing_asks_the_account_whose_catalog_named_its_model() {
         drawing.ask.account, lister,
         "the drawing asks the account that listed its model, not the one used longest ago"
     );
+}
+
+#[test]
+fn google_provider_picks_nano_banana_3_and_commits_the_kept_image() {
+    let world = world();
+    let chain = &world.chain;
+    holds_account(chain, model_wire::google::PROVIDER, "ultra-1", false);
+    let thread = world.opened("draw", "draw with google", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use(
+            "draw-g",
+            "image_generate",
+            json!({ "prompt": "a duck", "provider": "google", "aspect_ratio": "1:1" })
+        )]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "draw-g");
+    let listing = the_open_ask(chain, thread);
+    assert_eq!(listing.ask.provider, model_wire::google::PROVIDER);
+    assert_eq!(listing.ask.head.target, model_wire::LISTED);
+    chain.at(5, 0);
+    let models = json!([
+        { "id": "gemini-4-neon", "name": "Gemini Neon" },
+        { "id": "gemini-nano-banana-3", "name": "Gemini Nano Banana 3", "draws": true },
+    ]);
+    answer_raw(chain, &listing, Answer::Output(response(200, models)));
+    let drawing = the_open_ask(chain, thread);
+    assert_eq!(drawing.ask.provider, model_wire::google::PROVIDER);
+    assert_eq!(drawing.ask.head.target, model_wire::TURN);
+    let turn: model_wire::Request = serde_json::from_value(body(chain, &drawing)).unwrap();
+    assert_eq!(turn.model, model_wire::google::DEFAULT_IMAGE_MODEL);
+
+    let chunk = chain.put_blob(files::CHUNK, PNG.to_vec()).unwrap();
+    let kept = Block::Kept {
+        media: "image/png".into(),
+        chunks: vec![abi::hex(chunk.digest())],
+        size: PNG.len() as u64,
+        revised_prompt: String::new(),
+    };
+    let reply = Event::Reply(model_wire::Reply {
+        model: model_wire::google::DEFAULT_IMAGE_MODEL.into(),
+        lane: Lane::of(
+            model_wire::google::PROVIDER,
+            model_wire::google::DEFAULT_IMAGE_MODEL,
+        ),
+        said: vec![kept],
+        stop: Stop::EndTurn,
+        usage: model_wire::Usage::default(),
+        prompt: None,
+        context: None,
+        stop_details: None,
+    });
+    chain.at(6, 0);
+    answer_raw(chain, &drawing, Answer::Output(streamed(&[reply])));
+    let (text, failed) = result_of(chain, thread, "draw-g");
+    assert!(!failed, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(result["provider"], model_wire::google::PROVIDER);
+    assert_eq!(result["model"], model_wire::google::DEFAULT_IMAGE_MODEL);
+    assert_eq!(content_of(chain, result["path"].as_str().unwrap()), PNG);
+}
+
+#[test]
+fn an_unsupported_image_provider_fails_explicitly() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = called_with(
+        &world,
+        "draw-bad",
+        json!({ "prompt": "a duck", "provider": "anthropic" }),
+    );
+    let (text, failed) = result_of(chain, thread, "draw-bad");
+    assert!(failed, "{text}");
+    assert!(
+        text.contains("provider anthropic does not support image generation"),
+        "{text}"
+    );
+}
+
+#[test]
+fn omitting_provider_picks_the_available_drawing_provider_when_only_google_is_held() {
+    let world = world();
+    let chain = &world.chain;
+    holds_account(chain, model_wire::google::PROVIDER, "ultra-1", false);
+    let thread = world.opened("draw", "draw with auto provider", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use(
+            "draw-auto",
+            "image_generate",
+            json!({ "prompt": "a duck" })
+        )]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "draw-auto");
+    let listing = the_open_ask(chain, thread);
+    assert_eq!(listing.ask.provider, model_wire::google::PROVIDER);
+    assert_eq!(listing.ask.head.target, model_wire::LISTED);
 }

@@ -15,6 +15,7 @@ pub const HOST: &str = "generativelanguage.googleapis.com";
 pub const BASE: &str = "https://generativelanguage.googleapis.com/v1beta";
 pub const KEY_HEADER: &str = "x-goog-api-key";
 pub const LISTED: &str = "/models?pageSize=1000";
+pub const DEFAULT_IMAGE_MODEL: &str = "gemini-nano-banana-3";
 pub const SKIP_SIGNATURE: &str = "skip_thought_signature_validator";
 pub const MADE_ID: &str = "gemini-call-";
 const RETRY_AFTER: &str = "retry-after";
@@ -40,6 +41,57 @@ pub(crate) fn bare(model: &str) -> &str {
     model.strip_prefix("models/").unwrap_or(model)
 }
 
+pub(crate) fn draws_model(id: &str) -> bool {
+    id.contains("nano-banana") || id.contains("image")
+}
+
+pub(crate) fn image_block(
+    media: Option<&str>,
+    data: Option<&str>,
+) -> Option<Result<Block, Failure>> {
+    let data = data.filter(|data| !data.is_empty())?;
+    let Some(media) = media.filter(|media| !media.is_empty()) else {
+        return Some(Err(Failure::new(
+            Class::Wire,
+            "the model's image part named no media type",
+        )));
+    };
+    Some(Ok(Block::Image {
+        media: media.to_owned(),
+        data: data.to_owned(),
+        revised_prompt: String::new(),
+    }))
+}
+
+pub(crate) fn image_mime(format: Option<&str>) -> Option<&'static str> {
+    match format {
+        Some("png") => Some("image/png"),
+        Some("jpeg" | "jpg") => Some("image/jpeg"),
+        Some("webp") => Some("image/webp"),
+        _ => None,
+    }
+}
+
+pub(crate) fn image_size(size: Option<&str>) -> Option<String> {
+    let size = size?;
+    match size.to_ascii_uppercase().as_str() {
+        "1K" | "2K" | "4K" | "8K" => Some(size.to_ascii_uppercase()),
+        _ => None,
+    }
+}
+
+pub(crate) fn image_aspect_ratio(aspect_ratio: Option<&str>, size: Option<&str>) -> Option<String> {
+    if let Some(ratio) = aspect_ratio.filter(|ratio| !ratio.is_empty()) {
+        return Some(ratio.to_owned());
+    }
+    match size? {
+        "1024x1024" => Some("1:1".to_owned()),
+        "1024x1536" => Some("2:3".to_owned()),
+        "1536x1024" => Some("3:2".to_owned()),
+        _ => None,
+    }
+}
+
 pub fn turn_path(model: &str) -> String {
     format!("/models/{}:streamGenerateContent?alt=sse", bare(model))
 }
@@ -62,10 +114,12 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
     let offered = rows.iter().filter(generates).filter_map(|row| {
         let id = bare(row.get("name")?.as_str()?).to_owned();
         let name = row["displayName"].as_str().unwrap_or(&id).to_owned();
+        let draws = draws_model(&id);
         Some(Offered {
             id,
             name,
             priority: None,
+            draws,
         })
     });
     Some(offered.collect())
@@ -273,12 +327,60 @@ pub fn body(request: &Request) -> Value {
     if let Some(asked) = request.thinking {
         thinking["thinkingLevel"] = json!(level(asked));
     }
+    let image_asked = request.server_tools.iter().find_map(|tool| match tool {
+        ServerTool::ImageGeneration(image) => Some(image.as_ref()),
+        _ => None,
+    });
+    if let Some(mask) = image_asked.and_then(|image| image.input_image_mask.as_ref()) {
+        let base_part = contents
+            .last_mut()
+            .filter(|content| content["role"] == "user")
+            .and_then(|content| content["parts"].as_array_mut())
+            .and_then(|parts| {
+                parts
+                    .iter_mut()
+                    .find(|part| part.get("inlineData").is_some())
+            });
+        if let Some(base) = base_part {
+            base["imageMetadata"] = json!({ "referenceType": "BASE_IMAGE" });
+        }
+        push_content(
+            &mut contents,
+            "user",
+            vec![json!({
+                "inlineData": { "mimeType": mask.media, "data": mask.data },
+                "imageMetadata": { "referenceType": "MASK" },
+            })],
+        );
+    }
+    let mut generation = json!({ "thinkingConfig": thinking });
+    if request.max_tokens > 0 {
+        generation["maxOutputTokens"] = json!(request.max_tokens);
+    }
+    if let Some(asked) = image_asked {
+        generation["responseModalities"] = json!(["IMAGE", "TEXT"]);
+        let mut image_config = serde_json::Map::new();
+        if let Some(ratio) =
+            image_aspect_ratio(asked.aspect_ratio.as_deref(), asked.size.as_deref())
+        {
+            image_config.insert("aspectRatio".to_owned(), json!(ratio));
+        }
+        if let Some(size) = image_size(asked.size.as_deref()) {
+            image_config.insert("imageSize".to_owned(), json!(size));
+        }
+        if let Some(background) = &asked.background {
+            image_config.insert(
+                "background".to_owned(),
+                json!(background.to_ascii_uppercase()),
+            );
+        }
+        if !image_config.is_empty() {
+            generation["imageConfig"] = Value::Object(image_config);
+        }
+    }
     let mut body = json!({
         "contents": contents,
-        "generationConfig": {
-            "maxOutputTokens": request.max_tokens,
-            "thinkingConfig": thinking,
-        },
+        "generationConfig": generation,
     });
     let system: Vec<Value> = request
         .system
@@ -427,6 +529,9 @@ impl Fold {
             .flatten()
         {
             events.extend(self.part(part));
+            if events.iter().any(Event::ends) {
+                return events;
+            }
         }
         if let Some(reason) = candidate["finishReason"].as_str() {
             events.extend(self.close());
@@ -472,6 +577,18 @@ impl Fold {
         }
         events.extend(self.close());
         let is_server_part = SERVER_PARTS.iter().any(|key| part.get(key).is_some());
+        let is_thought = part["thought"].as_bool() == Some(true);
+        let inline = &part["inlineData"];
+        let image = (!is_thought)
+            .then(|| image_block(inline["mimeType"].as_str(), inline["data"].as_str()))
+            .flatten();
+        if let Some(image) = image {
+            match image {
+                Ok(block) => events.extend(self.whole(block)),
+                Err(failure) => events.push(Event::Failed(failure)),
+            }
+            return events;
+        }
         if is_server_part {
             let sealed = part.to_string();
             events.extend(self.whole(Block::ServerToolResult { sealed }));
@@ -565,6 +682,11 @@ impl Fold {
             Block::Reasoning { text, .. } => Block::Reasoning {
                 text: text.clone(),
                 sealed: None,
+            },
+            Block::Image { media, .. } => Block::Image {
+                media: media.clone(),
+                data: String::new(),
+                revised_prompt: String::new(),
             },
             other => other.clone(),
         };

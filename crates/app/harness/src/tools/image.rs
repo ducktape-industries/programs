@@ -1,6 +1,6 @@
 //! `image_view` shows the model an image file of `files` at a snapshot, scaled off the block path;
-//! `image_generate` asks the openai pool for its models and has the account that listed them draw
-//! with its image tool on the first it ranks, as harness, committing the kept chunks.
+//! `image_generate` asks an image-drawing provider in the model pool for its models and has it
+//! draw one image, as harness, committing the kept chunks.
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found};
@@ -8,6 +8,7 @@ use abi::role::halo::http::{self, Response};
 use base64::Engine;
 use files::{Change, Content, EntryInfo, Node, Query, Reply};
 use identity_contract::AccountNumber;
+use model_wire::adapt::{self, Provider};
 use model_wire::{Block, ImageMask, Message, Offered, ServerTool, Target, UserBlock};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -91,14 +92,17 @@ impl Tool for View {
     }
 }
 
-const DRAW: &str = "Draw the image the user describes with the image generation tool, once, as described. Answer with nothing else.";
+const DRAW: &str =
+    "Draw the image the user describes, once, as described. Answer with nothing else.";
 const IMAGES: &str = "/shared/images";
 const DAY_MS: u64 = 86_400_000;
 
 #[derive(Deserialize)]
 pub(crate) struct GenerateArgs {
     prompt: String,
+    provider: Option<String>,
     size: Option<String>,
+    aspect_ratio: Option<String>,
     quality: Option<String>,
     background: Option<String>,
     action: Option<String>,
@@ -122,25 +126,40 @@ pub(crate) struct Generate;
 
 impl Tool for Generate {
     const NAME: &'static str = "image_generate";
-    const DESCRIPTION: &'static str = "Make one image from a text prompt, optionally from reference images and a mask, drawn by the image tool of the Codex account harness's openai route names first, on the model that account's catalog ranks highest. The Codex adapter supplies the image model and output format when omitted. Other omitted options keep the provider's defaults. A value the provider refuses fails the call with its message. The image is committed to files as you under /shared/images/<date>/, named by the format it came in (PNG unless asked), and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
+    const DESCRIPTION: &'static str = "Make one image from a text prompt, optionally from reference images and a mask, through any image-drawing provider in the network's model pool. When provider is omitted, harness prefers the calling conversation's provider if it draws images and is available, else the first available image-drawing provider in the pool. When model is omitted, the provider's adapter supplies its default image model. Omitted options keep the provider's defaults; a value the provider refuses fails the call with its message. The image is committed to files as you under /shared/images/<date>/, named by the format the provider answered, and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt, provider and model.";
     const WRITES: bool = true;
     type Args = GenerateArgs;
 
     fn schema() -> Value {
+        let providers: Vec<&str> = Provider::ALL
+            .iter()
+            .filter(|provider| provider.draws_images())
+            .map(|provider| provider.word())
+            .collect();
+        let defaults: Vec<String> = Provider::ALL
+            .iter()
+            .filter_map(|provider| {
+                provider
+                    .default_image_model()
+                    .map(|model| format!("{model} on {}", provider.word()))
+            })
+            .collect();
         object(
             json!({
                 "prompt": { "type": "string", "description": "what to draw: subject, style, composition, any text it must show" },
-                "size": { "type": "string", "description": "auto, 1024x1024, 1024x1536 or 1536x1024; a hint the model may override" },
+                "provider": { "type": "string", "description": format!("the model pool provider that draws ({}); omitted, prefers the calling conversation's provider if it draws and is available, else the first available drawing provider", providers.join(", ")) },
+                "size": { "type": "string", "description": "size or resolution: 1024x1024, 1024x1536, 1536x1024, auto, or 1K/2K/4K/8K" },
+                "aspect_ratio": { "type": "string", "description": "aspect ratio for providers that take one, such as 1:1, 16:9, 3:4 or 4:3" },
                 "quality": { "type": "string", "description": "auto, low, medium or high; high takes longer" },
                 "background": { "type": "string", "description": "auto, opaque or transparent" },
                 "action": { "type": "string", "description": "generate, edit or auto: draw anew or edit the references; the tool decides if omitted" },
-                "model": { "type": "string", "description": format!("the image model that draws; {} if omitted (the turn's model is chosen separately)", model_wire::codex::DEFAULT_IMAGE_MODEL) },
+                "model": { "type": "string", "description": format!("the image model that draws ({}); omitted, uses the provider's default", defaults.join(", ")) },
                 "moderation": { "type": "string", "description": "auto or low" },
                 "input_fidelity": { "type": "string", "description": "high or low: how closely an edit keeps the references' details" },
-                "output_format": { "type": "string", "description": "png, jpeg or webp; the file is named by it; png if omitted" },
+                "output_format": { "type": "string", "description": "png, jpeg or webp; the file is named by the format returned" },
                 "output_compression": { "type": "integer", "description": "0-100, how much a jpeg or webp is compressed" },
                 "references": { "type": "array", "items": { "type": "string" }, "description": "absolute files paths of png, jpeg, gif or webp images to draw from or edit, read as you and sent ahead of the prompt" },
-                "mask": { "type": "string", "description": "an absolute files path of a png whose transparent area is where an edit of the first reference draws" },
+                "mask": { "type": "string", "description": "an absolute files path of a mask png for editing the first reference" },
                 "snapshot": snapshot_schema(),
             }),
             &["prompt"],
@@ -149,7 +168,8 @@ impl Tool for Generate {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs) -> Result<Run, Error> {
         let given = given(ctx, seat.agent, &args)?;
-        let service = model_wire::codex::PROVIDER.to_owned();
+        let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
+        let service = provider.word().to_owned();
         let request = model::Op::Request {
             provider: service.clone(),
             prefer: None,
@@ -164,8 +184,8 @@ impl Tool for Generate {
         };
         let line = held_for(seat.thread, seat.call);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
-            let model = turn_model(&service, output)?;
-            drawing(ctx, service, model, line, args, given)
+            let (model, prefer) = turn_model(provider, output, args.model.as_deref())?;
+            drawing(ctx, service, prefer, model, line, args, given)
         };
         Ok(Run::Model {
             request,
@@ -174,8 +194,60 @@ impl Tool for Generate {
     }
 }
 
-// the model the answering account's catalog ranks highest, else why there is none
-fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
+fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Provider, Error> {
+    if let Some(name) = asked {
+        let Some(provider) = Provider::named(name).filter(|provider| provider.draws_images())
+        else {
+            return Err(invalid(format!(
+                "no image was drawn: provider {name} does not support image generation"
+            )));
+        };
+        return Ok(provider);
+    }
+    let mut candidates = Vec::new();
+    let thread_provider = crate::state::MODEL_KEPT
+        .get(ctx, &seat.thread)?
+        .and_then(|kept| Provider::named(&kept.provider))
+        .filter(|provider| provider.draws_images());
+    if let Some(provider) = thread_provider {
+        candidates.push(provider);
+    }
+    for provider in Provider::ALL {
+        let added = provider.draws_images() && !candidates.contains(&provider);
+        if added {
+            candidates.push(provider);
+        }
+    }
+    for &provider in &candidates {
+        if provider_available(ctx, seat.agent, provider.word())? {
+            return Ok(provider);
+        }
+    }
+    candidates
+        .into_iter()
+        .next()
+        .ok_or_else(|| invalid("no image was drawn: no provider supports image generation"))
+}
+
+fn provider_available(ctx: &ExecCtx, agent: AccountNumber, provider: &str) -> Result<bool, Error> {
+    let ask = model::Query::Availability {
+        provider: provider.to_owned(),
+        usage: model::UsageCheck::Known,
+    };
+    let reply =
+        crate::readers::query::<model::Query, model::Reply>(ctx, agent, model::PROGRAM, &ask)?;
+    Ok(matches!(
+        reply,
+        model::Reply::Availability(model::Availability::Available(count)) if count > 0
+    ))
+}
+
+fn turn_model(
+    provider: Provider,
+    output: &[u8],
+    asked_model: Option<&str>,
+) -> Result<(String, Option<String>), Error> {
+    let service = provider.word();
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     if response.status != 200 {
         let said = String::from_utf8_lossy(&response.body);
@@ -189,15 +261,10 @@ fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
             "no image was drawn: {service}'s list of models does not read: {error}"
         ))
     })?;
-    let ranked = offered
-        .into_iter()
-        .find(|offered| offered.priority.is_some());
-    let Some(first) = ranked else {
-        return Err(invalid(format!(
-            "no image was drawn: {service} ranks none of its models to draw with"
-        )));
-    };
-    Ok(first.id)
+    let model = adapt::image_turn_model(provider, &offered, asked_model)
+        .map_err(|why| invalid(format!("no image was drawn: {why}")))?;
+    let prefer = model_wire::budget::Budget::read(&response.headers).account;
+    Ok((model, prefer))
 }
 
 fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Given, Error> {
@@ -238,6 +305,7 @@ fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Giv
 fn drawing(
     ctx: &ExecCtx,
     service: String,
+    prefer: Option<String>,
     model: String,
     line: Vec<u8>,
     args: GenerateArgs,
@@ -245,6 +313,7 @@ fn drawing(
 ) -> Result<Run, Error> {
     let image = model_wire::Image {
         size: args.size,
+        aspect_ratio: args.aspect_ratio,
         quality: args.quality,
         background: args.background,
         action: args.action,
@@ -269,14 +338,14 @@ fn drawing(
     let line = [line.as_slice(), b"turn"].concat();
     let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
     let request = model::Op::Request {
-        provider: service,
-        prefer: None,
+        provider: service.clone(),
+        prefer,
         head: crate::wire::turn_head(Wire::Harness),
         body: vec![part],
         delivery: model::Delivery::Whole,
         wait: None,
     };
-    let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, model);
+    let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, service, model);
     Ok(Run::Model {
         request,
         then: Box::new(then),
@@ -350,7 +419,7 @@ fn chunk_id(chunk: &str) -> Result<BlobId, Error> {
     Ok(BlobId::Sha256(digest))
 }
 
-fn committed(ctx: &ExecCtx, output: &[u8], model: String) -> Result<Run, Error> {
+fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> Result<Run, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     let drawn = drawn(&response)?;
     let size = drawn.size;
@@ -388,6 +457,7 @@ fn committed(ctx: &ExecCtx, output: &[u8], model: String) -> Result<Run, Error> 
         "size": size,
         "content_type": drawn.media,
         "revised_prompt": drawn.revised_prompt,
+        "provider": provider,
         "model": model,
     });
     let read = move |output: &[u8]| {

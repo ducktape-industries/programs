@@ -277,3 +277,108 @@ fn a_plan_logins_models_are_answered_without_asking() {
         None
     );
 }
+
+#[test]
+fn google_image_generation_builds_response_format_mask_annotations_and_folds_image_events() {
+    use model_wire::{Image, ImageMask, ServerTool};
+    let request = Request {
+        model: google::DEFAULT_IMAGE_MODEL.into(),
+        messages: vec![Message::User {
+            blocks: vec![
+                UserBlock::Image {
+                    media: "image/png".into(),
+                    data: "AAAA".into(),
+                },
+                UserBlock::Text {
+                    text: "Draw a rubber duck.".into(),
+                },
+            ],
+        }],
+        server_tools: vec![ServerTool::ImageGeneration(Box::new(Image {
+            size: Some("2K".into()),
+            aspect_ratio: Some("16:9".into()),
+            background: Some("transparent".into()),
+            output_format: Some("png".into()),
+            input_image_mask: Some(ImageMask {
+                media: "image/png".into(),
+                data: "MMMM".into(),
+            }),
+            ..Image::default()
+        }))],
+        ..Request::default()
+    };
+    let body = interactions::body(&request);
+    assert_eq!(body["model"], google::DEFAULT_IMAGE_MODEL);
+    assert!(body["generation_config"].get("max_output_tokens").is_none());
+    assert_eq!(
+        body["response_format"],
+        json!({
+            "type": "image",
+            "mime_type": "image/png",
+            "background": "transparent",
+            "aspect_ratio": "16:9",
+            "image_size": "2K",
+        })
+    );
+    let content = body["input"][0]["content"].as_array().unwrap();
+    assert_eq!(
+        content[0]["annotations"],
+        json!([{ "type": "image_metadata", "reference_type": "base_image" }])
+    );
+    assert_eq!(
+        content[2]["annotations"],
+        json!([{ "type": "image_metadata", "reference_type": "mask" }])
+    );
+
+    let events = folded(&[
+        json!({ "event_type": "step.start", "index": 0, "step": { "type": "model_output" } }),
+        json!({
+            "event_type": "step.delta",
+            "index": 0,
+            "delta": { "type": "image", "mime_type": "image/png", "data": "iVBORw0KGgo=" }
+        }),
+        json!({ "event_type": "step.stop", "index": 0 }),
+        completed("completed"),
+    ]);
+    let opened_image = events.iter().find_map(|event| match event {
+        Event::Block {
+            block: Block::Image { data, .. },
+            ..
+        } => Some(data.as_str()),
+        _ => None,
+    });
+    assert_eq!(opened_image, Some(""));
+    let r = reply(&events);
+    assert!(r.said.iter().any(|block| matches!(
+        block,
+        Block::Image { media, data, .. } if media == "image/png" && data == "iVBORw0KGgo="
+    )));
+
+    let offered = interactions::offered();
+    let chosen = adapt::image_turn_model(Provider::Google, &offered, None).unwrap();
+    assert_eq!(chosen, google::DEFAULT_IMAGE_MODEL);
+}
+
+#[test]
+fn an_image_delta_without_a_media_type_fails_as_wire_error() {
+    let events = folded(&[
+        json!({ "event_type": "step.start", "index": 0, "step": { "type": "model_output" } }),
+        json!({
+            "event_type": "step.delta",
+            "index": 0,
+            "delta": { "type": "image", "data": "iVBORw0KGgo=" }
+        }),
+        completed("completed"),
+    ]);
+    let ends: Vec<&Event> = events.iter().filter(|event| event.ends()).collect();
+    assert_eq!(ends.len(), 1);
+    let Some(Event::Failed(failure)) = ends.first() else {
+        panic!("expected failure: {events:?}");
+    };
+    assert_eq!(failure.class, Class::Wire);
+    assert!(
+        failure.message.contains("media type"),
+        "{}",
+        failure.message
+    );
+}

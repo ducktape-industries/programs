@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use crate::anthropic::{self, Ask as AnthropicAsk};
 use crate::{
-    Block, Class, Event, Failure, Message, Model, Request, Stop, Summarized, SummaryEvent, Usage,
-    UserBlock, codex, google, interactions,
+    Block, Class, Event, Failure, Message, Model, Offered, Request, Stop, Summarized, SummaryEvent,
+    Usage, UserBlock, codex, google, interactions,
 };
 
 pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to continue it from the summary alone: what was asked, what was decided and done, what is open, and every detail the rest of the work needs. Answer with the summary only.";
@@ -56,6 +56,18 @@ impl Provider {
             Provider::Codex => codex::PROVIDER,
             Provider::Google => google::PROVIDER,
         }
+    }
+
+    pub fn default_image_model(self) -> Option<&'static str> {
+        match self {
+            Provider::Codex => Some(codex::DEFAULT_IMAGE_MODEL),
+            Provider::Google => Some(google::DEFAULT_IMAGE_MODEL),
+            Provider::Anthropic => None,
+        }
+    }
+
+    pub fn draws_images(self) -> bool {
+        self.default_image_model().is_some()
     }
 }
 
@@ -397,6 +409,38 @@ pub fn read(
 
 pub fn failed(failure: &Failure) -> Vec<u8> {
     json_bytes(failure)
+}
+
+pub fn image_turn_model(
+    provider: Provider,
+    offered: &[Offered],
+    asked_model: Option<&str>,
+) -> Result<String, String> {
+    match provider {
+        Provider::Codex => offered
+            .iter()
+            .find(|offered| offered.priority.is_some())
+            .map(|offered| offered.id.clone())
+            .ok_or_else(|| format!("{} ranks none of its models to draw with", provider.word())),
+        Provider::Google => {
+            let explicit = asked_model.map(str::trim).filter(|model| !model.is_empty());
+            if let Some(model) = explicit {
+                return Ok(model.to_owned());
+            }
+            let preferred = offered
+                .iter()
+                .find(|offered| offered.id == google::DEFAULT_IMAGE_MODEL);
+            let fallback = offered.iter().find(|offered| offered.draws);
+            preferred
+                .or(fallback)
+                .map(|offered| offered.id.clone())
+                .ok_or_else(|| format!("{} offers no image generation model", provider.word()))
+        }
+        Provider::Anthropic => Err(format!(
+            "{} does not support image generation",
+            provider.word()
+        )),
+    }
 }
 
 fn json_bytes<T: Serialize>(value: &T) -> Vec<u8> {

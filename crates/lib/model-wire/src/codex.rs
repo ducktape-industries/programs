@@ -41,7 +41,12 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
             let name = row.get("display_name").and_then(Value::as_str);
             let name = name.unwrap_or(&id).to_owned();
             let priority = row.get("priority").and_then(Value::as_i64);
-            Some(Offered { id, name, priority })
+            Some(Offered {
+                id,
+                name,
+                priority,
+                draws: false,
+            })
         });
         let mut ranked: Vec<Offered> = ranked.collect();
         ranked.sort_by_key(|offered| offered.priority.unwrap_or(i64::MAX));
@@ -54,6 +59,7 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
             name: id.clone(),
             id,
             priority: None,
+            draws: false,
         })
     });
     Some(offered.collect())
