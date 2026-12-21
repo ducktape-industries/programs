@@ -3,6 +3,7 @@
 
 use super::*;
 use arena::game::{GOAL, SALVOS, VALUE};
+use arena::relays::Power;
 use design::{space, text};
 
 impl Pulse {
@@ -56,6 +57,27 @@ fn race(round: &Round, me: u64) -> Option<String> {
     })
 }
 
+pub(super) fn power_name(power: Power) -> &'static str {
+    match power {
+        Power::Rail => "Rail",
+        Power::Twin => "Twin",
+        Power::Warp => "Warp",
+    }
+}
+
+fn equipment(round: &Round, me: u64) -> String {
+    let held: Vec<_> = round
+        .relays
+        .stations()
+        .filter(|(_, _, owner)| *owner == Some(me))
+        .map(|(_, power, _)| power_name(power))
+        .collect();
+    if held.is_empty() {
+        return "Step on a ring alone to steal its power".into();
+    }
+    format!("Yours: {}", held.join(" + "))
+}
+
 impl Stage {
     pub(super) fn cue(&self) -> Option<String> {
         if matches!(self, Stage::Practice(solo) if !solo.practice.started) {
@@ -68,7 +90,7 @@ impl Stage {
         } else {
             "Shoot the core"
         };
-        let charge = if ship.landing().is_some() {
+        let charge = if round.landing(me).is_some() {
             "Release to dash".into()
         } else if ship.remaining > 0 {
             format!("Charging {}/{SALVOS}", SALVOS - ship.remaining)
@@ -169,6 +191,9 @@ impl Render for Pulse {
             if let Some(cue) = self.ui.stage.cue() {
                 body = body.child(div().text_color(t.warning).child(cue));
             }
+            if let Some((round, me)) = self.ui.stage.standing() {
+                body = body.child(div().id("equipment").child(equipment(round, me)));
+            }
             let last = self
                 .ui
                 .stage
@@ -186,12 +211,11 @@ impl Render for Pulse {
                     None,
                 ),
             };
-            stage = stage
-                .bg(t.surface)
+            let lobby = div()
                 .flex()
                 .flex_col()
                 .items_center()
-                .justify_center()
+                .flex_shrink_0()
                 .gap(space::LG)
                 .child(paint::crest(&t))
                 .child(
@@ -200,6 +224,17 @@ impl Render for Pulse {
                         .child(format!("First to {GOAL}")),
                 )
                 .child(format!("Break and grab the core +{VALUE}   /   KO +1"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(space::XS)
+                        .child("Stand alone in a ring to steal it")
+                        .child(design::quiet("Rail   Fast shots through walls", &t))
+                        .child(design::quiet("Twin   Two parallel shots", &t))
+                        .child(design::quiet("Warp   Double dash, clear nearby shots", &t))
+                        .child("Lose powers on death or a core pickup"),
+                )
                 .child(title);
             let mut choices = div().flex().gap(space::SM);
             if let Some(label) = action {
@@ -207,7 +242,17 @@ impl Render for Pulse {
                 choices = choices.child(design::button("play", label, &ladder, &t, go));
             }
             let practice = design::button("practice", "Play solo", &ladder, &t, solo);
-            stage = stage.child(choices.child(practice));
+            stage = stage.bg(t.surface).child(
+                div()
+                    .id("lobby")
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_y_scroll()
+                    .child(div().flex_1())
+                    .child(lobby.child(choices.child(practice)))
+                    .child(div().flex_1()),
+            );
         }
         body = body.child(stage);
         if finished.is_some() {

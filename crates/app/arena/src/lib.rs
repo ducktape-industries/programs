@@ -3,6 +3,7 @@
 
 pub mod game;
 pub mod practice;
+pub mod relays;
 
 use abi::session::{Call, Declared, Event, INPUT_TRACKS, STATE_TRACK, Session};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -14,6 +15,7 @@ pub const PROGRAM: &str = "ducktape-industries/arena";
 pub const ROOM: &str = "pulse";
 pub const COURT: &[u8] = b"court/1";
 pub const RUSH: &[u8] = b"rush/1";
+pub const RELAYS: &[u8] = b"relays/1";
 pub const CADENCE: Declared = Declared {
     tick_micros: 1_000,
     commit_every: 60,
@@ -105,6 +107,7 @@ impl Program for Arena {
         let mut round = Round {
             game: ctx.record(COURT)?.unwrap_or_default(),
             rush: ctx.record(RUSH)?.unwrap_or_default(),
+            relays: ctx.record(RELAYS)?.unwrap_or_default(),
         };
         round.advance(call.tick);
         match call.input.event {
@@ -124,6 +127,7 @@ impl Program for Arena {
         }
         ctx.put(COURT.to_vec(), &round.game);
         ctx.put(RUSH.to_vec(), &round.rush);
+        ctx.put(RELAYS.to_vec(), &round.relays);
         Ok(())
     }
 }

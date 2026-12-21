@@ -2,25 +2,28 @@
 //! controls at a boundary; an uninterrupted burst has the same trajectory
 //! however the leader partitions the intervening ticks.
 
+use crate::relays::Relays;
 use borsh::{BorshDeserialize, BorshSerialize};
 use std::collections::BTreeMap;
 
 pub const UNIT: i32 = 256;
 pub const WIDTH: i32 = 960 * UNIT;
 pub const HEIGHT: i32 = 640 * UNIT;
-pub const HULL: i32 = 14 * UNIT;
+pub const HULL: i32 = 10 * UNIT;
+pub const SHIELD: u8 = 3;
 pub const HEALTH: u8 = 5;
 pub const SALVOS: u8 = 5;
 pub const STEP: u64 = 10;
-pub const BEAT: u64 = 12;
-pub const TILE: i32 = 80 * UNIT;
+pub const BEAT: u64 = 20;
+pub const COLUMNS: i32 = 18;
+pub const ROWS: i32 = 12;
+pub const TILE: i32 = WIDTH / COLUMNS;
 pub const DASH: i32 = TILE * 2;
 pub const RADIUS: i32 = TILE / 2;
 pub const VALUE: u64 = 2;
 pub const GOAL: u64 = VALUE * HEALTH as u64;
-const SPEED: i32 = 3 * UNIT;
+const SPEED: i32 = 3 * UNIT / 2;
 const SHOT: i32 = SPEED * 3;
-const LANES: [i32; 5] = [-2, -1, 0, 1, 2];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
 pub struct Point {
@@ -135,7 +138,7 @@ impl Ship {
         }
     }
 
-    pub fn landing(&self) -> Option<Point> {
+    fn landing(&self, warp: bool) -> Option<Point> {
         let fired = self.fired?;
         let spent = self.control.pressed && self.remaining == 0;
         let alive = self.knockout.is_none_or(|(step, _)| fired > step);
@@ -144,7 +147,8 @@ impl Ship {
             return None;
         }
         let target = self.control.target;
-        let distance = self.pos.distance(target).isqrt().min(i64::from(DASH));
+        let reach = if warp { DASH * 2 } else { DASH };
+        let distance = self.pos.distance(target).isqrt().min(i64::from(reach));
         let path = Point::toward(
             target.x - self.pos.x,
             target.y - self.pos.y,
@@ -153,7 +157,7 @@ impl Ship {
         Some(self.pos.slide(path, 1))
     }
 
-    fn fire(&mut self, id: u64, step: u64, shots: &mut Vec<Bolt>) {
+    fn fire(&mut self, id: u64, step: u64, relays: &Relays, shots: &mut Vec<Bolt>) {
         let ready = self.fired.is_none_or(|last| step >= last + BEAT);
         let firing = self.remaining > 0 && ready;
         if !firing {
@@ -168,13 +172,29 @@ impl Ship {
         if (x, y) == (0, 0) {
             x = UNIT;
         }
-        for lane in LANES {
-            let v = Point::toward(x * 8 - y * lane, y * 8 + x * lane, SHOT);
+        let speed = if relays.rail == Some(id) {
+            SHOT * 2
+        } else {
+            SHOT
+        };
+        let velocity = Point::toward(x * UNIT, y * UNIT, speed);
+        let mut launch = |pos| {
             shots.push(Bolt {
                 owner: id,
-                pos: self.pos,
-                velocity: v,
-            });
+                pos,
+                velocity,
+            })
+        };
+        if relays.twin == Some(id) {
+            let offset = Point::toward(-y * UNIT, x * UNIT, HULL * 3 / 4);
+            for side in [-1, 1] {
+                launch(Point {
+                    x: self.pos.x + side * offset.x,
+                    y: self.pos.y + side * offset.y,
+                });
+            }
+        } else {
+            launch(self.pos);
         }
     }
 }
@@ -237,13 +257,14 @@ impl Game {
             })
     }
 
-    fn collisions(&mut self, rush: &mut Rush, resolve: bool) -> Option<u64> {
+    fn collisions(&mut self, rush: &mut Rush, relays: &mut Relays, resolve: bool) -> Option<u64> {
         let mut kills = Vec::new();
         self.shots.retain_mut(|shot| {
             shot.pos.x += shot.velocity.x;
             shot.pos.y += shot.velocity.y;
             let inside = (0..=WIDTH).contains(&shot.pos.x) && (0..=HEIGHT).contains(&shot.pos.y);
-            if !inside {
+            let stopped = !inside || relays.blocks(shot.owner, shot.pos);
+            if stopped {
                 return false;
             }
             let victim = self.pilots.iter_mut().find(|(id, ship)| {
@@ -269,8 +290,12 @@ impl Game {
             }
             false
         });
+        if kills.is_empty() {
+            return None;
+        }
         let mut winner = None;
         for (victim, scorer) in kills {
+            relays.drop_pilot(victim);
             if let Some(ship) = self.pilots.get_mut(&scorer) {
                 ship.score += 1;
                 if rush.points(scorer, ship) >= GOAL {
@@ -285,6 +310,7 @@ impl Game {
                 ship.remaining = 0;
             }
         }
+        relays.settle(self);
         winner
     }
 }
@@ -318,9 +344,9 @@ impl Default for Rush {
         Self {
             core: Point {
                 x: WIDTH / 2,
-                y: HEIGHT / 4,
+                y: HEIGHT / 2 - DASH,
             },
-            armor: HEALTH,
+            armor: SHIELD,
             captures: BTreeMap::new(),
             prize: None,
             trail: None,
@@ -340,9 +366,9 @@ impl Rush {
 
     pub(crate) fn relocate(&mut self, step: u64) {
         let right = self.core.x < WIDTH / 2 || self.core.x == WIDTH / 2 && step.is_multiple_of(2);
-        self.core.x = if right { WIDTH - DASH } else { DASH };
-        self.core.y = DASH + (step % 3) as i32 * DASH;
-        self.armor = HEALTH;
+        self.core.x = if right { WIDTH * 5 / 6 } else { WIDTH / 6 };
+        self.core.y = (1 + (step % 3) as i32) * (HEIGHT / 4);
+        self.armor = SHIELD;
     }
 }
 
@@ -350,6 +376,7 @@ impl Rush {
 pub struct Round {
     pub game: Game,
     pub rush: Rush,
+    pub relays: Relays,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -363,9 +390,19 @@ impl Round {
     pub fn leave(&mut self, id: u64) {
         self.game.leave(id);
         self.rush.captures.remove(&id);
+        self.relays.drop_pilot(id);
+        self.relays.settle(&self.game);
         if self.game.pilots.is_empty() {
             self.rush = Rush::default();
+            self.relays = Relays::default();
         }
+    }
+
+    pub fn landing(&self, id: u64) -> Option<Point> {
+        self.game
+            .pilots
+            .get(&id)?
+            .landing(self.relays.warp == Some(id))
     }
 
     pub fn steer(&mut self, id: u64, control: Control) {
@@ -381,19 +418,27 @@ impl Round {
     }
 
     fn input(&mut self, id: u64, control: Control, play: Play) {
+        let landing = if control.pressed {
+            None
+        } else {
+            self.landing(id)
+        };
         let Some(ship) = self.game.pilots.get_mut(&id) else {
             return;
         };
         let changed = control.pressed != ship.control.pressed;
-        let landing = ship.landing().filter(|_| changed);
         if changed {
             ship.remaining = if control.pressed { SALVOS } else { 0 };
         }
         ship.control = control;
-        ship.fire(id, self.game.step, &mut self.game.shots);
+        ship.fire(id, self.game.step, &self.relays, &mut self.game.shots);
         if let Some(to) = landing {
             self.rush.trail = Some((self.game.step, ship.pos, to, id));
             ship.pos = to;
+            self.relays.clear_landing(&mut self.game, id, to);
+            if play != Play::Project {
+                self.relays.settle(&self.game);
+            }
             self.resolve(play, None);
         }
     }
@@ -413,22 +458,25 @@ impl Round {
     fn advance_to(&mut self, goal: u64, play: Play) {
         while self.game.step < goal {
             let game = &mut self.game;
-            let firing = game.pilots.values().any(|ship| ship.remaining > 0);
-            let quiet = !firing && game.shots.is_empty();
-            let pickup = self.rush.armor == 0 && play != Play::Project;
-            let contest = pickup
-                && game.pilots.values().any(|ship| {
-                    self.rush.in_reach(ship.pos)
-                        || ship.pos.slide(ship.control.velocity(), 1) != ship.pos
-                });
-            let skip = quiet && !contest;
+            let pickup = play != Play::Project
+                && self.rush.armor == 0
+                && game
+                    .pilots
+                    .values()
+                    .any(|ship| self.rush.in_reach(ship.pos));
+            let skip = !game.moving() && !pickup;
             let steps = if skip { goal - game.step } else { 1 };
             game.step += steps;
-            for (&id, ship) in &mut game.pilots {
+            for ship in game.pilots.values_mut() {
                 ship.pos = ship.pos.slide(ship.control.velocity(), steps);
-                ship.fire(id, game.step, &mut game.shots);
             }
-            let victor = game.collisions(&mut self.rush, play != Play::Project);
+            if play != Play::Project {
+                self.relays.settle(game);
+            }
+            for (&id, ship) in &mut game.pilots {
+                ship.fire(id, game.step, &self.relays, &mut game.shots);
+            }
+            let victor = game.collisions(&mut self.rush, &mut self.relays, play != Play::Project);
             self.resolve(play, victor);
         }
     }
@@ -442,6 +490,10 @@ impl Round {
             .or_else(|| self.collect().map(Victory::Core));
         if let Some(result) = win {
             if play == Play::Public {
+                if matches!(result, Victory::Knockout(_)) {
+                    self.relays.rotate();
+                    self.relays.settle(&self.game);
+                }
                 self.rematch();
             }
             self.rush.champion = Some(result);
@@ -463,17 +515,8 @@ impl Round {
         let won = self.rush.points(id, ship) >= GOAL;
         self.rush.prize = Some((self.game.step, self.rush.core, id));
         self.rush.relocate(self.game.step);
-        for x in -1..=1 {
-            for y in -1..=1 {
-                if (x, y) != (0, 0) {
-                    self.game.shots.push(Bolt {
-                        owner: id,
-                        pos: ship.pos,
-                        velocity: Point::toward(x * UNIT, y * UNIT, SHOT),
-                    });
-                }
-            }
-        }
+        self.relays.rotate();
+        self.relays.settle(&self.game);
         won.then_some(id)
     }
 

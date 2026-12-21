@@ -2,7 +2,10 @@
 //! effects sample the leader's hit marks, never predicted damage.
 
 use super::*;
-use arena::game::{BEAT, HEALTH, HEIGHT, Point, RADIUS, SALVOS, UNIT, VALUE, WIDTH};
+use arena::game::{
+    BEAT, COLUMNS, HEALTH, HEIGHT, HULL, Point, RADIUS, ROWS, SALVOS, SHIELD, UNIT, VALUE, WIDTH,
+};
+use arena::relays::{PAD, Power, WALL_X, WALL_Y, WALLS};
 use std::f32::consts::{PI, TAU};
 use view::wire::{
     CanvasCommand as Draw, CanvasLineCap, CanvasLineJoin, CanvasSegment as Seg,
@@ -94,6 +97,35 @@ impl Field {
         let mut labels = Vec::new();
         let game = &round.game;
         let rush = &round.rush;
+        let open = round.relays.rail == Some(me);
+        for wall in WALLS {
+            art.barrier(xy(wall), open, t);
+        }
+        for (site, power, owner) in round.relays.stations() {
+            let at = xy(site);
+            let ink = match owner {
+                Some(id) if id == me => t.success,
+                Some(_) => t.danger,
+                None => t.muted,
+            };
+            art.relay(at, power, ink);
+            let [x, y] = self.screen(at);
+            let name = screen::power_name(power);
+            let label = match owner {
+                Some(id) => format!("{name} · {}", pilot_name(id, me)),
+                None => name.to_owned(),
+            };
+            labels.push(
+                div()
+                    .absolute()
+                    .left(px(x - 28.))
+                    .top(px(y - 40. * self.scale - 16.))
+                    .text_color(ink)
+                    .text_size(design::text::CAPTION)
+                    .child(label)
+                    .into_any_element(),
+            );
+        }
         art.core(xy(rush.core), rush.armor, t);
         if rush.armor == 0 {
             let [x, y] = self.screen(xy(rush.core));
@@ -129,7 +161,7 @@ impl Field {
             let kick = ship.fired.map_or(0., |s| (1. - age(game.step, s)).max(0.));
             if own {
                 art.ring(at, 24. + 4. * kick, ink, 2.);
-                if let Some(to) = ship.landing() {
+                if let Some(to) = round.landing(id) {
                     let exit = xy(to);
                     art.line(at, exit, t.warning, 2.);
                     art.ring(exit, 18., t.warning, 3.);
@@ -213,16 +245,9 @@ pub(super) fn crest(t: &Theme) -> impl IntoElement {
     let at = [48., 48.];
     art.ring(at, 26., t.success, 2.);
     art.ship(at, 0., t.success, 0., t);
-    for i in -2..=2 {
-        let angle = (i as f32 / 8.).atan();
-        for r in [56., 96., 136.] {
-            art.line(
-                polar(at, angle, r - 14.),
-                polar(at, angle, r),
-                t.success,
-                5.,
-            );
-        }
+    art.relay([160., 48.], Power::Twin, t.warning);
+    for r in [56., 96.] {
+        art.line(polar(at, 0., r - 14.), polar(at, 0., r), t.success, 5.);
     }
     canvas().w(px(208.)).h(px(96.)).draw(art.draw)
 }
@@ -290,7 +315,7 @@ impl Art {
 
     fn ship(&mut self, p: XY, angle: f32, ink: Hsla, kick: f32, t: &Theme) {
         let at = polar(p, angle, -4. * kick);
-        let wing = |a, r| polar(at, angle + a, r);
+        let wing = |a, r: f32| polar(at, angle + a, r * (HULL as f32 / UNIT as f32) / 14.);
         let tail = wing(PI, 8.);
         self.polygon([wing(0., 19.), wing(2.4, 20.), tail, wing(-2.4, 20.)], ink);
         self.line(wing(0., 12.), wing(0., 26.), ink, 6.);
@@ -314,7 +339,7 @@ impl Art {
     }
 
     fn core(&mut self, at: XY, armor: u8, t: &Theme) {
-        let r = (RADIUS / UNIT) as f32;
+        let r = RADIUS as f32 / UNIT as f32;
         let diamond = |size| [0., PI / 2., PI, -PI / 2.].map(|a| polar(at, a, size));
         self.polygon(diamond(r * 0.6), t.warning);
         self.polygon(diamond(r * 0.3), t.surface);
@@ -329,7 +354,7 @@ impl Art {
         }
         self.ring(at, r, t.border_strong, 3.);
         for i in 0..armor {
-            let arc = TAU / f32::from(HEALTH);
+            let arc = TAU / f32::from(SHIELD.max(armor));
             let a = i as f32 * arc - PI / 2.;
             let segment = Seg::Ellipse {
                 center: self.field.screen(at),
@@ -342,15 +367,52 @@ impl Art {
         }
     }
 
+    fn barrier(&mut self, [x, y]: XY, open: bool, t: &Theme) {
+        let dx = WALL_X as f32 / UNIT as f32;
+        let dy = WALL_Y as f32 / UNIT as f32;
+        self.polygon(
+            [
+                [x - dx, y - dy],
+                [x + dx, y - dy],
+                [x + dx, y + dy],
+                [x - dx, y + dy],
+            ],
+            t.muted,
+        );
+        if open {
+            self.line([x, y - dy], [x, y + dy], t.surface, dx);
+        }
+    }
+
+    fn relay(&mut self, at: XY, power: Power, ink: Hsla) {
+        let r = PAD as f32 / UNIT as f32;
+        self.ring(at, r, ink, 4.);
+        let [x, y] = at;
+        let d = r / 2.;
+        match power {
+            Power::Rail => self.line([x - d, y + d], [x + d, y - d], ink, 6.),
+            Power::Twin => {
+                for a in [x - d / 2., x + d / 2.] {
+                    self.line([a, y - d], [a, y + d], ink, 5.);
+                }
+            }
+            Power::Warp => {
+                for a in [y - d, y + d] {
+                    self.line([x - d / 2., a], [x + d / 2., y], ink, 5.);
+                }
+            }
+        }
+    }
+
     fn court(&mut self, t: &Theme) {
         self.polygon([[0., 0.], [W, 0.], [W, H], [0., H]], t.surface);
         let center = [W / 2., H / 2.];
-        for column in 0..=12 {
-            let x = W * column as f32 / 12.;
+        for column in 0..=COLUMNS {
+            let x = W * column as f32 / COLUMNS as f32;
             self.line([x, 0.], [x, H], t.border, 1.);
         }
-        for row in 0..=8 {
-            let y = H * row as f32 / 8.;
+        for row in 0..=ROWS {
+            let y = H * row as f32 / ROWS as f32;
             self.line([0., y], [W, y], t.border, 1.);
         }
         for i in 0..24 {
@@ -364,8 +426,18 @@ impl Art {
         }
         for x in [0., W] {
             for y in [0., H] {
-                self.line([x, y], [x + (center[0] - x) / 12., y], t.muted, 3.);
-                self.line([x, y], [x, y + (center[1] - y) / 8.], t.muted, 3.);
+                self.line(
+                    [x, y],
+                    [x + (center[0] - x) * 2. / COLUMNS as f32, y],
+                    t.muted,
+                    3.,
+                );
+                self.line(
+                    [x, y],
+                    [x, y + (center[1] - y) * 2. / ROWS as f32],
+                    t.muted,
+                    3.,
+                );
             }
         }
     }

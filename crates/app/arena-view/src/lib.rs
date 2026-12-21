@@ -10,7 +10,7 @@ mod tests;
 
 use arena::game::{Control, Round, Victory};
 use arena::practice::{self, Practice};
-use arena::{Arena, CADENCE, COURT, Court, ROOM, RUSH, Reply};
+use arena::{Arena, CADENCE, COURT, Court, RELAYS, ROOM, RUSH, Reply};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
@@ -44,7 +44,7 @@ enum Stage {
         _watch: Task<()>,
         play: Option<Box<Play>>,
     },
-    Practice(Solo),
+    Practice(Box<Solo>),
 }
 
 fn pilot_name(id: u64, me: u64) -> String {
@@ -131,6 +131,7 @@ fn apply(round: &mut Round, key: &[u8], value: Option<&[u8]>) -> Option<()> {
     match key {
         COURT => round.game = abi::decode(value?).ok()?,
         RUSH => round.rush = abi::decode(value?).ok()?,
+        RELAYS => round.relays = abi::decode(value?).ok()?,
         _ => {}
     }
     Some(())
@@ -316,10 +317,10 @@ impl Pulse {
     fn practice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match &mut self.ui.stage {
             Stage::Lobby => {
-                self.ui.stage = Stage::Practice(Solo {
+                self.ui.stage = Stage::Practice(Box::new(Solo {
                     start: None,
                     practice: Practice::default(),
-                })
+                }))
             }
             Stage::Practice(solo) if solo.practice.round.rush.champion.is_some() => {
                 solo.practice.rematch();

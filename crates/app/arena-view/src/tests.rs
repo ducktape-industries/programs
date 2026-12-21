@@ -28,7 +28,7 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     court.moved();
     cx.run_until_parked();
     assert!(cx.host().requests::<SessionWatch>().is_empty());
-    cx.update(&pulse, |v, w, cx| v.participate(w, cx));
+    cx.simulate_click("Join public");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<SessionWatch>(), [ROOM]);
     let aim = cx.interactivity("court");
@@ -50,6 +50,12 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
             if tick != 0 {
                 let mut rush = Rush::default();
                 rush.captures.insert(23, 1);
+                let mut relays = arena::relays::Relays::default();
+                relays.twin = Some(23);
+                snapshot.push(SessionEntry {
+                    key: RELAYS.to_vec(),
+                    value: abi::encode(&relays),
+                });
                 snapshot.push(SessionEntry {
                     key: RUSH.to_vec(),
                     value: abi::encode(&rush),
@@ -60,11 +66,12 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     };
     cx.host().stream::<SessionWatch>().send(reset(10));
     cx.run_until_parked();
-    cx.update(&pulse, |v, w, cx| {
-        v.key("right", true, w, cx);
-        v.key("right", true, w, cx);
+    assert!(cx.texts().iter().any(|line| line == "Yours: Twin"));
+    cx.simulate_key_down("arena", "right");
+    cx.simulate_key_down("arena", "right");
+    cx.update(&pulse, |v, _, _| {
         let play = v.ui.stage.play().unwrap();
-        assert!(!play.picture.game.shots.is_empty());
+        assert_eq!(play.picture.game.shots.len(), 2);
         assert!(play.received.game.shots.is_empty());
         assert_eq!(play.picture.rush.captures[&23], 1);
     });
@@ -78,6 +85,7 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
         let play = v.ui.stage.play().unwrap();
         assert_eq!(play.picture.game, game);
         assert!(play.picture.rush.captures.is_empty());
+        assert_eq!(play.picture.relays.twin, None);
         assert!(play.controls.is_empty());
         v.key("escape", true, w, cx);
         assert!(matches!(v.ui.stage, Stage::Lobby));
@@ -145,4 +153,29 @@ fn solo_win_has_a_keyboard_rematch_without_opening_the_public_room() {
     });
     assert!(cx.host().requests::<SessionWatch>().is_empty());
     assert!(cx.host().requests::<SessionSendInput>().is_empty());
+}
+
+#[test]
+fn keyboard_and_touch_can_take_warp_without_starting_a_public_watch() {
+    use std::time::Duration;
+    for phone in [false, true] {
+        let mut cx = TestAppContext::new();
+        let _pulse = cx.open::<Pulse>();
+        cx.run_until_parked();
+        cx.simulate_touch(phone);
+        if phone {
+            cx.simulate_click("Play solo");
+            cx.simulate_click("Down");
+        } else {
+            cx.simulate_focus("arena");
+            cx.simulate_key_down("arena", "p");
+            cx.simulate_key_down("arena", "s");
+        }
+        cx.simulate_animation_frame(Duration::ZERO);
+        let travel = Duration::from_secs(1);
+        cx.advance_input_clock(travel);
+        cx.simulate_animation_frame(travel);
+        assert!(cx.texts().iter().any(|line| line == "Yours: Warp"));
+        assert!(cx.host().requests::<SessionWatch>().is_empty());
+    }
 }

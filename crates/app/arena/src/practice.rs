@@ -2,6 +2,7 @@
 //! Each chooses an intent from the same pre-step court.
 
 use crate::game::{BEAT, Control, DASH, Round, SALVOS, STEP, TILE};
+use crate::relays::Power;
 
 pub const PLAYER: u64 = 0;
 pub const RIVALS: [u64; 3] = [1, 2, 3];
@@ -53,7 +54,10 @@ impl Practice {
 
     pub fn rematch(&mut self) {
         let step = self.round.game.step;
+        let mut relays = self.round.relays;
+        relays.rotate();
         *self = Self::default();
+        self.round.relays = relays;
         self.round.rush.relocate(step);
     }
 
@@ -75,15 +79,30 @@ impl Practice {
         let hunter = id == RIVALS[1];
         let race = courier || exposed || !hunter && !close;
         let target = if race { rush.core } else { nearest };
-        let dx = target.x - pos.x;
-        let dy = target.y - pos.y;
         let gap = pos.distance(target);
+        let wants = match id {
+            runner if runner == RIVALS[0] => Power::Warp,
+            sniper if sniper == RIVALS[1] => Power::Rail,
+            _ => Power::Twin,
+        };
+        let relay = self
+            .round
+            .relays
+            .stations()
+            .find_map(|(site, power, owner)| {
+                let detour = !courier || pos.distance(site) + site.distance(target) < gap;
+                let take = !exposed && !close && detour && wants == power && owner != Some(id);
+                take.then_some(site)
+            });
+        let destination = relay.unwrap_or(target);
+        let dx = destination.x - pos.x;
+        let dy = destination.y - pos.y;
         let side = if (game.step / SWING + id).is_multiple_of(2) {
             1
         } else {
             -1
         };
-        let strafe = !race && gap < i64::from(DASH + TILE).pow(2);
+        let strafe = relay.is_none() && !race && gap < i64::from(DASH + TILE).pow(2);
         let axis = |along: i32, across: i32| {
             if strafe {
                 (side * across).signum() as i8
@@ -100,10 +119,12 @@ impl Practice {
             ready
         };
         let cover = exposed && close && !courier && ship.remaining > 1;
+        let aim = if cover { nearest } else { target };
+        let dashing = ship.remaining == 1;
         Control {
             horizontal: axis(dx, -dy),
             vertical: axis(dy, dx),
-            target: if cover { nearest } else { target },
+            target: if dashing { destination } else { aim },
             pressed,
         }
     }

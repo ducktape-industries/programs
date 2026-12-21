@@ -1,8 +1,10 @@
 use abi::session::{Call, Event, Input, Sent};
 use arena::game::{
-    BEAT, Control, GOAL, HEALTH, HULL, Point, Round, SALVOS, STEP, VALUE, Victory, WIDTH,
+    BEAT, Bolt, Control, DASH, GOAL, HEALTH, HULL, Point, Round, SALVOS, SHIELD, STEP, TILE, UNIT,
+    VALUE, Victory, WIDTH,
 };
-use arena::{Arena, COURT, PROGRAM, RUSH};
+use arena::relays::{Power, WALLS};
+use arena::{Arena, COURT, PROGRAM, RELAYS, RUSH};
 use program::{Env, MockHost, Principal, Program};
 
 fn run(host: &MockHost, account: u64, tick: u64, event: Event) -> Round {
@@ -17,6 +19,7 @@ fn run(host: &MockHost, account: u64, tick: u64, event: Event) -> Round {
     Round {
         game: ctx.record(COURT).unwrap().unwrap(),
         rush: ctx.record(RUSH).unwrap().unwrap(),
+        relays: ctx.record(RELAYS).unwrap().unwrap(),
     }
 }
 
@@ -91,6 +94,7 @@ fn replay_a_snapshot_through_a_lethal_burst_and_respawn_only_once() {
     let mut replay = Round {
         game: abi::decode(&abi::encode(&burst.game)).unwrap(),
         rush: abi::decode(&abi::encode(&burst.rush)).unwrap(),
+        relays: abi::decode(&abi::encode(&burst.relays)).unwrap(),
     };
     let end = 2_000;
     replay.advance(end);
@@ -112,10 +116,10 @@ fn final_salvo_charges_a_dash_and_the_release_itself_banks_the_core() {
     let mut prospect = run(&host, 7, 0, sent(1, aim));
     let charged = STEP * BEAT * u64::from(SALVOS - 1);
     prospect.project(charged);
-    assert_eq!(prospect.game.pilots[&7].landing(), Some(target));
+    assert_eq!(prospect.landing(7), Some(target));
     prospect.predict(7, Control::default());
     assert_eq!(prospect.game.pilots[&7].pos, target);
-    assert_eq!(prospect.rush.armor, HEALTH);
+    assert_eq!(prospect.rush.armor, SHIELD);
     assert!(prospect.rush.captures.is_empty());
     let taken = run(&host, 7, charged, sent(2, Control::default()));
     assert_eq!(taken.game.pilots[&7].pos, target);
@@ -170,7 +174,7 @@ fn a_steal_at_eight_beats_nine_and_the_next_public_race_starts_clean() {
     assert_eq!(race.game.pilots.len(), 2);
     assert!(race.game.pilots.values().all(|ship| ship.score == 0));
     assert!(race.rush.captures.is_empty());
-    assert_eq!(race.rush.armor, HEALTH);
+    assert_eq!(race.rush.armor, SHIELD);
     assert!(race.game.shots.is_empty());
 }
 
@@ -189,4 +193,128 @@ fn knockout_at_match_point_ends_the_race_even_without_a_core() {
     assert_eq!(race.rush.champion, Some(Victory::Knockout(1)));
     assert_eq!(race.game.pilots[&1].score, 0);
     assert_eq!(race.game.pilots[&2].health, HEALTH);
+}
+
+#[test]
+fn passing_stations_without_firing_builds_the_same_loadout_across_input_gaps() {
+    let host = MockHost::default();
+    run(&host, 8, 0, Event::Joined);
+    let fly = |horizontal| Control {
+        horizontal,
+        ..Control::default()
+    };
+    let mut split = run(&host, 8, 0, sent(1, fly(-1)));
+    let left = 240 * STEP;
+    let right = left + 480 * STEP;
+    for tick in (STEP..=right).step_by(STEP as usize) {
+        split.advance(tick);
+        if tick == left {
+            split.steer(8, fly(1));
+        }
+    }
+    let first = run(&host, 8, left, sent(2, fly(1)));
+    assert_eq!(first.relays.rail, Some(8));
+    let armed = run(&host, 8, right, sent(3, fly(1)));
+    assert_eq!(armed, split);
+    assert_eq!(armed.relays.twin, Some(8));
+    let volley = run(&host, 8, right, sent(4, firing()));
+    let [a, b] = volley.game.shots.as_slice() else {
+        panic!("expected paired shots")
+    };
+    assert_ne!(a.pos.y, b.pos.y);
+    assert_eq!(a.velocity, b.velocity);
+    assert_eq!(a.velocity.x, -9 * UNIT);
+    assert_eq!(run(&host, 8, right, Event::Left).relays, Default::default());
+}
+
+#[test]
+fn a_defended_socket_changes_hands_only_after_its_owner_moves_off() {
+    let mut race = Round::default();
+    race.game.join(1);
+    race.game.join(2);
+    let (site, power, _) = race.relays.stations().next().unwrap();
+    assert_eq!(power, Power::Rail);
+    race.game.pilots.get_mut(&2).unwrap().pos = site;
+    race.advance(STEP);
+    race.game.pilots.get_mut(&1).unwrap().pos = site;
+    race.advance(STEP * 2);
+    assert_eq!(race.relays.rail, Some(2));
+    race.leave(2);
+    assert_eq!(race.relays.rail, Some(1));
+    let mut thief = race.clone();
+    thief.game.join(3);
+    thief.game.pilots.get_mut(&3).unwrap().pos = thief.rush.core;
+    thief.rush.armor = 0;
+    thief.advance(STEP * 3);
+    assert_eq!(thief.relays.rail, None);
+    assert_eq!(thief.relays.twin, Some(1));
+    assert!(thief.game.shots.is_empty());
+}
+
+#[test]
+fn taking_rail_closes_cover_even_to_bolts_already_in_flight() {
+    let mut race = Round::default();
+    race.game.join(1);
+    race.game.join(2);
+    let wall = WALLS[0];
+    let start = Point {
+        x: wall.x - TILE,
+        ..wall
+    };
+    let target = Point {
+        x: wall.x + TILE,
+        ..wall
+    };
+    race.game.pilots.get_mut(&1).unwrap().pos = start;
+    race.relays.rail = Some(1);
+    race.steer(1, Control { target, ..firing() });
+    race.steer(1, Control::default());
+    assert_eq!(race.game.shots.len(), 1);
+    let mut denied = race.clone();
+    denied.game.pilots.get_mut(&2).unwrap().pos = race.relays.stations().next().unwrap().0;
+    denied.advance(STEP * 10);
+    race.advance(STEP * 10);
+    assert_eq!(denied.relays.rail, Some(2));
+    assert!(denied.game.shots.is_empty());
+    assert!(race.game.shots[0].pos.x > wall.x);
+    race.game.pilots.get_mut(&1).unwrap().health = 1;
+    race.game.shots.push(Bolt {
+        owner: 2,
+        pos: start,
+        velocity: Point { x: UNIT, y: 0 },
+    });
+    race.advance(STEP * 11);
+    assert_eq!(race.relays.rail, None);
+    assert_eq!(race.game.pilots[&2].score, 1);
+}
+
+#[test]
+fn warp_extends_the_preview_and_erases_only_hostile_shots_in_the_landing_zone() {
+    let mut race = Round::default();
+    race.game.join(1);
+    race.relays.warp = Some(1);
+    let target = Point {
+        x: WIDTH,
+        ..Point::CENTER
+    };
+    race.steer(1, Control { target, ..firing() });
+    race.advance(STEP * BEAT * u64::from(SALVOS - 1));
+    let to = race.landing(1).unwrap();
+    assert_eq!(to.x, Point::CENTER.x + 2 * DASH);
+    let mut ordinary = race.clone();
+    ordinary.relays.warp = None;
+    assert_eq!(ordinary.landing(1).unwrap().x, Point::CENTER.x + DASH);
+    let bolt = |owner, pos| Bolt {
+        owner,
+        pos,
+        velocity: Point { x: UNIT, y: 0 },
+    };
+    let far = Point {
+        y: to.y - TILE - 1,
+        ..to
+    };
+    race.game.shots = vec![bolt(1, to), bolt(2, to), bolt(2, far)];
+    race.steer(1, Control::default());
+    assert_eq!(race.game.pilots[&1].pos, to);
+    assert_eq!(race.game.shots, [bolt(1, to), bolt(2, far)]);
 }
