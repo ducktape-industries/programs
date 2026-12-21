@@ -58,8 +58,8 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   that branch into `main`, and merge the change. The merge's result is ONE
   squash commit on the current `main`, with a single parent; its subject is the
   change's title followed by `(change N)`, and its body says what changed,
-  why, and the gates run. No merge commits. Forge cannot force-update a
-  branch and keeps every branch pushed to it, so when `main` has moved and the
+  why, and the gates run. No merge commits. The merge deletes the change's
+  branch. Forge cannot force-update a branch, so when `main` has moved and the
   branch no longer merges cleanly, rebase it onto `forge/main`, push it as a
   new branch and open a new change.
 - Duckpond's agents open changes with their harness tools. Operator

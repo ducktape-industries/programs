@@ -14,8 +14,9 @@ use gitcore::{Commit, Hash, Kind, Object, Objects, Oid, Signature, WriteObjects}
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
 use crate::ops::{cap, refusal_of, require_named};
 use crate::state::{
-    AUTHORSHIP, Authorship, CHANGES, MERGE_LINE, load_bounds, load_change, load_ref, load_repo,
-    next, next_number, parse_oid, protected, repo_hash, resolve, save_change, save_review, set_ref,
+    AUTHORSHIP, Authorship, CHANGES, MERGE_LINE, delete_ref, load_bounds, load_change, load_ref,
+    load_repo, next, next_number, open_changes_using, parse_oid, protected, repo_hash, resolve,
+    save_change, save_repo, save_review, set_ref,
 };
 use crate::*;
 
@@ -377,7 +378,26 @@ pub(crate) fn merged(
     };
     crate::watchers::tell(ctx, &merged)?;
     crate::line::left(ctx, repo, change.n, "it merged outside the line")?;
-    Ok(())
+    delete_merged_source(ctx, repo, &change)
+}
+
+fn delete_merged_source(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Error> {
+    let (Revision::Ref(branch), Some(heads)) = (&change.from, &change.merged_heads) else {
+        return Ok(());
+    };
+    let mut record = load_repo(ctx, repo)?;
+    let hash = repo_hash(&record);
+    let landed = parse_oid(hash, &heads.source)?;
+    let still_at_landed = load_ref(ctx, repo, branch, hash)? == Some(landed);
+    let in_use = protected(ctx, repo, &record, branch)
+        || !open_changes_using(ctx, repo, branch, 1)?.is_empty();
+    let deleted = still_at_landed && !in_use;
+    if !deleted {
+        return Ok(());
+    }
+    delete_ref(ctx, repo, branch)?;
+    record.refs_count -= 1;
+    save_repo(ctx, repo, &record)
 }
 
 pub(crate) struct SquashRequest {

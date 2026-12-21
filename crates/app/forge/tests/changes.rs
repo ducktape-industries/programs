@@ -338,6 +338,12 @@ fn a_review_counts_once_and_its_anchors_are_checked() {
 fn a_merge_lands_its_change_once_and_only_over_the_heads_it_read() {
     let (mut rig, mut story) = story();
     let n = opened(&mut rig, &story);
+    rig.execute(&Op::Protect {
+        repo: REPO.into(),
+        branch: b"refs/heads/feature".to_vec(),
+        protected: true,
+    })
+    .unwrap();
     let merge_over = |expected_into: &str, from: &str| Op::Merge {
         repo: REPO.into(),
         into: b"refs/heads/main".to_vec(),

@@ -140,6 +140,7 @@ fn a_watcher_hears_each_ref_moved_and_each_change_opened() {
             oid: feature.to_hex(),
             by: person(OWNER),
         },
+        moved("refs/heads/feature", Some(feature), None),
         moved("refs/heads/main", Some(root), Some(feature)),
     ];
     assert_eq!(heard(&sandbox), expected);

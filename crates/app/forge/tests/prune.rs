@@ -111,11 +111,22 @@ fn prune_deletes_only_landed_refs_and_keeps_the_head_protected_and_open_ones() {
     assert!(left.iter().any(|name| name.starts_with("refs/tags/")));
 }
 
+fn merged_while_another_change_holds_the_branch(rig: &mut Rig, story: &Story) {
+    let n = opened(rig, "feature", "main");
+    let holder = opened(rig, "feature", "clean");
+    squash_merged(rig, story, n);
+    assert!(refs(rig).iter().any(|name| name == "refs/heads/feature"));
+    rig.execute(&Op::ChangeClose {
+        repo: REPO.into(),
+        n: holder,
+    })
+    .unwrap();
+}
+
 #[test]
 fn prune_deletes_a_branch_still_at_the_head_its_change_merged() {
     let (mut rig, story) = seeded();
-    let n = opened(&mut rig, "feature", "main");
-    squash_merged(&mut rig, &story, n);
+    merged_while_another_change_holds_the_branch(&mut rig, &story);
     rig.execute(&prune(b"refs/heads/", 100)).unwrap();
     assert!(!refs(&rig).iter().any(|name| name == "refs/heads/feature"));
 }
@@ -123,8 +134,7 @@ fn prune_deletes_a_branch_still_at_the_head_its_change_merged() {
 #[test]
 fn prune_keeps_a_branch_that_moved_after_its_change_merged() {
     let (mut rig, mut story) = seeded();
-    let n = opened(&mut rig, "feature", "main");
-    squash_merged(&mut rig, &story, n);
+    merged_while_another_change_holds_the_branch(&mut rig, &story);
     story.push_follow_up(&mut rig, "later.txt", b"later\n");
     rig.execute(&prune(b"refs/heads/", 100)).unwrap();
     assert!(refs(&rig).iter().any(|name| name == "refs/heads/feature"));

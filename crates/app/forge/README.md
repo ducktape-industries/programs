@@ -322,8 +322,8 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
 | `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and tells watchers `Closed`; `OpReply::Change` |
 | `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, told to watchers as `Reviewed`; `OpReply::Review { height, n, id }` |
-| `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together; `OpReply::Merged { height, oid, change }` |
-| `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together; `OpReply::Merged { height, oid, change }` |
+| `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
+| `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
 | `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; empty output |
@@ -475,6 +475,14 @@ source or target, which the refusal names (`state::open_changes_using`). It igno
 the deletions a git push asks for. The branch's objects stay until a collection finds
 nothing else reaches them, so until then it can be pushed again.
 
+A merge that lands a change, whichever of `Merge`, `SquashMerge` and the merge line lands it,
+deletes the change's source branch in the same step (`changes::delete_merged_source`) and
+ignores `allow_delete` as `DeleteBranch` does. The branch stays when it is protected, when
+another open change has it as its source or target, or when it is no longer at the head the
+merge landed. A long-lived branch that is merged into another, such as a `dev` merged into
+`main`, therefore stays only while it is protected. A merge that names no change, and a change
+whose source is a commit, delete nothing.
+
 `Prune { prefix, after, limit }` deletes, `limit` refs a block, every ref under `prefix` (a
 ref name's start: `refs/heads/` for branches, `refs/tags/` for tags) whose work landed, and
 keeps every other. A ref landed when the repository's head reaches the commit it names (a tag
@@ -482,7 +490,8 @@ peeled to its commit, its walk at most `Bounds.log_walk` commits), or when a mer
 from that branch recorded that exact commit as its source head (`MERGED_SOURCES`, which
 `save_change` keeps and each repository fills once from its changes the first time it is
 pruned): every repository squash-merges, so a merged branch's head is seldom one the head
-reaches. A page reads at most `Bounds.push_walk` objects deciding landings, as a push walks at
+reaches. What a merge kept because another open change used it goes here once that change ends.
+A page reads at most `Bounds.push_walk` objects deciding landings, as a push walks at
 most that many: a ref the rest of a page's reads cannot decide starts the next page, and one a
 whole page's reads cannot decide stays. The head, a protected
 branch and a branch an open change has as its source or target (`state::open_changes_using`,
@@ -521,8 +530,8 @@ If any input moved, the new run uses the commits just resolved, even for a job t
 ### Collecting objects no root reaches
 
 A collection lets go of forge's hold on every git object no root reaches, and no block of
-forge's walks for it. Deleting a ref (`DeleteBranch`, `Prune`, a push that deletes one) only
-counts it in `UNREACHED.gone`. The work is done outside consensus by forge's node code
+forge's walks for it. Deleting a ref (`DeleteBranch`, `Prune`, a merge that lands its change, a
+push that deletes one) only counts it in `UNREACHED.gone`. The work is done outside consensus by forge's node code
 (`src/halo.rs`, in forge's own wasm through `export_halo!`) on a node forge is placed on: it
 follows `UNREACHED` and `NEWEST_NAMED`, sends `Unreached { step: Open }` once a ref went since
 the last collection closed, reads every root, walks from them by asking forge `Reaches` as a
