@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::anthropic::{self, Ask as AnthropicAsk};
 use crate::{
     Block, Class, Event, Failure, Message, Model, Request, Stop, Summarized, SummaryEvent, Usage,
-    UserBlock, codex, google,
+    UserBlock, codex, google, interactions,
 };
 
 pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to continue it from the summary alone: what was asked, what was decided and done, what is open, and every detail the rest of the work needs. Answer with the summary only.";
@@ -87,14 +87,18 @@ pub enum Folding {
     Anthropic(anthropic::Fold),
     Codex(codex::Fold),
     Google(google::Fold),
+    Interactions(interactions::Fold),
 }
 
 impl Folding {
-    pub fn new(provider: Provider, model: &str) -> Folding {
-        match provider {
-            Provider::Anthropic => Folding::Anthropic(anthropic::Fold::new(model)),
-            Provider::Codex => Folding::Codex(codex::Fold::new(model)),
-            Provider::Google => Folding::Google(google::Fold::new(model)),
+    pub fn new(provider: Provider, credential: Credential, model: &str) -> Folding {
+        match (provider, credential) {
+            (Provider::Anthropic, _) => Folding::Anthropic(anthropic::Fold::new(model)),
+            (Provider::Codex, _) => Folding::Codex(codex::Fold::new(model)),
+            (Provider::Google, Credential::Key) => Folding::Google(google::Fold::new(model)),
+            (Provider::Google, Credential::Login) => {
+                Folding::Interactions(interactions::Fold::new(model))
+            }
         }
     }
 
@@ -103,6 +107,7 @@ impl Folding {
             Folding::Anthropic(fold) => fold.event(data),
             Folding::Codex(fold) => fold.event(data),
             Folding::Google(fold) => fold.event(data),
+            Folding::Interactions(fold) => fold.event(data),
         }
     }
 
@@ -111,6 +116,7 @@ impl Folding {
             Folding::Anthropic(fold) => fold.end(),
             Folding::Codex(fold) => fold.end(),
             Folding::Google(fold) => fold.end(),
+            Folding::Interactions(fold) => fold.end(),
         }
     }
 }
@@ -120,14 +126,18 @@ pub enum Summarizing {
     Anthropic(anthropic::Gather),
     Codex(codex::Fold),
     Google(google::Fold),
+    Interactions(interactions::Fold),
 }
 
 impl Summarizing {
-    pub fn new(provider: Provider, model: &str) -> Summarizing {
-        match provider {
-            Provider::Anthropic => Summarizing::Anthropic(anthropic::Gather::new(model)),
-            Provider::Codex => Summarizing::Codex(codex::Fold::new(model)),
-            Provider::Google => Summarizing::Google(google::Fold::new(model)),
+    pub fn new(provider: Provider, credential: Credential, model: &str) -> Summarizing {
+        match (provider, credential) {
+            (Provider::Anthropic, _) => Summarizing::Anthropic(anthropic::Gather::new(model)),
+            (Provider::Codex, _) => Summarizing::Codex(codex::Fold::new(model)),
+            (Provider::Google, Credential::Key) => Summarizing::Google(google::Fold::new(model)),
+            (Provider::Google, Credential::Login) => {
+                Summarizing::Interactions(interactions::Fold::new(model))
+            }
         }
     }
 
@@ -135,6 +145,10 @@ impl Summarizing {
         match self {
             Summarizing::Anthropic(gather) => gather.event(data),
             Summarizing::Codex(fold) => {
+                let ended = fold.event(data).into_iter().find(Event::ends)?;
+                Some(summary_of(Some(ended), fold.reported_usage()))
+            }
+            Summarizing::Interactions(fold) => {
                 let ended = fold.event(data).into_iter().find(Event::ends)?;
                 Some(summary_of(Some(ended), fold.reported_usage()))
             }
@@ -150,6 +164,7 @@ impl Summarizing {
             Summarizing::Anthropic(gather) => Err(gather.end()),
             Summarizing::Codex(fold) => summary_of(fold.end(), fold.reported_usage()),
             Summarizing::Google(fold) => summary_of(fold.end(), fold.reported_usage()),
+            Summarizing::Interactions(fold) => summary_of(fold.end(), fold.reported_usage()),
         }
     }
 }
@@ -162,6 +177,7 @@ pub struct Read {
 
 pub fn head(
     provider: Provider,
+    credential: Credential,
     ask: &Ask,
     request: &Request,
     sealed: bool,
@@ -185,6 +201,9 @@ pub fn head(
         }
         (Provider::Codex, Ask::Turn | Ask::Summary) => {
             posted(codex::RESPONSES, codex::headers(request), true)
+        }
+        (Provider::Google, Ask::Turn | Ask::Summary) if credential == Credential::Login => {
+            posted(interactions::TURN, interactions::headers(), true)
         }
         (Provider::Google, Ask::Turn | Ask::Summary) => {
             posted(&google::turn_path(&request.model), google::headers(), true)
@@ -245,6 +264,12 @@ pub fn body(
         }
         (Provider::Codex, Ask::Turn) => codex::body(request),
         (Provider::Codex, Ask::Summary) => codex::body(&summary_turn(request)?),
+        (Provider::Google, Ask::Turn) if credential == Credential::Login => {
+            interactions::body(request)
+        }
+        (Provider::Google, Ask::Summary) if credential == Credential::Login => {
+            interactions::body(&summary_turn(request)?)
+        }
         (Provider::Google, Ask::Turn) => google::body(request),
         (Provider::Google, Ask::Summary) => google::body(&summary_turn(request)?),
         (_, Ask::Model { .. } | Ask::Models) => return Ok(Vec::new()),
@@ -266,7 +291,7 @@ pub fn spell(
     }
     let sealed = carries_sealed(provider, request);
     Ok(Spelled {
-        head: head(provider, ask, request, sealed)?,
+        head: head(provider, credential, ask, request, sealed)?,
         body: body(provider, ask, request, credential)?,
     })
 }
@@ -289,13 +314,18 @@ pub fn carries_sealed(provider: Provider, request: &Request) -> bool {
     })
 }
 
-pub fn known(provider: Provider, ask: &Ask) -> Option<Model> {
-    match (provider, ask) {
-        (Provider::Codex, Ask::Model { .. }) => Some(Model {
-            provider: codex::PROVIDER.to_owned(),
-            window: None,
-            pictures: None,
-        }),
+pub fn known(provider: Provider, credential: Credential, ask: &Ask) -> Option<Vec<u8>> {
+    let unmeasured = Model {
+        provider: provider.word().to_owned(),
+        window: None,
+        pictures: None,
+    };
+    match (provider, credential, ask) {
+        (Provider::Codex, _, Ask::Model { .. }) => Some(json_bytes(&unmeasured)),
+        (Provider::Google, Credential::Login, Ask::Model { .. }) => Some(json_bytes(&unmeasured)),
+        (Provider::Google, Credential::Login, Ask::Models) => {
+            Some(json_bytes(&interactions::offered()))
+        }
         _ => None,
     }
 }

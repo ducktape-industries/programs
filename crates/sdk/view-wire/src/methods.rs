@@ -2018,6 +2018,7 @@ pub struct ModelTo {
 pub enum ModelPlan {
     Claude,
     ChatGpt,
+    GoogleAiUltra,
 }
 /// What `op.model_seal` answered: a sign-in begun, its page to open; or the account sealed for the
 /// node it names, at the base the account reaches.

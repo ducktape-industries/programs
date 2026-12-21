@@ -23,6 +23,7 @@ pub(crate) fn source_of(account: &Account) -> Result<Source, String> {
     let provider = account.key().map(|(provider, _)| provider);
     match (&account.auth, provider.as_deref()) {
         (Auth::Grant(_), Some("anthropic")) => Ok(Source::ClaudeLogin),
+        (Auth::Grant(_), Some("google")) => Ok(Source::GoogleLogin),
         (Auth::Grant(_), Some("openai")) if account.base.starts_with("https://chatgpt.com/") => {
             Ok(Source::ChatGptLogin)
         }

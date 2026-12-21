@@ -4,7 +4,7 @@
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use};
-use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
+use model_wire::adapt::{self, Ask as Asked, Credential, Folding, Provider, Summarizing};
 use model_wire::budget::Budget;
 use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, Summarized, SummaryEvent, TURN,
@@ -163,12 +163,6 @@ pub(crate) async fn answer(
         Ok(asking) => asking,
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };
-    if let Some(model) = adapt::known(asking.provider, &asking.ask) {
-        let body = serde_json::to_vec(&model).unwrap_or_default();
-        return replying
-            .respond(ctx, response(200, Vec::new(), JSON, body))
-            .await;
-    }
     crate::sealed::opened(ctx, &mut asking.request, requester).await?;
     asking.request.target = Target::Pinned {
         service: ask.provider.clone(),
@@ -183,6 +177,11 @@ pub(crate) async fn answer(
         return replying.failed(ctx, why).await;
     };
     let credential = account.credential();
+    if let Some(body) = adapt::known(asking.provider, credential, &asking.ask) {
+        return replying
+            .respond(ctx, response(200, Vec::new(), JSON, body))
+            .await;
+    }
     let spelled = match adapt::spell(asking.provider, &asking.ask, &asking.request, credential) {
         Ok(spelled) => spelled,
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
@@ -237,7 +236,7 @@ pub(crate) async fn answer(
         read = Some(bytes);
     }
     let streams = spelled.head.streams;
-    answered(ctx, replying, &asking, opened, streams, &account.name, read).await
+    answered(ctx, replying, &asking, opened, streams, &account, read).await
 }
 
 pub(crate) fn limited_report(
@@ -333,11 +332,12 @@ async fn answered(
     asking: &Asking,
     opened: Opened,
     streams: bool,
-    account: &str,
+    account: &Account,
     read: Option<Vec<u8>>,
 ) -> Result<(), Error> {
+    let credential = account.credential();
     let budget = Budget {
-        account: Some(account.to_owned()),
+        account: Some(account.name.clone()),
         ..Budget::default()
     };
     let headers: Vec<(String, String)> = opened
@@ -377,10 +377,10 @@ async fn answered(
             .await;
     }
     if asking.ask == Asked::Summary {
-        return answered_summary(ctx, replying, asking, opened.stream, headers).await;
+        return answered_summary(ctx, replying, asking, credential, opened.stream, headers).await;
     }
     let mut folded = Folded {
-        folding: Folding::new(asking.provider, &asking.request.model),
+        folding: Folding::new(asking.provider, credential, &asking.request.model),
         ended: None,
     };
     let mut split = Splitter::default();
@@ -405,10 +405,11 @@ async fn answered_summary(
     ctx: &Ctx,
     replying: &mut Replying,
     asking: &Asking,
+    credential: Credential,
     stream: u64,
     headers: Vec<(String, String)>,
 ) -> Result<(), Error> {
-    let mut summary = Summary::new(asking);
+    let mut summary = Summary::new(asking, credential);
     let mut split = Splitter::default();
     while let Some(chunk) = replying.next(ctx, stream).await? {
         for event in split.push(&chunk) {
@@ -446,9 +447,9 @@ pub(crate) struct Summary {
 }
 
 impl Summary {
-    pub(crate) fn new(asking: &Asking) -> Summary {
+    pub(crate) fn new(asking: &Asking, credential: Credential) -> Summary {
         Summary {
-            summarizing: Summarizing::new(asking.provider, &asking.request.model),
+            summarizing: Summarizing::new(asking.provider, credential, &asking.request.model),
             events: asking.events,
             read: None,
         }

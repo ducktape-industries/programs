@@ -89,6 +89,32 @@ fn the_node_chosen_is_the_one_sealed_for() {
 }
 
 #[test]
+fn a_google_ai_ultra_plan_signs_in_to_googles_pool_and_signs_in_again_as_one() {
+    let mut adding = draft(&[1], Vec::new());
+    let google = Kind::providers().iter().position(|at| *at == "google");
+    adding.press(Press::Provider(google.unwrap()), Some(15));
+    assert_eq!(adding.kind, Kind::GoogleKey);
+    let ways: Vec<_> = Kind::of("google").collect();
+    assert_eq!(
+        ways.iter().map(|(_, way)| *way).collect::<Vec<_>>(),
+        [Kind::GoogleKey, Kind::GoogleAiUltra]
+    );
+    adding.press(Press::Kind(ways[1].0), Some(15));
+    let step = sent(adding.press(Press::Add, Some(15)));
+    let begun = Step::Begin {
+        plan: ModelPlan::GoogleAiUltra,
+        to: to("google", "google-ai-ultra-15-1", 1),
+    };
+    assert_eq!(step, begun);
+    let mut lapsed = draft(&[1], Vec::new());
+    lapsed.press(
+        Press::Again(account("google-ai-ultra-15-1", "google")),
+        Some(15),
+    );
+    assert_eq!(lapsed.kind, Kind::GoogleAiUltra);
+}
+
+#[test]
 fn with_no_node_running_model_nothing_is_begun_and_it_says_why() {
     let mut draft = draft(&[], Vec::new());
     assert!(matches!(draft.press(Press::Add, Some(15)), Then::Stay));

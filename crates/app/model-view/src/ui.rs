@@ -19,6 +19,8 @@ const UNNAMED: &str = "Everyone on the network sees this name, so leave the logi
 
 const SIGN_IN: &str = "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.";
 
+const UNPAID_SERVICES: &str = "Requests on a Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.";
+
 const NO_NODE: &str = "No node runs model yet, so no account can be added.";
 
 const REMOVES: &str = "Model stops asking this account.";
@@ -722,6 +724,9 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
     match &draft.login {
         Some(_) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
+            if draft.kind == Kind::GoogleAiUltra {
+                parts.push(caption(UNPAID_SERVICES, theme, ladder).into_any_element());
+            }
             let open = design::button(
                 "account-open",
                 "Open the sign-in page",

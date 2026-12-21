@@ -2183,6 +2183,15 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<methods::OpModelSeal>(
+            methods::ModelSealAsk::Begin {
+                plan: methods::ModelPlan::GoogleAiUltra,
+            },
+            methods::ModelSealAnswer::Begun {
+                login: "n".into(),
+                url: "https://accounts.google.com/o/oauth2/v2/auth".into(),
+            },
+        ),
+        exchange::<methods::OpModelSeal>(
             methods::ModelSealAsk::Finish {
                 login: "l".into(),
                 pasted: "code#state".into(),

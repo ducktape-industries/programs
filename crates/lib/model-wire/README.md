@@ -10,6 +10,9 @@ below) and `codex` (OpenAI's Responses, `/responses` under the account's base: t
 a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
 `https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
 prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
+A Google AI Ultra plan sign-in is a `google` account whose credential is a login, and `interactions`
+speaks for it (Google's Interactions API, `interactions:createPerUserQuota` under the same base, the
+plan's access token as a Bearer token; see Google AI Ultra plan below).
 Every request the `codex` adapter sends names the Codex release whose wire it speaks,
 `codex::CLIENT_VERSION`: the model list as `/models?client_version=` and the `version` header,
 each turn and summary as the `version` header, as the Codex CLI does. The Codex surface lists only
@@ -164,6 +167,47 @@ Usage: input is `promptTokenCount` less `cachedContentTokenCount` (Gemini's impl
 A refusal reads `error.status`: `RESOURCE_EXHAUSTED` is limited until `RetryInfo.retryDelay`,
 `UNAVAILABLE`, `INTERNAL` and `DEADLINE_EXCEEDED` busy, a token-count `INVALID_ARGUMENT` overflow;
 401, 403 or the reason `API_KEY_INVALID` refuses the account itself.
+
+## Google AI Ultra plan
+
+A Google account signed in to its Google AI Ultra plan is a `google` account whose credential is a
+login (`Credential::Login`), and `interactions` speaks for it: each turn and summary is
+`POST /interactions:createPerUserQuota` under the Gemini API's base, with `store: false`,
+`stream: true` and the whole conversation as typed steps. A user's words and pictures go as
+`user_input`, a tool result as `function_result` (its words, or its words and pictures; `is_error`
+when it failed), the model's words as `model_output`, its calls as `function_call` and its signed
+reasoning as `thought` with its `signature` and summary. The system prompt rides as
+`system_instruction`, tools as `function` tools whose schema goes whole as `parameters`,
+`max_tokens` as `max_output_tokens`, thinking as `thinking_level` as for a key, with
+`thinking_summaries: auto`. Server tools are not sent.
+
+The answer streams step events: `step.start`, `step.delta` (`text`, `thought_summary`,
+`thought_signature`, `arguments_delta`) and `step.stop` open, grow and end a block. A thought's
+signature seals it as `{"thoughtSignature": …}`, which goes back as a key's does, only to the same
+model and account (`fit`); a model message whose calls carry none gets `google::SKIP_SIGNATURE` in
+a thought before them. `interaction.completed` ends the reply: `completed` (a tool use where a call
+came), `requires_action` a tool use, `incomplete` out of tokens, anything else a failure; an `error`
+event fails as Google's refusals do. Usage: input is `total_input_tokens` less
+`total_cached_tokens`, output `total_output_tokens` plus `total_thought_tokens`. The plan has no
+model list, so `adapt::known` answers the list with `interactions::MODELS` and a model with no
+window, without asking.
+
+The plan's grant is bound to a key (RFC 9449), and `dpop` signs for it: `dpop::Key` is the P-256
+key the sign-in makes and the grant keeps (`kty`, `crv`, `x`, `y`, `d`), and `dpop::proof` the
+ES256 proof each token request carries in its `dpop` header, whose header shows only the public
+half and whose `jti` is `dpop::id_of` the code a sign-in trades, or of a refresh's own seed. A
+refresh Google answers `use_dpop_nonce` is asked again once with the `dpop-nonce` it gave
+(RFC 9449 §8). Only the refresh token is bound: Google's token answer names the access token's
+`token_type`, and the plan's access token goes to turns, usage and userinfo as a plain Bearer
+token, as Pi's Google AI Ultra client (earendil-works/pi, `packages/ai/src/auth/oauth/google-ai-ultra.ts`)
+sends it. A token answer whose `token_type` is `DPoP` (`dpop::binds_access`) would bind the access
+token too, which nothing here signs for, so the sign-in refuses it and a refresh lapses the grant
+saying so.
+
+model-wire links into program wasm (harness, model), where nothing may reach getrandom: the
+program build turns on getrandom backends that link wasm-bindgen, which a program's wasm must not
+import. So `dpop` signs with p256 0.14, deterministically (RFC 6979), whose graph carries
+rand_core 0.10 and no getrandom; p256 0.13's rand_core 0.6 reaches getrandom 0.2.
 
 ## The lane rule (`fit`)
 

@@ -13,6 +13,8 @@ mod tests;
 const CLAUDE_USAGE: &str = "https://api.anthropic.com/api/oauth/usage";
 const CLAUDE_BETA: (&str, &str) = ("anthropic-beta", "oauth-2025-04-20");
 const CHATGPT_USAGE: &str = "https://chatgpt.com/backend-api/wham/usage";
+const GOOGLE_USAGE: &str = "https://generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota";
+pub const MONTHLY: &str = "monthly";
 const CLAUDE_WINDOWS: [&str; 4] = [
     "five_hour",
     "seven_day",
@@ -29,6 +31,7 @@ const FULL_IN_MILLIONTHS: u64 = 1_000_000;
 pub enum Source {
     ClaudeLogin,
     ChatGptLogin,
+    GoogleLogin,
 }
 
 impl Source {
@@ -36,19 +39,20 @@ impl Source {
         match self {
             Source::ClaudeLogin => CLAUDE_USAGE,
             Source::ChatGptLogin => CHATGPT_USAGE,
+            Source::GoogleLogin => GOOGLE_USAGE,
         }
     }
 
     pub fn headers(self) -> Vec<(String, String)> {
         match self {
             Source::ClaudeLogin => vec![(CLAUDE_BETA.0.to_owned(), CLAUDE_BETA.1.to_owned())],
-            Source::ChatGptLogin => Vec::new(),
+            Source::ChatGptLogin | Source::GoogleLogin => Vec::new(),
         }
     }
 
     pub fn family(self) -> &'static str {
         match self {
-            Source::ClaudeLogin => "",
+            Source::ClaudeLogin | Source::GoogleLogin => "",
             Source::ChatGptLogin => "rate_limit",
         }
     }
@@ -60,7 +64,8 @@ pub fn identified(window: &UsageWindow) -> bool {
 }
 
 pub fn account_wide(window: &UsageWindow) -> bool {
-    minutes_of(&window.name).is_some()
+    let monthly = window.name == MONTHLY;
+    minutes_of(&window.name).is_some() || monthly
 }
 
 pub fn full_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
@@ -96,11 +101,29 @@ pub fn windows_of(
     }
     let value: Value = serde_json::from_slice(answered)
         .map_err(|error| format!("{} answered no JSON: {error}", source.address()))?;
-    let windows = items_of(&value, source.family());
+    let windows = match source {
+        Source::GoogleLogin => allowance_of(&value).into_iter().collect(),
+        Source::ClaudeLogin | Source::ChatGptLogin => items_of(&value, source.family()),
+    };
     if windows.is_empty() {
         return Err(format!("{} returned no usage windows", source.address()));
     }
     Ok(windows)
+}
+
+fn allowance_of(value: &Value) -> Option<UsageWindow> {
+    let remaining = value.get("remainingPercentage").and_then(Value::as_f64)?;
+    let used = (100. - remaining).clamp(0., 100.);
+    let reset = value
+        .get("resetTime")
+        .and_then(Value::as_str)
+        .and_then(unix_ms)
+        .unwrap_or(0);
+    Some(UsageWindow {
+        name: MONTHLY.to_owned(),
+        used: millionths(used),
+        reset,
+    })
 }
 
 pub fn items_of(value: &Value, family: &str) -> Vec<UsageWindow> {

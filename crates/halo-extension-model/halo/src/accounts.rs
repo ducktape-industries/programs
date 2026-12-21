@@ -4,6 +4,7 @@ use abi::role::halo::Lock;
 use abi::role::halo::http::{Head, Method};
 use contract::{Kind, Registered};
 use model_wire::adapt::{Credential, Provider};
+use model_wire::dpop;
 use program::{Ctx, Error, QueryCtx, invalid};
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +76,17 @@ pub(crate) struct Grant {
     pub form: bool,
     #[serde(default)]
     pub refused: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_secret: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<Box<Proof>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Proof {
+    pub key: dpop::Key,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nonce: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -84,6 +96,8 @@ struct Tokens {
     refresh_token: Option<String>,
     #[serde(default)]
     expires_in: Option<u64>,
+    #[serde(default)]
+    token_type: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -205,6 +219,9 @@ pub(crate) fn refresh_body(grant: &Grant) -> (String, Vec<u8>) {
         ("refresh_token", grant.refresh.clone()),
         ("client_id", grant.client_id.clone()),
     ];
+    if let Some(secret) = &grant.client_secret {
+        fields.push(("client_secret", secret.clone()));
+    }
     let scoped = !grant.scopes.is_empty();
     if scoped {
         fields.push(("scope", grant.scopes.join(" ")));
@@ -228,6 +245,16 @@ pub(crate) fn refresh_body(grant: &Grant) -> (String, Vec<u8>) {
 pub(crate) fn renewed(grant: &Grant, answered: &[u8], now_ms: u64) -> Result<Grant, Error> {
     let tokens: Tokens = serde_json::from_slice(answered)
         .map_err(|error| invalid(format!("{} answered no tokens: {error}", grant.token_url)))?;
+    if dpop::binds_access(tokens.token_type.as_deref()) {
+        let sentence = format!(
+            "{} bound the access token to the proof key (token_type DPoP), and this account sends it as a Bearer token",
+            grant.token_url
+        );
+        return Ok(Grant {
+            refused: Some(sentence),
+            ..grant.clone()
+        });
+    }
     let lasts_ms = tokens.expires_in.unwrap_or(3600).saturating_mul(1000);
     Ok(Grant {
         expires_at: now_ms.saturating_add(lasts_ms),
@@ -267,16 +294,89 @@ pub(crate) fn answered_refresh(
     }
 }
 
-async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error> {
+pub(crate) struct Answered {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub nonce: Option<String>,
+}
+
+fn proof_id(grant: &Grant, now_ms: u64, attempt: u64) -> String {
+    dpop::id_of(&format!("{}:{now_ms}:{attempt}", grant.refresh))
+}
+
+fn offered_nonce(headers: &[(String, String)]) -> Option<String> {
+    headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(dpop::NONCE_HEADER))
+        .map(|(_, value)| value.clone())
+}
+
+pub(crate) fn nonce_asked(answered: &Answered) -> Option<String> {
+    let said: serde_json::Value = serde_json::from_slice(&answered.body).ok()?;
+    let asks = said["error"] == dpop::NONCE_ASKED;
+    let offered = offered_nonce(&answered.headers)?;
+    let fresh = answered.nonce.as_deref() != Some(offered.as_str());
+    (asks && fresh).then_some(offered)
+}
+
+pub(crate) fn settled(grant: &Grant, answered: &Answered, now_ms: u64) -> Result<Grant, Error> {
+    let renewed = answered_refresh(grant, answered.status, &answered.body, now_ms)?;
+    let nonce = offered_nonce(&answered.headers).or_else(|| answered.nonce.clone());
+    let proof = grant.proof.as_ref().map(|proof| {
+        Box::new(Proof {
+            key: proof.key.clone(),
+            nonce,
+        })
+    });
+    Ok(Grant { proof, ..renewed })
+}
+
+async fn asked_refresh(
+    ctx: &Ctx,
+    grant: &Grant,
+    now_ms: u64,
+    attempt: u64,
+    nonce: Option<String>,
+) -> Result<Answered, Error> {
     let (kind, body) = refresh_body(grant);
+    let mut headers = vec![("content-type".to_owned(), kind)];
+    if let Some(proof) = &grant.proof {
+        let id = proof_id(grant, now_ms, attempt);
+        let at_seconds = now_ms / 1000;
+        let proven = dpop::proof(
+            &proof.key,
+            &grant.token_url,
+            &id,
+            at_seconds,
+            nonce.as_deref(),
+        )
+        .map_err(|error| invalid(format!("the grant's proof key: {error}")))?;
+        headers.push((dpop::HEADER.to_owned(), proven));
+    }
     let head = Head {
         method: Method::Post,
         target: grant.token_url.clone(),
-        headers: vec![("content-type".to_owned(), kind)],
+        headers,
     };
     let opened = hosted::open(ctx, &head, body).await?;
-    let answered = hosted::whole(ctx, opened.stream).await?;
-    answered_refresh(grant, opened.status, &answered, now_ms)
+    let body = hosted::whole(ctx, opened.stream).await?;
+    Ok(Answered {
+        status: opened.status,
+        headers: opened.headers,
+        body,
+        nonce,
+    })
+}
+
+async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error> {
+    let nonce = grant.proof.as_ref().and_then(|proof| proof.nonce.clone());
+    let first = asked_refresh(ctx, grant, now_ms, 0, nonce).await?;
+    let answered = match nonce_asked(&first) {
+        Some(nonce) => asked_refresh(ctx, grant, now_ms, 1, Some(nonce)).await?,
+        None => first,
+    };
+    settled(grant, &answered, now_ms)
 }
 
 async fn grant_of(ctx: &Ctx, id: &Registered) -> Result<Option<Grant>, Error> {

@@ -36,7 +36,7 @@ const REFUSALS: [&str; 9] = [
     "IMAGE_RECITATION",
 ];
 
-fn bare(model: &str) -> &str {
+pub(crate) fn bare(model: &str) -> &str {
     model.strip_prefix("models/").unwrap_or(model)
 }
 
@@ -96,7 +96,7 @@ pub fn model(
     })
 }
 
-fn level(thinking: Thinking) -> &'static str {
+pub(crate) fn level(thinking: Thinking) -> &'static str {
     match thinking {
         Thinking::Off | Thinking::Low => "low",
         Thinking::Medium => "medium",
@@ -108,7 +108,7 @@ fn inline(media: &str, data: &str) -> Value {
     json!({ "inlineData": { "mimeType": media, "data": data } })
 }
 
-fn signature_of(sealed: &str) -> Option<String> {
+pub(crate) fn signature_of(sealed: &str) -> Option<String> {
     let value: Value = serde_json::from_str(sealed).ok()?;
     value["thoughtSignature"].as_str().map(str::to_owned)
 }
@@ -646,7 +646,7 @@ fn class_of(status: Option<&str>, message: &str) -> Option<Class> {
     }
 }
 
-fn streamed_failure(error: &Value) -> Failure {
+pub(crate) fn streamed_failure(error: &Value) -> Failure {
     let status = error["status"].as_str();
     let message = error["message"].as_str().unwrap_or_default();
     let words = format!(

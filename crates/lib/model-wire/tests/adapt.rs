@@ -127,7 +127,7 @@ fn an_anthropic_summary_streams_under_the_compaction_beta_and_reads_to_its_compa
         r#"{"type":"message_delta","delta":{"stop_reason":"compaction"},"usage":{"output_tokens":7}}"#,
         r#"{"type":"message_stop"}"#,
     ];
-    let mut summarizing = Summarizing::new(Provider::Anthropic, "claude-test");
+    let mut summarizing = Summarizing::new(Provider::Anthropic, Credential::Key, "claude-test");
     let read = events.iter().find_map(|event| summarizing.event(event));
     let summary = read.unwrap().unwrap();
     assert_eq!(summary.text, "So far.");
@@ -138,25 +138,51 @@ fn an_anthropic_summary_streams_under_the_compaction_beta_and_reads_to_its_compa
 #[test]
 fn an_openai_model_is_known_without_asking_and_an_anthropic_one_is_asked() {
     let ask = Ask::Model { name: "m".into() };
-    assert_eq!(adapt::known(Provider::Anthropic, &ask), None);
-    let known = adapt::known(Provider::Codex, &ask).unwrap();
+    assert_eq!(
+        adapt::known(Provider::Anthropic, Credential::Login, &ask),
+        None
+    );
+    assert_eq!(adapt::known(Provider::Google, Credential::Key, &ask), None);
+    let known = adapt::known(Provider::Codex, Credential::Login, &ask).unwrap();
+    let known: model_wire::Model = serde_json::from_slice(&known).unwrap();
     assert_eq!(known.provider, "openai");
 }
 
 #[test]
 fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
     let asked = request(Target::Unnamed);
-    let anthropic = adapt::head(Provider::Anthropic, &Ask::Models, &asked, false).unwrap();
+    let anthropic = adapt::head(
+        Provider::Anthropic,
+        Credential::Key,
+        &Ask::Models,
+        &asked,
+        false,
+    )
+    .unwrap();
     let spelled = (anthropic.method.as_str(), anthropic.target.as_str());
     assert_eq!(spelled, ("GET", "/v1/models?limit=1000"));
-    let openai = adapt::head(Provider::Codex, &Ask::Models, &asked, false).unwrap();
+    let openai = adapt::head(
+        Provider::Codex,
+        Credential::Key,
+        &Ask::Models,
+        &asked,
+        false,
+    )
+    .unwrap();
     let claimed = codex::CLIENT_VERSION;
     assert_eq!(openai.target, format!("/models?client_version={claimed}"));
     let version = ("version".to_owned(), claimed.to_owned());
     assert_eq!(openai.headers, vec![version.clone()]);
-    let turn = adapt::head(Provider::Codex, &Ask::Turn, &asked, false).unwrap();
+    let turn = adapt::head(Provider::Codex, Credential::Key, &Ask::Turn, &asked, false).unwrap();
     assert!(turn.headers.contains(&version));
-    let summary = adapt::head(Provider::Codex, &Ask::Summary, &asked, false).unwrap();
+    let summary = adapt::head(
+        Provider::Codex,
+        Credential::Key,
+        &Ask::Summary,
+        &asked,
+        false,
+    )
+    .unwrap();
     assert!(summary.headers.contains(&version));
     let read = |provider: Provider, body: &str| {
         let read = adapt::read(provider, &Ask::Models, 200, &[], body.as_bytes(), 0);

@@ -41,7 +41,9 @@ in again** is a full-width button under the row.
   called by whom it belongs to (halo's `Node`, then identity's name). Then come either an API key
   or the provider's sign-in page and the code it shows. The providers and their ways are one table,
   `Kind` in `accounts.rs`, so a new kind joins the picker with no change to the form. The app seals
-  the credential for the chosen node (`op.model_seal`); the view sends `Register`.
+  the credential for the chosen node (`op.model_seal`); the view sends `Register`. A Google AI
+  Ultra plan sign-in also says, as Google's terms ask, that its requests follow Google's Unpaid
+  Services terms.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet, and **Sign in again** on a lapsed one, which
   sends `Add`, replacing that login and keeping its name.
