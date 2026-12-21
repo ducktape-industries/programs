@@ -12,6 +12,8 @@ borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
+# the lanes model opens under its own name on halo
+halo-contract = { path = "../../system/halo/contract" }
 model-wire = { path = "../../lib/model-wire" }
 # the owners group SetOwners names, whose members alone send Order
 ownership = { path = "../../system/ownership" }

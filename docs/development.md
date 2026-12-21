@@ -189,18 +189,25 @@ does not.
 It also carries `founding.wasm` (`crates/sdk/founding-procedure`): the founding procedure
 itself, built from this pack's own contract crates with the onboarding and catalog baked in.
 The node runs it off chain with no host imports, answering its requests (`abi::founding` in
-core). The app and CLI collect the network name, founder name, model and logins before founding.
-They seal usable logins to the founder halo, not the validator, and give the node one `Begin`.
-The procedure submits them in one `AddMany`, selected login first, allowing individual failures.
-It reports rejected names and reasons in progress, keeps successes and checks whether the chosen
-provider can answer. A refusal at registration is distinct from a login failing to open later.
+core). The app and CLI collect only the network's name and the founder's name (`Named`) and give
+the node one `Name`; no provider or login is known before the network runs. Model accounts are
+the network's own: once genesis is done the procedure reads the pool from
+`ducktape-industries/model` `Status`, and with no account it signs one in itself through the
+founding's generic inputs: it asks the founder to `Choose` one of model-wire's ways, takes a key
+as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the client to `Open`
+the page and hand back the address it returns to or the pasted code, seals what was given to the
+model node with model's `sign_in::request`, has that node make the account over its
+`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. It then waits until a
+pooled provider answers, lists its models through harness (`ListModels`, `ProviderModels`),
+orders them by model-wire's naming (each family's latest release first) and asks the founder to
+`Choose` the team's model, the first one chosen. A client holds no fact of any provider.
 The procedure checks the bundle level and asks for the founder key before `Create`. It never
 supplies an address. The validator publishes its own registration; the separate founder halo
-is an outgoing crosspond relay. `Build` carries the sealed answers on either side of genesis,
+is an outgoing crosspond relay. `Opened` carries the names on either side of genesis,
 with the created network's keys on resume. The client draws the procedure's stages and signs
 requests. `ducktape-industries/model` reports availability and `harness` reports the greeting turn.
-Only a failed model check or greeting requests `Recover` after genesis, so the person
-can try again, add a model account, or enter the desk. `Failed` is a stop with no bypass.
+Only a failed model step (a sign-in the node refused, or no provider that answers) or a failed
+greeting requests `Recover` after genesis, so the person can try again or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository that builds one; the shipped catalog offers none) from their packed bodies in
 that dir; without `PACKED` they are left out of the bundle's catalog. A founding's

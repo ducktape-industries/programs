@@ -1,6 +1,6 @@
 //! One call per request, each reading back the one answer it takes and naming any other.
 
-use abi::founding::{Answer, Blob, Consent, Genesis, Key, Request};
+use abi::founding::{Answer, Blob, Consent, Genesis, Input, Key, Reply, Request};
 use abi::{BlobId, Outcome, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{Ask, Interface};
@@ -128,5 +128,37 @@ pub async fn written(port: &impl Port, program: &str, after: u64) -> Result<u64,
     match port.call(request).await {
         Answer::Written(height) => Ok(height),
         other => Err(unexpected("a wait on a program's writes", &other)),
+    }
+}
+
+pub async fn answered(port: &impl Port, input: Input) -> Result<Reply, Refused> {
+    match port.call(Request::Ask(input)).await {
+        Answer::Answered(reply) => Ok(reply),
+        other => Err(unexpected("a question", &other)),
+    }
+}
+
+pub async fn random(port: &impl Port, len: usize) -> Result<Vec<u8>, Refused> {
+    let len = u32::try_from(len).map_err(|_| format!("{len} random bytes are too many"))?;
+    match port.call(Request::Random { len }).await {
+        Answer::Random(drawn) => Ok(drawn),
+        other => Err(unexpected("a random draw", &other)),
+    }
+}
+
+pub async fn laned(
+    port: &impl Port,
+    node: &[u8],
+    lane: String,
+    body: Vec<u8>,
+) -> Result<Vec<u8>, Refused> {
+    let request = Request::Lane {
+        node: node.to_vec(),
+        lane,
+        body,
+    };
+    match port.call(request).await {
+        Answer::Laned(answered) => answered,
+        other => Err(unexpected("a lane call", &other)),
     }
 }

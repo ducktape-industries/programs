@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use abi::founding::{
-    Action, Answer, Build, Consent, Created, Details, Genesis, Key, LEVEL, ModelAccount, Progress,
-    Request, Step,
+    Action, Answer, Consent, Created, Genesis, Input, InputKind, Key, LEVEL, Named, Opened,
+    Progress, Reply, Request, Step,
 };
 use abi::{BlobId, Outcome};
 use borsh::BorshDeserialize;
@@ -52,7 +52,7 @@ struct Chain {
     endpoint: Option<egress_contract::Endpoint>,
     attached: bool,
     account: Option<model::Availability>,
-    logins: Vec<String>,
+    added: Vec<String>,
     policies: Vec<ownership::Policy>,
     halos: Vec<crosspond::Relay>,
     introduction: Option<crosspond::Introduction>,
@@ -69,7 +69,42 @@ struct Fake {
     fails: Option<&'static str>,
     running: Option<Vec<&'static str>>,
     full: Option<u64>,
+    unpooled: bool,
+    way: &'static str,
+    refuses: Option<&'static str>,
+    picked: usize,
+    asked: RefCell<Vec<Input>>,
 }
+
+fn pooled(provider: &str) -> model::AccountStatus {
+    model::AccountStatus {
+        account: model::Account {
+            provider: provider.into(),
+            name: "main".into(),
+            node: HALO.to_vec(),
+            base: "https://api.anthropic.com".into(),
+            kind: model::Kind::Grant,
+            owner: FOUNDER_ACCOUNT,
+            state: model::State::Ready,
+        },
+        registration: Some(1),
+        label: None,
+        as_of: 0,
+        restricted_until: None,
+        refusal_until: None,
+        observations: model::Observations::default(),
+        last_check: None,
+        checking: false,
+        answered: 0,
+        limited: 0,
+    }
+}
+
+const LISTED: [(&str, &str); 3] = [
+    ("claude-opus-4", "Claude Opus 4"),
+    ("claude-haiku-3-5", ""),
+    ("claude-opus-4-1", "Claude Opus 4.1"),
+];
 
 struct Creation {
     picked: Vec<String>,
@@ -121,7 +156,7 @@ impl Fake {
             decoded.unwrap_or_else(|fault| panic!("{program} reads no such query: {fault}"));
             borsh_json::variant(&read.schema, &read.query, query).unwrap_or_default()
         });
-        let chain = self.chain.borrow();
+        let mut chain = self.chain.borrow_mut();
         let reply = match program {
             "identity" => abi::encode(&match decoded::<identity::Query>(query) {
                 identity::Query::OfKey { key } if key == FOUNDER => {
@@ -188,29 +223,91 @@ impl Fake {
                 }
                 other => panic!("halo is asked {other:?}"),
             }),
-            model::PROGRAM => {
-                let model::Query::Availability { provider, usage } = decoded(query) else {
-                    panic!("the procedure needs only the provider's availability");
-                };
-                assert_eq!(provider, "anthropic");
-                let status = chain
-                    .account
-                    .clone()
-                    .unwrap_or(model::Availability::Missing);
-                let status = match (usage, status) {
-                    (model::UsageCheck::Refresh, model::Availability::Limited { .. }) => {
-                        model::Availability::NeedsUsage { after: 3 }
-                    }
-                    (model::UsageCheck::After(since), status) => {
-                        assert_eq!(since, 3);
-                        status
-                    }
-                    (_, status) => status,
-                };
-                abi::encode(&model::Reply::Availability(status))
-            }
+            model::PROGRAM => match decoded(query) {
+                model::Query::Status { .. } => {
+                    let held = match self.unpooled && chain.added.is_empty() {
+                        true => Vec::new(),
+                        false => vec![pooled("anthropic")],
+                    };
+                    let page = model::PageResponse {
+                        height: 1,
+                        items: held,
+                        next: None,
+                    };
+                    abi::encode(&model::Reply::Status(page))
+                }
+                model::Query::Availability { provider, usage } => {
+                    assert_eq!(provider, "anthropic");
+                    let status = match self.unpooled && chain.added.is_empty() {
+                        true => model::Availability::Missing,
+                        false => chain
+                            .account
+                            .get_or_insert(model::Availability::Waiting { after: 2 })
+                            .clone(),
+                    };
+                    let status = match (usage, status) {
+                        (model::UsageCheck::Refresh, model::Availability::Limited { .. }) => {
+                            model::Availability::NeedsUsage { after: 3 }
+                        }
+                        (model::UsageCheck::After(since), status) => {
+                            assert_eq!(since, 3);
+                            status
+                        }
+                        (_, status) => status,
+                    };
+                    abi::encode(&model::Reply::Availability(status))
+                }
+                model::Query::Ways { .. } => {
+                    let way = |provider: &str, way: &str, plan: bool| model::sign_in::Offered {
+                        provider: provider.into(),
+                        provider_name: provider.into(),
+                        way: way.into(),
+                        name: way.into(),
+                        plan,
+                        terms: None,
+                    };
+                    let page = model::PageResponse {
+                        height: 1,
+                        items: vec![
+                            way("anthropic", "claude", true),
+                            way("anthropic", "anthropic-key", false),
+                            way("openai", "chatgpt", true),
+                            way("openai", "openai-key", false),
+                        ],
+                        next: None,
+                    };
+                    abi::encode(&model::Reply::Ways(page))
+                }
+                model::Query::SignIn { way, state, .. } => {
+                    let back = match way.as_str() {
+                        "chatgpt" => "http://localhost:1455/auth/callback",
+                        _ => "",
+                    };
+                    let opening = model::sign_in::Opening {
+                        url: format!("https://sign-in.example/{way}?state={state}"),
+                        back: back.into(),
+                    };
+                    abi::encode(&model::Reply::SignIn(Some(opening)))
+                }
+                other => panic!("model is asked {other:?}"),
+            },
             "ducktape-industries/conversations" => chain.welcome.conversations(query),
-            harness::PROGRAM => chain.welcome.harness(decoded(query)),
+            harness::PROGRAM => match decoded(query) {
+                harness::Query::ProviderModels { provider, .. } => {
+                    let items = LISTED.map(|(id, name)| harness::ProviderModel {
+                        provider: provider.clone(),
+                        id: id.into(),
+                        name: name.into(),
+                    });
+                    let page = harness::PageResponse {
+                        height: 1,
+                        items: items.to_vec(),
+                        next: None,
+                    };
+                    abi::encode(&harness::Reply::ProviderModels(page))
+                }
+                asked => chain.welcome.harness(asked),
+            },
             "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
                 crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),
                 crosspond::Query::Introduction => {
@@ -347,33 +444,9 @@ impl Fake {
             }
             model::PROGRAM => {
                 match decoded::<model::Op>(op) {
-                    model::Op::AddMany { node, accounts } => {
+                    model::Op::Add { node, name, .. } => {
                         assert_eq!(node, HALO);
-                        let mut results = Vec::new();
-                        for login in accounts {
-                            assert!(login.allow_failure);
-                            if login.sealed.is_empty() {
-                                results.push(model::Registration::Rejected("missing seal".into()));
-                                continue;
-                            }
-                            if chain.logins.contains(&login.name) {
-                                results.push(model::Registration::Kept);
-                                continue;
-                            }
-                            if login.base == "api.anthropic.com" {
-                                chain
-                                    .account
-                                    .get_or_insert(model::Availability::Waiting { after: 2 });
-                            }
-                            chain.logins.push(login.name);
-                            results.push(model::Registration::Added);
-                        }
-                        return abi::encode(&results);
-                    }
-                    model::Op::Add { node, sealed, .. } => {
-                        assert_eq!(node, HALO);
-                        assert!(!sealed.is_empty());
-                        chain.account = Some(model::Availability::Waiting { after: 2 });
+                        chain.added.push(name);
                     }
                     model::Op::AskUsage => match chain.account {
                         Some(model::Availability::NeedsUsage { .. }) => (),
@@ -453,7 +526,48 @@ impl Fake {
 impl Port for Fake {
     fn call(&self, request: Request) -> impl Future<Output = Answer> {
         let answer = match request {
-            Request::Ask(_) => panic!("no question after Begin"),
+            Request::Ask(input) => {
+                let reply = match &input.kind {
+                    InputKind::Choose { choices, many } if input.title == "A model account" => {
+                        assert!(!many);
+                        let way = match self.way {
+                            "" => "anthropic/anthropic-key",
+                            way => way,
+                        };
+                        assert!(choices.iter().any(|choice| choice.id == way));
+                        Reply::Chosen(vec![way.to_owned()])
+                    }
+                    InputKind::Choose { choices, many } => {
+                        assert!(!many);
+                        Reply::Chosen(vec![choices[self.picked].id.clone()])
+                    }
+                    InputKind::Secret => Reply::Text("sk-ant-example".into()),
+                    InputKind::Open { url, back } => {
+                        let state = url.split("state=").nth(1);
+                        let state = state.and_then(|rest| rest.split('&').next());
+                        let state = state.unwrap_or_default();
+                        Reply::Text(format!("{back}?code=abc&state={state}"))
+                    }
+                    other => panic!("the founding asks {other:?}"),
+                };
+                self.asked.borrow_mut().push(input);
+                Answer::Answered(reply)
+            }
+            Request::Random { len } => Answer::Random(vec![3; len as usize]),
+            Request::Lane { node, lane, body } => {
+                assert_eq!(node, HALO);
+                assert_eq!(lane, model::sign_in::lane(model::PROGRAM));
+                assert!(abi::decode::<model::sign_in::Request>(&body).is_ok());
+                let made = match self.refuses {
+                    Some(why) => model::sign_in::Answer::Failed(why.into()),
+                    None => model::sign_in::Answer::Made {
+                        base: "https://api.anthropic.com".into(),
+                        kind: model::Kind::Key,
+                        sealed: vec![5],
+                    },
+                };
+                Answer::Laned(Ok(abi::encode(&made)))
+            }
             Request::FounderKey { network } => {
                 assert_eq!(network, "pond");
                 Answer::Keyed(Key {
@@ -498,7 +612,7 @@ impl Port for Fake {
     }
 }
 
-fn run(fake: &Fake, start: Build) -> Result<(), String> {
+fn run(fake: &Fake, start: Opened) -> Result<(), String> {
     futures::executor::block_on(super::founding(fake, start)).map_err(|stop| match stop {
         super::Stop::Failed(why) | super::Stop::Recover(why) => why,
     })
@@ -531,10 +645,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     assert!(every_part.all(|part| part.progress == Progress::Done));
     assert_eq!(
         ops(&fake, model::PROGRAM),
-        [
-            "ducktape-industries/model AddMany",
-            "ducktape-industries/model AskUsage"
-        ]
+        ["ducktape-industries/model AskUsage"]
     );
     let creation = fake.found.borrow();
     let found = creation.as_ref().unwrap();
@@ -620,29 +731,20 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     }
 }
 
-fn new() -> Build {
-    Build {
-        details: Details {
+fn new() -> Opened {
+    Opened {
+        named: Named {
             level: LEVEL,
             network: "pond".into(),
             name: "Ada".into(),
-            model: "claude-4.5".into(),
-            others: Vec::new(),
-            account: ModelAccount {
-                provider: "anthropic".into(),
-                name: "main".into(),
-                base: "api.anthropic.com".into(),
-                kind: "grant".into(),
-                sealed: vec![4],
-            },
         },
         created: None,
     }
 }
 
-fn resume(action: Action) -> Build {
-    let mut build = new();
-    build.created = Some(Box::new(Created {
+fn resume(action: Action) -> Opened {
+    let mut opened = new();
+    opened.created = Some(Box::new(Created {
         key: Key {
             founder: FOUNDER.to_vec(),
             founded: 7,
@@ -654,19 +756,132 @@ fn resume(action: Action) -> Build {
         },
         action,
     }));
-    build
+    opened
+}
+
+fn chosen(fake: &Fake) -> Vec<(String, bool)> {
+    let asked = fake.asked.borrow();
+    let Some(InputKind::Choose { choices, .. }) = asked.last().map(|input| &input.kind) else {
+        panic!("the founding asks the team's model");
+    };
+    let titles = choices
+        .iter()
+        .map(|choice| (choice.title.clone(), choice.chosen));
+    titles.collect()
 }
 
 #[test]
 fn a_mismatched_bundle_stops_before_the_first_request() {
     let fake = Fake::default();
-    let mut build = new();
-    build.details.level -= 1;
-    let stopped = futures::executor::block_on(super::founding(&fake, build));
+    let mut opened = new();
+    opened.named.level -= 1;
+    let stopped = futures::executor::block_on(super::founding(&fake, opened));
     assert!(matches!(stopped, Err(super::Stop::Failed(why)) if why.contains("Update")));
     assert!(fake.found.borrow().is_none());
     assert!(fake.sent.borrow().is_empty());
     assert!(fake.shown.borrow().is_empty());
+}
+
+#[test]
+fn the_team_model_is_asked_from_the_pooled_providers_lists_each_familys_latest_first() {
+    let fake = Fake::default();
+    run(&fake, new()).unwrap();
+    assert_eq!(
+        chosen(&fake),
+        [
+            ("Opus 4.1".to_owned(), true),
+            ("Haiku 3.5".to_owned(), false),
+            ("Opus 4".to_owned(), false),
+        ]
+    );
+    let listed = format!("{} ListModels", harness::PROGRAM);
+    assert_eq!(
+        ops(&fake, harness::PROGRAM)
+            .iter()
+            .filter(|sent| **sent == listed)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
+    let fake = Fake {
+        unpooled: true,
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let kinds: Vec<&str> = fake
+        .asked
+        .borrow()
+        .iter()
+        .map(|input| match input.kind {
+            InputKind::Choose { .. } => "choose",
+            InputKind::Secret => "secret",
+            InputKind::Open { .. } => "open",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, ["choose", "secret", "choose"]);
+    assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
+    assert_eq!(
+        ops(&fake, model::PROGRAM),
+        [
+            "ducktape-industries/model Add",
+            "ducktape-industries/model AskUsage"
+        ]
+    );
+    assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
+}
+
+#[test]
+fn a_plan_sign_in_opens_its_page_and_takes_back_the_address_it_returns_to() {
+    let fake = Fake {
+        unpooled: true,
+        way: "openai/chatgpt",
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    let Some(InputKind::Open { url, back }) = asked.get(1).map(|input| &input.kind) else {
+        panic!("a plan's sign-in asks to open its page");
+    };
+    assert!(url.starts_with("https://") && url.contains("state="));
+    assert!(back.starts_with("http://"));
+    assert_eq!(fake.chain.borrow().added, ["chatgpt"]);
+}
+
+#[test]
+fn a_sign_in_the_node_refuses_stops_with_its_reason_and_adds_nothing() {
+    let fake = Fake {
+        unpooled: true,
+        refuses: Some("the provider refused the key"),
+        ..Fake::default()
+    };
+    let stopped = futures::executor::block_on(super::founding(&fake, new()));
+    let Err(super::Stop::Recover(why)) = stopped else {
+        panic!("expected model recovery")
+    };
+    assert_eq!(why, "the provider refused the key");
+    assert!(ops(&fake, model::PROGRAM).is_empty());
+}
+
+#[test]
+fn the_founder_picks_the_team_model_from_the_list() {
+    let fake = Fake {
+        picked: 2,
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let agents = fake.chain.borrow().agents.len();
+    assert_eq!(agents, 1 + super::team::names().len());
+    let selected =
+        futures::executor::block_on(super::models::team_model(&fake, &HALO, &Action::Continue))
+            .unwrap();
+    assert_eq!(
+        (selected.provider.as_str(), selected.id.as_str()),
+        ("anthropic", "claude-opus-4")
+    );
 }
 
 #[test]
@@ -701,10 +916,7 @@ fn a_full_pool_stops_before_the_team_and_reports_the_reset() {
     assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
     assert_eq!(
         ops(&fake, model::PROGRAM),
-        [
-            "ducktape-industries/model AddMany",
-            "ducktape-industries/model AskUsage"
-        ]
+        ["ducktape-industries/model AskUsage"]
     );
 }
 
@@ -729,12 +941,8 @@ fn a_restarted_founding_reads_what_was_done_and_does_it_no_more() {
     fake.sent.borrow_mut().clear();
     run(&fake, resume(Action::Continue)).unwrap();
     assert!(ops(&fake, egress_contract::PROGRAM).is_empty());
-    for done in [
-        "identity CreateAgent",
-        "identity AddKey",
-        "valset Vote",
-        "ducktape-industries/model Add",
-    ] {
+    assert!(ops(&fake, model::PROGRAM).is_empty());
+    for done in ["identity CreateAgent", "identity AddKey", "valset Vote"] {
         assert!(
             !fake.sent.borrow().iter().any(|sent| sent == done),
             "{done} again"
@@ -743,29 +951,7 @@ fn a_restarted_founding_reads_what_was_done_and_does_it_no_more() {
 }
 
 #[test]
-fn an_explicit_replacement_can_open_the_pool_without_creating_a_second_network() {
-    let mut fake = Fake {
-        full: Some(60_000),
-        ..Fake::default()
-    };
-    run(&fake, new()).unwrap_err();
-    fake.full = None;
-    fake.sent.borrow_mut().clear();
-    let mut other = new().details.account;
-    other.name = "second".into();
-    run(&fake, resume(Action::AddModel(other))).unwrap();
-    assert_eq!(
-        ops(&fake, model::PROGRAM),
-        [
-            "ducktape-industries/model Add",
-            "ducktape-industries/model AskUsage"
-        ]
-    );
-    assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
-}
-
-#[test]
-fn retry_reads_usage_again_without_reinstalling_the_original_login() {
+fn continue_after_a_full_pool_stops_again_and_retry_reads_usage_again() {
     let mut fake = Fake {
         full: Some(60_000),
         ..Fake::default()
@@ -774,10 +960,7 @@ fn retry_reads_usage_again_without_reinstalling_the_original_login() {
     fake.full = None;
     fake.sent.borrow_mut().clear();
     run(&fake, resume(Action::Continue)).unwrap_err();
-    assert_eq!(
-        ops(&fake, model::PROGRAM),
-        ["ducktape-industries/model AddMany"]
-    );
+    assert!(ops(&fake, model::PROGRAM).is_empty());
     fake.sent.borrow_mut().clear();
     run(&fake, resume(Action::Retry)).unwrap();
     assert_eq!(
@@ -785,93 +968,6 @@ fn retry_reads_usage_again_without_reinstalling_the_original_login() {
         ["ducktape-industries/model AskUsage"]
     );
     assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
-}
-
-#[test]
-fn retry_does_not_overwrite_a_failed_replacement_with_the_first_secret() {
-    let fake = Fake {
-        fails: Some("login failed"),
-        ..Fake::default()
-    };
-    run(&fake, new()).unwrap_err();
-    let mut other = new().details.account;
-    other.sealed = vec![5];
-    run(&fake, resume(Action::AddModel(other))).unwrap_err();
-    fake.sent.borrow_mut().clear();
-    assert!(
-        run(&fake, resume(Action::Retry))
-            .unwrap_err()
-            .contains("login failed")
-    );
-    assert!(ops(&fake, model::PROGRAM).is_empty());
-}
-
-#[test]
-fn a_partial_batch_keeps_the_selection_first_and_reports_the_missing_login() {
-    let fake = Fake::default();
-    let mut build = new();
-    let mut bad = build.details.account.clone();
-    bad.name = "bad".into();
-    bad.sealed.clear();
-    let mut other = build.details.account.clone();
-    other.name = "also".into();
-    other.provider = "openai".into();
-    other.base = "https://api.openai.com".into();
-    build.details.others = vec![bad, other];
-    let mut restart = resume(Action::Continue);
-    restart.details = build.details.clone();
-    run(&fake, build).unwrap();
-    assert_eq!(
-        ops(&fake, model::PROGRAM),
-        [
-            "ducktape-industries/model AddMany",
-            "ducktape-industries/model AskUsage"
-        ]
-    );
-    assert_eq!(fake.chain.borrow().logins, ["main", "also"]);
-    assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
-    fake.sent.borrow_mut().clear();
-    run(&fake, restart).unwrap();
-    assert_eq!(
-        ops(&fake, model::PROGRAM),
-        ["ducktape-industries/model AddMany"]
-    );
-    assert_eq!(fake.chain.borrow().logins, ["main", "also"]);
-    assert_eq!(
-        fake.shown.borrow()[0].caption,
-        "Not registered: anthropic bad: missing seal"
-    );
-}
-
-#[test]
-fn another_login_can_answer_for_a_rejected_selection_but_another_provider_cannot() {
-    for base in ["api.anthropic.com", "https://api.openai.com"] {
-        let fake = Fake::default();
-        let mut build = new();
-        let mut next = build.details.account.clone();
-        next.name = "backup".into();
-        next.base = base.into();
-        let same_provider = base == build.details.account.base;
-        if !same_provider {
-            next.provider = "openai".into();
-        }
-        build.details.account.sealed.clear();
-        build.details.others.push(next);
-        let result = futures::executor::block_on(super::founding(&fake, build));
-        assert_eq!(fake.chain.borrow().logins, ["backup"]);
-        assert!(
-            fake.shown.borrow()[0]
-                .caption
-                .contains("main: missing seal")
-        );
-        if same_provider {
-            assert!(result.is_ok());
-        } else {
-            assert!(
-                matches!(result, Err(super::Stop::Recover(why)) if why.contains("No anthropic"))
-            );
-        }
-    }
 }
 
 #[test]
@@ -886,8 +982,8 @@ fn the_founders_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
         })
         .collect();
     let model = super::models::Selected {
-        provider: "anthropic",
-        id: "claude-sonnet-5-5",
+        provider: "anthropic".into(),
+        id: "claude-sonnet-5-5".into(),
     };
     let at = super::team::Where {
         network: "mynet",

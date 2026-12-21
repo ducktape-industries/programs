@@ -9,6 +9,8 @@ pub mod dpop;
 pub mod fit;
 pub mod google;
 pub mod interactions;
+pub mod naming;
+pub mod sign_in;
 pub mod unseal;
 
 use serde::{Deserialize, Serialize};

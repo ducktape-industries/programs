@@ -6,7 +6,7 @@ use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::accounts::{Kind, ModelNodes, Press};
+use crate::accounts::{ModelNodes, Press};
 use crate::login::Shown;
 use crate::{MENU, Models, Picked, Renaming, RowMenu, key, login, registered, words};
 
@@ -18,8 +18,6 @@ const NAMED: &str =
 const UNNAMED: &str = "Everyone on the network sees this name, so leave the login's address out of it. Left empty, the account shows the key it was added under.";
 
 const SIGN_IN: &str = "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.";
-
-const UNPAID_SERVICES: &str = "Requests on a Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.";
 
 const NO_NODE: &str = "No node runs model yet, so no account can be added.";
 
@@ -394,7 +392,12 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
     for same in held.accounts.chunk_by(same_provider) {
         let provider = &same[0].account.provider;
         let id = SharedString::from(format!("accounts-of-{provider}"));
-        let head = design::section_head(id, words::provider(provider), ladder, theme);
+        let head = design::section_head(
+            id,
+            words::provider(provider, view.accounts.ways()),
+            ladder,
+            theme,
+        );
         let count = design::plural(same.len() as u64, "account", "accounts");
         body = body.child(head.child(count));
         for (place, status) in same.iter().enumerate() {
@@ -563,22 +566,20 @@ fn ways(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let draft = &view.accounts;
-    let kinds: Vec<(usize, Kind)> = Kind::of(draft.kind.provider()).collect();
-    if kinds.len() < 2 {
+    let ways = draft.provider_ways();
+    if ways.len() < 2 {
         return None;
     }
-    let at = kinds.iter().position(|(_, kind)| *kind == draft.kind);
-    let options = kinds.iter().map(|(place, kind)| {
+    let chosen = draft.offered()?;
+    let at = ways.iter().position(|way| way.way == chosen.way);
+    let options = ways.iter().map(|way| {
         (
-            ElementId::Name(format!("account-way-{place}").into()),
-            SharedString::from(kind.way()),
+            ElementId::Name(format!("account-way-{}", way.way).into()),
+            SharedString::from(way.name.clone()),
         )
     });
-    let places: Vec<usize> = kinds.iter().map(|(place, _)| *place).collect();
     let pick = cx.processor(move |view: &mut Models, index: usize, _, cx| {
-        if let Some(place) = places.get(index) {
-            view.press_account(Press::Kind(*place), cx);
-        }
+        view.press_account(Press::Way(index), cx);
     });
     let ways = choices(
         "account-way",
@@ -617,7 +618,7 @@ fn node_choice(
             return labelled(label, waiting.into_any_element(), theme, ladder);
         }
     };
-    let Some(chosen) = draft.chosen() else {
+    let Some(chosen) = draft.chosen_node() else {
         let line = caption(NO_NODE, theme, ladder);
         let line = line.id("account-node-none").into_any_element();
         return labelled(label, line, theme, ladder);
@@ -627,18 +628,21 @@ fn node_choice(
 }
 
 fn provider_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerChoice> {
-    let picked = view.accounts.kind.provider();
-    let providers = Kind::providers().into_iter().enumerate();
-    let choices = providers.map(|(place, provider)| {
-        let ways: Vec<&str> = Kind::of(provider).map(|(_, kind)| kind.way()).collect();
+    let draft = &view.accounts;
+    let picked = draft.offered().map(|offered| offered.provider.as_str());
+    let providers = draft.providers().into_iter().enumerate();
+    let choices = providers.map(|(place, offered)| {
+        let provider = offered.provider.as_str();
+        let same = draft.ways().iter().filter(|way| way.provider == provider);
+        let ways: Vec<&str> = same.map(|way| way.name.as_str()).collect();
         let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
             view.pick(Press::Provider(place), window, cx);
         });
         let id = SharedString::from(format!("account-provider-{provider}"));
         let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
-        design::picker_choice(id, words::provider(provider), pressed)
+        design::picker_choice(id, offered.provider_name.clone(), pressed)
             .caption(ways.join(" · "))
-            .picked(provider == picked)
+            .picked(Some(provider) == picked)
     });
     choices.collect()
 }
@@ -648,7 +652,7 @@ fn node_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerCh
     let Some(placed) = draft.model_nodes.ready() else {
         return Vec::new();
     };
-    let chosen = draft.chosen();
+    let chosen = draft.chosen_node();
     let nodes = placed.nodes.iter().enumerate();
     let choices = nodes.map(|(place, node)| {
         let (title, note) = node_words(view, placed, node);
@@ -699,7 +703,10 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
     let busy = draft.sending.is_some();
     let mut parts = Vec::new();
     if draft.again.is_none() {
-        let provider = words::provider(draft.kind.provider());
+        let provider = draft.offered().map_or_else(
+            || "Reading".to_owned(),
+            |offered| offered.provider_name.clone(),
+        );
         let words = (provider, None);
         let picker = trigger(view, Picked::Provider, "Provider", words, cx, theme, ladder);
         parts.push(picker);
@@ -711,7 +718,7 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
         parts.push(field.into_any_element());
     }
     parts.push(node_choice(view, cx, theme, ladder));
-    if draft.kind.plan().is_none() {
+    if !draft.offered().is_some_and(|offered| offered.plan) {
         let input = Input::new("account-key", &draft.key, "API key")
             .secure(true)
             .placeholder("sk-…");
@@ -724,9 +731,8 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
     match &draft.login {
         Some(_) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
-            if draft.kind == Kind::GoogleAiUltra {
-                parts.push(caption(UNPAID_SERVICES, theme, ladder).into_any_element());
-            }
+            let terms = draft.offered().and_then(|offered| offered.terms.clone());
+            parts.extend(terms.map(|terms| caption(terms, theme, ladder).into_any_element()));
             let open = design::button(
                 "account-open",
                 "Open the sign-in page",

@@ -1979,6 +1979,13 @@ pub struct LinkContent {
     pub body: Vec<u8>,
     pub next: Option<u64>,
 }
+/// What `link.catch` asks: the page to open, and the loopback address the browser comes back to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CatchAsk {
+    pub url: String,
+    pub back: String,
+}
 /// One ask of `op.model_seal`: a browser sign-in begun, or a sign-in's pasted code or an API key made
 /// into the account `to` names, sealed by the host for the node and the program `to` names, for the
 /// view to send as model's Add.
@@ -2332,9 +2339,9 @@ methods! {
     /// `op.catalog_put`: the named apps' code put from the node's archive, a blobs put the
     /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
     OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
-    /// `op.model_seal`: a model account's sign-in, or its key, sealed for the node that will hold
-    /// it and the program there that opens it, both as `ModelTo` names them; the view sends it as
-    /// model's Add.
+    /// `op.model_seal`: retired. A host answers `unknown_request`: model's own sign-in lane makes
+    /// an account from a key or a plan sign-in's code, and `link.catch` brings a sign-in's return
+    /// back to the view. Kept so the bytes earlier views send stay this kind's.
     OpModelSeal, "op.model_seal", ModelSealAsk, ModelSealAnswer;
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.
@@ -2541,6 +2548,19 @@ methods! {
     AnswerActRun, "host.act_ran", ActRan, ();
     /// `slot.doorless`: a subscription for the slot's view: the programs on `slot.rail` whose view declares no door of its own (`manifest::doorless`), which a link opens and no list of doors shows, an item per change, the first at subscribe. `unknown_request` before.
     WatchSlotDoorless, "slot.doorless", (), SlotDoorless;
+    /// `link.catch`: [`CatchAsk::url`], an `https://` page, handed to the system browser as
+    /// `link.open` hands one, once the host listens at [`CatchAsk::back`], a loopback `http://`
+    /// address with a port on this computer; the first request to `back`'s path is answered with
+    /// the whole address it came to and the tab is told it can be closed, and any other request
+    /// there (a preconnect, a favicon) is answered without ending the catch. The host reads nothing
+    /// of either address past its scheme, host, port and path. Honoured at a press or key, else
+    /// `needs_gesture`; `malformed_request` for a `url` that is not `https://` or a `back` that is
+    /// not `http://127.0.0.1:<port>` or `http://localhost:<port>`; `host_fault` when something
+    /// else holds the port. One catch holds a port: a newer `link.catch` on it, from any view, takes
+    /// it over and the older is refused `host_fault`; a view's catches end with it. A host that
+    /// cannot listen on this computer (a phone, the web) and one older than it answer
+    /// `unknown_request`.
+    LinkCatch, "link.catch", CatchAsk, String;
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.

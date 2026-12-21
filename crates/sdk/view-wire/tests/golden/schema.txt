@@ -73,6 +73,7 @@ key.mls None KeysAsk -> Vec<u8>
 key.mls_turn None String -> ()
 key.sign None Signing -> Vec<u8>
 lane.call None LaneCall -> Vec<u8>
+link.catch None CatchAsk -> String
 link.open None String -> ()
 link.open_from None LinkFrom -> ()
 link.pane None String -> ()
@@ -259,6 +260,7 @@ CatalogAsk = Struct { fields: NamedFields([("after", "Option<String>"), ("limit"
 CatalogCode = Struct { fields: NamedFields([("code", "String"), ("len", "u64")]) }
 CatalogPage = Struct { fields: NamedFields([("offered", "Vec<Offered>"), ("next", "Option<String>")]) }
 CatalogPut = Struct { fields: NamedFields([("codes", "Vec<CatalogCode>")]) }
+CatchAsk = Struct { fields: NamedFields([("url", "String"), ("back", "String")]) }
 Change = Struct { fields: NamedFields([("height", "u64"), ("keys", "Vec<Vec<u8>>")]) }
 Clipboard = Struct { fields: NamedFields([("text", "String")]) }
 CodeSource = Struct { fields: NamedFields([("text", "String"), ("language", "String")]) }

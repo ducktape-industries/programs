@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::anthropic::{self, Ask as AnthropicAsk};
+use crate::sign_in::{OFFERINGS, Offering};
 use crate::{
     Block, Class, Event, Failure, Message, Model, Offered, Request, Stop, Summarized, SummaryEvent,
     Usage, UserBlock, codex, google, interactions,
@@ -41,13 +42,22 @@ impl Provider {
     }
 
     pub fn serving(base: &str) -> Option<Provider> {
-        let host = base.strip_prefix("https://")?.split('/').next()?;
-        match host {
-            "api.anthropic.com" => Some(Provider::Anthropic),
-            "api.openai.com" | "chatgpt.com" => Some(Provider::Codex),
-            google::HOST => Some(Provider::Google),
-            _ => None,
-        }
+        let host = host_of(base)?;
+        let calls = |offering: &&Offering| {
+            let bases = offering.ways.iter().map(|way| host_of(way.base));
+            bases.into_iter().any(|offered| offered == Some(host))
+        };
+        OFFERINGS
+            .iter()
+            .find(calls)
+            .map(|offering| offering.provider)
+    }
+
+    pub fn hosts() -> Vec<&'static str> {
+        let ways = OFFERINGS.iter().flat_map(|offering| offering.ways);
+        let mut hosts: Vec<&'static str> = ways.filter_map(|way| host_of(way.base)).collect();
+        hosts.dedup();
+        hosts
     }
 
     pub fn word(self) -> &'static str {
@@ -78,6 +88,10 @@ impl Provider {
     pub fn draws_images(self) -> bool {
         self.draws_with(Credential::Key) || self.draws_with(Credential::Login)
     }
+}
+
+fn host_of(base: &str) -> Option<&str> {
+    base.strip_prefix("https://")?.split('/').next()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

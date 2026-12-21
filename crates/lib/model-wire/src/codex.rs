@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::budget::{self, Window, header};
+use crate::sign_in::{Entry, GRANT_HEADER, GRANT_PREFIX, Keyed, Naming, Plan, Way};
 use crate::{
     Block, Class, Event, Failure, Image, Lane, Message, Offered, Reply, Request, ServerTool, Shown,
     Stop, Thinking, Usage, UserBlock,
@@ -18,6 +19,53 @@ pub const CLIENT_VERSION: &str = "0.177.1";
 const CLIENT_VERSION_HEADER: &str = "version";
 const RETRY_AFTER: &str = "retry-after";
 pub const DEFAULT_IMAGE_MODEL: &str = "gpt-image-2.5-flare";
+pub const NAMING: Naming = Naming {
+    prefix: "gpt",
+    families: &["Astra", "Sol", "Terra", "Luna"],
+    family_last: true,
+    dated: false,
+};
+
+pub const WAYS: &[Way] = &[
+    Way {
+        id: "chatgpt",
+        name: "ChatGPT subscription",
+        base: "https://chatgpt.com/backend-api/codex",
+        entry: Entry::Plan(&CHATGPT),
+    },
+    Way {
+        id: "openai-key",
+        name: "API key",
+        base: "https://api.openai.com/v1",
+        entry: Entry::Key(Keyed {
+            header: GRANT_HEADER,
+            prefix: GRANT_PREFIX,
+        }),
+    },
+];
+const CHATGPT: Plan = Plan {
+    authorize_url: "https://auth.openai.com/oauth/authorize",
+    token_url: "https://auth.openai.com/oauth/token",
+    client_id: "app_EMoamEEZ73f0CkXaXp7hrann",
+    client_secret: None,
+    scopes: &["openid", "profile", "email", "offline_access"],
+    redirect_uri: "http://localhost:1455/auth/callback",
+    form: true,
+    params: &[
+        ("id_token_add_organizations", "true"),
+        ("codex_cli_simplified_flow", "true"),
+        ("originator", "codex_cli_rs"),
+    ],
+    bound: false,
+    issuers: &[],
+    granted: None,
+    headers: &[],
+    claims: &[(
+        "chatgpt-account-id",
+        "/https:~1~1api.openai.com~1auth/chatgpt_account_id",
+    )],
+    terms: None,
+};
 const FORMAT_UNASKED: &str = "png";
 const SESSION_HEADERS: [&str; 3] = ["session-id", "thread-id", "x-client-request-id"];
 

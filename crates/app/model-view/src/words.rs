@@ -68,13 +68,12 @@ pub(crate) fn node(
     (title, (!note.is_empty()).then(|| note.join(" · ")))
 }
 
-pub(crate) fn provider(provider: &str) -> String {
-    match provider {
-        "anthropic" => "Anthropic".to_owned(),
-        "openai" => "OpenAI".to_owned(),
-        "google" => "Google".to_owned(),
-        other => other.to_owned(),
-    }
+pub(crate) fn provider(provider: &str, ways: &[model::sign_in::Offered]) -> String {
+    let offered = ways.iter().find(|offered| offered.provider == provider);
+    offered.map_or_else(
+        || provider.to_owned(),
+        |offered| offered.provider_name.clone(),
+    )
 }
 
 pub(crate) fn added_by(

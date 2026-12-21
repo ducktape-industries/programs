@@ -1216,6 +1216,41 @@
       }
     ],
     [
+      "Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "provider_name",
+                "String"
+              ],
+              [
+                "way",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "plan",
+                "bool"
+              ],
+              [
+                "terms",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1360,6 +1395,11 @@
               28,
               "RequestFor",
               "Op__RequestFor"
+            ],
+            [
+              29,
+              "OpenLanes",
+              "Op__OpenLanes"
             ]
           ]
         }
@@ -1608,6 +1648,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__OpenLanes",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1896,6 +1944,25 @@
       }
     ],
     [
+      "Opening",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "url",
+                "String"
+              ],
+              [
+                "back",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<(u64, Reading)>",
       {
         "enum": {
@@ -1930,6 +1997,26 @@
               1,
               "Some",
               "Limit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Opening>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Opening"
             ]
           ]
         }
@@ -2239,6 +2326,29 @@
       }
     ],
     [
+      "PageResponse<Offered>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Offered>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Queued>",
       {
         "struct": {
@@ -2425,6 +2535,16 @@
               19,
               "AvailabilityFor",
               "Query__AvailabilityFor"
+            ],
+            [
+              20,
+              "Ways",
+              "Query__Ways"
+            ],
+            [
+              21,
+              "SignIn",
+              "Query__SignIn"
             ]
           ]
         }
@@ -2689,6 +2809,37 @@
       }
     ],
     [
+      "Query__SignIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "way",
+                "String"
+              ],
+              [
+                "challenge",
+                "String"
+              ],
+              [
+                "state",
+                "String"
+              ],
+              [
+                "nonce",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Status",
       {
         "struct": {
@@ -2705,6 +2856,21 @@
     ],
     [
       "Query__Usage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Ways",
       {
         "struct": {
           "fields": {
@@ -2964,6 +3130,16 @@
               19,
               "AvailabilityFor",
               "Reply__AvailabilityFor"
+            ],
+            [
+              20,
+              "Ways",
+              "Reply__Ways"
+            ],
+            [
+              21,
+              "SignIn",
+              "Reply__SignIn"
             ]
           ]
         }
@@ -3162,6 +3338,18 @@
       }
     ],
     [
+      "Reply__SignIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Opening>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Status",
       {
         "struct": {
@@ -3180,6 +3368,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AccountUse>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Ways",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Offered>"
             ]
           }
         }
@@ -3984,6 +4184,19 @@
       {
         "sequence": {
           "elements": "Observation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Offered>",
+      {
+        "sequence": {
+          "elements": "Offered",
           "length_range": {
             "end": 4294967295,
             "start": 0

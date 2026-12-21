@@ -103,6 +103,20 @@ pub(crate) fn limits() -> Query {
     Query::Limits { page: page() }
 }
 
+pub(crate) fn ways() -> Query {
+    Query::Ways { page: page() }
+}
+
+pub(crate) fn sign_in() -> Query {
+    Query::SignIn {
+        provider: "openai".into(),
+        way: "chatgpt".into(),
+        challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM".into(),
+        state: "af0ifjsldkj".into(),
+        nonce: "n-0S6_WzA2Mj".into(),
+    }
+}
+
 pub(crate) fn availability_for() -> Query {
     Query::AvailabilityFor {
         provider: "google".into(),

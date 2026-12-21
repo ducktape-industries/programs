@@ -39,16 +39,38 @@ in again** is a full-width button under the row.
   searchable picker (`design::picker`), then that provider's ways (a subscription sign-in, an API
   key) when it has more than one, a name, and the node that holds it, picked the same way and
   called by whom it belongs to (halo's `Node`, then identity's name). Then come either an API key
-  or the provider's sign-in page and the code it shows. The providers and their ways are one table,
-  `Kind` in `accounts.rs`, so a new kind joins the picker with no change to the form. The app seals
-  the credential for the chosen node (`op.model_seal`); the view sends `Register`. A Google AI
-  Ultra plan sign-in also says, as Google's terms ask, that its requests follow Google's Unpaid
-  Services terms.
+  or the provider's sign-in page. The providers and their ways are what model answers to `Ways`
+  (read with the nodes that run model), so a provider or a way model adds joins the picker and the
+  form with no change here and no app release; this view holds no fact of any provider. What
+  the person gives is made into an account by the chosen node (see The sign-in below); the view
+  sends `Register`. A plan whose provider asks for terms to be shown (Google AI Ultra's Unpaid
+  Services terms) shows the `terms` line `Ways` gives it.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet, and **Sign in again** on a lapsed one, which
   sends `Add`, replacing that login and keeping its name.
 - The row's menu holds **Move up** and **Move down** for a member of model's owners group
   (`Order`) and **Remove…** (`Remove`), which asks before it sends.
+
+## The sign-in
+
+A subscription sign-in is the OAuth code flow with a proof key, run from this view. On
+**Continue** the view draws 128 bytes (`host.random`): the verifier, the state, the nonce and,
+for a plan bound to a key (DPoP), the key's seed. It asks model's `SignIn` with the verifier's
+challenge, the state and the nonce, which answers the page to open and where it returns, and shows
+**Open the sign-in page**. Pressed, that page opens one of two ways. When it returns to this
+computer (a loopback `back`) and the host answers `link.catch`, the view asks it to open the page
+and hand back the address the browser returns to; the ask is sent inside the press, which a
+browser open needs. Otherwise (Claude's page shows a code, or an app that predates `link.catch`)
+it opens the page with `link.open` and the person pastes the code into **Code**.
+
+What came back, or an API key, is then made into an account by the node that will hold it: the view
+seals `(the name model runs as, Given)` to that node's key (model's `sign_in::request`) and
+calls the lane `<the name model runs as>/sign-in` on it (`lane.call`). The node's model halo opens
+it, reads the code from what came back and checks its state, trades it at the plan's token URL
+itself, checks the grant, and answers the account
+sealed to its own key with its base and kind, or why it failed. The view sends that as `Register`
+(or `Add` on a sign-in again). The verifier and the code never reach the chain, and the app knows
+nothing of any provider.
 
 ## The sign-in email
 
@@ -62,16 +84,18 @@ the one-time key. The view shows it on the row and keeps the emails it was told 
 secret store (`store.secret_set` under `logins`, apart per network and account), so the row
 shows it from then on without another press. It is never written to chain, to the view's saved
 state or to the public name, and no other account is shown it. Because the lane is named after
-the view's own program, this view rides `model`. A founding lists the lane (`model/login`) and
-grants model's placed code the lane capability (`crates/sdk/founding`, `halo_lanes` and
-`HALO_GRANTS`); a network already running opens the lane by its validators' vote.
+the view's own program, this view rides `model`. A founding lists both lanes (`model/login`,
+`model/sign-in`) and grants model's placed code the lane capability (`crates/sdk/founding`,
+`halo_lanes` and `HALO_GRANTS`); on a network already running anyone opens the ones halo does not
+list yet with model's `OpenLanes`.
 
 ## Files
 
 - `lib.rs`: the view's state, what each press does, who added each account and the emails kept
   on this device.
-- `accounts.rs`: the read of model's accounts and nodes (with each node's owner), the providers
-  and their ways (`Kind`), and the add form's steps.
+- `accounts.rs`: the read of model's accounts and nodes (with each node's owner), the way chosen
+  from model-wire's catalog, and the add form's steps: the sign-in begun, the account made on the
+  node's sign-in lane, and `Register` sent.
 - `login.rs`: the ask for a login's name.
 - `words.rs`: every word a row says, from one `AccountStatus`.
 - `ui.rs`: both layouts.

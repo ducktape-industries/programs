@@ -1,14 +1,14 @@
 //! The founder's name belongs in identity's genesis alongside the key the device just made.
 
-use abi::founding::{Action, Created, Details};
+use abi::founding::{Action, Created, Named};
 use identity_contract::{Founder, Founding, Genesis};
 
 use super::call;
 use super::pack::FOUNDED;
 use crate::port::{Port, Refused};
 
-pub async fn create(port: &impl Port, details: &Details) -> Result<Created, Refused> {
-    let key = call::founder_key(port, &details.network).await?;
+pub async fn create(port: &impl Port, named: &Named) -> Result<Created, Refused> {
+    let key = call::founder_key(port, &named.network).await?;
     let founder = Founder {
         scheme: abi::Scheme::Ed25519,
         key: key.founder.clone(),
@@ -16,7 +16,7 @@ pub async fn create(port: &impl Port, details: &Details) -> Result<Created, Refu
     let identity = Genesis {
         founder: Founding::Named {
             founder,
-            name: details.name.clone(),
+            name: named.name.clone(),
         },
     };
     let params = vec![(

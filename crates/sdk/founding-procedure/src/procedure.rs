@@ -12,7 +12,7 @@ mod tests;
 
 use std::future::Future;
 
-use abi::founding::{Build, Created, LEVEL, Part, Progress, Step};
+use abi::founding::{Created, LEVEL, Opened, Part, Progress, Step};
 use model::PROGRAM as MODEL;
 
 use crate::drive::{Driven, Stop};
@@ -67,13 +67,9 @@ impl<'a, P: Port> Stages<'a, P> {
     }
 
     fn complete(&mut self) {
-        self.complete_with(String::new());
-    }
-
-    fn complete_with(&mut self, caption: String) {
         let step = &mut self.steps[self.current];
         step.progress = Progress::Done;
-        step.caption = caption;
+        step.caption = String::new();
         self.current += 1;
         self.show();
     }
@@ -109,8 +105,8 @@ impl<'a, P: Port> Stages<'a, P> {
     }
 }
 
-pub async fn found(port: Driven, build: Build) -> Result<(), Stop> {
-    founding(&port, build).await
+pub async fn found(port: Driven, opened: Opened) -> Result<(), Stop> {
+    founding(&port, opened).await
 }
 
 async fn runs(port: &impl Port, program: &str) -> Result<bool, Refused> {
@@ -119,9 +115,9 @@ async fn runs(port: &impl Port, program: &str) -> Result<bool, Refused> {
     Ok(entry.is_some())
 }
 
-pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop> {
-    let Build { details, created } = build;
-    if details.level != LEVEL {
+pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Stop> {
+    let Opened { named, created } = opened;
+    if named.level != LEVEL {
         return Err(Stop::Failed(
             "Update the app or node: the founding details do not match this pack.".into(),
         ));
@@ -135,7 +131,7 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
         Some(created) => *created,
         None => {
             stages
-                .run("Creating the network", setup::create(port, &details))
+                .run("Creating the network", setup::create(port, &named))
                 .await?
         }
     };
@@ -182,13 +178,8 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
             catalog::connect(port, &genesis.halo),
         )
         .await?;
-    let registration = models::prepare(port, &genesis.halo, &details, &action);
-    let notice = stages
-        .run("Registering model accounts", registration)
-        .await
-        .map_err(Stop::Recover)?;
-    stages.complete_with(notice);
-    let selected = models::team_model(port, &details, &action);
+    stages.complete();
+    let selected = models::team_model(port, &genesis.halo, &action);
     let model = stages
         .run("Checking the team's model account", selected)
         .await
@@ -196,7 +187,7 @@ pub(crate) async fn founding(port: &impl Port, build: Build) -> Result<(), Stop>
     let caption = format!("Creating {}", team::names().join(", "));
     let members = stages.run(caption, team::accounts(port, number)).await?;
     let at = team::Where {
-        network: &details.network,
+        network: &named.network,
         node: &genesis.halo,
         read: &genesis.read,
     };

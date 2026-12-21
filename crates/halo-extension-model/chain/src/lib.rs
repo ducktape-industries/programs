@@ -9,6 +9,7 @@ use readings::EVIDENCE;
 pub use readings::{CHECKS, Check};
 mod examples;
 mod status;
+mod ways;
 
 pub use status::{AccountStatus, Generation, NUMBER, registered};
 use status::{LABELS, LAST_NUMBER, number};
@@ -159,6 +160,18 @@ pub enum Query {
         capability: Capability,
         usage: UsageCheck,
     },
+    #[ask(Reply::Ways(PageResponse<crate::sign_in::Offered>))]
+    #[tool_query(description = "Every way a person gives model's pool an account, by provider: a key the provider issues (plan false) or a plan's browser sign-in (plan true, with the provider's terms when it names them), a page at a time. SignIn opens a plan's sign-in page; the account is then made on the sign-in lane of the node that will hold it.", example = crate::examples::ways)]
+    Ways { page: PageRequest },
+    #[ask(Reply::SignIn(Option<crate::sign_in::Opening>))]
+    #[tool_query(description = "The page a plan's sign-in opens for the PKCE challenge (base64url SHA-256 of the verifier), state and nonce its signer drew, and the loopback address it returns to on the signer's computer (empty: the page shows a code to paste instead); null for a way that is no plan. The returned address or pasted code goes, sealed with the verifier, to the node's sign-in lane.", example = crate::examples::sign_in)]
+    SignIn {
+        provider: String,
+        way: String,
+        challenge: String,
+        state: String,
+        nonce: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -183,6 +196,8 @@ pub enum Reply {
     Status(PageResponse<AccountStatus>),
     Limits(PageResponse<LimitReason>),
     AvailabilityFor(Availability),
+    Ways(PageResponse<crate::sign_in::Offered>),
+    SignIn(Option<crate::sign_in::Opening>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -389,6 +404,14 @@ impl Program for Model {
     Owners(ctx, _) => OWNERS.get(ctx),
     Calls(ctx, request) => halo_queue::pending_calls(ctx, &request.node, &request.page),
     Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
+    Ways(ctx, request) => ways::ways(ctx, &request.page),
+    SignIn(_ctx, request) => Ok(ways::opening(
+        &request.provider,
+        &request.way,
+        &request.challenge,
+        &request.state,
+        &request.nonce,
+    )),
 }
 
 impl Awaiting for Model {
@@ -432,6 +455,7 @@ impl Awaiting for Model {
                 register(&ctx, node, [addition], Existing::Reject(&label)).map(drop)
             }
             Op::Label { account, label } => status::rename(&ctx, account, &label),
+            Op::OpenLanes => open_lanes(&ctx).await,
             Op::AddMany { node, accounts } => {
                 let results = register(&ctx, node, accounts, Existing::Keep)?;
                 ctx.set_return_data(abi::encode(&results));
@@ -624,10 +648,31 @@ fn set_owners(ctx: &ExecCtx, group: u64) -> Result<(), Error> {
     Ok(())
 }
 
+async fn open_lanes(ctx: &Ctx) -> Result<(), Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let program = ctx.env().program.clone();
+    for name in [login::lane(&program), sign_in::lane(&program)] {
+        let listed = halo_contract::Query::Lane { name: name.clone() };
+        match ctx.query(halo.clone(), &listed)? {
+            halo_contract::Reply::Lane(Some(_)) => {}
+            halo_contract::Reply::Lane(None) => {
+                let open = halo_contract::Op::Open {
+                    name,
+                    cap: halo_contract::Class::Client,
+                };
+                ctx.call_raw(halo.clone(), abi::encode(&open)).await?;
+            }
+            other => return Err(::program::unexpected_reply(&halo, "Lane", &other)),
+        }
+    }
+    Ok(())
+}
+
 fn provider_of(base: &str) -> Result<&'static str, Error> {
     Provider::serving(base).map(Provider::word).ok_or_else(|| {
+        let hosts = Provider::hosts().join(", ");
         invalid(format!(
-            "{base} is no provider's: an account calls api.anthropic.com, api.openai.com, chatgpt.com or generativelanguage.googleapis.com"
+            "{base} is no provider's: an account calls one of {hosts}"
         ))
     })
 }
@@ -1760,6 +1805,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Add { name, .. } => (format!("Add account {name}"), Vec::new()),
+        Op::OpenLanes => ("Open model's lanes".to_owned(), Vec::new()),
         Op::AddMany { accounts, .. } => {
             (format!("Add {} model accounts", accounts.len()), Vec::new())
         }

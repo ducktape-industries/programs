@@ -127,6 +127,11 @@ pub fn halo_lanes() -> Genesis {
                 cap: Class::Client,
                 pinned: false,
             },
+            Founded {
+                name: "model/sign-in".into(),
+                cap: Class::Client,
+                pinned: false,
+            },
         ],
         grants: Vec::new(),
     }

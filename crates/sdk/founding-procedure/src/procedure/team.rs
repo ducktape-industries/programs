@@ -114,7 +114,7 @@ async fn self_rooted(port: &impl Port, founder: u64, root: &str) -> Result<Optio
     Ok(None)
 }
 
-pub fn files(members: &[Member], model: &Selected<'_>, at: &Where<'_>) -> Vec<(String, Vec<u8>)> {
+pub fn files(members: &[Member], model: &Selected, at: &Where<'_>) -> Vec<(String, Vec<u8>)> {
     let mut wanted = Vec::new();
     for Member { name, .. } in members {
         let seeded = (ONBOARDING.members.iter()).find(|seeded| seeded.name == name);
@@ -143,7 +143,7 @@ fn where_things_run(at: &Where<'_>) -> String {
     )
 }
 
-fn configuration(seeded: &Seeded, model: &Selected<'_>) -> String {
+fn configuration(seeded: &Seeded, model: &Selected) -> String {
     let config = Config {
         model: model.id.to_owned(),
         max_tokens: ONBOARDING.max_tokens,

@@ -4,6 +4,7 @@
 mod evidence;
 pub use evidence::*;
 pub mod login;
+pub mod sign_in;
 pub mod usage;
 
 use abi::BlobId;
@@ -239,4 +240,6 @@ pub enum Op {
         body: Vec<BlobId>,
         delivery: Delivery,
     },
+    #[tool_op(description = "Anyone opens model's own halo lanes that halo does not list yet (`<model>/login`, which tells a registrant its login, and `<model>/sign-in`, where a node makes an account from a key or a plan sign-in's code), each at class client. A lane already listed is left as it is.", example = crate::examples::open_lanes)]
+    OpenLanes,
 }

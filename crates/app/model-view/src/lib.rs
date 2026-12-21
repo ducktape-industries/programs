@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use view::methods::{Session, Submitted};
 use view::prelude::*;
 
-use accounts::{AccountsDraft, Kind, Press};
+use accounts::{AccountsDraft, Press};
 
 pub(crate) const MENU: &str = "account-menu";
 
@@ -306,11 +306,14 @@ impl Models {
         let draft = &self.accounts;
         let place = match picked {
             Picked::Provider => {
-                let provider = draft.kind.provider();
-                Kind::providers().iter().position(|at| *at == provider)
+                let picked = draft.offered().map(|offered| offered.provider.clone());
+                let providers = draft.providers();
+                providers
+                    .iter()
+                    .position(|at| Some(&at.provider) == picked.as_ref())
             }
             Picked::Node => {
-                let chosen = draft.chosen();
+                let chosen = draft.chosen_node();
                 draft
                     .nodes()
                     .iter()

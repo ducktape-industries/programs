@@ -1654,6 +1654,8 @@ fn query_and_reply_variants_only_append() {
         "Status",
         "Limits",
         "AvailabilityFor",
+        "Ways",
+        "SignIn",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -1872,6 +1874,24 @@ fn a_limit_its_provider_named_is_kept_with_its_refusal_until_the_refusal_ends() 
         rows(&chain),
         [("a".to_owned(), None, None), ("b".to_owned(), None, None)]
     );
+}
+
+#[test]
+fn anyone_opens_models_own_lanes_and_asking_again_leaves_them_listed() {
+    let chain = chain();
+    for _ in 0..2 {
+        chain
+            .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &Op::OpenLanes)
+            .unwrap();
+    }
+    for name in [login::lane(PROGRAM), sign_in::lane(PROGRAM)] {
+        let asked = halo::Query::Lane { name: name.clone() };
+        let listed: halo::Reply = chain.query(halo::PROGRAM, &asked).unwrap();
+        let halo::Reply::Lane(Some(lane)) = listed else {
+            panic!("{name} is not listed: {listed:?}");
+        };
+        assert_eq!(lane.cap, halo::Class::Client, "{name}");
+    }
 }
 
 #[test]

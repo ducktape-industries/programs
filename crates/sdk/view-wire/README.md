@@ -282,6 +282,20 @@ draws (its rail, Home, Spotlight, its Settings) and names it to the sidebar's vi
 manifest without the line, every view's before level 90, has a door, and a host before level 90
 reads the line past and lists the view as it did.
 
+At wire level 91 a view can open a page whose answer comes back to this computer: `link.catch`
+(`CatchAsk { url, back }`) hands `url` to the system browser as `link.open` does, listens for the
+one request the browser then makes to `back`, a loopback address with a port
+(`http://127.0.0.1:<port>/…` or `http://localhost:<port>/…`), and answers the whole address it came
+back to, telling the tab it may be closed. It needs a press or key (`needs_gesture`), so a view
+sends it inside the press; dropping the request stops the listening. The host reads nothing past
+the scheme, host and port: which page, which port and what the answer means are the view's (an
+OAuth sign-in's code and state, read by model-view from model-wire's catalog). It is in the app
+only because only the app runs on the person's computer, where `127.0.0.1` is theirs. A host that
+cannot listen there (a phone, the web) and a host before level 91 answer `unknown_request`, and a
+view opens the page with `link.open` and takes what the person pastes. The same level retires
+`op.model_seal`, which sealed model accounts in the host for named providers: a host answers it
+`unknown_request`, and model's own sign-in lane makes the account on the node that holds it.
+
 ## Scenarios
 
 `scenarios/*.txt` (feature `scenario`, `src/scenario.rs`) are transcripts of

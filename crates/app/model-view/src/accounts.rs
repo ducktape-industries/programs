@@ -1,107 +1,57 @@
 //! The model accounts model holds on chain, each provider's in the order model asks them, as model's
-//! Status tells them, and the form that adds one: sealed by the host for the node the person chose,
-//! sent as model's Register under the name they gave it, or as Add when one signs in again.
+//! Status tells them, and the form that adds one by the ways model's Ways lists: what the person
+//! gives, sealed to the chosen node, made into an account on model's sign-in lane, sent as Register.
 use std::collections::BTreeMap;
 
 use halo_contract as halo;
+use model::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
 use view::methods::{
-    ChainStorage, ModelPlan, ModelSealAnswer, ModelSealAsk, ModelTo, OpModelSeal, Submit, refusal,
+    CallLane, CatchAsk, ChainStorage, HostRandom, LaneCall, LinkCatch, Submit, refusal,
     storage::StorageAsk,
 };
 use view::prelude::*;
 
 use crate::{Models, applied, page};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Kind {
-    #[default]
-    Claude,
-    ChatGpt,
-    AnthropicKey,
-    OpenAiKey,
-    GoogleKey,
-    GoogleAiUltra,
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Chosen {
+    pub provider: String,
+    pub way: String,
 }
 
-impl Kind {
-    pub(crate) const ALL: [Kind; 6] = [
-        Kind::Claude,
-        Kind::ChatGpt,
-        Kind::AnthropicKey,
-        Kind::OpenAiKey,
-        Kind::GoogleKey,
-        Kind::GoogleAiUltra,
-    ];
-
-    pub(crate) fn way(self) -> &'static str {
-        match self {
-            Kind::Claude => "Claude subscription",
-            Kind::ChatGpt => "ChatGPT subscription",
-            Kind::AnthropicKey | Kind::OpenAiKey => "API key",
-            Kind::GoogleKey => "Gemini API key",
-            Kind::GoogleAiUltra => "Google AI Ultra plan",
-        }
-    }
-
-    pub(crate) fn providers() -> Vec<&'static str> {
-        let mut providers = Vec::new();
-        for kind in Kind::ALL {
-            if !providers.contains(&kind.provider()) {
-                providers.push(kind.provider());
-            }
-        }
-        providers
-    }
-
-    pub(crate) fn of(provider: &str) -> impl Iterator<Item = (usize, Kind)> + '_ {
-        let ways = Kind::ALL.into_iter().enumerate();
-        ways.filter(move |(_, kind)| kind.provider() == provider)
-    }
-
-    pub(crate) fn provider(self) -> &'static str {
-        match self {
-            Kind::Claude | Kind::AnthropicKey => "anthropic",
-            Kind::ChatGpt | Kind::OpenAiKey => "openai",
-            Kind::GoogleKey | Kind::GoogleAiUltra => "google",
-        }
-    }
-
-    fn word(self) -> &'static str {
-        match self {
-            Kind::Claude => "claude",
-            Kind::ChatGpt => "chatgpt",
-            Kind::AnthropicKey => "anthropic-key",
-            Kind::OpenAiKey => "openai-key",
-            Kind::GoogleKey => "gemini-key",
-            Kind::GoogleAiUltra => "google-ai-ultra",
-        }
-    }
-
-    pub(crate) fn plan(self) -> Option<ModelPlan> {
-        match self {
-            Kind::Claude => Some(ModelPlan::Claude),
-            Kind::ChatGpt => Some(ModelPlan::ChatGpt),
-            Kind::GoogleAiUltra => Some(ModelPlan::GoogleAiUltra),
-            Kind::AnthropicKey | Kind::OpenAiKey | Kind::GoogleKey => None,
-        }
-    }
-
-    fn signed_in(account: &model::Account) -> Kind {
-        match account.provider.split('.').next() {
-            Some("openai") => Kind::ChatGpt,
-            Some("google") => Kind::GoogleAiUltra,
-            _ => Kind::Claude,
+impl Chosen {
+    pub(crate) fn of(offered: &Offered) -> Chosen {
+        Chosen {
+            provider: offered.provider.clone(),
+            way: offered.way.clone(),
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct To {
+    pub provider: String,
+    pub name: String,
+    pub node: Vec<u8>,
+    pub program: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Login {
-    pub login: String,
-    pub url: String,
-    pub to: ModelTo,
+    pub chosen: Chosen,
+    pub to: To,
+    pub begun: Begun,
+    pub opening: Opening,
+}
+
+impl Login {
+    fn given(&self, returned: &str) -> Result<Given, String> {
+        let (chosen, to) = (&self.chosen, &self.to);
+        self.begun
+            .given(&chosen.provider, &chosen.way, &to.name, returned)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -117,38 +67,44 @@ pub(crate) struct ModelNodes {
     pub owners: BTreeMap<Vec<u8>, u64>,
     pub here: Option<Vec<u8>>,
     pub runs_as: Option<String>,
+    pub catches: bool,
+    pub ways: Vec<Offered>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct AccountsDraft {
-    pub kind: Kind,
+    pub chosen: Chosen,
     pub node: Option<Vec<u8>>,
     pub label: TextField,
     pub key: TextField,
     pub pasted: TextField,
     pub shown: bool,
-    pub again: Option<ModelTo>,
-    pub login: Option<Login>,
+    pub again: Option<To>,
     pub problem: Option<String>,
+    #[serde(skip)]
+    pub login: Option<Login>,
     #[serde(skip)]
     pub held: Reread<Held>,
     #[serde(skip)]
     pub model_nodes: Loadable<ModelNodes>,
     #[serde(skip)]
     pub sending: Option<Task<()>>,
+    #[serde(skip)]
+    pub catching: Option<Task<()>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Press {
     Toggle,
     Provider(usize),
-    Kind(usize),
+    Way(usize),
     Node(usize),
     Add,
     Again(model::Account),
     Open,
     Finish,
+    Returned(Result<String, String>),
     Remove(String, String),
     Rename(model::Registered, String),
     Move(String, String, u64),
@@ -158,28 +114,29 @@ pub(crate) enum Press {
 #[derive(Debug, PartialEq)]
 pub(crate) enum Step {
     Begin {
-        plan: ModelPlan,
-        to: ModelTo,
+        chosen: Chosen,
+        to: To,
     },
-    Seal {
-        ask: ModelSealAsk,
-        to: ModelTo,
-        kind: model::Kind,
+    Make {
+        given: Given,
+        to: To,
         label: Option<String>,
     },
     Op(model::Op),
 }
 
+#[derive(Debug, PartialEq)]
 pub(crate) enum Then {
     Stay,
     Send(Box<Step>),
     Open(String),
+    Catch(CatchAsk),
     Reread,
 }
 
 impl AccountsDraft {
-    fn named(&self, kind: Kind, me: u64) -> String {
-        let stem = format!("{}-{me}-", kind.word());
+    fn named(&self, chosen: &Chosen, me: u64) -> String {
+        let stem = format!("{}-{me}-", chosen.way);
         let held = self
             .held
             .ready()
@@ -192,13 +149,59 @@ impl AccountsDraft {
         format!("{stem}{free}")
     }
 
+    pub(crate) fn ways(&self) -> &[Offered] {
+        self.model_nodes
+            .ready()
+            .map_or(&[][..], |placed| placed.ways.as_slice())
+    }
+
+    pub(crate) fn offered(&self) -> Option<&Offered> {
+        let ways = self.ways();
+        let (provider, way) = (&self.chosen.provider, &self.chosen.way);
+        let chosen = ways
+            .iter()
+            .find(|offered| &offered.provider == provider && &offered.way == way);
+        let same = || ways.iter().find(|offered| &offered.provider == provider);
+        chosen.or_else(same).or_else(|| ways.first())
+    }
+
+    pub(crate) fn providers(&self) -> Vec<&Offered> {
+        let mut providers: Vec<&Offered> = Vec::new();
+        for offered in self.ways() {
+            if !providers
+                .iter()
+                .any(|seen| seen.provider == offered.provider)
+            {
+                providers.push(offered);
+            }
+        }
+        providers
+    }
+
+    pub(crate) fn provider_ways(&self) -> Vec<&Offered> {
+        let Some(chosen) = self.offered() else {
+            return Vec::new();
+        };
+        let ways = self.ways().iter();
+        ways.filter(|offered| offered.provider == chosen.provider)
+            .collect()
+    }
+
+    fn again_of(&self, account: &model::Account) -> Option<Chosen> {
+        let ways = self.ways().iter();
+        let plan = ways
+            .filter(|offered| offered.provider == account.provider)
+            .find(|offered| offered.plan)?;
+        Some(Chosen::of(plan))
+    }
+
     pub(crate) fn nodes(&self) -> &[Vec<u8>] {
         self.model_nodes
             .ready()
             .map_or(&[][..], |placed| placed.nodes.as_slice())
     }
 
-    pub(crate) fn chosen(&self) -> Option<Vec<u8>> {
+    pub(crate) fn chosen_node(&self) -> Option<Vec<u8>> {
         let nodes = self.nodes();
         let kept = self.node.clone().filter(|node| nodes.contains(node));
         kept.or_else(|| nodes.first().cloned())
@@ -211,6 +214,12 @@ impl AccountsDraft {
             .unwrap_or_default()
     }
 
+    fn catches(&self) -> bool {
+        self.model_nodes
+            .ready()
+            .is_some_and(|placed| placed.catches)
+    }
+
     fn chosen_to_add(&self) -> Result<(Vec<u8>, String), String> {
         match &self.model_nodes {
             Loadable::Idle | Loadable::Loading(_) => {
@@ -219,13 +228,13 @@ impl AccountsDraft {
             Loadable::Failed(refusal) => Err(design::sentence(refusal)),
             Loadable::Ready(_) | Loadable::Reloading(..) => {
                 let none = "No node runs model yet, so no account can be added.";
-                let node = self.chosen().ok_or_else(|| none.to_owned())?;
+                let node = self.chosen_node().ok_or_else(|| none.to_owned())?;
                 Ok((node, self.model_program()))
             }
         }
     }
 
-    fn given(&self) -> Option<String> {
+    fn given_label(&self) -> Option<String> {
         match self.again {
             Some(_) => None,
             None => Some(self.label.text().trim().to_owned()),
@@ -242,41 +251,61 @@ impl AccountsDraft {
         };
     }
 
-    fn choose(&mut self, kind: Kind, node: Option<Vec<u8>>) {
-        let changed = (kind, &node) != (self.kind, &self.node);
-        self.kind = kind;
+    fn choose(&mut self, chosen: Chosen, node: Option<Vec<u8>>) {
+        let changed = (&chosen, &node) != (&self.chosen, &self.node);
+        self.chosen = chosen;
         self.node = node;
         if changed {
             self.login = None;
+            self.catching = None;
             self.pasted = TextField::default();
         }
     }
 
-    fn begin(&mut self, kind: Kind, to: ModelTo) -> Then {
-        if let Some(plan) = kind.plan() {
-            return Then::Send(Box::new(Step::Begin { plan, to }));
+    fn begin(&mut self, offered: &Offered, to: To) -> Then {
+        let chosen = Chosen::of(offered);
+        if offered.plan {
+            return Then::Send(Box::new(Step::Begin { chosen, to }));
         }
         let key = self.key.text().trim().to_owned();
         if key.is_empty() {
             self.problem = Some("Paste the API key.".into());
             return Then::Stay;
         }
-        let ask = ModelSealAsk::Key {
+        let given = Given::Key {
+            provider: chosen.provider,
+            way: chosen.way,
+            name: to.name.clone(),
             key,
-            to: to.clone(),
         };
-        let kind = model::Kind::Key;
-        let label = self.given();
-        Then::Send(Box::new(Step::Seal {
-            ask,
-            to,
-            kind,
-            label,
-        }))
+        let label = self.given_label();
+        Then::Send(Box::new(Step::Make { given, to, label }))
+    }
+
+    fn finish(&mut self, returned: &str) -> Then {
+        let Some(login) = self.login.clone() else {
+            return Then::Stay;
+        };
+        match login.given(returned) {
+            Ok(given) => {
+                self.catching = None;
+                let label = self.given_label();
+                Then::Send(Box::new(Step::Make {
+                    given,
+                    to: login.to,
+                    label,
+                }))
+            }
+            Err(problem) => {
+                self.problem = Some(problem);
+                Then::Stay
+            }
+        }
     }
 
     pub fn press(&mut self, press: Press, me: Option<u64>) -> Then {
-        if self.sending.is_some() && !matches!(press, Press::Done(_)) {
+        let busy = self.sending.is_some();
+        if busy && !matches!(press, Press::Done(_) | Press::Returned(_)) {
             return Then::Stay;
         }
         self.problem = None;
@@ -290,24 +319,32 @@ impl AccountsDraft {
                 Then::Stay
             }
             Press::Provider(place) => {
-                let provider = Kind::providers().get(place).copied().unwrap_or_default();
-                let kept = self.kind.provider() == provider;
-                let first = Kind::of(provider).next().map(|(_, kind)| kind);
-                let kind = match kept {
-                    true => self.kind,
-                    false => first.unwrap_or_default(),
+                let Some(offered) = self
+                    .providers()
+                    .get(place)
+                    .map(|offered| Chosen::of(offered))
+                else {
+                    return Then::Stay;
                 };
-                self.choose(kind, self.node.clone());
+                let kept = self.offered().map(Chosen::of);
+                let chosen = match kept {
+                    Some(kept) if kept.provider == offered.provider => kept,
+                    _ => offered,
+                };
+                self.choose(chosen, self.node.clone());
                 Then::Stay
             }
-            Press::Kind(place) => {
-                let kind = Kind::ALL.get(place).copied().unwrap_or_default();
-                self.choose(kind, self.node.clone());
+            Press::Way(place) => {
+                let ways = self.provider_ways();
+                let Some(way) = ways.get(place).map(|offered| Chosen::of(offered)) else {
+                    return Then::Stay;
+                };
+                self.choose(way, self.node.clone());
                 Then::Stay
             }
             Press::Node(place) => {
                 let node = self.nodes().get(place).cloned();
-                self.choose(self.kind, node);
+                self.choose(self.chosen.clone(), node);
                 Then::Stay
             }
             Press::Add => {
@@ -318,19 +355,24 @@ impl AccountsDraft {
                         return Then::Stay;
                     }
                 };
-                if self.given().is_some_and(|label| label.is_empty()) {
+                if self.given_label().is_some_and(|label| label.is_empty()) {
                     self.problem = Some("Give the account a name.".into());
                     return Then::Stay;
                 }
+                let Some(offered) = self.offered().cloned() else {
+                    self.problem = Some("Model offers no way to add an account.".into());
+                    return Then::Stay;
+                };
+                let chosen = Chosen::of(&offered);
                 let to = match (&self.again, me) {
-                    (Some(again), _) => ModelTo {
+                    (Some(again), _) => To {
                         node,
                         program,
                         ..again.clone()
                     },
-                    (None, Some(me)) => ModelTo {
-                        provider: self.kind.provider().to_owned(),
-                        name: self.named(self.kind, me),
+                    (None, Some(me)) => To {
+                        provider: chosen.provider.clone(),
+                        name: self.named(&chosen, me),
                         node,
                         program,
                     },
@@ -339,22 +381,25 @@ impl AccountsDraft {
                         return Then::Stay;
                     }
                 };
-                self.begin(self.kind, to)
+                self.begin(&offered, to)
             }
             Press::Again(account) => {
                 if me.is_none() {
                     self.problem = Some("Sign in to sign this account in again.".into());
                     return Then::Stay;
                 }
-                let kind = Kind::signed_in(&account);
-                let to = ModelTo {
+                let Some(chosen) = self.again_of(&account) else {
+                    self.problem = Some(format!("{} offers no sign-in.", account.provider));
+                    return Then::Stay;
+                };
+                let to = To {
                     provider: account.provider,
                     name: account.name,
                     node: account.node.clone(),
                     program: self.model_program(),
                 };
                 self.reset(AccountsDraft {
-                    kind,
+                    chosen,
                     node: Some(account.node),
                     shown: true,
                     again: Some(to),
@@ -362,31 +407,30 @@ impl AccountsDraft {
                 });
                 Then::Stay
             }
-            Press::Open => match &self.login {
-                Some(login) => Then::Open(login.url.clone()),
-                None => Then::Stay,
-            },
-            Press::Finish => {
-                let Some(login) = self.login.clone() else {
+            Press::Open => {
+                let Some(login) = &self.login else {
                     return Then::Stay;
                 };
+                let Opening { url, back } = login.opening.clone();
+                match !back.is_empty() && self.catches() {
+                    true => Then::Catch(CatchAsk { url, back }),
+                    false => Then::Open(url),
+                }
+            }
+            Press::Finish => {
                 let pasted = self.pasted.text().trim().to_owned();
                 if pasted.is_empty() {
                     self.problem = Some("Paste the code the sign-in page showed.".into());
                     return Then::Stay;
                 }
-                let ask = ModelSealAsk::Finish {
-                    login: login.login,
-                    pasted,
-                    to: login.to.clone(),
-                };
-                let kind = model::Kind::Grant;
-                Then::Send(Box::new(Step::Seal {
-                    ask,
-                    to: login.to,
-                    kind,
-                    label: self.given(),
-                }))
+                self.finish(&pasted)
+            }
+            Press::Returned(Ok(returned)) if !busy => self.finish(&returned),
+            Press::Returned(Ok(_)) => Then::Stay,
+            Press::Returned(Err(problem)) => {
+                self.catching = None;
+                self.problem = Some(problem);
+                Then::Stay
             }
             Press::Remove(provider, name) => {
                 Then::Send(Box::new(Step::Op(model::Op::Remove { provider, name })))
@@ -451,10 +495,8 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     let asked = programs::ask::Program(model::PROGRAM.to_owned());
     let Some(running) = host.query(asked).await?.1 else {
         return Ok(ModelNodes {
-            nodes: Vec::new(),
-            owners: BTreeMap::new(),
             here,
-            runs_as: None,
+            ..ModelNodes::default()
         });
     };
     let slots = all_pages(|after| {
@@ -475,12 +517,22 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
             owners.insert(node.clone(), owner);
         }
     }
+    let ways = host
+        .query_all(|after| model::ask::Ways { page: page(after) })
+        .await?;
     Ok(ModelNodes {
         nodes: ordered(nodes, here.as_deref()),
         owners,
         here,
         runs_as: Some(running.program),
+        catches: catches(&host).await,
+        ways,
     })
+}
+
+async fn catches(host: &Host) -> bool {
+    let hosted = host.hosted().await;
+    hosted.is_some_and(|hosted| hosted.has(LinkCatch::KIND))
 }
 
 async fn here(host: &Host) -> Result<Option<Vec<u8>>, Error> {
@@ -553,35 +605,55 @@ async fn submitted(host: &Host, op: model::Op) -> Result<(), String> {
     applied(host.ask::<Submit<model::Model>>(op).await).map(drop)
 }
 
-async fn sealed(host: &Host, ask: ModelSealAsk) -> Result<ModelSealAnswer, String> {
-    let hosted = host.hosted().await;
-    let seals = hosted
-        .is_some_and(|hosted| hosted.has(OpModelSeal::KIND) && hosted.seals_for_chosen_nodes());
-    if !seals {
-        return Err("This app can't add model accounts yet. Update it to add one here.".into());
+async fn begun(host: &Host, chosen: Chosen, to: To) -> Result<Login, String> {
+    let drawn = host.ask::<HostRandom>(DRAWN as u32).await.map_err(said)?;
+    let begun = Begun::new(&drawn)?;
+    let asked = model::ask::SignIn {
+        provider: chosen.provider.clone(),
+        way: chosen.way.clone(),
+        challenge: begun.challenge(),
+        state: begun.state.clone(),
+        nonce: begun.nonce.clone(),
+    };
+    let opened = host.query(asked).await.map_err(said)?;
+    let opening = opened.ok_or_else(|| format!("model offers no sign-in called {}", chosen.way))?;
+    Ok(Login {
+        chosen,
+        to,
+        begun,
+        opening,
+    })
+}
+
+async fn made(
+    host: &Host,
+    given: &Given,
+    to: &To,
+) -> Result<(String, model::Kind, Vec<u8>), String> {
+    let drawn = host.ask::<HostRandom>(SEALING as u32).await.map_err(said)?;
+    let body = model::sign_in::request(&to.program, &to.node, given, &drawn)?;
+    let call = LaneCall {
+        node: to.node.clone(),
+        lane: model::sign_in::lane(&to.program),
+        meta: Vec::new(),
+        body,
+    };
+    let answer = host.ask::<CallLane>(call).await.map_err(said)?;
+    let answer: Answer = borsh::from_slice(&answer)
+        .map_err(|_| "the node answered something that is not a made account".to_owned())?;
+    match answer {
+        Answer::Made { base, kind, sealed } => Ok((base, kind, sealed)),
+        Answer::Failed(why) => Err(why),
     }
-    host.ask::<OpModelSeal>(ask).await.map_err(said)
 }
 
 pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, String> {
     match *step {
         Step::Op(op) => submitted(&host, op).await.map(|()| None),
-        Step::Begin { plan, to } => match sealed(&host, ModelSealAsk::Begin { plan }).await? {
-            ModelSealAnswer::Begun { login, url } => Ok(Some(Login { login, url, to })),
-            ModelSealAnswer::Sealed { .. } => {
-                Err("the app sealed an account before its sign-in".into())
-            }
-        },
-        Step::Seal {
-            ask,
-            to,
-            kind,
-            label,
-        } => {
-            let ModelSealAnswer::Sealed { node, base, sealed } = sealed(&host, ask).await? else {
-                return Err("the app began a sign-in nobody asked for".into());
-            };
-            let name = to.name;
+        Step::Begin { chosen, to } => begun(&host, chosen, to).await.map(Some),
+        Step::Make { given, to, label } => {
+            let (base, kind, sealed) = made(&host, &given, &to).await?;
+            let (node, name) = (to.node, to.name);
             let op = match label {
                 Some(label) => model::Op::Register {
                     node,
@@ -634,6 +706,13 @@ impl Models {
         match then {
             Then::Stay => {}
             Then::Open(url) => cx.host().open_link(&url),
+            Then::Catch(ask) => {
+                let caught = cx.host().ask::<LinkCatch>(ask);
+                let task = cx.land(caught, |view, caught, cx| {
+                    view.press_account(Press::Returned(caught.map_err(said)), cx)
+                });
+                self.accounts.catching = Some(task);
+            }
             Then::Reread => {
                 self.renaming = None;
                 self.removing = None;

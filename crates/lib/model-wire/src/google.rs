@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use crate::sign_in::{Entry, Keyed, Plan, Way};
+
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Reply, Request, ServerTool, Shown,
     Stop, Thinking, Usage, UserBlock,
@@ -14,6 +16,42 @@ pub const PROVIDER: &str = "google";
 pub const HOST: &str = "generativelanguage.googleapis.com";
 pub const BASE: &str = "https://generativelanguage.googleapis.com/v1beta";
 pub const KEY_HEADER: &str = "x-goog-api-key";
+const ULTRA_QUOTA: &str = "https://www.googleapis.com/auth/generative-language.peruserquota";
+pub const WAYS: &[Way] = &[
+    Way {
+        id: "gemini-key",
+        name: "Gemini API key",
+        base: BASE,
+        entry: Entry::Key(Keyed {
+            header: KEY_HEADER,
+            prefix: "",
+        }),
+    },
+    Way {
+        id: "google-ai-ultra",
+        name: "Google AI Ultra plan",
+        base: BASE,
+        entry: Entry::Plan(&GOOGLE_AI_ULTRA),
+    },
+];
+const GOOGLE_AI_ULTRA: Plan = Plan {
+    authorize_url: "https://accounts.google.com/o/oauth2/v2/auth",
+    token_url: "https://oauth2.googleapis.com/token",
+    client_id: "1023131902207-qip7ip8p3hl0hi4cptjkv2dkigkt03om.apps.googleusercontent.com",
+    client_secret: Some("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"),
+    scopes: &["openid", "email", "profile", ULTRA_QUOTA],
+    redirect_uri: "http://127.0.0.1:1457/oauth2callback",
+    form: true,
+    params: &[],
+    bound: true,
+    issuers: &["https://accounts.google.com", "accounts.google.com"],
+    granted: Some(ULTRA_QUOTA),
+    headers: &[],
+    claims: &[],
+    terms: Some(
+        "Requests on a Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.",
+    ),
+};
 pub const LISTED: &str = "/models?pageSize=1000";
 pub const DEFAULT_IMAGE_MODEL: &str = "gemini-nano-banana-3";
 pub const SKIP_SIGNATURE: &str = "skip_thought_signature_validator";

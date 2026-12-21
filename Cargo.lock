@@ -3263,6 +3263,7 @@ dependencies = [
  "harness",
  "identity-contract",
  "model",
+ "model-wire",
  "ownership-contract",
  "program 0.1.0",
  "programs-contract",
@@ -3764,6 +3765,7 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
  "borsh",
+ "delivery",
  "halo-queue",
  "model-wire",
  "program 0.1.0",
@@ -5296,7 +5298,7 @@ dependencies = [
 [[package]]
 name = "mldsa"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20#f2657a9d78661de763bd6c9191924fed8df5cf20"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=de7ec0557fd67a130c0edb91292bc682b63f6a35#de7ec0557fd67a130c0edb91292bc682b63f6a35"
 dependencies = [
  "ml-dsa",
 ]
@@ -5304,7 +5306,7 @@ dependencies = [
 [[package]]
 name = "mldsa"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=de7ec0557fd67a130c0edb91292bc682b63f6a35#de7ec0557fd67a130c0edb91292bc682b63f6a35"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20#f2657a9d78661de763bd6c9191924fed8df5cf20"
 dependencies = [
  "ml-dsa",
 ]
@@ -5394,6 +5396,7 @@ dependencies = [
  "borsh",
  "describe",
  "halo",
+ "halo-contract",
  "halo-extension-model-contract",
  "halo-queue",
  "identity",
@@ -5431,6 +5434,7 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
  "borsh",
+ "ed25519-dalek",
  "halo-contract",
  "identity",
  "model",

@@ -1,6 +1,6 @@
 //! The model extension's placed code: it answers the calls model assigns to this node as its
 //! accounts, landing each op that moves one (a call it cannot end is lost), takes added accounts,
-//! renews grants, names a login to its registrant, keeps and passes on the opener secret.
+//! renews grants, names a login to its registrant, makes a signed-in account, keeps the opener secret.
 mod accounts;
 mod answer;
 mod hosted;
@@ -9,6 +9,7 @@ mod login;
 mod opening;
 mod reply;
 mod sealed;
+mod sign_in;
 mod split;
 mod taking;
 mod usage;
@@ -180,6 +181,13 @@ impl Awaiting for ModelHalo {
             } if lane == contract::login::lane(&ctx.env().program) => {
                 let placement = hosted::placement(&ctx).await?;
                 login::asked(&ctx, &placement.node, stream).await
+            }
+            Event::Lane {
+                lane,
+                arrived: Arrived::Opened { stream, .. },
+            } if lane == contract::sign_in::lane(&ctx.env().program) => {
+                let placement = hosted::placement(&ctx).await?;
+                sign_in::asked(&ctx, &placement.node, stream).await
             }
             event => match halo_queue::placed_calls_assigned(&ctx, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,

@@ -5,8 +5,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use model::login::{Answer, Drawn, Request, sealed};
+use model::sign_in::Offered;
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
-use view::methods::{CallLane, ChainStorage, HostRandom, KeySign, StoreSecretGet, StoreSecretSet};
+use view::methods::{
+    CallLane, ChainStorage, HostRandom, KeySign, LinkCatch, StoreSecretGet, StoreSecretSet,
+};
 use view::testing::TestAppContext;
 
 use super::*;
@@ -21,7 +24,8 @@ const ROW: &str = "anthropic-claude-18-1";
 type Sent = Rc<RefCell<Vec<model::Op>>>;
 
 fn node() -> Vec<u8> {
-    vec![0x0c; 32]
+    let signing = ed25519_dalek::SigningKey::from_bytes(&[0x0c; 32]);
+    signing.verifying_key().to_bytes().to_vec()
 }
 
 fn held(name: &str, label: Option<&str>, state: State) -> AccountStatus {
@@ -60,6 +64,64 @@ fn seen(name: &str, used: u64) -> Observation {
         revision: 3,
         disputed: false,
         restricts: false,
+    }
+}
+
+fn way(provider: &str, provider_name: &str, way: &str, name: &str, plan: bool) -> Offered {
+    Offered {
+        provider: provider.into(),
+        provider_name: provider_name.into(),
+        way: way.into(),
+        name: name.into(),
+        plan,
+        terms: None,
+    }
+}
+
+pub(crate) fn offered_ways() -> Vec<Offered> {
+    vec![
+        way(
+            "anthropic",
+            "Anthropic",
+            "claude",
+            "Claude subscription",
+            true,
+        ),
+        way("anthropic", "Anthropic", "anthropic-key", "API key", false),
+        way("openai", "OpenAI", "chatgpt", "ChatGPT subscription", true),
+        way("openai", "OpenAI", "openai-key", "API key", false),
+        way("google", "Google", "gemini-key", "API key", false),
+        way(
+            "google",
+            "Google",
+            "google-ai-ultra",
+            "Google AI Ultra",
+            true,
+        ),
+    ]
+}
+
+pub(crate) fn providers() -> Vec<Offered> {
+    let mut providers: Vec<Offered> = Vec::new();
+    for offered in offered_ways() {
+        if !providers
+            .iter()
+            .any(|seen| seen.provider == offered.provider)
+        {
+            providers.push(offered);
+        }
+    }
+    providers
+}
+
+fn opening(way: &str, state: &str) -> model::sign_in::Opening {
+    let back = match way {
+        "chatgpt" => "http://localhost:1455/auth/callback",
+        _ => "",
+    };
+    model::sign_in::Opening {
+        url: format!("https://sign-in.example/{way}?state={state}"),
+        back: back.into(),
     }
 }
 
@@ -107,6 +169,10 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
             }
             model::Query::Owners => model::Reply::Owners(None),
             model::Query::Limits { .. } => model::Reply::Limits(page(Vec::new())),
+            model::Query::Ways { .. } => model::Reply::Ways(page(offered_ways())),
+            model::Query::SignIn { way, state, .. } => {
+                model::Reply::SignIn(Some(opening(&way, &state)))
+            }
             other => panic!("unexpected model query: {other:?}"),
         })
     });
@@ -369,17 +435,16 @@ fn shows(cx: &TestAppContext, words: &str) -> bool {
 
 fn every_provider_is_picked_from_its_picker(cx: &mut TestAppContext) {
     tap(cx, "accounts-add");
-    for provider in accounts::Kind::providers() {
+    for offered in providers() {
         open_picker(cx, "account-provider");
-        tap(cx, &format!("account-provider-{provider}"));
+        tap(cx, &format!("account-provider-{}", offered.provider));
         assert!(cx.find("account-provider-search").is_none());
-        assert!(shows(cx, &words::provider(provider)), "{:?}", cx.texts());
-        let ways: Vec<usize> = accounts::Kind::of(provider)
-            .map(|(place, _)| place)
-            .collect();
-        for place in &ways {
-            let shown = cx.find(&format!("account-way-{place}")).is_some();
-            assert_eq!(shown, ways.len() > 1, "{provider}: {:?}", cx.texts());
+        assert!(shows(cx, &offered.provider_name), "{:?}", cx.texts());
+        let mut ways = offered_ways();
+        ways.retain(|way| way.provider == offered.provider);
+        for way in &ways {
+            let shown = cx.find(&format!("account-way-{}", way.way)).is_some();
+            assert_eq!(shown, ways.len() > 1, "{}: {:?}", way.way, cx.texts());
         }
     }
     assert!(cx.find("account-key").is_some());
@@ -431,17 +496,14 @@ fn the_arrows_walk_the_providers_and_escape_closes_the_picker_with_nothing_picke
     assert!(cx.find("account-provider-search").is_none());
     assert!(shows(&cx, "Anthropic"), "{:?}", cx.texts());
     open_picker(&mut cx, "account-provider");
-    for _ in accounts::Kind::providers() {
+    for _ in providers() {
         cx.simulate_field_key("account-provider-search", "down");
         cx.run_until_parked();
     }
     cx.simulate_submit("account-provider-search");
     cx.run_until_parked();
-    let last = accounts::Kind::providers()
-        .last()
-        .copied()
-        .unwrap_or_default();
-    assert!(shows(&cx, &words::provider(last)), "{:?}", cx.texts());
+    let last = providers().pop().map(|last| last.provider_name);
+    assert!(shows(&cx, &last.unwrap_or_default()), "{:?}", cx.texts());
 }
 
 #[test]
@@ -451,7 +513,7 @@ fn a_provider_with_two_ways_offers_both_and_its_key_way_asks_for_the_key() {
     assert!(shows(&cx, "Claude subscription"), "{:?}", cx.texts());
     assert!(shows(&cx, "API key"), "{:?}", cx.texts());
     assert!(cx.find("account-key").is_none());
-    tap(&mut cx, "account-way-2");
+    tap(&mut cx, "account-way-anthropic-key");
     assert!(cx.find("account-key").is_some());
 }
 
@@ -460,7 +522,7 @@ fn the_node_is_named_by_whom_it_belongs_to_and_picked_from_its_picker() {
     let (mut cx, _) = seated(Vec::new());
     tap(&mut cx, "accounts-add");
     assert!(shows(&cx, "Mina's node"), "{:?}", cx.texts());
-    assert!(shows(&cx, "0c0c"), "{:?}", cx.texts());
+    assert!(shows(&cx, &words::short(&node())), "{:?}", cx.texts());
     open_picker(&mut cx, "account-node");
     tap(&mut cx, "account-node-0");
     assert!(cx.find("account-node-search").is_none());
@@ -491,4 +553,64 @@ fn pressing_the_picker_while_its_list_is_open_closes_it() {
     tap(&mut cx, "account-provider");
     assert!(cx.find("account-provider-search").is_none());
     assert!(shows(&cx, "Anthropic"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_sign_in_pressed_through_catches_its_return_and_registers_what_the_node_made() {
+    let (mut cx, sent) = seated(Vec::new());
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    let drawn = [4; model::sign_in::DRAWN];
+    let state = model::sign_in::Begun::new(&drawn).unwrap().state;
+    cx.host().handle::<LinkCatch>(move |ask| {
+        assert!(ask.url.contains(&format!("state={state}")), "{}", ask.url);
+        Ok(format!("{}?code=c0de&state={state}", ask.back))
+    });
+    cx.host().handle::<CallLane>(|call| {
+        assert_eq!(call.lane, format!("{RUNS_AS}/sign-in"));
+        assert_eq!(call.node, node());
+        let asked: model::sign_in::Request = borsh::from_slice(&call.body).unwrap();
+        assert!(!asked.sealed.is_empty());
+        let made = model::sign_in::Answer::Made {
+            base: "https://chatgpt.com/backend-api/codex".into(),
+            kind: Kind::Grant,
+            sealed: vec![1, 2, 3],
+        };
+        Ok(borsh::to_vec(&made).unwrap())
+    });
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider-openai");
+    cx.simulate_input("account-label", "Work ChatGPT");
+    cx.run_until_parked();
+    tap(&mut cx, "account-add");
+    tap(&mut cx, "account-open");
+    assert_eq!(cx.host().requests::<LinkCatch>().len(), 1);
+    let ops = sent.borrow();
+    let registered = ops.iter().any(|op| {
+        matches!(op, model::Op::Register { name, sealed, label, .. }
+            if name == "chatgpt-18-1" && sealed == &[1, 2, 3] && label == "Work ChatGPT")
+    });
+    assert!(registered, "{ops:?}");
+}
+
+#[test]
+fn a_node_that_could_not_make_the_account_says_why_and_registers_nothing() {
+    let (mut cx, sent) = seated(Vec::new());
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    cx.host().handle::<CallLane>(|_| {
+        let failed = model::sign_in::Answer::Failed("the key was refused".into());
+        Ok(borsh::to_vec(&failed).unwrap())
+    });
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider-openai");
+    tap(&mut cx, "account-way-openai-key");
+    cx.simulate_input("account-label", "Work OpenAI");
+    cx.simulate_input("account-key", "sk-live");
+    cx.run_until_parked();
+    tap(&mut cx, "account-add");
+    assert!(shows(&cx, "the key was refused"), "{:?}", cx.texts());
+    assert!(sent.borrow().is_empty());
 }

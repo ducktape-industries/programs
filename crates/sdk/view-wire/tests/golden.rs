@@ -1055,6 +1055,13 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<LinkOpen>("duck://chat/room".into(), ()),
+        exchange::<LinkCatch>(
+            CatchAsk {
+                url: "https://accounts.example.com/authorize?state=s1".into(),
+                back: "http://127.0.0.1:1457/callback".into(),
+            },
+            "http://127.0.0.1:1457/callback?code=c1&state=s1".into(),
+        ),
         exchange::<methods::FrameGiven>(
             (),
             methods::Framed {

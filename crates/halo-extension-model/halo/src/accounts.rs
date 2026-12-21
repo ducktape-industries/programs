@@ -90,14 +90,33 @@ pub(crate) struct Proof {
 }
 
 #[derive(Deserialize)]
-struct Tokens {
-    access_token: String,
+pub(crate) struct Tokens {
+    pub access_token: String,
     #[serde(default)]
-    refresh_token: Option<String>,
+    pub refresh_token: Option<String>,
     #[serde(default)]
-    expires_in: Option<u64>,
+    pub expires_in: Option<u64>,
     #[serde(default)]
-    token_type: Option<String>,
+    pub id_token: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub token_type: Option<String>,
+}
+
+impl Tokens {
+    pub(crate) fn expires_at(&self, now_ms: u64) -> u64 {
+        let lasts_ms = self.expires_in.unwrap_or(3600).saturating_mul(1000);
+        now_ms.saturating_add(lasts_ms)
+    }
+
+    pub(crate) fn bound(&self, token_url: &str) -> Option<String> {
+        dpop::binds_access(self.token_type.as_deref()).then(|| {
+            format!(
+                "{token_url} bound the access token to the proof key (token_type DPoP), and this account sends it as a Bearer token"
+            )
+        })
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -226,7 +245,11 @@ pub(crate) fn refresh_body(grant: &Grant) -> (String, Vec<u8>) {
     if scoped {
         fields.push(("scope", grant.scopes.join(" ")));
     }
-    if grant.form {
+    token_body(&fields, grant.form)
+}
+
+pub(crate) fn token_body(fields: &[(&str, String)], form: bool) -> (String, Vec<u8>) {
+    if form {
         let pairs: Vec<String> = fields
             .iter()
             .map(|(name, value)| format!("{name}={}", percent_encoded(value)))
@@ -235,8 +258,8 @@ pub(crate) fn refresh_body(grant: &Grant) -> (String, Vec<u8>) {
         return (kind, pairs.join("&").into_bytes());
     }
     let object: serde_json::Map<String, serde_json::Value> = fields
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), serde_json::Value::String(value)))
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), serde_json::Value::String(value.clone())))
         .collect();
     let body = serde_json::to_vec(&object).unwrap_or_default();
     ("application/json".to_owned(), body)
@@ -245,19 +268,14 @@ pub(crate) fn refresh_body(grant: &Grant) -> (String, Vec<u8>) {
 pub(crate) fn renewed(grant: &Grant, answered: &[u8], now_ms: u64) -> Result<Grant, Error> {
     let tokens: Tokens = serde_json::from_slice(answered)
         .map_err(|error| invalid(format!("{} answered no tokens: {error}", grant.token_url)))?;
-    if dpop::binds_access(tokens.token_type.as_deref()) {
-        let sentence = format!(
-            "{} bound the access token to the proof key (token_type DPoP), and this account sends it as a Bearer token",
-            grant.token_url
-        );
+    if let Some(sentence) = tokens.bound(&grant.token_url) {
         return Ok(Grant {
             refused: Some(sentence),
             ..grant.clone()
         });
     }
-    let lasts_ms = tokens.expires_in.unwrap_or(3600).saturating_mul(1000);
     Ok(Grant {
-        expires_at: now_ms.saturating_add(lasts_ms),
+        expires_at: tokens.expires_at(now_ms),
         refresh: tokens
             .refresh_token
             .unwrap_or_else(|| grant.refresh.clone()),

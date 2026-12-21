@@ -232,6 +232,10 @@ pub(crate) fn unroutable() -> Op {
     }
 }
 
+pub(crate) fn open_lanes() -> Op {
+    Op::OpenLanes
+}
+
 pub(crate) fn request_for() -> Op {
     Op::RequestFor {
         provider: "google".into(),

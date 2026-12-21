@@ -1,8 +1,8 @@
 //! A registrant's ask on the login lane, answered on its stream: the signer must be the account
 //! that added the registration this node holds, the provider's own answer names the login, and the
 //! name goes back sealed to the ask's one-time key; anything else is answered with why.
+use abi::Scheme;
 use abi::role::halo::{LaneAsk, StreamId};
-use abi::{BLOCK_BYTES, Scheme};
 use contract::login::{self, Answer, Drawn, Request};
 use program::view_sign::{VIEW_SIGN, statement};
 use program::{Ctx, Error, invalid, not_found, unauthorized, wrong_state};
@@ -127,23 +127,8 @@ async fn answer_to(ctx: &Ctx, node: &[u8], request: &Request) -> Result<Answer, 
     sealed.map(Answer::Named).map_err(invalid)
 }
 
-async fn read(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
-    let mut whole = Vec::new();
-    loop {
-        let bytes = hosted::lane(ctx, &LaneAsk::Read { stream }).await?;
-        if bytes.is_empty() {
-            return Ok(whole);
-        }
-        whole.extend(bytes);
-        if whole.len() > BLOCK_BYTES {
-            let past = format!("a login ask past {BLOCK_BYTES} bytes is past a block's");
-            return Err(invalid(past));
-        }
-    }
-}
-
 async fn answered(ctx: &Ctx, node: &[u8], stream: StreamId) -> Result<Answer, Error> {
-    let asked = read(ctx, stream).await?;
+    let asked = hosted::lane_read(ctx, stream).await?;
     let request = abi::decode::<Request>(&asked)
         .map_err(program::kernel::error_from)
         .map_err(|why| invalid(format!("this is no login ask: {}", why.message)))?;

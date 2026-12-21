@@ -209,7 +209,8 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
             ("ducktape/halo", false),
             ("crosspond/relay", false),
             ("files/search", false),
-            ("model/login", false)
+            ("model/login", false),
+            ("model/sign-in", false)
         ]
     );
     let params = fs::read(out.path().join("crosspond.params")).unwrap();

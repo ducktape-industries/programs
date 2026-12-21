@@ -4,12 +4,12 @@
 use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
     BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk,
-    PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SecretAsk,
+    PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SecretAsk, StreamId,
 };
-use abi::{Blob, BlobId};
+use abi::{BLOCK_BYTES, Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use contract::Op;
-use program::{Ctx, Error, decoded};
+use program::{Ctx, Error, decoded, invalid};
 
 fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Error> {
     decoded(contract::PROGRAM, shape, bytes)
@@ -125,4 +125,19 @@ pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
     };
     let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
     abi::decode(&answer).map_err(program::kernel::error_from)
+}
+
+pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
+    let mut whole = Vec::new();
+    loop {
+        let bytes = lane(ctx, &LaneAsk::Read { stream }).await?;
+        if bytes.is_empty() {
+            return Ok(whole);
+        }
+        whole.extend(bytes);
+        if whole.len() > BLOCK_BYTES {
+            let past = format!("a lane ask past {BLOCK_BYTES} bytes is past a block's");
+            return Err(invalid(past));
+        }
+    }
 }

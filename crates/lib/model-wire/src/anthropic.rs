@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 
 use crate::budget::{Window, header};
+use crate::sign_in::{Entry, Keyed, Naming, Plan, Way};
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Pictures, Reply, Request,
     ServerTool, Shown, Stop, Summarized, Thinking, Usage, UserBlock,
@@ -16,6 +17,47 @@ pub const MESSAGES: &str = "/v1/messages";
 pub const VERSION: &str = "2023-06-01";
 pub const LISTED: &str = "/v1/models?limit=1000";
 pub const COMPACTION_BETA: &str = "compact-2026-09-04";
+const BASE: &str = "https://api.anthropic.com";
+pub const NAMING: Naming = Naming {
+    prefix: "claude",
+    families: &["Opus", "Fable", "Haiku"],
+    family_last: false,
+    dated: true,
+};
+
+pub const WAYS: &[Way] = &[
+    Way {
+        id: "claude",
+        name: "Claude subscription",
+        base: BASE,
+        entry: Entry::Plan(&CLAUDE),
+    },
+    Way {
+        id: "anthropic-key",
+        name: "API key",
+        base: BASE,
+        entry: Entry::Key(Keyed {
+            header: "x-api-key",
+            prefix: "",
+        }),
+    },
+];
+const CLAUDE: Plan = Plan {
+    authorize_url: "https://claude.ai/oauth/authorize",
+    token_url: "https://platform.claude.com/v1/oauth/token",
+    client_id: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+    client_secret: None,
+    scopes: &["user:profile", "user:inference"],
+    redirect_uri: "https://platform.claude.com/oauth/code/callback",
+    form: false,
+    params: &[("code", "true")],
+    bound: false,
+    issuers: &[],
+    granted: None,
+    headers: &[("anthropic-beta", "oauth-2025-04-20")],
+    claims: &[],
+    terms: None,
+};
 const WEB_SEARCH: &str = "web_search_20250305";
 const WEB_FETCH: &str = "web_fetch_20250910";
 const OVERFLOWED: &str = "model_context_window_exceeded";
