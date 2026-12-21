@@ -832,6 +832,18 @@ pub enum Query {
         program: ProgramId,
         page: PageRequest,
     },
+    #[ask(Reply::Programs {
+        programs: Vec<ProgramId>,
+        next: Option<ProgramId>,
+    })]
+    #[reads(tables::DEVICE_GROUP_GENERATIONS, tables::DEVICE_GROUP_CHAINS)]
+    #[tool_query(description = "The programs account has a device group for that device holds no live leaf of, so cannot read what the account keeps sealed there: walks at most limit of the programs any account has a device group for, in order after after, and next is the last one walked while more may follow. An empty answer with no next means device acts for account in every device group it has.", example = examples::groups_without)]
+    GroupsWithout {
+        account: AccountNumber,
+        device: Vec<u8>,
+        after: Option<ProgramId>,
+        limit: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -876,6 +888,10 @@ pub enum Reply {
     SharedSecret(Option<SharedSecret>),
     Departures(Vec<u64>),
     Invites(PageResponse<Vec<u8>>),
+    Programs {
+        programs: Vec<ProgramId>,
+        next: Option<ProgramId>,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

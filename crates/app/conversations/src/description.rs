@@ -198,10 +198,18 @@ pub fn describe(op: &Op) -> Description {
         ),
         Op::SealGroup { resource } => ("Seal a conversation", vec![resource_field(resource)]),
         Op::Commit { resource, .. } => ("Commit to a sealed group", vec![resource_field(resource)]),
-        Op::Enter { resource, .. } => ("Enter a sealed group", vec![resource_field(resource)]),
-        Op::OpenDoor { resource, .. } => {
-            ("Keep a sealed group's door", vec![resource_field(resource)])
-        }
+        Op::Enter { resource, .. } => (
+            "Enter a sealed group (refused: a device reads by its account's leaf)",
+            vec![resource_field(resource)],
+        ),
+        Op::OpenDoor { resource, .. } => (
+            "Keep a sealed group's door (refused: a group keeps none)",
+            vec![resource_field(resource)],
+        ),
+        Op::IndexSeats { limit } => (
+            "Note which key each account leaf stands on",
+            vec![field("limit", Value::text(limit.to_string()))],
+        ),
         Op::SealDevices { program, .. } => (
             "Start your device group",
             vec![field("program", Value::text(program))],

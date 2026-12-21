@@ -159,7 +159,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
-        | Op::RetireTurns { .. } => Ok(()),
+        | Op::RetireTurns { .. }
+        | Op::IndexSeats { .. } => Ok(()),
     }
 }
 
@@ -213,6 +214,10 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         Query::Sealing { resources } | Query::Heads { resources } | Query::Newest { resources } => {
             names.resources(resources.iter_mut())
         }
+        Query::OldSeats { program, after, .. } => {
+            names.program(program)?;
+            names.resources(after.iter_mut().map(|seat| &mut seat.resource))
+        }
         Query::KeyPackages { program, .. }
         | Query::Switches { program }
         | Query::DeviceGroup { program, .. }
@@ -264,6 +269,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         Reply::Notices(page) => names.resources(page.items.iter_mut().map(|(at, _)| at)),
         Reply::Sealing(heads) | Reply::Heads(heads) => {
             names.resources(heads.iter_mut().map(|(at, _)| at))
+        }
+        Reply::OldSeats { seats, next } => {
+            names.resources((seats.iter_mut().chain(next)).map(|seat| &mut seat.resource))
         }
         Reply::Linked(linked) => names.resources(linked.iter_mut().map(|(at, _)| at)),
         Reply::Newest(newest) => names.resources(newest.iter_mut().map(|(at, _, _)| at)),

@@ -311,61 +311,6 @@ fn two_devices_of_an_account_share_its_leaf_in_a_room_through_their_device_group
 mod late;
 
 #[test]
-fn a_device_enters_through_the_door_with_no_member_acting_and_both_hear_each_other() {
-    set_time(1_800_000_000_000);
-    let mut ada = member(1);
-    let mut bo = member(2);
-    ada.found(ROOM).unwrap();
-    let door = ada.door(ROOM).unwrap();
-
-    let entered = bo.enter(ROOM, &door, None).unwrap();
-    assert_eq!(bo.pending(ROOM), Some(entered.clone()));
-    bo.settle(ROOM, true).unwrap();
-    assert!(matches!(ada.hear(ROOM, &entered), Ok(Heard::Moved)));
-    assert_eq!((ada.epoch(ROOM), bo.epoch(ROOM)), (Some(1), Some(1)));
-    assert_eq!(
-        ada.export(ROOM, "key", 32).unwrap(),
-        bo.export(ROOM, "key", 32).unwrap(),
-        "one exported secret"
-    );
-
-    let hello = bo.say(ROOM, b"hello").unwrap();
-    let bo_is = mls_groups::credential(b"net", 2);
-    assert!(
-        matches!(ada.hear(ROOM, &hello), Ok(Heard::Said(said, by)) if said == b"hello" && by == bo_is)
-    );
-}
-
-#[test]
-fn an_entry_another_commit_overtook_is_forgotten_and_a_lost_device_enters_again() {
-    set_time(1_800_000_000_000);
-    let mut ada = member(1);
-    let mut bo = member(2);
-    ada.found(ROOM).unwrap();
-    let stale = ada.door(ROOM).unwrap();
-    bo.enter(ROOM, &stale, None).unwrap();
-    ada.advertise(ROOM).unwrap();
-    ada.settle(ROOM, true).unwrap();
-    bo.settle(ROOM, false).unwrap();
-    assert_eq!(bo.epoch(ROOM), None, "an overtaken entry leaves no group");
-
-    let entered = bo.enter(ROOM, &ada.door(ROOM).unwrap(), None).unwrap();
-    bo.settle(ROOM, true).unwrap();
-    ada.hear(ROOM, &entered).unwrap();
-    let mut bo = member(2);
-    let again = bo.enter(ROOM, &ada.door(ROOM).unwrap(), Some(1)).unwrap();
-    bo.settle(ROOM, true).unwrap();
-    assert!(
-        matches!(ada.hear(ROOM, &again), Ok(Heard::Moved)),
-        "a device under a new key enters again, removing its old leaf by index"
-    );
-    assert_eq!(
-        ada.export(ROOM, "key", 32).unwrap(),
-        bo.export(ROOM, "key", 32).unwrap()
-    );
-}
-
-#[test]
 fn a_refused_commit_drops_the_pending_one_it_cleared_and_an_overtaken_own_commit_keeps_the_group() {
     set_time(1_800_000_000_000);
     let mut ada = member(1);

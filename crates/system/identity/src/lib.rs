@@ -419,6 +419,7 @@ fn query_and_reply_variants_only_append() {
             "Invites",
             "DeviceEntry",
             "DeviceEntries",
+            "GroupsWithout",
         ]
     );
     assert_eq!(
@@ -453,6 +454,7 @@ fn query_and_reply_variants_only_append() {
             "SharedSecret",
             "Departures",
             "Invites",
+            "Programs",
         ]
     );
 }

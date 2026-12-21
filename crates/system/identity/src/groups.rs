@@ -9,8 +9,8 @@ use store::Map;
 
 use crate::rules::{ACCOUNTS, DEPARTED};
 use crate::{
-    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, Kind, SharedSecret,
-    device_group_id, device_group_key,
+    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, Kind, Reply,
+    SharedSecret, device_group_id, device_group_key,
 };
 
 use identity_contract::tables::{
@@ -342,6 +342,35 @@ fn account_leaf(
         mls_signature_key: live_key.map(|key| key.mls_signature_key),
         acts: acts(ctx, program, &kept, device)?,
     }))
+}
+
+fn next_grouped(ctx: &QueryCtx, after: Option<ProgramId>) -> Result<Option<ProgramId>, Error> {
+    let mut range = GENERATIONS.prefix_of(&());
+    if let Some(after) = after {
+        range = range.after(GENERATIONS.key(&(after, AccountNumber::MAX)));
+    }
+    let found = GENERATIONS.scan(ctx, range.limit(1))?.pop();
+    Ok(found.map(|((program, _), _)| program))
+}
+
+pub(crate) fn groups_without(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    device: &[u8],
+    after: Option<ProgramId>,
+    limit: u32,
+) -> Result<Reply, Error> {
+    let mut programs = Vec::new();
+    let mut at = after;
+    for _ in 0..limit.max(1) {
+        at = next_grouped(ctx, at)?;
+        let Some(program) = &at else { break };
+        let leaf = account_leaf(ctx, program, account, device)?;
+        if leaf.is_some_and(|leaf| !leaf.acts) {
+            programs.push(program.clone());
+        }
+    }
+    Ok(Reply::Programs { programs, next: at })
 }
 
 pub(crate) fn commits(

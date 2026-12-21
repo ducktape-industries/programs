@@ -109,30 +109,6 @@ fn post_mls(root_key: &str, message_id: &str, message: Vec<u8>) -> Op {
     }
 }
 
-fn enter_in(root_key: &str, commit: Vec<u8>) -> Op {
-    Op::Enter {
-        resource: room(root_key),
-        commit,
-    }
-}
-
-fn open_door(root_key: &str, group_info: Vec<u8>) -> Op {
-    Op::OpenDoor {
-        resource: room(root_key),
-        group_info,
-    }
-}
-
-fn door_of(chat: &Talk, root_key: &str) -> Option<Vec<u8>> {
-    let asked = Query::Door {
-        resource: room(root_key),
-    };
-    let Reply::Welcome(door) = chat.ask(asked) else {
-        panic!("Door answers Welcome");
-    };
-    door
-}
-
 fn group(chat: &Talk, root_key: &str) -> Option<crate::Group> {
     let asked = Query::Group {
         resource: room(root_key),
@@ -619,138 +595,6 @@ fn a_device_that_cannot_join_asks_to_rejoin_and_is_removed_and_added_again_in_on
 }
 
 #[test]
-fn a_readers_device_enters_through_the_door_with_no_member_acting_and_reads_and_posts() {
-    let (mut chat, registry) = dm();
-    let (mut ada, mut bo) = joined(&mut chat, &registry);
-    assert_eq!(door_of(&chat, ROOM), None, "no member opened the door yet");
-    let door = bo.door();
-    chat.from(&BO, &bo.key.clone(), open_door(ROOM, door.clone()))
-        .unwrap();
-    assert_eq!(door_of(&chat, ROOM), Some(door.clone()));
-
-    let mut bos_phone = handset(&registry, 2, phone(2));
-    let entered = bos_phone.enter(&door, None);
-    chat.from(&BO, &phone(2), enter_in(ROOM, entered.clone()))
-        .unwrap();
-    let grown = group(&chat, ROOM).unwrap();
-    assert_eq!((grown.epoch, grown.behind), (2, false));
-    assert_eq!(accounts_of(&grown), [Some(1), Some(2), Some(2)]);
-    assert_eq!(
-        door_of(&chat, ROOM),
-        None,
-        "a door opens only at the epoch it was kept for"
-    );
-
-    assert_eq!(ada.hear(&entered), Ok(None));
-    assert_eq!(bo.hear(&entered), Ok(None));
-    let said = bos_phone.say("from my phone");
-    chat.from(&BO, &phone(2), post_mls(ROOM, "m1", said.clone()))
-        .unwrap();
-    assert_eq!(ada.hear(&said), Ok(Some(b"from my phone".to_vec())));
-    let answered = ada.say("seen");
-    chat.from(
-        &ADA,
-        &ada.key.clone(),
-        post_mls(ROOM, "m2", answered.clone()),
-    )
-    .unwrap();
-    assert_eq!(bos_phone.hear(&answered), Ok(Some(b"seen".to_vec())));
-}
-
-#[test]
-fn an_entry_is_taken_only_at_the_current_epoch_from_a_readers_own_device_under_its_own_key() {
-    let (mut chat, registry) = dm();
-    let (_ada, mut bo) = joined(&mut chat, &registry);
-    let door = bo.door();
-
-    let mut stranger = handset(&registry, 3, laptop(3));
-    let outside = stranger.enter(&door, None);
-    assert_eq!(
-        refusal(chat.from(&CY, &laptop(3), enter_in(ROOM, outside))),
-        code::UNAUTHORIZED
-    );
-    assert_eq!(
-        refusal(chat.from(&CY, &laptop(3), open_door(ROOM, door.clone()))),
-        code::UNAUTHORIZED
-    );
-
-    let mut impostor = handset(&registry, 2, tablet(2));
-    let _rightful = handset(&registry, 2, tablet(2));
-    let forged = impostor.enter(&door, None);
-    assert_eq!(
-        refusal(chat.from(&BO, &tablet(2), enter_in(ROOM, forged))),
-        code::INVALID_INPUT,
-        "the leaf signs with another key than identity holds for the device"
-    );
-    assert_eq!(
-        refusal(chat.from(&BO, &tablet(2), open_door(ROOM, door.clone()))),
-        code::UNAUTHORIZED,
-        "only a device holding a leaf opens the door"
-    );
-
-    let mut misnamed = handset(&registry, 2, phone(2));
-    let as_ada = mls_groups::credential(b"net", 1);
-    misnamed.credential.credential = BasicCredential::new(as_ada).into();
-    let renamed = misnamed.enter(&door, None);
-    assert_eq!(
-        refusal(chat.from(&BO, &phone(2), enter_in(ROOM, renamed))),
-        code::INVALID_INPUT,
-        "the leaf names another account"
-    );
-
-    let mut bos_phone = handset(&registry, 2, phone(2));
-    let first = bos_phone.enter(&door, None);
-    chat.from(&BO, &phone(2), enter_in(ROOM, first.clone()))
-        .unwrap();
-    let mut bos_tablet = handset(&registry, 2, tablet(2));
-    let late = bos_tablet.enter(&door, None);
-    assert_eq!(
-        refusal(chat.from(&BO, &tablet(2), enter_in(ROOM, late))),
-        code::WRONG_STATE,
-        "the door was for the epoch before"
-    );
-    assert_eq!(
-        refusal(chat.from(&BO, &bo.key.clone(), open_door(ROOM, door))),
-        code::WRONG_STATE
-    );
-
-    bo.hear(&first).unwrap();
-    let door = bo.door();
-    let resync = bos_phone.enter(&door, None);
-    let phones_key: [u8; 32] = bos_phone.signer.public().try_into().unwrap();
-    let mut held = registry.borrow_mut();
-    held.devices.get_mut(&tablet(2)).unwrap().entries[0].mls_signature_key = phones_key;
-    drop(held);
-    assert_eq!(
-        refusal(chat.from(&BO, &tablet(2), enter_in(ROOM, resync.clone()))),
-        code::UNAUTHORIZED,
-        "an entry removes no leaf but its own device's"
-    );
-
-    chat.from(&BO, &phone(2), enter_in(ROOM, resync.clone()))
-        .unwrap();
-    let again = group(&chat, ROOM).unwrap();
-    assert_eq!(again.epoch, 3);
-    assert_eq!(accounts_of(&again), [Some(1), Some(2), Some(2)]);
-    assert_eq!(again.leaves[2].as_ref().unwrap().added, 2);
-
-    bo.hear(&resync).unwrap();
-    let door = bo.door();
-    let mut rekeyed = handset(&registry, 2, phone(2));
-    let beside = rekeyed.enter(&door, None);
-    assert_eq!(
-        refusal(chat.from(&BO, &phone(2), enter_in(ROOM, beside))),
-        code::WRONG_STATE,
-        "a leaf under the device's older key still seats it"
-    );
-    let rekey = rekeyed.enter(&door, Some(2));
-    chat.from(&BO, &phone(2), enter_in(ROOM, rekey)).unwrap();
-    let renewed = group(&chat, ROOM).unwrap().leaves[2].clone().unwrap();
-    let new_key: [u8; 32] = rekeyed.signer.public().try_into().unwrap();
-    assert_eq!((renewed.added, renewed.mls_signature_key), (3, new_key));
-}
-
-#[test]
 fn a_handed_key_package_is_taken_only_under_its_programs_entry() {
     let (mut chat, registry) = dm();
     let ada = handset(&registry, 1, phone(1));
@@ -1022,6 +866,32 @@ fn an_account_yet_to_found_its_group_in_identity_stands_on_the_rows_kept_here_un
         .unwrap();
     let left = group(&chat, ROOM).unwrap();
     assert_eq!((left.epoch, left.behind), (2, false));
+
+    index_seats(&mut chat);
+    let kept = |chat: &Talk| {
+        let at = (ROOMS.to_owned(), 1);
+        crate::state::ACCOUNT_KEYS.get(&chat.reads(), &at).unwrap()
+    };
+    assert!(kept(&chat).is_some(), "identity holds no key for it yet");
+    bo.merge();
+    let next = account_handset(&registry, 1);
+    found_in_identity(&registry, 1, 5, signature_key(&next), &[laptop(1)]);
+    let moved = next.key_package();
+    let publish = Op::PublishAccountKeyPackages {
+        program: ROOMS.into(),
+        key_packages: vec![bytes(&moved)],
+        last_resort: None,
+        upload: vec![5; 40],
+    };
+    chat.from(&ADA, &laptop(1), publish).unwrap();
+    let (commit, welcome) = bo.add(&[moved]);
+    chat.from(&BO, &bo_key, commit_in(ROOM, commit, Some(welcome)))
+        .unwrap();
+    assert_eq!(
+        kept(&chat),
+        None,
+        "the kept key goes once identity's stands, by a commit that only seats the account"
+    );
 }
 
 #[test]
@@ -1211,4 +1081,90 @@ fn a_new_batch_of_account_packages_replaces_the_one_offered_and_names_its_device
         .map(|(n, upload)| (n, upload.generation, upload.epoch, upload.sealed))
         .collect();
     assert_eq!(made_under, [(0, 3, 5, vec![5; 40]), (1, 3, 6, vec![6; 40])]);
+}
+
+fn old_seats(chat: &Talk, who: &Principal) -> Vec<crate::AccountSeat> {
+    let asked = Query::OldSeats {
+        program: ROOMS.into(),
+        after: None,
+        limit: 10,
+    };
+    let ctx = chat.store.query(chat.env(signer(who), Some(who.clone())));
+    let Reply::OldSeats { seats, next } = crate::Conversations::query(&ctx, asked).unwrap() else {
+        panic!("OldSeats answers OldSeats");
+    };
+    assert_eq!(next, None);
+    seats
+}
+
+fn index_seats(chat: &mut Talk) {
+    let index = Op::IndexSeats { limit: 1 };
+    let done = |chat: &Talk| {
+        crate::seats::INDEXING.get(&chat.reads()).unwrap() == Some(crate::seats::Indexing::Done)
+    };
+    while !done(chat) {
+        chat.from(&CY, &laptop(3), index.clone()).unwrap();
+    }
+}
+
+#[test]
+fn an_accounts_seats_on_an_earlier_key_are_answered_to_it_alone_until_a_commit_moves_each() {
+    let (mut chat, registry) = dm();
+    let mut account = account_handset(&registry, 1);
+    let package = account.key_package();
+    let old = signature_key(&account);
+    kept_before_identity(&mut chat, 1, laptop(1), old, bytes(&package));
+    let mut bo = room_with_account_leaf(&mut chat, &registry, &mut account, package);
+    let ctx = (chat.store).exec(chat.env(Origin::Root, Some(Principal::Root)));
+    for seat in crate::seats::SEATS.all(&ctx).unwrap() {
+        crate::seats::SEATS.remove(&ctx, &seat);
+    }
+    index_seats(&mut chat);
+
+    let next = account_handset(&registry, 1);
+    found_in_identity(&registry, 1, 5, signature_key(&next), &[laptop(1)]);
+    let left = crate::AccountSeat {
+        resource: room(ROOM),
+        mls_signature_key: old,
+    };
+    assert_eq!(old_seats(&chat, &ADA), [left]);
+    assert_eq!(old_seats(&chat, &BO), [], "an account is answered its own");
+
+    let moved = next.key_package();
+    let publish = Op::PublishAccountKeyPackages {
+        program: ROOMS.into(),
+        key_packages: vec![bytes(&moved)],
+        last_resort: None,
+        upload: vec![5; 40],
+    };
+    chat.from(&ADA, &laptop(1), publish).unwrap();
+    let (commit, welcome) = bo.replace(&[1], vec![moved]);
+    let key = bo.key.clone();
+    chat.from(&BO, &key, commit_in(ROOM, commit, Some(welcome)))
+        .unwrap();
+    assert_eq!(old_seats(&chat, &ADA), []);
+    let at = (ROOMS.to_owned(), 1);
+    assert_eq!(
+        crate::state::ACCOUNT_KEYS.get(&chat.reads(), &at).unwrap(),
+        None,
+        "the key kept before identity goes with the last seat on it"
+    );
+}
+
+#[test]
+fn no_device_enters_a_group_from_outside_it() {
+    let (mut chat, registry) = dm();
+    joined(&mut chat, &registry);
+    let enter = Op::Enter {
+        resource: room(ROOM),
+        commit: vec![1],
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &tablet(1), enter)),
+        code::WRONG_STATE
+    );
+    let door = Query::Door {
+        resource: room(ROOM),
+    };
+    assert!(matches!(chat.ask(door), Reply::Welcome(None)));
 }

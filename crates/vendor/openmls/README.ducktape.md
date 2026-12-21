@@ -20,14 +20,6 @@ reads the current time from the embedding:
   `.../past_secrets_storage_compatibility.rs`: `use web_time::…` reads `use std::time::…`, and
   every `SystemTime::now()` reads `crate::clock::now()`.
 
-One more delta lets a device that re-enters a group by external commit name its own earlier leaf,
-whose key it may no longer hold (task 1730):
-
-- `src/group/mls_group/commit_builder/external_commits.rs`: `ExternalCommitBuilder::removing`
-  names the leaf the commit removes; with none named it removes the member whose signature key is
-  the joiner's, as published. Receivers accept any Remove there (RFC 9420 leaves that check to the
-  application), and chat checks the removed leaf is the entering device's.
-
 `Cargo.toml` is as published: `js` still names `web-time`, and nothing here turns `js` on.
 
 On a bump, reapply the delta (J-997 `vendor-openmls.sh` in /shared/jobs/J-997-company-privacy does

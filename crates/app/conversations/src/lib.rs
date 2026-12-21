@@ -63,6 +63,7 @@ mod rules;
 mod saved;
 pub use saved::SavedMessage;
 mod sealed;
+mod seats;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -97,7 +98,7 @@ pub mod tables {
         POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SAVED, SAVED_AT,
         SEALED_BODIES, SWEPT, TAKING_PART, WELCOMES, WORDS, WRAPS,
     };
-    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, DOORS, PART_HEADS};
+    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, PART_HEADS, SEATS};
 }
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
@@ -315,13 +316,15 @@ pub enum Op {
     RegisterMembers { members: Tags } = 49,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which accounts may be named in one of its resources and of the reply it answers (those of the accounts asked that a message there may mention), asked with the resource's kind and id and the accounts. As a message is posted or edited there, a typed name that resolves to an account it does not answer stays text and a marked mention of one becomes plain text, so the message lands. A program that registers none lets every account be named.", example = examples::register_naming)]
     RegisterNaming { naming: Tags } = 50,
-    #[tool_op(description = "From a reader's device that holds no leaf of a sealed conversation's group: enter it by its own MLS external commit, made from the group's door (Door) at the current epoch. The device must be a live entry of the sender's account under the MLS key its new leaf names, and the commit may remove only that device's own earlier leaf. No other member acts for it.", example = examples::enter)]
+    #[tool_op(description = "Refused: a device reads and posts in a sealed conversation by its account's leaf, once another device of the account adds it to the account's device group in identity, and enters no group by itself.", example = examples::enter)]
     Enter { resource: Resource, commit: Vec<u8> } = 51,
-    #[tool_op(description = "From a member's device: keep a sealed conversation's door, its group's GroupInfo at the current epoch with the ratchet tree, from which a reader's device outside the group enters it (Enter). A member at the current epoch sends it whenever Door answers none, so the door follows each commit.", example = examples::open_door)]
+    #[tool_op(description = "Refused: a sealed conversation's group keeps no door, since no device enters it from outside.", example = examples::open_door)]
     OpenDoor {
         resource: Resource,
         group_info: Vec<u8>,
     } = 52,
+    #[tool_op(description = "Sent by anyone: notes, for the sealed conversations kept before they were noted as they change, which MLS key each account leaf stands on (what OldSeats answers), limit groups a block, and lets go of the doors kept for them; then lets go of each account key kept here before identity owned it that no leaf stands on. Books its next page for the next block while a row is left, and does nothing once done.", example = examples::index_seats)]
+    IndexSeats { limit: u64 } = 53,
 }
 
 #[derive(
@@ -881,10 +884,20 @@ pub enum Query {
         accounts: Vec<AccountNumber>,
     } = 78,
     #[ask(Reply::Welcome(Option<Vec<u8>>))]
-    #[reads(state::GROUPS, state::DOORS)]
-    #[tool_query(description = "A sealed group's door: its GroupInfo at the current epoch, from which a reader's device outside the group enters it (Enter); none until a member keeps it for this epoch (OpenDoor).", example = examples::door)]
-    #[reads(state::NAMES)]
+    #[tool_query(description = "Answers none: a sealed conversation's group keeps no door.", example = examples::door)]
     Door { resource: Resource } = 79,
+    #[ask(Reply::OldSeats {
+        seats: Vec<AccountSeat>,
+        next: Option<AccountSeat>,
+    })]
+    #[reads(state::SEATS)]
+    #[tool_query(description = "The sealed conversations of program the asking account sits in by an account leaf that stands on another MLS key than the account's current one in identity, each with the key it stands on, a page of limit at a time (next resumes after). No post lands in such a conversation until a commit moves the leaf to the current key; a device of the account that holds the key it stands on commits that. Empty where no account asks.", example = examples::old_seats)]
+    #[reads(state::NAMES)]
+    OldSeats {
+        program: String,
+        after: Option<AccountSeat>,
+        limit: u32,
+    } = 80,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -963,6 +976,10 @@ pub enum Reply {
     Members(Vec<AccountNumber>) = 69,
     Unread(Vec<bool>) = 70,
     Nameable(Vec<AccountNumber>) = 71,
+    OldSeats {
+        seats: Vec<AccountSeat>,
+        next: Option<AccountSeat>,
+    } = 72,
 }
 
 #[derive(
@@ -1256,6 +1273,22 @@ pub struct ArchiveRow {
     PartialEq,
     Eq,
 )]
+pub struct AccountSeat {
+    pub resource: Resource,
+    pub mls_signature_key: [u8; 32],
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
 pub struct SealedRow {
     pub seq: u64,
     pub message_id: String,
@@ -1352,6 +1385,7 @@ fn op_variants_only_append() {
             "RegisterNaming",
             "Enter",
             "OpenDoor",
+            "IndexSeats",
         ]
     );
 }

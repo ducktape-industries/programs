@@ -273,7 +273,10 @@ fn write(ctx: &ExecCtx, program: &str, row: Moved, taken: &mut Taken) -> Result<
             seq,
             message,
         } => MLS_BODIES.put(ctx, &(resource.key(), seq), &message),
-        Moved::Group { resource, group } => GROUPS.put(ctx, &resource.key(), &group),
+        Moved::Group { resource, group } => {
+            GROUPS.put(ctx, &resource.key(), &group);
+            crate::seats::sit(ctx, &resource.key(), &group);
+        }
         Moved::DeviceGroup { device, resource } => {
             DEVICE_GROUPS.insert(ctx, &(device, resource.key()))
         }

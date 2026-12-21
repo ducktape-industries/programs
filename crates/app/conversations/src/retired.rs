@@ -75,11 +75,15 @@ pub(crate) fn retire_turns(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         ctx.delete(OWED_NEXT.key());
         return Ok(());
     }
+    next_block(ctx, &crate::Op::RetireTurns { limit })
+}
+
+pub(crate) fn next_block(ctx: &ExecCtx, op: &crate::Op) -> Result<(), Error> {
     let env = ctx.env();
     let next = scheduler_contract::Op::Schedule {
         height: env.height + 1,
         target: env.program.clone(),
-        payload: abi::encode(&crate::Op::RetireTurns { limit }),
+        payload: abi::encode(op),
     };
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
     ctx.emit(scheduler, &next, Reply::Wanted);

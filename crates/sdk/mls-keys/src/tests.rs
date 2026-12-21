@@ -230,3 +230,17 @@ fn only_the_calls_that_change_the_member_are_marked_so() {
         .changes()
     );
 }
+
+#[test]
+fn a_retired_call_keeps_its_number_and_is_unknown_with_or_without_what_it_once_carried() {
+    let last = borsh::to_vec(&Call::Emulations {}).unwrap()[0];
+    let retired = [(Call::Enter, last + 1), (Call::Door, last + 2)];
+    let place = borsh::to_vec("room").unwrap();
+    for (call, number) in retired {
+        assert_eq!(borsh::to_vec(&call).unwrap(), [number]);
+        for carried in [&[][..], &place] {
+            let refusal = read(&[&[number], carried].concat()).unwrap_err();
+            assert_eq!(refusal.code, "unknown_request");
+        }
+    }
+}

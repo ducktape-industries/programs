@@ -228,14 +228,14 @@ pub(crate) fn post_mls() -> Op {
 pub(crate) fn enter() -> Op {
     Op::Enter {
         resource: sealed_room(),
-        commit: vec![0; 1210],
+        commit: vec![0; 32],
     }
 }
 
 pub(crate) fn open_door() -> Op {
     Op::OpenDoor {
         resource: sealed_room(),
-        group_info: vec![0; 1650],
+        group_info: vec![0; 32],
     }
 }
 
@@ -433,6 +433,10 @@ pub(crate) fn fill_discussions() -> Op {
 
 pub(crate) fn retire_turns() -> Op {
     Op::RetireTurns { limit: 20 }
+}
+
+pub(crate) fn index_seats() -> Op {
+    Op::IndexSeats { limit: 20 }
 }
 
 pub(crate) fn by_id() -> Query {
@@ -787,6 +791,14 @@ pub(crate) fn welcome() -> Query {
 pub(crate) fn door() -> Query {
     Query::Door {
         resource: sealed_room(),
+    }
+}
+
+pub(crate) fn old_seats() -> Query {
+    Query::OldSeats {
+        program: "chat".into(),
+        after: None,
+        limit: 20,
     }
 }
 

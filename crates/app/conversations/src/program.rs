@@ -193,13 +193,7 @@ impl Program for Conversations {
                 commit,
                 welcome,
             } => crate::sealed::commit(ctx, &sender, &key(&resource)?, commit, welcome),
-            Op::Enter { resource, commit } => {
-                crate::sealed::enter(ctx, &sender, &key(&resource)?, commit)
-            }
-            Op::OpenDoor {
-                resource,
-                group_info,
-            } => crate::sealed::open_door(ctx, &sender, &key(&resource)?, group_info),
+            Op::Enter { .. } | Op::OpenDoor { .. } => Err(crate::sealed::no_door()),
             Op::SealDevices { .. } => Err(crate::legacy::moved("FoundDeviceGroup")),
             Op::CommitDevices { .. } => Err(crate::legacy::moved("CommitDeviceGroup")),
             Op::Archive {
@@ -283,6 +277,7 @@ impl Program for Conversations {
             Op::Migrate { .. } => crate::names::migrate(),
             Op::FillDiscussions { .. } => crate::discussion::walked(),
             Op::RetireTurns { limit } => crate::retired::retire_turns(ctx, limit),
+            Op::IndexSeats { limit } => crate::seats::index(ctx, limit),
         }
     }
 
@@ -710,10 +705,19 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
-        Query::Door { resource } => {
-            let root_key = key(&resource)?;
-            reader.room(ctx, &root_key)?;
-            (Reply::Welcome(crate::sealed::door(ctx, &root_key)?), vec![])
+        Query::Door { .. } => (Reply::Welcome(None), vec![]),
+        Query::OldSeats {
+            program,
+            after,
+            limit,
+        } => {
+            let (seats, next) = match reader.account(ctx)? {
+                Some(::program::Principal::Account(me)) => {
+                    crate::seats::old(ctx, &program, me, after, limit)?
+                }
+                _ => (Vec::new(), None),
+            };
+            (Reply::OldSeats { seats, next }, vec![])
         }
         Query::DeviceGroup { program, account } => (
             Reply::DeviceGroup(crate::legacy::device_group(ctx, &program, account)?),

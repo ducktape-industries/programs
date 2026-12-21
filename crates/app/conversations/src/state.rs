@@ -6,10 +6,11 @@ use ::program::Range;
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use mls_groups::{
-    ACCOUNT_POOLS, COMMITS, DEPARTURES, DOORS, GROUPS, KEY_PACKAGES, POOL_UPLOADS, WELCOMES,
+    ACCOUNT_POOLS, COMMITS, DEPARTURES, GROUPS, KEY_PACKAGES, POOL_UPLOADS, WELCOMES,
 };
 
 pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
+pub use crate::seats::{DOORS, INDEXING, SEATS};
 use store::{Kind, Map, Owned, Set};
 
 use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
@@ -131,6 +132,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SWITCHES.table(),
     DEPARTURES.table(),
     DOORS.table(),
+    SEATS.table(),
+    INDEXING.table(),
 ];
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

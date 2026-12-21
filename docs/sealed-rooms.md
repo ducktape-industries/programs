@@ -11,11 +11,9 @@ Participation still shows: who posts, when, how much, reactions and thread shape
 
 - Only a device that is a leaf of the group at a post's epoch opens it. chat, the validators and
   anyone holding a block see ciphertext.
-- A reader's person device with a live chat entry enters the group by itself (`Enter`, below):
-  no other device, of its account or another, has to act for it to read and post.
-- A device joins at the epoch whose commit added it, or at the epoch its own entry moved the group
-  to, and reads from there on. Posts from before it joined open on it only through its own
-  account's archive (Your devices and history, below); no other account's device opens them.
+- A device joins at the epoch whose commit added it and reads from there on. Posts from before it
+  joined open on it only through its own account's archive (Your devices and history, below);
+  no other account's device opens them.
 - A device removed by a commit opens nothing posted after that commit. A device whose key
   identity no longer holds, or whose chat entry went, is removed before the room takes another
   post.
@@ -69,22 +67,6 @@ commit.
   commit removes may be added again in it. After it every leaf is a reader's live device that
   hasn't asked to rejoin (`Rejoin`, below), and every device of an account seated since the last commit that holds
   KeyPackages is a leaf. A commit that adds carries the Welcome. It clears Behind.
-- `Enter { channel_id, commit }` lets a reader's device enter the group by itself: `commit` is an
-  RFC 9420 external commit (sender `new_member_commit`, an ExternalInit, a path) at the current
-  epoch, built from the room's door. Its new leaf signs with that device's current chat MLS key and
-  its basic credential names this network and the device's account (`chat::credential`), as a
-  KeyPackage's must. It may remove only the entering device's own earlier leaf, whatever key that
-  leaf holds (a device that lost its state, or whose entry has a new key, enters again so, naming
-  that leaf), and a device that still holds a leaf is refused. Members still add each reader's
-  device that has KeyPackages in their commits: an added device reads every post from that commit
-  on, even those sent while it was offline, which an entry made later never opens. `Enter` is the
-  device's own way in when no member has added it. Both move the same epoch; chat takes the first,
-  and the other is refused at an epoch the group has left. The leaf is added
-  at the current epoch and the group moves on, as a commit moves it; Behind stays as it was.
-- `OpenDoor { channel_id, group_info }` keeps the room's door: a GroupInfo at the current epoch,
-  carrying its external public key and ratchet tree, from a device holding a leaf. `Door {
-  channel_id }` answers it only while the group is still at that epoch, so a door never lets a
-  device in at an epoch the group has left.
 - A room goes Behind when its readers move (`SetMembership`, joining or leaving a members-only
   room), and reads as Behind from the block a key or a device entry of an account holding a leaf
   stops acting for it. chat keeps identity's `Departed` count of every such account at each
@@ -98,8 +80,7 @@ commit.
   holds a gone device.
 
 `mls-check` (`crates/lib/mls-check`) is how chat reads the bytes: a KeyPackage's suite, leaf key
-and credential; a commit's group, epoch, committer, path leaf, adds and removes; an external
-commit's group, epoch, removes and new leaf; a GroupInfo's group and epoch; an application
+and credential; a commit's group, epoch, committer, path leaf, adds and removes; an application
 message's group and epoch. It decrypts nothing.
 
 ## Reading
@@ -144,12 +125,13 @@ stay as frozen rows (`conversations/src/legacy.rs`). `DeviceGroup`, `DeviceCommi
 that moves its account and for archive rows sealed under those generations; `SealDevices`,
 `CommitDevices` and the op `AccountKey` are refused, naming identity's op. A device moves its
 account by founding, in identity, the generation after the one kept here, with the kept
-generation's last archive key sealed under the new first one as `chain`, and by setting the same
-account key there, so the account's leaves in rooms stay valid and every archive row's
-(generation, epoch) stays unambiguous. An account none of whose devices has done so keeps its
-account leaf standing on the kept key while identity counts no departure for it; its first
-departure ends that, and the next commit of each room removes the leaf until a device moves the
-account.
+generation's last archive key, if it holds it, sealed under the new first one as `chain`, so every
+archive row's (generation, epoch) stays unambiguous, and by setting a new account key there. The
+account's seats then move to that key (Moving an account's seats, below), and the commit that moves
+the last one lets the account's kept key and uploads go. An account none of whose devices has done
+so keeps its account leaf standing on the kept key while identity counts no departure for it; its
+first departure ends that, and the next commit of each room removes the leaf until a device moves
+the account.
 
 When a device enters an epoch of a room, it keeps the room group's state from before it opens any
 post of that epoch, and sends it beside its reads, never holding a read for it: `Archive {
@@ -201,9 +183,7 @@ for the program, which identity keeps with the device group.
   ratchet on, and posts again. It confirms its own post only once the chain took it.
 - `Rejoin` is taken only from a device holding a leaf of its own. A leaf an account holds takes
   none: a device that cannot derive an epoch opens it from the archive row another device of the
-  account wrote, so one device's trouble never unseats its account. Current apps send no
-  `Rejoin`: a device whose own leaf no longer opens enters again (`Enter`), removing that leaf.
-  chat still takes it from earlier apps.
+  account wrote, so one device's trouble never unseats its account.
 - Removing a device of the account's device group retires its account key (identity, in the
   removing op). The account
   leaf is then no live device: a commit removes it, or adds it again by KeyPackages under a new
@@ -212,6 +192,46 @@ for the program, which identity keeps with the device group.
   of the account leaf whose path carries the new key (openmls `build_with_new_signer`), under the
   device group's new emulation epoch, which the removed device never held.
 - The key signs only MLS content, never a chain frame: each device's own signing key frames.
+
+## Handing the account to a new device
+
+A secret reaches a device only from one that holds it and acts after the new device's key exists.
+Approving the device is that moment: the approver is unlocked and in the person's hand. So the
+device that approves a key keeps every program its account has a device group for running until
+each one has added the new key, and closes the approval then.
+
+- identity's `GroupsWithout { account, device, after, limit }` answers the programs whose device
+  group of `account` holds no leaf of `device`. The approver asks it until it answers none. It asks
+  the same of its own key first: a program in that answer is one it cannot hand over itself, and it
+  says so instead of waiting.
+- On the new device each such program publishes its device entry at a press (`key.sign`) and offers
+  KeyPackages in identity. On the approver the program's view hears that write and commits the
+  device in (`conversations_sealed::devices`). From there the new device reads the account's key
+  and every archived epoch, and needs no other device.
+- A device approved but not in the group offers its KeyPackages whenever its view runs and is
+  added by the next device of the group whose view runs. It waits on nothing else.
+- The only live device of an account founds a group at once and waits for no one.
+
+## Moving an account's seats
+
+An account leaf in a room stands on one account key, and no post lands in a room whose leaf stands
+on another key than the current one. So a device that sets a key also moves every seat.
+
+- A device of the group sets a new key when identity holds none, when a departure retired the last
+  one, and when the one there cannot be opened from this device's chain. Before it replaces a key it
+  can open, it shares that key's secret with the account's devices (`ShareSecret` under
+  `share_name(key)`), so any of them can finish the moves.
+- conversations keeps which rooms each account sits in by its account leaf, and the key each leaf
+  stands on (`conversations/src/seats.rs`), in the op that changes the leaf. `OldSeats { program,
+  after, limit }` answers the asking account's seats that stand on another key than its current one,
+  a page at a time, and answers no one else.
+- `conversations_sealed::move_seats` walks `OldSeats` each time a device's view starts and each time
+  the group moves. For each seat it takes the key it stands on from this device's store, the shared
+  secrets or the row kept before identity, and commits the room, which rotates the leaf in place. A
+  seat whose key it cannot open it leaves, for another device of the account or for the peer: every
+  member's next commit in the room adds the account's current leaf and removes the old one.
+- `IndexSeats { limit }` fills that record for the groups committed before it was kept, a page a
+  block, and books its own next page.
 
 ## In the app
 
@@ -228,18 +248,14 @@ The account's device group is identity's (`conversations_sealed::devices`). A de
 group identity holds and adds the account's devices by the KeyPackages they offer there
 (`PublishDeviceKeyPackages`); a device that does not follow the group, because no live device
 has added it or because its member refuses a commit there (mls-keys `hear` answers `Unheard`)
-and nothing recovers it, offers its own until a device of the group adds it, and when no other
-device of the group is live it founds the next generation. The device group carries the
-account's history and its account leaf only: no room waits on it, since a device outside it
-enters each room by itself under its own leaf. A keeper call that fails is an error, never a reason to found. A founder carries
+and nothing recovers it, offers its own and waits, and when no other device of the group is
+live it founds the next generation. A keeper call that fails is an error, never a reason to found. A founder carries
 the archive key it still holds of the generation before, sealed under the new group's first key
 as the chain link at epoch 0 (`carried`: generation, epoch, key), so a device that joins later
 walks back through every generation (`key_at`). An account whose group conversations kept before
 identity owned it moves once: its first device to run this founds the next generation in
-identity at once, carrying the kept generation's key when it follows the kept group (a device
-that does not founds it without, so the kept generation's history stays on the devices that
-held it), and sets the same account MLS key there while identity counts no departure for the
-account, so its account leaf in every room stays as it is.
+identity, carrying the kept generation's key if it holds it, sets a new account MLS key there and
+moves the account's seats to it.
 
 Once a device follows its device group, it moves its account to the account leaf
 (`conversations_sealed::account`). It registers the device group's emulation epoch, shares the
@@ -264,21 +280,10 @@ Posts of the account leaf go as `PostAccountMls` and are confirmed once the chai
 post refused because another device of the account took its generation is not confirmed, so this
 device still opens the other's post; it reads the room on and goes again.
 
-A reader's device that holds no leaf of a room enters it by itself (`mls_view::Program::enter`):
-it reads the room's `Door`, builds an external commit from it and sends `Enter`, and once chat
-takes it the device reads and posts, with no other device acting. Every device that has read a
-room to its current epoch opens the door when `Door` answers none (`mls_view::keep_door`,
-`OpenDoor`), so after any commit the next member to read keeps it open. A room whose last commit
-came before this release has no door until a member device on a current app reads it once; until
-then the room says it opens as soon as someone in it does. A room's plan keeps every seated live
-device leaf of an account beside its account leaf; only the device itself lets its own leaf go,
-once it reads by the account leaf, so a device that entered by itself is never removed by another
-and made to enter again.
-
 A device that cannot open the Welcome of its leaf in a room, or cannot hear a commit there, asks
 the room's program to recover it (`mls_view::Program::recover`). Under the account leaf the
 device adopts the newest state of the room another device of the account archived, at or below
 the room's epoch, and reads on from it; the shared leaf is never marked, so the account's other
-devices keep reading. Under a device leaf of its own, or when nothing is archived, the device
-enters the room again by its door, removing its own old leaf in that external commit. Only that
-room changes; the device keeps its key and its place in every other room.
+devices keep reading. A device whose own leaf fails it reads again once its account's leaf is
+seated, by any member's next commit; a seated live device keeps its own leaf beside the account
+leaf until it lets it go itself.

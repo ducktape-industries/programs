@@ -67,7 +67,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Archive { .. }
         | Op::AccountKey { .. }
         | Op::PublishAccountKeyPackages { .. }
-        | Op::RetireTurns { .. } => Vec::new(),
+        | Op::RetireTurns { .. }
+        | Op::IndexSeats { .. } => Vec::new(),
     })
 }
 

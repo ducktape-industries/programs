@@ -106,6 +106,10 @@ record. The devices that stay commit the leaf out and set a new account key.
 seats as a leaf: each one's group generation and epoch, whether it is behind, the account's live
 MLS key and whether the device acts for the account. `DeviceGroup`, `DeviceGroupCommits`, `DeviceGroupWelcome`, `DeviceKeyPackages`,
 `DeviceGroupChain` and `SharedSecret` are what the account's devices follow the group by.
+`GroupsWithout { account, device, after, limit }` answers the programs whose device group of the
+account the device holds no live leaf of: a device that approved a new one stays until the new
+device's answer is empty, and one that finds a program in its own answer has nothing to hand over
+there.
 `Departed { account }` is one number a reader compares with the one it saw, and
 `Departures { accounts }` answers it for several accounts in one read: a program that keeps a
 group of several accounts' devices keeps the numbers at the group's commit and refuses to go on

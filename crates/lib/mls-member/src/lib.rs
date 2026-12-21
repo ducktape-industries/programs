@@ -20,7 +20,7 @@ use openmls::prelude::{
     BasicCredential, Capabilities, Ciphersuite, CredentialWithKey, ExtensionType, GroupId,
     KeyPackage, KeyPackageIn, LeafNodeIndex, MIXED_PLAINTEXT_WIRE_FORMAT_POLICY, MlsGroup,
     MlsGroupCreateConfig, MlsGroupJoinConfig, MlsMessageBodyIn, MlsMessageIn, MlsMessageOut,
-    ProcessedMessageContent, ProtocolMessage, ProtocolVersion, Sender, StagedWelcome,
+    ProcessedMessageContent, ProtocolMessage, ProtocolVersion, StagedWelcome,
 };
 use openmls::prelude::{GroupEpoch, LeafNode, LeafNodeParameters};
 use openmls_basic_credential::SignatureKeyPair;
@@ -612,72 +612,16 @@ impl Member {
     }
 
     pub fn settle(&mut self, place: &str, landed: bool) -> Result<(), Refused> {
-        let entry = (self.pending.remove(place)).is_some_and(|commit| is_entry(&commit));
+        self.pending.remove(place);
         let mut group = self.group(place)?;
-        if landed {
-            return group
+        match landed {
+            true => group
                 .merge_pending_commit(&self.provider)
-                .map_err(refused("own commit"));
+                .map_err(refused("own commit")),
+            false => group
+                .clear_pending_commit(self.provider.storage())
+                .map_err(refused("own commit")),
         }
-        if entry {
-            self.forget(place);
-            return Ok(());
-        }
-        group
-            .clear_pending_commit(self.provider.storage())
-            .map_err(refused("own commit"))
-    }
-
-    pub fn door(&self, place: &str) -> Result<Vec<u8>, Refused> {
-        let group = self.group(place)?;
-        let signer = self.own_signer(&group)?;
-        let door = group
-            .export_group_info(self.provider.crypto(), &signer, true)
-            .map_err(refused("GroupInfo"))?;
-        wire(&door)
-    }
-
-    pub fn enter(
-        &mut self,
-        place: &str,
-        door: &[u8],
-        own: Option<u32>,
-    ) -> Result<Vec<u8>, Refused> {
-        self.forget(place);
-        let message = MlsMessageIn::tls_deserialize_exact(door).map_err(refused("GroupInfo"))?;
-        let MlsMessageBodyIn::GroupInfo(info) = message.extract() else {
-            return Err(Refused("not a GroupInfo".to_owned()));
-        };
-        let config = MlsGroupJoinConfig::builder()
-            .wire_format_policy(MIXED_PLAINTEXT_WIRE_FORMAT_POLICY)
-            .use_ratchet_tree_extension(true)
-            .build();
-        let (mut group, bundle) = MlsGroup::external_commit_builder()
-            .with_config(config)
-            .removing(own.map(LeafNodeIndex::new))
-            .build_group(&self.provider, info, self.credential())
-            .map_err(refused("external commit"))?
-            .leaf_node_parameters(vc_leaf()?)
-            .load_psks(self.provider.storage())
-            .map_err(refused("external commit"))?
-            .build(
-                self.provider.rand(),
-                self.provider.crypto(),
-                &self.signer,
-                |_| true,
-            )
-            .map_err(refused("external commit"))?
-            .finalize(&self.provider)
-            .map_err(refused("external commit"))?;
-        if group.group_id() != &self.group_id(place) {
-            let _ = group.delete(self.provider.storage());
-            return Err(Refused("the door is another place's group".to_owned()));
-        }
-        let (commit, _, _) = bundle.into_contents();
-        let commit = wire(&commit)?;
-        self.cursors.remove(place);
-        self.pending.insert(place.to_owned(), commit.clone());
-        Ok(commit)
     }
 
     pub fn join(&mut self, place: &str, welcome: &[u8]) -> Result<(), Refused> {
@@ -925,18 +869,6 @@ fn vc_leaf() -> Result<LeafNodeParameters, Refused> {
         .with_capabilities(vc_capabilities())
         .with_extensions(vc_extensions()?)
         .build())
-}
-
-fn is_entry(commit: &[u8]) -> bool {
-    let Ok(message) = MlsMessageIn::tls_deserialize_exact(commit) else {
-        return false;
-    };
-    match message.extract() {
-        MlsMessageBodyIn::PublicMessage(public) => {
-            matches!(public.sender(), Sender::NewMemberCommit)
-        }
-        _ => false,
-    }
 }
 
 fn wire(message: &MlsMessageOut) -> Result<Vec<u8>, Refused> {

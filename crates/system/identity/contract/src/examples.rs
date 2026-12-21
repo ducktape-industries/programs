@@ -504,3 +504,12 @@ pub(crate) fn departures() -> Query {
         accounts: vec![21, 15],
     }
 }
+
+pub(crate) fn groups_without() -> Query {
+    Query::GroupsWithout {
+        account: 21,
+        device: key(),
+        after: None,
+        limit: 20,
+    }
+}

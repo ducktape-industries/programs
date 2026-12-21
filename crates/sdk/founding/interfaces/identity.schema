@@ -2485,6 +2485,11 @@
               38,
               "DeviceEntries",
               "Query__DeviceEntries"
+            ],
+            [
+              39,
+              "GroupsWithout",
+              "Query__GroupsWithout"
             ]
           ]
         }
@@ -2835,6 +2840,33 @@
               [
                 "number",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GroupsWithout",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -3468,6 +3500,11 @@
               28,
               "Invites",
               "Reply__Invites"
+            ],
+            [
+              29,
+              "Programs",
+              "Reply__Programs"
             ]
           ]
         }
@@ -3733,6 +3770,25 @@
               [
                 "next",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Programs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "programs",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<String>"
               ]
             ]
           }

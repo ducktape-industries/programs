@@ -320,6 +320,12 @@ impl Program for Identity {
                 program,
                 page,
             } => Reply::Devices(crate::devices::entries_of(ctx, account, &program, &page)?),
+            Query::GroupsWithout {
+                account,
+                device,
+                after,
+                limit,
+            } => crate::groups::groups_without(ctx, account, &device, after, limit)?,
         })
     }
 }

@@ -104,8 +104,6 @@ pub trait Transport {
 
 pub struct Asked<T>(pub T);
 
-pub const UNKNOWN_CALL: &str = "unknown_request";
-
 fn encode<T: BorshSerialize>(value: &T) -> Result<Vec<u8>, Error> {
     borsh::to_vec(value).map_err(|error| Error::new("wrong_state", format!("sealing: {error}")))
 }
@@ -124,17 +122,26 @@ macro_rules! changes {
     };
 }
 
+fn unknown() -> Error {
+    Error::new("unknown_request", "a call this keeper does not know")
+}
+
 macro_rules! calls {
-    ($($variant:ident => $kind:ident fn $name:ident($($arg:ident: $ty:ty),*) -> $answer:ty;)*) => {
+    (
+        $($variant:ident => $kind:ident fn $name:ident($($arg:ident: $ty:ty),*) -> $answer:ty;)*
+        [retired: $($retired:ident),*]
+    ) => {
         #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
         pub enum Call {
             $($variant { $($arg: $ty),* },)*
+            $($retired,)*
         }
 
         impl Call {
             pub fn changes(&self) -> bool {
                 match self {
                     $(Call::$variant { .. } => changes!($kind),)*
+                    $(Call::$retired => false,)*
                 }
             }
         }
@@ -150,13 +157,16 @@ macro_rules! calls {
         }
 
         pub fn read(call: &[u8]) -> Result<Call, Error> {
-            Call::try_from_slice(call)
-                .map_err(|_| Error::new($crate::UNKNOWN_CALL, "a call this keeper does not know"))
+            match Call::try_from_slice(call).map_err(|_| unknown())? {
+                $(Call::$retired => Err(unknown()),)*
+                call => Ok(call),
+            }
         }
 
         pub async fn answer<K: Keys>(keys: &K, call: Call) -> Result<Vec<u8>, Error> {
             match call {
                 $(Call::$variant { $($arg),* } => encode(&keys.$name($($arg),*).await?),)*
+                $(Call::$retired => Err(unknown()),)*
             }
         }
 
@@ -226,6 +236,5 @@ calls! {
     Binding => read fn binding(place: String) -> Option<Binding>;
     Share => read fn share(emulation: Vec<u8>) -> Vec<u8>;
     Emulations => read fn emulations() -> Vec<Vec<u8>>;
-    Enter => change fn enter(place: String, door: Vec<u8>, own: Option<u32>) -> Vec<u8>;
-    Door => read fn door(place: String) -> Vec<u8>;
+    [retired: Enter, Door]
 }

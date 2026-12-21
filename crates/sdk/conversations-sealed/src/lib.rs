@@ -1,12 +1,12 @@
-//! A client's side of conversations' sealed conversations over mls-view: each room's group and its
-//! door, the account's device group in identity, and the archive its devices keep of each epoch they
-//! enter, from which another device of the account opens posts from before it joined.
+//! A client's side of conversations' sealed conversations over mls-view: each room's group, the
+//! account's device group in identity and its one leaf in each room, and the archive its devices keep
+//! of each epoch they enter, from which another device of the account opens a room it never joined.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::marker::PhantomData;
 
-use conversations::{ArchiveRow, Group, Leaf, MlsRow, Op, Resource};
+use conversations::{AccountSeat, ArchiveRow, Group, Leaf, MlsRow, Op, Resource};
 use error::Error;
 use mls_keys::{Ending, Keys, Store};
 use mls_member::{Heard, Past};
@@ -338,40 +338,6 @@ impl<C: Client> Program for Sealed<C> {
         C::submit(host, op).await.taken()
     }
 
-    async fn door(host: &C::Host, place: &str) -> Result<Option<Vec<u8>>, Error> {
-        let Place::Room(resource) = place_of::<C>(place) else {
-            return Ok(None);
-        };
-        host.query(conversations::ask::Door { resource }).await
-    }
-
-    async fn open_door(host: &C::Host, place: &str, door: Vec<u8>) -> Result<(), Error> {
-        let Place::Room(resource) = place_of::<C>(place) else {
-            return Ok(());
-        };
-        let op = Op::OpenDoor {
-            resource,
-            group_info: door,
-        };
-        match C::submit(host, op).await {
-            Sent::Taken | Sent::Refused(_) => Ok(()),
-            Sent::Unknown(fault) => Err(fault),
-        }
-    }
-
-    async fn enter(host: &C::Host, place: &str, commit: Vec<u8>) -> Result<mls_view::Entry, Error> {
-        let Place::Room(resource) = place_of::<C>(place) else {
-            return Ok(mls_view::Entry::Refused);
-        };
-        Ok(
-            match C::submit(host, Op::Enter { resource, commit }).await {
-                Sent::Taken => mls_view::Entry::Taken,
-                Sent::Refused(_) => mls_view::Entry::Refused,
-                Sent::Unknown(_) => mls_view::Entry::InDoubt,
-            },
-        )
-    }
-
     async fn entered(host: &C::Host, held: &Held<C>, place: &str, epoch: u64) -> Result<(), Error> {
         let Place::Room(resource) = place_of::<C>(place) else {
             return Ok(());
@@ -480,19 +446,13 @@ pub fn walk(
     from: u64,
     to: u64,
     links: &BTreeMap<u64, Vec<u8>>,
-) -> Result<[u8; KEY], Error> {
+) -> Option<[u8; KEY]> {
     let mut key = key;
     for epoch in ((to + 1)..=from).rev() {
-        let Some(sealed) = links.get(&epoch) else {
-            return Err(fault(format!(
-                "{devices} keeps no archive chain at epoch {epoch}"
-            )));
-        };
-        let opened = open(&key, &chain_label(devices, epoch), sealed)
-            .ok_or_else(|| fault(format!("{devices}'s chain at epoch {epoch} does not open")))?;
-        key = as_key(opened)?;
+        let opened = open(&key, &chain_label(devices, epoch), links.get(&epoch)?)?;
+        key = opened.try_into().ok()?;
     }
-    Ok(key)
+    Some(key)
 }
 
 pub fn carried(generation: u64, epoch: u64, key: &[u8; KEY]) -> Vec<u8> {
@@ -519,14 +479,8 @@ pub fn carry_open(
     first: &[u8; KEY],
     devices: &str,
     sealed: &[u8],
-) -> Result<(u64, u64, [u8; KEY]), Error> {
-    let opened = open(first, &chain_label(devices, 0), sealed)
-        .ok_or_else(|| fault(format!("{devices}'s carry does not open")))?;
-    uncarried(&opened).ok_or_else(|| {
-        fault(format!(
-            "{devices}'s carry is not a generation, an epoch and a key"
-        ))
-    })
+) -> Option<(u64, u64, [u8; KEY])> {
+    uncarried(&open(first, &chain_label(devices, 0), sealed)?)
 }
 
 async fn keep_archive<C: Client>(
@@ -693,11 +647,12 @@ async fn migrate<C: Client>(host: &C::Host, held: &Held<C>, kept: &str) -> Resul
         return found::<C>(host, held, kept, 0, None).await;
     };
     let place = devices_place(kept, held.account, generation);
-    let earlier = match mls_view::follow(host, held, &place, &group).await? {
-        true => Some((generation, place)),
-        false => None,
-    };
-    found::<C>(host, held, kept, generation + 1, earlier).await
+    if let Err(fault) = mls_view::follow(host, held, &place, &group).await {
+        host.log(&format!(
+            "device group: {place} is not followed to its end: {fault:?}"
+        ));
+    }
+    found::<C>(host, held, kept, generation + 1, Some((generation, place))).await
 }
 
 async fn keep<C: Client>(
@@ -836,10 +791,16 @@ async fn descend<C: Client>(
     top: [u8; KEY],
     from: u64,
     to: u64,
-) -> Result<[u8; KEY], Error> {
+) -> Result<Option<[u8; KEY]>, Error> {
     let links = chain::<C>(host, held, kept, generation, to + 1, from).await?;
     let devices = devices_place(kept, held.account, generation);
-    walk(&devices, top, from, to, &links)
+    let reached = walk(&devices, top, from, to, &links);
+    if reached.is_none() {
+        host.log(&format!(
+            "device group: {devices}'s archive chain does not open from epoch {from} to {to}"
+        ));
+    }
+    Ok(reached)
 }
 
 async fn key_at<C: Client>(
@@ -854,9 +815,7 @@ async fn key_at<C: Client>(
     let held_here = keys.epoch(place.clone()).await?;
     if let Some(at) = held_here.filter(|at| epoch <= *at) {
         let top = archive_key(&keys, &place).await?;
-        return descend::<C>(host, held, &kept, generation, top, at, epoch)
-            .await
-            .map(Some);
+        return descend::<C>(host, held, &kept, generation, top, at, epoch).await;
     }
     let Some(now) = device_group(host, &kept, held.account).await? else {
         return Ok(None);
@@ -868,27 +827,33 @@ async fn key_at<C: Client>(
     };
     let mut key = archive_key(&keys, &newest).await?;
     while from > generation {
-        let first = descend::<C>(host, held, &kept, from, key, at, 0).await?;
-        let links = chain::<C>(host, held, &kept, from, 0, 0).await?;
-        let Some(sealed) = links.get(&0) else {
+        let Some(first) = descend::<C>(host, held, &kept, from, key, at, 0).await? else {
             return Ok(None);
         };
+        let links = chain::<C>(host, held, &kept, from, 0, 0).await?;
         let devices = devices_place(&kept, held.account, from);
-        let (carried_from, carried_at, carried_key) = carry_open(&first, &devices, sealed)?;
-        if carried_from >= from {
-            return Err(fault(format!(
-                "{devices}'s carry names no earlier generation"
-            )));
+        let carry = (links.get(&0)).and_then(|sealed| carry_open(&first, &devices, sealed));
+        match carry.filter(|(earlier, ..)| *earlier < from) {
+            Some(earlier) => (from, at, key) = earlier,
+            None => return Ok(None),
         }
-        (from, at, key) = (carried_from, carried_at, carried_key);
     }
     let reached = from == generation && epoch <= at;
     if !reached {
         return Ok(None);
     }
-    descend::<C>(host, held, &kept, from, key, at, epoch)
-        .await
-        .map(Some)
+    descend::<C>(host, held, &kept, from, key, at, epoch).await
+}
+
+async fn opened<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    (generation, epoch): (u64, u64),
+    label: &str,
+    sealed: &[u8],
+) -> Result<Option<Vec<u8>>, Error> {
+    let key = key_at::<C>(host, held, generation, epoch).await?;
+    Ok(key.and_then(|key| open(&key, label, sealed)))
 }
 
 pub fn emulation<C: Client>(held: &Held<C>) -> Option<Vec<u8>> {
@@ -1093,31 +1058,30 @@ async fn account_key<C: Client>(
     let keys = held.keys(host);
     let now = device_group(host, &kept, held.account).await?;
     let row = now.and_then(|group| group.account_key);
-    if let Some(row) = row.as_ref().filter(|row| !row.retired) {
-        return held_account_key::<C>(host, held, &kept, row).await;
+    let live = (row.as_ref()).filter(|row| !row.retired);
+    if let Some(row) = live
+        && keys.holds_key(row.mls_signature_key).await?
+    {
+        return Ok(Some(row.mls_signature_key));
     }
-    let kept_before = match row {
-        Some(_) => None,
-        None => kept_account_key::<C>(host, held).await?,
+    let secret = match &row {
+        Some(row) => key_secret::<C>(host, held, &kept, row).await?,
+        None => None,
     };
-    let (public, secret) = match kept_before {
-        Some(kept_before) => kept_before,
-        None => {
-            if !keys.all_vc(devices.to_owned()).await? {
-                return Ok(None);
-            }
-            keys.account_key().await?
-        }
-    };
-    let epoch = (keys.epoch(devices.to_owned()).await?)
-        .ok_or_else(|| fault(format!("this device holds no group of {devices}")))?;
-    let archive = archive_key(&keys, devices).await?;
+    if let (Some(_), Some(secret)) = (live, &secret) {
+        return hold_account_key(&keys, secret.clone()).await.map(Some);
+    }
+    if !keys.all_vc(devices.to_owned()).await? {
+        return Ok(None);
+    }
+    let at = (devices, generation);
+    if let Some((replaced, secret)) = row.as_ref().zip(secret) {
+        share_secret::<C>(host, held, at, &replaced.mls_signature_key, &secret).await?;
+    }
+    let (public, secret) = keys.account_key().await?;
+    let (epoch, archive) = sealing_at::<C>(host, held, devices).await?;
     let sealed = seal(&archive, &account_key_label(devices, epoch), &secret)?;
-    if hold_account_key(&keys, secret).await? != public {
-        return Err(fault(
-            "the account key kept before identity is not the one its row names",
-        ));
-    }
+    hold_account_key(&keys, secret).await?;
     let op = identity::Op::SetAccountMlsKey {
         program: kept,
         generation,
@@ -1129,60 +1093,125 @@ async fn account_key<C: Client>(
     Ok(Some(public))
 }
 
-async fn held_account_key<C: Client>(
+async fn key_secret<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     kept: &str,
     row: &identity::AccountMlsKey,
-) -> Result<Option<[u8; KEY]>, Error> {
-    let keys = held.keys(host);
-    if keys.holds_key(row.mls_signature_key).await? {
-        return Ok(Some(row.mls_signature_key));
-    }
-    let Some(key) = key_at::<C>(host, held, row.generation, row.epoch).await? else {
-        return Ok(None);
-    };
+) -> Result<Option<Vec<u8>>, Error> {
     let devices = devices_place(kept, held.account, row.generation);
-    let opened = open(&key, &account_key_label(&devices, row.epoch), &row.sealed)
-        .ok_or_else(|| fault("the account key does not open"))?;
-    let public = hold_account_key(&keys, opened).await?;
-    match public == row.mls_signature_key {
-        true => Ok(Some(public)),
-        false => Err(fault("the sealed account key is not the one its row names")),
-    }
+    let label = account_key_label(&devices, row.epoch);
+    opened::<C>(host, held, (row.generation, row.epoch), &label, &row.sealed).await
 }
 
-async fn kept_account_key<C: Client>(
+async fn secret_kept_before_identity<C: Client>(
     host: &C::Host,
     held: &Held<C>,
-) -> Result<Option<([u8; KEY], Vec<u8>)>, Error> {
+    key: &[u8; KEY],
+) -> Result<Option<Vec<u8>>, Error> {
     let asked = conversations::ask::AccountKey {
         program: C::PROGRAM.into(),
         account: held.account,
     };
-    let Some(row) = host.query(asked).await?.filter(|row| !row.retired) else {
+    let Some(row) = (host.query(asked).await?).filter(|row| row.mls_signature_key == *key) else {
         return Ok(None);
     };
-    let departed = identity::ask::Departed {
-        account: held.account,
-    };
-    if host.query(departed).await? != 0 {
-        return Ok(None);
-    }
     let Some((_, _, generation)) = devices_of(&row.devices) else {
         return Ok(None);
     };
-    let Some(key) = key_at::<C>(host, held, generation, row.epoch).await? else {
-        return Ok(None);
-    };
     let label = account_key_label(&row.devices, row.epoch);
-    let secret = open(&key, &label, &row.sealed)
-        .ok_or_else(|| fault("the account key kept before identity does not open"))?;
-    Ok(Some((row.mls_signature_key, secret)))
+    opened::<C>(host, held, (generation, row.epoch), &label, &row.sealed).await
+}
+
+async fn hold_seat_key<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    key: &[u8; KEY],
+) -> Result<bool, Error> {
+    let keys = held.keys(host);
+    if keys.holds_key(*key).await? {
+        return Ok(true);
+    }
+    let secret = match shared_secret::<C>(host, held, key).await? {
+        Shared::Opened(secret) => Some(secret),
+        Shared::Unkept | Shared::Unopenable => {
+            secret_kept_before_identity::<C>(host, held, key).await?
+        }
+    };
+    match secret {
+        Some(secret) => Ok(hold_account_key(&keys, secret).await? == *key),
+        None => Ok(false),
+    }
+}
+
+pub async fn move_seats<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    commit: impl AsyncFn(&Resource) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut after = None;
+    loop {
+        let asked = conversations::ask::OldSeats {
+            program: C::PROGRAM.into(),
+            after,
+            limit: PAGE,
+        };
+        let (seats, next) = host.query(asked).await?;
+        let mut held_keys = BTreeMap::new();
+        for seat in &seats {
+            if let Entry::Vacant(slot) = held_keys.entry(seat.mls_signature_key) {
+                slot.insert(hold_seat_key::<C>(host, held, &seat.mls_signature_key).await?);
+            }
+        }
+        let movable = |seat: &&AccountSeat| held_keys[&seat.mls_signature_key];
+        let commit = &commit;
+        let moves = seats.iter().filter(movable).map(|seat| async move {
+            if let Err(fault) = commit(&seat.resource).await {
+                let room = seat.resource.key();
+                host.log(&format!("account leaf: {room} is not moved: {fault:?}"));
+            }
+        });
+        futures::future::join_all(moves).await;
+        match next {
+            Some(_) => after = next,
+            None => return Ok(()),
+        }
+    }
 }
 
 fn share_cursor(name: &[u8; KEY]) -> String {
     format!("share/{}", hex(name))
+}
+
+async fn sealing_at<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    devices: &str,
+) -> Result<(u64, [u8; KEY]), Error> {
+    let keys = held.keys(host);
+    let epoch = (keys.epoch(devices.to_owned()).await?)
+        .ok_or_else(|| fault(format!("this device holds no group of {devices}")))?;
+    Ok((epoch, archive_key(&keys, devices).await?))
+}
+
+async fn share_secret<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    (devices, generation): (&str, u64),
+    of: &[u8],
+    secret: &[u8],
+) -> Result<(), Error> {
+    let name = mls_member::share_name(of).map_err(refused)?;
+    let (epoch, archive) = sealing_at::<C>(host, held, devices).await?;
+    let sealed = seal(&archive, &share_label(devices, epoch, &name), secret)?;
+    let op = identity::Op::ShareSecret {
+        program: kept::<C>(host, held).await?,
+        name,
+        generation,
+        epoch,
+        sealed,
+    };
+    host.submit(op).await
 }
 
 async fn share<C: Client>(
@@ -1191,27 +1220,15 @@ async fn share<C: Client>(
     devices: &str,
     generation: u64,
 ) -> Result<(), Error> {
-    let kept = kept::<C>(host, held).await?;
     let keys = held.keys(host);
-    let epoch = (keys.epoch(devices.to_owned()).await?)
-        .ok_or_else(|| fault(format!("this device holds no group of {devices}")))?;
     for emulation in keys.emulations().await? {
         let name = mls_member::share_name(&emulation).map_err(refused)?;
         let cursor = share_cursor(&name);
         if keys.cursor(cursor.clone()).await? != 0 {
             continue;
         }
-        let state = keys.share(emulation).await?;
-        let archive = archive_key(&keys, devices).await?;
-        let sealed = seal(&archive, &share_label(devices, epoch, &name), &state)?;
-        let op = identity::Op::ShareSecret {
-            program: kept.clone(),
-            name,
-            generation,
-            epoch,
-            sealed,
-        };
-        host.submit(op).await?;
+        let state = keys.share(emulation.clone()).await?;
+        share_secret::<C>(host, held, (devices, generation), &emulation, &state).await?;
         let turn = keys.turn().await?;
         let marked = keys.read_to(cursor, 1).await;
         turn.end().await?;
@@ -1220,27 +1237,44 @@ async fn share<C: Client>(
     Ok(())
 }
 
-async fn shared_state<C: Client>(
+enum Shared {
+    Unkept,
+    Unopenable,
+    Opened(Vec<u8>),
+}
+
+async fn shared_secret<C: Client>(
     host: &C::Host,
     held: &Held<C>,
-    emulation: &[u8],
-) -> Result<Option<Vec<u8>>, Error> {
+    of: &[u8],
+) -> Result<Shared, Error> {
     let kept = kept::<C>(host, held).await?;
-    let name = mls_member::share_name(emulation).map_err(refused)?;
+    let name = mls_member::share_name(of).map_err(refused)?;
     let asked = identity::ask::SharedSecret {
         program: kept.clone(),
         account: held.account,
         name,
     };
     let Some(secret) = host.query(asked).await? else {
-        return Ok(held.keys(host).share(emulation.to_vec()).await.ok());
-    };
-    let Some(key) = key_at::<C>(host, held, secret.generation, secret.epoch).await? else {
-        return Ok(None);
+        return Ok(Shared::Unkept);
     };
     let devices = devices_place(&kept, held.account, secret.generation);
     let label = share_label(&devices, secret.epoch, &name);
-    Ok(open(&key, &label, &secret.sealed))
+    let at = (secret.generation, secret.epoch);
+    let opened = opened::<C>(host, held, at, &label, &secret.sealed).await?;
+    Ok(opened.map_or(Shared::Unopenable, Shared::Opened))
+}
+
+async fn shared_state<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    emulation: &[u8],
+) -> Result<Option<Vec<u8>>, Error> {
+    match shared_secret::<C>(host, held, emulation).await? {
+        Shared::Opened(state) => Ok(Some(state)),
+        Shared::Unopenable => Ok(None),
+        Shared::Unkept => Ok(held.keys(host).share(emulation.to_vec()).await.ok()),
+    }
 }
 
 async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
@@ -1253,15 +1287,15 @@ async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(),
         from: keys.cursor(cursor.clone()).await?,
         limit: PAGE,
     };
-    let mut opened = Vec::new();
+    let mut uploads = Vec::new();
     for (n, upload) in host.query(asked).await? {
         let devices = devices_place(&kept, held.account, upload.generation);
-        let key = key_at::<C>(host, held, upload.generation, upload.epoch).await?;
         let label = upload_label(&devices, upload.epoch);
-        let plain = key.and_then(|key| open(&key, &label, &upload.sealed));
-        opened.push((n, devices, plain));
+        let at = (upload.generation, upload.epoch);
+        let plain = opened::<C>(host, held, at, &label, &upload.sealed).await?;
+        uploads.push((n, devices, plain));
     }
-    retain(&keys, &cursor, opened).await?;
+    retain(&keys, &cursor, uploads).await?;
     let Some((generation, _)) = kept_group::<C>(host, held.account).await? else {
         return Ok(());
     };
@@ -1273,27 +1307,26 @@ async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(),
         from: keys.cursor(cursor.clone()).await?,
         limit: PAGE,
     };
-    let mut opened = Vec::new();
+    let mut uploads = Vec::new();
     for (n, epoch, sealed) in host.query(asked).await? {
-        let key = key_at::<C>(host, held, generation, epoch).await?;
         let label = upload_label(&devices, epoch);
-        let plain = key.and_then(|key| open(&key, &label, &sealed));
-        opened.push((n, devices.clone(), plain));
+        let plain = opened::<C>(host, held, (generation, epoch), &label, &sealed).await?;
+        uploads.push((n, devices.clone(), plain));
     }
-    retain(&keys, &cursor, opened).await
+    retain(&keys, &cursor, uploads).await
 }
 
 async fn retain<K: Keys>(
     keys: &K,
     cursor: &str,
-    opened: Vec<(u64, String, Option<Vec<u8>>)>,
+    uploads: Vec<(u64, String, Option<Vec<u8>>)>,
 ) -> Result<(), Error> {
-    if opened.is_empty() {
+    if uploads.is_empty() {
         return Ok(());
     }
     let turn = keys.turn().await?;
     let retained = async {
-        for (n, devices, upload) in opened {
+        for (n, devices, upload) in uploads {
             if let Some(upload) = upload {
                 keys.retain(devices, upload).await?;
             }

@@ -331,6 +331,25 @@
       }
     ],
     [
+      "AccountSeat",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Address",
       {
         "struct": {
@@ -1143,6 +1162,63 @@
       }
     ],
     [
+      "Indexing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Groups",
+              "Indexing__Groups"
+            ],
+            [
+              1,
+              "Keys",
+              "Indexing__Keys"
+            ],
+            [
+              2,
+              "Done",
+              "Indexing__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Indexing__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Indexing__Groups",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Indexing__Keys",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(String, u64)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeyPackageRow",
       {
         "struct": {
@@ -1892,6 +1968,11 @@
               52,
               "OpenDoor",
               "Op__OpenDoor"
+            ],
+            [
+              53,
+              "IndexSeats",
+              "Op__IndexSeats"
             ]
           ]
         }
@@ -2175,6 +2256,21 @@
               [
                 "following",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexSeats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -2981,6 +3077,26 @@
               1,
               "Some",
               "AccountPool"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<AccountSeat>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AccountSeat"
             ]
           ]
         }
@@ -4378,6 +4494,11 @@
               79,
               "Door",
               "Query__Door"
+            ],
+            [
+              80,
+              "OldSeats",
+              "Query__OldSeats"
             ]
           ]
         }
@@ -5269,6 +5390,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OldSeats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "after",
+                "Option<AccountSeat>"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -6207,6 +6351,11 @@
               71,
               "Nameable",
               "Reply__Nameable"
+            ],
+            [
+              72,
+              "OldSeats",
+              "Reply__OldSeats"
             ]
           ]
         }
@@ -6694,6 +6843,25 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Resource, Notices)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OldSeats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seats",
+                "Vec<AccountSeat>"
+              ],
+              [
+                "next",
+                "Option<AccountSeat>"
+              ]
             ]
           }
         }
@@ -7635,6 +7803,14 @@
               [
                 "mls-door/",
                 "(u64, Vec<u8>)"
+              ],
+              [
+                "account-seat/",
+                "()"
+              ],
+              [
+                "account-seats-indexing",
+                "Indexing"
               ]
             ]
           }
@@ -7886,6 +8062,19 @@
       {
         "sequence": {
           "elements": "AccountChoice",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AccountSeat>",
+      {
+        "sequence": {
+          "elements": "AccountSeat",
           "length_range": {
             "end": 4294967295,
             "start": 0

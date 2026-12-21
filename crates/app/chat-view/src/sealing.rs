@@ -86,7 +86,6 @@ pub(crate) fn seal_moved(
     let id = stored.resource(&crate::place::resource(channel)).key();
     let epoch = conversations::tables::ROOM_EPOCHS.key(&id);
     let group = conversations::tables::GROUPS.key(&id);
-    let door = conversations::tables::DOORS.key(&id);
     let wraps = trimmed(
         conversations::tables::WRAPS.key(&(id.clone(), [0u8; 32], 0u64)),
         40,
@@ -94,11 +93,7 @@ pub(crate) fn seal_moved(
     let commits = trimmed(conversations::tables::COMMITS.key(&(id, 0u64)), 8);
     devices_moved(heard)
         || heard.talk_keys().iter().any(|key| {
-            *key == epoch
-                || *key == group
-                || *key == door
-                || key.starts_with(&wraps)
-                || key.starts_with(&commits)
+            *key == epoch || *key == group || key.starts_with(&wraps) || key.starts_with(&commits)
         })
 }
 
@@ -147,6 +142,12 @@ async fn keep_devices(host: &Host, slot: &Slot, me: u64) -> Result<bool, Error> 
     let kept = kept?;
     if kept {
         conversations_sealed::account::<Rooms>(host, &held).await?;
+        let moved = async |room: &conversations::Resource| {
+            let channel = crate::place::of_root_key(&room.key());
+            commit(host, &held, &channel, me).await.map(|_| ())
+        };
+        conversations_sealed::move_seats::<Rooms>(host, &held, moved).await?;
+        conversations_sealed::send_archives::<Rooms>(host, &held).await;
     }
     Ok(kept)
 }
@@ -704,6 +705,16 @@ impl Chat {
         }
     }
 
+    fn read_unjoined_seals(&mut self, cx: &mut Context<Self>) {
+        let unjoined: Vec<String> = (self.seals.rooms.iter())
+            .filter(|(_, seal)| seal.borrow().waiting())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in unjoined {
+            self.read_seal(id, cx);
+        }
+    }
+
     fn signer(&self) -> Option<Vec<u8>> {
         unhex(&self.session.signer).filter(|key| !key.is_empty())
     }
@@ -776,10 +787,10 @@ impl Chat {
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let kept = keep_devices(&host, &slot, me).await;
-            let _ = this.update(cx, |_, cx| {
-                if let Err(refusal) = &kept {
-                    cx.log_refused("device group", refusal);
-                }
+            let _ = this.update(cx, |chat, cx| match kept {
+                Ok(true) => chat.read_unjoined_seals(cx),
+                Ok(false) => {}
+                Err(refusal) => cx.log_refused("device group", &refusal),
             });
         })
         .detach();

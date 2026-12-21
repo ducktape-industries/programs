@@ -161,11 +161,7 @@ async fn read_in_turn(
         Some(_) => true,
         None => false,
     };
-    let current = reached && keys.epoch(channel.to_owned()).await? == Some(group.epoch);
-    if current {
-        mls_view::keep_door(host, held, channel, group).await?;
-    }
-    Ok(current)
+    Ok(reached && keys.epoch(channel.to_owned()).await? == Some(group.epoch))
 }
 
 #[derive(borsh::BorshSerialize, borsh::BorshDeserialize)]
