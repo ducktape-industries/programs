@@ -113,6 +113,10 @@ macro_rules! methods {
     };
 }
 
+/// The kinds of [`ALL`] no host answers any more: a host leaves them out of `host.methods` and
+/// refuses them `unknown_request`. They stay declared so an earlier view's bytes keep their kind.
+pub const RETIRED: &[&str] = &[OpModelSeal::KIND];
+
 // ---------- the node ----------
 
 // A node method is addressed to a [`Program`]: the program crate's own

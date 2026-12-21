@@ -389,15 +389,16 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_a_scenario_records_is_one_this_wire_declares() {
+    fn every_kind_a_scenario_records_is_one_a_host_of_this_wire_answers() {
         for scenario in all().expect("every scenario reads") {
             for (seat, kinds) in &scenario.methods {
-                let undeclared: Vec<&String> = (kinds.iter())
-                    .filter(|kind| !methods::ALL.contains(&kind.as_str()))
-                    .collect();
+                let answered =
+                    |kind: &str| methods::ALL.contains(&kind) && !methods::RETIRED.contains(&kind);
+                let unanswered: Vec<&String> =
+                    kinds.iter().filter(|kind| !answered(kind)).collect();
                 assert!(
-                    undeclared.is_empty(),
-                    "{}: `methods {seat:?}` records {undeclared:?}, which this wire does not declare",
+                    unanswered.is_empty(),
+                    "{}: `methods {seat:?}` records {unanswered:?}, which no host of this wire answers",
                     scenario.name
                 );
             }

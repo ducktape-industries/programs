@@ -308,9 +308,10 @@ scenarios that hold at its level, and views replay them all. Next come the
 scenario's host answered that seat's `host.methods` with, as a JSON array.
 Kinds differ per seat and per host, so they are recorded, not implied by the
 level. The fake host answers with them, and the app's host checks it still
-answers each one. Each recorded kind is one this wire declares: the change that
-deletes a kind from `methods` drops it from every recording, and view-wire's
-own tests refuse a recording that names a kind the wire no longer has. A line starting `#` is a note. Then, in order:
+answers each one. Each recorded kind is one a host of this wire answers: the change
+that deletes a kind from `methods`, or retires it (`methods::RETIRED`: still declared,
+answered by no host), drops it from every recording, and view-wire's own tests refuse a
+recording that names such a kind. A line starting `#` is a note. Then, in order:
 
 - `input open window M pane N PROGRAM`: the person opens PROGRAM in pane N of
   window M. This is a host input, not a wire call. Window 1 is the console,
