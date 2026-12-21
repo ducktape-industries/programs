@@ -4430,6 +4430,17 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
         })
     });
     let notices = cx.host().stand::<Attribution>();
+    cx.host().handle::<Asked<Programs>>(|query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 10,
+                programs: Vec::new(),
+                views: Vec::new(),
+            },
+            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
     let moved = cx
         .host()
         .stream::<view::methods::Changes<conversations::Conversations>>();
@@ -4437,6 +4448,11 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     openings.send(opened(0, "programs", "a", "Roster"));
     openings.send(opened(0, "programs", "b", "Plans"));
     cx.run_until_parked();
+    assert_eq!(
+        cx.host().kept::<u64>("noticed"),
+        Some(1),
+        "Desk follows the notices from attribution's head"
+    );
     let asked_in = format!("row-{}", open_key(quickchat::PROGRAM, "7"));
 
     tidy_with_chief(&mut cx);
