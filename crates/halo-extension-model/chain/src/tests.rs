@@ -1888,12 +1888,14 @@ fn image_capability_routes_google_requests_to_api_key_and_skips_login_accounts()
         chain
             .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
             .unwrap();
-        let ready = Op::Account {
-            provider: model_wire::google::PROVIDER.into(),
-            name: name.into(),
-            state: State::Ready,
-        };
-        node_says(&chain, node, &ready).unwrap();
+        took(
+            &chain,
+            node,
+            model_wire::google::PROVIDER,
+            name,
+            State::Ready,
+        )
+        .unwrap();
     };
     add_google(NODE, "ultra-login", Kind::Grant);
     let check_image = Query::AvailabilityFor {
@@ -1966,12 +1968,7 @@ fn stuck_image_calls_do_not_block_plain_calls_in_sweep() {
         chain
             .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
             .unwrap();
-        let ready = Op::Account {
-            provider: provider.into(),
-            name: name.into(),
-            state: State::Ready,
-        };
-        node_says(&chain, node, &ready).unwrap();
+        took(&chain, node, provider, name, State::Ready).unwrap();
         let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
         VERIFIED.remove(&ctx, &(provider.to_owned(), name.to_owned()));
     };
@@ -2002,20 +1999,20 @@ fn stuck_image_calls_do_not_block_plain_calls_in_sweep() {
     assert!(pending(&chain, NODE).is_empty());
     assert!(pending(&chain, OTHER).is_empty());
 
-    let verify = |node: [u8; 32], name: &str| {
-        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-        let key = (provider.to_owned(), name.to_owned());
-        let id = registered(&key, number(&ctx, &key).unwrap());
-        node_says(&chain, node, &Op::Checked(vec![(id, State::Ready)])).unwrap();
-    };
-    verify(NODE, "ultra-login");
+    took(&chain, NODE, provider, "ultra-login", State::Ready).unwrap();
     let text_id = u64::from(MAX_PAGE) + 1;
     assert_eq!(pending(&chain, NODE), [(text_id, "ultra-login".to_owned())]);
     assert!(pending(&chain, OTHER).is_empty());
 
-    verify(OTHER, "api-key");
-    let image_pending = pending(&chain, OTHER);
-    assert_eq!(image_pending.len(), MAX_PAGE as usize);
-    assert_eq!(image_pending.first().unwrap().0, 1);
-    assert_eq!(image_pending.last().unwrap().0, u64::from(MAX_PAGE));
+    took(&chain, OTHER, provider, "api-key", State::Ready).unwrap();
+    let asked = Query::Calls {
+        node: OTHER.to_vec(),
+        page: PageRequest::first(u64::from(MAX_PAGE)),
+    };
+    let Reply::Calls(image_page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Calls answers Calls");
+    };
+    assert_eq!(image_page.items.len(), MAX_PAGE as usize);
+    assert_eq!(image_page.items.first().unwrap().id, 1);
+    assert_eq!(image_page.items.last().unwrap().id, u64::from(MAX_PAGE));
 }
