@@ -1,11 +1,10 @@
 //! Pages kept in a Personal Workspace: the one boundary every op and query of pages passes, so a
 //! page the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; whether a page is one account's alone; and who has written each page.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
 use hierarchy::keeping;
-use store::PageRequest;
 
-use crate::state::{AUTHORS, PAGES, WRITERS, WRITERS_INDEXED, WRITERS_WALK};
+use crate::state::{PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
 use crate::{Op, PageId, Place, Query, Reply, rules};
 
 fn address(ctx: &QueryCtx, page: PageId) -> String {
@@ -98,7 +97,6 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Discuss
         | Op::Handed { .. }
         | Op::IndexWords { .. }
-        | Op::IndexRemoved { .. }
         | Op::RegisterExisting { .. }
         | Op::Kept { .. }
         | Op::IndexWriters { .. } => return Ok(()),
@@ -144,7 +142,8 @@ pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Resul
     if let Place::Home(home) = row.place {
         return Ok(home == account);
     }
-    if !WRITERS_INDEXED.get(ctx)?.unwrap_or(false) {
+    let writers_are_whole = WRITTEN_THROUGH.get(ctx, &page)?.unwrap_or(0) == row.seq;
+    if !writers_are_whole {
         return Ok(false);
     }
     let writers = WRITERS.scan(ctx, WRITERS.prefix_of(&page).limit(2))?;
@@ -153,6 +152,14 @@ pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Resul
 
 pub(crate) fn wrote(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
     WRITERS.insert(ctx, &(page, ctx.sender_account()?));
+    let row = PAGES
+        .get(ctx, &page)?
+        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    let written_through = WRITTEN_THROUGH.get(ctx, &page)?.unwrap_or(0);
+    let this_edit_follows_on_from_the_writers_read = written_through + 1 == row.seq;
+    if this_edit_follows_on_from_the_writers_read {
+        WRITTEN_THROUGH.put(ctx, &page, &row.seq);
+    }
     Ok(())
 }
 
@@ -160,23 +167,89 @@ pub(crate) fn index_writers(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
     if limit == 0 {
         return Err(invalid("a writers walk reads at least one row"));
     }
-    if WRITERS_INDEXED.get(ctx)?.unwrap_or(false) {
-        ctx.set_return_data(abi::encode(&true));
-        return Ok(());
-    }
-    let list = PageRequest {
-        after: WRITERS_WALK.get(ctx)?.flatten(),
-        limit: Some(u64::from(limit)),
+    let mut rows_left = u64::from(limit);
+    let mut pass = match WRITERS_PASS.get(ctx)? {
+        Some(pass) => pass,
+        None => match page_after(ctx, None)? {
+            Some((page, seq)) => WritersPass {
+                page,
+                seq,
+                after: None,
+                every_page_was_whole: true,
+            },
+            None => {
+                ctx.set_return_data(abi::encode(&true));
+                return Ok(());
+            }
+        },
     };
-    let walked = AUTHORS.range(ctx, &list)?;
-    for ((page, _, by), _) in &walked.items {
-        WRITERS.insert(ctx, &(*page, *by));
+    while rows_left > 0 {
+        let page_is_walked = walk_page(ctx, &mut pass, &mut rows_left)?;
+        if page_is_walked {
+            let Some((page, seq)) = page_after(ctx, Some(pass.page))? else {
+                WRITERS_PASS.remove(ctx);
+                ctx.set_return_data(abi::encode(&pass.every_page_was_whole));
+                return Ok(());
+            };
+            pass = WritersPass {
+                page,
+                seq,
+                after: None,
+                ..pass
+            };
+        }
     }
-    let ended = walked.next.is_none();
-    WRITERS_WALK.put(ctx, &walked.next);
-    if ended {
-        WRITERS_INDEXED.put(ctx, &true);
-    }
-    ctx.set_return_data(abi::encode(&ended));
+    WRITERS_PASS.put(ctx, &pass);
+    ctx.set_return_data(abi::encode(&false));
     Ok(())
+}
+
+fn page_after(ctx: &QueryCtx, page: Option<PageId>) -> Result<Option<(PageId, u64)>, Error> {
+    let pages = PAGES.prefix_of(&());
+    let next = match page {
+        None => pages,
+        Some(page) => pages.after(PAGES.key(&page)),
+    };
+    let found = PAGES.scan(ctx, next.limit(1))?;
+    Ok(found.into_iter().next().map(|(page, row)| (page, row.seq)))
+}
+
+fn walk_page(ctx: &ExecCtx, pass: &mut WritersPass, rows_left: &mut u64) -> Result<bool, Error> {
+    let page = pass.page;
+    let row = PAGES.get(ctx, &page)?.ok_or_else(|| {
+        corrupt(
+            PAGES.prefix(),
+            &page.to_be_bytes(),
+            "a writers pass on a page with no row",
+        )
+    })?;
+    *rows_left = rows_left.saturating_sub(1);
+    let written_through = WRITTEN_THROUGH.get(ctx, &page)?.unwrap_or(0);
+    if written_through == row.seq {
+        return Ok(true);
+    }
+    pass.every_page_was_whole = false;
+    let edited_since_its_read_began = pass.seq != row.seq;
+    if edited_since_its_read_began {
+        pass.seq = row.seq;
+        pass.after = None;
+    }
+    let runs = RUNS.prefix_of(&page);
+    let from = match &pass.after {
+        None => runs,
+        Some(after) => runs.after(after),
+    };
+    let asked = (*rows_left).max(1);
+    let read = RUNS.scan(ctx, from.limit(asked))?;
+    *rows_left = rows_left.saturating_sub(read.len() as u64);
+    for (_, run) in &read {
+        WRITERS.insert(ctx, &(page, run.by));
+    }
+    let read_to_its_end = (read.len() as u64) < asked;
+    if read_to_its_end {
+        WRITTEN_THROUGH.put(ctx, &page, &row.seq);
+        return Ok(true);
+    }
+    pass.after = read.last().map(|(key, _)| RUNS.key(key));
+    Ok(false)
 }

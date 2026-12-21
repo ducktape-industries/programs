@@ -51,29 +51,19 @@ fn expired(landed_at: u64, height: u64) -> bool {
 }
 
 pub(crate) fn removed(ctx: &QueryCtx, page: &Page) -> Result<bool, Error> {
-    Ok(REMOVED.has(ctx, &page.id))
-}
-
-pub(crate) fn index_removed(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let walked = PAGES.range(ctx, &list)?;
-    for (page, row) in &walked.items {
-        if REMOVED.has(ctx, page) {
-            continue;
-        }
-        if let Some(removal) = removed_above(ctx, row)? {
-            REMOVED.put(ctx, page, &removal);
-        }
+    if REMOVED.has(ctx, &page.id) {
+        return Ok(true);
     }
-    ctx.set_return_data(abi::encode(&walked.next));
-    Ok(())
+    hidden_by_a_removal_above(ctx, page)
 }
 
-fn removed_above(ctx: &QueryCtx, page: &Page) -> Result<Option<Removed>, Error> {
+fn hidden_by_a_removal_above(ctx: &QueryCtx, page: &Page) -> Result<bool, Error> {
     let mut above = page.parent;
     while let Some(parent) = above {
-        let cascaded = !ALONE.has(ctx, &parent);
-        if let Some(removal) = REMOVED.get(ctx, &parent)?.filter(|_| cascaded) {
-            return Ok(Some(removal));
+        let parent_is_removed = REMOVED.has(ctx, &parent);
+        let its_removal_took_the_pages_under_it = parent_is_removed && !ALONE.has(ctx, &parent);
+        if its_removal_took_the_pages_under_it {
+            return Ok(true);
         }
         let row = PAGES.get(ctx, &parent)?.ok_or_else(|| {
             corrupt(
@@ -84,7 +74,7 @@ fn removed_above(ctx: &QueryCtx, page: &Page) -> Result<Option<Removed>, Error> 
         })?;
         above = row.parent;
     }
-    Ok(None)
+    Ok(false)
 }
 
 pub(crate) fn live(ctx: &QueryCtx, page: PageId) -> Result<Option<Page>, Error> {

@@ -2570,11 +2570,6 @@
               "Op__IndexWords"
             ],
             [
-              17,
-              "IndexRemoved",
-              "Op__IndexRemoved"
-            ],
-            [
               18,
               "RegisterExisting",
               "Op__RegisterExisting"
@@ -2691,21 +2686,6 @@
     ],
     [
       "Op__IndexHistory",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexRemoved",
       {
         "struct": {
           "fields": {
@@ -5092,10 +5072,6 @@
                 "Option<Vec<u8>>"
               ],
               [
-                "IndexRemoved",
-                "Option<Vec<u8>>"
-              ],
-              [
                 "RegisterExisting",
                 "Option<Vec<u8>>"
               ],
@@ -5804,12 +5780,12 @@
                 "()"
               ],
               [
-                "writers-indexed",
-                "bool"
+                "written-through/",
+                "u64"
               ],
               [
-                "writers-walk",
-                "Option<Vec<u8>>"
+                "writers-pass",
+                "WritersPass"
               ],
               [
                 "handed-through",
@@ -6332,6 +6308,33 @@
               [
                 "marks",
                 "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WritersPass",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "every_page_was_whole",
+                "bool"
               ]
             ]
           }

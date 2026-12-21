@@ -47,6 +47,18 @@ pub struct Authored {
     pub run: u64,
 }
 
+/// Where a writers pass stands: its page, that page's seq, its last run read, and whether every
+/// page it has passed was whole already.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct WritersPass {
+    pub page: PageId,
+    pub seq: u64,
+    pub after: Option<Vec<u8>>,
+    pub every_page_was_whole: bool,
+}
+
 /// Who removed a page, and the height it was removed at.
 #[derive(
     Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
@@ -88,8 +100,8 @@ pub const HIGHEST_BLOCK: Map<PageId, BlockId> = Map::new("highest/");
 pub const TITLE_WORDS: Set<(Place, String, u64, PageId)> = Set::new("title-word/");
 pub const WORDS: Set<(Place, String, (u64, PageId, BlockId))> = Set::new("word/");
 pub const WRITERS: Set<(PageId, AccountNumber)> = Set::new("writer/");
-pub const WRITERS_INDEXED: Item<bool> = Item::new("writers-indexed");
-pub const WRITERS_WALK: Item<Option<Vec<u8>>> = Item::new("writers-walk");
+pub const WRITTEN_THROUGH: Map<PageId, u64> = Map::new("written-through/");
+pub const WRITERS_PASS: Item<WritersPass> = Item::new("writers-pass");
 
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
@@ -122,7 +134,7 @@ pub const TABLES: &[::program::schema::Table] = &[
     TITLE_WORDS.table(),
     WORDS.table(),
     WRITERS.table(),
-    WRITERS_INDEXED.table(),
-    WRITERS_WALK.table(),
+    WRITTEN_THROUGH.table(),
+    WRITERS_PASS.table(),
     crate::held::HANDED_THROUGH.table(),
 ];

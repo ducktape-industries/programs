@@ -1,6 +1,6 @@
 //! pages' tree natively over `program::MockHost`: a page made goes last among its siblings, a move
-//! puts it where it is asked or is refused, a page counts as removed by its own row alone, and
-//! IndexTree and IndexRemoved settle the rows of the pages made before.
+//! puts it where it is asked or is refused, a removal hides the pages under it only where it did
+//! when it was written, and IndexTree places the pages made before.
 use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
 
 use std::collections::BTreeSet;
@@ -122,10 +122,6 @@ fn index_tree(list: PageRequest) -> Op {
     Op::IndexTree { list }
 }
 
-fn index_removed(list: PageRequest) -> Op {
-    Op::IndexRemoved { list }
-}
-
 #[test]
 fn a_page_made_goes_last_among_its_siblings_and_the_tree_reads_them_in_order() {
     let host = MockHost::default();
@@ -200,54 +196,68 @@ fn a_move_under_itself_into_another_place_or_after_a_page_elsewhere_is_refused()
 }
 
 #[test]
-fn index_removed_gives_each_page_a_removed_page_hid_its_own_removed_row() {
+fn a_removal_with_no_alone_row_hides_every_page_under_it_from_the_first_read() {
     let host = MockHost::default();
     four_pages(&host);
     make(&host, ADA, 50, Place::Shared, Some(40));
     removed_before_the_cut(&host, 10);
-    assert!(
-        found(&host, 40).is_some(),
-        "a page counts as removed by its own row alone"
-    );
-    assert!(found(&host, 50).is_some());
-    assert_eq!(walk(&host, index_removed, 2), 3);
+    assert!(found(&host, 10).is_none());
     assert!(
         found(&host, 40).is_none(),
-        "the page the removal hid is removed"
+        "the page under it, with no walk run"
     );
     assert!(found(&host, 50).is_none(), "and the page under that one");
     assert!(found(&host, 20).is_some());
     assert!(found(&host, 30).is_some());
-    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
-    let hid = REMOVED.get(&ctx, &50).unwrap().unwrap();
     assert_eq!(
-        (hid.by, hid.height),
-        (ADA, 10),
-        "with the removal's own account and height"
+        pages_of(&host, Place::Shared, vec![10, 20, 30, 40, 50]),
+        [20, 30],
+        "a list leaves the hidden pages out"
     );
-    walk(&host, index_removed, 10);
-    assert_eq!(
-        REMOVED.all(&ctx).unwrap().len(),
-        3,
-        "a second walk writes nothing"
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    assert!(
+        !REMOVED.has(&ctx, &40),
+        "hidden by the removal above, as when it was written, not by a row of its own"
     );
 }
 
 #[test]
-fn index_removed_passes_over_a_removal_that_took_its_page_alone() {
+fn a_page_a_removal_with_no_alone_row_hides_is_neither_moved_out_nor_given_a_page() {
+    let host = MockHost::default();
+    four_pages(&host);
+    make(&host, ADA, 50, Place::Shared, Some(40));
+    removed_before_the_cut(&host, 10);
+    let moved_out = move_page(&host, BO, 40, None, None).unwrap_err();
+    assert_eq!(moved_out.code, code::NOT_FOUND);
+    let moved_out = move_page(&host, ADA, 50, Some(30), None).unwrap_err();
+    assert_eq!(moved_out.code, code::NOT_FOUND);
+    let made_under = Op::CreatePage {
+        page: 60,
+        place: Place::Shared,
+        parent: Some(40),
+        title: "page 60".into(),
+    };
+    let made_under = run(&host, BO, made_under).unwrap_err();
+    assert_eq!(made_under.code, code::NOT_FOUND);
+    assert!(found(&host, 40).is_none(), "still hidden after the tries");
+    assert!(found(&host, 50).is_none());
+}
+
+#[test]
+fn a_removal_with_an_alone_row_takes_its_page_alone_whatever_was_removed_before() {
     let host = MockHost::default();
     four_pages(&host);
     removed_before_the_cut(&host, 10);
     make(&host, BO, 60, Place::Shared, Some(20));
     run(&host, BO, Op::RemovePage { page: 20 }).unwrap();
-    walk(&host, index_removed, 10);
     assert!(
         found(&host, 40).is_none(),
         "a removal from before still takes the page under it"
     );
+    assert!(found(&host, 20).is_none());
     assert!(
         found(&host, 60).is_some(),
-        "a page made under one removed since stays, whenever the walk runs"
+        "a page under one removed since stays"
     );
 }
 

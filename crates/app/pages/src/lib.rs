@@ -504,13 +504,11 @@ pub enum Op {
     } = 15,
     #[tool_op(description = "Index the words of the pages made before pages kept a word index: a walk over every page's blocks in page and block order, list.limit blocks a call (20 when null), each block's words written as its text stands now, so an edit landing between calls or a walk run twice leaves the index as the edits would have. Answers the cursor to pass as list.after for the next call, null once every block is indexed. Anyone: it writes only what the blocks already say.", returns = Option<Vec<u8>>, example = crate::examples::index_words)]
     IndexWords { list: PageRequest } = 16,
-    #[tool_op(description = "Give a removed row of its own to each page that a removed page above it hid before a page counted as removed by its own row alone: a walk over every page in id order, list.limit pages a call (20 when null), each live page with a removed page above it in pages' parent rows, removed while a removal still took the pages under it (a removal since then is kept in alone and counts for its page alone), marked removed with that removal's account and height. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it writes only what a removal already said.", returns = Option<Vec<u8>>, example = crate::examples::index_removed)]
-    IndexRemoved { list: PageRequest } = 17,
     #[tool_op(description = "Register with the program filling the hierarchy role the pages made before pages registered each page it makes: a walk over every page in id order, list.limit pages a call (20 when null), each live page registered for everyone; the call that reaches the end also says pages registers every page of its own, so the workspace may end the entries of pages removed before. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it says only what pages already holds.", returns = Option<Vec<u8>>, example = crate::examples::register_existing)]
     RegisterExisting { list: PageRequest } = 18,
     #[tool_op(description = "From the program filling the hierarchy role alone: a page, by the rest of its address, went into or came out of a Personal Workspace, so pages tells conversations again who reads it.", example = crate::examples::kept)]
     Kept { rest: String } = 19,
-    #[tool_op(description = "Index who has written each page, for the edits made before pages kept its writers: pages walks every block's authors in page, block and author order, from where its own last call stopped, up to limit rows a call. Returns whether the walk has passed every row; from then pages answers whether a shared page is one account's alone, and a later call writes nothing and answers true. Where the walk stands is pages' alone, so no caller can end it early. Anyone: it writes only what the authors already say.", returns = bool, example = crate::examples::index_writers)]
+    #[tool_op(description = "Index who has written each page, for the edits a build that kept no writers made: every edit before pages kept its writers, and any a network makes while it runs such a build again. A pass goes over every page in id order from where pages' own last call stopped, up to limit rows a call (each page and each run read counts one): a page whose writers are whole through its latest edit is passed over, and any other has the author of every run of it put among its writers (every edit is in a run of its author's and no run is ever removed) and is whole through its latest edit once they are all read with no edit landing between. Returns true once a whole pass has found every page whole already, so the pass that writes is followed by one more; a call after that starts a new pass. Where the pass stands is pages' alone, so no caller can mark a page whole early. Anyone: it writes only what the authors already say.", returns = bool, example = crate::examples::index_writers)]
     IndexWriters { limit: u32 } = 20,
 }
 
@@ -709,8 +707,8 @@ pub enum Query {
         list: PageRequest,
     } = 32,
     #[ask(Reply::Alone(bool))]
-    #[reads(state::PAGES, state::WRITERS, state::WRITERS_INDEXED)]
-    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false until IndexWriters has walked the edits made before). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace.", example = crate::examples::alone)]
+    #[reads(state::PAGES, state::WRITERS, state::WRITTEN_THROUGH)]
+    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false while it has an edit a build keeping no writers made that IndexWriters has not read). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,
@@ -788,10 +786,6 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::WriteMarkdown { page, .. } => ("Write markdown".to_owned(), vec![page_field(page)]),
         Op::IndexWords { .. } => ("Index each page's words".to_owned(), Vec::new()),
-        Op::IndexRemoved { .. } => (
-            "Mark removed the pages a removed page hid".to_owned(),
-            Vec::new(),
-        ),
         Op::RegisterExisting { .. } => (
             "Register the pages made before with the workspace".to_owned(),
             Vec::new(),
@@ -827,12 +821,18 @@ fn op_variants_only_append() {
             "Handed",
             "WriteMarkdown",
             "IndexWords",
-            "IndexRemoved",
+            "-",
             "RegisterExisting",
             "Kept",
             "IndexWriters"
         ]
     );
+}
+
+#[test]
+fn the_retired_index_removed_tag_is_refused() {
+    let retired = [&[17u8][..], abi::encode(&PageRequest::first(1)).as_slice()].concat();
+    assert!(abi::decode::<Op>(&retired).is_err());
 }
 
 #[test]

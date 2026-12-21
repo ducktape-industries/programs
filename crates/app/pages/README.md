@@ -57,9 +57,12 @@ and the word index by place first).
   (`Held`, `Handed`) gives each note to conversations as a message under its block's part and each
   follower as a conversations follower, and then these rows go. `thread/` and `note/`, the rows
   older still, must be empty before the stream starts.
-- `writer/`, `writers-indexed`: each page with each account that has written it, put by every
-  `Edit` and `WriteMarkdown` and every closed run, and by `IndexWriters` for the edits made before;
-  and whether that walk has reached its end.
+- `writer/`, `written-through/`, `writers-pass`: each page with each account that has written it,
+  put by every `Edit` and `WriteMarkdown` and with every block author pages notes (an edit's, a
+  closed run's, `IndexHistory`'s), and by `IndexWriters` for the edits a build that kept no writers
+  made; the page seq through which a page's writers are whole, which an edit moves only when it
+  follows on from it, so an edit such a build made leaves the page short until `IndexWriters` reads
+  it; and where `IndexWriters`'s pass stands.
 
 The log and the feed keep an entry for 256 blocks after it lands (`KEPT_FOR_THE_FRAME_ANCHOR_WINDOW`),
 the anchor window a frame lands within (core `crates/kernel/host` `ANCHOR_WINDOW`). Each write
@@ -155,7 +158,10 @@ this one.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
-  `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else; the page alone leaves `Placed` and `Behind` (the pages the
+  `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else. A
+  `removed` row with no `alone/` row (every removal before removals took their page alone, and any
+  a build from before makes) still hides each page under it in pages' parent rows, read as it was
+  when it was written, so such a page reads as removed and is neither edited nor moved; the page alone leaves `Placed` and `Behind` (the pages the
   workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
   refused, conversations is told to read the page's access again,
   which closes its conversation to posts, and the program filling the hierarchy role is told it
@@ -180,20 +186,19 @@ this one.
   and writes each block's words into `title-word/` or `word/` as its text stands now, so an edit
   between calls or a second walk leaves the index as the edits would have. It indexes the pages
   made before the index. Answers the cursor for `list.after`, null once the walk is done.
-- `IndexRemoved { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and gives
-  each live page with a removed page above it in its parent rows, removed while a removal still
-  took the pages under it, a `removed` row of its own with that removal's account and height. A
-  page counts as removed by its own row alone, so this keeps removed the pages an earlier
-  removal took with it; a removal made since is in `alone/` and the walk passes over it. Answers
-  the cursor for `list.after`, null once the walk is done.
 - `RegisterExisting { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and
   registers each live page for everyone with the program filling the hierarchy role; the call that
   reaches the end also sends `RegistersAll`, so the workspace may sweep the entries of pages
   removed before. Answers the cursor for `list.after`, null once the walk is done.
-- `IndexWriters { limit }` — anyone. Walks `author/` in page, block and author order, `limit`
-  rows a call (0 is refused), and puts each page's writer in `writer/`. pages keeps where the walk
-  stands in `writers-walk`, so no caller ends it early; the call that reaches the end sets
-  `writers-indexed`. Answers whether the walk has passed every row, true at once after that.
+- `IndexWriters { limit }` — anyone. A pass over `page/` in id order, `limit` rows a call (each
+  page and each `run/` row read is one; 0 is refused). A page whose `written-through/` row is its
+  seq is passed over; any other has the author of each of its `run/` rows put in `writer/` (every
+  edit is in a run of its author's and no run is removed, while `author/` lets a block's authors
+  go with the block) and its seq written to `written-through/` once they are all read with no edit
+  landing between (an edit between calls starts its read again). pages keeps where the pass stands in `writers-pass`,
+  so no caller marks a page whole early. Answers true once a whole pass found every page whole
+  already, so the pass that writes is followed by one more; a call after that starts a new pass.
+  Send it until true once a network runs this build after one that kept no writers.
 - `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
   into or came out of a Personal Workspace: pages retells conversations, which reads the page's
   access again.
@@ -241,8 +246,8 @@ for the page's address each time, keeps no copy of the answer, and decides at it
   conversations as it goes in or comes out.
 
 `Alone { rest, account }` is the workspace's question before a page goes in: the account made the
-page and is its one writer, as its `Home` page or by `writer/` for a shared page (false until
-`IndexWriters` has walked the edits made before). The other hooks conversations asks (`Hearing`,
+page and is its one writer, as its `Home` page or by `writer/` for a shared page (false while its
+`written-through/` row is short of its seq, until `IndexWriters` reads the edits in between). The other hooks conversations asks (`Hearing`,
 `PlaceOf`, `Link`, `Held`, `Holds`) and `Shapes`, by hash, answer as before. The boundary itself
 (whom the workspace keeps an address for, whether a reader sees it, which ops tell) is
 `hierarchy::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'

@@ -12,8 +12,7 @@ use crate::history::{
     versions,
 };
 use crate::rules::{
-    blocks, create_page, edit, index_removed, page, pages, pages_of, remove_page, since,
-    write_markdown,
+    blocks, create_page, edit, page, pages, pages_of, remove_page, since, write_markdown,
 };
 use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
@@ -87,7 +86,6 @@ impl Program for Pages {
                 crate::kept::wrote(ctx, page)
             }
             Op::IndexWords { list } => index_words(ctx, list),
-            Op::IndexRemoved { list } => index_removed(ctx, list),
             Op::Kept { rest } => crate::kept::kept(ctx, &rest),
             Op::IndexWriters { limit } => crate::kept::index_writers(ctx, limit),
             Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),

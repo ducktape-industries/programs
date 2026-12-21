@@ -9,7 +9,7 @@ use store::{PageRequest, PageResponse};
 use crate::rules::{editor, misfit};
 use crate::state::{
     AUTHORS, Authored, BLOCK_RUNS, BLOCKS, FROZEN, FROZEN_BLOCKS, LATEST, OPEN, OPEN_BLOCK, ORDER,
-    OpenRun, RUNS, RunRow, SEEN, SHAPES,
+    OpenRun, RUNS, RunRow, SEEN, SHAPES, WRITERS,
 };
 use crate::{
     After, Author, Before, BlockEdit, BlockId, BlockRun, Editor, FrozenBlock, Hash, KeptShape,
@@ -196,8 +196,7 @@ fn note_edits(
         BLOCK_RUNS.put(ctx, &(page, block, !run), &seq);
         let still_there = BLOCKS.has(ctx, &(page, block));
         if still_there {
-            AUTHORS.put(ctx, &(page, block, by), &Authored { to_seq: seq, run });
-            crate::state::WRITERS.insert(ctx, &(page, by));
+            note_author(ctx, (page, block, by), &Authored { to_seq: seq, run });
         }
     }
 }
@@ -519,6 +518,15 @@ pub(crate) fn index_history(ctx: &ExecCtx, list: PageRequest) -> Result<(), Erro
     Ok(())
 }
 
+fn note_author(
+    ctx: &ExecCtx,
+    (page, block, by): (PageId, BlockId, AccountNumber),
+    authored: &Authored,
+) {
+    AUTHORS.put(ctx, &(page, block, by), authored);
+    WRITERS.insert(ctx, &(page, by));
+}
+
 fn index_run(ctx: &ExecCtx, page: PageId, run: u64, to_seq: u64) -> Result<(), Error> {
     let row = RUNS
         .get(ctx, &(page, !run))?
@@ -533,7 +541,7 @@ fn index_run(ctx: &ExecCtx, page: PageId, run: u64, to_seq: u64) -> Result<(), E
         let kept = AUTHORS.get(ctx, &(page, *block, row.by))?;
         let kept_is_later = kept.is_some_and(|kept| kept.to_seq >= to_seq);
         if still_there & !kept_is_later {
-            AUTHORS.put(ctx, &(page, *block, row.by), &Authored { to_seq, run });
+            note_author(ctx, (page, *block, row.by), &Authored { to_seq, run });
         }
     }
     Ok(())

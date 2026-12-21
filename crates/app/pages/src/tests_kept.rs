@@ -3,10 +3,11 @@
 //! account's alone only when that account made it and alone has written it.
 use std::collections::BTreeMap;
 
-use ::program::{Env, Error, MockHost, Program, Sibling};
+use ::program::{Env, Error, ExecCtx, MockHost, Program, Sibling};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use store::PageRequest;
 
+use crate::state::{WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
 use crate::*;
 
 const WORKSPACE: &str = "workspace-tree";
@@ -133,6 +134,48 @@ fn index_every_writer(host: &MockHost) {
     while !index_writers(host) {}
 }
 
+fn retitle(page: PageId) -> Op {
+    Op::Edit {
+        page,
+        tag: 1,
+        edits: vec![BlockEdit::EditText {
+            block: TITLE,
+            rev: 0,
+            edits: vec![Splice {
+                at: 0,
+                delete: 0,
+                insert: "the ".into(),
+            }],
+        }],
+    }
+}
+
+fn state(host: &MockHost) -> ExecCtx {
+    host.exec(MockHost::env(PROGRAM).signed(key(TECH), Some(TECH)))
+}
+
+fn under_a_build_that_kept_no_writers(host: &MockHost, account: u64, page: PageId, op: Op) {
+    let ctx = state(host);
+    let writers_before = WRITERS.scan(&ctx, WRITERS.prefix_of(&page)).unwrap();
+    let written_through_before = WRITTEN_THROUGH.get(&ctx, &page).unwrap();
+    send(host, account, op).unwrap();
+    let ctx = state(host);
+    for writer in WRITERS.scan(&ctx, WRITERS.prefix_of(&page)).unwrap() {
+        let kept_before = writers_before.contains(&writer);
+        if !kept_before {
+            WRITERS.remove(&ctx, &writer);
+        }
+    }
+    match written_through_before {
+        Some(seq) => WRITTEN_THROUGH.put(&ctx, &page, &seq),
+        None => WRITTEN_THROUGH.remove(&ctx, &page),
+    }
+}
+
+fn walking(host: &MockHost) -> Option<WritersPass> {
+    WRITERS_PASS.get(&state(host)).unwrap()
+}
+
 #[test]
 fn a_kept_page_is_read_and_changed_by_its_owner_alone() {
     let host = host();
@@ -188,11 +231,9 @@ fn a_page_is_ones_alone_when_it_made_it_and_alone_wrote_it() {
 
     assert!(alone(&host, 9, ORTHORY), "a Home page of its own");
     assert!(
-        !alone(&host, 8, ORTHORY),
-        "not until the writers of the edits before are indexed"
+        alone(&host, 8, ORTHORY),
+        "a page made and written under this build has its writers whole from the start"
     );
-    index_every_writer(&host);
-    assert!(alone(&host, 8, ORTHORY));
     assert!(!alone(&host, 8, TECH));
     assert!(!alone(&host, 10, ORTHORY));
 
@@ -203,18 +244,127 @@ fn a_page_is_ones_alone_when_it_made_it_and_alone_wrote_it() {
 #[test]
 fn the_writers_walk_is_pages_own_so_no_call_ends_it_early() {
     let host = host();
-    send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
-    send(&host, ORTHORY, write(8)).unwrap();
-    send(&host, ORTHORY, make(9, Place::Shared)).unwrap();
-    send(&host, ORTHORY, write(9)).unwrap();
+    for page in [8, 9] {
+        send(&host, ORTHORY, make(page, Place::Shared)).unwrap();
+        under_a_build_that_kept_no_writers(&host, ORTHORY, page, write(page));
+    }
     assert!(!index_writers(&host), "one row of several is not the end");
     assert!(
         !alone(&host, 9, ORTHORY),
-        "nothing answers alone before the walk has passed every row"
+        "nothing answers alone before the walk has read its writers"
     );
     index_every_writer(&host);
+    assert!(alone(&host, 8, ORTHORY));
     assert!(alone(&host, 9, ORTHORY));
-    assert!(index_writers(&host), "a walk that ended answers true");
+}
+
+#[test]
+fn a_pass_over_pages_whole_already_answers_true_and_a_call_after_starts_another() {
+    let host = host();
+    send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
+    under_a_build_that_kept_no_writers(&host, ORTHORY, 8, write(8));
+    let mut calls = 0;
+    while !index_writers(&host) {
+        calls += 1;
+    }
+    assert!(calls > 0, "the pass that writes is followed by one more");
+    assert!(walking(&host).is_none(), "a pass that ended keeps no place");
+    assert!(
+        index_writers(&host),
+        "a new pass over a page whole already answers true at once"
+    );
+    assert!(alone(&host, 8, ORTHORY));
+}
+
+#[test]
+fn an_edit_a_build_keeping_no_writers_made_after_the_walk_ended_is_never_read_as_one_writers() {
+    let host = host();
+    send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
+    send(&host, ORTHORY, write(8)).unwrap();
+    index_every_writer(&host);
+    assert!(alone(&host, 8, ORTHORY));
+
+    under_a_build_that_kept_no_writers(&host, TECH, 8, write(8));
+    assert!(
+        !alone(&host, 8, ORTHORY),
+        "an edit whose writer pages has not read"
+    );
+    send(&host, ORTHORY, write(8)).unwrap();
+    assert!(
+        !alone(&host, 8, ORTHORY),
+        "an edit under this build after it leaves the page short still"
+    );
+    index_every_writer(&host);
+    assert!(
+        !alone(&host, 8, ORTHORY),
+        "the walk reads the writer it missed"
+    );
+    assert!(!alone(&host, 8, TECH));
+}
+
+#[test]
+fn a_page_its_maker_alone_wrote_under_a_build_keeping_no_writers_is_its_alone_once_walked() {
+    let host = host();
+    send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
+    under_a_build_that_kept_no_writers(&host, ORTHORY, 8, write(8));
+    assert!(!alone(&host, 8, ORTHORY));
+    index_every_writer(&host);
+    assert!(alone(&host, 8, ORTHORY));
+}
+
+#[test]
+fn an_edit_a_build_keeping_no_writers_made_behind_a_running_walk_is_read_before_it_ends() {
+    let host = host();
+    for page in [8, 9] {
+        send(&host, ORTHORY, make(page, Place::Shared)).unwrap();
+        under_a_build_that_kept_no_writers(&host, ORTHORY, page, write(page));
+    }
+    while walking(&host).map(|pass| pass.page) != Some(9) {
+        assert!(!index_writers(&host));
+    }
+    under_a_build_that_kept_no_writers(&host, TECH, 8, write(8));
+    index_every_writer(&host);
+    assert!(
+        !alone(&host, 8, ORTHORY),
+        "a page the walk had passed when the edit landed"
+    );
+    assert!(alone(&host, 9, ORTHORY));
+}
+
+#[test]
+fn an_edit_a_build_keeping_no_writers_made_behind_the_walks_place_in_a_page_is_read() {
+    let host = host();
+    send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
+    under_a_build_that_kept_no_writers(&host, ORTHORY, 8, write(8));
+    under_a_build_that_kept_no_writers(&host, ORTHORY, 8, write(8));
+    assert!(!index_writers(&host));
+    let pass = walking(&host).unwrap();
+    assert_eq!(pass.page, 8, "the walk stands inside page 8");
+    assert!(pass.after.is_some(), "past its first author");
+    under_a_build_that_kept_no_writers(&host, TECH, 8, retitle(8));
+    index_every_writer(&host);
+    assert!(
+        !alone(&host, 8, ORTHORY),
+        "the newer run sorts before where the walk stood"
+    );
+}
+
+#[test]
+fn a_writer_whose_blocks_were_removed_since_is_still_read_by_the_walk() {
+    let host = host();
+    send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
+    under_a_build_that_kept_no_writers(&host, TECH, 8, write(8));
+    let removed = Op::Edit {
+        page: 8,
+        tag: 1,
+        edits: vec![BlockEdit::Remove { block: 1 }],
+    };
+    send(&host, ORTHORY, removed).unwrap();
+    index_every_writer(&host);
+    assert!(
+        !alone(&host, 8, ORTHORY),
+        "a run keeps its author when the blocks it wrote go"
+    );
 }
 
 fn label(host: &MockHost, account: u64, page: PageId) -> Option<conversations::Label> {
