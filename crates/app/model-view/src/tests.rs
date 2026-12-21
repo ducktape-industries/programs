@@ -374,8 +374,14 @@ fn every_provider_is_picked_from_its_picker(cx: &mut TestAppContext) {
         tap(cx, &format!("account-provider-{provider}"));
         assert!(cx.find("account-provider-search").is_none());
         assert!(shows(cx, &words::provider(provider)), "{:?}", cx.texts());
+        let ways: Vec<usize> = accounts::Kind::of(provider)
+            .map(|(place, _)| place)
+            .collect();
+        for place in &ways {
+            let shown = cx.find(&format!("account-way-{place}")).is_some();
+            assert_eq!(shown, ways.len() > 1, "{provider}: {:?}", cx.texts());
+        }
     }
-    assert!(cx.find("account-way-4").is_none());
     assert!(cx.find("account-key").is_some());
 }
 
