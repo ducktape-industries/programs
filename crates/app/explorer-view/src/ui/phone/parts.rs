@@ -84,11 +84,15 @@ pub(super) fn copy_link(view: &Explorer, route: &Route, cx: Cx, k: &Look) -> Opt
     let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
         view.copy(link.clone(), words::LINK, cx)
     });
+    let copied = view.copied(words::LINK);
     Some(
         design::icon_button(
             "explorer-copy-link",
-            design::icon("link", k.ladder.icon),
-            "Copy link",
+            design::done_icon("link", copied, k.ladder.icon, &k.theme),
+            match copied {
+                true => words::LINK_COPIED,
+                false => "Copy link",
+            },
             &k.ladder,
             &k.theme,
             copy,
@@ -144,7 +148,7 @@ impl Tone {
 }
 
 pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
-    let note = view.note.as_ref()?;
+    let note = view.note.as_ref().filter(|note| !note.said_in_place())?;
     let tone = match note {
         Note::Sent(_) => Tone::Success,
         Note::Refused(_) => Tone::Danger,

@@ -265,3 +265,74 @@ fn a_room_field_holding_many_pictures_stands_in_its_share_of_the_pane() {
     stage_pictures(&mut cx, &view, &key);
     text_and_files_scroll_in_the_composers_share(&cx, &view, &key);
 }
+
+#[test]
+fn a_reply_count_arrives_when_it_changes_and_stands_still_when_first_read() {
+    let talk = Talk::new();
+    let reply = |seq| MsgRow {
+        thread: Some(2),
+        ..row(seq, 8, "a reply")
+    };
+    talk.replies.borrow_mut().push(reply(4));
+    let (mut cx, _, talk) = open_on(talk, |_| {});
+    let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    let arrives = |cx: &TestAppContext, count: &str| {
+        let count = cx.find(count).expect("the count");
+        count
+            .interactivity()
+            .is_some_and(|count| count.motion.is_some())
+    };
+    assert!(!arrives(&cx, "1 reply"), "read with the page");
+    talk.replies.borrow_mut().push(reply(5));
+    cx.host()
+        .stream::<view::methods::Changes<conversations::Conversations>>()
+        .send(None);
+    cx.run_until_parked();
+    assert!(arrives(&cx, "2 replies"), "it changed while shown");
+    let snapshot = cx.snapshot().unwrap();
+    list_shows(&mut cx, 0..1);
+    list_shows(&mut cx, 0..usize::MAX);
+    assert!(!arrives(&cx, "2 replies"), "back on screen, it has arrived");
+    let view = cx.restore::<Conversation>(&snapshot).unwrap();
+    let kept = view.read(|chat| chat.room.as_ref().unwrap().counted.len());
+    assert_eq!(kept, 0, "a snapshot keeps no mark");
+}
+
+fn list_shows(cx: &mut TestAppContext, visible: std::ops::Range<usize>) {
+    use view::wire::{Event, ListOffset, ListRequest, ListScroll, Node};
+    let Node::List {
+        request_handler,
+        scroll_handler: Some(scroll_handler),
+        item_count,
+        ..
+    } = *list_in(cx.node("chat-timeline")).expect("the timeline's list")
+    else {
+        panic!("the timeline is a list that hears where it stands");
+    };
+    let end = visible.end.min(item_count);
+    let request = ListRequest {
+        start: visible.start,
+        end,
+    };
+    cx.tick(vec![Event::ListRequest {
+        handler: request_handler,
+        request,
+    }]);
+    cx.tick(vec![Event::ListScroll {
+        handler: scroll_handler,
+        event: ListScroll {
+            visible_start: visible.start,
+            visible_end: end,
+            count: item_count,
+            is_scrolled: true,
+            is_following_tail: false,
+            offset: ListOffset {
+                item_ix: visible.start,
+                offset_in_item: 0.,
+            },
+        },
+    }]);
+    cx.run_until_parked();
+}

@@ -3,7 +3,7 @@
 //! text, its undo and its clipboard; the draft follows it and asks for
 //! edits.
 
-use super::{Attaching, Outcome, Target, Upload, preview};
+use super::{Attaching, Outcome, Target, preview};
 use conversations::message::{Attachment, Markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -739,7 +739,7 @@ impl Draft {
         for file in &mut self.attachments {
             if file.landed().is_none() && file.failed().is_none() {
                 let cut = "The upload was cut off; remove the file and attach it again";
-                file.upload = Upload::Failed(cut.into());
+                file.fail(cut.into());
             }
         }
     }

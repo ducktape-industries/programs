@@ -176,7 +176,12 @@ pub(super) fn link_or_start(
                 false => view.start_alone(cx),
             },
         ))
-        .child(design::icon(icon, design::rem(14.)))
+        .child(design::done_icon(
+            icon,
+            icon == COPIED,
+            design::rem(14.),
+            &theme,
+        ))
         .when(worded, |button| {
             button.child(div().id("huddle-link-word").child(label))
         })

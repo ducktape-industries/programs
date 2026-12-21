@@ -497,3 +497,31 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
     assert!(cx.find("delivery-first-retry").is_none());
     assert!(talk.posted.borrow().is_empty());
 }
+
+#[test]
+fn a_failed_upload_keeps_how_far_it_got() {
+    use crate::composer::Upload;
+    let (mut cx, view, _) = opened();
+    let target = Target::Post {
+        channel: place(),
+        thread: None,
+    };
+    let key = target.key();
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(&key).unwrap();
+        draft.attach(view::methods::Picked {
+            file: 12,
+            name: "photo.png".into(),
+            size: 50,
+        });
+        let file = &mut draft.attachments[0];
+        file.upload = Upload::Putting { sent: 31 };
+        let far = file.progress();
+        file.fail("the node went away".into());
+        assert_eq!(file.failed(), Some("the node went away"));
+        assert_eq!(file.progress(), far, "the bar stops where it was");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("the node went away"), "{:?}", cx.texts());
+}

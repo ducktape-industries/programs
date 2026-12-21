@@ -662,7 +662,7 @@ pub(crate) fn chips<V: 'static>(
         let id = format!("{key}/file/{}", file.id);
         let (status, tone, waits) = match (file.failed(), file.progress()) {
             (Some(why), _) => (why.to_owned(), theme.danger, false),
-            (None, Some(progress)) => (words::uploading(progress), theme.muted, true),
+            (None, Some(progress)) => (words::uploading(progress), theme.muted, false),
             (None, None) if file.landed().is_some() => (words::size(file.size), theme.muted, false),
             (None, None) => (words::UPLOADING.to_owned(), theme.muted, true),
         };
@@ -697,6 +697,19 @@ pub(crate) fn chips<V: 'static>(
                     false => line,
                 }
             });
+        let share = file.progress().map(|(sent, all)| {
+            let fill = match file.failed() {
+                Some(_) => theme.danger,
+                None => theme.foreground,
+            };
+            design::bar(
+                ElementId::Name(format!("{id}/progress").into()),
+                format!("{}: {}", file.name, words::UPLOADING),
+                sent as f32 / all.max(1) as f32,
+                fill,
+                &theme,
+            )
+        });
         let remove = design::icon_button(
             ElementId::Name(format!("{id}/remove").into()),
             design::icon("x", ladder.icon),
@@ -729,8 +742,9 @@ pub(crate) fn chips<V: 'static>(
                     &id,
                     theme,
                 ))
-                .child(row),
-            false => chip.max_w(px(280.)).child(row),
+                .child(row)
+                .children(share),
+            false => chip.w(px(280.)).child(row).children(share),
         }
     });
     Some(

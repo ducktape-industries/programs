@@ -21,7 +21,8 @@
 //! - a sheet: [`sheet`], [`sheet_head`], [`sheet_title`], [`sheet_row`],
 //!   [`SHEET_INSET`]
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
-//! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`]
+//! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
+//!   [`breathing`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
 //! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
@@ -54,19 +55,19 @@ pub use chart::{
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
 pub use motion::{
-    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, TURN, appears, appears_in_turn, changes, pulses,
-    reorders, turns,
+    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, TURN, appears, appears_in_turn, arrives, changes,
+    pulses, reorders, turns,
 };
 pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };
-pub use parts::{Figure, Meter, Tone, figure, meter, status};
+pub use parts::{Figure, Meter, Tone, bar, figure, meter, status};
 pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
 };
 pub use progress::{
-    DOT_STEP_MS, LOADING_CIRCLE, dots, dots_after, dots_toned, spinner, spinner_after,
-    spinner_toned, waiting,
+    DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, breathing, done_icon, dots, dots_after, dots_toned,
+    spinner, spinner_after, spinner_toned, top_bar, unconfirmed, waiting,
 };
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
@@ -220,6 +221,16 @@ pub trait TextType: Styled + Sized {
 }
 
 impl<E: Styled> TextType for E {}
+
+const BASELINE_BELOW_CENTRE: f32 = (0.97 - 0.25) / 2.;
+
+/// Smaller text centred beside larger text, dropped so both stand on one baseline: the UI face's
+/// ascent and descent, which gpui lays a line out by and its flex does not align to.
+pub fn on_baseline<E: Styled>(small: E, size: Rems, beside: Rems) -> E {
+    small
+        .relative()
+        .top(gpui::rems((beside.0 - size.0) * BASELINE_BELOW_CENTRE))
+}
 
 /// An [`avatar`]'s size: its side, its initial's text role and weight. A
 /// side alone (`design::size::AVATAR`) sets its initial at 0.45 of it; a
@@ -1258,11 +1269,10 @@ pub fn empty_state(
     }
 }
 
-/// A refused read: the sentence, and Retry. The screen is
-/// `{name}-refused`, its retry control `{name}-retry`. Under a finger it
-/// is the Expo kit's `Refused` (`Notice.tsx:70-77`), a danger `Notice`
-/// ([`notice_refused`]); under a pointer a bordered box with a Retry
-/// button.
+/// A read that failed, said where its wait stood: the failed mark, the
+/// sentence and the way to try again, on one line. The screen is
+/// `{name}-refused`, its control `{name}-retry`; under a finger it is the
+/// Expo kit's danger `Notice` (`Notice.tsx:70-77`).
 pub fn refused(
     name: &str,
     sentence: impl Into<SharedString>,
@@ -1270,80 +1280,58 @@ pub fn refused(
     theme: &Theme,
     retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let id = ElementId::Name(format!("{name}-refused").into());
-    let retry_id = ElementId::Name(format!("{name}-retry").into());
-    if ladder.touch {
-        return notice_refused(id, retry_id, sentence.into(), ladder, theme, retry);
-    }
-    let theme = *theme;
-    div()
-        .id(id)
-        .flex()
-        .flex_col()
-        .gap_2()
-        .p_3()
-        .border_1()
-        .border_color(theme.danger)
-        .bg(theme.danger_soft)
-        .text_size(text::SECONDARY)
-        .child(sentence.into())
-        .child(
-            div()
-                .id(retry_id)
-                .px_2()
-                .py_1()
-                .w(rem(64.))
-                .min_h(ladder.hit)
-                .bg(theme.surface)
-                .hover(move |style| style.bg(theme.surface_raised))
-                .role(Role::Button)
-                .focusable()
-                .on_click(retry)
-                .child("Retry"),
-        )
-}
-
-const NOTICE_ACTION: Rems = rem(30.);
-
-const NOTICE_SLOP: Rems = rem(8.);
-
-fn notice_refused(
-    id: ElementId,
-    retry_id: ElementId,
-    sentence: SharedString,
-    ladder: &Ladder,
-    theme: &Theme,
-    retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let press = div()
-        .id(retry_id)
+    let again = div()
+        .id(ElementId::Name(format!("{name}-retry").into()))
         .flex_none()
-        .h(NOTICE_ACTION + NOTICE_SLOP * 2.)
         .flex()
         .items_center()
-        .pl(space::SM + NOTICE_SLOP)
-        .pr(NOTICE_SLOP)
-        .m(-NOTICE_SLOP)
         .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.foreground)
         .role(Role::Button)
         .focusable()
         .on_click(retry)
-        .child("Retry");
-    div()
-        .id(id)
+        .child(TRY_AGAIN);
+    let again = match ladder.touch {
+        true => again
+            .h(NOTICE_ACTION + NOTICE_SLOP * 2.)
+            .pl(space::SM + NOTICE_SLOP)
+            .pr(NOTICE_SLOP)
+            .m(-NOTICE_SLOP),
+        false => {
+            let hover = theme.surface_raised;
+            again
+                .min_h(ladder.hit)
+                .px(space::XS)
+                .hover(move |style| style.bg(hover))
+        }
+    };
+    let line = div()
+        .id(ElementId::Name(format!("{name}-refused").into()))
         .flex()
         .items_center()
-        .gap(space::MD)
-        .py(space::MD)
-        .px(space::BLOCK)
-        .bg(theme.danger_soft)
+        .gap(space::SM)
         .text_type(ladder.secondary)
         .text_color(theme.danger)
         .role(Role::Alert)
         .aria_live(gpui::accesskit::Live::Assertive)
-        .child(div().flex_1().min_w_0().child(sentence))
-        .child(press)
+        .child(icon(FAILED, rem(::design::height::ICON)).text_color(theme.danger));
+    match ladder.touch {
+        true => line
+            .py(space::MD)
+            .px(space::BLOCK)
+            .bg(theme.danger_soft)
+            .child(div().flex_1().min_w_0().child(sentence.into())),
+        false => line
+            .p(space::MD)
+            .child(div().min_w_0().child(sentence.into())),
+    }
+    .child(again)
 }
+
+pub const TRY_AGAIN: &str = "Try again";
+
+const NOTICE_ACTION: Rems = rem(30.);
+const NOTICE_SLOP: Rems = rem(8.);
 
 /// One muted line of status text.
 pub fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
@@ -1486,6 +1474,7 @@ where
     item: Option<bool>,
     small: bool,
     busy: bool,
+    result: Option<(SharedString, bool)>,
     click: F,
 }
 
@@ -1510,6 +1499,7 @@ where
         item: None,
         small: false,
         busy: false,
+        result: None,
         click,
     }
 }
@@ -1554,6 +1544,46 @@ where
         self.busy = busy;
         self
     }
+    /// The press's result said in the button itself once `done`: `said` and
+    /// a check in the success tone. The button is as wide as the wider of
+    /// its two states in both, so nothing beside it moves.
+    pub fn result(mut self, said: impl Into<SharedString>, done: bool) -> Self {
+        self.result = Some((said.into(), done));
+        self
+    }
+
+    fn done(&self) -> bool {
+        self.result.as_ref().is_some_and(|(_, done)| *done)
+    }
+
+    fn words(&self) -> AnyElement {
+        let Some((said, done)) = self.result.clone() else {
+            return self.label.clone().into_any_element();
+        };
+        let line = |shown: bool, words: Div| {
+            words
+                .flex()
+                .items_center()
+                .gap(space::XS)
+                .whitespace_nowrap()
+                .when(!shown, |words| words.h_0().overflow_hidden().invisible())
+        };
+        let check = done_icon(DONE, true, rem(::design::height::ICON), &self.theme);
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .child(line(!done, div().child(self.label.clone())))
+            .child(line(done, div().child(said).child(check)))
+            .into_any_element()
+    }
+
+    fn named(&self) -> SharedString {
+        match &self.result {
+            Some((said, true)) => said.clone(),
+            _ => self.label.clone(),
+        }
+    }
 }
 
 impl<F> RenderOnce for Button<F>
@@ -1576,8 +1606,11 @@ where
         let theme = self.theme;
         let selected = self.selected == Some(true);
         let enabled = self.enabled && !self.busy;
+        let done = self.done();
+        let (words, named) = (self.words(), self.named());
         let mut element = div()
             .id(self.id)
+            .when(self.result.is_some(), |element| element.aria_label(named))
             .px_2()
             .py_1()
             .min_h(self.ladder.hit)
@@ -1586,8 +1619,13 @@ where
             .gap(space::SM)
             .text_type(self.ladder.label)
             .role(Role::Button)
-            .child(self.label.clone());
+            .child(words);
         element = match (self.kind, selected) {
+            _ if done => element
+                .bg(theme.success_soft)
+                .text_color(theme.success)
+                .border_1()
+                .border_color(theme.success_soft),
             (Kind::Primary, _) if !enabled => {
                 element.bg(theme.faint).text_color(theme.primary_foreground)
             }
@@ -1638,6 +1676,7 @@ where
             });
         }
         element = match (self.kind, selected) {
+            _ if done => element,
             (Kind::Quiet, false) => element.hover(move |style| style.text_color(theme.foreground)),
             (Kind::Plain, false) => element
                 .hover(move |style| style.bg(theme.surface_raised))
@@ -1654,6 +1693,8 @@ where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
     fn touched(self) -> AnyElement {
+        let done = self.done();
+        let (says, named) = (self.words(), self.named());
         let Self {
             id,
             label,
@@ -1665,11 +1706,13 @@ where
             item,
             small,
             busy,
+            result,
             click,
         } = self;
         let chosen = selected == Some(true);
         let clear = Hsla::transparent_black();
         let (ground, edge, tone) = match (kind, enabled, chosen) {
+            _ if done => (Some(theme.success_soft), theme.success_soft, theme.success),
             (Kind::Primary, false, _) => (
                 Some(theme.surface_raised),
                 theme.surface_raised,
@@ -1713,7 +1756,7 @@ where
                 button.font_weight(FontWeight::MEDIUM)
             })
             .when_some(ground, |button, ground| button.bg(ground))
-            .child(label.clone())
+            .child(says)
             .when(busy, |button| {
                 button.child(spinner_toned("busy", label.clone(), tone))
             });
@@ -1722,6 +1765,7 @@ where
             enabled,
             busy,
             item,
+            named: result.is_some().then_some(named),
         };
         let live = enabled && !busy;
         if !small {
@@ -1753,6 +1797,7 @@ where
 }
 
 struct ButtonPress {
+    named: Option<SharedString>,
     selected: Option<bool>,
     enabled: bool,
     busy: bool,
@@ -1767,6 +1812,7 @@ impl ButtonPress {
     ) -> Stateful<Div> {
         let element = element
             .role(Role::Button)
+            .when_some(self.named, |element, named| element.aria_label(named))
             .when_some(self.selected, |element, on| element.aria_toggled(on.into()));
         match (self.enabled, self.busy) {
             (true, false) => takes_press(element, self.item, click),
@@ -3443,7 +3489,7 @@ mod tests {
         let theme = Theme::light();
         let (node, styles) = lower_styled(icon_button(
             "close",
-            "✕",
+            icon("x", POINTER.icon),
             "Close",
             &POINTER,
             &theme,
@@ -3597,6 +3643,37 @@ mod tests {
             roles(POINTER)
                 .iter()
                 .all(|role| role.line.is_none() && role.letter_spacing.is_none())
+        );
+    }
+
+    #[test]
+    fn a_button_says_its_presss_result_in_place_and_keeps_both_states_width() {
+        let theme = Theme::light();
+        let copy = |done: bool| {
+            lower(
+                button("copy", "Copy link", &POINTER, &theme, |_, _, _| {}).result("Copied", done),
+            )
+        };
+        let named = |node: &wire::Node| interactivity(node).aria.label.clone();
+        assert_eq!(named(&copy(false)).as_deref(), Some("Copy link"));
+        assert_eq!(named(&copy(true)).as_deref(), Some("Copied"));
+        for done in [false, true] {
+            let drawn = format!("{:?}", copy(done));
+            assert!(
+                drawn.contains("Copy link") && drawn.contains("Copied"),
+                "the state not shown still holds its width: {drawn}"
+            );
+        }
+    }
+
+    #[test]
+    fn small_text_beside_large_text_drops_to_its_baseline() {
+        let small = on_baseline(div(), rem(12.), rem(15.));
+        let (node, styles) = lower_styled(small);
+        let style = &styles[node.style().expect("a styled container")];
+        assert_eq!(
+            style.inset.top,
+            Some(gpui::rems((rem(15.).0 - rem(12.).0) * BASELINE_BELOW_CENTRE).into())
         );
     }
 
@@ -4001,7 +4078,7 @@ mod tests {
         let alert = interactivity(notice);
         assert_eq!(alert.role, Some(Role::Alert));
         assert_eq!(alert.aria.live, Some(wire::Live::Assertive));
-        let retry = &notice.children()[1];
+        let retry = &notice.children()[2];
         let control = interactivity(retry);
         assert!(control.focusable && control.on_click.is_some());
         let reach = look(retry, &styles);
@@ -4059,10 +4136,10 @@ mod tests {
         assert_eq!(chosen(&POINTER), [None, None]);
         let retry = |ladder: &Ladder| {
             let (node, styles) = lower_styled(refused("feed", "No.", ladder, &theme, |_, _, _| {}));
-            weight((node.children()[1].clone(), styles))
+            weight((node.children()[2].clone(), styles))
         };
         assert_eq!(retry(&TOUCH), medium);
-        assert_eq!(retry(&POINTER), None);
+        assert_eq!(retry(&POINTER), medium);
     }
 
     #[test]

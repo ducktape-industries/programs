@@ -187,6 +187,9 @@ pub struct Conversation {
     /// the `notice` banner.
     #[serde(skip)]
     pub(crate) confirmation: String,
+    // the Copy control whose code the clipboard holds
+    #[serde(skip)]
+    pub(crate) copied_code: Option<String>,
     pub(crate) copy: Option<CopyRange>,
     #[serde(skip)]
     pub(crate) find: Option<crate::find::RoomFind>,
@@ -352,6 +355,8 @@ pub struct Room {
     pub(crate) in_channel: Stamped<BTreeSet<u64>>,
     #[serde(skip)]
     pub(crate) placement_asked: BTreeSet<u64>,
+    #[serde(skip)]
+    pub(crate) counted: BTreeSet<u64>,
     #[serde(skip)]
     pub(crate) saved: BTreeSet<u64>,
     #[serde(skip)]

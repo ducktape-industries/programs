@@ -115,7 +115,7 @@ fn copied_send_link(touch: bool) {
         cx.run_until_parked();
         cx.simulate_click("explorer-send-link");
         cx.run_until_parked();
-        assert!(cx.has_text("Copied the link."), "{:?}", cx.texts());
+        assert!(cx.has_text("Link copied"), "{:?}", cx.texts());
     }
     let base = "duck://testkit-0a1b2c3d/explorer/program/identity/send/";
     assert_eq!(

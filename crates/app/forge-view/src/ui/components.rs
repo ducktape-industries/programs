@@ -571,7 +571,7 @@ fn menu_item(
             div()
                 .w(CHECK_W)
                 .flex_none()
-                .children(selected.then_some("✓")),
+                .children(selected.then(|| design::icon("check", design::rem(12.)))),
         )
         .child(name_cell(label.clone()).flex_1())
         .children(note.map(|note| div().text_color(theme.faint).child(note.to_owned())));

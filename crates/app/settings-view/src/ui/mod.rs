@@ -168,13 +168,8 @@ fn invites(
     let minted = match &view.invite {
         Loadable::Ready(invite) | Loadable::Reloading(invite, _) => {
             let copy = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.copy_invite(cx));
-            let (copied, tone) = match &view.copied {
-                Loadable::Ready(()) | Loadable::Reloading((), _) => {
-                    ("Copied".to_owned(), theme.success)
-                }
-                Loadable::Failed(refusal) => (design::sentence(refusal), theme.danger),
-                Loadable::Idle | Loadable::Loading(_) => (String::new(), theme.muted),
-            };
+            let copied = view.copied.ready().is_some();
+            let refused = view.copied.failed().map(design::sentence);
             column("settings/invite/minted")
                 .py(design::space::MD)
                 .border_b_1()
@@ -203,11 +198,21 @@ fn invites(
                                 .text_size(design::text::SECONDARY)
                                 .child(invite.invite.clone()),
                         )
-                        .child(button("settings/invite/copy", "Copy invite", theme).on_click(copy)),
+                        .child(
+                            design::button(
+                                "settings/invite/copy",
+                                "Copy invite",
+                                ladder,
+                                theme,
+                                copy,
+                            )
+                            .kind(design::Kind::Outline)
+                            .result("Copied", copied),
+                        ),
                 )
-                .children((!copied.is_empty()).then(|| {
-                    secondary("settings/invite/copied", copied, theme)
-                        .text_color(tone)
+                .children(refused.map(|why| {
+                    secondary("settings/invite/copied", why, theme)
+                        .text_color(theme.danger)
                         .motion(view::design::appears())
                 }))
                 .into_any_element()
@@ -265,13 +270,8 @@ pub(crate) fn device_invite(
         let withdraw = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
             v.withdraw_device_invite(key.clone(), cx)
         });
-        let (copied, tone) = match &device.copied {
-            Loadable::Ready(()) | Loadable::Reloading((), _) => {
-                ("Copied".to_owned(), theme.success)
-            }
-            Loadable::Failed(refusal) => (design::sentence(refusal), theme.danger),
-            Loadable::Idle | Loadable::Loading(_) => (String::new(), theme.muted),
-        };
+        let copied = device.copied.ready().is_some();
+        let refused = device.copied.failed().map(design::sentence);
         column("settings/device-invite/made")
             .py(design::space::MD)
             .child(design::row_title("Made", ladder, theme).id("settings/device-invite/made-label"))
@@ -309,7 +309,8 @@ pub(crate) fn device_invite(
                                     theme,
                                     copy,
                                 )
-                                .kind(design::Kind::Outline),
+                                .kind(design::Kind::Outline)
+                                .result("Copied", copied),
                             )
                             .child(
                                 design::button(
@@ -328,9 +329,9 @@ pub(crate) fn device_invite(
                             ),
                     ),
             )
-            .children((!copied.is_empty()).then(|| {
-                secondary("settings/device-invite/copied", copied, theme)
-                    .text_color(tone)
+            .children(refused.map(|why| {
+                secondary("settings/device-invite/copied", why, theme)
+                    .text_color(theme.danger)
                     .motion(view::design::appears())
             }))
     });

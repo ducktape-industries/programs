@@ -239,10 +239,13 @@ pub fn mark(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let dots = shown
-        .doing
-        .under_way()
-        .then(|| design::dots(format!("{}-dots", shown.key), shown.doing.words(), theme));
+    let said = div()
+        .id(SharedString::from(format!("{}-said", shown.key)))
+        .child(shown.doing.words());
+    let said = match shown.doing.under_way() {
+        true => design::breathing(said, theme.agent, theme),
+        false => said,
+    };
     div()
         .id(id)
         .motion(design::appears())
@@ -260,8 +263,8 @@ pub fn mark(
         .cursor_pointer()
         .aria_live(view::accesskit::Live::Polite)
         .aria_label(shown.said())
-        .child(shown.said())
-        .children(dots)
+        .child(format!("{} ·", shown.name))
+        .child(said)
 }
 
 pub fn under(

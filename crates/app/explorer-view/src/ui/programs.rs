@@ -277,9 +277,13 @@ pub(super) fn program(
     let id = blob_ref(&code);
     let copy = {
         let id = id.clone();
-        press("explorer-copy-code", "Copy", cx, theme, move |view, cx| {
+        let copied = view.copied(words::CODE_ID);
+        let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
             view.copy(id.clone(), words::CODE_ID, cx)
-        })
+        });
+        design::button("explorer-copy-code", "Copy", ladder, theme, copy)
+            .kind(design::Kind::Outline)
+            .result(words::COPIED, copied)
     };
     let code_field = div()
         .flex_1()

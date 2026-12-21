@@ -20,7 +20,9 @@ program to decide it. Every conversation, a chat room as much as a Pages block, 
 post beside it, never under it, so nothing below moves while the mark comes and goes. While the
 post is under way (sent, its files uploading, or its outcome still being checked) the view SDK's
 three dots (`design::dots`, someone's work under way that holds nothing of the reader's) sit beside its time, or in the face column of a post
-that continues its author's run, where an embedder's own delivery mark sits. A failed post stays
+that continues its author's run, where an embedder's own delivery mark sits. Its words stay grey
+(`design::unconfirmed`) until the network has them, and a file going up fills a bar on its chip,
+which stops in red with the reason where the upload failed. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent, with the reason as its hint, and
 offers Send again (or Attach the file again) and Discard.
 Retry reuses the original post, and Discard removes only the local row. A missing upload must be

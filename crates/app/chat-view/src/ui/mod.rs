@@ -16,7 +16,7 @@ pub mod side;
 pub mod sidebar;
 pub(crate) mod widget;
 
-pub(crate) use view::design::{badge, button, empty_state, quiet};
+pub(crate) use view::design::{badge, button, empty_state};
 use view::prelude::*;
 
 use crate::Chat;

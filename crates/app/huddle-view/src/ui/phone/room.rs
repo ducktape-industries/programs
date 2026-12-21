@@ -109,7 +109,7 @@ fn link_or_start(
     );
     design::icon_button(
         id,
-        design::icon(glyph, ladder.icon),
+        design::done_icon(glyph, glyph == COPIED, ladder.icon, theme),
         name,
         ladder,
         theme,

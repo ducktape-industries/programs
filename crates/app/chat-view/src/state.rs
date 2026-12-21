@@ -361,9 +361,25 @@ pub struct Search {
     pub(crate) draft: TextField,
     /// the query the hits answer; "" while no search stands
     pub(crate) query: String,
+    /// While a new query's read runs, `Reloading` holds the last query's hits.
+    #[serde(serialize_with = "answered")]
     pub(crate) hits: Loadable<Hits>,
     #[serde(skip)]
     pub(crate) paging: Option<view::Task<()>>,
+}
+
+impl Search {
+    pub(crate) fn has_more(&self) -> bool {
+        matches!(&self.hits, Loadable::Ready(hits) if hits.has_more)
+    }
+}
+
+// Another query's hits are not kept: the restored view reads its own query again.
+fn answered<S: serde::Serializer>(hits: &Loadable<Hits>, to: S) -> Result<S::Ok, S::Error> {
+    match hits {
+        Loadable::Reloading(..) => Loadable::<Hits>::Idle.serialize(to),
+        hits => hits.serialize(to),
+    }
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq)]

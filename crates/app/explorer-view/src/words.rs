@@ -73,6 +73,8 @@ pub(crate) const BY_VOTE: &str = "by vote";
 pub(crate) const ADD: &str = "Add";
 pub(crate) const CODE_ID: &str = "the code id";
 pub(crate) const LINK: &str = "the link";
+pub(crate) const LINK_COPIED: &str = "Link copied";
+pub(crate) const COPIED: &str = "Copied";
 
 pub(crate) fn entry_kind(listed: bool) -> &'static str {
     if listed { VIEW_ONLY } else { "program" }

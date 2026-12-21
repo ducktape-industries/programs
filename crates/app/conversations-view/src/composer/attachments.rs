@@ -62,6 +62,9 @@ pub struct Attaching {
     // carried by a send still in flight
     #[serde(skip)]
     pub sent: bool,
+    // how far the upload was when it failed
+    #[serde(skip)]
+    pub stopped: Option<(u64, u64)>,
 }
 
 impl Attaching {
@@ -88,8 +91,14 @@ impl Attaching {
     pub fn progress(&self) -> Option<(u64, u64)> {
         match self.upload {
             Upload::Putting { sent } => Some((sent, framed(self.size))),
+            Upload::Failed(_) => self.stopped,
             _ => None,
         }
+    }
+
+    pub fn fail(&mut self, why: String) {
+        self.stopped = self.progress();
+        self.upload = Upload::Failed(why);
     }
 }
 
@@ -115,6 +124,7 @@ impl Draft {
             upload: Upload::Putting { sent: 0 },
             file: Some(picked.file),
             sent: false,
+            stopped: None,
         });
         (self.attached, picked.file, picked.size)
     }
@@ -182,6 +192,7 @@ impl Draft {
                         upload: Upload::Landed(landed.clone()),
                         file: None,
                         sent: false,
+                        stopped: None,
                     });
                 }
             }

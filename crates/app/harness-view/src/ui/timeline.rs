@@ -208,7 +208,7 @@ fn entry_row(
             copy_chip(
                 SharedString::from(format!("meta-{seq}")),
                 words.clone(),
-                words,
+                view.just_copied(&words),
                 cx,
                 theme,
                 ladder,

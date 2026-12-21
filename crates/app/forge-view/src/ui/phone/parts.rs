@@ -586,7 +586,6 @@ pub(crate) fn copy_button(
     (ladder, theme): (&Ladder, &Theme),
 ) -> impl IntoElement {
     let copied = text.is_some() && forge.copied == text;
-    let glyph = if copied { "check" } else { glyph };
     let enabled = text.is_some();
     let press = cx.listener(move |forge, _: &ClickEvent, _, cx| {
         let Some(text) = text.clone() else { return };
@@ -597,7 +596,7 @@ pub(crate) fn copy_button(
     });
     design::icon_button(
         id(key),
-        design::icon(glyph, ladder.icon),
+        design::done_icon(glyph, copied, ladder.icon, theme),
         name,
         ladder,
         theme,

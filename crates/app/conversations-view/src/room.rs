@@ -785,6 +785,7 @@ impl Conversation {
                     Ok(rows) => {
                         let moved = room.messages.ready().map(|held| &**held) != Some(&rows);
                         if moved {
+                            room.note_counts(&rows);
                             room.messages = Loadable::Ready(rows.into());
                         }
                         room.landed_rows(moved, cx);
@@ -806,6 +807,7 @@ impl Conversation {
                         || room.has_older != has_older;
                     if moved {
                         room.has_older = has_older;
+                        room.note_counts(&rows);
                         room.messages = Loadable::Ready(rows.into());
                     }
                     room.landed_rows(moved, cx);
@@ -1137,7 +1139,10 @@ impl Conversation {
         let at_foot = event.visible_range.end >= event.count;
         let page = self.screenful();
         let moved = self.drawn(pane).borrow().shown != event.visible_range;
-        self.drawn(pane).borrow_mut().shown = event.visible_range.clone();
+        let was = std::mem::replace(
+            &mut self.drawn(pane).borrow_mut().shown,
+            event.visible_range.clone(),
+        );
         if moved {
             cx.notify();
         }
@@ -1161,7 +1166,13 @@ impl Conversation {
                 let shown_to = (drawn.keys.get(..event.visible_range.end))
                     .filter(|_| drawn_whole)
                     .and_then(|above| above.iter().rev().find_map(|key| room.seq_of(key)));
+                let both =
+                    was.start.max(event.visible_range.start)..was.end.min(event.visible_range.end);
+                let stays: BTreeSet<u64> = (drawn.keys.get(both).into_iter().flatten())
+                    .filter_map(|key| room.seq_of(key))
+                    .collect();
                 drop(drawn);
+                room.counted.retain(|seq| stays.contains(seq));
                 if stood.is_some_and(|stood| room.hold_from(stood, page)) {
                     cx.notify();
                 }
@@ -1228,6 +1239,9 @@ impl Conversation {
     }
 
     pub(crate) fn toggle_thread(&mut self, root: u64, cx: &mut Context<Self>) {
+        if let Some(room) = &mut self.room {
+            room.counted.remove(&root);
+        }
         match self.thread(root).is_some() {
             true => self.close_thread(root),
             false => self.open_thread(root, cx),
@@ -2028,6 +2042,7 @@ impl Room {
         self.reactors.retain(|seq, _| held.contains(seq));
         self.in_channel.retain(|seq| held.contains(seq));
         self.placement_asked.retain(|seq| held.contains(seq));
+        self.counted.retain(|seq| held.contains(seq));
     }
 
     pub(crate) fn in_timeline(&self, row: &MsgRow) -> bool {
@@ -2136,7 +2151,8 @@ impl Room {
                     .unwrap_or(row)
             })
             .collect();
-        let Some(rows) = held else {
+        self.note_counts(&fresh);
+        let Some(rows) = self.messages.ready_mut() else {
             return;
         };
         let marks = marked(&fresh);
@@ -2165,10 +2181,22 @@ impl Room {
         self.landed_some(moved || trimmed_above, marks, cx);
     }
 
+    // The held messages whose reply count `fresh` changes: their new count arrives when drawn,
+    // once, until the row leaves the screen or its thread opens or closes.
+    fn note_counts(&mut self, fresh: &[MsgRow]) {
+        let held = self.messages.ready().into_iter().flatten();
+        let moved = held.filter(|row| {
+            let new = fresh.iter().find(|new| new.seq == row.seq);
+            new.is_some_and(|new| new.reply_count != row.reply_count)
+        });
+        self.counted.extend(moved.map(|row| row.seq));
+    }
+
     // Rows read again by seq: each one held, in the room or its thread,
     // takes its fresh copy.
     fn rows_landed(&mut self, fresh: Vec<MsgRow>, asked: u64, cx: &mut Context<Conversation>) {
         let fresh = self.newest_reads(fresh, asked);
+        self.note_counts(&fresh);
         let mut moved = false;
         let replies = (self.threads.values_mut()).filter_map(|thread| thread.replies.ready_mut());
         for rows in self.messages.ready_mut().into_iter().chain(replies) {

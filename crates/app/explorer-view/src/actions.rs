@@ -233,6 +233,10 @@ impl Explorer {
         ducklink::mint(&self.session_chain, chat::PROGRAM, &[&room])
     }
 
+    pub(crate) fn copied(&self, what: &str) -> bool {
+        matches!(&self.note, Some(Note::Copied(held)) if held == what)
+    }
+
     pub(crate) fn copy(&mut self, text: String, what: &'static str, cx: &mut Context<Self>) {
         let ask = cx.host().ask::<ClipboardWrite>(text);
         cx.land(ask, move |view, copied, cx| {

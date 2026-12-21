@@ -2,6 +2,7 @@
 //! reaction, and the way into a thread.
 use crate::words;
 use view::prelude::*;
+use view::{Div, Stateful};
 
 const STRIP_BUTTON_HEIGHT: f32 = 24.;
 const REACTION_HEIGHT: f32 = 24.;
@@ -174,7 +175,7 @@ impl Render for WhoChose {
 
 pub(super) fn replies_button(
     id: impl Into<ElementId>,
-    replies: String,
+    (replies, count): (String, Stateful<Div>),
     mark: crate::ui::reply_mark::Replies,
     theme: &Theme,
     active: bool,
@@ -203,7 +204,7 @@ pub(super) fn replies_button(
         .on_click(click)
         .consumes_click()
         .children(mark.dot(theme))
-        .child(replies)
+        .child(count)
         .child(div().text_color(theme.muted).child("Open thread →"));
     design::item(button, Role::Button, active)
 }

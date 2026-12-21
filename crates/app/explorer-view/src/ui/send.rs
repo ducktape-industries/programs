@@ -47,8 +47,10 @@ pub(super) fn form(
         let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
             view.copy(link.clone(), words::LINK, cx)
         });
+        let copied = view.copied(words::LINK);
         design::button("explorer-send-link", "Copy link", ladder, theme, copy)
             .kind(design::Kind::Outline)
+            .result(words::LINK_COPIED, copied)
     });
     Some(
         div()

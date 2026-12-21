@@ -1,9 +1,9 @@
 //! The parts a desktop pane reads its state by: a number under its label
-//! ([`figure`]), a meter in the Agents form ([`meter`]) and a state as a dot
-//! and a word ([`status`]).
+//! ([`figure`]), a meter in the Agents form ([`meter`]) over its [`bar`] and a
+//! state as a dot and a word ([`status`]).
 use super::{Ladder, rem, space};
 use crate::prelude::*;
-use crate::{Div, FontWeight, Hsla, Rems, Stateful};
+use crate::{Div, FontWeight, Hsla, Rems, Stateful, relative};
 
 const DOT: Rems = rem(6.);
 const TRACK: Rems = rem(4.);
@@ -137,6 +137,41 @@ impl IntoElement for Figure {
     }
 }
 
+pub fn bar(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    share: f32,
+    colour: Hsla,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let share = whole(share);
+    track(share, colour, theme)
+        .id(id)
+        .role(Role::ProgressIndicator)
+        .aria_label(label)
+        .aria_numeric_value(f64::from(share))
+        .aria_min_numeric_value(0.)
+        .aria_max_numeric_value(1.)
+}
+
+fn track(share: f32, colour: Hsla, theme: &Theme) -> Div {
+    div().relative().w_full().h(TRACK).bg(theme.border).child(
+        div()
+            .id("fill")
+            .h_full()
+            .w(relative(share))
+            .bg(colour)
+            .motion(super::changes()),
+    )
+}
+
+fn whole(share: f32) -> f32 {
+    match share.is_nan() {
+        true => 0.,
+        false => share.clamp(0., 1.),
+    }
+}
+
 pub fn meter(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -149,10 +184,7 @@ pub fn meter(
         id: id.into(),
         label: label.into(),
         reading: reading.into(),
-        share: match share.is_nan() {
-            true => 0.,
-            false => share.clamp(0., 1.),
-        },
+        share: whole(share),
         note: None,
         tone: None,
         stop: None,
@@ -208,8 +240,6 @@ impl IntoElement for Meter {
             (None, share) if share >= WARNING_FROM => theme.warning,
             (None, _) => theme.foreground,
         };
-        let fill = grown(div().h_full().bg(colour), share)
-            .id(SharedString::from(format!("{}-fill", self.id)));
         let stop = self.stop.map(|at| {
             div()
                 .absolute()
@@ -228,15 +258,7 @@ impl IntoElement for Meter {
                 )
                 .child(grown(div(), 1. - at))
         });
-        let track = div()
-            .relative()
-            .w_full()
-            .h(TRACK)
-            .flex()
-            .bg(theme.border)
-            .child(fill)
-            .child(grown(div(), 1. - share))
-            .children(stop);
+        let track = track(share, colour, &theme).children(stop);
         let named = div()
             .flex()
             .justify_between()
@@ -323,8 +345,8 @@ mod tests {
         let [_, track] = node.children() else {
             panic!("a named row and a track: {node:?}");
         };
-        let [fill, _, stop] = track.children() else {
-            panic!("a fill, the rest and a stop: {track:?}");
+        let [fill, stop] = track.children() else {
+            panic!("a fill and a stop: {track:?}");
         };
         assert_eq!(look(fill, &styles).background, Some(theme.danger.into()));
         let [before, mark, after] = stop.children() else {
@@ -347,21 +369,39 @@ mod tests {
             let [_, track] = node.children() else {
                 panic!("a named row and a track: {node:?}");
             };
-            let [fill, rest] = track.children() else {
-                panic!("a fill and the rest: {track:?}");
+            let [fill] = track.children() else {
+                panic!("a fill alone: {track:?}");
             };
-            let (fill, rest) = (look(fill, &styles), look(rest, &styles));
-            (fill.background, fill.flex_grow, rest.flex_grow)
+            let fill = look(fill, &styles);
+            (fill.background, fill.size.width)
         };
-        assert_eq!(
-            fill(0.5),
-            (Some(theme.foreground.into()), Some(0.5), Some(0.5))
-        );
+        let wide = |share: f32| Some(relative(share).into());
+        assert_eq!(fill(0.5), (Some(theme.foreground.into()), wide(0.5)));
         assert_eq!(fill(0.8).0, Some(theme.warning.into()));
         assert_eq!(fill(0.99).0, Some(theme.warning.into()));
         assert_eq!(fill(1.).0, Some(theme.danger.into()));
-        assert_eq!(fill(1.4), (Some(theme.danger.into()), Some(1.), Some(0.)));
-        assert_eq!(fill(-1.).1, Some(0.));
-        assert_eq!(fill(f32::NAN).1, Some(0.));
+        assert_eq!(fill(1.4), (Some(theme.danger.into()), wide(1.)));
+        assert_eq!(fill(-1.).1, wide(0.));
+        assert_eq!(fill(f32::NAN).1, wide(0.));
+    }
+
+    #[test]
+    fn a_bar_says_how_far_and_eases_its_fill_to_each_new_share() {
+        let theme = Theme::light();
+        let bar = bar("upload", "Uploading", 0.62, theme.foreground, &theme);
+        let (node, styles) = lower_styled(bar);
+        let said = node.interactivity().expect("a named bar");
+        assert_eq!(said.role, Some(Role::ProgressIndicator));
+        assert_eq!(said.aria.label.as_deref(), Some("Uploading"));
+        assert_eq!(said.aria.numeric_value, Some(f64::from(0.62f32)));
+        let [fill] = node.children() else {
+            panic!("a fill alone: {node:?}");
+        };
+        assert_eq!(look(fill, &styles).size.width, Some(relative(0.62).into()));
+        let motion = fill.interactivity().and_then(|fill| fill.motion.as_ref());
+        assert_eq!(
+            motion.and_then(|motion| motion.change.clone()),
+            Some(crate::design::CHANGE)
+        );
     }
 }

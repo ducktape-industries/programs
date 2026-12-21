@@ -2,10 +2,11 @@
 //! draws in an embed, the strip under it (rules, joining), and search results while a search stands.
 
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use conversations::MsgRow;
 
-use crate::ui::{badge, button, empty_state, quiet};
+use crate::ui::{badge, button, empty_state};
 use crate::words;
 use crate::{Chat, Hits, Room};
 use view::design::Ladder;
@@ -178,7 +179,7 @@ fn confirmation(
             .child(div().flex_1().child(chat.confirmation.clone()))
             .child(design::icon_button(
                 "chat-room-confirmation-dismiss",
-                "✕",
+                design::icon("x", ladder.icon),
                 words::DISMISS,
                 ladder,
                 theme,
@@ -361,13 +362,17 @@ pub(crate) fn search_results(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let found = match &chat.search.hits {
-        Loadable::Idle | Loadable::Loading(_) => {
-            vec![design::waiting("chat-search-waiting", "Searching", theme).into_any_element()]
-        }
+        Loadable::Idle | Loadable::Loading(_) => vec![searching(theme)],
+        Loadable::Reloading(hits, _) if hits.rows.is_empty() => vec![searching(theme)],
         Loadable::Failed(refusal) => {
-            vec![quiet(design::sentence(refusal), theme).into_any_element()]
+            let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+                cx.notify();
+                chat.search_now(cx)
+            });
+            let sentence = design::sentence(refusal);
+            vec![design::refused("chat-search", sentence, ladder, theme, retry).into_any_element()]
         }
-        Loadable::Ready(hits) | Loadable::Reloading(hits, _) if hits.rows.is_empty() => vec![
+        Loadable::Ready(hits) if hits.rows.is_empty() => vec![
             empty_state(
                 "chat-search-empty",
                 "search-x",
@@ -386,9 +391,9 @@ pub(crate) fn search_results(
         chat.search_clear();
         cx.notify();
     });
-    div()
+    let results = div()
         .id("chat-search-results")
-        .flex_1()
+        .size_full()
         .overflow_y_scroll()
         .flex()
         .flex_col()
@@ -402,7 +407,24 @@ pub(crate) fn search_results(
             ladder,
             theme,
             clear,
-        ))
+        ));
+    searched(chat, results, theme)
+}
+
+pub(super) fn searching(theme: &Theme) -> AnyElement {
+    design::waiting("chat-search-waiting", words::SEARCHING, theme).into_any_element()
+}
+
+// The results as they stand; while a new search reads, a thin bar runs along their top.
+pub(super) fn searched(chat: &Chat, results: Stateful<Div>, theme: &Theme) -> Div {
+    let held = |hits: &Hits| !hits.rows.is_empty();
+    let reading = matches!(&chat.search.hits, Loadable::Reloading(hits, _) if held(hits));
+    div()
+        .relative()
+        .flex_1()
+        .min_h(px(0.))
+        .child(results)
+        .children(reading.then(|| design::top_bar("chat-search-again", words::SEARCHING, theme)))
 }
 
 // The rooms whose names hold the search, under how many, a row each that opens it; nothing when no
@@ -452,16 +474,22 @@ fn hit_list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let count = design::plural(hits.rows.len() as u64, "result", "results");
+    let said = match &chat.search.hits {
+        Loadable::Reloading(..) => words::SEARCHING.to_owned(),
+        _ => {
+            let count = design::plural(hits.rows.len() as u64, "result", "results");
+            format!("{count} for “{}”", chat.search.query)
+        }
+    };
     let mut list = vec![
         div()
             .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
-            .child(format!("{count} for “{}”", chat.search.query))
+            .child(said)
             .into_any_element(),
     ];
     list.extend(hits.rows.iter().map(|row| hit(chat, row, cx, theme)));
-    if hits.has_more {
+    if chat.search.has_more() {
         let more = cx.listener(|chat, _: &ClickEvent, _window, cx| {
             cx.notify();
             chat.search_more(cx)

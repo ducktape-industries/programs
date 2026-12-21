@@ -83,7 +83,7 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
             el.child(
                 design::icon_button(
                     "chat-sidebar-clear-search",
-                    "✕",
+                    design::icon("x", ladder.icon),
                     "Clear search",
                     ladder,
                     theme,

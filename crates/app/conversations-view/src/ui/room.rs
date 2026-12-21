@@ -182,7 +182,7 @@ fn confirmation(
             .child(div().flex_1().child(chat.confirmation.clone()))
             .child(design::icon_button(
                 "chat-room-confirmation-dismiss",
-                "✕",
+                design::icon("x", ladder.icon),
                 words::DISMISS,
                 ladder,
                 theme,

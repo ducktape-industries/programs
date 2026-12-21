@@ -525,14 +525,15 @@ fn flow() -> Div {
 pub(crate) fn copy_chip(
     id: impl Into<ElementId>,
     words: String,
-    copied: String,
+    done: bool,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let theme = *theme;
+    let text = words.clone();
     let copy =
-        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.copy(copied.clone(), cx));
+        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.copy(text.clone(), cx));
     flow()
         .id(id)
         .min_h(ladder.hit)
@@ -542,10 +543,19 @@ pub(crate) fn copy_chip(
         .cursor_pointer()
         .hover(move |style| style.text_color(theme.muted))
         .role(Role::Button)
-        .aria_label(format!("Copy {words}"))
+        .aria_label(match done {
+            true => format!("Copied {words}"),
+            false => format!("Copy {words}"),
+        })
         .focusable()
         .on_click(copy)
+        .flex()
+        .items_center()
+        .gap(space::XS)
         .child(words)
+        .when(done, |chip| {
+            chip.child(design::done_icon("", true, text::CAPTION, &theme))
+        })
 }
 
 pub(crate) fn sessions_toggle(

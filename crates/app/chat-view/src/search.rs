@@ -21,8 +21,8 @@ impl Chat {
         let host = cx.host();
         let screenful = self.screenful();
         self.search.paging = None;
-        self.search.hits = Loadable::Idle;
-        cx.load(
+        // the bar drawn over the hits while this read runs goes even when it answers the same
+        cx.load_then(
             self,
             async move {
                 let (rows, next_after) =
@@ -34,11 +34,15 @@ impl Chat {
                 })
             },
             |chat| &mut chat.search.hits,
+            |_, cx| cx.notify(),
         );
     }
 
     pub(crate) fn search_more(&mut self, cx: &mut Context<Self>) {
-        let Some(after) = self.search.hits.ready().and_then(|h| h.next_after.clone()) else {
+        let Loadable::Ready(hits) = &self.search.hits else {
+            return;
+        };
+        let Some(after) = hits.next_after.clone() else {
             return;
         };
         if self.search.paging.is_some() {

@@ -24,27 +24,18 @@ pub(crate) fn card(
             cx.notify();
         }
     });
-    let copied = (view.copied.is_some() && view.copied == view.opened).then(|| {
-        design::quiet(words::COPIED, theme)
-            .id("approval-copied")
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .motion(design::appears())
-    });
+    let copied = view.copied.is_some() && view.copied == view.opened;
     let copy = design::icon_button(
         "approval-copy",
-        design::icon("link", ladder.icon),
-        words::COPY_LINK,
+        design::done_icon("link", copied, ladder.icon, theme),
+        match copied {
+            true => words::COPIED,
+            false => words::COPY_LINK,
+        },
         ladder,
         theme,
         copy,
     );
-    let copy = div()
-        .flex()
-        .items_center()
-        .gap(design::space::XS)
-        .children(copied)
-        .child(copy);
     let why = div()
         .id("approval-why")
         .flex_1()

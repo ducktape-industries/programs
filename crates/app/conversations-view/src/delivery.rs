@@ -2,7 +2,7 @@
 //! only a known non-delivery gives the author another attempt.
 use crate::Conversation;
 use crate::compose::Sent;
-use crate::composer::{Draft, Send, Target, Upload, Waiting, pending_row};
+use crate::composer::{Draft, Send, Target, Waiting, pending_row};
 use conversations::{MsgRow, Op};
 use serde::{Deserialize, Serialize};
 use view::methods::{self, Call, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
@@ -135,7 +135,7 @@ impl Waiting {
             Stage::Uploading | Stage::Replacing | Stage::Minting => {
                 for file in &mut self.files {
                     if file.landed().is_none() {
-                        file.upload = Upload::Failed(crate::words::PICK_AGAIN.into());
+                        file.fail(crate::words::PICK_AGAIN.into());
                     }
                 }
                 Stage::Failed(crate::words::STOPPED_BEFORE_SENDING.into())

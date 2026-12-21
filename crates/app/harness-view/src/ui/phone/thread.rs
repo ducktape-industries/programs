@@ -320,7 +320,7 @@ pub(super) fn sheet(
     let shown = view.transcript.ready().and_then(Option::as_ref)?;
     match view.sheet? {
         Sheet::Thread => Some(actions_sheet(view, shown, cx, theme, ladder)),
-        Sheet::Frame(seq) => facts_sheet(shown, seq, cx, theme, ladder),
+        Sheet::Frame(seq) => facts_sheet(view, shown, seq, cx, theme, ladder),
         Sheet::Agent => None,
     }
 }
@@ -414,7 +414,10 @@ fn actions_sheet(
                         view.copy(copied.clone(), cx)
                     });
                     design::sheet_row("thread-sheet-copy", "Copy link", ladder, theme, copy)
-                        .icon("link")
+                        .icon(match view.just_copied(&link) {
+                            true => design::DONE,
+                            false => "link",
+                        })
                         .hint(short_link(&link))
                 }))
                 .child(
@@ -459,6 +462,7 @@ fn actions_sheet(
 }
 
 fn facts_sheet(
+    view: &Agents,
     shown: &Transcript,
     seq: u64,
     cx: &mut Context<Agents>,
@@ -477,7 +481,10 @@ fn facts_sheet(
                 view.copy(copied.clone(), cx)
             });
             design::sheet_row(format!("fact-{index}"), label, ladder, theme, copy)
-                .icon("copy")
+                .icon(match view.just_copied(&value) {
+                    true => design::DONE,
+                    false => "copy",
+                })
                 .hint(value)
         });
     Some(

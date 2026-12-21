@@ -370,7 +370,7 @@ fn the_files_tab_marks_comments_and_viewed_files_and_can_show_one() {
     cx.simulate_click("forge-viewed-src/lib.rs");
     cx.run_until_parked();
     view.read(|forge| assert!(forge.viewed.contains("project#1:src/lib.rs")));
-    assert!(cx.has_text("✓"));
+    assert!(!cx.has_text("✓"), "the tick is an icon, centred in its box");
     let Some(wire::Node::Container(tick)) = cx.find("forge-viewed-src/lib.rs") else {
         panic!("the viewed tick");
     };

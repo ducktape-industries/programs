@@ -321,7 +321,7 @@ impl Conversation {
                 release(file.file.take(), cx);
             }
             Err(refusal) => {
-                file.upload = Upload::Failed(design::sentence(&refusal));
+                file.fail(design::sentence(&refusal));
                 release(file.file.take(), cx);
             }
         }
@@ -418,7 +418,7 @@ impl Conversation {
                         .iter_mut()
                         .filter(|f| matches!(f.upload, Upload::Putting { .. } | Upload::Held(_)))
                     {
-                        file.upload = Upload::Failed(why.clone());
+                        file.fail(why.clone());
                         release(file.file.take(), cx);
                         self.uploads.remove(&(key.clone(), file.id));
                     }

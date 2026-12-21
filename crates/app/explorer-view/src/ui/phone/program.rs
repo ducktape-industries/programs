@@ -17,8 +17,7 @@ use crate::{Cx, Explorer, Network, Route};
 
 use super::Look;
 use super::parts::{
-    Press, aside, copy_link, data, empty, key_value, opens, over, quiet, refused, scroller,
-    section, small,
+    Press, aside, copy_link, data, empty, key_value, opens, over, quiet, refused, scroller, section,
 };
 
 pub(super) fn program(view: &Explorer, name: &str, cx: Cx, k: &Look) -> AnyElement {
@@ -157,7 +156,7 @@ fn about(
     let mut rows = vec![key_value(
         "explorer-field-code",
         "Code",
-        code_and_copy(code, cx, k),
+        code_and_copy(view, code, cx, k),
         k,
     )];
     rows.extend(network.source_of(name).map(|source| {
@@ -219,7 +218,8 @@ fn about(
         .collect()
 }
 
-fn code_and_copy(code: &abi::BlobId, cx: Cx, k: &Look) -> Div {
+fn code_and_copy(view: &Explorer, code: &abi::BlobId, cx: Cx, k: &Look) -> Div {
+    let copied = view.copied(words::CODE_ID);
     let id = blob_ref(code);
     let copy: Press = {
         let id = id.clone();
@@ -234,13 +234,12 @@ fn code_and_copy(code: &abi::BlobId, cx: Cx, k: &Look) -> Div {
         .items_center()
         .gap(space::SM)
         .child(data(id).flex_1().min_w_0())
-        .child(small(
-            "explorer-copy-code",
-            "Copy",
-            design::Kind::Outline,
-            Some(copy),
-            k,
-        ))
+        .child(
+            design::button("explorer-copy-code", "Copy", &k.ladder, &k.theme, copy)
+                .kind(design::Kind::Outline)
+                .small()
+                .result(words::COPIED, copied),
+        )
 }
 
 fn params(params: &[u8]) -> Div {

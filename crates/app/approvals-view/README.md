@@ -18,7 +18,7 @@ Opened with no request named, the view draws two tabs as the canvas draws them
   code kept. A request holding two answers by the reader is two rows.
 
 Each list is read a page at a time as it is scrolled (`view::Paged`), says that it is empty
-only once its read has answered, and shows a refused read's sentence with Retry. Both are read
+only once its read has answered, and shows a refused read's sentence with Try again. Both are read
 again when another account signs in, when approvals changes and when a verb of a card lands.
 
 A row opens its request's card under a title row with Back; Back there, and the phone's own

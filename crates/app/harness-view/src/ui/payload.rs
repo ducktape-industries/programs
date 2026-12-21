@@ -259,6 +259,7 @@ pub(super) fn body(
             })
             .child(
                 design::button("payload-copy", "Copy raw payload", ladder, theme, copy)
+                    .result("Copied", view.just_copied(&raw))
                     .kind(design::Kind::Quiet),
             )
             .into_any_element(),

@@ -224,6 +224,10 @@ impl Note {
     pub(crate) fn of_a_write(&self) -> bool {
         matches!(self, Note::Sent(_) | Note::Refused(_))
     }
+
+    pub(crate) fn said_in_place(&self) -> bool {
+        matches!(self, Note::Copied(_))
+    }
 }
 
 /// The page a link named by a hash (`block/<hash>`, `tx/<hash>`).

@@ -17,7 +17,6 @@ use conversations::Reaction;
 use conversations::frame::Slot;
 use view::design::Ladder;
 
-const FADED: f32 = 0.5;
 const CHIP_HEIGHT: Rems = design::rem(30.);
 const CHIP_WIDTH: Rems = design::rem(40.);
 const CHIP_EMOJI: design::Type = design::Type::lined(14., 18.);
@@ -294,7 +293,16 @@ fn content(
         .children(threaded.then(|| {
             let replies = design::plural(message.reply_count, "reply", "replies");
             let mark = Replies::of(chat, message.seq);
-            thread_button(message, message.seq, replies, mark, cx, theme, ladder)
+            let count = Replies::count(chat, message.seq, replies.clone());
+            thread_button(
+                message,
+                message.seq,
+                (replies, count),
+                mark,
+                cx,
+                theme,
+                ladder,
+            )
         }))
         .children(
             message
@@ -302,7 +310,16 @@ fn content(
                 .filter(|_| pane == Pane::Timeline && !chat.flat())
                 .map(|root| {
                     let said = words::IN_A_THREAD.to_owned();
-                    thread_button(message, root, said, Replies(None), cx, theme, ladder)
+                    let drawn = div().id("said").child(said.clone());
+                    thread_button(
+                        message,
+                        root,
+                        (said, drawn),
+                        Replies(None),
+                        cx,
+                        theme,
+                        ladder,
+                    )
                 }),
         )
         .children(mark)
@@ -417,6 +434,7 @@ fn byline(
             div()
                 .id(format!("chat-message-{}-time", message.id))
                 .text_type(ladder.caption)
+                .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
                 .text_color(theme.muted)
                 .whitespace_nowrap()
                 .child(design::clock(time))
@@ -466,10 +484,7 @@ fn body(
         .flex()
         .flex_col()
         .gap(design::space::XXS)
-        .when(
-            message.pending && crate::ui::message::pending_delivery(chat, message).is_none(),
-            |body| body.opacity(FADED),
-        )
+        .when(message.pending, |body| design::unconfirmed(body, theme))
         .children(said)
         .children(fold)
         .children(chat.note_of(&message.id).map(|note| {
@@ -669,7 +684,7 @@ fn add_chip(
 fn thread_button(
     message: &ChatMessage,
     root: u64,
-    replies: String,
+    (replies, count): (String, Stateful<Div>),
     mark: Replies,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -702,7 +717,7 @@ fn thread_button(
         .font_weight(FontWeight::MEDIUM)
         .children(mark.dot(theme))
         .child(design::icon("message-square", THREAD_ICON).text_color(theme.muted))
-        .child(replies)
+        .child(count)
         .child(design::icon("chevron-right", THREAD_ICON).text_color(theme.muted))
         .child(hit)
         .into_any_element()

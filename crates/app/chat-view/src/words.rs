@@ -68,6 +68,7 @@ pub(crate) const ROOMS: &str = "Rooms";
 pub(crate) const LOADING_ROOMS: &str = "Loading rooms…";
 pub(crate) const LOADING_CHANNELS: &str = "Loading channels";
 pub(crate) const SEARCH_MESSAGES: &str = "Search messages";
+pub(crate) const SEARCHING: &str = "Searching";
 pub(crate) const MORE_RESULTS: &str = "More results";
 pub(crate) const AGENT: &str = "Agent";
 

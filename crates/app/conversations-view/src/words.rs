@@ -95,6 +95,7 @@ pub(crate) const TODAY: &str = "Today";
 pub(crate) const YESTERDAY: &str = "Yesterday";
 pub(crate) const NOTICE_MARK: &str = "●";
 pub(crate) const COPY_CODE: &str = "Copy code";
+pub(crate) const COPIED_CODE: &str = "Code copied";
 pub(crate) const RESIZE_THREAD: &str = "Resize the thread";
 pub(crate) const NOTICE_FOR: &str = "for";
 
@@ -109,11 +110,11 @@ pub(crate) fn answering(name: &str) -> String {
 }
 
 // who is answering under a root, on its reply row in the channel
-pub(crate) fn answering_under(names: &[String]) -> Option<String> {
+pub(crate) fn answering_under(names: &[String]) -> Option<(String, &'static str)> {
     match names {
         [] => None,
-        [name] => Some(answering(name)),
-        [names @ .., last] => Some(format!("{} and {last} are answering", names.join(", "))),
+        [name] => Some((name.clone(), "is answering")),
+        [names @ .., last] => Some((format!("{} and {last}", names.join(", ")), "are answering")),
     }
 }
 

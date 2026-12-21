@@ -56,7 +56,7 @@ fn a_mark_stands_beside_the_message_it_answers() {
     let thinking = work(41, Some(2), ActivityState::Preparing);
     let (cx, _view, _) = opened_with(answering(vec![thinking.clone()]));
     assert!(cx.find(&beside("m2", &thinking)).is_some());
-    assert!(cx.has_text("ada · thinking"));
+    assert!(cx.has_text("ada ·") && cx.has_text("thinking"));
     let marks = "chat-message-m2-marks";
     assert!(
         (cx.node("chat-message-m2-contents").children().iter())
@@ -87,7 +87,7 @@ fn a_mark_answering_no_message_stands_at_the_end() {
     let writing = work(42, None, ActivityState::Answering);
     let (cx, _view, _) = opened_with(answering(vec![writing.clone()]));
     assert!(cx.find(&at_end(&writing)).is_some());
-    assert!(cx.has_text("ada · writing"));
+    assert!(cx.has_text("ada ·") && cx.has_text("writing"));
 }
 
 #[test]
@@ -99,8 +99,8 @@ fn one_conversation_working_here_and_held_in_a_thread_not_drawn_stands_twice_at_
     for mark in [at_end(&writing), at_end(&held)] {
         assert!(cx.find(&mark).is_some(), "{mark}: {:?}", cx.texts());
     }
-    assert!(cx.has_text("ada · writing"));
-    assert!(cx.has_text("ada · received, waiting its turn"));
+    assert!(cx.has_text("ada ·") && cx.has_text("writing"));
+    assert!(cx.has_text("received, waiting its turn"));
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
     let (cx, _view, _) = opened_with(answering_with(vec![running.clone()], turns));
     assert!(cx.find(&at_end(&running)).is_some());
     assert!(
-        cx.has_text("ada · thread_topic · tool 2"),
+        cx.has_text("thread_topic · tool 2"),
         "texts={:?}",
         cx.texts()
     );
@@ -136,7 +136,7 @@ fn pressing_a_mark_opens_the_agent_s_conversation_beside_it() {
 fn no_work_draws_no_mark_and_no_end_row() {
     let (cx, _view, _) = opened();
     assert!(cx.find("chat-working-end-Timeline").is_none());
-    assert!(!cx.has_text("ada · thinking"));
+    assert!(!cx.has_text("thinking"));
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
             keys: Vec::new(),
         }));
         cx.run_until_parked();
-        let shown = format!("ada · reading code · tool {tools}");
+        let shown = format!("reading code · tool {tools}");
         assert!(cx.has_text(&shown), "texts={:?}", cx.texts());
         assert_eq!(cx.memos_lowered(), ["chat-message-m2-drawn"]);
     }

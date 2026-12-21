@@ -25,7 +25,6 @@ use controls::{Face, action_button, reaction_button, replies_button};
 use rich::rich_line;
 use view::design::Ladder;
 
-const PENDING_OPACITY: f32 = 0.5;
 const LIST_MARKER: Pixels = px(16.);
 
 #[derive(PartialEq)]
@@ -64,8 +63,10 @@ pub(crate) struct Seen {
     note: Option<String>,
     accessories: Vec<crate::accessories::Held>,
     opened: Vec<String>,
+    copied_code: Option<String>,
     threaded: bool,
     replies: Replies,
+    counted: bool,
     strip: crate::threads_open::StripShows,
 }
 
@@ -166,8 +167,13 @@ impl Seen {
             note: chat.note_of(&message.id).map(str::to_owned),
             accessories: chat.accessories_of(&message.id).to_vec(),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
+            copied_code: chat
+                .copied_code
+                .clone()
+                .filter(|control| control.starts_with(&format!("chat-message-{}-", message.id))),
             threaded: chat.threaded(pane, seq),
             replies: Replies::of(chat, seq),
+            counted: Replies::counted(chat, seq),
             strip: chat.strip_shows(pane, seq),
         }
     }
@@ -299,10 +305,6 @@ pub fn card(
         .when(rests, |card| {
             card.group_hover(row_group, move |style| style.bg(lit))
         })
-        .when(
-            message.pending && pending_delivery(chat, &message).is_none(),
-            |card| card.opacity(PENDING_OPACITY),
-        )
         .child(message_cell)
         .child(avatar(
             &message, picture, gutter, pane, &mut cells, cx, theme,
@@ -759,6 +761,13 @@ fn content(
             vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
         }
     };
+    let blocks: Vec<AnyElement> = match message.pending {
+        true => {
+            let said = div().flex().flex_col().gap_1().children(blocks);
+            vec![design::unconfirmed(said, theme).into_any_element()]
+        }
+        false => blocks,
+    };
     let proposal = proposal_controls(chat, &message, pane, cells, cx, theme, ladder);
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
@@ -776,10 +785,7 @@ fn content(
         true => None,
         false => Some(reactions(chat, &message, pane, cells, cx, theme)),
     };
-    let answering = answering_under(chat, pane, message.seq);
-    let below = chat.threaded(pane, message.seq);
-    let shown = (below, chat.flat(), Replies::of(chat, message.seq));
-    let replies = replies(&message, pane, shown, &answering, cells, cx, theme);
+    let replies = replies(chat, &message, pane, cells, cx, theme);
     div()
         .id(format!("chat-message-{}-contents", message.id))
         .flex_1()
@@ -1022,17 +1028,17 @@ fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
 }
 
 fn replies(
+    chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    (below, flat, unread): (bool, bool, Replies),
-    answering: &[String],
     cells: &mut Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let mark = crate::ui::answering::mark(&message.id, answering, theme)
+    let answering = answering_under(chat, pane, message.seq);
+    let mark = crate::ui::answering::mark(&message.id, &answering, theme)
         .map(|mark| mark.text_size(design::text::CAPTION));
-    if flat {
+    if chat.flat() {
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
     let shown_from_its_thread = pane == Pane::Timeline && message.thread.is_some();
@@ -1041,11 +1047,19 @@ fn replies(
         let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
         let id = format!("chat-message-{}-in-thread", message.id);
         let said = words::IN_A_THREAD.to_owned();
-        let button = replies_button(id.clone(), said, Replies(None), theme, active, open);
+        let said_as = div().id("said").child(said.clone());
+        let button = replies_button(
+            id.clone(),
+            (said, said_as),
+            Replies(None),
+            theme,
+            active,
+            open,
+        );
         let link = div().flex().items_center().gap_2().pt_1();
         return Some(link.child(cell(&id, true, button)).into_any_element());
     }
-    let open_below = pane == Pane::Timeline && below;
+    let open_below = pane == Pane::Timeline && chat.threaded(pane, message.seq);
     if message.reply_count == 0 && !open_below {
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
@@ -1057,7 +1071,15 @@ fn replies(
             true => words::HIDE_THREAD.to_owned(),
             false => design::plural(message.reply_count, "reply", "replies"),
         };
-        let button = replies_button(id.clone(), replies, unread, theme, active, open);
+        let count = Replies::count(chat, message.seq, replies.clone());
+        let button = replies_button(
+            id.clone(),
+            (replies, count),
+            Replies::of(chat, message.seq),
+            theme,
+            active,
+            open,
+        );
         return Some(
             div()
                 .flex()
@@ -1146,6 +1168,7 @@ fn header(
             div()
                 .id(format!("chat-message-{}-time", message.id))
                 .text_size(design::text::CAPTION)
+                .map(|said| design::on_baseline(said, design::text::CAPTION, design::text::BODY))
                 .text_color(theme.muted)
                 .whitespace_nowrap()
                 .child(match block {
@@ -1364,16 +1387,14 @@ fn block_view(
             .into_any_element(),
         Block::Code { lang, text } => {
             let lang = lang.as_deref().unwrap_or_default();
-            let copied = text.clone();
-            let copy = design::icon_button(
+            let copy = crate::ui::snippet::copy(
+                chat,
                 format!("{key}-copy"),
-                design::icon("copy", design::POINTER.caption.size),
-                words::COPY_CODE,
-                &design::POINTER,
+                text,
+                design::POINTER.caption.size,
+                cx,
                 theme,
-                cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                    chat.copy_text(copied.clone(), "code", cx)
-                }),
+                &design::POINTER,
             );
             let named = (!lang.is_empty()).then(|| {
                 div()

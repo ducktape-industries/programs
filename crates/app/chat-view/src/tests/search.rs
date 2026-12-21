@@ -92,12 +92,64 @@ fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
     cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
     cx.run_until_parked();
     let hits = view.read(|chat| {
         let hits = chat.search.hits.ready().expect("the new search landed");
         hits.rows.iter().map(|row| row.seq).collect::<Vec<_>>()
     });
     assert_eq!(hits, [5], "the old search's page stays out");
+}
+
+fn searched_again(cx: &mut TestAppContext, first: Vec<conversations::MsgRow>) {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                    Answer::Talk(conversations::Reply::TextHits(::chat::PageResponse {
+                        next: (!first.is_empty()).then(|| b"two".to_vec()),
+                        ..page(first.clone())
+                    }))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
+    cx.simulate_input("chat-sidebar-search", "hello");
+    cx.simulate_submit("chat-sidebar-search");
+    cx.run_until_parked();
+    cx.host().never::<Ask<::conversations::Conversations>>();
+    cx.simulate_input("chat-sidebar-search", "bye");
+    cx.simulate_submit("chat-sidebar-search");
+    cx.run_until_parked();
+}
+
+#[test]
+fn hits_kept_while_a_new_search_reads_are_not_said_to_answer_it() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    searched_again(&mut cx, vec![row(3, 7, "hello again")]);
+    assert_eq!(shown(&cx), [3], "the last hits stay on screen");
+    assert!(cx.find("chat-search-more").is_none());
+    assert!(!cx.has_text("1 result for “bye”"), "{:?}", cx.texts());
+    let snapshot = cx.snapshot().unwrap();
+    let view = cx.restore::<Chat>(&snapshot).unwrap();
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert_eq!(chat.search.query, "bye");
+        assert!(chat.search.hits.ready().is_none(), "a snapshot keeps none");
+    });
+}
+
+#[test]
+fn a_search_after_one_that_found_nothing_waits_before_it_says_so() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    searched_again(&mut cx, Vec::new());
+    assert!(cx.find("chat-search-empty").is_none());
+    assert!(cx.find("chat-search-waiting").is_some());
 }
 
 #[test]
@@ -187,4 +239,26 @@ fn hits_at_one_seq_in_different_places_are_each_a_row_that_opens_its_place() {
     cx.run_until_parked();
     let opened = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()));
     assert_eq!(opened, Some(crate::place::of_root_key(&second)));
+}
+
+#[test]
+fn a_new_search_keeps_the_hits_shown_under_a_bar_until_its_own_land() {
+    let (mut cx, view) = opened();
+    two_pages(&cx);
+    home(&mut cx, &view);
+    cx.simulate_input("chat-sidebar-search", "hello");
+    cx.simulate_submit("chat-sidebar-search");
+    cx.run_until_parked();
+    assert!(cx.find("chat-search-again").is_none());
+    cx.host().never::<Ask<::conversations::Conversations>>();
+    cx.simulate_submit("chat-sidebar-search");
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), [3, 2], "the hits stand while the search runs");
+    assert!(cx.find("chat-search-again").is_some());
+    two_pages(&cx);
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), [3, 2]);
+    assert!(cx.find("chat-search-again").is_none(), "the hits landed");
 }

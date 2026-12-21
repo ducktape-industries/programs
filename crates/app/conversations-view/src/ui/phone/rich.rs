@@ -204,7 +204,7 @@ fn block_view(
             .w_full()
             .bg(theme.border_strong)
             .into_any_element(),
-        Block::Code { lang, text } => code(id, lang.as_deref(), text, cx, theme, ladder),
+        Block::Code { lang, text } => code(chat, id, lang.as_deref(), text, cx, theme, ladder),
         Block::Quote(spans) => match chat.quoted(&id, spans) {
             Some((link, row)) => {
                 let body = match row {
@@ -284,6 +284,7 @@ fn block_view(
 }
 
 fn code(
+    chat: &Conversation,
     id: String,
     lang: Option<&str>,
     text: &str,
@@ -298,14 +299,14 @@ fn code(
             ..ladder.eyebrow
         })
     });
-    let copied = text.to_owned();
-    let copy = design::icon_button(
+    let copy = crate::ui::snippet::copy(
+        chat,
         format!("{id}-copy"),
-        design::icon("copy", ladder.code.size),
-        crate::words::COPY_CODE,
-        ladder,
+        text,
+        ladder.code.size,
+        cx,
         theme,
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.copy_text(copied.clone(), "code", cx)),
+        ladder,
     );
     let copy = Some(copy.into_any_element());
     let panel = markdown::phone::code_box_with(&id, lang, text, copy, ladder, theme);

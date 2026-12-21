@@ -90,7 +90,7 @@ pub(crate) fn outcome(
             .child(div().flex_1().child(text))
             .child(design::icon_button(
                 "nodes-outcome-dismiss",
-                "✕",
+                design::icon("x", ladder.icon),
                 words::DISMISS,
                 ladder,
                 theme,

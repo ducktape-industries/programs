@@ -7,6 +7,32 @@ use view::prelude::*;
 use crate::snippets::{PREVIEW_LINES, lang, preview};
 use crate::{Conversation, words};
 
+pub(crate) fn copy(
+    chat: &Conversation,
+    id: String,
+    code: &str,
+    side: view::Rems,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let copied = chat.copied_code.as_ref() == Some(&id);
+    let (code, control) = (code.to_owned(), id.clone());
+    let click =
+        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.copy_code(code.clone(), &control, cx));
+    design::icon_button(
+        id,
+        design::done_icon("copy", copied, side, theme),
+        match copied {
+            true => words::COPIED_CODE,
+            false => words::COPY_CODE,
+        },
+        ladder,
+        theme,
+        click,
+    )
+}
+
 pub(crate) fn view(
     chat: &Conversation,
     id: String,
@@ -23,14 +49,14 @@ pub(crate) fn view(
         true => text.to_owned(),
         false => preview(text),
     };
-    let copied = text.to_owned();
-    let copy = design::icon_button(
+    let copy = copy(
+        chat,
         format!("{id}/copy"),
-        design::icon("copy", ladder.icon),
-        words::COPY_CODE,
-        ladder,
+        text,
+        ladder.icon,
+        cx,
         theme,
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.copy_text(copied.clone(), "code", cx)),
+        ladder,
     );
     let saved = file.clone();
     let save = design::icon_button(

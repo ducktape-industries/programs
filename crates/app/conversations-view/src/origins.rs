@@ -135,6 +135,7 @@ pub(crate) fn draw(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Opt
             .min_w(px(0.))
             .truncate()
             .text_type(ladder.caption)
+            .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
             .text_color(theme.muted)
             .whitespace_nowrap()
             .role(view::Role::Label)

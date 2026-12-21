@@ -501,7 +501,7 @@ fn file_row(
         .aria_label(format!("Viewed {label}"))
         .aria_toggled(viewed.into())
         .occlude()
-        .child(if viewed { "✓" } else { "" });
+        .children(viewed.then(|| design::icon("check", design::rem(10.))));
     let mut press = div()
         .id(id(format!("forge-file-{label}-open")))
         .flex_1()

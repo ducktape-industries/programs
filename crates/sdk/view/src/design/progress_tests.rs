@@ -118,3 +118,46 @@ fn toned_dots_light_in_the_tone_they_are_given() {
         assert_eq!(unlit, Some(gpui::rgba(0xffffff80).into()));
     }
 }
+
+#[test]
+fn breathing_words_move_between_their_ink_and_muted_and_never_fade() {
+    let theme = Theme::light();
+    let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+        breathing(div().id("thinking").child("thinking"), theme.agent, &theme)
+    });
+    let look = |id: wire::StyleId| &styles[id];
+    assert_eq!(
+        look(node.style().expect("styled words")).text.color,
+        Some(theme.agent)
+    );
+    let breath = repeat(&node);
+    assert!(breath.alternate, "out and back in");
+    let out = look(breath.pose.style.expect("a pose with a look"));
+    assert_eq!(out.text.color, Some(theme.muted));
+    assert_eq!(out.opacity, None);
+}
+
+#[test]
+fn the_top_bar_is_a_busy_status_whose_run_crosses_the_pane_again_and_again() {
+    let theme = Theme::light();
+    let (bar, _, _) =
+        crate::testing::lower(|_: &mut Context<()>| top_bar("again", "Searching", &theme));
+    let said = bar.interactivity().expect("a named bar");
+    assert_eq!(said.role, Some(Role::Status));
+    assert_eq!(said.aria.value.as_deref(), Some("Searching"));
+    crate::testing::assert_accessible(&bar);
+    assert!(!repeat(&bar.children()[0]).alternate);
+}
+
+#[test]
+fn an_icon_whose_press_is_done_is_a_check() {
+    let theme = Theme::light();
+    let path = |done: bool| {
+        let (icon, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+            div().child(done_icon("copy", done, text::BODY, &theme))
+        });
+        glyph(&icon).to_owned()
+    };
+    assert_eq!(path(false), "icons/copy.svg");
+    assert_eq!(path(true), "icons/check.svg");
+}

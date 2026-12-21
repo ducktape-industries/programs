@@ -309,22 +309,10 @@ fn title(
                 .child(url),
         )
         .child(
-            button(
-                id("forge-repo-copy"),
-                if copied { "Copied" } else { "Copy" },
-                ladder,
-                theme,
-                copy,
-            )
-            .kind(design::Kind::Quiet),
+            button(id("forge-repo-copy"), "Copy", ladder, theme, copy)
+                .kind(design::Kind::Quiet)
+                .result("Copied", copied),
         )
-        .children(copied.then(|| {
-            div()
-                .id("forge-repo-copied")
-                .motion(view::design::appears())
-                .text_color(theme.success)
-                .child("✓")
-        }))
         .into_any_element()
 }
 

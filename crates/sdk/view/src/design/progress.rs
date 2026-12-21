@@ -1,6 +1,6 @@
-//! What a view draws while work is under way, one mark per kind of wait: the loading circle while
-//! the reader waits on what they or their screen asked for, three dots while someone else is under
-//! way and nothing of the reader's waits on it. A line a mark follows carries its own id.
+//! What a view draws while work is under way, one form per kind of wait, and how each wait ends:
+//! `done_icon` where the result shows in place, `refused` where it failed, with the way to try
+//! again. A line a mark follows carries its own id.
 use super::*;
 use crate::motion::{Leg, Motion, Pose};
 use crate::wire::{Curve, Timing};
@@ -11,6 +11,14 @@ pub const DOT_STEP_MS: u32 = 400;
 const DOTS: u32 = 3;
 // gpui-kit's skeleton dims its secondary bars to half: an unlit dot on a ground of its own tone.
 const UNLIT: f32 = 0.5;
+pub const DONE: &str = "check";
+pub const FAILED: &str = "circle-x";
+const RUN: f32 = 0.4;
+const RUN_HEIGHT: Rems = rem(2.);
+const RUNS: Timing = Timing {
+    duration_ms: 1200,
+    ..PULSE
+};
 
 pub fn spinner(
     id: impl Into<ElementId>,
@@ -83,6 +91,79 @@ pub fn dots_after<E: Styled + ParentElement>(
         .items_center()
         .gap(space::XS)
         .child(dots("dots", label, theme))
+}
+
+pub fn breathing(words: Stateful<Div>, lit: Hsla, theme: &Theme) -> Stateful<Div> {
+    let mut faint = StyleRefinement::default();
+    faint.text.color = Some(theme.muted);
+    words.text_color(lit).motion(Motion {
+        repeat: Some(Leg {
+            pose: Pose {
+                style: Some(faint),
+                ..Default::default()
+            },
+            timing: PULSE,
+            alternate: true,
+        }),
+        ..Default::default()
+    })
+}
+
+pub fn unconfirmed<E: Styled>(said: E, theme: &Theme) -> E {
+    said.text_color(theme.muted)
+}
+
+pub fn top_bar(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Status)
+        .aria_live(gpui::accesskit::Live::Polite)
+        .aria_value(label)
+        .aria_busy(true)
+        .absolute()
+        .top_0()
+        .left_0()
+        .w_full()
+        .h(RUN_HEIGHT)
+        .overflow_hidden()
+        .child(
+            div()
+                .id("run")
+                .absolute()
+                .top_0()
+                .left(gpui::relative(-RUN))
+                .w(gpui::relative(RUN))
+                .h_full()
+                .bg(theme.foreground)
+                .motion(runs_across()),
+        )
+}
+
+pub fn done_icon(glyph: &str, done: bool, side: Rems, theme: &Theme) -> crate::Svg {
+    match done {
+        true => icon(DONE, side).text_color(theme.success),
+        false => icon(glyph, side),
+    }
+}
+
+fn runs_across() -> Motion {
+    let mut across = StyleRefinement::default();
+    across.inset.left = Some(gpui::relative(1.).into());
+    Motion {
+        repeat: Some(Leg {
+            pose: Pose {
+                style: Some(across),
+                ..Default::default()
+            },
+            timing: RUNS,
+            alternate: false,
+        }),
+        ..Default::default()
+    }
 }
 
 fn lit_in_turn(

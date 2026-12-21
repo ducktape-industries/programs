@@ -79,6 +79,8 @@ pub struct Agents {
     #[serde(skip)]
     notice: Option<String>,
     #[serde(skip)]
+    copied: Option<String>,
+    #[serde(skip)]
     acting: Option<Task<()>>,
     #[serde(skip)]
     doing: Option<String>,
@@ -938,6 +940,7 @@ impl Agents {
             self.usage = usage::State::default();
         }
         if screen.thread() != self.screen.thread() {
+            self.copied = None;
             self.transcript = Loadable::Idle;
             self.touched = Touched::default();
             self.following = None;
@@ -1030,19 +1033,27 @@ impl Agents {
     pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
         self.payload = None;
         self.sheet = sheet;
+        self.copied = None;
         self.arming = None;
         cx.notify();
     }
 
     pub(crate) fn copy(&mut self, text: String, cx: &mut Context<Self>) {
-        let ask = cx.host().ask::<ClipboardWrite>(text);
+        let ask = cx.host().ask::<ClipboardWrite>(text.clone());
         cx.land(ask, |view, copied, cx| {
-            if let Err(refusal) = copied {
-                view.notice = Some(format!("Couldn’t copy: {}", design::sentence(&refusal)));
-                cx.notify();
+            match copied {
+                Ok(()) => view.copied = Some(text),
+                Err(refusal) => {
+                    view.notice = Some(format!("Couldn’t copy: {}", design::sentence(&refusal)));
+                }
             }
+            cx.notify();
         })
         .detach();
+    }
+
+    pub(crate) fn just_copied(&self, text: &str) -> bool {
+        self.copied.as_deref() == Some(text)
     }
 
     pub fn route(&self) -> String {

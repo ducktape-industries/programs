@@ -110,16 +110,16 @@ fn scope(theme: &Theme, ladder: &Ladder) -> Div {
 }
 
 // What an asked search shows, in one scroll: the rooms whose names hold it, then the messages.
-fn results(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    div()
+fn results(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
+    let results = div()
         .id("chat-search-results")
-        .flex_1()
-        .min_h(px(0.))
+        .size_full()
         .overflow_y_scroll()
         .flex()
         .flex_col()
         .children(rooms(chat, cx, theme, ladder))
-        .children(hits(chat, cx, theme, ladder))
+        .child(hits(chat, cx, theme, ladder));
+    crate::ui::room::searched(chat, results, theme)
 }
 
 // The rooms whose names hold the search, under Rooms and how many, a row each that opens it over
@@ -164,29 +164,29 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
     rows
 }
 
-/// What an asked search shows: its refusal with Retry, or its hits; nothing
-/// while it is on its way.
-fn hits(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+fn searching(theme: &Theme) -> AnyElement {
+    div()
+        .p(design::space::BLOCK)
+        .child(crate::ui::room::searching(theme))
+        .into_any_element()
+}
+
+/// What an asked search shows: its wait, its failure with the way to try
+/// again, or its hits.
+fn hits(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     match &chat.search.hits {
-        Loadable::Idle | Loadable::Loading(_) => None,
+        Loadable::Idle | Loadable::Loading(_) => searching(theme),
+        Loadable::Reloading(hits, _) if hits.rows.is_empty() => searching(theme),
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
                 chat.search_now(cx)
             });
-            Some(
-                design::refused(
-                    "chat-search",
-                    design::sentence(refusal),
-                    ladder,
-                    theme,
-                    retry,
-                )
-                .into_any_element(),
-            )
+            let sentence = design::sentence(refusal);
+            design::refused("chat-search", sentence, ladder, theme, retry).into_any_element()
         }
         Loadable::Ready(hits) | Loadable::Reloading(hits, _) => {
-            Some(list(chat, hits, cx, theme, ladder).into_any_element())
+            list(chat, hits, cx, theme, ladder).into_any_element()
         }
     }
 }
@@ -203,7 +203,9 @@ fn list(chat: &Chat, hits: &Hits, cx: &mut Context<Chat>, theme: &Theme, ladder:
                 .iter()
                 .map(|row| hit(chat, row, cx, theme, ladder)),
         )
-        .when(hits.has_more, |list| list.child(more(cx, theme, ladder)))
+        .when(chat.search.has_more(), |list| {
+            list.child(more(cx, theme, ladder))
+        })
 }
 
 // The way to the next page of hits, under the ones shown.

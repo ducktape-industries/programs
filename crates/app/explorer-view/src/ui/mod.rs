@@ -61,7 +61,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .child(bar(view, cx, &theme, ladder));
-    if let Some(note) = &view.note {
+    if let Some(note) = view.note.as_ref().filter(|note| !note.said_in_place()) {
         let note = words::note(note);
         root = root.child(
             div()
@@ -824,22 +824,17 @@ fn copy_button(view: &Explorer, route: &Route, cx: Cx, theme: &Theme) -> Option<
     let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
         view.copy(link.clone(), words::LINK, cx)
     });
+    let copied = view.copied(words::LINK);
     Some(
-        div()
-            .id("explorer-copy-link")
-            .px_3()
-            .h(design::size::CONTROL)
-            .flex()
-            .items_center()
-            .border_1()
-            .border_color(theme.border)
-            .text_size(design::text::SECONDARY)
-            .text_color(theme.muted)
-            .hover(|s| s.bg(theme.hover).text_color(theme.foreground))
-            .role(Role::Button)
-            .focusable()
-            .on_click(copy)
-            .child("Copy link")
-            .into_any_element(),
+        design::button(
+            "explorer-copy-link",
+            "Copy link",
+            &design::POINTER,
+            theme,
+            copy,
+        )
+        .kind(design::Kind::Outline)
+        .result(words::LINK_COPIED, copied)
+        .into_any_element(),
     )
 }

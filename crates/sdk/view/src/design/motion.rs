@@ -87,6 +87,14 @@ pub fn appears() -> Motion {
     }
 }
 
+pub fn arrives() -> Motion {
+    Motion {
+        exit: None,
+        change: None,
+        ..appears()
+    }
+}
+
 pub fn appears_in_turn(place: usize) -> Motion {
     let mut motion = appears();
     if let Some(enter) = motion.enter.as_mut() {

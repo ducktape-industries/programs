@@ -245,7 +245,12 @@ fn copy_button(
             div()
                 .id(if copied { "copied" } else { "copy" })
                 .motion(view::design::appears())
-                .child(if copied { "Copied" } else { "Copy" }),
+                .flex()
+                .items_center()
+                .gap(design::space::XXS)
+                .when(copied, |said| said.text_color(theme.success))
+                .child(if copied { "Copied" } else { "Copy" })
+                .children(copied.then(|| design::icon(design::DONE, design::rem(12.)))),
         );
     let button = items.cell(index, 1, button, Role::Button);
     match copied || active {

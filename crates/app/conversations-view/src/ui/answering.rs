@@ -25,15 +25,18 @@ pub(crate) fn agent(chat: &Conversation, author: &Principal) -> bool {
 
 // who is answering under the root `id`, on its reply row in the channel; none when nobody is
 pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful<Div>> {
-    let said = words::answering_under(names)?;
+    let (names, doing) = words::answering_under(names)?;
+    let breathes = div().id("doing").child(doing);
     let mark = div()
         .id(format!("chat-message-{id}-answering"))
         .role(Role::Status)
         .aria_live(view::accesskit::Live::Polite)
-        .aria_label(said.clone())
-        .text_color(theme.muted)
-        .child(said.clone());
-    Some(design::dots_after(mark, said, theme))
+        .aria_label(format!("{names} {doing}"))
+        .flex()
+        .gap(design::space::XXS)
+        .child(names)
+        .child(design::breathing(breathes, theme.foreground, theme));
+    Some(mark)
 }
 
 pub(crate) fn row(
@@ -52,6 +55,7 @@ pub(crate) fn row(
         div()
             .id("typing")
             .text_type(ladder.caption)
+            .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
             .text_color(theme.muted)
             .child(doing),
         doing,
