@@ -22,8 +22,10 @@ approvals request (`ducktape-industries/approvals` `ask`, a role's op as `target
 op}}`), one at a time, and goes on once its frame applied. Below, `<compute>` is this program's
 id as the programs roster names it, the one this guide was read under.
 
-1. **A computer that confines runs.** Linux, where the halo runs as a systemd service (its cgroup
-   v2 delegated to it) with `bwrap` (bubblewrap) on its `PATH`; or macOS,
+1. **A computer that confines runs.** Linux with systemd, where the halo's cgroup v2 is delegated
+   to it (by the service step 2 installs, or, for a node or halo started from the app, a shell or
+   `ducktape start`, by the user's systemd as it starts) with `bwrap` (bubblewrap) on its `PATH`;
+   or macOS,
    where Seatbelt confines each run. Use a halo that runs all admitted jobs under the operating
    system account the operator chose for it. Do not give it administrative privileges or install
    a helper to switch accounts. If a build requires either, do not offer it for compute. On macOS
@@ -81,7 +83,7 @@ id as the programs roster names it, the one this guide was read under.
 |---|---|
 | `bwrap is not on this computer's PATH` | install bubblewrap |
 | `bwrap gives a run no /proc of its own: …` | let the sandbox mount `/proc`: in a container, unmask `/proc` |
-| `its service needs Delegate=yes and DelegateSubgroup=halo` | run the halo as the service step 2 installs |
+| `start it where systemd's user manager runs, or as its service with Delegate=yes and DelegateSubgroup=halo` | start the node from the app or a desktop session's shell, where the user's systemd runs, or run the halo as the service step 2 installs |
 | `confined runs need Linux or macOS, …` | use a Linux computer or a Mac |
 | `the chunks were refused: … this frame holds none` | step 4 |
 
