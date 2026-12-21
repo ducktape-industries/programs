@@ -20,6 +20,10 @@ use crate::{Op, Query, Reply};
 
 pub struct Chat;
 
+fn recorded() -> ::program::crosspond::Records {
+    vec![protocol::recorded::<Messaging>()]
+}
+
 impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
     type Op = Op;
@@ -31,6 +35,7 @@ impl Program for Chat {
             <Messaging as Protocol>::ROLE,
             <Messaging as Protocol>::VERSIONS,
         )],
+        records: recorded,
         run: delivered,
         needs: judged,
     });

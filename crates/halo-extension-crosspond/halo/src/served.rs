@@ -318,6 +318,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::DeliverPictures { link: to, .. }
         | Op::Acked { link: to, .. }
         | Op::Heard { link: to, .. }
+        | Op::Recorded { link: to, .. }
         | Op::Reported { link: to, .. } => *to == link,
         Op::Open { .. }
         | Op::Repin { .. }
@@ -354,7 +355,9 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Meet
         | Op::Meets { .. }
         | Op::Letters { .. }
-        | Op::Written { .. } => false,
+        | Op::Written { .. }
+        | Op::Learn { .. }
+        | Op::Unrecorded { .. } => false,
     }
 }
 

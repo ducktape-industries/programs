@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(String, Hears)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Hears"
+          ]
+        }
+      }
+    ],
+    [
       "(String, Vec<u64>)",
       {
         "tuple": {
@@ -671,6 +682,41 @@
       }
     ],
     [
+      "Hears",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waiting",
+                "bool"
+              ],
+              [
+                "unspoken",
+                "bool"
+              ],
+              [
+                "height",
+                "Option<u64>"
+              ],
+              [
+                "versions",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "recording",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "unrecorded",
+                "Vec<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Holder",
       {
         "enum": {
@@ -1125,6 +1171,21 @@
               44,
               "Written",
               "Op__Written"
+            ],
+            [
+              45,
+              "Learn",
+              "Op__Learn"
+            ],
+            [
+              46,
+              "Recorded",
+              "Op__Recorded"
+            ],
+            [
+              47,
+              "Unrecorded",
+              "Op__Unrecorded"
             ]
           ]
         }
@@ -1563,6 +1624,25 @@
       }
     ],
     [
+      "Op__Learn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "role",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Letters",
       {
         "struct": {
@@ -1779,6 +1859,29 @@
               [
                 "request",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Recorded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "version",
+                "[u8; 32]"
+              ],
+              [
+                "record",
+                "String"
               ]
             ]
           }
@@ -2049,6 +2152,25 @@
               [
                 "role",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unrecorded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "version",
+                "[u8; 32]"
               ]
             ]
           }
@@ -2870,6 +2992,16 @@
               34,
               "Letters",
               "Query__Letters"
+            ],
+            [
+              35,
+              "Hears",
+              "Query__Hears"
+            ],
+            [
+              36,
+              "Record",
+              "Query__Record"
             ]
           ]
         }
@@ -2988,6 +3120,29 @@
               [
                 "role",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hears",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -3233,6 +3388,25 @@
               [
                 "after",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Record",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "version",
+                "[u8; 32]"
               ]
             ]
           }
@@ -3560,6 +3734,16 @@
               33,
               "Letters",
               "Reply__Letters"
+            ],
+            [
+              34,
+              "Hears",
+              "Reply__Hears"
+            ],
+            [
+              35,
+              "Record",
+              "Reply__Record"
             ]
           ]
         }
@@ -3651,6 +3835,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Relay>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hears",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hears",
+                "Vec<(String, Hears)>"
+              ],
+              [
+                "next",
+                "Option<String>"
+              ]
             ]
           }
         }
@@ -3847,6 +4050,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Receipt>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Record",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
             ]
           }
         }
@@ -4245,6 +4460,19 @@
       {
         "sequence": {
           "elements": "(BlobId, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Hears)>",
+      {
+        "sequence": {
+          "elements": "(String, Hears)",
           "length_range": {
             "end": 4294967295,
             "start": 0

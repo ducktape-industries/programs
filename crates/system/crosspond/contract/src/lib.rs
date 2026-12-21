@@ -526,6 +526,19 @@ pub enum Op {
         link: LinkId,
         reported: Option<u64>,
     } = 44,
+    Learn {
+        link: LinkId,
+        role: String,
+    } = 45,
+    Recorded {
+        link: LinkId,
+        version: Version,
+        record: String,
+    } = 46,
+    Unrecorded {
+        link: LinkId,
+        version: Version,
+    } = 47,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -658,6 +671,15 @@ pub enum Query {
     Letters {
         link: LinkId,
     } = 34,
+    Hears {
+        link: LinkId,
+        after: Option<String>,
+        limit: Option<u32>,
+    } = 35,
+    Record {
+        role: String,
+        version: Version,
+    } = 36,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -711,6 +733,21 @@ pub enum Reply {
     Delegated(Option<LinkId>) = 31,
     Meeting(Option<Coordinators>) = 32,
     Letters(Option<Letters>) = 33,
+    Hears {
+        hears: Vec<(String, Hears)>,
+        next: Option<String>,
+    } = 34,
+    Record(Option<String>) = 35,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Hears {
+    pub waiting: bool,
+    pub unspoken: bool,
+    pub height: Option<u64>,
+    pub versions: Vec<Version>,
+    pub recording: Vec<Version>,
+    pub unrecorded: Vec<Version>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

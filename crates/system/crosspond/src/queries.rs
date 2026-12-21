@@ -1,16 +1,16 @@
 //! The queries: what each one reads. They build with or without `program`, so a view reading
 //! crosspond's contract links them and nothing of the light client.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, QueryCtx, unexpected_reply, wrong_state};
+use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
 
 use crate::state::{
-    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HOLDER, HOME, LINKED, LINKS, LOWS,
-    LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RELAYS, SINCE, SPOKEN,
-    STATUSES, TO, UNCLAIMED, WAITING,
+    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, LINKED, LINKS,
+    LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RECORDING,
+    RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, WAITING,
 };
 use crate::{
-    AccountNumber, Anchor, Cards, Carriage, Door, Genesis, Holder, HomeCard, Link, LinkId,
+    AccountNumber, Anchor, Cards, Carriage, Door, Genesis, Hears, Holder, HomeCard, Link, LinkId,
     MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version,
 };
 use abi::BlobId;
@@ -22,12 +22,13 @@ pub type Owed = (Vec<Packet>, Option<u64>);
 pub type Waits = (Vec<(AccountNumber, BlobId)>, Option<AccountNumber>);
 pub type Offered = (Vec<(BlobId, u64)>, Option<BlobId>);
 pub type Carriages = (Vec<(u64, Carriage)>, Option<u64>);
+pub type Hearings = (Vec<(String, Hears)>, Option<String>);
 
 pub(crate) fn spoken(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>>, Error> {
     SPOKEN.get(ctx, &role.to_owned())
 }
 
-pub(crate) fn speaking(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>>, Error> {
+fn section_of_role(ctx: &QueryCtx, role: &str, name: &str) -> Result<Option<Vec<u8>>, Error> {
     use programs_contract::{Query, Reply};
     let env = ctx.env();
     let Some(program) = env.roles.get(role).cloned() else {
@@ -41,13 +42,92 @@ pub(crate) fn speaking(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>
         Reply::Program { entry: None, .. } => return Ok(None),
         other => return Err(unexpected_reply(&programs, "Program", &other)),
     };
-    let Some(section) = ::program::section::read(ctx, code, ::program::crosspond::SECTION)? else {
+    ::program::section::read(ctx, code, name)
+}
+
+pub(crate) fn speaking(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>>, Error> {
+    let Some(section) = section_of_role(ctx, role, ::program::crosspond::SECTION)? else {
         return Ok(None);
     };
     let spoken: ::program::crosspond::Spoken =
         abi::decode(&section).map_err(::program::kernel::error_from)?;
     let versions = ::program::crosspond::versions_in(spoken, role);
     Ok((!versions.is_empty()).then_some(versions))
+}
+
+pub(crate) fn record(
+    ctx: &QueryCtx,
+    role: &str,
+    version: &Version,
+) -> Result<Option<String>, Error> {
+    if let Some(section) = section_of_role(ctx, role, ::program::crosspond::RECORDS_SECTION)? {
+        let records: ::program::crosspond::Records =
+            abi::decode(&section).map_err(::program::kernel::error_from)?;
+        let carried = ::program::crosspond::records_in(records, role)
+            .into_iter()
+            .find(|record| ctx.sha256(record.as_slice()) == *version);
+        if let Some(record) = carried {
+            return String::from_utf8(record)
+                .map(Some)
+                .map_err(|_| invalid(format!("a record of {role} in its code is not UTF-8")));
+        }
+    }
+    RECORDS.get(ctx, version)
+}
+
+pub(crate) fn hears(
+    ctx: &QueryCtx,
+    link: LinkId,
+    after: Option<String>,
+    limit: Option<u32>,
+) -> Result<Hearings, Error> {
+    let limit = page(limit);
+    let mut waiting = HEARING.prefix_of(&link);
+    let mut unspoken = UNSPOKEN.prefix_of(&link);
+    let mut heard = HEARD.prefix_of(&link);
+    if let Some(after) = after {
+        let key = (link, after);
+        waiting = waiting.after(HEARING.key(&key));
+        unspoken = unspoken.after(UNSPOKEN.key(&key));
+        heard = heard.after(HEARD.key(&key));
+    }
+    let waiting = HEARING.scan(ctx, waiting.limit(limit + 1))?;
+    let unspoken = UNSPOKEN.scan(ctx, unspoken.limit(limit + 1))?;
+    let heard = HEARD.scan(ctx, heard.limit(limit + 1))?;
+    let mut roles: BTreeSet<String> = waiting.into_iter().map(|(_, role)| role).collect();
+    roles.extend(unspoken.into_iter().map(|(_, role)| role));
+    roles.extend(heard.into_iter().map(|((_, role), _)| role));
+    let mut roles: Vec<String> = roles.into_iter().collect();
+    let more = roles.len() as u64 > limit;
+    roles.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next = more.then(|| roles.last().cloned()).flatten();
+    let mut hears = Vec::with_capacity(roles.len());
+    for role in roles {
+        let key = (link, role);
+        let held = HEARD.get(ctx, &key)?;
+        let height = held.as_ref().map(|held| held.height);
+        let versions = held.map(|held| held.versions).unwrap_or_default();
+        let recording = versions
+            .iter()
+            .copied()
+            .filter(|version| RECORDING.has(ctx, &(link, *version)))
+            .collect();
+        let unrecorded = versions
+            .iter()
+            .copied()
+            .filter(|version| UNRECORDED.has(ctx, &(link, *version)))
+            .collect();
+        let state = Hears {
+            waiting: HEARING.has(ctx, &key),
+            unspoken: UNSPOKEN.has(ctx, &key),
+            height,
+            versions,
+            recording,
+            unrecorded,
+        };
+        hears.push((key.1, state));
+    }
+    Ok((hears, next))
 }
 
 pub(crate) fn heard(

@@ -1,8 +1,11 @@
 //! The one door a program opens to other networks: the entry crosspond's deliveries take in
-//! place of the program's own `Op`, and the protocol versions the program speaks there.
+//! place of the program's own `Op`, and the protocol versions the program speaks there with the
+//! record each version is the sha256 of.
 use crate::{AccountNumber, Env, Error, ExecCtx, Need, Origin, Principal, Program, QueryCtx};
 
 pub const SECTION: &str = "ducktape.protocols";
+
+pub const RECORDS_SECTION: &str = "ducktape.records";
 
 pub type Version = [u8; 32];
 
@@ -18,10 +21,11 @@ pub fn is_protocol_role(role: &str) -> bool {
 }
 
 /// What a program takes from other networks: each protocol role with the versions it speaks,
-/// oldest first, and the functions a delivery's bytes run and are judged by.
+/// oldest first, their records, and the functions a delivery's bytes run and are judged by.
 #[derive(Clone, Copy)]
 pub struct Entry {
     pub speaks: &'static [(&'static str, &'static [Version])],
+    pub records: fn() -> Records,
     pub run: Run,
     pub needs: Needs,
 }
@@ -34,6 +38,9 @@ pub struct Delivered {
 }
 
 pub type Spoken = Vec<(String, Vec<Version>)>;
+
+/// Each protocol role a program speaks with the record of each version, oldest first.
+pub type Records = Vec<(String, Vec<Vec<u8>>)>;
 
 pub fn versions_in(spoken: Spoken, role: &str) -> Vec<Version> {
     spoken
@@ -52,6 +59,20 @@ pub fn spoken<P: Program>() -> Spoken {
         .iter()
         .map(|(role, versions)| ((*role).to_owned(), versions.to_vec()))
         .collect()
+}
+
+pub fn records<P: Program>() -> Records {
+    P::CROSSPOND
+        .map(|entry| (entry.records)())
+        .unwrap_or_default()
+}
+
+pub fn records_in(records: Records, role: &str) -> Vec<Vec<u8>> {
+    records
+        .into_iter()
+        .find(|(recorded_role, _)| recorded_role == role)
+        .map(|(_, records)| records)
+        .unwrap_or_default()
 }
 
 impl Env {
@@ -82,6 +103,13 @@ mod tests {
         Ok(())
     }
 
+    fn recorded() -> Records {
+        vec![(
+            "crosspond/door".to_owned(),
+            vec![b"first".to_vec(), b"second".to_vec()],
+        )]
+    }
+
     fn judged(_: &QueryCtx, from: AccountNumber, _: &[u8]) -> Result<Vec<Need>, Error> {
         Err(Error::new(
             code::UNAUTHORIZED,
@@ -96,6 +124,7 @@ mod tests {
         type Reply = ();
         const CROSSPOND: Option<Entry> = Some(Entry {
             speaks: &[("crosspond/door", &[[1; 32], [2; 32]])],
+            records: recorded,
             run: ran,
             needs: judged,
         });
@@ -195,9 +224,15 @@ mod tests {
         let op: Option<u64> = host.query(delivered).record("op").unwrap();
         assert_eq!(op, Some(9));
         assert!(spoken::<Plain>().is_empty());
+        assert!(records::<Plain>().is_empty());
         assert_eq!(
             spoken::<Door>(),
             vec![("crosspond/door".to_owned(), vec![[1; 32], [2; 32]])]
         );
+        assert_eq!(
+            records_in(records::<Door>(), "crosspond/door"),
+            vec![b"first".to_vec(), b"second".to_vec()]
+        );
+        assert!(records_in(records::<Door>(), "crosspond/other").is_empty());
     }
 }

@@ -47,6 +47,10 @@ pub enum Letter {
         len: u64,
     },
     Part(Vec<u8>),
+    Records(Vec<(String, Version)>),
+    Unrecorded {
+        version: Version,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

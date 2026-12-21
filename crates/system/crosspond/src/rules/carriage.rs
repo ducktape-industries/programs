@@ -12,7 +12,7 @@ use crate::light;
 use crate::queries::speaking;
 use crate::state::{
     CARRIAGES, CLAIMS, HALOS, HEARD, HEARING, Heard, NEXT_CARRIAGE, OFFERS, PORTS, SAID, SERVED,
-    SPOKEN, UNCLAIMED,
+    SPOKEN, UNCLAIMED, UNSPOKEN,
 };
 use crate::{
     Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Version,
@@ -20,7 +20,7 @@ use crate::{
 };
 use abi::BlobId;
 
-fn protocol_role(role: &str) -> Result<(), Error> {
+pub(super) fn protocol_role(role: &str) -> Result<(), Error> {
     if is_protocol_role(role) {
         return Ok(());
     }
@@ -77,7 +77,7 @@ pub(crate) fn letters(
     Ok(())
 }
 
-fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
+pub(super) fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
     let key = ctx.env().signer()?;
     let ours = HALOS
         .get(ctx)?
@@ -132,20 +132,22 @@ pub(crate) fn heard(ctx: &ExecCtx, hearing: Hearing) -> Result<(), Error> {
         proof,
     } = hearing;
     protocol_role(&role)?;
+    let key = (link, role);
     let ported = PORTS
-        .get(ctx, &role)?
+        .get(ctx, &key.1)?
         .is_some_and(|links| links.contains(&link));
-    if !ported {
+    let held = HEARD.get(ctx, &key)?;
+    let hears = ported || HEARING.has(ctx, &key) || held.is_some();
+    if !hears {
         return Err(wrong_state(format!(
-            "this network ports no {role} to link {link}: it keeps what a link speaks only for the roles it ports to that link"
+            "this network hears no {} from link {link}: it keeps what a link speaks only for a role it ports to that link, asks it for with Learn or already keeps",
+            key.1
         )));
     }
-    let key = (link, role);
-    let newer = HEARD.get(ctx, &key)?.filter(|held| held.height > height);
-    if let Some(held) = newer {
+    if let Some(newer) = held.as_ref().filter(|held| held.height > height) {
         return Err(stale(format!(
             "link {link} proved what it speaks in {} at height {}, past height {height}",
-            key.1, held.height
+            key.1, newer.height
         )));
     }
     let mut row = open_link(ctx, link)?;
@@ -153,7 +155,10 @@ pub(crate) fn heard(ctx: &ExecCtx, hearing: Hearing) -> Result<(), Error> {
     let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
     light::spoken(&root, &key.1, &versions, &proof)?;
     put_link(ctx, link, &row)?;
+    let before = held.map(|held| held.versions).unwrap_or_default();
+    super::learning::heard_versions(ctx, link, &key.1, &before, &versions);
     HEARING.remove(ctx, &key);
+    UNSPOKEN.remove(ctx, &key);
     HEARD.put(ctx, &key, &Heard { height, versions });
     Ok(())
 }
@@ -187,6 +192,7 @@ pub(crate) fn unspoken(ctx: &ExecCtx, link: LinkId, role: String) -> Result<(), 
         )));
     }
     HEARING.remove(ctx, &key);
+    UNSPOKEN.insert(ctx, &key);
     Ok(())
 }
 

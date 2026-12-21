@@ -16,7 +16,7 @@ use crate::relay::{
     relays_of, rotated, undialable, unsent,
 };
 use crate::served::{landable, names};
-use crate::versions::VERSIONS;
+use crate::versions::{RECORDS, VERSIONS};
 use crate::wire::{Letter, Meta, Stream, Wants};
 use crate::{carried as speech, hosted};
 
@@ -30,31 +30,58 @@ pub(crate) async fn deliver(
     let crosspond = hosted::crosspond(ctx)?;
     let theirs = placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken);
     let wants = wanted(ctx, link, theirs.as_ref()).await?;
-    if wants.is_empty() && !owing(ctx, link, theirs.as_ref())? {
+    let recording = recording(ctx, &crosspond, link)?;
+    let asks = !wants.is_empty() || recording.is_some();
+    if !asks && !owing(ctx, link, theirs.as_ref())? {
         return Ok(());
     }
     let collects = undialable(&placed::halos(ctx, &crosspond)?);
+    let version = chosen(ctx, link)?;
     let meta = Meta::Message {
         link: peer,
         collects,
-        version: chosen(ctx, link)?,
+        version,
     };
     let Some(mut stream) = reach(ctx, &meta, relays).await? else {
         return Err(program::wrong_state(format!(
             "link {link}: the linked network names no relay to write to"
         )));
     };
-    let mut letters = owed(ctx, link, peer, ours, theirs.as_ref(), &Wants::default()).await?;
+    let unasked = Wants::default();
+    let mut letters = owed(ctx, link, peer, ours, theirs.as_ref(), &unasked, &[]).await?;
     if !wants.is_empty() {
         letters.told.push(Letter::Wants(wants));
     }
+    letters.told.extend(recording);
     letters.ride(ctx, peer, theirs.as_ref()).await?;
-    write(ctx, &stream, &letters.told).await?;
+    write(ctx, &stream, &version, &letters.told).await?;
     letters.said(ctx, link).await?;
     if !collects {
         return Ok(());
     }
     take(ctx, &mut stream, link).await.map(drop)
+}
+
+fn recording(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<Option<Letter>, Error> {
+    let wanted = placed::recording(ctx, crosspond, link)?;
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let Some(version) = chosen_of(placed::letters(ctx, crosspond, link)?.as_ref()) else {
+        return Ok(None);
+    };
+    let letter = Letter::Records(wanted);
+    Ok(carries(&version, &letter).then_some(letter))
+}
+
+pub fn carries(version: &Version, letter: &Letter) -> bool {
+    let Some(at) = VERSIONS.iter().position(|known| known == version) else {
+        return false;
+    };
+    let Some(record) = RECORDS.get(at) else {
+        return false;
+    };
+    protocol::written(record, &abi::encode(letter)).is_ok()
 }
 
 fn owing(ctx: &Ctx, link: LinkId, theirs: Option<&Taken>) -> Result<bool, Error> {
@@ -202,7 +229,7 @@ async fn answer(
     collects: bool,
     version: Version,
 ) -> Result<(), Error> {
-    let (theirs, wants) = take(ctx, &mut stream, link).await?;
+    let (theirs, wants, records) = take(ctx, &mut stream, link).await?;
     learned(ctx, link, version).await?;
     let ours = our_link(ctx, link)?;
     let Some(peer) = ours.peer else {
@@ -213,34 +240,40 @@ async fn answer(
         Some(taken) => Some(taken),
         None => placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken),
     };
-    let mut letters = owed(ctx, link, peer, &ours, theirs.as_ref(), &wants).await?;
+    let mut letters = owed(ctx, link, peer, &ours, theirs.as_ref(), &wants, &records).await?;
     letters.told.extend(serve(ctx, link, from, &wants).await?);
     if letters.told.is_empty() {
         return hosted::finish(ctx, stream.id).await;
     }
     letters.ride(ctx, peer, theirs.as_ref()).await?;
     if collects {
-        write(ctx, &stream, &letters.told).await?;
+        write(ctx, &stream, &version, &letters.told).await?;
         return letters.said(ctx, link).await;
     }
     hosted::finish(ctx, stream.id).await?;
     let relays = relays_of(ctx, link)?;
+    let written_in = chosen(ctx, link)?;
     let meta = Meta::Message {
         link: peer,
         collects: undialable(&placed::halos(ctx, &crosspond)?),
-        version: chosen(ctx, link)?,
+        version: written_in,
     };
     let Some(back) = reach(ctx, &meta, &relays).await? else {
         return Err(program::wrong_state(format!(
             "link {link}: the linked network names no relay to write to"
         )));
     };
-    write(ctx, &back, &letters.told).await?;
+    write(ctx, &back, &written_in, &letters.told).await?;
     letters.said(ctx, link).await
 }
 
-async fn write(ctx: &Ctx, stream: &Stream, letters: &[Letter]) -> Result<(), Error> {
-    for letter in letters {
+async fn write(
+    ctx: &Ctx,
+    stream: &Stream,
+    version: &Version,
+    letters: &[Letter],
+) -> Result<(), Error> {
+    for letter in letters.iter().filter(|letter| carries(version, letter)) {
         stream.send(ctx, letter).await?;
     }
     hosted::finish(ctx, stream.id).await
@@ -323,6 +356,7 @@ async fn owed(
     ours: &Link,
     theirs: Option<&Taken>,
     wants: &Wants,
+    records: &[(String, Version)],
 ) -> Result<Letters, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let held = theirs.and_then(|taken| taken.header);
@@ -376,17 +410,34 @@ async fn owed(
             told.extend(headers.into_iter().map(|op| Letter::Land(Box::new(op))));
         }
     }
-    let hearing_unspoken = wants
-        .hearing
-        .iter()
-        .filter(|role| !spoken.iter().any(|(said, _)| said == *role));
-    told.extend(hearing_unspoken.map(|role| Letter::Unspoken { role: role.clone() }));
+    if !wants.hearing.is_empty() {
+        let kept = placed::spoken_roles(ctx, &crosspond)?;
+        told.extend(speaks_none(&wants.hearing, &kept));
+    }
+    for (role, version) in records {
+        match speech::record(ctx, &crosspond, role, *version).await? {
+            Some(record) => due.push(Op::Recorded {
+                link: peer,
+                version: *version,
+                record,
+            }),
+            None => told.push(Letter::Unrecorded { version: *version }),
+        }
+    }
     told.extend(due.into_iter().map(|op| Letter::Land(Box::new(op))));
     Ok(Letters {
         told,
         spoken,
         written,
     })
+}
+
+pub fn speaks_none(asked: &[String], kept: &[String]) -> Vec<Letter> {
+    asked
+        .iter()
+        .filter(|role| !kept.contains(*role))
+        .map(|role| Letter::Unspoken { role: role.clone() })
+        .collect()
 }
 
 pub fn behind(theirs: Option<&Taken>, mine: &Taken) -> bool {
@@ -545,9 +596,10 @@ async fn take(
     ctx: &Ctx,
     stream: &mut Stream,
     link: LinkId,
-) -> Result<(Option<Taken>, Wants), Error> {
+) -> Result<(Option<Taken>, Wants, Vec<(String, Version)>), Error> {
     let mut theirs = None;
     let mut wants = Wants::default();
+    let mut records = Vec::new();
     let mut bringing: Option<Bringing> = None;
     while let Some(letter) = stream.next::<Letter>(ctx).await? {
         match letter {
@@ -559,6 +611,10 @@ async fn take(
             }
             Letter::Wants(asked) => wants = asked,
             Letter::Unspoken { role } => hosted::submit(ctx, &Op::Unspoken { link, role }).await?,
+            Letter::Records(wanted) => records = wanted,
+            Letter::Unrecorded { version } => {
+                hosted::submit(ctx, &Op::Unrecorded { link, version }).await?;
+            }
             Letter::Unserved { request, why } => {
                 hosted::submit(ctx, &Op::Failed { request, why }).await?;
             }
@@ -578,7 +634,8 @@ async fn take(
     if let Some(done) = bringing {
         done.end(ctx).await?;
     }
-    Ok((theirs, wants))
+    records.truncate(usize::try_from(crosspond_contract::MAX_PAGE).unwrap_or(usize::MAX));
+    Ok((theirs, wants, records))
 }
 
 pub fn fits(held: usize, part: usize, asked: u64) -> bool {
@@ -654,7 +711,7 @@ impl Bringing {
 async fn land_new(ctx: &Ctx, link: LinkId, op: Op) -> Result<(), Error> {
     if !landable(&op, link) {
         return Err(program::unauthorized(
-            "a linked network's letter lands its own headers, deliveries, pictures, acks, reads, meetings, standing and what it speaks, and nothing else",
+            "a linked network's letter lands its own headers, deliveries, pictures, acks, reads, meetings, standing, what it speaks and the records asked of it, and nothing else",
         ));
     }
     if fresh(ctx, link, &op)? {
@@ -687,6 +744,7 @@ fn fresh(ctx: &Ctx, link: LinkId, op: &Op) -> Result<bool, Error> {
             .is_none_or(|kept| kept.sequence < meeting.sequence),
         Op::Heard { role, versions, .. } => {
             placed::heard(ctx, &crosspond, link, role)?.as_ref() != Some(versions)
+                || placed::waits_to_hear(ctx, &crosspond, link, role)?
         }
         _ => true,
     })

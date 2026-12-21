@@ -15,9 +15,11 @@ borsh = { workspace = true }
 crosspond = { path = "../../system/crosspond", features = ["light"] }
 program = { path = "../../sdk/program" }
 
+# a letter is written only in a format whose record reads it
+protocol = { path = "../../sdk/protocol" }
+
 [build-dependencies]
 protocol = { path = "../../sdk/protocol" }
 
 [dev-dependencies]
 founding = { path = "../../sdk/founding" }
-protocol = { path = "../../sdk/protocol" }

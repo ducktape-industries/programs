@@ -36,6 +36,7 @@ pub const TOOLS_SECTION: &str = program::tools::SECTION;
 pub const GUIDE_SECTION: &str = program::tools::GUIDE_SECTION;
 pub const FLUSHES_SECTION: &str = "ducktape.flushes";
 pub const PROTOCOLS_SECTION: &str = program::crosspond::SECTION;
+pub const RECORDS_SECTION: &str = program::crosspond::RECORDS_SECTION;
 pub const CALLS_SECTION: &str = program::schema::CALLS_SECTION;
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
@@ -277,6 +278,7 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
         tools: &read(release, program, "tools")?,
         flushes: &read(release, program, "flushes")?,
         protocols: &read(release, program, "protocols")?,
+        records: &read(release, program, "records")?,
         calls: Some(&read(release, program, "calls")?),
         guide: &read(release, program, "guide")?,
         source,
@@ -301,6 +303,7 @@ pub struct Parts<'a> {
     pub tools: &'a [u8],
     pub flushes: &'a [u8],
     pub protocols: &'a [u8],
+    pub records: &'a [u8],
     pub calls: Option<&'a [u8]>,
     pub guide: &'a [u8],
     pub source: Option<&'a Source>,
@@ -321,6 +324,10 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
     let speaks_any = !parts.protocols.is_empty();
     if speaks_any {
         packed = embed_protocols(&packed, parts.protocols)?;
+    }
+    let records_any = !parts.records.is_empty();
+    if records_any {
+        packed = embed_records(&packed, parts.records)?;
     }
     if let Some(calls) = parts.calls {
         packed = embed_calls(&packed, calls)?;
@@ -414,6 +421,12 @@ pub fn embed_protocols(program: &[u8], protocols: &[u8]) -> Result<Vec<u8>> {
     abi::decode::<program::crosspond::Spoken>(protocols)
         .map_err(|refusal| format!("the protocols read as no roles and versions: {refusal:?}"))?;
     embed_section(program, PROTOCOLS_SECTION, protocols)
+}
+
+pub fn embed_records(program: &[u8], records: &[u8]) -> Result<Vec<u8>> {
+    abi::decode::<program::crosspond::Records>(records)
+        .map_err(|refusal| format!("the records read as no roles and records: {refusal:?}"))?;
+    embed_section(program, RECORDS_SECTION, records)
 }
 
 // The `ducktape.calls` section: each program the code calls, by name, with the schema it was built against.

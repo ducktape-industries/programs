@@ -4,6 +4,7 @@ use super::*;
 use crate::state::{HEARD, HEARING, Heard, SAID};
 
 const PROTOCOL: &str = "crosspond/board";
+const ELSEWHERE: &str = "crosspond/elsewhere";
 const FIRST: Version = [1; 32];
 const SECOND: Version = [2; 32];
 const FETCHER: &[u8] = &[0x0f; 32];
@@ -392,4 +393,152 @@ fn a_protocol_role_is_handed_the_role_a_packet_came_through() {
     let delivered: ::program::crosspond::Delivered = abi::decode(&handed).unwrap();
     assert_eq!((delivered.via, delivered.op), (via, op.clone()));
     assert_eq!(crate::rules::handed(PORT, None, op.clone()), op);
+}
+
+fn hashed(chain: &MockChain, record: &str) -> Version {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    ctx.sha256(record.as_bytes())
+}
+
+fn learning(role: &str) -> Op {
+    Op::Learn {
+        link: LINK,
+        role: role.into(),
+    }
+}
+
+fn recorded(version: Version, record: &str) -> Op {
+    Op::Recorded {
+        link: LINK,
+        version,
+        record: record.into(),
+    }
+}
+
+fn unrecorded(version: Version) -> Op {
+    Op::Unrecorded {
+        link: LINK,
+        version,
+    }
+}
+
+fn record_of(chain: &MockChain, version: Version) -> Option<String> {
+    let asked = Query::Record {
+        role: ELSEWHERE.into(),
+        version,
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Record(record) => Some(record),
+        _ => None,
+    })
+}
+
+fn hears_page(
+    chain: &MockChain,
+    after: Option<String>,
+    limit: Option<u32>,
+) -> crate::queries::Hearings {
+    let asked = Query::Hears {
+        link: LINK,
+        after,
+        limit,
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Hears { hears, next } => Some((hears, next)),
+        _ => None,
+    })
+}
+
+fn hears_of(chain: &MockChain) -> Vec<(String, crate::Hears)> {
+    hears_page(chain, None, None).0
+}
+
+#[test]
+fn a_role_not_ported_here_is_heard_as_asked_and_each_version_waits_for_its_record_by_its_hash() {
+    let chain = linked();
+    let first = "{\"first\": 1}\n".to_owned();
+    let second = "{\"second\": 2}\n".to_owned();
+    let spoken = vec![hashed(&chain, &first), hashed(&chain, &second)];
+    let built = proving(vec![(spoken_key(ELSEWHERE), abi::encode(&spoken))]);
+    let unasked = heard(&chain, &built, ELSEWHERE, spoken.clone());
+    assert_eq!(code_of(unasked), code::WRONG_STATE);
+    let unawaited = submit(&chain, STRANGER, &recorded(spoken[0], &first));
+    assert_eq!(code_of(unawaited), code::NOT_FOUND);
+    let no_protocol = submit(&chain, STRANGER, &learning(PORT));
+    assert_eq!(code_of(no_protocol), code::INVALID_INPUT);
+    submit(&chain, STRANGER, &learning(ELSEWHERE)).unwrap();
+    let asked = crate::Hears {
+        waiting: true,
+        ..crate::Hears::default()
+    };
+    assert_eq!(hears_of(&chain), vec![(ELSEWHERE.to_owned(), asked)]);
+    heard(&chain, &built, ELSEWHERE, spoken.clone()).unwrap();
+    heard(&chain, &built, ELSEWHERE, spoken.clone()).unwrap();
+    let awaited = crate::Hears {
+        height: Some(built.height),
+        versions: spoken.clone(),
+        recording: spoken.clone(),
+        ..crate::Hears::default()
+    };
+    assert_eq!(hears_of(&chain), vec![(ELSEWHERE.to_owned(), awaited)]);
+    let forged = submit(&chain, STRANGER, &recorded(spoken[0], &second));
+    assert_eq!(code_of(forged), code::INVALID_INPUT);
+    assert_eq!(record_of(&chain, spoken[0]), None);
+    submit(&chain, STRANGER, &recorded(spoken[0], &first)).unwrap();
+    assert_eq!(record_of(&chain, spoken[0]), Some(first.clone()));
+    let again = submit(&chain, STRANGER, &recorded(spoken[0], &first));
+    assert_eq!(code_of(again), code::NOT_FOUND);
+    let by_stranger = submit(&chain, STRANGER, &unrecorded(spoken[1]));
+    assert_eq!(code_of(by_stranger), code::UNAUTHORIZED);
+    submit(&chain, FETCHER, &unrecorded(spoken[1])).unwrap();
+    let held_none = crate::Hears {
+        height: Some(built.height),
+        versions: spoken.clone(),
+        unrecorded: vec![spoken[1]],
+        ..crate::Hears::default()
+    };
+    assert_eq!(hears_of(&chain), vec![(ELSEWHERE.to_owned(), held_none)]);
+    submit(&chain, STRANGER, &learning(ELSEWHERE)).unwrap();
+    let asked_again = crate::Hears {
+        waiting: true,
+        height: Some(built.height),
+        versions: spoken.clone(),
+        recording: vec![spoken[1]],
+        ..crate::Hears::default()
+    };
+    assert_eq!(hears_of(&chain), vec![(ELSEWHERE.to_owned(), asked_again)]);
+    submit(&chain, STRANGER, &recorded(spoken[1], &second)).unwrap();
+    assert_eq!(record_of(&chain, spoken[1]), Some(second));
+}
+
+#[test]
+fn an_asked_role_the_link_keeps_no_spoken_row_of_reads_unspoken_until_asked_again() {
+    let chain = linked();
+    let unspoken = Op::Unspoken {
+        link: LINK,
+        role: ELSEWHERE.into(),
+    };
+    assert_eq!(code_of(submit(&chain, FETCHER, &unspoken)), code::NOT_FOUND);
+    submit(&chain, STRANGER, &learning(ELSEWHERE)).unwrap();
+    submit(&chain, STRANGER, &learning(PROTOCOL)).unwrap();
+    submit(&chain, FETCHER, &unspoken).unwrap();
+    let none = crate::Hears {
+        unspoken: true,
+        ..crate::Hears::default()
+    };
+    let waiting = crate::Hears {
+        waiting: true,
+        ..crate::Hears::default()
+    };
+    let (page, next) = hears_page(&chain, None, Some(1));
+    assert_eq!(page, vec![(PROTOCOL.to_owned(), waiting.clone())]);
+    let (rest, last) = hears_page(&chain, next, Some(1));
+    assert_eq!(rest, vec![(ELSEWHERE.to_owned(), none)]);
+    assert_eq!(last, None);
+    submit(&chain, STRANGER, &learning(ELSEWHERE)).unwrap();
+    let both = vec![
+        (PROTOCOL.to_owned(), waiting.clone()),
+        (ELSEWHERE.to_owned(), waiting),
+    ];
+    assert_eq!(hears_of(&chain), both);
 }

@@ -145,7 +145,10 @@ fn carried_header(op: &Op) -> Option<&Header> {
         | Op::Unspoken { .. }
         | Op::Meet
         | Op::Letters { .. }
-        | Op::Written { .. } => None,
+        | Op::Written { .. }
+        | Op::Learn { .. }
+        | Op::Recorded { .. }
+        | Op::Unrecorded { .. } => None,
     }
 }
 

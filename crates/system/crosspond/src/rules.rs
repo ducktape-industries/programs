@@ -1,6 +1,7 @@
 //! The rules: who may call each op, and what each op checks and writes.
 pub(crate) mod carriage;
 pub(crate) mod introduction;
+pub(crate) mod learning;
 
 use ::program::Principal;
 use ::program::{

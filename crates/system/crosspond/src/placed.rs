@@ -10,7 +10,8 @@ use crate::{Op, light};
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
     CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, LINKS, LOWS, OPENED,
-    OUTBOX, PAIRED, PEER_READS, READS, RECEIPTS, RELAYS, SAID, SPOKEN, UNCLAIMED, WAITING,
+    OUTBOX, PAIRED, PEER_READS, READS, RECEIPTS, RECORDING, RELAYS, SAID, SPOKEN, UNCLAIMED,
+    WAITING,
 };
 use crate::{
     AccountNumber, Cards, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened,
@@ -227,6 +228,28 @@ pub fn hearing(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<String
     let scan = HEARING.prefix_of(&link).limit(u64::from(MAX_PAGE));
     let rows = HEARING.rows_of(ctx, program, scan)?;
     Ok(rows.into_iter().map(|(_, role)| role).collect())
+}
+
+pub fn waits_to_hear(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    role: &str,
+) -> Result<bool, Error> {
+    HEARING.row_of(ctx, program, &(link, role.to_owned()))
+}
+
+pub fn recording(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+) -> Result<Vec<(String, Version)>, Error> {
+    let scan = RECORDING.prefix_of(&link).limit(u64::from(MAX_PAGE));
+    let rows = RECORDING.rows_of(ctx, program, scan)?;
+    Ok(rows
+        .into_iter()
+        .map(|((_, version), role)| (role, version))
+        .collect())
 }
 
 pub fn open(ctx: &QueryCtx, program: &str) -> Result<Vec<u64>, Error> {

@@ -85,7 +85,9 @@ impl Program for Heard {
             | role::Query::Delegated { .. }
             | role::Query::Meeting
             | role::Query::Meets { .. }
-            | role::Query::Letters { .. } => {
+            | role::Query::Letters { .. }
+            | role::Query::Hears { .. }
+            | role::Query::Record { .. } => {
                 return Err(Error::new(code::UNSUPPORTED, "not here"));
             }
         })

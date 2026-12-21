@@ -679,6 +679,42 @@ fn an_older_relays_stream_that_ends_unasked_gives_its_link_back_and_is_finished(
 }
 
 #[test]
+fn a_letter_is_written_only_in_a_format_that_carries_it() {
+    use crate::letters::carries;
+    use crate::versions::VERSIONS;
+    use crate::wire::Letter;
+    let [first, .., newest] = VERSIONS else {
+        panic!("a format that carries Records follows the first");
+    };
+    let role = "crosspond/release".to_owned();
+    let records = Letter::Records(vec![(role.clone(), [3; 32])]);
+    let recorded = Letter::Land(Box::new(Op::Recorded {
+        link: FAR,
+        version: [3; 32],
+        record: "{}\n".to_owned(),
+    }));
+    let unspoken = Letter::Unspoken { role };
+    assert!(!carries(first, &records));
+    assert!(!carries(first, &recorded));
+    assert!(carries(first, &unspoken));
+    assert!(carries(newest, &records));
+    assert!(carries(newest, &recorded));
+    assert!(carries(newest, &unspoken));
+    assert!(!carries(&[0; 32], &unspoken));
+}
+
+#[test]
+fn speaks_none_is_answered_only_for_a_role_whose_spoken_row_is_absent() {
+    use crate::letters::speaks_none;
+    use crate::wire::Letter;
+    let kept = "crosspond/release".to_owned();
+    let absent = "crosspond/board".to_owned();
+    let asked = vec![kept.clone(), absent.clone()];
+    let none = vec![Letter::Unspoken { role: absent }];
+    assert_eq!(speaks_none(&asked, &[kept]), none);
+}
+
+#[test]
 fn each_letter_format_grows_only_at_its_end_and_the_newest_is_the_wire() {
     use founding::Change;
     use protocol::{baseline, from_baseline, versions};

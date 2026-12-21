@@ -351,7 +351,7 @@ impl Described for Ops {
             ),
             op(
                 "Heard",
-                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role this network ports to that link; a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
+                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role this network ports to that link, asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
                 Op::Heard {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -447,7 +447,7 @@ impl Described for Ops {
             ),
             op(
                 "Unspoken",
-                "End the wait to hear a protocol role newly ported to a link, once the other network's relay answered it speaks none: its relay tells this network when it starts. Only a halo this network names in Halos.",
+                "End the wait to hear a protocol role, newly ported to a link or asked with Learn, once the other network's relay answered it keeps no Spoken row of it, and keep that answer (Hears says unspoken) until the role is heard or asked again: its relay tells this network when it starts. Only a halo this network names in Halos; not_found when no wait is open.",
                 Op::Unspoken {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -517,6 +517,31 @@ impl Described for Ops {
                     link: LINK,
                     known: vec![[7; 32]],
                     met: Some([7; 32]),
+                },
+            ),
+            op(
+                "Learn",
+                "Ask the other end of a link what it speaks in a protocol role, ported here or not: opens the wait to hear it, which this network's relay carries and the other network's relay answers with Heard, or Unspoken when it keeps no Spoken row of it; each version heard whose record this network does not hold then waits for its record (Recorded, or Unrecorded when the link holds none). Asking again asks for a newer proof and again for the records the link answered it held none of. Anyone; the link must be open, the role a protocol role (crosspond/<name>, else invalid_input). Hears reads where the ask stands.",
+                Op::Learn {
+                    link: LINK,
+                    role: "crosspond/release".into(),
+                },
+            ),
+            op(
+                "Recorded",
+                "Keep the record of a protocol version this network waits for from a link: the baseline JSON of its (Op, Answer) borsh schema, whose sha256 must be version (invalid_input otherwise), kept once for the network by its version for Record. Only while that version waits for its record from that link, as one the link proved it speaks (not_found otherwise, so another network cannot grow this one's rows). Anyone: the hash decides. The other network's relay lands it, one record a frame.",
+                Op::Recorded {
+                    link: LINK,
+                    version: [3; 32],
+                    record: "{}\n".into(),
+                },
+            ),
+            op(
+                "Unrecorded",
+                "End the wait for a protocol version's record from a link once the other network's relay answered it holds none, and keep that answer (Hears lists the version as unrecorded) until Learn asks for the role again. Only a halo this network names in Halos; not_found when no such wait is open.",
+                Op::Unrecorded {
+                    link: LINK,
+                    version: [3; 32],
                 },
             ),
         ]
@@ -734,6 +759,23 @@ impl Described for Queries {
                 "Letters",
                 "The letter formats the other end of a link said it knows and the newest of them this network's relay writes (met; null when none is in common and nothing is written); null until it said any.",
                 Query::Letters { link: LINK },
+            ),
+            query(
+                "Hears",
+                "Where this network stands with each protocol role it hears from a link, ported or asked with Learn, by role after `after`, at most `limit` (64 if omitted or larger): waiting while a wait to hear it is open, unspoken once the link answered it keeps no Spoken row of it, the height and versions it proved, and of those the versions whose records are still awaited (recording) and those the link answered it holds no record of (unrecorded); next names the role to go on after. Record reads each version's record.",
+                Query::Hears {
+                    link: LINK,
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            query(
+                "Record",
+                "The record of a version of a protocol role: the baseline JSON of its (Op, Answer) borsh schema, whose sha256 is the version, from the code of the program bound to the role here (its ducktape.records section) or as a link's relay landed it with Recorded; null for neither. An adapter for that version is written from it.",
+                Query::Record {
+                    role: "crosspond/release".into(),
+                    version: [3; 32],
+                },
             ),
         ]
     }

@@ -31,6 +31,7 @@ fn parts(dir: &Path) -> Vec<OsString> {
         ("--tools", "chat.tools"),
         ("--flushes", "chat.flushes"),
         ("--protocols", "chat.protocols"),
+        ("--records", "chat.records"),
         ("--calls", "chat.calls"),
         ("--guide", "chat.guide"),
     ];
@@ -86,6 +87,29 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
         founding::section(&written, founding::GUIDE_SECTION).unwrap(),
         Some(guide)
     );
+    let spoken: program::crosspond::Spoken = abi::decode(
+        &founding::section(&written, founding::PROTOCOLS_SECTION)
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
+    let records: program::crosspond::Records = abi::decode(
+        &founding::section(&written, founding::RECORDS_SECTION)
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(!spoken.is_empty());
+    for (role, versions) in spoken {
+        let recorded: Vec<[u8; 32]> = program::crosspond::records_in(records.clone(), &role)
+            .iter()
+            .map(|record| protocol::version_of(record))
+            .collect();
+        assert_eq!(
+            recorded, versions,
+            "{role}: each version is its record's sha256"
+        );
+    }
     let calls = founding::section(&written, founding::CALLS_SECTION)
         .unwrap()
         .expect("chat's code names the programs it calls");

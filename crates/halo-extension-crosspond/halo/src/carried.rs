@@ -38,6 +38,22 @@ pub fn respoken(held: Option<&[Version]>, speaking: Option<&[Version]>) -> bool 
     }
 }
 
+pub(crate) async fn record(
+    ctx: &Ctx,
+    crosspond: &str,
+    role: &str,
+    version: Version,
+) -> Result<Option<String>, Error> {
+    let asked = Query::Record {
+        role: role.to_owned(),
+        version,
+    };
+    match hosted::asked::<Query, Reply>(ctx, crosspond, &asked).await? {
+        Reply::Record(record) => Ok(record),
+        other => Err(program::unexpected_reply(crosspond, "Record", &other)),
+    }
+}
+
 pub(crate) async fn speaking(
     ctx: &Ctx,
     crosspond: &str,

@@ -261,7 +261,10 @@ it). founding's `schemas` writes the roles and versions as
 --protocols` for a program built elsewhere); crosspond reads it to say what
 the role speaks (`Speaking`), and a change that would leave a protocol
 role speaking versions that do not begin with those it speaks now is
-refused, since another network may send in any of them.
+refused, since another network may send in any of them. `schemas` also
+writes the record of each of those versions as `<program>.records`, packed as
+the `ducktape.records` section (`pack --records`); crosspond reads it to hand a
+linked network that asks the records it writes an adapter from (`Record`).
 
 founding's `schemas` also writes `<program>.calls`, packed as the
 `ducktape.calls` section (`pack --calls` for a program built elsewhere):

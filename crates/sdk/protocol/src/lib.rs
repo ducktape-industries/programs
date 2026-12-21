@@ -53,6 +53,11 @@ pub trait Speaks<P: Protocol> {
     }
 }
 
+pub fn recorded<P: Protocol>() -> (String, Vec<Vec<u8>>) {
+    let records = P::records().iter().map(|record| record.to_vec()).collect();
+    (P::ROLE.to_owned(), records)
+}
+
 pub fn record<P: Protocol>() -> BorshSchemaContainer {
     BorshSchemaContainer::for_type::<(P::Op, P::Answer)>()
 }
@@ -117,6 +122,17 @@ fn unspoken<P: Protocol>(version: &Version) -> Error {
 
 pub const OP: usize = 0;
 pub const ANSWER: usize = 1;
+
+pub fn written(record: &[u8], bytes: &[u8]) -> Result<(), Error> {
+    let container = from_baseline(record).map_err(invalid)?;
+    borsh_json::decode(&container, container.declaration(), "wire", bytes)
+        .map(drop)
+        .map_err(|fault| {
+            invalid(format!(
+                "the bytes are not written in that version: {fault}"
+            ))
+        })
+}
 
 pub fn fits(record: &[u8], part: usize, bytes: &[u8]) -> Result<(), Error> {
     let container = from_baseline(record).map_err(invalid)?;
@@ -223,6 +239,12 @@ macro_rules! entry {
                 <$protocol as $crate::Protocol>::ROLE,
                 <$protocol as $crate::Protocol>::VERSIONS,
             )),+],
+            records: {
+                fn records() -> $crate::program::crosspond::Records {
+                    ::std::vec![$($crate::recorded::<$protocol>()),+]
+                }
+                records
+            },
             run: {
                 fn run(
                     ctx: &$crate::program::ExecCtx,

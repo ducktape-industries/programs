@@ -7,9 +7,10 @@ use ::program::{Error, Program, QueryCtx};
 #[cfg(feature = "light")]
 use crate::admit::Joining;
 use crate::queries::{
-    cards, carriage, claimed, door as door_of, genesis, halos as halos_of, heard, holder, home,
-    link_row, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
-    ports, receipts, relays, speaking, spoken, status, to, trust_period, waiting,
+    cards, carriage, claimed, door as door_of, genesis, halos as halos_of, heard, hears, holder,
+    home, link_row, linked, low, offered, offers, open_carriages, outbound,
+    peer_reads as peer_reads_of, ports, receipts, record, relays, speaking, spoken, status, to,
+    trust_period, waiting,
 };
 #[cfg(feature = "light")]
 use crate::rules::carriage::{Hearing, Requesting};
@@ -107,6 +108,11 @@ impl Program for Crosspond {
             Query::Spoken { role } => Ok(Reply::Spoken(spoken(ctx, &role)?)),
             Query::Speaking { role } => Ok(Reply::Spoken(speaking(ctx, &role)?)),
             Query::Heard { link, role } => Ok(Reply::Spoken(heard(ctx, link, role)?)),
+            Query::Hears { link, after, limit } => {
+                let (hears, next) = hears(ctx, link, after, limit)?;
+                Ok(Reply::Hears { hears, next })
+            }
+            Query::Record { role, version } => Ok(Reply::Record(record(ctx, &role, &version)?)),
             Query::Offers {
                 link,
                 port,
@@ -388,6 +394,15 @@ impl Awaiting for Crosspond {
             Op::Written { link, reported } => crate::rules::carriage::written(&ctx, link, reported),
             Op::Letters { link, known, met } => {
                 crate::rules::carriage::letters(&ctx, link, known, met)
+            }
+            Op::Learn { link, role } => crate::rules::learning::learn(&ctx, link, role),
+            Op::Recorded {
+                link,
+                version,
+                record,
+            } => crate::rules::learning::recorded(&ctx, link, version, record),
+            Op::Unrecorded { link, version } => {
+                crate::rules::learning::unrecorded(&ctx, link, version)
             }
         }
     }

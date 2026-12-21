@@ -1,6 +1,6 @@
-//! Each program's interface schema, what it tells agents, which ops flush, what it speaks, the
-//! interfaces it calls and its README.md, from its crate linked natively: what `schemas RELEASE`
-//! writes as `<program>.schema`, `.tools`, `.flushes`, `.protocols`, `.calls` and `.guide`.
+//! Each program's interface schema, what it tells agents, which ops flush, what it speaks, each
+//! version's record, the interfaces it calls and its README.md, from its crate linked natively: what
+//! `schemas RELEASE` writes as `<program>.schema`, `.tools`, `.flushes`, `.protocols`, `.records`, `.calls`, `.guide`.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -13,7 +13,14 @@ use program::tools::Tools;
 
 use crate::Result;
 
-type Interface = (BorshSchemaContainer, Tools, Vec<u8>, Vec<u8>, &'static str);
+type Interface = (
+    BorshSchemaContainer,
+    Tools,
+    Vec<u8>,
+    Vec<u8>,
+    Vec<u8>,
+    &'static str,
+);
 
 pub fn schema(program: &str) -> Option<BorshSchemaContainer> {
     interface(program).map(|(schema, ..)| schema)
@@ -39,6 +46,14 @@ fn protocols<P: Program>() -> Vec<u8> {
     }
 }
 
+fn records<P: Program>() -> Vec<u8> {
+    let records = program::crosspond::records::<P>();
+    match records.is_empty() {
+        true => Vec::new(),
+        false => abi::encode(&records),
+    }
+}
+
 include!(concat!(env!("OUT_DIR"), "/interfaces.rs"));
 
 fn of<P: Program>() -> Interface
@@ -52,6 +67,7 @@ where
         P::tools(),
         program::schema::flushes::<P>(),
         protocols::<P>(),
+        records::<P>(),
         P::NAME,
     )
 }
@@ -113,12 +129,13 @@ pub fn write_schemas(release: &Path, programs: &[impl AsRef<str>]) -> Result<()>
     let roles = roles()?;
     for program in programs {
         let program = program.as_ref();
-        let (schema, tools, flushes, protocols, _) = found(program)?;
+        let (schema, tools, flushes, protocols, records, _) = found(program)?;
         let (schema, tools) = sections(program, &schema, &tools)?;
         fs::write(release.join(format!("{program}.schema")), schema)?;
         fs::write(release.join(format!("{program}.tools")), tools)?;
         fs::write(release.join(format!("{program}.flushes")), flushes)?;
         fs::write(release.join(format!("{program}.protocols")), protocols)?;
+        fs::write(release.join(format!("{program}.records")), records)?;
         fs::write(
             release.join(format!("{program}.calls")),
             called(program, &roles)?,

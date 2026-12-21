@@ -13,7 +13,9 @@ sha256 of its record (`version_of`), so a version is found by its hash and names
 bytes it carries. A protocol crate commits each record and generates `VERSIONS` and
 `records()` from them in its build script (`versions::write`); a new version is a new record,
 added at the end. Files and forge draw a record, by its `.schema` name, through the SDK's
-`schema-view`.
+`schema-view`. A program's code carries the records of every version it speaks in its
+`ducktape.records` section (the entry's `records`, packed by founding), so a linked network that
+asks crosspond with `Learn` gets each record, one version at a time, checked by its sha256.
 
 Versions only grow. Another network may keep writing any version both ends speak, so the
 current `(Op, Answer)` must read every recorded version's bytes: a protocol crate's test walks

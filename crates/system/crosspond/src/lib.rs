@@ -424,6 +424,29 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("lowest owed", Value::count(taken.low_out)),
             ],
         ),
+        Op::Learn { link: id, role } => (
+            format!("Ask another network what it speaks in {role}"),
+            vec![link(id)],
+        ),
+        Op::Recorded {
+            link: id,
+            version,
+            record,
+        } => (
+            "Keep the record of a protocol version another network speaks".to_owned(),
+            vec![
+                link(id),
+                field("version", Value::Text(abi::hex(version.as_slice()))),
+                field("bytes", Value::count(record.len() as u64)),
+            ],
+        ),
+        Op::Unrecorded { link: id, version } => (
+            "Keep that another network holds no record of a protocol version".to_owned(),
+            vec![
+                link(id),
+                field("version", Value::Text(abi::hex(version.as_slice()))),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }

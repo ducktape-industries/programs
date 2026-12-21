@@ -49,8 +49,10 @@ program bound to the crosspond role sends as an account of another network
 (`Env::delivery`, the `FOREIGN` bit) runs `Entry::run` and is judged by
 `Entry::needs` in place of the program's `Op`; every other frame, and every frame
 of a program with no entry, decodes as its `Op` as before. `spoken::<P>()` is
-what founding packs as the `ducktape.protocols` section (`SECTION`). The
-`protocol` crate writes the entry.
+what founding packs as the `ducktape.protocols` section (`SECTION`), and
+`records::<P>()` (the entry's `records`: each role with the record of each
+version) what it packs as the `ducktape.records` section (`RECORDS_SECTION`).
+The `protocol` crate writes the entry.
 
 `schema` is a program's interface as one borsh schema, what founding packs as the
 `ducktape.schema` section (`SECTION`): `interface::<P>()` writes it and `roots` finds its op,

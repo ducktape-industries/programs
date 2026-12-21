@@ -6,11 +6,12 @@
 //! shape this network reads and each peer proved it reads, the cards committed beside packets, and
 //! the cards taken from each link that wait for their pictures, the protocol versions each
 //! protocol role speaks here, those last told to each link and those each link proved it speaks
-//! at the height proven, the ported roles still to hear, the blobs offered over each link, and
+//! at the height proven, the roles still to hear and those a link answered it speaks none of, the blobs offered over each link, and
 //! each blob requested from a link with the halo that claimed it, the requests served, how long each link trusts its set,
 //! the coordinators this network's nodes meet at and those each link proved its own meet at, and
 //! where each end of each link stands: this end's own and the other end's as it proved it, and the
-//! letter formats each link's other end said it knows.
+//! letter formats each link's other end said it knows, and each protocol version's record with
+//! those awaited from each link and those a link answered it holds none of.
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
@@ -116,6 +117,10 @@ pub(crate) const SPOKEN: Map<String, Vec<Version>> = Map::new("spoken/");
 pub(crate) const SAID: Map<(LinkId, String), Vec<Version>> = Map::new("said/");
 pub(crate) const HEARD: Map<(LinkId, String), Heard> = Map::new("heard/");
 pub(crate) const HEARING: Set<(LinkId, String)> = Set::new("hearing/");
+pub(crate) const UNSPOKEN: Set<(LinkId, String)> = Set::new("unspoken/");
+pub(crate) const RECORDS: Map<Version, String> = Map::new("records/");
+pub(crate) const RECORDING: Map<(LinkId, Version), String> = Map::new("recording/");
+pub(crate) const UNRECORDED: Set<(LinkId, Version)> = Set::new("unrecorded/");
 pub(crate) const OFFERS: Map<(LinkId, String, Vec<u8>), (BlobId, u64)> = Map::new("offers/");
 #[cfg(feature = "light")]
 pub(crate) const NEXT_CARRIAGE: Item<u64> = Item::new("next-carriage");
