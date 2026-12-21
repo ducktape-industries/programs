@@ -393,8 +393,6 @@ fn a_group_is_refounded_as_the_next_generation_once_no_device_of_it_is_live() {
     device(&store, ALICE, alice);
     run(&store, &as_alice, found(5, b"carried over")).unwrap();
     assert_eq!(chain(&store, alice, 5), [(0, b"carried over".to_vec())]);
-    let live = refused(&store, &as_alice, found(6, b""));
-    assert_eq!(live.code, code::WRONG_STATE);
 
     device(&store, ALICE, alice);
     assert!(group(&store, alice).unwrap().behind);

@@ -3387,7 +3387,7 @@ mod tests {
         assert_eq!(tile.position, Some(gpui::Position::Absolute));
         assert_eq!(
             (tile.inset.right, tile.inset.bottom),
-            (Some(rem(0.).into()), Some(rem(0.).into()))
+            (Some(px(0.).into()), Some(px(0.).into()))
         );
         assert_eq!(tile.size.height, Some(rem(14.).into()));
     }
@@ -4614,11 +4614,11 @@ mod tests {
                             return;
                         }
                         view.cells = Some((to, cells));
+                        cx.notify();
                         if view.silent {
                             return SILENT.with_borrow_mut(|log| log.0.push(to));
                         }
                         view.moved_cell.push(to);
-                        cx.notify();
                     },
                 ));
             }

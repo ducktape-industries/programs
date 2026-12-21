@@ -90,6 +90,6 @@ fn a_toned_mark_lights_its_dots_in_the_tone_it_is_given() {
             .pose
             .style
             .and_then(|style| styles[style].background.clone());
-        assert_eq!(unlit, Some(white.opacity(0.5).into()));
+        assert_eq!(unlit, Some(gpui::rgba(0xffffff80).into()));
     }
 }

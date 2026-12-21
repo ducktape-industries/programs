@@ -14462,6 +14462,14 @@
                 "Option<(u64, u64, Tally)>"
               ],
               [
+                "open-at-filled",
+                "Vec<u8>"
+              ],
+              [
+                "open-at-done",
+                "bool"
+              ],
+              [
                 "taken-over",
                 "(Stage, Option<Vec<u8>>)"
               ],

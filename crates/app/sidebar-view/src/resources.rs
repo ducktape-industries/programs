@@ -105,9 +105,8 @@ pub(crate) struct Wears {
     pub(crate) unread: bool,
 }
 
-/// What a line raises: pressed, pressed twice, hovered, folded, its menu asked for, or drawn.
+/// What a line raises: hovered, folded, its menu asked for, or drawn.
 pub(crate) enum Raised {
-    Doubled(usize),
     Hovered(usize),
     Folded(usize),
     Menu(usize, Point<Pixels>),
@@ -249,7 +248,7 @@ pub(crate) fn line(
         } => match holds {
             true => {
                 let folds = raise.clone();
-                let body = opens(&id, at, raise);
+                let body = opens(&id);
                 let fold = div()
                     .id(SharedString::from(format!("{id}-folds")))
                     .role(view::Role::Button)
@@ -273,13 +272,11 @@ pub(crate) fn line(
                     .child(face(body, &id, icon, None, title, wears, ladder, theme))
                     .child(fold)
             }
-            false => item(
-                &id, at, icon, title, wears, depth, active, ladder, theme, raise,
-            ),
+            false => item(&id, icon, title, wears, depth, active, ladder, theme),
         },
-        Line::Entry { title, icon, .. } => item(
-            &id, at, icon, title, wears, depth, active, ladder, theme, raise,
-        ),
+        Line::Entry { title, icon, .. } => {
+            item(&id, icon, title, wears, depth, active, ladder, theme)
+        }
         Line::Held(_, words, true)
         | Line::End {
             words, more: true, ..
@@ -408,7 +405,6 @@ fn folder(
 #[allow(clippy::too_many_arguments)]
 fn item(
     id: &str,
-    at: usize,
     icon: &Option<String>,
     title: &str,
     wears: Wears,
@@ -416,23 +412,12 @@ fn item(
     active: bool,
     ladder: &Ladder,
     theme: &Theme,
-    raise: &Raise,
 ) -> Stateful<Div> {
-    let body = face(
-        opens(id, at, raise),
-        id,
-        icon,
-        None,
-        title,
-        wears,
-        ladder,
-        theme,
-    );
+    let body = face(opens(id), id, icon, None, title, wears, ladder, theme);
     item_row(id.to_owned(), wears, active, depth, ladder, theme).child(body)
 }
 
-fn opens(id: &str, at: usize, raise: &Raise) -> Stateful<Div> {
-    let opens = raise.clone();
+fn opens(id: &str) -> Stateful<Div> {
     div()
         .id(SharedString::from(format!("{id}-opens")))
         .flex_1()
@@ -441,13 +426,6 @@ fn opens(id: &str, at: usize, raise: &Raise) -> Stateful<Div> {
         .items_center()
         .gap(design::space::SM)
         .cursor_pointer()
-        .on_click(
-            move |event: &ClickEvent, window: &mut Window, app: &mut App| {
-                if event.click_count() == 2 {
-                    opens(&Raised::Doubled(at), window, app)
-                }
-            },
-        )
 }
 
 pub(crate) fn item_row(

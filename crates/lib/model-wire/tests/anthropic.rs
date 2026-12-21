@@ -769,14 +769,28 @@ fn the_answer_to_a_turn_whose_server_tool_was_deferred_holds_only_tool_results()
     let read = vec![Shown::Text {
         text: "read".into(),
     }];
-    let messages = vec![deferred_fetch(), answered(false, read)];
-    let sent = sent_turn(messages);
+    let answer = Message::User {
+        blocks: vec![
+            UserBlock::Result {
+                call: "toolu_1".into(),
+                failed: false,
+                content: read,
+            },
+            UserBlock::Text {
+                text: "noted".into(),
+            },
+        ],
+    };
+    let sent = sent_turn(vec![deferred_fetch(), answer]);
     let answer = &sent["messages"][1];
     assert_eq!(kinds(answer), ["tool_result"]);
     let result = &answer["content"][0];
     assert_eq!(
         result["content"],
-        json!([{ "type": "text", "text": "read" }])
+        json!([
+            { "type": "text", "text": "read" },
+            { "type": "text", "text": "noted" }
+        ])
     );
     assert!(result["cache_control"].is_object());
 }

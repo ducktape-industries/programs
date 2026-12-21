@@ -2306,7 +2306,7 @@ fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
         "the reply lights the room"
     );
 
-    cx.simulate_click("filed-chat/notes-opens");
+    cx.simulate_click("filed-chat/notes");
     cx.run_until_parked();
     let told = cx.host().requests::<TellShown>();
     let notes = "@ducktape-industries/chat/room/notes";
@@ -2374,7 +2374,7 @@ fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
     );
     let opened_before = cx.host().requests::<LinkOpen>().len();
 
-    cx.simulate_click(&format!("open-{key}"));
+    cx.simulate_click(&format!("row-{key}"));
     cx.run_until_parked();
     let told = cx.host().requests::<TellShown>();
     let notes = "@ducktape-industries/chat/room/notes";
@@ -2455,7 +2455,7 @@ fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
     centre.send(unread(&[("chat", "notes", 2)]));
     cx.run_until_parked();
 
-    cx.simulate_click("filed-chat/notes-opens");
+    cx.simulate_click("filed-chat/notes");
     cx.run_until_parked();
     assert!(
         cx.host().requests::<TellShown>().is_empty(),
@@ -2488,7 +2488,7 @@ fn pressing_an_unlit_row_reads_nothing() {
     cx.host().never::<Asked<Programs>>();
     let _view = cx.open::<Sidebar>();
     cx.run_until_parked();
-    cx.simulate_click("filed-chat/notes-opens");
+    cx.simulate_click("filed-chat/notes");
     cx.run_until_parked();
     assert!(cx.host().requests::<SlotOldestUnread>().is_empty());
     assert!(cx.host().requests::<TellShown>().is_empty());
@@ -3006,7 +3006,7 @@ fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
         openings,
         ..
     } = notes_filed();
-    cx.simulate_click("filed-chat/notes-opens");
+    cx.simulate_click("filed-chat/notes");
     cx.run_until_parked();
     let looks: Vec<u64> = (cx.host().requests::<LinkOpenFrom>().into_iter())
         .map(|from| from.origin)
@@ -3030,7 +3030,7 @@ fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
         view.read(move |sidebar| sidebar.rows.open.contains_key(&held)),
         "an opening from anywhere else adds its row as before"
     );
-    cx.simulate_clicks("filed-chat/general-opens", 2);
+    cx.simulate_clicks("filed-chat/general", 2);
     cx.run_until_parked();
     let general = open_key("chat", "general");
     let shown = view.read(|sidebar| (sidebar.rows.open.keys().cloned()).collect::<Vec<_>>());
@@ -3087,7 +3087,7 @@ fn an_item_lines_menu_offers_desk_and_star_and_nothing_its_program_keeps() {
 #[test]
 fn the_menu_key_opens_the_menu_of_the_picked_line() {
     let Workspace { mut cx, view, .. } = notes_filed();
-    cx.simulate_click("filed-chat/notes-opens");
+    cx.simulate_click("filed-chat/notes");
     cx.run_until_parked();
     cx.simulate_focus("sidebar-list");
     cx.simulate_key_down("sidebar-list", "menu");

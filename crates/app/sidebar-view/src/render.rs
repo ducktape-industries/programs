@@ -145,6 +145,7 @@ impl Sidebar {
     ) -> (Stateful<Div>, design::Items) {
         let spots: Rc<[Spot]> = spots.into();
         let (moved, pressed, keyed) = (spots.clone(), spots.clone(), spots.clone());
+        let named = menus.clone();
         let keys = cx.listener(move |view, event: &KeyDownEvent, window, cx| {
             view.key_down(event, &keyed, &menus, window, cx)
         });
@@ -156,6 +157,14 @@ impl Sidebar {
                 }
             }))
             .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
+                let is_a_second_click = press.click.click_count() == 2;
+                let item_put_on_desk = match named.get(press.index) {
+                    Some(Some((_, Target::Item(item)))) if is_a_second_click => Some(item.clone()),
+                    _ => None,
+                };
+                if let Some(item) = item_put_on_desk {
+                    return view.put_on_desk(&item, cx);
+                }
                 if let Some(spot) = pressed.get(press.index) {
                     view.press(spot, cx);
                 }
@@ -609,11 +618,6 @@ impl Sidebar {
                 Raised::Drawn(at, bounds) => {
                     if let Some(id) = drawn.get(*at) {
                         view.drawn_rows.insert(id.clone(), *bounds);
-                    }
-                }
-                Raised::Doubled(at) => {
-                    if let Some(Some(item)) = items.get(*at) {
-                        view.put_on_desk(item, cx);
                     }
                 }
             },

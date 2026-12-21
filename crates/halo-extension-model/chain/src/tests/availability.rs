@@ -228,7 +228,12 @@ fn an_opus_limit_does_not_close_an_account_or_erase_an_account_limit() {
         vec![window("five_hour", 1_000_000, 50)],
     );
     chain.at(4, 30);
-    report(&chain, NODE, "login", vec![opus()]);
+    report(
+        &chain,
+        NODE,
+        "login",
+        vec![opus(), window("five_hour", 1_000_000, 50)],
+    );
     assert_eq!(status(), Availability::Limited { until: Some(50) });
 }
 
@@ -409,7 +414,10 @@ fn inherited_exhaustion_outlives_a_missing_reading_and_each_incomplete_check() {
             &chain,
             NODE,
             "login",
-            vec![window("seven_day", 1_000_000, 80)],
+            vec![
+                window("five_hour", 1, 50),
+                window("seven_day", 1_000_000, 80),
+            ],
         );
         let resolved = status_row(&chain);
         assert_eq!(resolved.observations.inherited_full_until, None);
