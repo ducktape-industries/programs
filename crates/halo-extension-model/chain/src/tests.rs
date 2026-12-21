@@ -1627,6 +1627,7 @@ fn op_variants_only_append() {
             "Report",
             "Measured",
             "RequestFor",
+            "OpenLanes",
         ]
     );
 }

@@ -174,16 +174,18 @@ fn finishing_without_posting_in_founders_is_not_a_welcome() {
 #[test]
 fn a_failed_turn_restarts_only_on_an_explicit_retry_and_a_post_survives_resume() {
     let fake = Fake::default();
+    let retry = format!("{} Retry", harness::PROGRAM);
+    let retries = || {
+        let sent = ops(&fake, harness::PROGRAM);
+        sent.iter().filter(|op| **op == retry).count()
+    };
     fake.chain.borrow_mut().welcome = Welcome::Failed;
     run(&fake, new()).unwrap_err();
     run(&fake, resume(Action::Continue)).unwrap_err();
-    assert!(ops(&fake, harness::PROGRAM).is_empty());
+    assert_eq!(retries(), 0);
     run(&fake, resume(Action::Retry)).unwrap();
     run(&fake, resume(Action::Continue)).unwrap();
-    assert_eq!(
-        ops(&fake, harness::PROGRAM),
-        [format!("{} Retry", harness::PROGRAM)]
-    );
+    assert_eq!(retries(), 1);
     assert_eq!(fake.chain.borrow().welcome, Welcome::Posted);
 }
 

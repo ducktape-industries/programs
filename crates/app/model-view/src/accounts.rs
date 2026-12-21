@@ -252,10 +252,10 @@ impl AccountsDraft {
     }
 
     fn choose(&mut self, chosen: Chosen, node: Option<Vec<u8>>) {
-        let changed = (&chosen, &node) != (&self.chosen, &self.node);
+        let shown = (self.offered().map(Chosen::of), self.chosen_node());
         self.chosen = chosen;
         self.node = node;
-        if changed {
+        if shown != (self.offered().map(Chosen::of), self.chosen_node()) {
             self.login = None;
             self.catching = None;
             self.pasted = TextField::default();

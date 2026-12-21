@@ -50,7 +50,7 @@ fn the_hosts_an_account_may_call_are_the_catalogs() {
 #[test]
 fn a_verifier_is_challenged_as_rfc_7636_says() {
     assert_eq!(
-        sign_in::challenge("dBjftJeZ4CVP-mJ92K9mR7JMMnGVvwhcj5QY4jw-GiBkpY"),
+        sign_in::challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
         "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     );
 }

@@ -355,13 +355,13 @@ fn signing_in_again_opens_the_form_on_that_account_and_its_node() {
 #[test]
 fn an_account_signed_in_again_moves_to_the_node_chosen() {
     let mut draft = draft(&[1, 2], Vec::new());
-    let again = account("chatgpt-31-1", "openai.31");
+    let again = account("chatgpt-31-1", "openai");
     draft.press(Press::Again(again), Some(15));
     draft.press(Press::Node(1), Some(15));
     let step = sent(draft.press(Press::Add, Some(15)));
     let begun = Step::Begin {
         chosen: chosen("openai", "chatgpt"),
-        to: to("openai.31", "chatgpt-31-1", 2),
+        to: to("openai", "chatgpt-31-1", 2),
     };
     assert_eq!(step, begun);
 }
