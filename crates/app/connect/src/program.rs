@@ -7,7 +7,7 @@ use ::program::{
 use halo_contract::Class;
 
 use crate::rules::{
-    act, approve, disconnect, issue, live, register_client, renew, request, revoke,
+    act, approve, disconnect, issue, live, reader, register_client, renew, request, revoke,
 };
 use crate::state::{CLIENTS, REQUESTS, TABLES};
 use crate::{LANE, Op, PROGRAM, Query, Reply, TokenView};
@@ -48,7 +48,10 @@ impl Program for Connect {
         match query {
             Query::Client { id } => Ok(Reply::Client(CLIENTS.get(ctx, &id)?)),
             Query::Request { id } => Ok(Reply::Request(REQUESTS.get(ctx, &id)?.map(Box::new))),
-            Query::Token { hash } => Ok(Reply::Token(live(ctx, &hash)?.map(TokenView::of))),
+            Query::Token { hash } => {
+                let asker = ctx.env().signer().unwrap_or_default();
+                Ok(Reply::Token(live(ctx, &hash, &asker)?.map(TokenView::of)))
+            }
         }
     }
 }
@@ -75,8 +78,13 @@ impl Awaiting for Connect {
                 target,
                 payload,
             } => act(ctx, token, resource, target, payload).await,
-            Op::Disconnect { account } => disconnect(&ctx, account),
+            Op::Disconnect { account } => disconnect(ctx, account).await,
             Op::Revoke { token } => revoke(&ctx, token),
+            Op::Reader {
+                token,
+                resource,
+                key,
+            } => reader(ctx, token, resource, key).await,
         }
     }
 }

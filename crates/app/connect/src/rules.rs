@@ -9,7 +9,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use identity_contract::{Account, Control, Script};
 
-use crate::state::{ATTEMPTS, CLIENTS, GENERATION, NEXT_CLIENT, NEXT_REQUEST, REQUESTS, TOKENS};
+use crate::state::{
+    ATTEMPTS, CLIENTS, GENERATION, NEXT_CLIENT, NEXT_REQUEST, READERS, REQUESTS, TOKENS,
+};
 use crate::{
     Agent, Asking, Client, ClientRow, Issuing, Op, RequestRow, RequestState, TokenRow, host_of,
 };
@@ -43,6 +45,42 @@ fn at_door(door: &[u8], node: &[u8]) -> Result<(), Error> {
     }
 }
 
+fn owner_of(ctx: &QueryCtx, door: &[u8]) -> Result<Option<AccountNumber>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let key = door.to_vec();
+    let asked = halo_contract::Query::Node { key };
+    match ctx.query(halo.clone(), &asked)? {
+        halo_contract::Reply::Node(node) => Ok(node.and_then(|node| node.owner)),
+        other => Err(unexpected_reply(&halo, "Node", &other)),
+    }
+}
+
+fn owned_by(ctx: &QueryCtx, door: &[u8], user: AccountNumber) -> Result<(), Error> {
+    let owns = owner_of(ctx, door)? == Some(user);
+    match owns {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "this node is not one account {user} owns: connect at a node of your own"
+        ))),
+    }
+}
+
+fn manager_of(ctx: &QueryCtx, number: AccountNumber) -> Result<AccountNumber, Error> {
+    match account(ctx, number)?.control {
+        Control::Program { manager, .. } => Ok(manager),
+        _ => Err(invalid(format!("account {number} is no agent account"))),
+    }
+}
+
+fn reads_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::ReadsAs { key: key.to_vec() };
+    match ctx.query(identity.clone(), &asked)? {
+        identity_contract::Reply::Number(number) => Ok(number),
+        other => Err(unexpected_reply(&identity, "ReadsAs", &other)),
+    }
+}
+
 fn verified(ctx: &QueryCtx, verifier: &str, challenge: &str) -> bool {
     let digest = ctx.sha256(verifier.as_bytes().to_vec());
     URL_SAFE_NO_PAD.encode(digest) == challenge
@@ -70,13 +108,33 @@ fn current(ctx: &QueryCtx, account: AccountNumber, generation: u64) -> Result<()
     }
 }
 
-pub(crate) fn live(ctx: &QueryCtx, hash: &[u8]) -> Result<Option<TokenRow>, Error> {
+pub(crate) fn live(ctx: &QueryCtx, hash: &[u8], door: &[u8]) -> Result<Option<TokenRow>, Error> {
     let Some(row) = TOKENS.get(ctx, &hash.to_vec())? else {
         return Ok(None);
     };
+    if row.door != door {
+        return Ok(None);
+    }
     let now = GENERATION.get(ctx, &row.account)?.unwrap_or(0);
-    let usable = !row.refresh && row.generation == now;
-    Ok(usable.then_some(row))
+    let current = !row.refresh && row.generation == now;
+    if !current {
+        return Ok(None);
+    }
+    let owned = owner_of(ctx, &row.door)? == Some(manager_of(ctx, row.account)?);
+    Ok(owned.then_some(row))
+}
+
+fn used(ctx: &QueryCtx, token: &[u8], resource: &str) -> Result<TokenRow, Error> {
+    let node = placed(ctx)?;
+    let Some(row) = live(ctx, token, &node)? else {
+        return Err(unauthorized(
+            "this node holds no live access token with this hash",
+        ));
+    };
+    if row.resource != resource {
+        return Err(unauthorized("the token was issued for another resource"));
+    }
+    Ok(row)
 }
 
 fn unused(ctx: &QueryCtx, access: &[u8], refresh: &[u8]) -> Result<(), Error> {
@@ -149,6 +207,7 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
         confirm,
         resource,
     } = asking;
+    owned_by(&ctx, &door, user)?;
     if challenge.is_empty() {
         return Err(invalid("a request carries its PKCE challenge"));
     }
@@ -434,21 +493,48 @@ pub(crate) async fn act(
     target: String,
     payload: Vec<u8>,
 ) -> Result<(), Error> {
-    let node = placed(&ctx)?;
-    let row =
-        live(&ctx, &token)?.ok_or_else(|| unauthorized("no live access token has this hash"))?;
-    at_door(&row.door, &node)?;
-    if row.resource != resource {
-        return Err(unauthorized("the token was issued for another resource"));
-    }
+    let row = used(&ctx, &token, &resource)?;
     let output = ctx.call_raw_as(row.account, target, payload).await?;
     ctx.set_return_data(output);
     Ok(())
 }
 
-pub(crate) fn disconnect(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
+pub(crate) async fn reader(
+    ctx: Ctx,
+    token: Vec<u8>,
+    resource: String,
+    key: Vec<u8>,
+) -> Result<(), Error> {
+    let row = used(&ctx, &token, &resource)?;
+    let read_as = reads_as(&ctx, &key)?;
+    if read_as == Some(row.account) {
+        return Ok(());
+    }
+    if let Some(other) = read_as {
+        return Err(already_exists(format!(
+            "this key reads as account {other}, not account {}",
+            row.account
+        )));
+    }
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let add = identity_contract::Op::AddReaderKey {
+        account: row.account,
+        scheme: ::program::Scheme::Ed25519,
+        key: key.clone(),
+        label: Some(format!("connect · {}", row.client)),
+    };
+    ctx.call_raw_as(row.account, identity, abi::encode(&add))
+        .await?;
+    READERS.insert(&ctx, &(row.account, key));
+    Ok(())
+}
+
+pub(crate) async fn disconnect(ctx: Ctx, number: AccountNumber) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
-    let Control::Program { manager, .. } = account(ctx, number)?.control else {
+    let Control::Program {
+        manager, script, ..
+    } = account(&ctx, number)?.control
+    else {
         return Err(invalid(format!("account {number} is no agent account")));
     };
     if manager != sender {
@@ -456,8 +542,22 @@ pub(crate) fn disconnect(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Err
             "only agent account {number}'s manager disconnects it"
         )));
     }
-    let next = GENERATION.get(ctx, &number)?.unwrap_or(0) + 1;
-    GENERATION.put(ctx, &number, &next);
+    let next = GENERATION.get(&ctx, &number)?.unwrap_or(0) + 1;
+    GENERATION.put(&ctx, &number, &next);
+    let runs = script.is_some_and(|script| script.calls == own(&ctx));
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    for (_, key) in READERS.scan(&ctx, READERS.prefix_of(&number))? {
+        READERS.remove(&ctx, &(number, key.clone()));
+        let held = runs && reads_as(&ctx, &key)? == Some(number);
+        if held {
+            let remove = identity_contract::Op::RemoveKey {
+                account: number,
+                key,
+            };
+            ctx.call_raw_as(number, identity.clone(), abi::encode(&remove))
+                .await?;
+        }
+    }
     Ok(())
 }
 

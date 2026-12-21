@@ -12,6 +12,8 @@ borsh = { workspace = true }
 # the network tools MCP serves, in the words every harness uses
 borsh-json = { path = "../../lib/borsh-json" }
 connect = { path = "../../app/connect" }
+# whom the door's own reader key reads as
+identity-contract = { path = "../../system/identity/contract" }
 # whether a connection's approval was declined
 approvals = { path = "../../app/approvals" }
 program = { path = "../../sdk/program" }

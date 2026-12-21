@@ -156,7 +156,7 @@ async fn call(ctx: &Ctx, session: &Session, params: Value) -> Result<Value, (i64
     })?;
     let ran = match called.name.as_str() {
         discover::SCHEMA => schema(ctx, called.arguments).await,
-        discover::QUERY => query(ctx, called.arguments).await,
+        discover::QUERY => query(ctx, session, called.arguments).await,
         discover::CALL => send(ctx, session, called.arguments).await,
         other => {
             let why = format!(
@@ -304,16 +304,35 @@ struct QueryArgs {
     query: Value,
 }
 
-async fn query(ctx: &Ctx, arguments: Value) -> Result<Value, String> {
+async fn query(ctx: &Ctx, session: &Session, arguments: Value) -> Result<Value, String> {
     let asked: QueryArgs = args(discover::QUERY, arguments)?;
     let interface = one(ctx, &asked.program).await?.interface?;
     let request = interface
         .encode_query(&spoken(&asked.query))
         .map_err(|fault| fault.to_string())?;
-    let answer = hosted::asked(ctx, &asked.program, request)
+    let reader = reader(ctx, session).await?;
+    let answer = hosted::asked_as(ctx, &reader, &asked.program, request)
         .await
         .map_err(said)?;
     Ok(discover::replied(&interface, &answer))
+}
+
+async fn reader(ctx: &Ctx, session: &Session) -> Result<String, String> {
+    let name = format!("reader-{}", session.account);
+    let key = hosted::key(ctx, &name).await.map_err(said)?;
+    let read_as = hosted::reads_as(ctx, key.clone()).await.map_err(said)?;
+    if read_as == Some(session.account) {
+        return Ok(name);
+    }
+    let made = Op::Reader {
+        token: session.token.clone(),
+        resource: session.resource.clone(),
+        key,
+    };
+    hosted::land(ctx, &made)
+        .await
+        .map_err(|error| format!("rejected {}: {}", error.code, error.message))?;
+    Ok(name)
 }
 
 #[derive(Deserialize)]

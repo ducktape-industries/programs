@@ -265,6 +265,11 @@
               7,
               "Revoke",
               "Op__Revoke"
+            ],
+            [
+              8,
+              "Reader",
+              "Op__Reader"
             ]
           ]
         }
@@ -334,6 +339,29 @@
           "fields": {
             "unnamed_fields": [
               "Issuing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Reader",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "Vec<u8>"
+              ],
+              [
+                "resource",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ]
             ]
           }
         }
@@ -846,6 +874,10 @@
               [
                 "g/",
                 "u64"
+              ],
+              [
+                "d/",
+                "()"
               ]
             ]
           }

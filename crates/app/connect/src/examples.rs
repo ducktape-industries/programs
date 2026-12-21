@@ -79,6 +79,14 @@ pub(crate) fn revoke() -> Op {
     Op::Revoke { token: hash(2) }
 }
 
+pub(crate) fn reader() -> Op {
+    Op::Reader {
+        token: hash(2),
+        resource: RESOURCE.into(),
+        key: vec![5; 32],
+    }
+}
+
 pub(crate) fn client() -> Query {
     Query::Client { id: CLIENT.into() }
 }

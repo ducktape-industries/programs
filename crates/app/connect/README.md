@@ -18,7 +18,7 @@ connect keeps only which token hash connects which account, for which client and
 
 - identity owns the account: who manages it, whether it is active, and whether its script calls connect. The kernel lets connect act as an account only while identity's `Runs` says connect runs it, so suspending the account or changing its script stops every connection at once.
 - approvals owns the person's answer. approvals sends no op: the person runs `Approve` themselves, so its sender is the person.
-- halo says which nodes place connect; connect records which of them took each request. That node alone issues, refreshes, revokes and acts with the request's code and tokens, so a hash read from a public frame is no credential to any other node, and an owner who places connect on their own node reaches only the connections people made at its door.
+- halo says which nodes place connect; connect records which of them took each request. That node alone issues, refreshes, revokes and acts with the request's code and tokens, so a hash read from a public frame is no credential to any other node, and a node takes a request only from a person halo names as its owner, and its tokens are live only while that owner manages the account: each person connects at a door of their own. That node alone keeps the key its door reads with, a reader key of the account (identity `AddReaderKey`, which identity's `ReadsAs` answers as the account), so the door reads as the account and never as the node.
 
 Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and every op names a token by its hash, because frames are public. A token has no expiry: revoking it, or disconnecting its account, is immediate on chain. Refresh tokens exist because some products require them.
 
@@ -29,12 +29,13 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 | Op | Who may call it | What it checks |
 |---|---|---|
 | `RegisterClient` | a node that places connect | halo `SlotOf` for the signing key; at least one redirect URI |
-| `Request` | a node that places connect | the client is registered, or its metadata document came with the request; the redirect URI is one of the client's; a PKCE challenge; a sign-in already asked only while its request waits, from the node that took it, for the same user and redirect URI |
+| `Request` | a node that places connect | the client is registered, or its metadata document came with the request; the redirect URI is one of the client's; a PKCE challenge; a sign-in already asked only while its request waits, from the node that took it, for the same user and redirect URI; halo names the user as the node's owner |
 | `Approve` | the request's user | the request waits; for an existing account, the user manages it and its script calls connect |
 | `Issue` | the node that took the request | the request is approved; code hash, client and redirect URI are the request's; the verifier's base64url SHA-256 is its challenge, computed on chain; its generation is current; the token hashes are new |
 | `Refresh` | the node that took the request | a live refresh token of the same client, of the current generation |
-| `Act` | the node that took the request | a live access token, issued for the same resource address |
-| `Disconnect` | the account's manager, as identity says at that block | the account is a program account |
+| `Act` | the node that took the request | a live access token of this node (its door the signing node, its generation current and the node's owner managing its account), issued for the same resource address |
+| `Reader` | the node that took the request | as `Act`; a key identity reads as another account is refused, one it reads as this account changes nothing |
+| `Disconnect` | the account's manager, as identity says at that block | the account is a program account; while connect runs it, each reader key a door made for it that identity still reads as it goes |
 | `Revoke` | the node that took the request | a token no longer held is revoked already |
 
 ## Rows
@@ -44,6 +45,7 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 - `t/` token hash → `TokenRow { account, client, resource, generation, refresh, partner, door }`: each token names the other of its pair, so revoking one drops both.
 - `a/` (client, PKCE challenge) → the request that sign-in made, so the page sent twice asks again instead of making a second request.
 - `g/` account → its generation, which `Disconnect` bumps.
+- `d/` (account, key): each reader key a door made for the account, which `Disconnect` takes away.
 
 ## The door
 
@@ -55,14 +57,15 @@ The node code (`crates/halo-extension-connect/halo`) answers plain HTTP on halo'
 - `GET /authorize`, `POST /authorize`, `GET /authorize/continue`: the page above. Nothing waits on a timer: Continue reads the request as it stands.
 - `POST /token`: the `authorization_code` and `refresh_token` grants.
 - `POST /revoke`: token revocation.
-- `POST /mcp`: MCP's JSON-RPC, one message a request, answered as JSON, with `network_schema`, `network_query` and `network_call`. Without a live token it answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`. Queries run at the node's head as the node; every op is `Act`, as the connected account.
+- `POST /mcp`: MCP's JSON-RPC, one message a request, answered as JSON, with `network_schema`, `network_query` and `network_call`. Without a live token it answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`. Queries run at the node's head as the connected account: the door keeps one Ed25519 key for each account (secrets `Key`, named `reader-<account>`), lands `Reader` when identity does not read it as the account yet, and asks with `query.as`. Its own reads (tokens, the roster, code) are the node's. `Token` answers a token only to the node that took its request, so a node holding another door's reader key cannot read with that door's tokens. Every op is `Act`, as the connected account.
 
 ## Serving it
 
-A node owner places connect with the grants `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness) and `Http` (client metadata documents). Cloud agent products need the door at a public HTTPS address, such as a tunnel to the node; a tunnel that passes `X-Forwarded-Host` and `X-Forwarded-Proto` names the public address. A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
+A person places connect on a node of their own, the one they connect at, with the grants `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness, and the keys its door reads with) and `Http` (client metadata documents). Cloud agent products need the door at a public HTTPS address, such as a tunnel to the node; a tunnel that passes `X-Forwarded-Host` and `X-Forwarded-Proto` names the public address. A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
 
 ## Not handled
 
 - A connection's ops are not scoped beyond the account: the account's write lists bound what it may do.
 - A connection reads nothing sealed to the account, which holds no key.
+- An account whose script stops calling connect keeps the reader keys its doors made, since `Disconnect` can no longer act as it; its manager takes them away with identity `RemoveKey`. Its tokens stop at once all the same.
 - `/register` and `/authorize` are open to anyone who reaches the door, so anyone may make the node land registrations and approval asks to a named account; nothing limits their rate.

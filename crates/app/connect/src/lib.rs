@@ -132,7 +132,7 @@ pub fn host_of(url: &str) -> Option<&str> {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How an outside AI agent product (Claude, ChatGPT or any other that speaks remote MCP with OAuth) works on this network as an agent account of its own, which a person approved once. A node that places connect serves the OAuth endpoints and MCP at its HTTP door on lane ducktape-industries/connect/mcp: it registers the product, asks the person through approvals, and issues tokens whose hashes this program keeps. Each request and its code and tokens belong to the node that took the request: no other node may use them, so a hash read from a public frame is no credential. The person approves the request themselves, which makes the agent account (or reuses one they manage) with connect as its script, so connect alone acts as it, and only with a live token. The account's manager disconnects it, voiding every token and unused code at once. A person's connections are identity's Managed accounts whose script calls connect."
+    "How an outside AI agent product (Claude, ChatGPT or any other that speaks remote MCP with OAuth) works on this network as an agent account of its own, which a person approved once. A node that places connect serves the OAuth endpoints and MCP at its HTTP door on lane ducktape-industries/connect/mcp: it registers the product, asks the person through approvals, and issues tokens whose hashes this program keeps. Each request and its code and tokens belong to the node that took the request: no other node may use them, so a hash read from a public frame is no credential, and a node takes a request only from a person who owns it and uses its tokens only while its owner manages the account. The door reads as the connected account by a reader key the node keeps, never as the node. The person approves the request themselves, which makes the agent account (or reuses one they manage) with connect as its script, so connect alone acts as it, and only with a live token. The account's manager disconnects it, voiding every token and unused code at once. A person's connections are identity's Managed accounts whose script calls connect."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -142,7 +142,7 @@ pub enum Op {
         name: String,
         redirect_uris: Vec<String>,
     } = 0,
-    #[tool_op(description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. Asks the user through approvals to run approve, naming the client's verified host and the confirm code the page shows. One sign-in (client and PKCE challenge) makes one request: asked again while its request waits, from the same node, user and redirect URI, it withdraws that request's approval and asks anew with the new code and confirm code under the same number; once answered, it is refused. Returns the request's number.", returns = u64, example = crate::examples::request)]
+    #[tool_op(description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. Asks the user through approvals to run approve, naming the client's verified host and the confirm code the page shows. One sign-in (client and PKCE challenge) makes one request: asked again while its request waits, from the same node, user and redirect URI, it withdraws that request's approval and asks anew with the new code and confirm code under the same number; once answered, it is refused. The node must be one the user owns, as halo says. Returns the request's number.", returns = u64, example = crate::examples::request)]
     Request(Asking) = 1,
     #[tool_op(description = "The request's user only, from the approvals link: approve connection request id. A new agent is made with connect as its script and handed to the user as its manager; an existing one must be the user's own with connect as its script. Returns the agent account.", returns = AccountNumber, example = crate::examples::approve)]
     Approve { id: u64 } = 2,
@@ -155,17 +155,23 @@ pub enum Op {
         access: Vec<u8>,
         new_refresh: Vec<u8>,
     } = 4,
-    #[tool_op(description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash) connects, for the resource it was issued to. Its output is the target's own.", example = crate::examples::act)]
+    #[tool_op(description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash, live while that node's owner manages the account) connects, for the resource it was issued to. Its output is the target's own.", example = crate::examples::act)]
     Act {
         token: Vec<u8>,
         resource: String,
         target: String,
         payload: Vec<u8>,
     } = 5,
-    #[tool_op(description = "The account's manager, as identity says at this block: disconnect an agent account, voiding every token and unused code issued for it; the account and its script stay, so connecting again reuses it.", example = crate::examples::disconnect)]
+    #[tool_op(description = "The account's manager, as identity says at this block: disconnect an agent account, voiding every token and unused code issued for it and, while connect runs the account, taking away each reader key a door made for it; the account and its script stay, so connecting again reuses it.", example = crate::examples::disconnect)]
     Disconnect { account: AccountNumber } = 6,
     #[tool_op(description = "From the node that took the connection's request only: revoke a token by its hash, with the other token of its pair; a token no longer held is revoked already.", example = crate::examples::revoke)]
     Revoke { token: Vec<u8> } = 7,
+    #[tool_op(description = "From the node that took the connection's request only: make key, the door's own Ed25519 key for the account a live access token (by its hash) connects, a reader key of that account (identity AddReaderKey, as the account), so the door's queries read as the account and never as the node. A key identity already reads as the account changes nothing; one it reads as another account is refused.", example = crate::examples::reader)]
+    Reader {
+        token: Vec<u8>,
+        resource: String,
+        key: Vec<u8>,
+    } = 8,
 }
 
 #[derive(
@@ -193,7 +199,7 @@ pub enum Query {
     Request { id: u64 } = 1,
     #[ask(Reply::Token(Option<TokenView>))]
     #[reads(TOKENS, GENERATION)]
-    #[tool_query(description = "The account, client and resource a live access token connects, by the token's SHA-256 hash; null for a refresh token, a revoked one, or one its account's disconnect voided.", example = crate::examples::token)]
+    #[tool_query(description = "The account, client and resource a live access token connects, by the token's SHA-256 hash, asked by the node that took its request; null for a refresh token, a revoked one, one its account's disconnect voided, or any token another node or an unsigned query asks for.", example = crate::examples::token)]
     Token { hash: Vec<u8> } = 2,
 }
 
@@ -246,6 +252,10 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("agent", Value::Account(*account))],
         ),
         Op::Revoke { .. } => ("Revoke a connection token".to_owned(), Vec::new()),
+        Op::Reader { .. } => (
+            "Let a connection's door read as its agent".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
