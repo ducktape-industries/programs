@@ -63,7 +63,7 @@ pub(super) fn screen(
                         .font_weight(FontWeight::MEDIUM)
                         .child(title.clone())
                         .when(matches!(door.stage, DoorStage::Waiting), |line| {
-                            design::in_progress_after(line, title, theme)
+                            design::dots_after(line, title, theme)
                         }),
                 )
                 .when(!line.is_empty(), |caller| {

@@ -499,7 +499,7 @@ fn submit(
         .aria_disabled(busy)
         .when(busy, |b| {
             let b = b.opacity(0.5).tab_stop(false).aria_busy(true);
-            design::in_progress_after(b, busy_label.to_owned(), theme)
+            design::spinner_after(b, busy_label.to_owned(), theme)
         })
         .when(!busy, |b| b.on_click(pressed))
 }

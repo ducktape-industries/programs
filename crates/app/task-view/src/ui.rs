@@ -47,7 +47,7 @@ pub(crate) fn quiet_line(text: &'static str, theme: &Theme) -> Div {
 const READING: &str = "Reading";
 
 pub(crate) fn reading_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
-    design::in_progress_after(quiet_line(READING, theme).id(id), READING, theme)
+    design::spinner_after(quiet_line(READING, theme).id(id), READING, theme)
 }
 
 pub(crate) fn more_button(

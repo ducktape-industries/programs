@@ -21,7 +21,7 @@
 //! - a sheet: [`sheet`], [`sheet_head`], [`sheet_title`], [`sheet_row`],
 //!   [`SHEET_INSET`]
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
-//! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`in_progress`]
+//! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
 //! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
@@ -54,7 +54,8 @@ pub use chart::{
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
 pub use motion::{
-    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, appears, appears_in_turn, changes, pulses, reorders,
+    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, TURN, appears, appears_in_turn, changes, pulses,
+    reorders, turns,
 };
 pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
@@ -64,7 +65,8 @@ pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
 };
 pub use progress::{
-    IN_PROGRESS_STEP_MS, in_progress, in_progress_after, in_progress_toned, waiting,
+    DOT_STEP_MS, LOADING_CIRCLE, dots, dots_after, dots_toned, spinner, spinner_after,
+    spinner_toned, waiting,
 };
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
@@ -609,7 +611,7 @@ where
                 .child(self.label.clone()),
         )
         .when(self.busy, |row| {
-            row.child(in_progress_toned("busy", self.label, words))
+            row.child(spinner_toned("busy", self.label, words))
         })
         .children(self.hint.map(|hint| {
             div()
@@ -1632,7 +1634,7 @@ where
             return element.aria_disabled(true).when(self.busy, |element| {
                 element
                     .aria_busy(true)
-                    .child(in_progress_toned("busy", self.label, words))
+                    .child(spinner_toned("busy", self.label, words))
             });
         }
         element = match (self.kind, selected) {
@@ -1713,7 +1715,7 @@ where
             .when_some(ground, |button, ground| button.bg(ground))
             .child(label.clone())
             .when(busy, |button| {
-                button.child(in_progress_toned("busy", label.clone(), tone))
+                button.child(spinner_toned("busy", label.clone(), tone))
             });
         let press = ButtonPress {
             selected,

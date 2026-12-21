@@ -1,26 +1,76 @@
-//! The in-progress mark: three dots and no picture, each dot lit in turn by a repeating motion of
-//! one step per dot that starts one step after the dot before it.
+//! Each wait's mark: the loading circle, the loader-circle glyph turning once per beat on a repeat,
+//! and three dots, each lit in turn by a repeating motion of one step per dot.
 use super::*;
 use crate::wire;
 
+fn repeat(node: &wire::Node) -> &wire::Leg {
+    node.interactivity()
+        .and_then(|interactivity| interactivity.motion.as_ref())
+        .and_then(|motion| motion.repeat.as_ref())
+        .expect("a repeating mark")
+}
+
+fn glyph(node: &wire::Node) -> &str {
+    match &node.children()[0] {
+        wire::Node::Svg {
+            source: wire::SvgSource::Asset(path),
+            ..
+        } => path,
+        _ => panic!("the circle is a glyph"),
+    }
+}
+
 #[test]
-fn the_mark_is_three_dots_each_lit_in_turn_by_a_stepped_repeat() {
+fn the_loading_circle_is_the_loader_circle_glyph_turning_once_each_beat() {
+    let theme = Theme::light();
+    let (mark, _, _) =
+        crate::testing::lower(|_: &mut Context<()>| spinner("spinner", "Reading", &theme));
+    assert_eq!(glyph(&mark), format!("icons/{LOADING_CIRCLE}.svg"));
+    let turn = repeat(&mark);
+    assert_eq!(turn.pose.rotate_turns, Some(1.));
+    assert_eq!(turn.timing, TURN);
+    assert!(!turn.alternate, "it turns one way, never back");
+}
+
+#[test]
+fn a_line_waiting_keeps_its_words_and_turns_the_circle_after_them() {
+    let theme = Theme::light();
+    let (line, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+        spinner_after(div().id("saving").child("Saving"), "Saving", &theme)
+    });
+    let children = line.children();
+    assert_eq!(children.len(), 2);
+    assert!(
+        matches!(&children[0], wire::Node::Text(_)),
+        "the words come first"
+    );
+    assert_eq!(repeat(&children[1]).pose.rotate_turns, Some(1.));
+}
+
+#[test]
+fn a_pane_waiting_is_a_status_whose_circle_follows_its_words() {
+    let theme = Theme::light();
+    let (line, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+        waiting("reading", "Reading the canvases", &theme)
+    });
+    let children = line.children();
+    assert!(matches!(&children[0], wire::Node::Text(_)));
+    assert_eq!(glyph(&children[1]), format!("icons/{LOADING_CIRCLE}.svg"));
+}
+
+#[test]
+fn the_dots_are_three_each_lit_in_turn_by_a_stepped_repeat() {
     let theme = Theme::light();
     let (mark, styles, _) =
-        crate::testing::lower(|_: &mut Context<()>| in_progress("dots", "Sending", &theme));
-    assert!(!matches!(mark, wire::Node::Image { .. }), "no picture");
+        crate::testing::lower(|_: &mut Context<()>| dots("dots", "Sending", &theme));
     let dots = mark.children();
     assert_eq!(dots.len(), 3);
     for (place, dot) in dots.iter().enumerate() {
-        assert!(!matches!(dot, wire::Node::Image { .. }), "no picture");
-        let repeat = dot
-            .interactivity()
-            .and_then(|interactivity| interactivity.motion.as_ref())
-            .and_then(|motion| motion.repeat.as_ref())
-            .expect("each dot repeats");
+        assert!(!matches!(dot, wire::Node::Svg { .. }), "no glyph");
+        let repeat = repeat(dot);
         assert_eq!(repeat.timing.curve.steps, Some(3));
-        assert_eq!(repeat.timing.duration_ms, 3 * IN_PROGRESS_STEP_MS);
-        assert_eq!(repeat.timing.delay_ms, place as u32 * IN_PROGRESS_STEP_MS);
+        assert_eq!(repeat.timing.duration_ms, 3 * DOT_STEP_MS);
+        assert_eq!(repeat.timing.delay_ms, place as u32 * DOT_STEP_MS);
         assert!(!repeat.alternate);
         assert_eq!(
             styles[dot.style().expect("a styled dot")].background,
@@ -32,38 +82,19 @@ fn the_mark_is_three_dots_each_lit_in_turn_by_a_stepped_repeat() {
 }
 
 #[test]
-fn a_line_in_progress_keeps_its_words_and_sets_the_mark_after_them() {
-    let theme = Theme::light();
-    let (line, _, _) = crate::testing::lower(|_: &mut Context<()>| {
-        in_progress_after(div().id("saving").child("Saving"), "Saving", &theme)
-    });
-    let children = line.children();
-    assert_eq!(children.len(), 2);
-    assert!(
-        matches!(&children[0], wire::Node::Text(_)),
-        "the words come first"
-    );
-    assert_eq!(
-        children[1].children().len(),
-        3,
-        "the mark follows the words"
-    );
-}
-
-#[test]
-fn two_lines_in_progress_under_one_parent_file_each_mark_under_its_own_line() {
+fn two_lines_waiting_under_one_parent_file_each_mark_under_its_own_line() {
     let theme = Theme::light();
     let (parent, _, _) = crate::testing::lower(|_: &mut Context<()>| {
         div()
             .id("sections")
-            .child(in_progress_after(
+            .child(spinner_after(
                 div().id("active").child("Reading"),
                 "Reading",
                 &theme,
             ))
-            .child(in_progress_after(
-                div().id("waiting").child("Reading"),
-                "Reading",
+            .child(dots_after(
+                div().id("waiting").child("Sending"),
+                "Sending",
                 &theme,
             ))
     });
@@ -71,22 +102,16 @@ fn two_lines_in_progress_under_one_parent_file_each_mark_under_its_own_line() {
 }
 
 #[test]
-fn a_toned_mark_lights_its_dots_in_the_tone_it_is_given() {
+fn toned_dots_light_in_the_tone_they_are_given() {
     let white = gpui::white();
-    let (mark, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
-        in_progress_toned("dots", "Reconnecting", white)
-    });
+    let (mark, styles, _) =
+        crate::testing::lower(|_: &mut Context<()>| dots_toned("dots", "Ringing", white));
     for dot in mark.children() {
         let lit = styles[dot.style().expect("a styled dot")]
             .background
             .clone();
         assert_eq!(lit, Some(white.into()));
-        let repeat = dot
-            .interactivity()
-            .and_then(|interactivity| interactivity.motion.as_ref())
-            .and_then(|motion| motion.repeat.as_ref())
-            .expect("each dot repeats");
-        let unlit = repeat
+        let unlit = repeat(dot)
             .pose
             .style
             .and_then(|style| styles[style].background.clone());

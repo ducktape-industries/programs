@@ -166,7 +166,7 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
                 .items_center()
                 .gap(design::space::XS)
                 .child(words::OPENING_CAMERA)
-                .child(design::in_progress_toned(
+                .child(design::spinner_toned(
                     "opening",
                     words::OPENING_CAMERA,
                     white(),

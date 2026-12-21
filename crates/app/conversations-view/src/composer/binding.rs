@@ -693,7 +693,7 @@ pub(crate) fn chips<V: 'static>(
                     .text_color(tone)
                     .child(status.clone());
                 match waits {
-                    true => design::in_progress_after(line, status, &theme),
+                    true => design::spinner_after(line, status, &theme),
                     false => line,
                 }
             });

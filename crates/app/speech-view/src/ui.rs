@@ -28,13 +28,13 @@ fn stage_status(voice: &Voice, theme: &Theme) -> Stateful<Div> {
     };
     let status = design::status("voice-state", word.clone(), tone, theme);
     match waits {
-        true => design::in_progress_after(status, word, theme),
+        true => design::spinner_after(status, word, theme),
         false => status,
     }
 }
 
 fn doing(word: &'static str, theme: &Theme) -> AnyElement {
-    design::in_progress_after(div().id(word).child(word), word, theme).into_any_element()
+    design::dots_after(div().id(word).child(word), word, theme).into_any_element()
 }
 
 fn live_line(voice: &Voice) -> String {

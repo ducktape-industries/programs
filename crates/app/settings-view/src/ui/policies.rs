@@ -54,7 +54,7 @@ pub(crate) fn pane(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let line = line("settings/policies/loading", READING, ladder, theme);
-            design::in_progress_after(line, READING, theme).into_any_element()
+            design::spinner_after(line, READING, theme).into_any_element()
         }
     }
 }
@@ -516,7 +516,7 @@ fn items(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         Loadable::Failed(refusal) => design::sentence(refusal),
         Loadable::Idle | Loadable::Loading(_) => {
             let line = note(COUNTING, theme.foreground, ladder).id("items");
-            return design::in_progress_after(line, COUNTING, theme);
+            return design::spinner_after(line, COUNTING, theme);
         }
     };
     note(said, theme.foreground, ladder).id("items")
@@ -622,7 +622,7 @@ fn switch(
                 ))
                 .when(busy, |about| {
                     let line = note(words::WORKING, theme.muted, ladder).id("working");
-                    about.child(design::in_progress_after(line, words::WORKING, theme))
+                    about.child(design::spinner_after(line, words::WORKING, theme))
                 }),
         )
         .children(targets)

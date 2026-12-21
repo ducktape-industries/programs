@@ -19,7 +19,7 @@ place. Delivery is one state machine whatever program keeps the place: the view 
 program to decide it. Every conversation, a chat room as much as a Pages block, marks a pending
 post beside it, never under it, so nothing below moves while the mark comes and goes. While the
 post is under way (sent, its files uploading, or its outcome still being checked) the view SDK's
-in-progress mark (`design::in_progress`) sits beside its time, or in the face column of a post
+three dots (`design::dots`, someone's work under way that holds nothing of the reader's) sit beside its time, or in the face column of a post
 that continues its author's run, where an embedder's own delivery mark sits. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent, with the reason as its hint, and
 offers Send again (or Attach the file again) and Discard.

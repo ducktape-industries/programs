@@ -159,7 +159,7 @@ impl Quickchats {
                                 }
                                 None => div()
                                     .px(design::space::MD)
-                                    .child(design::in_progress_after(
+                                    .child(design::spinner_after(
                                         design::quiet(words::READING, &theme).id("reading"),
                                         words::READING,
                                         &theme,

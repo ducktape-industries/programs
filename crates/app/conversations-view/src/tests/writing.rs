@@ -145,7 +145,7 @@ fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
 }
 
 #[test]
-fn a_post_being_sent_shows_the_in_progress_mark_until_its_row_settles() {
+fn a_post_being_sent_shows_three_dots_until_its_row_settles() {
     for (at, phone) in places_on_each_device() {
         let (mut cx, view, talk) = opened_at(&at);
         cx.simulate_touch(phone);

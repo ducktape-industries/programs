@@ -130,8 +130,8 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
         .items_center()
         .gap(view::design::space::XS)
         .child(words::LOADING_OLDER)
-        .child(view::design::in_progress(
-            "dots",
+        .child(view::design::spinner(
+            "spinner",
             words::LOADING_OLDER,
             theme,
         ));

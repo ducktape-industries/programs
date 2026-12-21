@@ -210,7 +210,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
                     let line = div()
                         .id("explorer-transactions-reading")
                         .child(aside(count.clone()));
-                    design::in_progress_after(line, count, &k.theme).into_any_element()
+                    design::spinner_after(line, count, &k.theme).into_any_element()
                 }
                 false => aside(count),
             }),

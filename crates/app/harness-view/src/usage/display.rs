@@ -1089,7 +1089,7 @@ pub(crate) fn metrics(
         .filter(|data| Some(data.interval) == state.interval);
     let Some(data) = data else {
         return body
-            .child(design::in_progress_after(
+            .child(design::spinner_after(
                 caption("Reading the selected range", theme).id("range-reading"),
                 "Reading the selected range",
                 theme,
@@ -1343,7 +1343,7 @@ pub(crate) fn calls(
         .filter(|calls| calls.filter == state.filter);
     let Some(calls) = calls else {
         return body
-            .child(design::in_progress_after(
+            .child(design::spinner_after(
                 caption("Reading the calls", theme).id("calls-reading"),
                 "Reading the calls",
                 theme,

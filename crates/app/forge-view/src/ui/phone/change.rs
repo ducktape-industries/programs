@@ -610,7 +610,7 @@ fn merge_gate(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElemen
     let strip = parts::notice(id("forge-merge-block"), said, Tone::Warning, ladder, theme);
     Some(match comparing {
         true => strip
-            .child(design::in_progress("comparing", said, theme))
+            .child(design::spinner("comparing", said, theme))
             .into_any_element(),
         false => strip.into_any_element(),
     })
@@ -1029,7 +1029,7 @@ fn merge_status(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement
     });
     let said = match comparison {
         Some(_) => div().id("mergeability").child(word),
-        None => design::in_progress_after(div().id("mergeability").child(word), word, theme),
+        None => design::spinner_after(div().id("mergeability").child(word), word, theme),
     };
     std::iter::once(parts::key_value("Mergeability", said, ladder, theme))
         .chain(distance)

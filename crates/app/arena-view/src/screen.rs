@@ -158,7 +158,7 @@ impl Render for Pulse {
                 .text_color(t.success);
             let standing = match score {
                 Some(score) => standing.child(score),
-                None => design::in_progress_after(standing.child("Joining"), "Joining", &t),
+                None => design::spinner_after(standing.child("Joining"), "Joining", &t),
             };
             bar = bar
                 .child(standing)
@@ -207,7 +207,7 @@ impl Render for Pulse {
             let (title, action) = match self.prompt() {
                 Prompt::Says(title, action) => (div().id("prompt").child(title), action),
                 Prompt::Waits(title) => (
-                    design::in_progress_after(div().id("prompt").child(title), title, &t),
+                    design::spinner_after(div().id("prompt").child(title), title, &t),
                     None,
                 ),
             };

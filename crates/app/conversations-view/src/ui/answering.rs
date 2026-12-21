@@ -33,7 +33,7 @@ pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful
         .aria_label(said.clone())
         .text_color(theme.muted)
         .child(said.clone());
-    Some(design::in_progress_after(mark, said, theme))
+    Some(design::dots_after(mark, said, theme))
 }
 
 pub(crate) fn row(
@@ -48,7 +48,7 @@ pub(crate) fn row(
     let doing = words::TYPING;
     let label = format!("{name} {doing}");
     let key = format!("chat-{}", answering_key(draft));
-    let typing = design::in_progress_after(
+    let typing = design::dots_after(
         div()
             .id("typing")
             .text_type(ladder.caption)

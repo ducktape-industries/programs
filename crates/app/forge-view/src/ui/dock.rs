@@ -176,7 +176,7 @@ fn merge_status(forge: &Forge, theme: &Theme) -> Stateful<Div> {
         .child(verdict);
     let said = match comparison {
         Some(_) => said,
-        None => design::in_progress_after(said, verdict, theme),
+        None => design::spinner_after(said, verdict, theme),
     };
     section = section.child(fact("Mergeability", said, theme));
     if let Some(comparison) = comparison {

@@ -510,11 +510,7 @@ fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
                 true => theme.foreground,
                 false => white(),
             };
-            chip.child(design::in_progress_toned(
-                "opening",
-                words::OPENING_CAMERA,
-                lit,
-            ))
+            chip.child(design::spinner_toned("opening", words::OPENING_CAMERA, lit))
         })
         .when(mirrored && !opening, |chip| {
             chip.child(
@@ -776,7 +772,7 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
                     .child(view.countdown()),
             )
             .into_any_element(),
-        (Playback::Playing, true) => design::in_progress_after(
+        (Playback::Playing, true) => design::dots_after(
             div()
                 .id("huddle-playback-line")
                 .child(caption(words::PLAYING_BACK, theme)),
@@ -2109,7 +2105,7 @@ fn menu_row(
                 .child(row.name.clone()),
         )
         .when(row.listing, |line| {
-            line.child(design::in_progress("listing", row.name.clone(), &theme))
+            line.child(design::spinner("listing", row.name.clone(), &theme))
         })
         .children(row.twin.clone().map(|id| {
             div()

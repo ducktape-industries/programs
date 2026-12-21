@@ -397,11 +397,11 @@ impl Sketches {
         let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
         if q.loading.is_some() {
             let line = div().id("finding-agents").child("Finding agents");
-            body = body.child(design::in_progress_after(line, "Finding agents", &k.t));
+            body = body.child(design::spinner_after(line, "Finding agents", &k.t));
         }
         if !q.basis.waiting.is_empty() {
             let line = div().id("saving-selection").child("Saving selection");
-            body = body.child(design::in_progress_after(line, "Saving selection", &k.t));
+            body = body.child(design::spinner_after(line, "Saving selection", &k.t));
         }
         if let Some(error) = &q.fault {
             body = body.child(div().text_color(k.t.danger).child(error.clone()));
@@ -452,7 +452,7 @@ impl Sketches {
         match waits {
             true => {
                 let line = div().id("send-waiting").child(send);
-                body.child(design::in_progress_after(line, label, &k.t))
+                body.child(design::spinner_after(line, label, &k.t))
             }
             false => body.child(send),
         }

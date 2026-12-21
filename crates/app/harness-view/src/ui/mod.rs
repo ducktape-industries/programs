@@ -116,7 +116,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
                         .items_center()
                         .gap(space::XS)
                         .child(doing.clone())
-                        .child(design::in_progress("agents-doing-dots", doing, &theme)),
+                        .child(design::spinner("agents-doing-spinner", doing, &theme)),
                 )
                 .child(caption("sent · waiting for the block", &theme))
         }))

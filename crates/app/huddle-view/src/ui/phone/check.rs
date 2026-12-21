@@ -320,7 +320,7 @@ fn record(
                 .font_family(design::fonts::FAMILY_MONO)
                 .child(view.countdown()),
         ),
-        Playback::Playing if !view.muted => design::in_progress_after(under, line, theme),
+        Playback::Playing if !view.muted => design::dots_after(under, line, theme),
         _ => under,
     };
     let row = design::row("huddle-record", ladder, theme)

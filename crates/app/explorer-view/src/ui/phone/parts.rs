@@ -598,7 +598,7 @@ fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
     .text_color(k.theme.faint)
     .gap(space::XS)
     .child(words::READING_TX)
-    .child(design::in_progress("dots", words::READING_TX, &k.theme))
+    .child(design::spinner("spinner", words::READING_TX, &k.theme))
 }
 
 pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -> Stateful<Div> {

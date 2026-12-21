@@ -93,7 +93,7 @@ fn create_button(
         .aria_disabled(!enabled)
         .child(label);
     let button = match create.busy {
-        true => design::in_progress_after(button.aria_busy(true), label, theme),
+        true => design::spinner_after(button.aria_busy(true), label, theme),
         false => button,
     };
     match enabled {

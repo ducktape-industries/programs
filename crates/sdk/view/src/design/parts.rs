@@ -130,7 +130,7 @@ impl IntoElement for Figure {
                     .text_color(theme.muted)
                     .child(note.clone());
                 match self.waiting {
-                    true => super::in_progress_after(line, note, &theme),
+                    true => super::spinner_after(line, note, &theme),
                     false => line,
                 }
             }))

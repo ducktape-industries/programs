@@ -34,7 +34,7 @@ pub(super) fn transactions(
             let line = div()
                 .id("explorer-transactions-reading")
                 .child(caption(counted.clone(), theme));
-            design::in_progress_after(line, counted, theme).into_any_element()
+            design::spinner_after(line, counted, theme).into_any_element()
         }
         false => caption(counted, theme),
     };

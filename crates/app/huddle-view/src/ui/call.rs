@@ -56,7 +56,7 @@ pub(super) fn network_row(
         .child(design::icon(glyph, design::rem(12.)))
         .child(div().min_w(px(0.)).truncate().child(line.clone()))
         .when(waits, |row| {
-            row.child(design::in_progress_toned("waiting", line, theme.warning))
+            row.child(design::spinner_toned("waiting", line, theme.warning))
         })
 }
 
@@ -81,7 +81,7 @@ pub(super) fn network_glass(glyph: &'static str, line: String, waits: bool) -> S
         .child(design::icon(glyph, design::rem(12.)))
         .child(div().min_w(px(0.)).truncate().child(line.clone()))
         .when(waits, |row| {
-            row.child(design::in_progress_toned("waiting", line, white()))
+            row.child(design::spinner_toned("waiting", line, white()))
         })
 }
 

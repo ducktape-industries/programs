@@ -51,7 +51,7 @@ fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
             );
             match why {
                 crate::state::NoHome::Asking => {
-                    design::in_progress_after(row, words::FINDING_HOME, &k.theme)
+                    design::spinner_after(row, words::FINDING_HOME, &k.theme)
                 }
                 _ => row,
             }

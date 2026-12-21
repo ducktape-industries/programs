@@ -372,7 +372,7 @@ impl Bar {
                 .aria_live(crate::accesskit::Live::Polite)
                 .child(said.clone());
             match searching {
-                true => design::in_progress_after(line, said, theme),
+                true => design::spinner_after(line, said, theme),
                 false => line,
             }
         });

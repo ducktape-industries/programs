@@ -242,7 +242,7 @@ pub fn mark(
     let dots = shown
         .doing
         .under_way()
-        .then(|| design::in_progress(format!("{}-dots", shown.key), shown.doing.words(), theme));
+        .then(|| design::dots(format!("{}-dots", shown.key), shown.doing.words(), theme));
     div()
         .id(id)
         .motion(design::appears())

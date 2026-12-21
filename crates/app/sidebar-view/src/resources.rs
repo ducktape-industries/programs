@@ -298,7 +298,7 @@ pub(crate) fn line(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
-        .child(design::in_progress_after(
+        .child(design::spinner_after(
             design::sidebar_caption(crate::LOADING, theme).id("sidebar-reading"),
             crate::LOADING,
             theme,

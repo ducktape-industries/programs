@@ -49,7 +49,7 @@ pub(crate) fn line(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
         .truncate()
         .child(format!("{}: {said}", shown.title()));
     Some(match shown {
-        Shown::Loading => design::in_progress_after(line, said, theme).into_any_element(),
+        Shown::Loading => design::spinner_after(line, said, theme).into_any_element(),
         _ => line.into_any_element(),
     })
 }
@@ -288,8 +288,7 @@ pub(crate) fn body(
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(words::WIDGET_LOADING);
-            return design::in_progress_after(line, words::WIDGET_LOADING, theme)
-                .into_any_element();
+            return design::spinner_after(line, words::WIDGET_LOADING, theme).into_any_element();
         }
         Shown::Failed { why, .. } => return quiet("failed", why.clone(), theme.danger),
         Shown::Ready {

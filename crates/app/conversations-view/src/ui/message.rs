@@ -1504,7 +1504,7 @@ pub(crate) fn in_flight(
         _ => words::SENDING,
     };
     let id = format!("delivery-{}-sending", message.id);
-    Some(design::in_progress(id, said, theme))
+    Some(design::dots(id, said, theme))
 }
 
 pub(crate) fn in_gutter(

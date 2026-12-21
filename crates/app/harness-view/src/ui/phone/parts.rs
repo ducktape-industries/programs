@@ -36,8 +36,8 @@ pub(super) fn note(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<AnyE
                     .items_center()
                     .gap(view::design::space::XS)
                     .child(doing.clone())
-                    .child(view::design::in_progress(
-                        "agents-doing-dots",
+                    .child(view::design::spinner(
+                        "agents-doing-spinner",
                         doing.clone(),
                         theme,
                     )),

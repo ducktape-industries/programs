@@ -81,7 +81,7 @@ pub(crate) fn view(
                 .text_color(theme.foreground)
                 .text_type(ladder.caption)
                 .child(words::OPENING);
-            let said = design::in_progress_after(said, words::OPENING, &theme);
+            let said = design::spinner_after(said, words::OPENING, &theme);
             div()
                 .id(format!("{id}/opening"))
                 .absolute()
@@ -200,7 +200,7 @@ pub(crate) fn view(
                 .text_color(tone)
                 .child(said.clone());
             match waits {
-                true => design::in_progress_after(line, said, theme),
+                true => design::spinner_after(line, said, theme),
                 false => line,
             }
         });

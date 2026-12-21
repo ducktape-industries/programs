@@ -55,7 +55,7 @@ impl Render for Editor {
         if matches!(self.edit, Edit::Uploading { .. }) {
             let cancel = cx.listener(|editor, _: &ClickEvent, _, cx| editor.cancel(cx));
             return page
-                .child(tile.child(design::in_progress("uploading", "Uploading", &theme)))
+                .child(tile.child(design::spinner("uploading", "Uploading", &theme)))
                 .child(design::waiting("profile-uploading", "Uploading", &theme))
                 .child(design::quiet(
                     "The current logo stays until this one is saved.",

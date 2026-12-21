@@ -77,7 +77,7 @@ pub(crate) fn view(
                             .flex()
                             .flex_col()
                             .child(file.name.clone())
-                            .child(design::in_progress_after(
+                            .child(design::spinner_after(
                                 div().id("opening").child(words::OPENING),
                                 words::OPENING,
                                 &theme,

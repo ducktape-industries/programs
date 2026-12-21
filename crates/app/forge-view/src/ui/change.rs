@@ -166,7 +166,7 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
                 .text_size(design::text::SECONDARY)
                 .child(said);
             column = column.child(match comparing {
-                true => design::in_progress_after(strip, said, theme),
+                true => design::spinner_after(strip, said, theme),
                 false => strip,
             });
         }

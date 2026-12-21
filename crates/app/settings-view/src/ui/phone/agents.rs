@@ -505,7 +505,7 @@ fn answers_form(
             let said = format!("{}{saving}", words::WHO_IT_ANSWERS);
             let line = note(said, theme.muted, ladder).id("answering-note");
             match writing {
-                true => design::in_progress_after(line, words::SAVING, theme),
+                true => design::spinner_after(line, words::SAVING, theme),
                 false => line,
             }
         })

@@ -120,7 +120,7 @@ pub(super) fn screen(
                 .child(message)
                 .when(
                     matches!(view.entry.status, DirectoryStatus::Loading),
-                    |line| design::in_progress_after(line, LOADING, theme),
+                    |line| design::spinner_after(line, LOADING, theme),
                 ),
         );
     }

@@ -638,7 +638,7 @@ fn reading_row(index: usize, theme: &Theme) -> Stateful<Div> {
         .aria_selected(false)
         .gap_2()
         .child(words::READING_TX)
-        .child(design::in_progress("dots", words::READING_TX, theme))
+        .child(design::spinner("spinner", words::READING_TX, theme))
 }
 
 fn shown_refused(

@@ -717,7 +717,7 @@ impl Sidebar {
                     .text_color(theme.muted)
                     .child(caption.clone());
                 match reading {
-                    true => design::in_progress_after(line, caption, theme),
+                    true => design::spinner_after(line, caption, theme),
                     false => line,
                 }
             })

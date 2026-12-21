@@ -49,6 +49,16 @@ pub const PULSE: Timing = Timing {
     },
 };
 
+pub const TURN: Timing = Timing {
+    duration_ms: 800,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: Some([0.42, 0.0, 0.58, 1.0]),
+        spring_damping: None,
+        steps: None,
+    },
+};
+
 fn faded(rise: f32) -> Pose {
     Pose {
         style: Some(StyleRefinement {
@@ -104,6 +114,20 @@ pub fn pulses() -> Motion {
             },
             timing: PULSE,
             alternate: true,
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn turns() -> Motion {
+    Motion {
+        repeat: Some(Leg {
+            pose: Pose {
+                rotate_turns: Some(1.),
+                ..Default::default()
+            },
+            timing: TURN,
+            alternate: false,
         }),
         ..Default::default()
     }

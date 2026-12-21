@@ -636,7 +636,7 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
                 .text_color(theme.faint)
                 .child(caption.clone());
             match found {
-                Found::Asking => design::in_progress_after(line, caption, theme),
+                Found::Asking => design::spinner_after(line, caption, theme),
                 _ => line,
             }
         });

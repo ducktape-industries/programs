@@ -151,7 +151,7 @@ fn identity(
         .text_color(colour)
         .child(line.collect::<Vec<_>>().join(" · "));
     let said = match shown {
-        Some(Shown::Asking) => design::in_progress_after(said, login::ASKING, theme),
+        Some(Shown::Asking) => design::spinner_after(said, login::ASKING, theme),
         _ => said,
     };
     let asks = names_login && matches!(shown, None | Some(Shown::Failed(_)));

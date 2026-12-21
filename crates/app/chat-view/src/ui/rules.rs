@@ -20,7 +20,7 @@ pub(crate) fn said(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
         .text_type(ladder.body)
         .child(text.clone());
     let body = match reading {
-        true => design::in_progress_after(body, text, theme),
+        true => design::spinner_after(body, text, theme),
         false => body,
     };
     let from = from.map(|path| {

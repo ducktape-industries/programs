@@ -528,7 +528,7 @@ pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
                 .child(op.label.clone())
                 .child(quiet(status.clone(), theme))
                 .when(waits, |line| {
-                    line.child(design::in_progress("waiting", status, theme))
+                    line.child(design::spinner("waiting", status, theme))
                 }),
         );
     }

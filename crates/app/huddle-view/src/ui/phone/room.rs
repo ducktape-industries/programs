@@ -291,7 +291,7 @@ fn network(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div
             .child(design::icon(look::line_glyph(view), ladder.icon_row))
             .child(div().min_w_0().truncate().child(line.clone()))
             .when(!view.noting() && view.reconnecting(), |row| {
-                row.child(design::in_progress_toned("waiting", line, theme.warning))
+                row.child(design::spinner_toned("waiting", line, theme.warning))
             }),
     )
 }

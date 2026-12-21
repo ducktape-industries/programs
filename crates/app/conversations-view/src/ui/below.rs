@@ -142,8 +142,8 @@ fn body(
             .items_center()
             .gap(design::space::XS)
             .child("Loading replies")
-            .child(view::design::in_progress(
-                "replies-dots",
+            .child(view::design::spinner(
+                "replies-spinner",
                 "Loading replies",
                 theme,
             ));
