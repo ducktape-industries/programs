@@ -8,6 +8,8 @@ use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields, add_d
 
 use crate::Program;
 
+pub mod diff;
+
 pub const SECTION: &str = "ducktape.schema";
 
 #[derive(BorshSchema)]

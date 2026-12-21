@@ -52,6 +52,15 @@ of a program with no entry, decodes as its `Op` as before. `spoken::<P>()` is
 what founding packs as the `ducktape.protocols` section (`SECTION`). The
 `protocol` crate writes the entry.
 
+`schema` is a program's interface as one borsh schema, what founding packs as the
+`ducktape.schema` section (`SECTION`): `interface::<P>()` writes it and `roots` finds its op,
+query and reply. `schema::diff` compares two of them. `differences`, `decoded` and `sent` say
+where a new interface reads old bytes otherwise (founding's `schema-diff` prints them), and
+`agrees` says whether the variants a client sends (`Direction::Sends`) or reads
+(`Direction::Reads`) of its own enum agree, at the same tag and name and with the same shape,
+with an enum another program's section declares. A variant only one side has is never a
+difference when reading, and is one when sending only if the client can send it.
+
 `section::read` reads the first named custom section from a code blob.
 `section::list` finds custom-section names and payload ranges with header-sized
 reads and section names, not whole payloads. Both reject boundaries

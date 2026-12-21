@@ -1,21 +1,30 @@
-//! How one program interface differs from another: each place where the new op, query, reply,
-//! returns or kept rows read old bytes otherwise than the old did, each enum that grew at its end,
-//! and each variant retired with its tag kept, which a type the program keeps rows of can't do.
+//! How one program interface differs from another: where the new reads old bytes otherwise than the
+//! old did, what a sender writes that its receiver reads otherwise, and whether the variants a client
+//! sends and reads agree with what a program it meets declares.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
+use super::{Roots, returned, roots};
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
-use program::schema::{Roots, returned, roots};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
-    // old bytes read the same: a variant added at an enum's end, an op that now names its return
+    // Old bytes read the same: a variant added at an enum's end, an op that now names its return.
     Appended,
-    /// A variant deleted while a later tag stays: its tag is still taken, so no other bytes move.
+    // A variant deleted while a later tag stays: its tag is still taken, so no other bytes move.
     Retired,
-    // old bytes read otherwise, or not at all, or an agent's JSON names it otherwise
+    // Old bytes read otherwise, or not at all, or an agent's JSON names it otherwise.
     Breaking,
+}
+
+// Which way the bytes of the variants `agrees` is asked of go between a client and a program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    // The client writes them and the program reads them: a query or an op it sends.
+    Sends,
+    // The program writes them and the client reads them: a reply it reads.
+    Reads,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,17 +45,17 @@ impl fmt::Display for Difference {
     }
 }
 
-// Every difference from `old`'s interface to `new`'s, by where it is: `op::Schedule.0.change`.
 pub fn differences(
     old: &BorshSchemaContainer,
     new: &BorshSchemaContainer,
-) -> crate::Result<Vec<Difference>> {
+) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(old)?, named(new)?);
     let mut walk = Walk {
         old,
         new,
         rows_kept: false,
         sending: false,
+        reading: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
@@ -59,6 +68,7 @@ pub fn differences(
         new,
         rows_kept: true,
         sending: false,
+        reading: false,
         seen: BTreeSet::new(),
         found: walk.found,
     };
@@ -72,6 +82,7 @@ pub fn protocol(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<D
         new,
         rows_kept: false,
         sending: false,
+        reading: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
@@ -82,13 +93,14 @@ pub fn protocol(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<D
 pub fn decoded(
     old: &BorshSchemaContainer,
     new: &BorshSchemaContainer,
-) -> crate::Result<Vec<Difference>> {
+) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(old)?, named(new)?);
     let mut walk = Walk {
         old,
         new,
         rows_kept: false,
         sending: false,
+        reading: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
@@ -100,13 +112,14 @@ pub fn decoded(
 pub fn sent(
     view: &BorshSchemaContainer,
     live: &BorshSchemaContainer,
-) -> crate::Result<Vec<Difference>> {
+) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(view)?, named(live)?);
     let mut walk = Walk {
         old: view,
         new: live,
         rows_kept: false,
         sending: true,
+        reading: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
@@ -115,8 +128,87 @@ pub fn sent(
     Ok(walk.found)
 }
 
-fn named(schema: &BorshSchemaContainer) -> crate::Result<Roots<'_>> {
-    Ok(roots(schema).ok_or("a schema names an op, a query and a reply")?)
+pub fn agrees(
+    ours: &BorshSchemaContainer,
+    ours_enum: &str,
+    theirs: &BorshSchemaContainer,
+    theirs_enum: &str,
+    variants: &[&str],
+    direction: Direction,
+) -> Vec<Difference> {
+    let mut walk = Walk {
+        old: ours,
+        new: theirs,
+        rows_kept: false,
+        sending: direction == Direction::Sends,
+        reading: direction == Direction::Reads,
+        seen: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    let (Some(ours_definition), Some(theirs_definition)) = (
+        ours.get_definition(ours_enum),
+        theirs.get_definition(theirs_enum),
+    ) else {
+        walk.note(
+            ours_enum,
+            Change::Breaking,
+            format!("{theirs_enum} is declared nowhere"),
+        );
+        return walk.found;
+    };
+    let (
+        Definition::Enum {
+            tag_width: ours_width,
+            variants: ours_variants,
+            ..
+        },
+        Definition::Enum {
+            tag_width: theirs_width,
+            variants: theirs_variants,
+            ..
+        },
+    ) = (ours_definition, theirs_definition)
+    else {
+        let what = format!("{ours_enum} and {theirs_enum} are not both enums");
+        walk.note(ours_enum, Change::Breaking, what);
+        return walk.found;
+    };
+    if ours_width != theirs_width {
+        let what = format!("its tag is {ours_width} bytes here, {theirs_width} there");
+        walk.note(ours_enum, Change::Breaking, what);
+        return walk.found;
+    }
+    for name in variants {
+        let at = format!("{ours_enum}::{name}");
+        let Some((tag, _, ours_type)) =
+            ours_variants.iter().find(|(_, of, _)| of.as_str() == *name)
+        else {
+            walk.note(
+                &at,
+                Change::Breaking,
+                format!("{ours_enum} has no variant {name}"),
+            );
+            continue;
+        };
+        let held = theirs_variants
+            .iter()
+            .find(|(theirs_tag, _, _)| theirs_tag == tag);
+        let Some((_, theirs_name, theirs_type)) = held else {
+            let what = format!("variant {tag} {name} is declared nowhere there");
+            walk.note(&at, Change::Breaking, what);
+            continue;
+        };
+        if theirs_name.as_str() != *name {
+            let what = format!("variant {tag} is {name} here, {theirs_name} there");
+            walk.note(&at, Change::Breaking, what);
+        }
+        walk.types(&at, ours_type, theirs_type);
+    }
+    walk.found
+}
+
+fn named(schema: &BorshSchemaContainer) -> Result<Roots<'_>, &'static str> {
+    roots(schema).ok_or("a schema names an op, a query and a reply")
 }
 
 struct Walk<'s> {
@@ -124,6 +216,7 @@ struct Walk<'s> {
     new: &'s BorshSchemaContainer,
     rows_kept: bool,
     sending: bool,
+    reading: bool,
     seen: BTreeSet<(Declaration, Declaration)>,
     found: Vec<Difference>,
 }
@@ -238,6 +331,9 @@ impl Walk<'_> {
         for (old_tag, old_name, old_type) in old {
             let kept = new.iter().find(|(new_tag, _, _)| new_tag == old_tag);
             let Some((_, new_name, new_type)) = kept else {
+                if self.reading {
+                    continue;
+                }
                 if self.sending {
                     let what = format!(
                         "variant {old_tag} {old_name} can be sent, and the receiver doesn't read it"
@@ -275,6 +371,12 @@ impl Walk<'_> {
         for (tag, name, _) in new {
             let known = old.iter().any(|(old_tag, _, _)| old_tag == tag);
             if known {
+                continue;
+            }
+            if self.reading {
+                let what =
+                    format!("variant {tag} {name} can be written, and the reader doesn't read it");
+                self.note(at, Change::Appended, what);
                 continue;
             }
             if self.sending {
@@ -445,3 +547,6 @@ fn shape(definition: &Definition) -> &'static str {
         Definition::Enum { .. } => "an enum",
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
