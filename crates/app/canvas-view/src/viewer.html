@@ -20,6 +20,7 @@ body.touch #stage { display: block; }
   const grida = document.getElementById("grida");
   const stage = document.getElementById("stage");
   const touch = TOUCH;
+  const density = devicePixelRatio;
   if (touch) document.body.classList.add("touch");
   const socket = new WebSocket(SOCKET);
   let ready = false;
@@ -52,16 +53,19 @@ body.touch #stage { display: block; }
     apply();
   };
   const drawn = () => {
+    const round = asked;
+    const drawn_for = looked_at;
     for (const url of urls) URL.revokeObjectURL(url);
-    urls = pictures.filter(Boolean).map((data) => URL.createObjectURL(new Blob([data], { type: "image/svg+xml" })));
+    urls = pictures.filter(Boolean).map((data) => URL.createObjectURL(new Blob([data], { type: "image/png" })));
     const images = urls.map((url) => {
       const image = new Image();
       image.src = url;
       return image;
     });
-    stage.replaceChildren(...images);
-    const drawn_for = looked_at;
     Promise.all(images.map((image) => image.decode().catch(() => null))).then(() => {
+      if (round !== asked) return;
+      for (const image of images) image.style.width = `${image.naturalWidth / density}px`;
+      stage.replaceChildren(...images);
       if (drawn_for === fitted_to) return;
       fitted_to = drawn_for;
       fit();
@@ -81,7 +85,7 @@ body.touch #stage { display: block; }
       type: "grida:export",
       requestId: `${asked}:${at}`,
       nodeId: frame,
-      format: { format: "SVG" },
+      format: { format: "PNG", constraints: { type: "scale", value: density } },
     }));
   };
   const focus = () => {

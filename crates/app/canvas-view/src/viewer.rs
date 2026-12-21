@@ -1,6 +1,6 @@
 //! The viewer: Grida's embed framed by a page this view writes (`viewer.html`), joined to a room by
 //! a socket under `VIEWS` and shown the room's document at each change; under a finger the page
-//! draws Grida's SVG of each frame shown and takes the pinch and the drag itself.
+//! shows the PNG Grida's own renderer paints of each frame, at the screen's density, and pinches.
 use base64::Engine as _;
 use serde::Serialize;
 use serde_json::Value;

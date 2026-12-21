@@ -29,3 +29,18 @@ fn only_a_page_under_a_finger_draws_the_frames_itself() {
     assert!(!under_a_finger.contains("TOUCH"));
     assert!(under_a_finger.contains(&format!("\"{VIEWS}plan\"")));
 }
+
+#[test]
+fn under_a_finger_the_page_shows_the_pixels_grida_renders_at_the_screens_density() {
+    let html = html_of(&page("plan", true));
+    assert!(html.contains("const density = devicePixelRatio;"));
+    assert!(
+        html.contains(
+            r#"format: { format: "PNG", constraints: { type: "scale", value: density } }"#
+        )
+    );
+    assert!(html.contains(r#"new Blob([data], { type: "image/png" })"#));
+    assert!(html.contains("image.naturalWidth / density"));
+    assert!(!html.contains("SVG"));
+    assert!(!html.contains("svg"));
+}
