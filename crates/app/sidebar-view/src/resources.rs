@@ -394,6 +394,7 @@ pub(crate) fn more(
     let row = indented(design::sidebar_row(id, false, ladder, theme), depth)
         .relative()
         .aria_label(crate::LOADING)
+        .aria_selected(false)
         .child(design::sidebar_caption(crate::LOADING, theme))
         .child(page_above);
     design::item(row, view::Role::ListBoxOption, false)
