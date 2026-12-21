@@ -96,6 +96,26 @@ fn refusal(name: &str) -> view::host::Error {
     view::host::Error::new(&refusal.reason, &refusal.sentence)
 }
 
+pub(crate) const SCHEMA_OID: &str = "5c4e3a5c4e3a5c4e3a5c4e3a5c4e3a5c4e3a5c4e";
+pub(crate) const SCHEMA_PATH: &[u8] = b"crates/protocols/messaging/versions/001.schema";
+const MESSAGING_001: &str = include_str!("../../../protocols/messaging/versions/001.schema");
+
+fn schema_blob() -> Reply {
+    Reply::Blob {
+        height: 1,
+        blob: forge::BlobView {
+            oid: SCHEMA_OID.to_owned(),
+            size: MESSAGING_001.len() as u64,
+            content: forge::Content::Text,
+            range: forge::ByteRange {
+                offset: 0,
+                len: MESSAGING_001.len() as u64,
+            },
+            bytes: MESSAGING_001.as_bytes().to_vec(),
+        },
+    }
+}
+
 fn change_fixture(mode: &str) -> &'static str {
     match mode {
         "reviewed" => "change-reviewed",
@@ -136,6 +156,7 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Tree { .. } => reply("tree-directory"),
         Query::Blob { oid, .. } => match oid.as_str() {
             screen_tests::RUST_OID => screen_tests::rust_blob(),
+            SCHEMA_OID => schema_blob(),
             "95d586e774a04676a07a142f0e2f97a4f32562cb" => reply("blob-binary"),
             "b90a09e55e43808905fe881245853c1b35b3fb82" => reply("blob-oversize"),
             _ => reply("blob"),
@@ -1211,6 +1232,30 @@ fn a_repo_opens_on_its_readme_and_code_holds_the_tree() {
     cx.simulate_click("forge-editor-tab-close-0");
     cx.run_until_parked();
     view.read(|forge| assert!(forge.nav().blob.is_none()));
+}
+
+#[test]
+fn a_schema_file_draws_its_shapes_and_a_pressed_field_opens_its_type() {
+    let (mut cx, view) = opened("default");
+    cx.simulate_click("forge-tab-code");
+    cx.run_until_parked();
+    cx.update(&view, |forge, _, cx| {
+        forge.open_file(SCHEMA_PATH.to_vec(), SCHEMA_OID.to_owned(), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.find("forge-blob-schema").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("forge-blob-lines").is_none());
+    assert!(cx.has_text("(Op, Answer)"), "{:?}", cx.texts());
+    assert!(cx.find("forge-schema-Op/Post").is_some());
+    assert!(cx.find("forge-schema-Answer/Taken").is_some());
+    assert!(cx.find("forge-schema-Op/Post/2-opened").is_none());
+    cx.simulate_click("forge-schema-Op/Post/2");
+    cx.run_until_parked();
+    assert!(cx.find("forge-schema-Op/Post/2-opened").is_some());
+    assert!(cx.find("forge-schema-Op/Post/2/There").is_some());
+    cx.simulate_click("forge-schema-Op/Post/2");
+    cx.run_until_parked();
+    assert!(cx.find("forge-schema-Op/Post/2-opened").is_none());
 }
 
 #[test]

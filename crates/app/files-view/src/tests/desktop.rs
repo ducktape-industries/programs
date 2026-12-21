@@ -1710,6 +1710,40 @@ fn a_spec_file_draws_as_its_screen_and_code_shows_its_json() {
     assert!(cx.has_text("Said: hi"), "the screen keeps its state");
 }
 
+#[test]
+fn a_schema_file_draws_its_shapes_and_a_pressed_field_opens_its_type() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    commit(
+        &net,
+        net.me(),
+        "A record",
+        vec![put(&net, "/home/dev/001.schema", MESSAGING_001.as_bytes())],
+    );
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/001.schema");
+    cx.run_until_parked();
+    assert!(cx.has_text("(Op, Answer)"), "{:?}", cx.texts());
+    assert!(shows(&cx, "Schema"), "its kind");
+    assert!(!shows(&cx, "\"declaration\""), "{:?}", cx.texts());
+    assert!(cx.find("files-schema-Op/Post").is_some());
+    assert!(cx.find("files-schema-Op/Post/2-opened").is_none());
+    cx.simulate_click("files-schema-Op/Post/2");
+    cx.run_until_parked();
+    assert!(cx.find("files-schema-Op/Post/2-opened").is_some());
+    assert!(cx.find("files-schema-Op/Post/2/There").is_some());
+    cx.simulate_click("files-code");
+    cx.run_until_parked();
+    assert!(shows(&cx, "\"declaration\""), "{:?}", cx.texts());
+    assert!(cx.find("files-schema").is_none());
+    cx.simulate_click("files-preview");
+    cx.run_until_parked();
+    assert!(
+        cx.find("files-schema-Op/Post/2-opened").is_some(),
+        "the opened field stays open"
+    );
+}
+
 // A JSON file not named as a spec keeps its text as written.
 #[test]
 fn a_json_file_not_named_as_a_spec_is_text() {

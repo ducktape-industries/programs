@@ -218,6 +218,7 @@ pub fn kind(node: &Node, preview: Preview) -> &'static str {
         (_, Preview::Picture) => "Image",
         (_, Preview::Video) => "Video",
         (_, Preview::Spec) => "Screen",
+        (_, Preview::Schema) => "Schema",
         (_, Preview::Text | Preview::Page) => "Text",
         (_, Preview::Sound | Preview::File) => "File",
     }

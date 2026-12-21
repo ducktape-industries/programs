@@ -717,6 +717,25 @@ fn a_markdown_file_reads_as_its_document_until_source() {
 }
 
 #[test]
+fn a_schema_file_reads_as_its_shapes_until_source() {
+    let (mut cx, view) = phone_view("default");
+    press(&mut cx, "forge-repo-project");
+    press(&mut cx, "forge-tab-code");
+    cx.update(&view, |forge, _, cx| {
+        let oid = crate::tests::SCHEMA_OID.to_owned();
+        forge.open_file(crate::tests::SCHEMA_PATH.to_vec(), oid, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.find("forge-blob-schema").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("forge-wrap").is_none(), "no Wrap while it is drawn");
+    press(&mut cx, "forge-schema-Op/Post/2");
+    assert!(cx.find("forge-schema-Op/Post/2-opened").is_some());
+    press(&mut cx, "forge-source");
+    assert!(cx.find("forge-blob-schema").is_none());
+    assert!(cx.find("forge-blob-lines").is_some());
+}
+
+#[test]
 fn edit_opens_the_form_filled_and_save_sends_the_edit() {
     let mut cx = change("default");
     press(&mut cx, "forge-change-actions");

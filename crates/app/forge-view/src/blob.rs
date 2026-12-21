@@ -1,11 +1,12 @@
 //! The open file decoded once, for either design: its lines, its text as the
-//! host colours it, and its markdown blocks, so a frame redraws a file
-//! without decoding it again.
+//! host colours it, its markdown blocks and its `.schema` record, so a frame
+//! redraws a file without decoding it again.
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
 use markdown::{Block, parse};
+use view::file_preview::{Preview, of_name};
 
 use crate::sources::SourceText;
 
@@ -25,6 +26,7 @@ pub(crate) struct BlobCache {
     source: RefCell<Option<Rc<SourceText>>>,
     doc: RefCell<Option<(String, Rc<Vec<Block>>)>>,
     symbols: RefCell<Option<(String, Symbols)>>,
+    record: RefCell<Option<(String, Option<Rc<schema_view::Record>>)>>,
 }
 
 impl BlobCache {
@@ -89,6 +91,25 @@ impl BlobCache {
         *slot = Some((oid.to_owned(), blocks.clone()));
         blocks
     }
+
+    pub(crate) fn record(
+        &self,
+        oid: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> Option<Rc<schema_view::Record>> {
+        if of_name(name) != Preview::Schema {
+            return None;
+        }
+        let mut slot = self.record.borrow_mut();
+        let kept = slot.as_ref().filter(|(kept_oid, _)| kept_oid == oid);
+        if let Some((_, record)) = kept {
+            return record.clone();
+        }
+        let record = schema_view::Record::read(bytes).map(Rc::new);
+        *slot = Some((oid.to_owned(), record.clone()));
+        record
+    }
 }
 
 #[cfg(test)]
@@ -106,5 +127,18 @@ mod tests {
         let doc = cache.doc("a1", b"# Hi");
         assert!(Rc::ptr_eq(&doc, &cache.doc("a1", b"")));
         assert!(!Rc::ptr_eq(&doc, &cache.doc("b2", b"# Hi")));
+    }
+
+    #[test]
+    fn a_schema_record_is_read_once_per_id_and_only_from_a_schema_file() {
+        let cache = BlobCache::default();
+        let bytes = br#"{"declaration": "u8", "definitions": [["u8", {"primitive": 1}]]}"#;
+        let record = cache.record("c3", "versions/001.schema", bytes).unwrap();
+        assert!(Rc::ptr_eq(
+            &record,
+            &cache.record("c3", "versions/001.schema", b"").unwrap()
+        ));
+        assert!(cache.record("c3", "notes.json", bytes).is_none());
+        assert!(cache.record("d4", "broken.schema", b"{}").is_none());
     }
 }

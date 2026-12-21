@@ -156,9 +156,10 @@ async fn sealed_file(
         picture,
         guard,
         doc: None,
+        schema: None,
         chunks: None,
     };
-    opened.doc = opened.parsed();
+    opened.read_drawn();
     Ok(opened)
 }
 
@@ -201,9 +202,10 @@ async fn open_file(
         picture,
         guard,
         doc: None,
+        schema: None,
         chunks,
     };
-    opened.doc = opened.parsed();
+    opened.read_drawn();
     Ok(opened)
 }
 

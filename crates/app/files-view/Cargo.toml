@@ -29,6 +29,8 @@ ducklink = { path = "../../sdk/ducklink" }
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
 # a `.spec.json` file drawn as the screen it describes
 json-render = { path = "../../sdk/json-render" }
+# a `.schema` record drawn as its shapes, as forge-view draws one
+schema-view = { path = "../../sdk/schema-view" }
 # sealed folders (J-997): this device's MLS member; the folder's group, keys, envelopes and index
 # as files-sealed reads them on every device
 mls-member = { path = "../../lib/mls-member" }

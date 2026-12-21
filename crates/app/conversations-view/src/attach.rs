@@ -1135,7 +1135,7 @@ async fn read_attachment(
         true => view::pictures::picture_in_chunks(&host, &object.chunks, shows).await?,
         false => None,
     };
-    let snippet = matches!(preview, Preview::Text | Preview::Spec);
+    let snippet = matches!(preview, Preview::Text | Preview::Spec | Preview::Schema);
     let text = match (snippet, object.chunks.first()) {
         (true, Some(first)) => crate::snippets::text(&blob(&host, first).await?),
         _ => None,

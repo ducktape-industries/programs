@@ -77,6 +77,24 @@ fn a_spec_file_screen_draws_the_screen_it_describes() {
 }
 
 #[test]
+fn a_schema_file_screen_draws_its_shapes() {
+    let net = seeded();
+    commit(
+        &net,
+        net.me(),
+        "A record",
+        vec![put(&net, "/home/dev/001.schema", MESSAGING_001.as_bytes())],
+    );
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/home");
+    tap(&mut cx, "files/entry/001.schema");
+    assert!(cx.has_text("(Op, Answer)"), "{:?}", cx.texts());
+    assert!(cx.has_text(words::kind(&file(), Preview::Schema)));
+    tap(&mut cx, "files-schema-Op/Post/2");
+    assert!(cx.find("files-schema-Op/Post/2-opened").is_some());
+}
+
+#[test]
 fn an_image_screen_shows_its_picture() {
     let net = seeded();
     let mut cx = phone(&net);

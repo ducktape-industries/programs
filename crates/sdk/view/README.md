@@ -522,7 +522,8 @@ the image draws its `with_loading` child, and its `with_fallback` child
 where the read or the decode fails. The view's memory holds the ids
 alone, whatever the picture's size; its width and height for layout come
 from the first blob's header (`picture::picture_size`). What preview each
-file gets (a picture, a video, a sound, text, a page or a plain file row) is
+file gets (a picture, a video, a sound, text, a page, a json-render spec, a `.schema`
+record or a plain file row) is
 `file_preview`'s one judgement, for every view: `of_type` reads a file's declared
 media type (else its name), `of_bytes` its first bytes, `of_name` its name
 alone for a listing, and `content_type` names an upload's type. `picture`

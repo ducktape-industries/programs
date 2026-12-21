@@ -246,6 +246,9 @@ pub(crate) fn shows(cx: &TestAppContext, part: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(part))
 }
 
+pub(crate) const MESSAGING_001: &str =
+    include_str!("../../../../protocols/messaging/versions/001.schema");
+
 // A markdown file: a heading, a paragraph with a relative link, a table
 // whose first cell is bold, nested lists and a quote.
 pub(crate) const GUIDE: &str = "# Guide

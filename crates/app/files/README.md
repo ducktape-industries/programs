@@ -101,7 +101,9 @@ answers pruned), a file read as its object's blobs (the object `Stat` names, the
 chunks by blob id, which never change), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
 files they name; an `.html` or `.htm` file drawn as its page, an artifact the host opens
-at once, and a `.spec.json` file drawn by the SDK's `json-render` as the screen it describes,
+at once, a `.schema` record drawn by the SDK's `schema-view` as its parts, variants and fields,
+a field's type opening beneath it when pressed, and a `.spec.json` file drawn by the SDK's
+`json-render` as the screen it describes,
 its state kept per path and any op it asks sent as the reader once they approve it (the ops
 settled kept on this device per reader), each with Preview and Code to show what it
 is written as), the history and its pins, who writes a path (the access program's

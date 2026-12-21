@@ -1,0 +1,12 @@
+[package]
+name = "schema-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A `.schema` record drawn as its shapes in every view that opens one, over `view`.
+[dependencies]
+view = { path = "../view" }
+# the record's format, read by the protocol crate that writes it
+protocol = { path = "../protocol" }
+borsh = { workspace = true }

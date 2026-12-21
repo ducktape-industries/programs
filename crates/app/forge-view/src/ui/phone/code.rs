@@ -3,8 +3,8 @@
 //! `name/` over its parent and the ref, the crumbs and the ref over its
 //! rows. A file: its name over its folder and the ref, Copy the path and
 //! Copy link in the title row; `lang · N lines · size` with Wrap (and
-//! Source for markdown) over its lines, or the markdown rendered; why a
-//! file that is not text shows nothing.
+//! Source for markdown or a `.schema` record) over its lines, or the
+//! markdown or the record drawn; why a file that is not text shows nothing.
 //!
 //! Reads the open folder (`Nav::folder`), blob (`Nav::blob`) and the
 //! path a link is landing on (`Nav::goto`); writes
@@ -244,6 +244,8 @@ fn body(
     }
     let lower = name.to_ascii_lowercase();
     let markdown = lower.ends_with(".md") || lower.ends_with(".markdown");
+    let record = forge.blob_cache.record(oid, name, &blob.bytes);
+    let drawn = markdown || record.is_some();
     let shown = forge.blob_cache.lines(oid, name, &blob.bytes);
     let facts = [
         name.rsplit_once('.')
@@ -255,12 +257,21 @@ fn body(
     let bar = parts::bar(
         "forge-blob-bar",
         parts::caption(facts, ladder, theme).text_type(ladder.secondary),
-        toggles(forge, markdown, cx, ladder, theme),
+        toggles(forge, drawn, cx, ladder, theme),
         ladder,
         theme,
     );
-    let content = match markdown && !forge.source {
-        true => {
+    let schema = record.filter(|_| !forge.source);
+    let content = match (schema, markdown && !forge.source) {
+        (Some(record), _) => div()
+            .id(id("forge-blob-schema"))
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll()
+            .p(design::space::BLOCK)
+            .child(crate::schemas::draw(forge, oid, &record, cx, ladder, theme))
+            .into_any_element(),
+        (None, true) => {
             let blocks = forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes));
             let links = crate::markdown::links(dir.as_bytes().to_vec(), cx);
             div()
@@ -278,7 +289,7 @@ fn body(
                 ))
                 .into_any_element()
         }
-        false => {
+        (None, false) => {
             let marked = forge
                 .nav()
                 .blob
@@ -330,13 +341,13 @@ fn unreadable(blob: &BlobView, ladder: &Ladder, theme: &Theme) -> Option<AnyElem
 
 fn toggles(
     forge: &Forge,
-    markdown: bool,
+    drawn: bool,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
     let ink = |on: bool| if on { Kind::Primary } else { Kind::Outline };
-    let source = markdown.then(|| {
+    let source = drawn.then(|| {
         let flip = cx.listener(|forge, _: &ClickEvent, _, cx| {
             forge.source = !forge.source;
             cx.notify();
@@ -345,7 +356,7 @@ fn toggles(
             .small()
             .kind(ink(forge.source))
     });
-    let wrap = (!markdown || forge.source).then(|| {
+    let wrap = (!drawn || forge.source).then(|| {
         let flip = cx.listener(|forge, _: &ClickEvent, _, cx| {
             forge.wrap = !forge.wrap;
             cx.notify();

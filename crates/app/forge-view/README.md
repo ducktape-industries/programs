@@ -22,6 +22,12 @@ wire and the rules), and `ownership` and `policy-view` for who can edit.
   settings have a record of their own (`SETTINGS_CUSTODY`, kind `forge.settings`)
   also carries a "Who can change settings" row for it on the Settings tab.
 
+## Drawn files
+A `.md` file is drawn by the SDK's `markdown`, and a `.schema` record by the SDK's `schema-view`
+as its parts, variants and fields, a field's type opening beneath it when pressed (the open
+fields kept in `Forge::schema_folds` for the blob on screen). Desktop draws them in place of the
+lines; the phone's Source shows the text again. `blob.rs` reads each once per blob.
+
 ## Conversation documents
 Review bodies and discussion replies use the shared Markdown renderer on desktop
 and phone, just like the change description. Formatting, fenced code, tables and

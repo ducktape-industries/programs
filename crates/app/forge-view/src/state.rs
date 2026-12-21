@@ -118,6 +118,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) source: bool,
     #[serde(skip)]
+    pub(crate) schema_folds: schema_view::Folds,
+    #[serde(skip)]
     pub(crate) lines: crate::ui::phone::Block,
     #[serde(skip)]
     pub(crate) people_search: TextField,

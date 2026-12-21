@@ -1,5 +1,5 @@
 //! A file's screen: its name over its path, Save and its writes behind the title row's control,
-//! what it is and how big, then its picture, a markdown file or a `.spec.json` screen drawn, its text, where a link points,
+//! what it is and how big, then its picture, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use files::Node;
 use view::design::space;
@@ -58,29 +58,37 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         ));
     let page = view.page_link(file);
     let screen = view.drawn_screen(file);
+    let schema = view.drawn_schema(file);
     let shown = match (
         &entry.node,
         file.holds(view.shows),
         file.text(),
         page,
         screen,
+        schema,
     ) {
         (Node::Symlink { target }, ..) => design::section(&k.theme)
             .child(key_value(words::TARGET, data(target.clone(), k), k))
             .into_any_element(),
-        (_, _, _, Some(link), _) => artifact("files-html", link)
+        (_, _, _, Some(link), ..) => artifact("files-html", link)
             .open()
             .w_full()
             .into_any_element(),
-        (_, _, _, _, Some(spec)) => div()
+        (_, _, _, _, Some(spec), _) => div()
             .p(space::BLOCK)
             .child(crate::screens::draw(
                 view, &file.path, spec, &k.ladder, &k.theme, cx,
             ))
             .into_any_element(),
+        (.., Some(record)) => div()
+            .p(space::BLOCK)
+            .child(crate::schemas::draw(
+                view, &file.path, record, &k.ladder, &k.theme, cx,
+            ))
+            .into_any_element(),
         (_, Preview::Picture, ..) if !view.shows_source(&file.path) => picture(file, k),
-        (_, _, Some(text), _, _) => text_block(view, text, file, cx, k),
-        (_, _, None, _, _) => quiet("files-not-text", words::not_text(file.size()), k),
+        (_, _, Some(text), ..) => text_block(view, text, file, cx, k),
+        (_, _, None, ..) => quiet("files-not-text", words::not_text(file.size()), k),
     };
     div()
         .flex()

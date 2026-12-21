@@ -80,6 +80,7 @@ fn opened(bytes: &[u8], whole: bool) -> Opened {
         picture: None,
         guard: None,
         doc: None,
+        schema: None,
         chunks: None,
     }
 }

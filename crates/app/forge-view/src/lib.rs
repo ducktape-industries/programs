@@ -33,6 +33,7 @@ mod list;
 mod markdown;
 mod queries;
 mod resolve;
+mod schemas;
 mod select;
 mod sources;
 mod state;

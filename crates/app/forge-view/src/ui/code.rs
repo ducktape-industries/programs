@@ -1,6 +1,7 @@
 //! Code: a file tree beside one file's bytes. A directory opens its
 //! children inline beneath it; a text file is drawn highlighted with a
-//! numbered gutter, a markdown file rendered; a binary or oversize blob is
+//! numbered gutter, a markdown file rendered, a `.schema` record drawn as its
+//! shapes; a binary or oversize blob is
 //! the header the program returned and nothing else.
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -379,6 +380,20 @@ fn blob_content(
         .filter(|_| blob.content == Content::Text);
     if let Some(edit) = edited {
         return crate::ui::editor::edit_area(&edit.text, &name, theme);
+    }
+    let record = (blob.content == Content::Text)
+        .then(|| forge.blob_cache.record(oid, &name, &blob.bytes))
+        .flatten();
+    if let Some(record) = record {
+        return div()
+            .id(id("forge-blob-schema"))
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll()
+            .px_5()
+            .py_4()
+            .child(crate::schemas::draw(forge, oid, &record, cx, ladder, theme))
+            .into_any_element();
     }
     match blob.content {
         Content::Text if is_markdown(&name) => div()

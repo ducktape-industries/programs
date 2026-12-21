@@ -2958,6 +2958,7 @@ dependencies = [
  "ownership",
  "policy-view",
  "programs",
+ "schema-view",
  "seal",
  "serde",
  "serde_json",
@@ -3163,6 +3164,7 @@ dependencies = [
  "policy-view",
  "program 0.1.0",
  "programs",
+ "schema-view",
  "serde",
  "serde_json",
  "store 0.1.0",
@@ -7329,6 +7331,15 @@ version = "0.1.0"
 dependencies = [
  "program 0.1.0",
  "scheduler",
+]
+
+[[package]]
+name = "schema-view"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "protocol",
+ "view",
 ]
 
 [[package]]

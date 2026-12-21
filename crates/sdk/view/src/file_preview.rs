@@ -1,6 +1,6 @@
 //! Which preview a file gets in every view, decided here alone: a picture, a video, a sound, text,
-//! a page, a json-render spec drawn as its screen or a plain file row, told by its media type (else
-//! its name) or its first bytes and by what the host draws; and the media type an upload is named with.
+//! a page, a json-render spec or a `.schema` record drawn, or a plain file row, told by its media type
+//! (else its name) or its first bytes and by what the host draws; and the media type an upload is named with.
 use crate::ImageFormat;
 use crate::methods::Hosted;
 use crate::picture::{format_of, picture_format};
@@ -28,6 +28,8 @@ pub enum Preview {
     Page,
     /// a json-render spec, named with `SPEC_SUFFIX`, drawn as the screen it describes
     Spec,
+    /// a borsh schema record, named with `SCHEMA_SUFFIX`, drawn as its shapes
+    Schema,
     File,
 }
 
@@ -40,6 +42,7 @@ const RASTERS: [&str; 5] = [
 ];
 const SVG: &str = "image/svg+xml";
 pub const SPEC_SUFFIX: &str = ".spec.json";
+pub const SCHEMA_SUFFIX: &str = ".schema";
 
 // The media type a file named `name` is sent with, by its extension.
 pub fn content_type(name: &str) -> &'static str {
@@ -81,7 +84,7 @@ pub fn content_type(name: &str) -> &'static str {
         Some("xml") => "text/xml",
         Some("md" | "markdown") => "text/markdown",
         Some("csv") => "text/csv",
-        Some("json") => "application/json",
+        Some("json" | "schema") => "application/json",
         Some("html" | "htm") => "text/html",
         Some("zip") => "application/zip",
         _ => "application/octet-stream",
@@ -101,12 +104,15 @@ pub fn of_type(content_type: &str, name: &str, shows: Shows) -> Preview {
         "" | "application/octet-stream" => self::content_type(name),
         typed => typed,
     };
-    let is_spec = name.to_ascii_lowercase().ends_with(SPEC_SUFFIX);
+    let lower = name.to_ascii_lowercase();
+    let is_spec = lower.ends_with(SPEC_SUFFIX);
+    let is_schema = lower.ends_with(SCHEMA_SUFFIX);
     match essence {
         typed if RASTERS.contains(&typed) => Preview::Picture,
         SVG if shows.svg => Preview::Picture,
         "text/html" => Preview::Page,
         "application/json" if is_spec => Preview::Spec,
+        "application/json" if is_schema => Preview::Schema,
         "application/json" => Preview::Text,
         typed if typed.ends_with("+json") || typed.starts_with("text/") => Preview::Text,
         typed if typed.starts_with("video/") => Preview::Video,
@@ -137,6 +143,7 @@ pub fn of_bytes(name: &str, bytes: &[u8], whole: bool, shows: Shows) -> Preview 
         _ if text(bytes, whole).is_none() => Preview::File,
         Preview::Page => Preview::Page,
         Preview::Spec => Preview::Spec,
+        Preview::Schema => Preview::Schema,
         _ => Preview::Text,
     }
 }
@@ -290,6 +297,29 @@ mod tests {
             Preview::File
         );
         assert_eq!(content_type("form.spec.json"), "application/json");
+    }
+
+    #[test]
+    fn a_file_named_as_a_schema_is_a_schema() {
+        assert_eq!(of_name("versions/001.schema"), Preview::Schema);
+        assert_eq!(of_type("", "Chat.SCHEMA", shows(false)), Preview::Schema);
+        assert_eq!(
+            of_type("application/json", "chat.schema", shows(false)),
+            Preview::Schema
+        );
+        assert_eq!(
+            of_type("text/plain", "chat.schema", shows(false)),
+            Preview::Text
+        );
+        assert_eq!(
+            of_bytes("chat.schema", b"{}", true, shows(false)),
+            Preview::Schema
+        );
+        assert_eq!(
+            of_bytes("chat.schema", &[0xff, 0xfe], true, shows(false)),
+            Preview::File
+        );
+        assert_eq!(content_type("chat.schema"), "application/json");
     }
 
     #[test]

@@ -28,6 +28,8 @@ ownership = { path = "../../system/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
 # documents read, highlighted and drawn: the SDK's, with its parser
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
+# a `.schema` record drawn as its shapes, as files-view draws one
+schema-view = { path = "../../sdk/schema-view" }
 # a Rust file's items: the outline, and where a name is defined
 symbols = { path = "../../sdk/symbols" }
 # an edit's blob, trees, commit and pack, built in the view and pushed

@@ -41,7 +41,7 @@ pub fn file_glyph(name: &str) -> &'static str {
     match view::file_preview::of_name(name) {
         Preview::Picture => "image",
         Preview::Video => "circle-play",
-        Preview::Text | Preview::Page | Preview::Spec => "file-text",
+        Preview::Text | Preview::Page | Preview::Spec | Preview::Schema => "file-text",
         Preview::Sound | Preview::File => "file",
     }
 }
@@ -210,13 +210,29 @@ pub struct Opened {
     #[serde(skip)]
     pub doc: Option<Arc<Vec<markdown::Block>>>,
     #[serde(skip)]
+    pub schema: Option<Arc<schema_view::Record>>,
+    #[serde(skip)]
     pub chunks: Option<Vec<[u8; 32]>>,
 }
 
 impl Opened {
+    pub fn read_drawn(&mut self) {
+        self.doc = self.parsed();
+        self.schema = self.record();
+    }
+
+    fn record(&self) -> Option<Arc<schema_view::Record>> {
+        let is_schema = self.holds(Shows::default()) == Preview::Schema;
+        let whole_schema = is_schema && self.whole;
+        whole_schema
+            .then(|| schema_view::Record::read(&self.bytes))
+            .flatten()
+            .map(Arc::new)
+    }
+
     // Its text as markdown's blocks, when its name says it is markdown
     // (`.md`, `.markdown`) and it reads as text.
-    pub fn parsed(&self) -> Option<Arc<Vec<markdown::Block>>> {
+    fn parsed(&self) -> Option<Arc<Vec<markdown::Block>>> {
         let name = name_of(&self.path).to_ascii_lowercase();
         let named = name.ends_with(".md") || name.ends_with(".markdown");
         let text = self.text().filter(|_| named)?;
@@ -409,6 +425,8 @@ pub struct Files {
     pub(crate) screens: json_render::Surfaces,
     #[serde(skip)]
     pub(crate) screens_kept: Option<String>,
+    #[serde(skip)]
+    pub(crate) schema_folds: schema_view::Folds,
 }
 
 fn picture_zoom() -> f32 {
@@ -450,6 +468,7 @@ impl Default for Files {
             folder_held: false,
             screens: Default::default(),
             screens_kept: None,
+            schema_folds: Default::default(),
         }
     }
 }
@@ -479,11 +498,17 @@ impl Files {
         file.text().filter(|_| drawn)
     }
 
+    pub(crate) fn drawn_schema<'a>(&self, file: &'a Opened) -> Option<&'a schema_view::Record> {
+        let drawn = !self.shows_source(&file.path);
+        file.schema.as_deref().filter(|_| drawn)
+    }
+
     pub(crate) fn drawn_beside_its_source(&self, file: &Opened) -> bool {
-        let drawn = matches!(
-            file.holds(self.shows),
-            Preview::Page | Preview::Picture | Preview::Spec
-        );
+        let drawn = match file.holds(self.shows) {
+            Preview::Page | Preview::Picture | Preview::Spec => true,
+            Preview::Schema => file.schema.is_some(),
+            _ => false,
+        };
         drawn && file.text().is_some()
     }
 

@@ -12,7 +12,8 @@ each version it was written in, oldest first (`VERSIONS`), with the record of ea
 sha256 of its record (`version_of`), so a version is found by its hash and names exactly the
 bytes it carries. A protocol crate commits each record and generates `VERSIONS` and
 `records()` from them in its build script (`versions::write`); a new version is a new record,
-added at the end.
+added at the end. Files and forge draw a record, by its `.schema` name, through the SDK's
+`schema-view`.
 
 Versions only grow. Another network may keep writing any version both ends speak, so the
 current `(Op, Answer)` must read every recorded version's bytes: a protocol crate's test walks
