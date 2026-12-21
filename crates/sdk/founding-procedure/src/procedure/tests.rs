@@ -873,3 +873,41 @@ fn another_login_can_answer_for_a_rejected_selection_but_another_provider_cannot
         }
     }
 }
+
+#[test]
+fn the_founders_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
+    let members: Vec<super::team::Member> = super::team::names()
+        .into_iter()
+        .zip(20..)
+        .map(|(name, account)| super::team::Member {
+            name: name.to_owned(),
+            account,
+            manager: FOUNDER_ACCOUNT,
+        })
+        .collect();
+    let model = super::models::Selected {
+        provider: "anthropic",
+        id: "claude-sonnet-5-5",
+    };
+    let at = super::team::Where {
+        network: "mynet",
+        node: &HALO,
+        read: &[],
+    };
+    let files = super::team::files(&members, &model, &at);
+    let listens = |name: &str| {
+        let path = format!("/shared/agents/{name}/agent.md");
+        let (_, bytes) = files.iter().find(|(written, _)| *written == path).unwrap();
+        let Ok(config) = harness::config::Config::parse(bytes) else {
+            panic!("{path} reads as an agent's configuration");
+        };
+        config.listen
+    };
+    let rooms: Vec<String> = std::iter::once(super::team::room())
+        .chain(super::pack::ONBOARDING.rooms.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(listens("tech"), rooms);
+    assert!(listens("chief").is_empty());
+    assert!(listens("reviewer").is_empty());
+}

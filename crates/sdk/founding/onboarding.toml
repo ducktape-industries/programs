@@ -7,15 +7,15 @@ max_tokens = 32000
 
 [[members]]
 name = "chief"
-about = "The one you talk to. Turns what you ask into jobs, hands them out and tells you when each is done."
+about = "Welcomes you, keeps the work in scope and closes it once it is done."
 prompt = "agents/chief.md"
-listen = ["founders", "qa"]
 single_conversation = true
 
 [[members]]
 name = "tech"
-about = "Does the work: writes the code and files, runs them, and opens each change."
+about = "The one you talk to: answers your questions, does the work and opens each change."
 prompt = "agents/tech.md"
+listen = ["founders", "qa"]
 
 [[members]]
 name = "reviewer"
