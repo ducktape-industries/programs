@@ -2947,6 +2947,8 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_resize(2400., 900.);
+    cx.run_until_parked();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     assert!(cx.has_text("59m"), "{:?}", cx.texts());
