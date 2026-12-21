@@ -1405,3 +1405,22 @@ fn a_narrow_list_draws_as_many_ticks_as_their_dates_have_room_for() {
         "a list 350 wide holds two dates"
     );
 }
+
+#[test]
+fn a_head_that_moves_nothing_the_list_shows_draws_nothing() {
+    let mut cx = opened_with(false, false);
+    let renders = cx.renders();
+    for second in 1..=30 {
+        head_at(&mut cx, NOW + second * 1000);
+    }
+    assert_eq!(
+        cx.renders(),
+        renders,
+        "thirty heads a second apart moved no age, tick or bar"
+    );
+    head_at(&mut cx, NOW + DAY);
+    assert!(
+        cx.renders() > renders,
+        "a day on, every age reads otherwise"
+    );
+}

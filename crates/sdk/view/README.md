@@ -733,6 +733,11 @@ for something only the view can judge.
   starts a read draws nothing; the read draws when it lands. The `Task` it
   returns is the subscription, as gpui's `Subscription` is: `.detach()` it to
   follow for as long as the view runs, or keep it and drop it to stop.
+- `ChainHeads` is the view's clock, one item a block. A head notifies only
+  when something the view draws from the chain's time reads otherwise at it
+  than at the time the view last drew (an age's words, a clock's label, a mark
+  that moves a pixel), so a view keeps the time it drew, compares, and keeps
+  it unseen while it draws nothing from it.
 - `cx.follow_then::<D>(request, each, ended)` follows the same way and, once
   the stream ends (the host's last item, or none), runs `ended` with the
   refusal it ended on if its last item was one. A refused item alone is not

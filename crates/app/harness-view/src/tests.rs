@@ -2910,3 +2910,56 @@ fn a_conversation_a_link_opened_is_a_place_the_host_returns_to() {
     let stands = view::methods::Navigation::Replace(place);
     assert_eq!(last(&cx), Some(stands));
 }
+
+#[test]
+fn a_head_that_moves_no_shown_age_draws_nothing() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    let head = |cx: &mut TestAppContext, height: u64, time: u64| {
+        cx.host().stream::<ChainHeads>().send(Head {
+            height,
+            time,
+            ..Head::default()
+        });
+        cx.run_until_parked();
+    };
+    let renders = cx.renders();
+    for second in 1..=30 {
+        head(&mut cx, 9010 + second, NOW + second * 1000);
+    }
+    assert_eq!(cx.renders(), renders, "every card still moved 5m ago");
+    head(&mut cx, 9100, NOW + 60_000);
+    assert!(
+        cx.renders() > renders,
+        "a minute on, every card moved 6m ago"
+    );
+}
+
+#[test]
+fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
+    let used = NOW - 3_600_000 + 10_000;
+    let net = Net {
+        usage: vec![harness::UsageRecord {
+            time: used,
+            started: Some(used - 40),
+            finished: Some(used),
+            ..interval_usage::sample()
+        }],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    assert!(cx.has_text("59m"), "{:?}", cx.texts());
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9011,
+        time: NOW + 10_000,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("1h"),
+        "the last use is an hour ago now: {:?}",
+        cx.texts()
+    );
+    assert!(!cx.has_text("59m"), "{:?}", cx.texts());
+}

@@ -527,12 +527,32 @@ impl Agents {
         }
         self.tokens_ticked(cx);
         self.stats_ticked(cx);
-        if let Some(roster) = self.roster.ready_mut()
-            && roster.now != time
-        {
+        let drawn = self.roster.ready().map(|roster| roster.now);
+        let reads_otherwise = drawn.is_some_and(|drawn| self.ages_read_otherwise(drawn, time));
+        if !reads_otherwise {
+            return;
+        }
+        if let Some(roster) = self.roster.ready_mut() {
             roster.now = time;
             cx.notify();
         }
+    }
+
+    fn ages_read_otherwise(&self, drawn: u64, later: u64) -> bool {
+        let cards = (self.roster.ready().into_iter())
+            .flat_map(|roster| &roster.agents)
+            .filter_map(words::last_moved);
+        let threads = (self.detail.ready().into_iter())
+            .flat_map(|detail| &detail.threads)
+            .map(|(thread, _)| thread.last_time);
+        let usage_rows = (self.usage.data.ready().into_iter())
+            .flat_map(|data| &data.tables)
+            .flat_map(|(_, ranked)| &ranked.rows)
+            .map(|row| row.stat.last);
+        cards
+            .chain(threads)
+            .chain(usage_rows)
+            .any(|then| design::ago(drawn, then) != design::ago(later, then))
     }
 
     fn cards_written(&mut self, written: &[Written]) {

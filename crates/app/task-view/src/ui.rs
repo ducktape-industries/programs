@@ -81,6 +81,63 @@ pub(crate) fn listing_state<T>(held: &Held<T>, named: &str, theme: &Theme) -> Op
     }
 }
 
+fn held_sections(view: &Tasks) -> Vec<(Word, Option<Held<Row>>)> {
+    (ORDER.into_iter())
+        .map(|word| (word, view.section(word).map(|pages| pages.held())))
+        .collect()
+}
+
+fn shown_rows(held: &[(Word, Option<Held<Row>>)]) -> Vec<&Row> {
+    (held.iter())
+        .flat_map(|(_, rows)| rows.iter().flat_map(|rows| &rows.rows))
+        .collect()
+}
+
+fn reads_otherwise(view: &Tasks, across: f32, drawn: u64, later: u64) -> bool {
+    let held = held_sections(view);
+    let rows = shown_rows(&held);
+    let aged = |row: &&Row| design::ago(drawn, row.updated) != design::ago(later, row.updated);
+    let openings = || rows.iter().map(|row| row.opened);
+    let was = axis(openings(), drawn, view.period);
+    let will = axis(openings(), later, view.period);
+    let labels = |axis: &Axis| -> Vec<String> {
+        let ticks = axis.ticks(across, design::width::LABEL as f32);
+        ticks.into_iter().map(|time| when(time, axis)).collect()
+    };
+    let an_age_moved = rows.iter().any(aged);
+    let the_bars_slid = !rows.is_empty() && was.slides(later, across);
+    let a_tick_moved = labels(&was) != labels(&will);
+    an_age_moved || the_bars_slid || a_tick_moved
+}
+
+impl Tasks {
+    fn beside(&self) -> bool {
+        let side = design::width::SIDE as f32;
+        design::docks(self.width, design::width::DETAIL as f32, side)
+    }
+
+    fn list_drawn(&self) -> Option<f32> {
+        match (self.beside(), self.opened) {
+            (_, None) => Some(self.width),
+            (true, Some(_)) => Some(list_width(self.list_w, self.width)),
+            (false, Some(_)) => None,
+        }
+    }
+
+    pub(crate) fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
+        let Some(across) = self.list_drawn() else {
+            self.now = Some(time);
+            return;
+        };
+        let drawn = self.now;
+        let redraw = drawn.is_none_or(|drawn| reads_otherwise(self, across, drawn, time));
+        if redraw {
+            self.now = Some(time);
+            cx.notify();
+        }
+    }
+}
+
 fn when(time: u64, axis: &Axis) -> String {
     match axis.within_a_day() {
         true => design::clock(time),
@@ -278,12 +335,8 @@ fn list(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let held: Vec<(Word, Option<Held<Row>>)> = (ORDER.into_iter())
-        .map(|word| (word, view.section(word).map(|pages| pages.held())))
-        .collect();
-    let shown: Vec<&Row> = (held.iter())
-        .flat_map(|(_, rows)| rows.iter().flat_map(|rows| &rows.rows))
-        .collect();
+    let held = held_sections(view);
+    let shown = shown_rows(&held);
     let newest = shown.iter().map(|row| row.updated).max().unwrap_or(0);
     let now = view.now.unwrap_or(newest);
     let axis = axis(shown.iter().map(|row| row.opened), now, view.period);
@@ -368,20 +421,14 @@ impl Render for Tasks {
         self.width = width;
         self.frame_h = f32::from(viewport.height) / 3.;
         self.settle(cx);
-        let side = design::width::SIDE as f32;
-        let beside = design::docks(width, design::width::DETAIL as f32, side);
+        let beside = self.beside();
         let list_w = list_width(self.list_w, width);
         let list_beside = beside && self.opened.is_some();
-        let list_drawn = match list_beside {
-            true => list_w,
-            false => width,
-        };
         self.pane_w = match list_beside {
             true => width - list_w,
             false => width,
         };
-        let shows_list = beside || self.opened.is_none();
-        let list_pane = shows_list.then(|| {
+        let list_pane = self.list_drawn().map(|list_drawn| {
             let pane = div().h_full().flex().flex_col();
             let pane = match list_beside {
                 true => pane.w(px(list_w)).flex_none(),

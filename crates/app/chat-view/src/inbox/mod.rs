@@ -16,7 +16,6 @@ use view::prelude::*;
 use crate::ChannelInfo;
 
 pub(crate) const PAGE: u64 = 200;
-const MINUTE: u64 = 60_000;
 
 pub(crate) use crate::Faces;
 
@@ -164,9 +163,16 @@ impl Inbox {
     }
 
     fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        let turned = (self.chain_now).is_none_or(|now| now / MINUTE != time / MINUTE);
-        self.chain_now = Some(time);
-        if turned {
+        let drawn = self.chain_now;
+        let reads_otherwise = drawn.is_none_or(|drawn| {
+            let aged = |shown: &saved::Shown<'_>| {
+                view::design::ago(drawn, shown.saved_at())
+                    != view::design::ago(time, shown.saved_at())
+            };
+            self.saved_shown().iter().any(aged)
+        });
+        if reads_otherwise {
+            self.chain_now = Some(time);
             cx.notify();
         }
     }

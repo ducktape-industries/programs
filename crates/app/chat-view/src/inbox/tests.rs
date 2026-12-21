@@ -265,3 +265,33 @@ fn a_block_that_edits_a_saved_message_reads_that_message_alone() {
     };
     assert!(asked.iter().any(quoted), "{asked:?}");
 }
+
+#[test]
+fn a_head_that_moves_no_saved_age_draws_nothing() {
+    let (mut cx, _) = desk_with(two_saved());
+    let head = |cx: &mut TestAppContext, time: u64| {
+        cx.host()
+            .stream::<view::methods::ChainHeads>()
+            .send(view::methods::Head {
+                time,
+                ..view::methods::Head::default()
+            });
+        cx.run_until_parked();
+    };
+    let late = 10 * 86_400_000 + 58_000;
+    head(&mut cx, late);
+    let renders = cx.renders();
+    for second in 1..=4 {
+        head(&mut cx, late + second * 1000);
+    }
+    assert_eq!(
+        cx.renders(),
+        renders,
+        "a minute turned, and every row still reads Saved 10d ago"
+    );
+    head(&mut cx, late + 86_400_000);
+    assert!(
+        cx.renders() > renders,
+        "a day on, every row reads Saved 11d ago"
+    );
+}

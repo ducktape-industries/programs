@@ -29,7 +29,7 @@ pub(crate) enum Shown<'a> {
 }
 
 impl Shown<'_> {
-    fn saved_at(&self) -> u64 {
+    pub(crate) fn saved_at(&self) -> u64 {
         match self {
             Shown::Kept(saved) | Shown::Removed(saved) => saved.saved_at,
         }

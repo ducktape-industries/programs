@@ -81,6 +81,11 @@ impl Axis {
         })
     }
 
+    pub fn slides(&self, later: u64, across: f32) -> bool {
+        let span = (self.to - self.from) as f32;
+        later.saturating_sub(self.to) as f32 * across.max(1.) >= span
+    }
+
     pub fn ticks(&self, across: f32, label_w: f32) -> Vec<u64> {
         let fit = (across / label_w) as u64;
         let count = fit.clamp(2, MOST_TICKS);
@@ -143,5 +148,13 @@ mod tests {
         assert_eq!(axis.ticks(250., 100.), [96 * DAY, NOW]);
         assert!(!axis.within_a_day());
         assert!(super::axis([], NOW, Period::Day).within_a_day());
+    }
+
+    #[test]
+    fn the_axis_slides_once_its_end_has_moved_the_time_a_pixel_spans() {
+        let day = axis([], NOW, Period::Day);
+        let pixel = DAY / 1000;
+        assert!(!day.slides(NOW + pixel - 1, 1000.));
+        assert!(day.slides(NOW + pixel, 1000.));
     }
 }

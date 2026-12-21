@@ -990,7 +990,7 @@ fn table(
         .map(|row| row.stat.tool_runs + row.stat.tool_refused)
         .max()
         .unwrap_or(0);
-    let now = view.now.get();
+    let now = roster.now;
     let compact = compact(view, ladder);
     let rows: Vec<_> = ranked
         .rows

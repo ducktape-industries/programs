@@ -338,10 +338,7 @@ impl View for Tasks {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => {
-                view.now = Some(head.time);
-                cx.notify();
-            }
+            Ok(head) => view.ticked(head.time, cx),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
