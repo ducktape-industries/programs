@@ -23,7 +23,7 @@ use ::program::{
 };
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use model_wire::adapt::Provider;
+use model_wire::adapt::{Credential, Provider};
 use scheduler_contract::Schedule;
 use std::collections::BTreeMap;
 use store::{Item, KeyCodec, Map, Set};
@@ -152,6 +152,13 @@ pub enum Query {
     #[ask(Reply::Limits(PageResponse<crate::LimitReason>))]
     #[tool_query(description = "Each account's limit as its provider stated it when it refused a call: until when the account is refused (unix milliseconds; null when it is not refused now) and which limit the provider said was hit (item: the window's name as its usage names it, null when the provider named none) with the provider's words; a page at a time.", example = crate::examples::limits)]
     Limits { page: PageRequest },
+    #[ask(Reply::AvailabilityFor(crate::Availability))]
+    #[tool_query(description = "Same as Availability, filtered to accounts of provider whose credential kind supports capability (such as image generation).", example = crate::examples::availability_for)]
+    AvailabilityFor {
+        provider: String,
+        capability: Capability,
+        usage: UsageCheck,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -175,6 +182,7 @@ pub enum Reply {
     Queued(PageResponse<halo_queue::Queued>),
     Status(PageResponse<AccountStatus>),
     Limits(PageResponse<LimitReason>),
+    AvailabilityFor(Availability),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -242,6 +250,9 @@ const ORDER: Map<String, Vec<String>> = Map::new("order/");
 const OWNERS: Item<u64> = Item::new("owners");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
 pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
+const ARRIVED_FOR: Set<(String, u8, u64)> = Set::new("arrived_for/");
+const RETURNED_FOR: Set<(String, u8, String, u64)> = Set::new("returned_for/");
+const REQUIREMENTS: Map<u64, Capability> = Map::new("requirements/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct LastRead {
@@ -328,6 +339,9 @@ impl Program for Model {
         EVIDENCE.table(),
         CHECKS.table(),
         REASONS.table(),
+        ARRIVED_FOR.table(),
+        RETURNED_FOR.table(),
+        REQUIREMENTS.table(),
     ];
 
     fn tools() -> Tools {
@@ -349,11 +363,20 @@ impl Program for Model {
     Sealed(ctx, request) => sealed(ctx, &request.node, &request.page),
     Pending(ctx, request) => halo_queue::pending(ctx, &request.node, &request.page),
     Ready(ctx, request) => {
-        let pool = destinations(ctx, &request.provider, Purpose::Route)?;
+        let pool = destinations(ctx, &request.provider, Purpose::Route, None)?;
         Ok(pool.routable())
     },
     Availability(ctx, request) => {
-        let pool = destinations(ctx, &request.provider, Purpose::Check(request.usage))?;
+        let pool = destinations(ctx, &request.provider, Purpose::Check(request.usage), None)?;
+        Ok(pool.availability(ctx.env().height))
+    },
+    AvailabilityFor(ctx, request) => {
+        let pool = destinations(
+            ctx,
+            &request.provider,
+            Purpose::Check(request.usage),
+            Some(request.capability),
+        )?;
         Ok(pool.availability(ctx.env().height))
     },
     Delivering(ctx, request) => halo_queue::delivering(ctx, &request.requester, &request.delivery),
@@ -446,7 +469,14 @@ impl Awaiting for Model {
                 body,
                 delivery,
                 wait: _,
-            } => requested(&ctx, provider, head, body, delivery).await,
+            } => requested(&ctx, provider, None, head, body, delivery).await,
+            Op::RequestFor {
+                provider,
+                capability,
+                head,
+                body,
+                delivery,
+            } => requested(&ctx, provider, Some(capability), head, body, delivery).await,
             Op::Report { attempt, report } => attempts::report(&ctx, attempt, report).await,
             Op::Measured(readings) => {
                 let providers = (readings.iter())
@@ -472,12 +502,22 @@ impl Awaiting for Model {
                 end: End::Lost(_),
                 ..
             } if !halo_queue::delivered(&ctx, id)? => returned_undelivered(&ctx, id).await,
-            Op::Answer { id, answer } => halo_queue::answer(&ctx, id, answer).await,
+            Op::Answer { id, answer } => {
+                halo_queue::answer(&ctx, id, answer).await?;
+                REQUIREMENTS.remove(&ctx, &id);
+                Ok(())
+            }
             Op::Events(events) => match still_its(&ctx, events)? {
                 Some(events) => halo_queue::events(&ctx, events, |id| Op::Expire { id }).await,
                 None => Ok(()),
             },
-            Op::End { id, events, end } => halo_queue::end(&ctx, id, events, end).await,
+            Op::End { id, events, end } => {
+                halo_queue::end(&ctx, id, events, end).await?;
+                if halo_queue::call_of(&ctx, id)?.is_none() {
+                    REQUIREMENTS.remove(&ctx, &id);
+                }
+                Ok(())
+            }
             Op::Limited { id, .. } => limited(&ctx, id, this_nodes_call(&ctx, id)?).await,
             Op::Expire { .. } => Ok(()),
             Op::Refused { id, why } => refused(&ctx, id, this_nodes_call(&ctx, id)?, why).await,
@@ -1074,16 +1114,50 @@ impl Destinations {
             _ => None,
         }
     }
+
+    fn stranded_for(&self, provider: &str, capability: Capability) -> Option<Range> {
+        if self.checking {
+            return None;
+        }
+        let tag = capability as u8;
+        match self.unlimited.as_slice() {
+            [] => Some(RETURNED_FOR.prefix_of(&(provider.to_owned(), tag))),
+            [(only, _)] => Some(RETURNED_FOR.prefix_of(&(only.0.clone(), tag, only.1.clone()))),
+            _ => None,
+        }
+    }
+}
+
+fn credential_of(kind: Kind) -> Credential {
+    match kind {
+        Kind::Grant => Credential::Login,
+        Kind::None | Kind::Key => Credential::Key,
+    }
+}
+
+fn supports(provider: &str, kind: Kind, need: Option<Capability>) -> bool {
+    match need {
+        None => true,
+        Some(Capability::Image) => {
+            Provider::named(provider).is_some_and(|p| p.draws_with(credential_of(kind)))
+        }
+    }
 }
 
 fn destinations(
     ctx: &QueryCtx,
     provider: &str,
     purpose: Purpose<'_>,
+    need: Option<Capability>,
 ) -> Result<Destinations, Error> {
     let mut pool = Destinations::default();
     for (key, kept) in ordered(ctx, provider)? {
         if matches!(purpose, Purpose::HandOn(passing) if passing == key.1) {
+            continue;
+        }
+        if !supports(provider, kept.kind, need) {
+            pool.unavailable
+                .get_or_insert_with(|| none_ready_for(provider, need));
             continue;
         }
         if halo_queue::placed_on(ctx, &kept.node)?.is_none() {
@@ -1121,32 +1195,51 @@ fn destinations(
     Ok(pool)
 }
 
-fn none_ready(provider: &str) -> String {
-    format!("no ready {provider} account is held by a node model is placed on")
-}
-
-fn none_other(provider: &str, limited: bool) -> String {
-    match limited {
-        true => format!("{LIMITED}: no other {provider} account is unlimited"),
-        false => format!("no other ready {provider} account is on a node model is placed on"),
+fn none_ready_for(provider: &str, need: Option<Capability>) -> String {
+    match need {
+        None => format!("no ready {provider} account is held by a node model is placed on"),
+        Some(Capability::Image) => format!(
+            "no ready {provider} account supports image generation on a node model is placed on"
+        ),
     }
 }
 
-fn another_may_take(ctx: &QueryCtx, provider: &str, passing: &str) -> Result<bool, Error> {
-    let others = destinations(ctx, provider, Purpose::HandOn(passing))?;
+fn none_other_for(provider: &str, need: Option<Capability>, limited: bool) -> String {
+    match (need, limited) {
+        (None, true) => format!("{LIMITED}: no other {provider} account is unlimited"),
+        (None, false) => {
+            format!("no other ready {provider} account is on a node model is placed on")
+        }
+        (Some(Capability::Image), true) => {
+            format!("{LIMITED}: no other image-capable {provider} account is unlimited")
+        }
+        (Some(Capability::Image), false) => format!(
+            "no other ready {provider} account supports image generation on a node model is placed on"
+        ),
+    }
+}
+
+fn another_may_take(
+    ctx: &QueryCtx,
+    provider: &str,
+    passing: &str,
+    need: Option<Capability>,
+) -> Result<bool, Error> {
+    let others = destinations(ctx, provider, Purpose::HandOn(passing), need)?;
     Ok(!others.unlimited.is_empty() || others.checking)
 }
 
 async fn requested(
     ctx: &Ctx,
     provider: String,
+    need: Option<Capability>,
     head: Head,
     body: Vec<abi::BlobId>,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    let pool = destinations(ctx, &provider, Purpose::Route)?;
+    let pool = destinations(ctx, &provider, Purpose::Route, need)?;
     if !pool.takes_calls() {
-        return Err(not_found(none_ready(&provider)));
+        return Err(not_found(none_ready_for(&provider, need)));
     }
     let ask = Ask {
         account: String::new(),
@@ -1161,12 +1254,35 @@ async fn requested(
         unclaimed: None,
     };
     let id = halo_queue::queue(ctx, queued, |id| Op::Expire { id }).await?;
+    if let Some(capability) = need {
+        REQUIREMENTS.put(ctx, &id, &capability);
+    }
     match pool.taken(None) {
         Some(destination) => assigned(ctx, id, ask, destination).await,
         None => {
-            ARRIVED.insert(ctx, &(provider, id));
+            enqueue_arrived(ctx, provider, need, id);
             Ok(())
         }
+    }
+}
+
+fn enqueue_arrived(ctx: &ExecCtx, provider: String, need: Option<Capability>, id: u64) {
+    match need {
+        None => ARRIVED.insert(ctx, &(provider, id)),
+        Some(capability) => ARRIVED_FOR.insert(ctx, &(provider, capability as u8, id)),
+    }
+}
+
+fn enqueue_returned(
+    ctx: &ExecCtx,
+    provider: String,
+    need: Option<Capability>,
+    account: String,
+    id: u64,
+) {
+    match need {
+        None => RETURNED.insert(ctx, &(provider, account, id)),
+        Some(capability) => RETURNED_FOR.insert(ctx, &(provider, capability as u8, account, id)),
     }
 }
 
@@ -1179,28 +1295,6 @@ async fn assigned(ctx: &Ctx, id: u64, ask: Ask, (key, node): Destination) -> Res
     attempts::assign(ctx, id, &taken)
 }
 
-async fn routed(ctx: &Ctx, pool: &Destinations, provider: &str) -> Result<u64, Error> {
-    let page = u64::from(MAX_PAGE);
-    let provider = provider.to_owned();
-    let mut moved = 0;
-    if let Some(destination) = pool.taken(None) {
-        let arrived = ARRIVED.scan(ctx, ARRIVED.prefix_of(&provider).limit(page))?;
-        for (_, id) in arrived {
-            moved += 1;
-            waited(ctx, id, destination.clone()).await?;
-        }
-    }
-    let returned = RETURNED.scan(ctx, RETURNED.prefix_of(&provider).limit(page))?;
-    for (_, returner, id) in returned {
-        let Some(destination) = pool.taken(Some(returner.as_str())) else {
-            continue;
-        };
-        moved += 1;
-        waited(ctx, id, destination).await?;
-    }
-    Ok(moved)
-}
-
 async fn waited(ctx: &Ctx, id: u64, destination: Destination) -> Result<(), Error> {
     let Some(waiting) = halo_queue::waiting(ctx, id)? else {
         return Ok(());
@@ -1211,17 +1305,27 @@ async fn waited(ctx: &Ctx, id: u64, destination: Destination) -> Result<(), Erro
 
 async fn returned_undelivered(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
+    let need = REQUIREMENTS.get(ctx, &id)?;
     attempts::returned(ctx, id)?;
     halo_queue::requeue_untold(ctx, id).await?;
-    ARRIVED.insert(ctx, &(ask.provider.clone(), id));
+    enqueue_arrived(ctx, ask.provider.clone(), need, id);
     unroutable(ctx, &ask.provider).await
 }
 
 fn unlisted(ctx: &ExecCtx, ask: &[u8], id: u64) -> Result<Ask, Error> {
     let ask: Ask = abi::decode(ask).map_err(error_from)?;
     let provider = ask.provider.clone();
-    ARRIVED.remove(ctx, &(provider.clone(), id));
-    RETURNED.remove(ctx, &(provider, ask.account.clone(), id));
+    match REQUIREMENTS.get(ctx, &id)? {
+        None => {
+            ARRIVED.remove(ctx, &(provider.clone(), id));
+            RETURNED.remove(ctx, &(provider, ask.account.clone(), id));
+        }
+        Some(capability) => {
+            let tag = capability as u8;
+            ARRIVED_FOR.remove(ctx, &(provider.clone(), tag, id));
+            RETURNED_FOR.remove(ctx, &(provider, tag, ask.account.clone(), id));
+        }
+    }
     Ok(ask)
 }
 
@@ -1230,23 +1334,13 @@ async fn unroutable(ctx: &Ctx, provider: &str) -> Result<(), Error> {
 }
 
 async fn swept(ctx: &Ctx, provider: &str) -> Result<bool, Error> {
-    let pool = destinations(ctx, provider, Purpose::Route)?;
-    let moved = routed(ctx, &pool, provider).await?;
-    let returned = match pool.stranded(provider) {
-        Some(stranded) => {
-            let why = none_other(provider, pool.soonest.is_some());
-            failed(ctx, RETURNED, stranded, |key| key.2, why).await?
-        }
-        None => 0,
-    };
-    let arrived = match pool.takes_calls() {
-        false => {
-            let all = ARRIVED.prefix_of(&provider.to_owned());
-            failed(ctx, ARRIVED, all, |key| key.1, none_ready(provider)).await?
-        }
-        true => 0,
-    };
-    if moved.max(returned).max(arrived) == u64::from(MAX_PAGE) {
+    let (mut changed, mut more) = swept_plain(ctx, provider).await?;
+    for capability in Capability::ALL {
+        let (cap_changed, cap_more) = swept_for(ctx, provider, *capability).await?;
+        changed |= cap_changed;
+        more |= cap_more;
+    }
+    if more {
         let again = Op::Unroutable {
             provider: provider.to_owned(),
         };
@@ -1254,7 +1348,91 @@ async fn swept(ctx: &Ctx, provider: &str) -> Result<bool, Error> {
         ctx.schedule(next, ctx.env().program.clone(), &again)
             .await?;
     }
-    Ok(moved + returned + arrived != 0)
+    Ok(changed)
+}
+
+async fn swept_plain(ctx: &Ctx, provider: &str) -> Result<(bool, bool), Error> {
+    let page = u64::from(MAX_PAGE);
+    let pool = destinations(ctx, provider, Purpose::Route, None)?;
+    let prefix = provider.to_owned();
+    let mut moved = 0;
+    if let Some(destination) = pool.taken(None) {
+        let arrived = ARRIVED.scan(ctx, ARRIVED.prefix_of(&prefix).limit(page))?;
+        for (_, id) in arrived {
+            moved += 1;
+            waited(ctx, id, destination.clone()).await?;
+        }
+    }
+    let returned = RETURNED.scan(ctx, RETURNED.prefix_of(&prefix).limit(page))?;
+    for (_, returner, id) in returned {
+        let Some(destination) = pool.taken(Some(returner.as_str())) else {
+            continue;
+        };
+        moved += 1;
+        waited(ctx, id, destination).await?;
+    }
+    let returned_failed = match pool.stranded(provider) {
+        Some(stranded) => {
+            let why = none_other_for(provider, None, pool.soonest.is_some());
+            failed(ctx, RETURNED, stranded, |key| key.2, why).await?
+        }
+        None => 0,
+    };
+    let arrived_failed = match pool.takes_calls() {
+        false => {
+            let all = ARRIVED.prefix_of(&prefix);
+            let why = none_ready_for(provider, None);
+            failed(ctx, ARRIVED, all, |key| key.1, why).await?
+        }
+        true => 0,
+    };
+    let changed = moved + returned_failed + arrived_failed != 0;
+    let more = moved.max(returned_failed).max(arrived_failed) == page;
+    Ok((changed, more))
+}
+
+async fn swept_for(
+    ctx: &Ctx,
+    provider: &str,
+    capability: Capability,
+) -> Result<(bool, bool), Error> {
+    let page = u64::from(MAX_PAGE);
+    let pool = destinations(ctx, provider, Purpose::Route, Some(capability))?;
+    let prefix = (provider.to_owned(), capability as u8);
+    let mut moved = 0;
+    if let Some(destination) = pool.taken(None) {
+        let arrived = ARRIVED_FOR.scan(ctx, ARRIVED_FOR.prefix_of(&prefix).limit(page))?;
+        for (_, _, id) in arrived {
+            moved += 1;
+            waited(ctx, id, destination.clone()).await?;
+        }
+    }
+    let returned = RETURNED_FOR.scan(ctx, RETURNED_FOR.prefix_of(&prefix).limit(page))?;
+    for (_, _, returner, id) in returned {
+        let Some(destination) = pool.taken(Some(returner.as_str())) else {
+            continue;
+        };
+        moved += 1;
+        waited(ctx, id, destination).await?;
+    }
+    let returned_failed = match pool.stranded_for(provider, capability) {
+        Some(stranded) => {
+            let why = none_other_for(provider, Some(capability), pool.soonest.is_some());
+            failed(ctx, RETURNED_FOR, stranded, |key| key.3, why).await?
+        }
+        None => 0,
+    };
+    let arrived_failed = match pool.takes_calls() {
+        false => {
+            let all = ARRIVED_FOR.prefix_of(&prefix);
+            let why = none_ready_for(provider, Some(capability));
+            failed(ctx, ARRIVED_FOR, all, |key| key.2, why).await?
+        }
+        true => 0,
+    };
+    let changed = moved + returned_failed + arrived_failed != 0;
+    let more = moved.max(returned_failed).max(arrived_failed) == page;
+    Ok((changed, more))
 }
 
 async fn failed<K: KeyCodec>(
@@ -1267,8 +1445,10 @@ async fn failed<K: KeyCodec>(
     let waiting = index.scan(ctx, calls.limit(u64::from(MAX_PAGE)))?;
     let count = waiting.len() as u64;
     for key in waiting {
-        ASSIGNMENTS.remove(ctx, &id(&key));
-        halo_queue::fail_queued(ctx, id(&key), why.clone()).await?;
+        let call = id(&key);
+        ASSIGNMENTS.remove(ctx, &call);
+        REQUIREMENTS.remove(ctx, &call);
+        halo_queue::fail_queued(ctx, call, why.clone()).await?;
         index.remove(ctx, &key);
     }
     Ok(count)
@@ -1343,10 +1523,12 @@ fn heard_usage(ctx: &ExecCtx, read: Vec<Used>) -> Result<(), Error> {
 }
 
 async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(), Error> {
-    let others = destinations(ctx, &ask.provider, Purpose::HandOn(&ask.account))?;
+    let need = REQUIREMENTS.get(ctx, &id)?;
+    let others = destinations(ctx, &ask.provider, Purpose::HandOn(&ask.account), need)?;
     let next = match (others.unlimited.first().cloned(), others.checking) {
         (None, false) => {
             ASSIGNMENTS.remove(ctx, &id);
+            REQUIREMENTS.remove(ctx, &id);
             return halo_queue::answer(ctx, id, Answer::Failed(failing)).await;
         }
         (next, _) => next,
@@ -1356,7 +1538,7 @@ async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(),
     match next {
         Some(destination) => assigned(ctx, id, ask, destination).await,
         None => {
-            RETURNED.insert(ctx, &(ask.provider, ask.account, id));
+            enqueue_returned(ctx, ask.provider, need, ask.account, id);
             Ok(())
         }
     }
@@ -1378,9 +1560,13 @@ async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
         match halo_queue::waiting(ctx, id)? {
             Some(waiting) => {
                 unlisted(ctx, &waiting.ask, id)?;
+                REQUIREMENTS.remove(ctx, &id);
                 halo_queue::withdraw(ctx, id, why).await?;
             }
-            None => halo_queue::cut(ctx, id, why).await?,
+            None => {
+                REQUIREMENTS.remove(ctx, &id);
+                halo_queue::cut(ctx, id, why).await?;
+            }
         }
     }
     Ok(())
@@ -1403,18 +1589,20 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         halo_queue::untimed(ctx, call.id).await?;
         attempts::interrupted(ctx, call.id)?;
         let ask = ask_of(&call)?;
+        let need = REQUIREMENTS.get(ctx, &call.id)?;
         let returns = match halo_queue::delivered(ctx, call.id)? {
             true => false,
-            false => another_may_take(ctx, &ask.provider, &ask.account)?,
+            false => another_may_take(ctx, &ask.provider, &ask.account, need)?,
         };
         if returns {
             attempts::returned(ctx, call.id)?;
             halo_queue::put_back_untold(ctx, call.id).await?;
-            RETURNED.insert(ctx, &(ask.provider, ask.account, call.id));
+            enqueue_returned(ctx, ask.provider, need, ask.account, call.id);
             continue;
         }
         let why = format!("node {hex} holds model's placement no more");
         ASSIGNMENTS.remove(ctx, &call.id);
+        REQUIREMENTS.remove(ctx, &call.id);
         halo_queue::lose(ctx, call.id, why).await?;
     }
     for provider in Provider::ALL {
@@ -1592,7 +1780,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Report {} account measurements", readings.len()),
             Vec::new(),
         ),
-        Op::Request { provider, body, .. } => (
+        Op::Request { provider, body, .. } | Op::RequestFor { provider, body, .. } => (
             format!("Ask {provider}"),
             vec![field("parts", Value::count(body.len() as u64))],
         ),

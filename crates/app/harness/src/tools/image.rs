@@ -170,9 +170,9 @@ impl Tool for Generate {
         let given = given(ctx, seat.agent, &args)?;
         let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
         let service = provider.word().to_owned();
-        let request = model::Op::Request {
+        let request = model::Op::RequestFor {
             provider: service.clone(),
-            prefer: None,
+            capability: model::Capability::Image,
             head: http::Head {
                 method: http::Method::Get,
                 target: model_wire::LISTED.to_owned(),
@@ -180,12 +180,11 @@ impl Tool for Generate {
             },
             body: Vec::new(),
             delivery: model::Delivery::Whole,
-            wait: None,
         };
         let line = held_for(seat.thread, seat.call);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
-            let (model, prefer) = turn_model(provider, output, args.model.as_deref())?;
-            drawing(ctx, service, prefer, model, line, args, given)
+            let model = turn_model(provider, output, args.model.as_deref())?;
+            drawing(ctx, service, model, line, args, given)
         };
         Ok(Run::Model {
             request,
@@ -230,15 +229,16 @@ fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Pr
 }
 
 fn provider_available(ctx: &ExecCtx, agent: AccountNumber, provider: &str) -> Result<bool, Error> {
-    let ask = model::Query::Availability {
+    let ask = model::Query::AvailabilityFor {
         provider: provider.to_owned(),
+        capability: model::Capability::Image,
         usage: model::UsageCheck::Known,
     };
     let reply =
         crate::readers::query::<model::Query, model::Reply>(ctx, agent, model::PROGRAM, &ask)?;
     Ok(matches!(
         reply,
-        model::Reply::Availability(model::Availability::Available(count)) if count > 0
+        model::Reply::AvailabilityFor(model::Availability::Available(count)) if count > 0
     ))
 }
 
@@ -246,7 +246,7 @@ fn turn_model(
     provider: Provider,
     output: &[u8],
     asked_model: Option<&str>,
-) -> Result<(String, Option<String>), Error> {
+) -> Result<String, Error> {
     let service = provider.word();
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     if response.status != 200 {
@@ -261,10 +261,8 @@ fn turn_model(
             "no image was drawn: {service}'s list of models does not read: {error}"
         ))
     })?;
-    let model = adapt::image_turn_model(provider, &offered, asked_model)
-        .map_err(|why| invalid(format!("no image was drawn: {why}")))?;
-    let prefer = model_wire::budget::Budget::read(&response.headers).account;
-    Ok((model, prefer))
+    adapt::image_turn_model(provider, &offered, asked_model)
+        .map_err(|why| invalid(format!("no image was drawn: {why}")))
 }
 
 fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Given, Error> {
@@ -305,7 +303,6 @@ fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Giv
 fn drawing(
     ctx: &ExecCtx,
     service: String,
-    prefer: Option<String>,
     model: String,
     line: Vec<u8>,
     args: GenerateArgs,
@@ -337,13 +334,12 @@ fn drawing(
     let turn = serde_json::to_vec(&turn).expect("a turn is JSON");
     let line = [line.as_slice(), b"turn"].concat();
     let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
-    let request = model::Op::Request {
+    let request = model::Op::RequestFor {
         provider: service.clone(),
-        prefer,
+        capability: model::Capability::Image,
         head: crate::wire::turn_head(Wire::Harness),
         body: vec![part],
         delivery: model::Delivery::Whole,
-        wait: None,
     };
     let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, service, model);
     Ok(Run::Model {

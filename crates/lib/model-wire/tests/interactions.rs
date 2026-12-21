@@ -218,7 +218,7 @@ fn conversation() -> Request {
 
 #[test]
 fn a_conversation_is_sent_as_typed_steps_with_unsigned_calls_marked_to_skip_the_check() {
-    let body = interactions::body(&conversation());
+    let body = interactions::body(&conversation()).unwrap();
     assert_eq!(body["model"], MODEL);
     assert_eq!(body["store"], false);
     assert_eq!(body["stream"], true);
@@ -279,105 +279,36 @@ fn a_plan_logins_models_are_answered_without_asking() {
 }
 
 #[test]
-fn google_image_generation_builds_response_format_mask_annotations_and_folds_image_events() {
-    use model_wire::{Image, ImageMask, ServerTool};
+fn google_login_offers_no_image_models_and_refuses_image_generation() {
+    use model_wire::ServerTool;
+    assert!(!Provider::Google.draws_with(Credential::Login));
+    assert!(Provider::Google.draws_with(Credential::Key));
+    assert!(Provider::Codex.draws_with(Credential::Login));
+    assert!(Provider::Codex.draws_with(Credential::Key));
+    assert!(!Provider::Anthropic.draws_with(Credential::Login));
+    assert!(!Provider::Anthropic.draws_with(Credential::Key));
+    assert!(interactions::offered().iter().all(|model| !model.draws));
+    assert!(
+        !interactions::offered()
+            .iter()
+            .any(|model| model.id == google::DEFAULT_IMAGE_MODEL)
+    );
+
     let request = Request {
         model: google::DEFAULT_IMAGE_MODEL.into(),
         messages: vec![Message::User {
-            blocks: vec![
-                UserBlock::Image {
-                    media: "image/png".into(),
-                    data: "AAAA".into(),
-                },
-                UserBlock::Text {
-                    text: "Draw a rubber duck.".into(),
-                },
-            ],
+            blocks: vec![UserBlock::Text {
+                text: "Draw a rubber duck.".into(),
+            }],
         }],
-        server_tools: vec![ServerTool::ImageGeneration(Box::new(Image {
-            size: Some("2K".into()),
-            aspect_ratio: Some("16:9".into()),
-            background: Some("transparent".into()),
-            output_format: Some("png".into()),
-            input_image_mask: Some(ImageMask {
-                media: "image/png".into(),
-                data: "MMMM".into(),
-            }),
-            ..Image::default()
-        }))],
+        server_tools: vec![ServerTool::ImageGeneration(Box::default())],
         ..Request::default()
     };
-    let body = interactions::body(&request);
-    assert_eq!(body["model"], google::DEFAULT_IMAGE_MODEL);
-    assert!(body["generation_config"].get("max_output_tokens").is_none());
-    assert_eq!(
-        body["response_format"],
-        json!({
-            "type": "image",
-            "mime_type": "image/png",
-            "background": "transparent",
-            "aspect_ratio": "16:9",
-            "image_size": "2K",
-        })
-    );
-    let content = body["input"][0]["content"].as_array().unwrap();
-    assert_eq!(
-        content[0]["annotations"],
-        json!([{ "type": "image_metadata", "reference_type": "base_image" }])
-    );
-    assert_eq!(
-        content[2]["annotations"],
-        json!([{ "type": "image_metadata", "reference_type": "mask" }])
-    );
-
-    let events = folded(&[
-        json!({ "event_type": "step.start", "index": 0, "step": { "type": "model_output" } }),
-        json!({
-            "event_type": "step.delta",
-            "index": 0,
-            "delta": { "type": "image", "mime_type": "image/png", "data": "iVBORw0KGgo=" }
-        }),
-        json!({ "event_type": "step.stop", "index": 0 }),
-        completed("completed"),
-    ]);
-    let opened_image = events.iter().find_map(|event| match event {
-        Event::Block {
-            block: Block::Image { data, .. },
-            ..
-        } => Some(data.as_str()),
-        _ => None,
-    });
-    assert_eq!(opened_image, Some(""));
-    let r = reply(&events);
-    assert!(r.said.iter().any(|block| matches!(
-        block,
-        Block::Image { media, data, .. } if media == "image/png" && data == "iVBORw0KGgo="
-    )));
-
-    let offered = interactions::offered();
-    let chosen = adapt::image_turn_model(Provider::Google, &offered, None).unwrap();
-    assert_eq!(chosen, google::DEFAULT_IMAGE_MODEL);
-}
-
-#[test]
-fn an_image_delta_without_a_media_type_fails_as_wire_error() {
-    let events = folded(&[
-        json!({ "event_type": "step.start", "index": 0, "step": { "type": "model_output" } }),
-        json!({
-            "event_type": "step.delta",
-            "index": 0,
-            "delta": { "type": "image", "data": "iVBORw0KGgo=" }
-        }),
-        completed("completed"),
-    ]);
-    let ends: Vec<&Event> = events.iter().filter(|event| event.ends()).collect();
-    assert_eq!(ends.len(), 1);
-    let Some(Event::Failed(failure)) = ends.first() else {
-        panic!("expected failure: {events:?}");
-    };
+    let failure =
+        adapt::spell(Provider::Google, &Ask::Turn, &request, Credential::Login).unwrap_err();
     assert_eq!(failure.class, Class::Wire);
     assert!(
-        failure.message.contains("media type"),
+        failure.message.contains("google api key"),
         "{}",
         failure.message
     );

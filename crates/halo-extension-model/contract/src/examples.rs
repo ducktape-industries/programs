@@ -231,3 +231,17 @@ pub(crate) fn unroutable() -> Op {
         provider: "anthropic".into(),
     }
 }
+
+pub(crate) fn request_for() -> Op {
+    Op::RequestFor {
+        provider: "google".into(),
+        capability: Capability::Image,
+        head: Head {
+            method: Method::Post,
+            target: "/turn".into(),
+            headers: vec![("content-type".into(), "application/json".into())],
+        },
+        body: vec![abi::BlobId::Sha256([1; 32])],
+        delivery: Delivery::Whole,
+    }
+}

@@ -66,8 +66,17 @@ impl Provider {
         }
     }
 
+    pub fn draws_with(self, credential: Credential) -> bool {
+        match (self, credential) {
+            (Provider::Codex, Credential::Key | Credential::Login) => true,
+            (Provider::Google, Credential::Key) => true,
+            (Provider::Google, Credential::Login) => false,
+            (Provider::Anthropic, _) => false,
+        }
+    }
+
     pub fn draws_images(self) -> bool {
-        self.default_image_model().is_some()
+        self.draws_with(Credential::Key) || self.draws_with(Credential::Login)
     }
 }
 
@@ -277,10 +286,10 @@ pub fn body(
         (Provider::Codex, Ask::Turn) => codex::body(request),
         (Provider::Codex, Ask::Summary) => codex::body(&summary_turn(request)?),
         (Provider::Google, Ask::Turn) if credential == Credential::Login => {
-            interactions::body(request)
+            interactions::body(request)?
         }
         (Provider::Google, Ask::Summary) if credential == Credential::Login => {
-            interactions::body(&summary_turn(request)?)
+            interactions::body(&summary_turn(request)?)?
         }
         (Provider::Google, Ask::Turn) => google::body(request),
         (Provider::Google, Ask::Summary) => google::body(&summary_turn(request)?),

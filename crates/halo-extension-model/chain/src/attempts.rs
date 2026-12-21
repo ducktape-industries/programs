@@ -176,6 +176,7 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
     }
     if halo_queue::call_of(ctx, id)?.is_none() {
         ASSIGNMENTS.remove(ctx, &id);
+        REQUIREMENTS.remove(ctx, &id);
     }
     Ok(())
 }

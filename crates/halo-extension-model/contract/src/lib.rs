@@ -27,6 +27,27 @@ pub enum Kind {
     Grant,
 }
 
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Described,
+)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Capability {
+    Image,
+}
+
+impl Capability {
+    pub const ALL: &[Self] = &[Self::Image];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum State {
     Waiting,
@@ -210,4 +231,12 @@ pub enum Op {
     Report { attempt: Attempt, report: Report },
     #[tool_op(description = "A holding node returns up to one halo page of the readings model asked for, with each registration and revision as assigned. Earlier readings do not replace later evidence.", example = crate::examples::measured)]
     Measured(Vec<Measurement>),
+    #[tool_op(description = "A calling program asks a provider for a call that requires a specific account capability (such as image generation): model routes the call only to accounts of that provider whose credential kind supports the capability, keeping the same queue and delivery rules as Request.", example = crate::examples::request_for)]
+    RequestFor {
+        provider: String,
+        capability: Capability,
+        head: Head,
+        body: Vec<BlobId>,
+        delivery: Delivery,
+    },
 }

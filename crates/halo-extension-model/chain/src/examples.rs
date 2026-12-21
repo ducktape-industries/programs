@@ -102,3 +102,11 @@ pub(crate) fn queued() -> Query {
 pub(crate) fn limits() -> Query {
     Query::Limits { page: page() }
 }
+
+pub(crate) fn availability_for() -> Query {
+    Query::AvailabilityFor {
+        provider: "google".into(),
+        capability: crate::Capability::Image,
+        usage: crate::UsageCheck::Known,
+    }
+}

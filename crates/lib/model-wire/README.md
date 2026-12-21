@@ -182,16 +182,16 @@ when it failed), the model's words as `model_output`, its calls as `function_cal
 reasoning as `thought` with its `signature` and summary. The system prompt rides as
 `system_instruction`, tools as `function` tools whose schema goes whole as `parameters`,
 `max_tokens` as `max_output_tokens` when positive, thinking as `thinking_level` as for a key, with
-`thinking_summaries: auto`. `ServerTool::ImageGeneration` sets `response_format` (`type: image`,
-optional `mime_type`, `background`, `aspect_ratio`, `image_size`), tags the base reference image and
-`input_image_mask` with `image_metadata` annotations (`base_image` / `mask`), and
-`interactions::MODELS` includes `gemini-nano-banana-3` (`draws: true`). Other server tools are not
-sent. `Provider::default_image_model` and `adapt::image_turn_model` own each drawing provider's
-default and turn-model selection.
+`thinking_summaries: auto`. Google's per-user quota endpoint (`interactions:createPerUserQuota`) does
+not support image generation, so `Provider::draws_with(Credential::Login)` is `false`,
+`interactions::MODELS` lists only the five supported text/coding models (`draws: false`), and
+`interactions::body` refuses `ServerTool::ImageGeneration` with a `Class::Wire` error naming a
+Google API key (`google.rs` / `generateContent`). Other server tools are not sent.
+`Provider::draws_with`, `Provider::default_image_model` and `adapt::image_turn_model` own each
+provider's drawing capability, default model and turn-model selection.
 
-The answer streams step events: `step.start`, `step.delta` (`text`, `image`, `thought_summary`,
-`thought_signature`, `arguments_delta`) and `step.stop` open, grow and end a block; image outputs
-fold into `Block::Image` (failing as `Class::Wire` when an image part names no media type). A thought's
+The answer streams step events: `step.start`, `step.delta` (`text`, `thought_summary`,
+`thought_signature`, `arguments_delta`) and `step.stop` open, grow and end a block. A thought's
 signature seals it as `{"thoughtSignature": …}`, which goes back as a key's does, only to the same
 model and account (`fit`); a model message whose calls carry none gets `google::SKIP_SIGNATURE` in
 a thought before them. `interaction.completed` ends the reply: `completed` (a tool use where a call

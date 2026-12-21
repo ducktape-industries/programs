@@ -45,10 +45,7 @@ pub(crate) fn draws_model(id: &str) -> bool {
     id.contains("nano-banana") || id.contains("image")
 }
 
-pub(crate) fn image_block(
-    media: Option<&str>,
-    data: Option<&str>,
-) -> Option<Result<Block, Failure>> {
+fn image_block(media: Option<&str>, data: Option<&str>) -> Option<Result<Block, Failure>> {
     let data = data.filter(|data| !data.is_empty())?;
     let Some(media) = media.filter(|media| !media.is_empty()) else {
         return Some(Err(Failure::new(
@@ -63,16 +60,7 @@ pub(crate) fn image_block(
     }))
 }
 
-pub(crate) fn image_mime(format: Option<&str>) -> Option<&'static str> {
-    match format {
-        Some("png") => Some("image/png"),
-        Some("jpeg" | "jpg") => Some("image/jpeg"),
-        Some("webp") => Some("image/webp"),
-        _ => None,
-    }
-}
-
-pub(crate) fn image_size(size: Option<&str>) -> Option<String> {
+fn image_size(size: Option<&str>) -> Option<String> {
     let size = size?;
     match size.to_ascii_uppercase().as_str() {
         "1K" | "2K" | "4K" | "8K" => Some(size.to_ascii_uppercase()),
@@ -80,7 +68,7 @@ pub(crate) fn image_size(size: Option<&str>) -> Option<String> {
     }
 }
 
-pub(crate) fn image_aspect_ratio(aspect_ratio: Option<&str>, size: Option<&str>) -> Option<String> {
+fn image_aspect_ratio(aspect_ratio: Option<&str>, size: Option<&str>) -> Option<String> {
     if let Some(ratio) = aspect_ratio.filter(|ratio| !ratio.is_empty()) {
         return Some(ratio.to_owned());
     }

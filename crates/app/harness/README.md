@@ -995,12 +995,13 @@ file write in place. The chunk rule is the existing one, so this changes no cons
 
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
-provider if it draws and is available in `ducktape-industries/model`, else the first available
-drawing provider in `Provider::ALL`), asks that provider's pool for its models (`GET /models`),
-resolves the turn model through `model_wire::adapt::image_turn_model` (preferring the answering
-account from `x-harness-account` for the drawing turn), and sends one turn carrying model-wire's
-`ImageGeneration`, delivered whole (`Run::Model`). `Provider::default_image_model` owns each drawing
-provider's default model; harness has no provider-specific image branches. The call's options
+provider if `ducktape-industries/model` `AvailabilityFor { capability: Image }` has an available
+image-capable account, else the first available image-drawing provider in `Provider::ALL`), asks
+that provider's pool via `model::Op::RequestFor { capability: Image, .. }` for its models
+(`GET /models`), resolves the turn model through `model_wire::adapt::image_turn_model`, and sends
+one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`).
+`Provider::draws_with` and `Provider::default_image_model` own each provider's credential-level
+drawing capability and default model; harness has no provider-specific image branches. The call's options
 (provider, size, aspect_ratio, quality, background, action, model, moderation, input_fidelity,
 output_format, output_compression) go to that tool as given, each optional. The call's `references`
 and `mask` are files paths read as the agent at the call's `snapshot` before anything is asked, each

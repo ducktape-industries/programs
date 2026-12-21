@@ -12,13 +12,12 @@ use crate::{
 };
 
 pub const TURN: &str = "/interactions:createPerUserQuota";
-pub const MODELS: [(&str, &str); 6] = [
+pub const MODELS: [(&str, &str); 5] = [
     ("gemini-helium", "Gemini Helium"),
     ("gemini-4-hydrogen", "Gemini Hydrogen"),
     ("gemini-4-neon", "Gemini Neon"),
     ("gemini-4-carbon", "Gemini Carbon"),
     ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
-    (google::DEFAULT_IMAGE_MODEL, "Gemini Nano Banana 3"),
 ];
 const DONE: &str = "[DONE]";
 
@@ -29,7 +28,7 @@ pub fn offered() -> Vec<Offered> {
             id: (*id).to_owned(),
             name: (*name).to_owned(),
             priority: None,
-            draws: google::draws_model(id),
+            draws: false,
         })
         .collect()
 }
@@ -174,7 +173,17 @@ fn call_names(request: &Request) -> BTreeMap<String, String> {
     names
 }
 
-pub fn body(request: &Request) -> Value {
+pub fn body(request: &Request) -> Result<Value, Failure> {
+    let asks_image = request
+        .server_tools
+        .iter()
+        .any(|tool| matches!(tool, ServerTool::ImageGeneration(_)));
+    if asks_image {
+        return Err(Failure::new(
+            Class::Wire,
+            "google login accounts do not support image generation; use a google api key",
+        ));
+    }
     let request = &crate::fit::fit(request, PROVIDER);
     let names = call_names(request);
     let mut input = Vec::new();
@@ -182,28 +191,6 @@ pub fn body(request: &Request) -> Value {
         match message {
             Message::User { blocks } => input.extend(user_steps(blocks, &names)),
             Message::Assistant { blocks, .. } => input.extend(model_steps(blocks)),
-        }
-    }
-    let image_asked = request.server_tools.iter().find_map(|tool| match tool {
-        ServerTool::ImageGeneration(asked) => Some(asked.as_ref()),
-        _ => None,
-    });
-    if let Some(mask) = image_asked.and_then(|asked| asked.input_image_mask.as_ref()) {
-        let mut part = image(&mask.media, &mask.data);
-        part["annotations"] = json!([{ "type": "image_metadata", "reference_type": "mask" }]);
-        let user_content = input
-            .last_mut()
-            .filter(|step| step["type"] == "user_input")
-            .and_then(|step| step["content"].as_array_mut());
-        match user_content {
-            Some(content) => {
-                if let Some(base) = content.iter_mut().find(|item| item["type"] == "image") {
-                    base["annotations"] =
-                        json!([{ "type": "image_metadata", "reference_type": "base_image" }]);
-                }
-                content.push(part);
-            }
-            None => input.push(json!({ "type": "user_input", "content": [part] })),
         }
     }
     let mut config = json!({
@@ -222,24 +209,6 @@ pub fn body(request: &Request) -> Value {
         "generation_config": config,
         "input": input,
     });
-    if let Some(asked) = image_asked {
-        let mut format = json!({ "type": "image" });
-        if let Some(mime) = google::image_mime(asked.output_format.as_deref()) {
-            format["mime_type"] = json!(mime);
-        }
-        if let Some(background) = &asked.background {
-            format["background"] = json!(background);
-        }
-        if let Some(ratio) =
-            google::image_aspect_ratio(asked.aspect_ratio.as_deref(), asked.size.as_deref())
-        {
-            format["aspect_ratio"] = json!(ratio);
-        }
-        if let Some(size) = google::image_size(asked.size.as_deref()) {
-            format["image_size"] = json!(size);
-        }
-        body["response_format"] = format;
-    }
     let system: Vec<&str> = request
         .system
         .iter()
@@ -264,7 +233,7 @@ pub fn body(request: &Request) -> Value {
             .collect();
         body["tools"] = json!(tools);
     }
-    body
+    Ok(body)
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -379,19 +348,7 @@ impl Fold {
                 };
                 events.extend(self.opened(wire, block));
                 for content in step["content"].as_array().into_iter().flatten() {
-                    if content["type"] == "image" {
-                        events.extend(
-                            self.push_image(
-                                content["mime_type"].as_str(),
-                                content["data"].as_str(),
-                            ),
-                        );
-                        if events.iter().any(Event::ends) {
-                            return events;
-                        }
-                    } else {
-                        events.extend(self.grown(wire, content["text"].as_str()));
-                    }
+                    events.extend(self.grown(wire, content["text"].as_str()));
                 }
             }
             "function_call" => {
@@ -437,38 +394,7 @@ impl Fold {
         })
     }
 
-    fn push_image(&mut self, media: Option<&str>, data: Option<&str>) -> Vec<Event> {
-        let Some(image) = google::image_block(media, data) else {
-            return Vec::new();
-        };
-        let block = match image {
-            Ok(block) => block,
-            Err(failure) => return vec![Event::Failed(failure)],
-        };
-        let media = match &block {
-            Block::Image { media, .. } => media.clone(),
-            _ => String::new(),
-        };
-        let index = self.said.len() as u64;
-        let opened = Block::Image {
-            media,
-            data: String::new(),
-            revised_prompt: String::new(),
-        };
-        self.said.insert(index, block);
-        vec![
-            Event::Block {
-                index,
-                block: opened,
-            },
-            Event::End { index },
-        ]
-    }
-
     fn delta(&mut self, wire: u64, delta: &Value) -> Vec<Event> {
-        if delta["type"] == "image" {
-            return self.push_image(delta["mime_type"].as_str(), delta["data"].as_str());
-        }
         let grown = match delta["type"].as_str().unwrap_or_default() {
             "text" => delta["text"].as_str(),
             "thought_summary" => delta["content"]["text"].as_str(),
@@ -511,37 +437,6 @@ impl Fold {
         }
         if let Some(model) = interaction["model"].as_str() {
             self.model = model.to_owned();
-        }
-        let has_image = self
-            .said
-            .values()
-            .any(|block| matches!(block, Block::Image { .. }));
-        if !has_image {
-            for step in interaction["steps"].as_array().into_iter().flatten() {
-                if step["type"] == "model_output" {
-                    for content in step["content"].as_array().into_iter().flatten() {
-                        if content["type"] == "image" {
-                            events.extend(self.push_image(
-                                content["mime_type"].as_str(),
-                                content["data"].as_str(),
-                            ));
-                            if events.iter().any(Event::ends) {
-                                return events;
-                            }
-                        }
-                    }
-                }
-            }
-            for output in interaction["outputs"].as_array().into_iter().flatten() {
-                if output["type"] == "image" {
-                    events.extend(
-                        self.push_image(output["mime_type"].as_str(), output["data"].as_str()),
-                    );
-                    if events.iter().any(Event::ends) {
-                        return events;
-                    }
-                }
-            }
         }
         let calls = self
             .said

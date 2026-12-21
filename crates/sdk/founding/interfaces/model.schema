@@ -587,6 +587,29 @@
       }
     ],
     [
+      "Capability",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Image",
+              "Capability__Image"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Capability__Image",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Check",
       {
         "struct": {
@@ -1332,6 +1355,11 @@
               27,
               "Measured",
               "Op__Measured"
+            ],
+            [
+              28,
+              "RequestFor",
+              "Op__RequestFor"
             ]
           ]
         }
@@ -1765,6 +1793,37 @@
               [
                 "wait",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RequestFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "capability",
+                "Capability"
+              ],
+              [
+                "head",
+                "Head"
+              ],
+              [
+                "body",
+                "Vec<BlobId>"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -2361,6 +2420,11 @@
               18,
               "Limits",
               "Query__Limits"
+            ],
+            [
+              19,
+              "AvailabilityFor",
+              "Query__AvailabilityFor"
             ]
           ]
         }
@@ -2405,6 +2469,29 @@
               [
                 "provider",
                 "String"
+              ],
+              [
+                "usage",
+                "UsageCheck"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AvailabilityFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "capability",
+                "Capability"
               ],
               [
                 "usage",
@@ -2872,6 +2959,11 @@
               18,
               "Limits",
               "Reply__Limits"
+            ],
+            [
+              19,
+              "AvailabilityFor",
+              "Reply__AvailabilityFor"
             ]
           ]
         }
@@ -2903,6 +2995,18 @@
     ],
     [
       "Reply__Availability",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Availability"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AvailabilityFor",
       {
         "struct": {
           "fields": {
@@ -3549,6 +3653,18 @@
               [
                 "limit-reason/",
                 "Limit"
+              ],
+              [
+                "arrived_for/",
+                "()"
+              ],
+              [
+                "returned_for/",
+                "()"
+              ],
+              [
+                "requirements/",
+                "Capability"
               ]
             ]
           }

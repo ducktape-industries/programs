@@ -1626,6 +1626,7 @@ fn op_variants_only_append() {
             "Checked",
             "Report",
             "Measured",
+            "RequestFor",
         ]
     );
 }
@@ -1652,6 +1653,7 @@ fn query_and_reply_variants_only_append() {
         "Queued",
         "Status",
         "Limits",
+        "AvailabilityFor",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -1870,4 +1872,150 @@ fn a_limit_its_provider_named_is_kept_with_its_refusal_until_the_refusal_ends() 
         rows(&chain),
         [("a".to_owned(), None, None), ("b".to_owned(), None, None)]
     );
+}
+
+#[test]
+fn image_capability_routes_google_requests_to_api_key_and_skips_login_accounts() {
+    let chain = chain();
+    let add_google = |node: [u8; 32], name: &str, kind: Kind| {
+        let add = Op::Add {
+            node: node.to_vec(),
+            name: name.into(),
+            base: model_wire::google::BASE.into(),
+            kind,
+            sealed: b"sealed".to_vec(),
+        };
+        chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
+            .unwrap();
+        let ready = Op::Account {
+            provider: model_wire::google::PROVIDER.into(),
+            name: name.into(),
+            state: State::Ready,
+        };
+        node_says(&chain, node, &ready).unwrap();
+    };
+    add_google(NODE, "ultra-login", Kind::Grant);
+    let check_image = Query::AvailabilityFor {
+        provider: model_wire::google::PROVIDER.into(),
+        capability: Capability::Image,
+        usage: UsageCheck::Known,
+    };
+    let Reply::AvailabilityFor(only_login) = chain.query(PROGRAM, &check_image).unwrap() else {
+        panic!("AvailabilityFor answers AvailabilityFor");
+    };
+    assert!(matches!(only_login, Availability::Unavailable(_)));
+    let ask_image = Op::RequestFor {
+        provider: model_wire::google::PROVIDER.into(),
+        capability: Capability::Image,
+        head: Head {
+            method: Method::Post,
+            target: "/turn".into(),
+            headers: Vec::new(),
+        },
+        body: Vec::new(),
+        delivery: Delivery::Whole,
+    };
+    chain
+        .submit(
+            Origin::Signed(OWNER_KEY.to_vec()),
+            HARNESS,
+            &Fake::Call(ask_image.clone()),
+        )
+        .unwrap();
+    assert!(answers(&chain, HARNESS).last().unwrap().is_err());
+
+    add_google(OTHER, "api-key", Kind::Key);
+    let Reply::AvailabilityFor(with_key) = chain.query(PROGRAM, &check_image).unwrap() else {
+        panic!("AvailabilityFor answers AvailabilityFor");
+    };
+    assert_eq!(with_key, Availability::Available(1));
+
+    request_of(
+        &chain,
+        HARNESS,
+        model_wire::google::PROVIDER,
+        None,
+        Delivery::Whole,
+        None,
+    );
+    assert_eq!(pending(&chain, NODE), [(1, "ultra-login".to_owned())]);
+
+    chain
+        .submit(
+            Origin::Signed(OWNER_KEY.to_vec()),
+            HARNESS,
+            &Fake::Call(ask_image),
+        )
+        .unwrap();
+    assert_eq!(pending(&chain, OTHER), [(2, "api-key".to_owned())]);
+}
+
+#[test]
+fn stuck_image_calls_do_not_block_plain_calls_in_sweep() {
+    let chain = chain();
+    let provider = model_wire::google::PROVIDER;
+    let add_checking = |node: [u8; 32], name: &str, kind: Kind| {
+        let add = Op::Add {
+            node: node.to_vec(),
+            name: name.into(),
+            base: model_wire::google::BASE.into(),
+            kind,
+            sealed: b"sealed".to_vec(),
+        };
+        chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
+            .unwrap();
+        let ready = Op::Account {
+            provider: provider.into(),
+            name: name.into(),
+            state: State::Ready,
+        };
+        node_says(&chain, node, &ready).unwrap();
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        VERIFIED.remove(&ctx, &(provider.to_owned(), name.to_owned()));
+    };
+    add_checking(NODE, "ultra-login", Kind::Grant);
+    add_checking(OTHER, "api-key", Kind::Key);
+
+    let ask_image = Op::RequestFor {
+        provider: provider.into(),
+        capability: Capability::Image,
+        head: Head {
+            method: Method::Post,
+            target: "/turn".into(),
+            headers: Vec::new(),
+        },
+        body: Vec::new(),
+        delivery: Delivery::Whole,
+    };
+    for _ in 0..MAX_PAGE {
+        chain
+            .submit(
+                Origin::Signed(OWNER_KEY.to_vec()),
+                HARNESS,
+                &Fake::Call(ask_image.clone()),
+            )
+            .unwrap();
+    }
+    request_of(&chain, HARNESS, provider, None, Delivery::Whole, None);
+    assert!(pending(&chain, NODE).is_empty());
+    assert!(pending(&chain, OTHER).is_empty());
+
+    let verify = |node: [u8; 32], name: &str| {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        let key = (provider.to_owned(), name.to_owned());
+        let id = registered(&key, number(&ctx, &key).unwrap());
+        node_says(&chain, node, &Op::Checked(vec![(id, State::Ready)])).unwrap();
+    };
+    verify(NODE, "ultra-login");
+    let text_id = u64::from(MAX_PAGE) + 1;
+    assert_eq!(pending(&chain, NODE), [(text_id, "ultra-login".to_owned())]);
+    assert!(pending(&chain, OTHER).is_empty());
+
+    verify(OTHER, "api-key");
+    let image_pending = pending(&chain, OTHER);
+    assert_eq!(image_pending.len(), MAX_PAGE as usize);
+    assert_eq!(image_pending.first().unwrap().0, 1);
+    assert_eq!(image_pending.last().unwrap().0, u64::from(MAX_PAGE));
 }
