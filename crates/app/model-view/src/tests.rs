@@ -12,6 +12,7 @@ use view::testing::TestAppContext;
 use super::*;
 
 const EDDY: u64 = 18;
+const NODE_OWNER: u64 = 15;
 const NOON: u64 = 1_790_000_000_000;
 const HOUR: u64 = 3_600_000;
 const RUNS_AS: &str = "ducktape-industries/model";
@@ -129,6 +130,14 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
                 placements: vec![placed(program)],
                 next: None,
             },
+            halo_contract::Query::Node { key } => {
+                halo_contract::Reply::Node(Some(halo_contract::Node {
+                    key,
+                    owner: Some(NODE_OWNER),
+                    asks: None,
+                    since: 1,
+                }))
+            }
             other => panic!("unexpected halo query: {other:?}"),
         })
     });
@@ -341,4 +350,139 @@ fn under_a_finger_a_rows_head_holds_its_name_and_menu_and_sign_in_again_goes_und
         "{:?}",
         cx.texts()
     );
+}
+
+fn open_picker(cx: &mut TestAppContext, picker: &str) {
+    tap(cx, picker);
+    cx.simulate_bounds(&format!("{picker}-anchor"), (24., 120.), (420., 28.));
+    cx.run_until_parked();
+    assert!(
+        cx.find(&format!("{picker}-search")).is_some(),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+fn shows(cx: &TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|said| said == words)
+}
+
+fn every_provider_is_picked_from_its_picker(cx: &mut TestAppContext) {
+    tap(cx, "accounts-add");
+    for provider in accounts::Kind::providers() {
+        open_picker(cx, "account-provider");
+        tap(cx, &format!("account-provider-{provider}"));
+        assert!(cx.find("account-provider-search").is_none());
+        assert!(shows(cx, &words::provider(provider)), "{:?}", cx.texts());
+    }
+    assert!(cx.find("account-way-4").is_none());
+    assert!(cx.find("account-key").is_some());
+}
+
+#[test]
+fn every_provider_is_reached_from_the_picker_however_many_there_are() {
+    let (mut cx, _) = seated(Vec::new());
+    every_provider_is_picked_from_its_picker(&mut cx);
+}
+
+#[test]
+fn under_a_finger_every_provider_is_reached_from_the_picker_too() {
+    let (mut cx, _) = seated(Vec::new());
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    every_provider_is_picked_from_its_picker(&mut cx);
+}
+
+#[test]
+fn words_typed_narrow_the_providers_and_enter_picks_the_one_left() {
+    let (mut cx, _) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    cx.simulate_input("account-provider-search", "chatgpt");
+    cx.run_until_parked();
+    assert!(cx.find("account-provider-openai").is_some());
+    assert!(cx.find("account-provider-anthropic").is_none());
+    assert!(cx.find("account-provider-google").is_none());
+    cx.simulate_input("account-provider-search", "mistral");
+    cx.run_until_parked();
+    assert!(shows(&cx, "Nothing matches “mistral”"), "{:?}", cx.texts());
+    cx.simulate_input("account-provider-search", "chatgpt");
+    cx.run_until_parked();
+    cx.simulate_submit("account-provider-search");
+    cx.run_until_parked();
+    assert!(cx.find("account-provider-search").is_none());
+    assert!(shows(&cx, "OpenAI"), "{:?}", cx.texts());
+    assert!(shows(&cx, "ChatGPT subscription"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_arrows_walk_the_providers_and_escape_closes_the_picker_with_nothing_picked() {
+    let (mut cx, _) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    cx.simulate_field_key("account-provider-search", "escape");
+    cx.run_until_parked();
+    assert!(cx.find("account-provider-search").is_none());
+    assert!(shows(&cx, "Anthropic"), "{:?}", cx.texts());
+    open_picker(&mut cx, "account-provider");
+    for _ in accounts::Kind::providers() {
+        cx.simulate_field_key("account-provider-search", "down");
+        cx.run_until_parked();
+    }
+    cx.simulate_submit("account-provider-search");
+    cx.run_until_parked();
+    let last = accounts::Kind::providers()
+        .last()
+        .copied()
+        .unwrap_or_default();
+    assert!(shows(&cx, &words::provider(last)), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_provider_with_two_ways_offers_both_and_its_key_way_asks_for_the_key() {
+    let (mut cx, _) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    assert!(shows(&cx, "Claude subscription"), "{:?}", cx.texts());
+    assert!(shows(&cx, "API key"), "{:?}", cx.texts());
+    assert!(cx.find("account-key").is_none());
+    tap(&mut cx, "account-way-2");
+    assert!(cx.find("account-key").is_some());
+}
+
+#[test]
+fn the_node_is_named_by_whom_it_belongs_to_and_picked_from_its_picker() {
+    let (mut cx, _) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    assert!(shows(&cx, "Mina's node"), "{:?}", cx.texts());
+    assert!(shows(&cx, "0c0c"), "{:?}", cx.texts());
+    open_picker(&mut cx, "account-node");
+    tap(&mut cx, "account-node-0");
+    assert!(cx.find("account-node-search").is_none());
+    assert!(shows(&cx, "Mina's node"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_picker_opens_on_the_provider_picked_so_enter_twice_keeps_it() {
+    let (mut cx, _) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider-openai");
+    cx.simulate_key_down("account-provider", "enter");
+    cx.simulate_bounds("account-provider-anchor", (24., 120.), (420., 28.));
+    cx.run_until_parked();
+    cx.simulate_submit("account-provider-search");
+    cx.run_until_parked();
+    assert!(cx.find("account-provider-search").is_none());
+    assert!(shows(&cx, "OpenAI"), "{:?}", cx.texts());
+    assert!(shows(&cx, "ChatGPT subscription"), "{:?}", cx.texts());
+}
+
+#[test]
+fn pressing_the_picker_while_its_list_is_open_closes_it() {
+    let (mut cx, _) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider");
+    assert!(cx.find("account-provider-search").is_none());
+    assert!(shows(&cx, "Anthropic"), "{:?}", cx.texts());
 }

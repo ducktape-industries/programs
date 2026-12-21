@@ -160,3 +160,20 @@ fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
         assert!(words.contains(&word), "{word}");
     }
 }
+
+#[test]
+fn a_node_is_called_by_whom_it_belongs_to_with_its_key_beside() {
+    let key = [0x0c, 0x6f, 1, 2];
+    assert_eq!(
+        node(&key, Some("orthory"), false, true),
+        (
+            "orthory's node".to_owned(),
+            Some("0c6f · this app's node".to_owned())
+        )
+    );
+    assert_eq!(
+        node(&key, Some("orthory"), true, false),
+        ("Your node".to_owned(), Some("0c6f".to_owned()))
+    );
+    assert_eq!(node(&key, None, false, false), ("0c6f".to_owned(), None));
+}

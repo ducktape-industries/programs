@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use view::methods::{Session, Submitted};
 use view::prelude::*;
 
-use accounts::{AccountsDraft, Press};
+use accounts::{AccountsDraft, Kind, Press};
 
 pub(crate) const MENU: &str = "account-menu";
 
@@ -38,6 +38,18 @@ pub(crate) enum Act {
     Remove,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Picked {
+    Provider,
+    Node,
+}
+
+pub(crate) struct Picking {
+    pub picked: Picked,
+    pub over: Option<Bounds<Pixels>>,
+    pub active: usize,
+}
+
 pub(crate) struct Renaming {
     pub account: model::Registered,
     pub name: TextField,
@@ -59,6 +71,12 @@ pub struct Models {
     signer: Option<Vec<u8>>,
     #[serde(skip)]
     menu: Option<RowMenu>,
+    #[serde(skip)]
+    picking: Option<Picking>,
+    #[serde(skip)]
+    search: TextField,
+    #[serde(skip)]
+    choices: UniformListScrollHandle,
     #[serde(skip)]
     renaming: Option<Renaming>,
     #[serde(skip)]
@@ -275,7 +293,80 @@ impl Models {
         asked.contains(&true) || self.accounts.shown
     }
 
+    pub(crate) fn toggle_picker(
+        &mut self,
+        picked: Picked,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.picking.as_ref().map(|picking| picking.picked);
+        if open == Some(picked) {
+            return self.close_picker(window, cx);
+        }
+        let draft = &self.accounts;
+        let place = match picked {
+            Picked::Provider => {
+                let provider = draft.kind.provider();
+                Kind::providers().iter().position(|at| *at == provider)
+            }
+            Picked::Node => {
+                let chosen = draft.chosen();
+                draft
+                    .nodes()
+                    .iter()
+                    .position(|node| Some(node) == chosen.as_ref())
+            }
+        };
+        let active = place.unwrap_or_default();
+        self.search.reset("");
+        self.choices.scroll_to_item(active, ScrollStrategy::Nearest);
+        self.picking = Some(Picking {
+            picked,
+            over: None,
+            active,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn place_picker(
+        &mut self,
+        trigger: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(picking) = &mut self.picking else {
+            return;
+        };
+        if picking.over.is_none() {
+            picking.over = Some(trigger);
+            window.focus(design::picker_search(ui::picker_id(picking.picked)));
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn move_in_picker(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(picking) = &mut self.picking {
+            picking.active = index;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(picking) = self.picking.take() {
+            window.focus(ui::picker_id(picking.picked));
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn pick(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_picker(window, cx);
+        self.press_account(press, cx);
+    }
+
     pub(crate) fn dismiss(&mut self, cx: &mut Context<Self>) {
+        if self.picking.take().is_some() {
+            return cx.notify();
+        }
         let removing = self.removing.take().is_some();
         let renaming = self.renaming.take().is_some();
         if [removing, renaming].contains(&true) {
@@ -391,7 +482,12 @@ impl Models {
     }
 
     pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
-        let owners: BTreeSet<u64> = self.held().iter().map(|held| held.account.owner).collect();
+        let added = self.held().iter().map(|held| held.account.owner);
+        let placed = self.accounts.model_nodes.ready();
+        let holding = placed
+            .into_iter()
+            .flat_map(|placed| placed.owners.values().copied());
+        let owners: BTreeSet<u64> = added.chain(holding).collect();
         for owner in owners {
             let known = self.me == Some(owner) || self.names.contains_key(&owner);
             if known || !self.naming.insert(owner) {

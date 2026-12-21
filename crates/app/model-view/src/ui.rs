@@ -6,9 +6,9 @@ use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::accounts::{Kind, Press};
+use crate::accounts::{Kind, ModelNodes, Press};
 use crate::login::Shown;
-use crate::{MENU, Models, Renaming, RowMenu, key, login, registered, words};
+use crate::{MENU, Models, Picked, Renaming, RowMenu, key, login, registered, words};
 
 const ABOUT: &str = "The model accounts agents run on, in the order calls use them. Agents see the same usage and limits as this page.";
 
@@ -39,12 +39,21 @@ fn caption(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Di
         .child(words.into())
 }
 
-fn node_words(node: &[u8], here: Option<&[u8]>) -> String {
-    let short = words::short(node);
-    match here == Some(node) {
-        true => format!("{short} · this app's node"),
-        false => short,
+pub(crate) fn picker_id(picked: Picked) -> &'static str {
+    match picked {
+        Picked::Provider => "account-provider",
+        Picked::Node => "account-node",
     }
+}
+
+fn node_words(view: &Models, placed: &ModelNodes, node: &[u8]) -> (String, Option<String>) {
+    let owner = placed.owners.get(node).copied();
+    let mine = owner.is_some_and(|owner| view.me == Some(owner));
+    let named = owner
+        .and_then(|owner| view.names.get(&owner))
+        .map(String::as_str);
+    let here = placed.here.as_deref() == Some(node);
+    words::node(node, named, mine, here)
 }
 
 fn same_provider(one: &AccountStatus, next: &AccountStatus) -> bool {
@@ -504,20 +513,86 @@ fn labelled(
         .into_any_element()
 }
 
-fn kinds(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn trigger(
+    view: &Models,
+    picked: Picked,
+    label: &'static str,
+    (shown, note): (String, Option<String>),
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let id = picker_id(picked);
+    let opening = cx.listener(move |view: &mut Models, _: &(), window, cx| {
+        view.toggle_picker(picked, window, cx);
+    });
+    let open = move |window: &mut Window, app: &mut App| opening(&(), window, app);
+    let picking = view
+        .picking
+        .as_ref()
+        .filter(|picking| picking.picked == picked);
+    let control = design::picker(id, label, shown, ladder, theme, open).open(picking.is_some());
+    let control = match note {
+        Some(note) => control.note(note),
+        None => control,
+    };
+    let waits = picking.is_some_and(|picking| picking.over.is_none());
+    let placed = cx.listener(|view: &mut Models, bounds: &Bounds<Pixels>, window, cx| {
+        view.place_picker(*bounds, window, cx);
+    });
+    let anchor = sensor(
+        SharedString::from(format!("{id}-anchor")),
+        div().size_full(),
+    )
+    .absolute()
+    .inset_0()
+    .on_bounds(placed);
+    let held = div()
+        .relative()
+        .child(control)
+        .children(waits.then_some(anchor));
+    labelled(label, held.into_any_element(), theme, ladder)
+}
+
+fn ways(
+    view: &Models,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     let draft = &view.accounts;
-    let at = Kind::ALL.iter().position(|kind| *kind == draft.kind);
-    let options = Kind::ALL.iter().enumerate().map(|(place, kind)| {
+    let kinds: Vec<(usize, Kind)> = Kind::of(draft.kind.provider()).collect();
+    if kinds.len() < 2 {
+        return None;
+    }
+    let at = kinds.iter().position(|(_, kind)| *kind == draft.kind);
+    let options = kinds.iter().map(|(place, kind)| {
         (
-            ElementId::Name(format!("account-kind-{place}").into()),
-            SharedString::from(kind.label()),
+            ElementId::Name(format!("account-way-{place}").into()),
+            SharedString::from(kind.way()),
         )
     });
-    let pick = cx.processor(|view: &mut Models, place: usize, _, cx| {
-        view.press_account(Press::Kind(place), cx);
+    let places: Vec<usize> = kinds.iter().map(|(place, _)| *place).collect();
+    let pick = cx.processor(move |view: &mut Models, index: usize, _, cx| {
+        if let Some(place) = places.get(index) {
+            view.press_account(Press::Kind(*place), cx);
+        }
     });
-    let kinds = choices("account-kind", "Kind", ladder, theme, at, options, pick);
-    kinds.into_any_element()
+    let ways = choices(
+        "account-way",
+        "Sign in with",
+        ladder,
+        theme,
+        at,
+        options,
+        pick,
+    );
+    Some(labelled(
+        "Sign in with",
+        ways.into_any_element(),
+        theme,
+        ladder,
+    ))
 }
 
 fn node_choice(
@@ -526,44 +601,95 @@ fn node_choice(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let label = "Node that holds it";
     let draft = &view.accounts;
     let placed = match &draft.model_nodes {
         Loadable::Ready(placed) | Loadable::Reloading(placed, _) => placed,
         Loadable::Failed(refusal) => {
             let line = caption(design::sentence(refusal), theme, ladder);
-            return line.id("account-node-refused").into_any_element();
+            let line = line.id("account-node-refused").into_any_element();
+            return labelled(label, line, theme, ladder);
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            return design::waiting("account-node-loading", "Reading", theme).into_any_element();
+            let waiting = design::waiting("account-node-loading", "Reading", theme);
+            return labelled(label, waiting.into_any_element(), theme, ladder);
         }
     };
-    if placed.nodes.is_empty() {
+    let Some(chosen) = draft.chosen() else {
         let line = caption(NO_NODE, theme, ladder);
-        return line.id("account-node-none").into_any_element();
-    }
-    let here = placed.here.clone();
+        let line = line.id("account-node-none").into_any_element();
+        return labelled(label, line, theme, ladder);
+    };
+    let words = node_words(view, placed, &chosen);
+    trigger(view, Picked::Node, label, words, cx, theme, ladder)
+}
+
+fn provider_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerChoice> {
+    let picked = view.accounts.kind.provider();
+    let providers = Kind::providers().into_iter().enumerate();
+    let choices = providers.map(|(place, provider)| {
+        let ways: Vec<&str> = Kind::of(provider).map(|(_, kind)| kind.way()).collect();
+        let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
+            view.pick(Press::Provider(place), window, cx);
+        });
+        let id = SharedString::from(format!("account-provider-{provider}"));
+        let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
+        design::picker_choice(id, words::provider(provider), pressed)
+            .caption(ways.join(" · "))
+            .picked(provider == picked)
+    });
+    choices.collect()
+}
+
+fn node_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerChoice> {
+    let draft = &view.accounts;
+    let Some(placed) = draft.model_nodes.ready() else {
+        return Vec::new();
+    };
     let chosen = draft.chosen();
-    let nodes = placed.nodes.iter();
-    let at = nodes.clone().position(|node| Some(node) == chosen.as_ref());
-    let options = nodes.enumerate().map(|(place, node)| {
-        (
-            ElementId::Name(format!("account-node-{place}").into()),
-            SharedString::from(node_words(node, here.as_deref())),
-        )
+    let nodes = placed.nodes.iter().enumerate();
+    let choices = nodes.map(|(place, node)| {
+        let (title, note) = node_words(view, placed, node);
+        let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
+            view.pick(Press::Node(place), window, cx);
+        });
+        let id = SharedString::from(format!("account-node-{place}"));
+        let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
+        let choice =
+            design::picker_choice(id, title, pressed).picked(chosen.as_ref() == Some(node));
+        match note {
+            Some(note) => choice.caption(note),
+            None => choice,
+        }
     });
-    let pick = cx.processor(|view: &mut Models, place: usize, _, cx| {
-        view.press_account(Press::Node(place), cx);
+    choices.collect()
+}
+
+fn picker_list(
+    view: &Models,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let picking = view.picking.as_ref()?;
+    let over = picking.over?;
+    let (label, placeholder, choices) = match picking.picked {
+        Picked::Provider => ("Providers", "Search providers", provider_choices(view, cx)),
+        Picked::Node => ("Nodes", "Search nodes", node_choices(view, cx)),
+    };
+    let moved = cx.processor(|view: &mut Models, index: usize, _, cx| {
+        view.move_in_picker(index, cx);
     });
-    let choice = choices(
-        "account-node",
-        "Node that holds it",
-        ladder,
-        theme,
-        at,
-        options,
-        pick,
-    );
-    choice.into_any_element()
+    let closing =
+        cx.listener(|view: &mut Models, _: &(), window, cx| view.close_picker(window, cx));
+    let id = picker_id(picking.picked);
+    let list = design::picker_list(id, label, over, &view.search, &view.choices, ladder, theme)
+        .placeholder(placeholder)
+        .active(picking.active)
+        .on_move(moved)
+        .on_dismiss(move |window, app| closing(&(), window, app));
+    let list = choices.into_iter().fold(list, design::PickerList::choice);
+    Some(list.into_any_element())
 }
 
 fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -571,15 +697,18 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
     let busy = draft.sending.is_some();
     let mut parts = Vec::new();
     if draft.again.is_none() {
-        parts.push(kinds(view, cx, theme, ladder));
+        let provider = words::provider(draft.kind.provider());
+        let words = (provider, None);
+        let picker = trigger(view, Picked::Provider, "Provider", words, cx, theme, ladder);
+        parts.push(picker);
+        parts.extend(ways(view, cx, theme, ladder));
         let input = Input::new("account-label", &draft.label, "Name");
         let field = design::field(input, ladder, theme)
             .label("Name")
             .caption(NAMED);
         parts.push(field.into_any_element());
     }
-    let node = node_choice(view, cx, theme, ladder);
-    parts.push(labelled("Node that holds it", node, theme, ladder));
+    parts.push(node_choice(view, cx, theme, ladder));
     if draft.kind.plan().is_none() {
         let input = Input::new("account-key", &draft.key, "API key")
             .secure(true)
@@ -625,6 +754,7 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
         ),
         None => "Add a model account".to_owned(),
     };
+    parts.extend(picker_list(view, cx, theme, ladder));
     framed("account-adding", title, parts, theme, ladder)
 }
 

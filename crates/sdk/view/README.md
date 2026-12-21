@@ -371,9 +371,16 @@ refuses both `unknown_request`.
   `reset_with_tokens(text, tokens)` for its atomic spans, `generation()` and
   `apply(&change)` for the host's word, and `Window::dispatch(command)` to
   send what `replace` and `replace_all` ask.
+- A choice among a fixed few known when the view is written (a state filter, a format) is
+  `design::segmented`, which neither wraps nor shrinks. A choice among a list read from data,
+  which grows (providers, nodes, accounts), is `design::picker`: a field-like control naming the
+  picked one that opens `design::picker_list` over the page at its place (its bounds from a
+  `sensor`), a search field above every choice, each word typed narrowing them; ↑ ↓ walk them,
+  Enter picks, Escape or a press outside closes. The view keeps whether it is open, where, the
+  active choice, the search field and the list's scroll handle.
 - A control is named from birth: `Input::new(id, &field, label)`,
   `Textarea::new(id, &field, label)`, `modal_overlay(id, label, …)`, and
-  `design`'s `segmented`, `icon_button`, `divider` and `edge` take the words
+  `design`'s `segmented`, `picker`, `picker_list`, `icon_button`, `divider` and `edge` take the words
   assistive technology reads; the audit catches one given none.
 - `design::divider` takes the pane it sizes as a `Held` (`Held::before` or
   `Held::after` the line: the size the pane is drawn at, its least and its most),

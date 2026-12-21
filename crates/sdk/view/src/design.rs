@@ -35,6 +35,7 @@ mod gallery_tests;
 mod motion;
 mod pages;
 mod parts;
+mod picker;
 pub mod placeholder;
 mod progress;
 #[cfg(test)]
@@ -59,6 +60,9 @@ pub use pages::{
     CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
 };
 pub use parts::{Figure, Meter, Tone, figure, meter, status};
+pub use picker::{
+    Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
+};
 pub use progress::{
     IN_PROGRESS_STEP_MS, in_progress, in_progress_after, in_progress_toned, waiting,
 };

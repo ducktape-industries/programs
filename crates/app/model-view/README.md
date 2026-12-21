@@ -35,9 +35,13 @@ in again** is a full-width button under the row.
 
 ## What a person does here
 
-- **Add an account…** opens the form: its kind, a name, the node that holds it, then either an
-  API key or the provider's sign-in page and the code it shows. The app seals the credential for
-  the chosen node (`op.model_seal`); the view sends `Register`.
+- **Add an account…** opens the form. The provider (Anthropic, OpenAI, Google) is picked from a
+  searchable picker (`design::picker`), then that provider's ways (a subscription sign-in, an API
+  key) when it has more than one, a name, and the node that holds it, picked the same way and
+  called by whom it belongs to (halo's `Node`, then identity's name). Then come either an API key
+  or the provider's sign-in page and the code it shows. The providers and their ways are one table,
+  `Kind` in `accounts.rs`, so a new kind joins the picker with no change to the form. The app seals
+  the credential for the chosen node (`op.model_seal`); the view sends `Register`.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet, and **Sign in again** on a lapsed one, which
   sends `Add`, replacing that login and keeping its name.
@@ -64,7 +68,8 @@ grants model's placed code the lane capability (`crates/sdk/founding`, `halo_lan
 
 - `lib.rs`: the view's state, what each press does, who added each account and the emails kept
   on this device.
-- `accounts.rs`: the read of model's accounts and nodes, and the add form's steps.
+- `accounts.rs`: the read of model's accounts and nodes (with each node's owner), the providers
+  and their ways (`Kind`), and the add form's steps.
 - `login.rs`: the ask for a login's name.
 - `words.rs`: every word a row says, from one `AccountStatus`.
 - `ui.rs`: both layouts.

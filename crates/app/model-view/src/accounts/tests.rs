@@ -12,6 +12,7 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
         .into(),
         model_nodes: Loadable::Ready(ModelNodes {
             nodes,
+            owners: BTreeMap::new(),
             here: None,
             runs_as: Some(model::PROGRAM.to_owned()),
         }),
@@ -350,4 +351,33 @@ fn a_move_sends_models_order_and_rereads_once_done() {
         draft.press(Press::Done(Ok(None)), Some(31)),
         Then::Reread
     ));
+}
+
+#[test]
+fn a_provider_picked_keeps_its_own_way_and_else_takes_its_first() {
+    let mut draft = draft(&[1], Vec::new());
+    let place = |provider: &str| Kind::providers().iter().position(|at| *at == provider);
+    let [anthropic, openai, google] = ["anthropic", "openai", "google"].map(place);
+    draft.press(Press::Kind(2), Some(15));
+    draft.press(Press::Provider(anthropic.unwrap()), Some(15));
+    assert_eq!(draft.kind, Kind::AnthropicKey);
+    draft.press(Press::Provider(google.unwrap()), Some(15));
+    assert_eq!(draft.kind, Kind::GoogleKey);
+    draft.press(Press::Provider(openai.unwrap()), Some(15));
+    assert_eq!(draft.kind, Kind::ChatGpt);
+}
+
+#[test]
+fn every_kind_is_one_way_of_one_provider_listed_once() {
+    let providers = Kind::providers();
+    for kind in Kind::ALL {
+        assert_eq!(
+            providers
+                .iter()
+                .filter(|at| **at == kind.provider())
+                .count(),
+            1
+        );
+        assert!(Kind::of(kind.provider()).any(|(_, way)| way == kind));
+    }
 }

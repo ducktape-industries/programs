@@ -50,6 +50,24 @@ pub(crate) fn short(node: &[u8]) -> String {
     bytes.map(|byte| format!("{byte:02x}")).collect()
 }
 
+pub(crate) fn node(
+    node: &[u8],
+    owner: Option<&str>,
+    mine: bool,
+    here: bool,
+) -> (String, Option<String>) {
+    let short = short(node);
+    let (title, keyed) = match (mine, owner) {
+        (true, _) => ("Your node".to_owned(), true),
+        (false, Some(owner)) => (format!("{owner}'s node"), true),
+        (false, None) => (short.clone(), false),
+    };
+    let key = keyed.then_some(short);
+    let this = here.then(|| "this app's node".to_owned());
+    let note: Vec<String> = key.into_iter().chain(this).collect();
+    (title, (!note.is_empty()).then(|| note.join(" · ")))
+}
+
 pub(crate) fn provider(provider: &str) -> String {
     match provider {
         "anthropic" => "Anthropic".to_owned(),

@@ -33,14 +33,28 @@ impl Kind {
         Kind::GoogleKey,
     ];
 
-    pub(crate) fn label(self) -> &'static str {
+    pub(crate) fn way(self) -> &'static str {
         match self {
             Kind::Claude => "Claude subscription",
             Kind::ChatGpt => "ChatGPT subscription",
-            Kind::AnthropicKey => "Anthropic API key",
-            Kind::OpenAiKey => "OpenAI API key",
+            Kind::AnthropicKey | Kind::OpenAiKey => "API key",
             Kind::GoogleKey => "Gemini API key",
         }
+    }
+
+    pub(crate) fn providers() -> Vec<&'static str> {
+        let mut providers = Vec::new();
+        for kind in Kind::ALL {
+            if !providers.contains(&kind.provider()) {
+                providers.push(kind.provider());
+            }
+        }
+        providers
+    }
+
+    pub(crate) fn of(provider: &str) -> impl Iterator<Item = (usize, Kind)> + '_ {
+        let ways = Kind::ALL.into_iter().enumerate();
+        ways.filter(move |(_, kind)| kind.provider() == provider)
     }
 
     pub(crate) fn provider(self) -> &'static str {
@@ -94,6 +108,7 @@ pub(crate) struct Held {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ModelNodes {
     pub nodes: Vec<Vec<u8>>,
+    pub owners: BTreeMap<Vec<u8>, u64>,
     pub here: Option<Vec<u8>>,
     pub runs_as: Option<String>,
 }
@@ -121,6 +136,7 @@ pub(crate) struct AccountsDraft {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Press {
     Toggle,
+    Provider(usize),
     Kind(usize),
     Node(usize),
     Add,
@@ -265,6 +281,17 @@ impl AccountsDraft {
                     shown,
                     ..AccountsDraft::default()
                 });
+                Then::Stay
+            }
+            Press::Provider(place) => {
+                let provider = Kind::providers().get(place).copied().unwrap_or_default();
+                let kept = self.kind.provider() == provider;
+                let first = Kind::of(provider).next().map(|(_, kind)| kind);
+                let kind = match kept {
+                    true => self.kind,
+                    false => first.unwrap_or_default(),
+                };
+                self.choose(kind, self.node.clone());
                 Then::Stay
             }
             Press::Kind(place) => {
@@ -419,6 +446,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     let Some(running) = host.query(asked).await?.1 else {
         return Ok(ModelNodes {
             nodes: Vec::new(),
+            owners: BTreeMap::new(),
             here,
             runs_as: None,
         });
@@ -433,9 +461,17 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         async move { reply.await.map(|(_, placements, next)| (placements, next)) }
     })
     .await?;
-    let nodes = slots.into_iter().map(|slot| slot.node).collect();
+    let nodes: Vec<Vec<u8>> = slots.into_iter().map(|slot| slot.node).collect();
+    let mut owners = BTreeMap::new();
+    for node in &nodes {
+        let listed = host.query(halo::ask::Node { key: node.clone() }).await?;
+        if let Some(owner) = listed.and_then(|listed| listed.owner) {
+            owners.insert(node.clone(), owner);
+        }
+    }
     Ok(ModelNodes {
         nodes: ordered(nodes, here.as_deref()),
+        owners,
         here,
         runs_as: Some(running.program),
     })
@@ -566,9 +602,12 @@ impl Models {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         self.read_held(cx);
         let host = cx.host();
-        cx.load(self, model_nodes(host), |view| {
-            &mut view.accounts.model_nodes
-        });
+        cx.load_then(
+            self,
+            model_nodes(host),
+            |view| &mut view.accounts.model_nodes,
+            Self::read_names,
+        );
     }
 
     pub(crate) fn read_held(&mut self, cx: &mut Context<Self>) {
@@ -582,7 +621,11 @@ impl Models {
     }
 
     pub(crate) fn press_account(&mut self, press: Press, cx: &mut Context<Self>) {
-        match self.accounts.press(press, self.me) {
+        let then = self.accounts.press(press, self.me);
+        if !self.accounts.shown {
+            self.picking = None;
+        }
+        match then {
             Then::Stay => {}
             Then::Open(url) => cx.host().open_link(&url),
             Then::Reread => {
