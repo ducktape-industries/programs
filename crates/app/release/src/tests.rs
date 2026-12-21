@@ -38,6 +38,7 @@ const CALLS_NEWER_CHAT: BlobId = BlobId::Sha256([3; 32]);
 const UNCALLED: BlobId = BlobId::Sha256([2; 32]);
 const GONE: &str = "ducktape-industries/gone";
 const BOARD_ROLE: &str = "board";
+const PUBLISHED: BlobId = BlobId::Sha256([10; 32]);
 const CALLS_NEWER_BOARD_ROLE: BlobId = BlobId::Sha256([1; 32]);
 
 thread_local! {
@@ -212,6 +213,8 @@ fn host() -> MockHost {
             (UNCALLED, &uncalled),
             (CALLS_NEWER_BOARD_ROLE, &calls_role),
         ];
+        let published = vec![0; LEN as usize];
+        let bodies = bodies.into_iter().chain([(PUBLISHED, &published)]);
         for (blob, body) in bodies {
             let kind = programs::CODE_KIND.to_owned();
             let body = body.clone();
@@ -404,13 +407,13 @@ fn fetched_at(host: &MockHost, arrival: u64, blob: BlobId) {
 #[test]
 fn a_release_is_published_by_its_names_holder_of_code_held_at_its_length() {
     let host = host();
-    let refused = publish(&host, STRANGER, NEW).unwrap_err();
+    let refused = publish(&host, STRANGER, PUBLISHED).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
     let unheld = publish(&host, HOLDER, BlobId::Sha256([8; 32])).unwrap_err();
     assert_eq!(unheld.code, code::NOT_FOUND);
-    publish(&host, HOLDER, NEW).unwrap();
+    publish(&host, HOLDER, PUBLISHED).unwrap();
     assert_eq!(abi::decode::<u64>(&host.take_output()).unwrap(), 1);
-    let again = publish(&host, HOLDER, NEW).unwrap_err();
+    let again = publish(&host, HOLDER, PUBLISHED).unwrap_err();
     assert_eq!(again.code, code::ALREADY_EXISTS);
 }
 
@@ -419,7 +422,7 @@ fn each_follower_is_offered_a_release_then_told_it() {
     let host = host();
     followed(&host, &peer(THEIRS)).unwrap();
     host.take_emitted();
-    publish(&host, HOLDER, NEW).unwrap();
+    publish(&host, HOLDER, PUBLISHED).unwrap();
     let sent: Vec<String> = sent_to(&host, CROSSPOND)
         .iter()
         .map(|(_, payload)| match decoded(payload).unwrap() {
@@ -431,7 +434,7 @@ fn each_follower_is_offered_a_release_then_told_it() {
     assert_eq!(
         sent,
         [
-            format!("offer {:?}", [(NEW, LEN)]),
+            format!("offer {:?}", [(PUBLISHED, LEN)]),
             format!("send for {OWN}")
         ]
     );
@@ -674,7 +677,6 @@ fn a_release_whose_interface_breaks_the_live_codes_is_rung_for_review_and_not_se
         released(STABLE, chat(BREAKS, Params::Kept)),
     )
     .unwrap();
-    host.take_emitted();
     fetched_as(&host, BREAKS);
     let State::Review { why, over } = arrival(&host, 1).state else {
         panic!("{:?}", arrival(&host, 1).state);
@@ -836,7 +838,6 @@ fn a_release_calling_a_program_that_runs_another_interface_here_is_rung_for_revi
         released(STABLE, board(CALLS_NEWER_CHAT)),
     )
     .unwrap();
-    host.take_emitted();
     fetched_as(&host, CALLS_NEWER_CHAT);
     let State::Review { why, over } = arrival(&host, 1).state else {
         panic!("{:?}", arrival(&host, 1).state);
@@ -863,7 +864,6 @@ fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_revie
             released(STABLE, chat(code, Params::Kept)),
         )
         .unwrap();
-        host.take_emitted();
         fetched_as(&host, code);
         let State::Review { why, .. } = arrival(&host, 1).state else {
             panic!("{:?}", arrival(&host, 1).state);
@@ -886,13 +886,13 @@ fn a_caller_is_judged_against_the_callee_code_set_to_land_before_it() {
     fetched_at(&host, 1, BREAKS);
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     assert_eq!(arrival(&host, 1).state, State::Held);
+    host.take_emitted();
     arrive(
         &host,
         &peer(THEIRS),
         released(STABLE, board(CALLS_NEWER_CHAT)),
     )
     .unwrap();
-    host.take_emitted();
     fetched_at(&host, 2, CALLS_NEWER_CHAT);
     assert_eq!(arrival(&host, 2).state, State::ReadyToSet);
 }
@@ -907,7 +907,6 @@ fn a_callee_named_by_its_role_is_judged_as_the_program_filling_that_role_here() 
         released(STABLE, chat(CALLS_NEWER_BOARD_ROLE, Params::Kept)),
     )
     .unwrap();
-    host.take_emitted();
     fetched_as(&host, CALLS_NEWER_BOARD_ROLE);
     let State::Review { why, .. } = arrival(&host, 1).state else {
         panic!("{:?}", arrival(&host, 1).state);

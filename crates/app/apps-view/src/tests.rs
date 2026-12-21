@@ -430,7 +430,7 @@ fn update_all_says_go_page_by_page_and_leaves_the_update_in_review_to_its_agent(
             "Update",
             "In review",
             "Update all · 1",
-            "an agent reviews it first",
+            "1 update breaks what runs now, so an agent reviews it first.",
         ] {
             assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
         }
@@ -468,7 +468,9 @@ fn a_reader_the_release_channel_does_not_tell_reads_whose_updates_they_are() {
     let cx = opened_with_updates(15, false);
     assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
     assert!(
-        cx.has_text("Updates are applied by the account the release channel tells"),
+        cx.has_text(
+            "Updates are applied by the account the release channel tells, or by whoever holds release's name."
+        ),
         "{:?}",
         cx.texts()
     );
