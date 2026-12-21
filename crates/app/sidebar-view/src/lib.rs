@@ -766,6 +766,7 @@ impl Sidebar {
                 }
             }
             let _ = this.update(cx, |view, cx| {
+                told.retain(|filed| !view.tidy_holds(filed));
                 let writes = view.rows.noticed(&view.windows, read, &told);
                 view.rows.caught_up |= last;
                 view.write(writes, cx);

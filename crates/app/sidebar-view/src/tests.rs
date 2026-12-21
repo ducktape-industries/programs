@@ -4176,6 +4176,14 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
                 ),
                 conversations::Query::MessageById { .. } => conversations::Reply::Message(None),
                 conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
+                conversations::Query::Label { resource }
+                    if resource.program == quickchat::PROGRAM =>
+                {
+                    conversations::Reply::Label(Some(conversations::Label {
+                        title: "Tidy my Desk.".into(),
+                        path: vec![resource.id],
+                    }))
+                }
                 conversations::Query::Label { .. } => conversations::Reply::Label(None),
                 other => panic!("Tidy asked conversations {other:?}"),
             })
@@ -4325,4 +4333,117 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
         "and ends the line on every device: {:?}",
         pressing.texts()
     );
+}
+
+#[test]
+fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_holds_it() {
+    use attribution::{Attribution, Kind, PageResponse, Strength};
+    use std::cell::RefCell;
+    use view::methods::LinkOpen;
+    let quickchat: Quickchat = Rc::default();
+    quickchat
+        .borrow_mut()
+        .push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &quickchat);
+    let record: Rc<RefCell<Vec<attribution::Notice>>> = Rc::default();
+    let answering = record.clone();
+    cx.host().handle::<Asked<Attribution>>(move |query| {
+        Ok(match query {
+            attribution::Query::Head => attribution::Reply::Head(1),
+            attribution::Query::Notices {
+                recipient: READER,
+                after,
+                ..
+            } => attribution::Reply::Notices(PageResponse {
+                height: 1,
+                items: (answering.borrow().iter())
+                    .filter(|notice| notice.change.seq > after)
+                    .cloned()
+                    .collect(),
+                next: None,
+            }),
+            other => panic!("Desk asked attribution {other:?}"),
+        })
+    });
+    let notices = cx.host().stand::<Attribution>();
+    let moved = cx
+        .host()
+        .stream::<view::methods::Changes<conversations::Conversations>>();
+    let openings = seated(&mut cx);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, "programs", "b", "Plans"));
+    cx.run_until_parked();
+    let asked_in = format!("row-{}", open_key(quickchat::PROGRAM, "7"));
+
+    tidy_with_chief(&mut cx);
+    assert!(
+        cx.has_text("chief is tidying in quickchat"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.host().requests::<LinkOpen>().is_empty(),
+        "pressing Tidy leaves the person where they are"
+    );
+
+    let block = conversations::Block::Code {
+        lang: Some("desk-tidy".into()),
+        text: r#"{"remove": [1]}"#.into(),
+    };
+    quickchat
+        .borrow_mut()
+        .push(posted(2, TIDIER, "Roster is finished.", vec![block]));
+    record.borrow_mut().push(told_in_quickchat(2));
+    moved.send(None);
+    notices.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Tidied by chief · 1 removed"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.find(&asked_in).is_none(),
+        "the agent's answer in Tidy's quickchat raises no Desk row"
+    );
+    assert_eq!(cx.host().kept::<u64>("noticed"), Some(2));
+    assert!(
+        cx.host().requests::<LinkOpen>().is_empty(),
+        "nor does the tidy's end open anything"
+    );
+
+    cx.simulate_click("desk-tidy-undo");
+    cx.run_until_parked();
+    record.borrow_mut().push(told_in_quickchat(3));
+    notices.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.find(&asked_in).is_some(),
+        "once Tidy holds it no more, a message there raises its row as any does"
+    );
+
+    fn told_in_quickchat(seq: u64) -> attribution::Notice {
+        attribution::Notice {
+            change: attribution::Change {
+                seq,
+                source: attribution::Source {
+                    program: quickchat::PROGRAM.into(),
+                    object: attribution::Object {
+                        kind: "quickchat".into(),
+                        id: "7".into(),
+                    },
+                },
+                revision: 0,
+                recipient: READER,
+                reason: attribution::Reason::Defined("direct".into()),
+                kind: Kind::Added,
+                detail: Vec::new(),
+                actor: attribution::Actor::Account(TIDIER),
+                cause: attribution::Cause::Direct,
+                height: seq,
+            },
+            strength: Strength::Alert,
+        }
+    }
 }

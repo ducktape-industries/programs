@@ -197,11 +197,18 @@ fn the_record_reads_back_as_it_was_kept() {
     assert_eq!(Tidying::read(&text), Some(tidying));
     let tidied = Tidied {
         agent: 17,
+        quickchat: Some(9),
         end: End::Said("Which rows are done?".into()),
     };
     let value = tidied.value().expect("an end encodes");
     let text: String = borsh::from_slice(&value).expect("an end is text");
     assert_eq!(Tidied::read(&text), Some(tidied));
+    let before_quickchat = r#"{"agent": 17, "end": {"Said": "Which rows are done?"}}"#;
+    assert_eq!(
+        Tidied::read(before_quickchat).map(|tidied| tidied.quickchat),
+        Some(None),
+        "an end kept before it named its quickchat still reads, naming none"
+    );
 }
 
 #[test]

@@ -143,7 +143,8 @@ the titles and the endings of the rows it holds of that program, asks afresh whe
 change, and lets the ask go when the program leaves
 `slot.titled`.
 
-A notice raises a row only where the person was told of it, as the notifications role
+A notice raises a row only where the person was told of it (one filed under the quickchat Tidy
+holds aside, below), as the notifications role
 (attribution) says, never where Desk judges some activity worth a row (orthory QA 6031/6032,
 task 1631). Only the copy that files notices (`slot.windows`, below) reads them: attribution's
 `Notices` to the session's account after Desk's point, a page at a time, as a standing question
@@ -213,7 +214,7 @@ Tidy asks an agent to tidy Desk's unstarred rows. The agent is the one the perso
 chevron beside Tidy, among harness's `Askable` agents, kept in the shared field `desk/tidier` (an
 account number); with none kept, pressing Tidy opens that picker first, and no agent is assumed.
 Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`, once,
-and the sidebar it was pressed in opens the quickchat it opened. The request numbers each unstarred
+and opens nothing: the person stays where they are. The request numbers each unstarred
 row by its item's duck link and the group it is in now, with no titles since a quickchat is not
 sealed, and asks for one message holding one code block whose language is `desk-tidy`, holding
 JSON `{"groups": [{"name": …, "rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks
@@ -225,12 +226,18 @@ and any of them stops it with Tidy. On every device the sidebar that files notic
 when conversations' changes name its conversation; while the record names no quickchat yet, it
 settles the ask by conversations' `MessageById`, never sending it again. The agent's first standing
 message there ends the ask either way, in one shared edit that clears the record and keeps how it
-ended in the shared text field `desk/tidied`: JSON of `agent` and `end`, which is the tidy applied
+ended in the shared text field `desk/tidied`: JSON of `agent`, `quickchat` (as the record named
+it; an end kept before this field reads as naming none) and `end`, which is the tidy applied
 with what Undo needs (`before`, the rows it changed as they were, and `left`, every row's place,
 star and group as it left Desk), a block that does not read, words with no block (Desk as it was),
 or a refused ask. Every device draws that end under Desk's head until the next ask or Undo clears
 it. Every device that reads the message reaches the same end, so one applying after another writes
 the same rows. An agent that never answers leaves the record until Tidy is pressed again.
+The quickchat a tidy was asked in is Tidy's channel, not a Desk row: the agent's answer there is a
+direct message to the person, and while `desk/tidying` or `desk/tidied` names that quickchat, a
+notice filed under it raises no row (Desk's point moves past it as past any notice), since Desk's
+head line already shows what the answer did. Once the next ask or Undo clears both, a later notice
+there raises a row as any does.
 An answer touches only rows it was sent that are still on Desk and unstarred: each removed
 one goes as its × takes it (closing its open panes), so a row removed meanwhile never comes back.
 An answer with `groups` gives every sent row its group: a row in a group joins it (the first group

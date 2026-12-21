@@ -15,6 +15,7 @@ use view::methods::{Change, HostRandom};
 use view::prelude::*;
 
 use crate::model::{self, OPEN, OpenItem, Rows, Writes};
+use crate::notifier::Filed;
 use crate::{Sidebar, Target};
 
 pub(crate) const TIDIER: &str = "desk/tidier";
@@ -63,6 +64,8 @@ fn encoded(record: &impl Serialize) -> Value {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Tidied {
     pub(crate) agent: u64,
+    #[serde(default)]
+    pub(crate) quickchat: Option<u64>,
     pub(crate) end: End,
 }
 
@@ -346,7 +349,6 @@ pub(crate) struct Tidy {
     pub(crate) in_doubt: bool,
     pub(crate) undoable: bool,
     names: BTreeMap<u64, String>,
-    pressed_here: Option<String>,
     naming: BTreeMap<u64, Task<()>>,
 }
 
@@ -361,6 +363,15 @@ impl Sidebar {
 
     pub(crate) fn tidied(&self) -> Option<Tidied> {
         Tidied::kept(&self.shared)
+    }
+
+    pub(crate) fn tidy_holds(&self, filed: &Filed) -> bool {
+        let asked_in = self.tidying().and_then(|tidying| tidying.quickchat);
+        let held = asked_in.or_else(|| self.tidied().and_then(|tidied| tidied.quickchat));
+        held.is_some_and(|quickchat| {
+            let key = self.rows.key(quickchat::PROGRAM, &quickchat.to_string());
+            self.rows.key(&filed.program, &filed.item) == key
+        })
     }
 
     pub(crate) fn settle_undo(&mut self) {
@@ -430,7 +441,6 @@ impl Sidebar {
                 self.tidy.read_again = false;
                 self.tidy.read_from = None;
                 self.tidy.in_doubt = false;
-                self.tidy.pressed_here = None;
             }
             Some(tidying) => {
                 self.name_agent(tidying.agent, cx);
@@ -509,7 +519,6 @@ impl Sidebar {
                         quickchat: None,
                         sent,
                     };
-                    view.tidy.pressed_here = Some(tidying.ask.clone());
                     view.ask_tidy(tidying.clone(), cx);
                     view.keep_tidying(Some(&tidying), cx);
                 }
@@ -560,12 +569,6 @@ impl Sidebar {
         self.tidy.in_doubt = false;
         tidying.quickchat = Some(quickchat);
         self.keep_tidying(Some(&tidying), cx);
-        let pressed_here = self.tidy.pressed_here.as_deref() == Some(ask);
-        if pressed_here {
-            self.tidy.pressed_here = None;
-            let link = self.link(quickchat::PROGRAM, &[quickchat.to_string()]);
-            self.open(link, cx);
-        }
         cx.notify();
     }
 
@@ -668,6 +671,7 @@ impl Sidebar {
             .collect();
         let tidied = Tidied {
             agent: tidying.agent,
+            quickchat: tidying.quickchat,
             end: End::Applied(undo),
         };
         let ended = vec![
@@ -681,7 +685,12 @@ impl Sidebar {
     }
 
     fn end_tidy(&mut self, agent: u64, end: End, cx: &mut Context<Self>) {
-        let tidied = Tidied { agent, end };
+        let quickchat = self.tidying().and_then(|tidying| tidying.quickchat);
+        let tidied = Tidied {
+            agent,
+            quickchat,
+            end,
+        };
         let ended = vec![
             (TIDYING.to_owned(), None),
             (TIDIED.to_owned(), tidied.value()),
