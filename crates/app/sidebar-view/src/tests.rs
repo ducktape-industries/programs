@@ -1824,9 +1824,10 @@ fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
         cx.find("folder-chat/jobs").is_none(),
         "Resources draws no folders"
     );
+    let fits = view.read(|sidebar| sidebar.fits);
     assert!(
-        cx.find("fold-end-chat").is_some(),
-        "the list ends in its own More"
+        cx.find(&format!("more-list-chat-{fits}")).is_some(),
+        "the list ends in its own mark where more follows"
     );
     assert!(
         cx.find("program-forge").is_some(),
@@ -1956,14 +1957,17 @@ impl Tree {
         };
         let answered_then = |address: &String| shot.is_none_or(|shot| shot.asked.contains(address));
         match asked {
-            hierarchy::Query::Level { parent, .. } => {
-                let items: Vec<Placed> = (rows.iter())
+            hierarchy::Query::Level { parent, page } => {
+                let mut items: Vec<Placed> = (rows.iter())
                     .filter(|(under, _)| *under == parent)
                     .map(|(_, placed)| placed.clone())
                     .collect();
+                let limit = page.limit.map_or(usize::MAX, |limit| limit as usize);
+                let next = (items.len() > limit).then(Vec::new);
+                items.truncate(limit);
                 hierarchy::Reply::Level(hierarchy::PageResponse {
                     items,
-                    next: None,
+                    next,
                     height,
                 })
             }
@@ -4526,4 +4530,261 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
             strength: Strength::Alert,
         }
     }
+}
+
+fn scrolled_to(cx: &mut TestAppContext, mark: &str) {
+    cx.simulate_bounds(&format!("{mark}-near"), (0., 0.), (200., 600.));
+    cx.run_until_parked();
+}
+
+fn rooms_drawn(cx: &TestAppContext, of: u32) -> u32 {
+    let drawn = |at: &u32| cx.find(&format!("filed-chat/room-{at}")).is_some();
+    (0..of).filter(drawn).count() as u32
+}
+
+/// A folder of three pages of rooms, with a line after it at the top.
+struct LongFolder {
+    cx: TestAppContext,
+    tree: Rc<Tree>,
+    fits: u32,
+}
+
+fn long_folder(stands: bool) -> LongFolder {
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    if stands {
+        let _ = cx.host().stand::<Hierarchy>();
+    }
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    let fits = view.read(|sidebar| sidebar.fits);
+    for at in 0..3 * fits {
+        let room = filed(&format!("chat/room-{at}"), Parent::Folder(1));
+        tree.put(Parent::Folder(1), room);
+    }
+    LongFolder { cx, tree, fits }
+}
+
+fn asks_of_the_folder(cx: &TestAppContext) -> Vec<Option<u64>> {
+    (cx.host().requests::<Asked<Hierarchy>>().into_iter())
+        .filter_map(|asked| match asked {
+            hierarchy::Query::Level {
+                parent: Parent::Folder(1),
+                page,
+            } => Some(page.limit),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_folder_in_the_middle_of_workspace_reads_its_next_page_as_it_is_scrolled_to_until_it_ends() {
+    let LongFolder { mut cx, fits, .. } = long_folder(true);
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    let of = 3 * fits;
+    assert_eq!(rooms_drawn(&cx, of), fits);
+    let mark = |asked: u32| format!("more-held-Folder(1)-{asked}");
+    assert!(
+        drawn_after(&cx, "Loading", "notes"),
+        "the folder goes on above the line after it"
+    );
+    assert!(!cx.has_text("Show more"), "nothing is there to press");
+    let page = view::Rems(view::design::POINTER.row_tall.0 * fits as f32);
+    assert_eq!(
+        cx.style(&format!("{}-near", mark(fits))).size.height,
+        Some(page.into()),
+        "a page is asked for while the lines after the folder are still a page away"
+    );
+
+    scrolled_to(&mut cx, &mark(fits));
+    assert_eq!(rooms_drawn(&cx, of), 2 * fits);
+    assert!(cx.find(&mark(fits)).is_none());
+
+    scrolled_to(&mut cx, &mark(2 * fits));
+    assert_eq!(rooms_drawn(&cx, of), of);
+    assert!(
+        cx.find(&mark(of)).is_none(),
+        "the folder ends where hierarchy says nothing follows"
+    );
+    assert!(drawn_after(&cx, &format!("room-{}", of - 1), "notes"));
+
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    assert_eq!(rooms_drawn(&cx, of), 0);
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    assert_eq!(
+        rooms_drawn(&cx, of),
+        fits,
+        "a folder folded let go of the pages it had read"
+    );
+}
+
+#[test]
+fn a_page_on_its_way_is_asked_once_and_its_mark_comes_back_with_it() {
+    let LongFolder {
+        mut cx, tree, fits, ..
+    } = long_folder(false);
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    let before = asks_of_the_folder(&cx).len();
+    cx.host().never::<Asked<Hierarchy>>();
+    let mark = format!("more-held-Folder(1)-{fits}");
+    scrolled_to(&mut cx, &mark);
+    assert_eq!(
+        asks_of_the_folder(&cx)[before..],
+        [Some(u64::from(2 * fits))]
+    );
+    assert_eq!(rooms_drawn(&cx, 3 * fits), fits, "the rows read stay");
+    assert!(
+        cx.find(&mark).is_none(),
+        "while a page is on its way there is no mark to scroll to"
+    );
+    assert!(cx.find("held-end-Folder(1)").is_some());
+
+    shared(&cx, &tree);
+    cx.host().answer_held::<Asked<Hierarchy>>();
+    cx.run_until_parked();
+    assert_eq!(rooms_drawn(&cx, 3 * fits), 2 * fits);
+    assert_eq!(asks_of_the_folder(&cx).len(), before + 1);
+    let next = format!("more-held-Folder(1)-{}", 2 * fits);
+    assert!(cx.find(&next).is_some());
+}
+
+#[test]
+fn a_page_that_fails_keeps_the_rows_read_and_is_asked_again_only_by_a_press() {
+    let LongFolder {
+        mut cx, tree, fits, ..
+    } = long_folder(false);
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    let before = asks_of_the_folder(&cx).len();
+    cx.host().refuse::<Asked<Hierarchy>>("internal", "no node");
+    scrolled_to(&mut cx, &format!("more-held-Folder(1)-{fits}"));
+    assert_eq!(asks_of_the_folder(&cx).len(), before + 1);
+    assert_eq!(
+        rooms_drawn(&cx, 3 * fits),
+        fits,
+        "a page refused takes no row away"
+    );
+    assert!(cx.has_text("Try again"));
+    let again = format!("more-held-Folder(1)-{}", 2 * fits);
+    for mark in [format!("more-held-Folder(1)-{fits}"), again.clone()] {
+        assert!(cx.find(&mark).is_none(), "nothing asks by itself: {mark}");
+    }
+
+    shared(&cx, &tree);
+    cx.simulate_click("held-end-Folder(1)");
+    cx.run_until_parked();
+    assert_eq!(rooms_drawn(&cx, 3 * fits), 2 * fits);
+    assert!(!cx.has_text("Try again"));
+    assert!(cx.find(&again).is_some(), "and it goes on from there");
+}
+
+#[test]
+fn a_standing_level_that_refuses_its_next_page_keeps_the_rows_read() {
+    let LongFolder {
+        mut cx, tree, fits, ..
+    } = long_folder(true);
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    cx.host().refuse::<Asked<Hierarchy>>("internal", "no node");
+    scrolled_to(&mut cx, &format!("more-held-Folder(1)-{fits}"));
+    assert_eq!(rooms_drawn(&cx, 3 * fits), fits);
+    assert!(cx.has_text("Try again"));
+    shared(&cx, &tree);
+    cx.simulate_click("held-end-Folder(1)");
+    cx.run_until_parked();
+    assert_eq!(rooms_drawn(&cx, 3 * fits), 2 * fits);
+}
+
+#[test]
+fn desk_draws_its_next_rows_as_it_is_scrolled_to_until_it_ends() {
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<view::methods::HostSession>();
+    let openings = openings(&cx);
+    shared(&cx, &Rc::new(Tree::default()));
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(view::methods::Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..view::methods::Session::default()
+    });
+    cx.run_until_parked();
+    let fits = view.read(|sidebar| sidebar.fits);
+    let of = 2 * fits + 1;
+    for at in 0..of {
+        openings.send(opened(0, "programs", &format!("item-{at}"), "Roster"));
+    }
+    cx.run_until_parked();
+    let drawn = |cx: &TestAppContext| {
+        let row = |at: &u32| format!("row-{}", open_key("programs", &format!("item-{at}")));
+        (0..of).filter(|at| cx.find(&row(at)).is_some()).count() as u32
+    };
+    assert_eq!(drawn(&cx), fits);
+    assert!(!cx.has_text("Show more"), "nothing is there to press");
+    scrolled_to(&mut cx, &format!("more-desk-{fits}"));
+    assert_eq!(drawn(&cx), 2 * fits);
+    scrolled_to(&mut cx, &format!("more-desk-{}", 2 * fits));
+    assert_eq!(drawn(&cx), of);
+    assert!(
+        cx.find(&format!("more-desk-{}", 3 * fits)).is_none(),
+        "Desk ends with its last row"
+    );
+}
+
+#[test]
+fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_by_a_press() {
+    use view::methods::{FolderListing, SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    shared(&cx, &Rc::new(Tree::default()));
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    cx.simulate_click("program-chat");
+    cx.run_until_parked();
+    levels.send(chat_top());
+    cx.run_until_parked();
+    let fits = view.read(|sidebar| sidebar.fits);
+    let limits = |cx: &TestAppContext| -> Vec<u32> {
+        (cx.host().requests::<SlotFolderList>().into_iter())
+            .map(|ask| ask.limit)
+            .collect()
+    };
+    let before = limits(&cx).len();
+
+    scrolled_to(&mut cx, &format!("more-list-chat-{fits}"));
+    assert_eq!(limits(&cx)[before..], [2 * fits]);
+    assert!(
+        cx.find(&format!("more-list-chat-{fits}")).is_none(),
+        "while a page is on its way there is no mark to scroll to"
+    );
+    assert!(cx.find("entry-chat/general").is_some(), "the rows stay");
+
+    levels.send(FolderListing::Failed("no node".into()));
+    cx.run_until_parked();
+    assert!(cx.find("entry-chat/general").is_some());
+    assert!(cx.has_text("Try again"));
+    assert_eq!(limits(&cx).len(), before + 1, "nothing asks by itself");
+
+    cx.simulate_click("fold-end-chat");
+    cx.run_until_parked();
+    assert_eq!(limits(&cx)[before..], [2 * fits, 2 * fits]);
+    levels.send(chat_top());
+    cx.run_until_parked();
+    assert!(!cx.has_text("Try again"));
+    assert!(cx.find(&format!("more-list-chat-{}", 2 * fits)).is_some());
 }

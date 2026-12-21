@@ -10,7 +10,7 @@ use view::methods::Submit;
 use view::prelude::*;
 
 use crate::resources::{Line, Mark, Picked};
-use crate::{Holding, MORE, Mode, Node, Sidebar, shape};
+use crate::{Holding, Longer, Mode, Node, Sidebar, shape};
 
 /// What a level sits under: the top, a folder or an entry of the shared hierarchy, the reader's
 /// direct rooms, or what a program registered that is filed nowhere.
@@ -52,17 +52,18 @@ pub(crate) enum Row {
     Entry(String),
 }
 
-/// One level as hierarchy answered it: its rows in order, whether more sit past them, and the
-/// block hierarchy read it at.
+/// One level as hierarchy answered it: its rows in order, how many were asked for, whether more
+/// sit past them, and the block hierarchy read it at.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Rows {
     pub(crate) rows: Vec<Row>,
+    pub(crate) asked: u32,
     pub(crate) more: bool,
     pub(crate) height: u64,
 }
 
 impl Rows {
-    fn of(page: hierarchy::PageResponse<Placed>) -> Rows {
+    fn of(page: hierarchy::PageResponse<Placed>, asked: u32) -> Rows {
         let rows = (page.items.into_iter())
             .map(|placed| match placed {
                 Placed::Folder(folder) => Row::Folder(folder),
@@ -71,13 +72,15 @@ impl Rows {
             .collect();
         Rows {
             rows,
+            asked,
             more: page.next.is_some(),
             height: page.height,
         }
     }
 
-    fn listed(page: hierarchy::PageResponse<String>) -> Rows {
+    fn listed(page: hierarchy::PageResponse<String>, asked: u32) -> Rows {
         Rows {
+            asked,
             more: page.next.is_some(),
             height: page.height,
             rows: page.items.into_iter().map(Row::Entry).collect(),
@@ -106,20 +109,21 @@ enum LevelAsk {
 /// hierarchy read at the latest block, since levels read at one block agree.
 type DrawnUnder = BTreeMap<Holder, Holder>;
 
-/// A level the sidebar reads: its rows, how many it asked for, which of its entries hold entries
-/// under them, and, at the top, whom hierarchy keeps each of its folders for (a Personal
-/// Workspace).
+/// A level the sidebar reads: its rows, how many it asks for, the rows it showed when it last
+/// asked for more, which of its entries hold entries under them, and, at the top, whom hierarchy
+/// keeps each of its folders for (a Personal Workspace).
 #[derive(Default)]
 pub(crate) struct Held {
     pub(crate) rows: Live<Rows>,
     pub(crate) limit: u32,
+    pub(crate) before_more: Option<Rows>,
     pub(crate) holds: Live<Vec<(String, bool)>>,
     pub(crate) kept: Live<Vec<(Child, Option<u64>)>>,
 }
 
 impl Held {
-    fn shown(&self) -> Option<&Rows> {
-        self.rows.ready()
+    pub(crate) fn shown(&self) -> Option<&Rows> {
+        self.rows.ready().or(self.before_more.as_ref())
     }
 
     fn holds(&self, address: &str) -> bool {
@@ -186,7 +190,8 @@ impl Sidebar {
         }
         self.levels.retain(|holder, _| wanted.contains(holder));
         for holder in wanted {
-            self.stand_level(holder, cx);
+            let limit = self.limit_of(&holder);
+            self.stand_level(holder, limit, cx);
         }
     }
 
@@ -266,9 +271,12 @@ impl Sidebar {
         Some(ask)
     }
 
-    fn stand_level(&mut self, holder: Holder, cx: &mut Context<Self>) {
-        let limit = self.limit_of(&holder);
-        self.levels.entry(holder.clone()).or_default().limit = limit;
+    pub(crate) fn stand_level(&mut self, holder: Holder, limit: u32, cx: &mut Context<Self>) {
+        let level = self.levels.entry(holder.clone()).or_default();
+        if level.limit != limit {
+            level.before_more = level.shown().cloned();
+            level.limit = limit;
+        }
         let Some(ask) = self.level_ask(&holder) else {
             return;
         };
@@ -278,7 +286,7 @@ impl Sidebar {
                 self,
                 move |view| &mut view.levels.entry(at.clone()).or_default().rows,
                 ask,
-                |page| Some(Rows::of(page)),
+                move |page| Some(Rows::of(page, limit)),
                 move |view, cx| view.read_level(read.clone(), cx),
                 move |view, cx| view.level_landed(&landed, cx),
             ),
@@ -286,7 +294,7 @@ impl Sidebar {
                 self,
                 move |view| &mut view.levels.entry(at.clone()).or_default().rows,
                 ask,
-                |page| Some(Rows::listed(page)),
+                move |page| Some(Rows::listed(page, limit)),
                 move |view, cx| view.read_level(read.clone(), cx),
                 move |view, cx| view.level_landed(&landed, cx),
             ),
@@ -294,17 +302,28 @@ impl Sidebar {
                 self,
                 move |view| &mut view.levels.entry(at.clone()).or_default().rows,
                 ask,
-                |page| Some(Rows::listed(page)),
+                move |page| Some(Rows::listed(page, limit)),
                 move |view, cx| view.read_level(read.clone(), cx),
                 move |view, cx| view.level_landed(&landed, cx),
             ),
         }
     }
 
+    pub(crate) fn stand_again(&mut self, holder: &Holder, cx: &mut Context<Self>) {
+        let Some(level) = self.levels.get_mut(holder) else {
+            return;
+        };
+        level.before_more = level.shown().cloned();
+        level.rows = Live::default();
+        let limit = level.limit;
+        self.stand_level(holder.clone(), limit, cx);
+    }
+
     fn read_level(&mut self, holder: Holder, cx: &mut Context<Self>) {
         let Some(ask) = self.level_ask(&holder) else {
             return;
         };
+        let limit = self.limit_of(&holder);
         let (at, again, landed) = (holder.clone(), holder.clone(), holder);
         cx.reread_then(
             self,
@@ -313,9 +332,18 @@ impl Sidebar {
                 let host = cx.host().clone();
                 async move {
                     match ask {
-                        LevelAsk::Tree(ask) => host.query(ask).await.map(Rows::of),
-                        LevelAsk::Direct(ask) => host.query(ask).await.map(Rows::listed),
-                        LevelAsk::Ungrouped(ask) => host.query(ask).await.map(Rows::listed),
+                        LevelAsk::Tree(ask) => {
+                            let page = host.query(ask).await;
+                            page.map(|page| Rows::of(page, limit))
+                        }
+                        LevelAsk::Direct(ask) => {
+                            let page = host.query(ask).await;
+                            page.map(|page| Rows::listed(page, limit))
+                        }
+                        LevelAsk::Ungrouped(ask) => {
+                            let page = host.query(ask).await;
+                            page.map(|page| Rows::listed(page, limit))
+                        }
                     }
                 }
             },
@@ -325,6 +353,10 @@ impl Sidebar {
     }
 
     fn level_landed(&mut self, holder: &Holder, cx: &mut Context<Self>) {
+        let level = self.levels.get_mut(holder);
+        if let Some(level) = level.filter(|level| level.rows.ready().is_some()) {
+            level.before_more = None;
+        }
         self.stand_holds(holder.clone(), cx);
         self.stand_kept(holder.clone(), cx);
         self.follow_workspace(cx);
@@ -452,13 +484,6 @@ impl Sidebar {
         self.kept_at(&from, &drawn_under) & !stays_kept
     }
 
-    pub(crate) fn more_in(&mut self, holder: &Holder, cx: &mut Context<Self>) {
-        let grown = self.limit_of(holder).saturating_add(self.fits.max(1));
-        self.levels.entry(holder.clone()).or_default().limit = grown;
-        self.stand_level(holder.clone(), cx);
-        cx.notify();
-    }
-
     pub(crate) fn toggle_held(&mut self, holder: Holder, cx: &mut Context<Self>) {
         let unfolded = !self.opened.contains(&holder);
         self.fold_held(holder, unfolded, cx);
@@ -548,14 +573,11 @@ impl Sidebar {
     ) {
         let level = self.levels.get(holder);
         let shown = level.and_then(Held::shown);
+        let refusal = level.and_then(|level| level.rows.failed());
+        let refused = refusal.map(|why| Line::Held(holder.clone(), why.to_string()));
+        let reading = || Line::Reading(format!("held-end-{holder:?}"));
         let Some((level, rows)) = level.zip(shown) else {
-            let line = match level.map(|level| &**level.rows) {
-                Some(Loadable::Failed(refusal)) => {
-                    Line::Held(holder.clone(), refusal.to_string(), false)
-                }
-                _ => Line::Reading(format!("held-end-{holder:?}")),
-            };
-            lines.push((depth, line));
+            lines.push((depth, refused.unwrap_or_else(reading)));
             return;
         };
         for row in &rows.rows {
@@ -582,9 +604,14 @@ impl Sidebar {
             }
         }
         self.naming_line(holder, depth, lines);
-        if rows.more {
-            lines.push((depth, Line::Held(holder.clone(), MORE.to_owned(), true)));
-        }
+        let goes_on = rows.more.then(|| match level.limit > rows.asked {
+            true => reading(),
+            false => Line::More {
+                list: Longer::Held(holder.clone()),
+                asked: rows.asked,
+            },
+        });
+        lines.extend(refused.or(goes_on).map(|line| (depth, line)));
     }
 
     fn naming_line(&self, holder: &Holder, depth: usize, lines: &mut Vec<(usize, Line)>) {

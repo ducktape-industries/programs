@@ -282,10 +282,10 @@ move it a step; the wheel over it moves nothing. Each grows or shrinks
 Desk from the height it is drawn at, never below its head and one row nor past the column less the
 line and the mode picker, and keeps the height set in the store; a column
 grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
-Desk draws as many rows as the column fits, and Show more that many more. With no rows it is not
-drawn. Each row has a star and a ×. Below the picker the view shows
-one of two ways, picked there and kept in the store (a view state saved with the Linear way this
-view once had reads as Workspace). An item line of either opens its menu by a right press or the
+Desk draws as many rows as the column fits, and that many more each time it is scrolled near where
+they end (Scrolling on, below). With no rows it is not drawn. Each row has a star and a ×. Below the
+picker the view shows one of two ways, picked there and kept in the store (a view state saved with
+the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
 Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
 Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A room's name, a
 page's or a task's is its program's own, renamed in that item's view; a filing the hierarchy
@@ -297,11 +297,11 @@ refuses shows as one line at the top until it is pressed:
   notifier tells; a press opens its item for a look (`link.open_from`, which the host names back
   on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
-  `Level` read for as many lines as the column fits, Show more reading that many more, and a row two
-  shown levels both hold is drawn only under the one hierarchy read at the later block; folders and
-  entries start folded, and which ones the user unfolded is kept in the store, per device, network
-  and account. Direct Messages follows: the reader's own direct rooms, one standing `Personal` read
-  for the seated account, newest first, shown at once and never filed in the shared tree. Workspace
+  `Level` read for as many lines as the column fits, that many more each time it is scrolled near
+  where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
+  read at the later block; folders and entries start folded, and which ones the user unfolded is
+  kept in the store, per device, network and account. Direct Messages follows: the reader's own
+  direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree. Workspace
   holds no Ungrouped and reads no program's own list; what is filed nowhere is found in Resources.
   A line or a folder's head dragged and let go lands
   where the pointer is: on a folder's head, its top quarter right before that folder, its bottom
@@ -327,11 +327,21 @@ refuses shows as one line at the top until it is pressed:
   shows a fold, and pressing it unfolds its first level under it in place, flat, without folders,
   every line above and below staying as it was; any other opens its own view. An unfolded list
   follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many
-  rows as the column fits, and Show more follows that many more. Above its list an unfolded program
-  shows Ungrouped, folded, while the hierarchy's `Ungrouped` holds any of its resources: what it
-  registered that is filed nowhere, read the same way, each unfolding what is filed under it. Any number of lists stay unfolded at
+  rows as the column fits, and that many more each time it is scrolled near where it goes on. Above
+  its list an unfolded program shows Ungrouped, folded, while the hierarchy's `Ungrouped` holds any
+  of its resources: what it registered that is filed nowhere, read the same way, each unfolding what is filed under it. Any number of lists stay unfolded at
   once; the view keeps which ones in the store, follows each while it shows, and Search offers
   their rows beside the user's rows. A list that fails or whose notifier stops says so at its end.
+
+Scrolling on: nothing in the sidebar is pressed for more rows. Where a list goes on past the rows it
+shows (Desk, a level of Workspace wherever it sits in the tree, a program's list), it ends in a mark
+whose sensor reaches one column's height above it: the next rows are asked for as the scroll comes
+that near, before the lines after the mark are in view, so rows that land do not move what is on
+screen. The mark is named by how many rows it follows. While more are on their way the list ends in
+a reading line instead, so one ask is out per list, and the rows that land bring a new mark, which
+asks again if it is already near. A list has no mark once its owner says nothing follows, and one
+folded away reads nothing. A page that fails leaves the rows above it and ends the list in the
+refusal with Try again; only a press on it asks again.
 
 A thing made from a folder's menu is filed there: when `slot.create` answers `Made`, the view files
 the item's address last in that folder.

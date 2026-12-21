@@ -180,7 +180,7 @@ struct DeskSpan {
 const UNLISTED: &str = "This program keeps no list now.";
 const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading";
-const MORE: &str = "Show more";
+const TRY_AGAIN: &str = "Try again";
 const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
@@ -243,9 +243,26 @@ pub(crate) enum Spot {
     Entry(String, String),
     Held(Holder),
     End(Level),
-    DeskMore,
     Refused,
     Ungrouped(String),
+}
+
+/// A list that may go on past the rows it shows: Desk, a level of Workspace, or a program's list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Longer {
+    Desk,
+    Held(Holder),
+    Fold(Level),
+}
+
+impl Longer {
+    fn mark(&self, asked: u32) -> String {
+        match self {
+            Longer::Desk => format!("more-desk-{asked}"),
+            Longer::Held(holder) => format!("more-held-{holder:?}-{asked}"),
+            Longer::Fold((program, _)) => format!("more-list-{program}-{asked}"),
+        }
+    }
 }
 
 /// The open menu: what it was opened on, where it shows once that is known, and its active item.
@@ -328,12 +345,14 @@ type Level = (String, Option<String>);
 
 /// The level of a program's list Resources shows on top, as its notifier answers it: a level at a
 /// time (`slot.folder_list`), or the whole list flat (`slot.list`) where it answers only that; its
-/// first `limit` rows, whether it holds more, and the subscription that keeps them current.
+/// first `limit` rows, of which the `answered` first were last answered, whether it holds more, and
+/// the subscription that keeps them current.
 #[derive(Default)]
 struct Fold {
     rows: Vec<FolderRow>,
     more: bool,
     limit: u32,
+    answered: u32,
     by_level: bool,
     state: FoldState,
     follow: Option<Task<()>>,
@@ -979,9 +998,28 @@ impl Sidebar {
         self.desk_limit.max(self.fits.max(1))
     }
 
-    fn more_desk(&mut self, cx: &mut Context<Self>) {
-        self.desk_limit = self.desk_shows().saturating_add(self.fits.max(1));
-        cx.notify();
+    fn reach(&mut self, list: &Longer, asked: u32, cx: &mut Context<Self>) {
+        let wanted = asked.saturating_add(self.fits.max(1));
+        match list {
+            Longer::Desk if self.desk_shows() < wanted => {
+                self.desk_limit = wanted;
+                cx.notify();
+            }
+            Longer::Desk => {}
+            Longer::Held(holder) => {
+                let shorter = (self.levels.get(holder)).is_some_and(|level| level.limit < wanted);
+                if shorter {
+                    self.stand_level(holder.clone(), wanted, cx);
+                    cx.notify();
+                }
+            }
+            Longer::Fold(level) => {
+                let shorter = (self.followed.get(level)).filter(|fold| fold.limit < wanted);
+                if let Some(by_level) = shorter.map(|fold| fold.by_level) {
+                    self.follow_level(level.clone(), by_level, wanted, cx);
+                }
+            }
+        }
     }
 
     fn desk_span(&self, room: DeskRoom) -> DeskSpan {
@@ -1271,7 +1309,7 @@ impl Sidebar {
                 let link = ducklink::on_chain(&self.chain, address);
                 self.look(link, cx);
             }
-            Spot::Held(holder) => self.more_in(holder, cx),
+            Spot::Held(holder) => self.stand_again(holder, cx),
             Spot::Program(program) if self.by_level(program).is_none() => {
                 let link = self.link(program, &[]);
                 self.open(link, cx);
@@ -1285,8 +1323,7 @@ impl Sidebar {
                 let link = self.listed_link(program, item);
                 self.look(link, cx);
             }
-            Spot::End(level) => self.more(level, cx),
-            Spot::DeskMore => self.more_desk(cx),
+            Spot::End(level) => self.follow_again(level, cx),
             Spot::Refused => self.refused = None,
         }
         cx.notify();
@@ -1590,7 +1627,7 @@ impl Sidebar {
     }
 
     fn folder_row(&self, folder: u64) -> Option<&hierarchy::Folder> {
-        let rows = self.levels.values().filter_map(|level| level.rows.ready());
+        let rows = self.levels.values().filter_map(Held::shown);
         rows.flat_map(|rows| rows.rows.iter())
             .find_map(|row| match row {
                 workspace::Row::Folder(row) if row.id == folder => Some(row),
@@ -1898,17 +1935,12 @@ impl Sidebar {
         self.follow_unfolded(cx);
     }
 
-    fn more(&mut self, level: &Level, cx: &mut Context<Self>) {
+    fn follow_again(&mut self, level: &Level, cx: &mut Context<Self>) {
         let Some(fold) = self.followed.get(level) else {
             return;
         };
         let (limit, by_level) = (fold.limit, fold.by_level);
-        self.follow_level(
-            level.clone(),
-            by_level,
-            limit.saturating_add(self.fits.max(1)),
-            cx,
-        );
+        self.follow_level(level.clone(), by_level, limit, cx);
     }
 
     fn follow_level(&mut self, level: Level, by_level: bool, limit: u32, cx: &mut Context<Self>) {
@@ -1938,7 +1970,7 @@ impl Sidebar {
         if fold.by_level != by_level {
             fold.rows.clear();
         }
-        let asks_afresh = fold.rows.is_empty() || fold.ended();
+        let asks_afresh = fold.rows.is_empty() || !matches!(fold.state, FoldState::Shown);
         if asks_afresh {
             fold.state = FoldState::Asking;
         }
@@ -1957,7 +1989,7 @@ impl Sidebar {
         };
         fold.state = match listing {
             Ok(FolderListing::Page(page)) => {
-                (fold.rows, fold.more) = (page.rows, page.more);
+                (fold.rows, fold.more, fold.answered) = (page.rows, page.more, fold.limit);
                 FoldState::Shown
             }
             Ok(FolderListing::Failed(why)) => FoldState::Failed(why),
@@ -2033,11 +2065,11 @@ impl Sidebar {
     fn level_lines(&self, level: &Level, depth: usize, lines: &mut Vec<(usize, Line)>) {
         let (program, folder) = level;
         let icon = self.icon(program);
-        let end = |words: String, more: bool| Line::End {
+        let end = |words: String, failed: bool| Line::End {
             program: program.clone(),
             folder: folder.clone(),
             words,
-            more,
+            failed,
         };
         let Some(fold) = self.followed.get(level) else {
             lines.push((depth, end(UNLISTED.to_owned(), false)));
@@ -2058,16 +2090,19 @@ impl Sidebar {
             };
             lines.push((depth, entry));
         }
-        let shown = match &fold.state {
-            FoldState::Asking => {
-                lines.push((depth, Line::Reading(format!("fold-end-{program}"))));
-                None
-            }
-            FoldState::Failed(why) | FoldState::Ended(why) => Some((why.clone(), false)),
-            FoldState::Shown if fold.more => Some((MORE.to_owned(), true)),
+        let reads_more = fold.more & (fold.limit > fold.answered);
+        let ends_in = match &fold.state {
+            FoldState::Asking => Some(Line::Reading(format!("fold-end-{program}"))),
+            FoldState::Failed(why) => Some(end(why.clone(), true)),
+            FoldState::Ended(why) => Some(end(why.clone(), false)),
+            FoldState::Shown if reads_more => Some(Line::Reading(format!("fold-end-{program}"))),
+            FoldState::Shown if fold.more => Some(Line::More {
+                list: Longer::Fold(level.clone()),
+                asked: fold.answered,
+            }),
             FoldState::Shown => None,
         };
-        lines.extend(shown.map(|(words, more)| (depth, end(words, more))));
+        lines.extend(ends_in.map(|line| (depth, line)));
     }
 }
 
@@ -2081,7 +2116,7 @@ fn spot_of(line: &Line) -> Option<Spot> {
         Line::Held(holder, ..) => Spot::Held(holder.clone()),
         Line::Refused(_) => Spot::Refused,
         Line::Ungrouped { program, .. } => Spot::Ungrouped(program.clone()),
-        Line::Head(..) | Line::Naming | Line::Reading(_) => return None,
+        Line::Head(..) | Line::Naming | Line::Reading(_) | Line::More { .. } => return None,
         Line::End {
             program, folder, ..
         } => Spot::End((program.clone(), folder.clone())),

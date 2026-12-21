@@ -6,7 +6,7 @@ use view::design::{self, Ladder};
 use view::prelude::*;
 use view::preview::PreviewBody;
 use view::{
-    Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, ResizeHandle, Stateful,
+    Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Rems, ResizeHandle, Stateful,
     relative,
 };
 
@@ -15,7 +15,7 @@ use crate::resources::{self, Line, Raise, Raised, Wears};
 use crate::tidy::End;
 use crate::workspace::Holder;
 use crate::{
-    DESK, LIST, LOADING, MENU, MORE, Menu, Mode, NAMING, Naming, Offer, Shown, Sidebar, Spot,
+    DESK, LIST, LOADING, Longer, MENU, Menu, Mode, NAMING, Naming, Offer, Shown, Sidebar, Spot,
     Target, Writing, spot_of, target_of,
 };
 
@@ -219,12 +219,9 @@ impl Sidebar {
         let more = rows.len() > shows;
         let rows: Vec<(&String, &OpenItem)> = rows.into_iter().take(shows).collect();
         let front = self.rows.front(&self.windows);
-        let mut spots: Vec<Spot> = (rows.iter())
+        let spots: Vec<Spot> = (rows.iter())
             .map(|(key, _)| Spot::Row((*key).clone()))
             .collect();
-        if more {
-            spots.push(Spot::DeskMore);
-        }
         let at = self.picked_at(&spots);
         let drawn: Rc<[String]> = rows.iter().map(|(key, _)| (*key).clone()).collect();
         let menus: Menus = spots.iter().map(|_| None).collect();
@@ -242,10 +239,12 @@ impl Sidebar {
             children.push(row.into_any_element());
         }
         if more {
-            let active = Some(rows.len()) == at;
-            let line = design::sidebar_row("desk-more", active, ladder, theme).cursor_pointer();
-            let line = resources::more_row(line, MORE, ladder, theme);
-            let line = items.item(rows.len(), line, view::Role::ListBoxOption);
+            let asked = self.desk_shows();
+            let near = cx.listener(move |view, _: &Bounds<Pixels>, _, cx| {
+                view.reach(&Longer::Desk, asked, cx)
+            });
+            let id = Longer::Desk.mark(asked);
+            let line = resources::more(id, 0, self.page(ladder), ladder, theme, near);
             children.push(line.into_any_element());
         }
         let list = self.dragged(list, drawn, cx).flex_initial();
@@ -255,6 +254,10 @@ impl Sidebar {
             self.desk_edge(crate::DeskRoom::of(window), theme, cx)
                 .into_any_element(),
         ]
+    }
+
+    fn page(&self, ladder: &Ladder) -> Rems {
+        view::Rems(ladder.row_tall.0 * self.fits.max(1) as f32)
     }
 
     fn desk_sensor(
@@ -620,6 +623,7 @@ impl Sidebar {
                         view.drawn_rows.insert(id.clone(), *bounds);
                     }
                 }
+                Raised::Reached(list, asked) => view.reach(list, *asked, cx),
             },
         ));
         let (list, made) = self.list(LIST, "Sidebar", spots, menus, at, cx);
@@ -667,6 +671,7 @@ impl Sidebar {
                 &raise,
                 spot,
                 &made,
+                self.page(ladder),
             ));
         }
         self.dragged(list, ids, cx).children(children)

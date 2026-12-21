@@ -5,9 +5,10 @@ use std::rc::Rc;
 
 use view::design::{self, Ladder};
 use view::prelude::*;
-use view::{AnyElement, Div, Point, Stateful};
+use view::{AnyElement, Div, Point, Rems, Stateful};
 
 use crate::workspace::Holder;
+use crate::{Longer, TRY_AGAIN};
 
 const UNGROUPED: &str = "Ungrouped";
 
@@ -49,13 +50,17 @@ pub(crate) enum Line {
     Head(&'static str, &'static str),
     Refused(String),
     Reading(String),
-    Held(Holder, String, bool),
+    Held(Holder, String),
+    More {
+        list: Longer,
+        asked: u32,
+    },
     Naming,
     End {
         program: String,
         folder: Option<String>,
         words: String,
-        more: bool,
+        failed: bool,
     },
     Ungrouped {
         program: String,
@@ -73,6 +78,7 @@ impl Line {
             Line::Entry { program, item, .. } => format!("entry-{program}/{item}"),
             Line::Head(id, _) => format!("head-{id}"),
             Line::Held(holder, ..) => format!("held-end-{holder:?}"),
+            Line::More { list, asked } => list.mark(*asked),
             Line::Naming => "folder-naming".to_owned(),
             Line::Refused(_) => "workspace-refused".to_owned(),
             Line::Reading(id) => id.clone(),
@@ -105,12 +111,14 @@ pub(crate) struct Wears {
     pub(crate) unread: bool,
 }
 
-/// What a line raises: hovered, folded, its menu asked for, or drawn.
+/// What a line raises: hovered, folded, its menu asked for, drawn, or its list scrolled near where
+/// it goes on.
 pub(crate) enum Raised {
     Hovered(usize),
     Folded(usize),
     Menu(usize, Point<Pixels>),
     Drawn(usize, Bounds<Pixels>),
+    Reached(Longer, u32),
 }
 
 /// An item a line names: its program, its item and the title the line shows.
@@ -159,9 +167,17 @@ pub(crate) fn line(
     raise: &Raise,
     spot: Option<usize>,
     items: &design::Items,
+    page: Rems,
 ) -> AnyElement {
     let id = line.id();
     let row = match line {
+        Line::More { list, asked } => {
+            let (raised, reached) = (raise.clone(), Raised::Reached(list.clone(), *asked));
+            let near = move |_: &Bounds<Pixels>, window: &mut Window, app: &mut App| {
+                raised(&reached, window, app)
+            };
+            return more(id, depth, page, ladder, theme, near).into_any_element();
+        }
         Line::Head(id, label) => {
             let head = design::section_head(*id, *label, ladder, theme);
             let drawn = raise.clone();
@@ -277,19 +293,26 @@ pub(crate) fn line(
         Line::Entry { title, icon, .. } => {
             item(&id, icon, title, wears, depth, active, ladder, theme)
         }
-        Line::Held(_, words, true)
+        Line::Held(_, words)
         | Line::End {
-            words, more: true, ..
-        } => more_row(
-            indented(
-                design::sidebar_row(id.clone(), active, ladder, theme),
-                depth,
-            ),
             words,
-            ladder,
-            theme,
+            failed: true,
+            ..
+        } => indented(
+            design::sidebar_row(id.clone(), active, ladder, theme),
+            depth,
+        )
+        .child(
+            design::sidebar_caption(words.clone(), theme)
+                .flex_1()
+                .min_w_0(),
+        )
+        .child(
+            design::sidebar_caption(TRY_AGAIN, theme)
+                .flex_none()
+                .text_color(theme.sidebar_foreground),
         ),
-        Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => indented(
+        Line::End { words, .. } | Line::Refused(words) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
@@ -308,11 +331,17 @@ pub(crate) fn line(
         Line::Shelf { name, .. } | Line::Folder { name, .. } => name.clone(),
         Line::Program { label, .. } => label.clone(),
         Line::Filed { title, .. } | Line::Entry { title, .. } => title.clone(),
-        Line::Held(_, words, _) | Line::End { words, .. } | Line::Refused(words) => words.clone(),
+        Line::Held(_, words)
+        | Line::End {
+            words,
+            failed: true,
+            ..
+        } => format!("{TRY_AGAIN}: {words}"),
+        Line::End { words, .. } | Line::Refused(words) => words.clone(),
         Line::Head(_, label) => (*label).to_owned(),
         Line::Ungrouped { .. } => UNGROUPED.to_owned(),
         Line::Naming => String::new(),
-        Line::Reading(_) => crate::LOADING.to_owned(),
+        Line::Reading(_) | Line::More { .. } => crate::LOADING.to_owned(),
     };
     let (hovered, drawn, menu) = (raise.clone(), raise.clone(), raise.clone());
     let placed = sensor(format!("bounds-{id}"), div().size_full())
@@ -347,16 +376,27 @@ pub(crate) fn line(
     .into_any_element()
 }
 
-pub(crate) fn more_row<E: ParentElement>(
-    into: E,
-    words: &str,
+pub(crate) fn more(
+    id: String,
+    depth: usize,
+    page: Rems,
     ladder: &Ladder,
     theme: &Theme,
-) -> E {
-    let icon = design::icon("chevron-down", ladder.icon_row);
-    let words = design::sidebar_title(words.to_owned(), false, theme);
-    into.child(design::sidebar_lead(icon, false, theme))
-        .child(words.flex_1().min_w_0())
+    near: impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let page_above = sensor(format!("{id}-near"), div().size_full())
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_0()
+        .h(page)
+        .on_bounds(near);
+    let row = indented(design::sidebar_row(id, false, ladder, theme), depth)
+        .relative()
+        .aria_label(crate::LOADING)
+        .child(design::sidebar_caption(crate::LOADING, theme))
+        .child(page_above);
+    design::item(row, view::Role::ListBoxOption, false)
 }
 
 fn marked<E: Styled>(line: E, landing: Option<Mark>, theme: &Theme) -> E {
