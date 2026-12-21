@@ -69,7 +69,7 @@ impl Files {
 
     fn read_file(&mut self, path: String, moved: bool, cx: &mut Context<Self>) {
         let shown = self.file_at(&path);
-        let kept = shown.and_then(Opened::kept_picture);
+        let kept = shown.and_then(Opened::kept_drawn);
         let another = match self.file.ready() {
             Some(shown) => shown.path != path,
             None => moved,

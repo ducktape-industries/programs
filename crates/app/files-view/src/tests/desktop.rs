@@ -694,14 +694,20 @@ fn distinct(reads: &[String]) -> usize {
 }
 
 fn picture_page(size: usize) -> (TestAppContext, Network, Reads) {
-    let net = seeded();
     let bytes = [PNG.as_slice(), &film(size - PNG.len())].concat();
-    commit(
-        &net,
-        net.me(),
-        "A big picture",
-        vec![put(&net, "/shared/big.png", &bytes)],
-    );
+    shared_file_page("big.png", &bytes)
+}
+
+fn schema_page(size: usize) -> (TestAppContext, Network, Reads) {
+    let mut bytes = MESSAGING_001.as_bytes().to_vec();
+    bytes.resize(size, b' ');
+    shared_file_page("big.schema", &bytes)
+}
+
+fn shared_file_page(name: &str, bytes: &[u8]) -> (TestAppContext, Network, Reads) {
+    let net = seeded();
+    let file = put(&net, &format!("/shared/{name}"), bytes);
+    commit(&net, net.me(), "A big file", vec![file]);
     let mut cx = desktop(&net);
     let reads = Reads::default();
     let kept = reads.clone();
@@ -719,7 +725,7 @@ fn picture_page(size: usize) -> (TestAppContext, Network, Reads) {
     cx.simulate_click("files/place/shared");
     cx.run_until_parked();
     reads.borrow_mut().clear();
-    cx.simulate_click("files/entry/big.png");
+    cx.simulate_click(&format!("files/entry/{name}"));
     cx.run_until_parked();
     (cx, net, reads)
 }
@@ -834,6 +840,30 @@ fn a_picture_of_any_size_is_read_whole_and_drawn() {
         panic!("no picture: {:?}", cx.texts());
     };
     assert_eq!(bytes.len(), size);
+}
+
+#[test]
+fn a_schema_past_the_preview_is_read_whole_and_drawn() {
+    let (cx, _, reads) = schema_page(2 * files::CHUNK_SIZE as usize + 8);
+    assert_eq!(
+        distinct(&reads.borrow()),
+        4,
+        "its object and its three chunks"
+    );
+    assert!(cx.find("files-schema-Op/Post").is_some());
+    assert!(!shows(&cx, "\"declaration\""), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_schema_on_screen_is_not_read_again_by_a_commit_that_leaves_it() {
+    let (mut cx, net, reads) = schema_page(2 * files::CHUNK_SIZE as usize + 8);
+    let first = reads.borrow().len();
+    let other = put(&net, "/shared/other.txt", b"other");
+    commit(&net, net.me(), "Another file", vec![other]);
+    cx.run_until_parked();
+    let again = distinct(&reads.borrow()[first..]);
+    assert_eq!(again, 2, "its object and its first chunk again, no more");
+    assert!(cx.find("files-schema-Op/Post").is_some());
 }
 
 fn held(net: &Network, path: &str) -> Vec<u8> {

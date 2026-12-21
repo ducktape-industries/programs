@@ -1,8 +1,6 @@
 //! Typed reads of `files`, its roots (its entry's params in the programs role), ownership and
 //! identity. A folder is read at the snapshot its first answer names and restarts at the head when
 //! that is pruned; a file is read as its object's blobs, which never change.
-use std::sync::Arc;
-
 use files::{BlobId, PageRequest};
 use policy_view::item;
 use view::prelude::*;
@@ -10,8 +8,10 @@ use view::prelude::*;
 use crate::policies::guard_item;
 use crate::sealed::Protection;
 use crate::sealing::Device;
-use crate::state::{Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot};
-use view::file_preview::{Shows, drawn_format};
+use crate::state::{
+    Drawn, Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot,
+};
+use view::file_preview::Shows;
 
 pub(crate) async fn folder(
     host: Host,
@@ -117,12 +117,12 @@ pub(crate) async fn file(
     host: Host,
     path: String,
     reader: Option<u64>,
-    kept: Option<(BlobId, Arc<Image>)>,
+    kept: Option<(BlobId, Drawn)>,
     device: Option<Device>,
     shows: Shows,
 ) -> Result<Opened, Error> {
     if let Some(sealed) = Protection::at(&host, reader, &path).await? {
-        return sealed_file(&host, path, reader, device, &sealed, shows).await;
+        return sealed_file(&host, path, reader, kept, device, &sealed, shows).await;
     }
     open_file(&host, &path, reader, kept, shows).await
 }
@@ -131,35 +131,34 @@ async fn sealed_file(
     host: &Host,
     path: String,
     reader: Option<u64>,
+    kept: Option<(BlobId, Drawn)>,
     device: Option<Device>,
     sealed: &Protection,
     shows: Shows,
 ) -> Result<Opened, Error> {
-    let found = crate::sealing::file(host, device.as_ref(), sealed, &path, PREVIEW).await?;
-    let (snapshot, entry, bytes, whole) = match found {
-        Some((snapshot, entry, bytes, whole)) => (snapshot, Some(entry), bytes, whole),
-        None => (None, None, Vec::new(), true),
+    let found = crate::sealing::file(host, device.as_ref(), sealed, &path, kept, shows).await?;
+    let (snapshot, entry, bytes, whole, drawn) = match found {
+        Some((snapshot, entry, bytes, whole, drawn)) => {
+            (snapshot, Some(entry), bytes, whole, drawn)
+        }
+        None => (None, None, Vec::new(), true, None),
     };
     let guard = match entry {
         Some(_) => guard(host, sealed.folder(), reader).await?,
         None => None,
     };
-    let picture = drawn_format(&bytes, shows)
-        .filter(|_| whole)
-        .map(|format| Arc::new(Image::from_bytes(format, bytes.clone())));
     let mut opened = Opened {
         path,
         snapshot,
         entry,
         bytes,
         whole,
-        picture,
+        drawn,
         guard,
         doc: None,
-        schema: None,
         chunks: None,
     };
-    opened.read_drawn();
+    opened.read_doc();
     Ok(opened)
 }
 
@@ -167,7 +166,7 @@ async fn open_file(
     host: &Host,
     path: &str,
     reader: Option<u64>,
-    kept: Option<(BlobId, Arc<Image>)>,
+    kept: Option<(BlobId, Drawn)>,
     shows: Shows,
 ) -> Result<Opened, Error> {
     let (snapshot, entry) = host
@@ -176,16 +175,16 @@ async fn open_file(
             at: None,
         })
         .await?;
-    let (bytes, whole, picture, chunks) = match entry.as_ref().map(|entry| &entry.node) {
+    let (bytes, whole, drawn, chunks) = match entry.as_ref().map(|entry| &entry.node) {
         Some(files::Node::File { file, .. }) => {
             let object = file_object(host, file).await?;
             let first = range(host, &object, 0, PREVIEW.min(object.size)).await?;
             let whole = first.len() as u64 == object.size;
-            let picture = match kept {
-                Some((was, kept)) if was == *file => Some(kept),
-                _ => picture_of(host, &object, &first, shows).await?,
+            let drawn = match Drawn::kept_for(kept, file) {
+                Some(kept) => Some(kept),
+                None => drawn_of(host, &object, path, &first, whole, shows).await?,
             };
-            (first, whole, picture, chunks_of(&object))
+            (first, whole, drawn, chunks_of(&object))
         }
         _ => (Vec::new(), true, None, None),
     };
@@ -199,13 +198,12 @@ async fn open_file(
         entry,
         bytes,
         whole,
-        picture,
+        drawn,
         guard,
         doc: None,
-        schema: None,
         chunks,
     };
-    opened.read_drawn();
+    opened.read_doc();
     Ok(opened)
 }
 
@@ -242,22 +240,24 @@ async fn range(
     view::pictures::read_pieces(host, pieces).await
 }
 
-async fn picture_of(
+async fn drawn_of(
     host: &Host,
     object: &files::FileObj,
+    path: &str,
     first: &[u8],
+    whole: bool,
     shows: Shows,
-) -> Result<Option<Arc<Image>>, Error> {
-    let Some(format) = drawn_format(first, shows) else {
+) -> Result<Option<Drawn>, Error> {
+    let wants_all = Drawn::wants_all(path, first, whole, shows);
+    if !wants_all {
         return Ok(None);
-    };
+    }
     let read = first.len() as u64;
-    let rest = match read < object.size {
-        true => range(host, object, read, object.size - read).await?,
-        false => Vec::new(),
+    let rest = match whole {
+        true => Vec::new(),
+        false => range(host, object, read, object.size - read).await?,
     };
-    let bytes = [first, rest.as_slice()].concat();
-    Ok(Some(Arc::new(Image::from_bytes(format, bytes))))
+    Ok(Drawn::of(path, [first, rest.as_slice()].concat(), shows))
 }
 
 pub(crate) async fn history(host: Host) -> Result<History, Error> {

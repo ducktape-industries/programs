@@ -8,13 +8,14 @@ use ownership::{Party, PolicyId};
 use policy_view::Holdings;
 use serde::{Deserialize, Serialize};
 use view::design::{Ladder, space};
+use view::file_preview::Shows;
 use view::methods::Submitted;
 use view::prelude::Role as Aria;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::sealed::{self, Named, Protection, Slot, Source, Writing};
-use crate::state::{Note, parent_of, segments_of};
+use crate::state::{Drawn, Note, PREVIEW, parent_of, segments_of};
 use crate::{Cx, Files, words};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,13 +181,16 @@ pub(crate) async fn folder(
     })
 }
 
+pub(crate) type Found = (Option<BlobId>, EntryInfo, Vec<u8>, bool, Option<Drawn>);
+
 pub(crate) async fn file(
     host: &Host,
     device: Option<&Device>,
     sealed: &Protection,
     path: &str,
-    limit: u64,
-) -> Result<Option<(Option<BlobId>, EntryInfo, Vec<u8>, bool)>, Error> {
+    kept: Option<(BlobId, Drawn)>,
+    shows: Shows,
+) -> Result<Option<Found>, Error> {
     let Some((below, name)) = split(sealed.folder(), path) else {
         return Ok(None);
     };
@@ -199,11 +203,24 @@ pub(crate) async fn file(
         return Ok(None);
     };
     let entry = shown(parent_of(path), found);
-    let (bytes, whole) = match &found.entry.node {
-        Node::File { .. } => writing.read(host, snapshot, found, limit).await?,
-        _ => (Vec::new(), true),
+    let (bytes, whole, drawn) = match &found.entry.node {
+        Node::File { file, size, .. } => {
+            let (first, whole) = writing.read(host, snapshot, found, PREVIEW).await?;
+            let wants_all = Drawn::wants_all(path, &first, whole, shows);
+            let drawn = match (Drawn::kept_for(kept, file), wants_all, whole) {
+                (Some(kept), _, _) => Some(kept),
+                (None, false, _) => None,
+                (None, true, true) => Drawn::of(path, first.clone(), shows),
+                (None, true, false) => {
+                    let (all, _) = writing.read(host, snapshot, found, *size).await?;
+                    Drawn::of(path, all, shows)
+                }
+            };
+            (first, whole, drawn)
+        }
+        _ => (Vec::new(), true, None),
     };
-    Ok(Some((snapshot, entry, bytes, whole)))
+    Ok(Some((snapshot, entry, bytes, whole, drawn)))
 }
 
 async fn find(

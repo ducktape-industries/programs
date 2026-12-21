@@ -234,7 +234,7 @@ pub fn entry_kind(entry: &EntryInfo) -> &'static str {
 }
 
 pub fn picture(file: &Opened) -> Result<&Arc<Image>, String> {
-    match &file.picture {
+    match file.picture() {
         Some(picture) => Ok(picture),
         None => Err(READING_PICTURE.to_owned()),
     }

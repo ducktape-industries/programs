@@ -202,7 +202,7 @@ pub struct Opened {
     /// `bytes` is the whole file
     pub whole: bool,
     #[serde(skip)]
-    pub picture: Option<Arc<Image>>,
+    pub drawn: Option<Drawn>,
     /// who writes it
     pub guard: Option<Guard>,
     // a markdown file's text as its blocks, read once as it lands. Never
@@ -210,24 +210,61 @@ pub struct Opened {
     #[serde(skip)]
     pub doc: Option<Arc<Vec<markdown::Block>>>,
     #[serde(skip)]
-    pub schema: Option<Arc<schema_view::Record>>,
-    #[serde(skip)]
     pub chunks: Option<Vec<[u8; 32]>>,
 }
 
-impl Opened {
-    pub fn read_drawn(&mut self) {
-        self.doc = self.parsed();
-        self.schema = self.record();
+/// What a file is drawn as from all its bytes, read once for each content it holds.
+#[derive(Clone, PartialEq)]
+pub enum Drawn {
+    /// a picture the host decodes
+    Picture(Arc<Image>),
+    /// a `.schema` record drawn as its shapes
+    Schema(Arc<schema_view::Record>),
+}
+
+impl Drawn {
+    pub fn wants_all(path: &str, first: &[u8], whole: bool, shows: Shows) -> bool {
+        let preview = view::file_preview::of_bytes(name_of(path), first, whole, shows);
+        matches!(preview, Preview::Picture | Preview::Schema)
     }
 
-    fn record(&self) -> Option<Arc<schema_view::Record>> {
-        let is_schema = self.holds(Shows::default()) == Preview::Schema;
-        let whole_schema = is_schema && self.whole;
-        whole_schema
-            .then(|| schema_view::Record::read(&self.bytes))
-            .flatten()
-            .map(Arc::new)
+    pub fn of(path: &str, all: Vec<u8>, shows: Shows) -> Option<Drawn> {
+        match view::file_preview::of_bytes(name_of(path), &all, true, shows) {
+            Preview::Picture => {
+                let format = view::file_preview::drawn_format(&all, shows)?;
+                Some(Drawn::Picture(Arc::new(Image::from_bytes(format, all))))
+            }
+            Preview::Schema => {
+                let record = schema_view::Record::read(&all)?;
+                Some(Drawn::Schema(Arc::new(record)))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn kept_for(kept: Option<(BlobId, Drawn)>, content: &BlobId) -> Option<Drawn> {
+        kept.filter(|(was, _)| was == content)
+            .map(|(_, drawn)| drawn)
+    }
+}
+
+impl Opened {
+    pub fn read_doc(&mut self) {
+        self.doc = self.parsed();
+    }
+
+    pub fn picture(&self) -> Option<&Arc<Image>> {
+        match &self.drawn {
+            Some(Drawn::Picture(picture)) => Some(picture),
+            _ => None,
+        }
+    }
+
+    pub fn schema(&self) -> Option<&schema_view::Record> {
+        match &self.drawn {
+            Some(Drawn::Schema(record)) => Some(record),
+            _ => None,
+        }
     }
 
     // Its text as markdown's blocks, when its name says it is markdown
@@ -247,13 +284,8 @@ impl Opened {
             .filter(|entry| !matches!(entry.node, Node::Dir { .. }))
     }
 
-    /// The picture on screen and the content it was read from: kept,
-    /// unread, while a later read finds the file's content the same.
-    pub fn kept_picture(&self) -> Option<(BlobId, Arc<Image>)> {
-        match (self.file().map(|entry| &entry.node), &self.picture) {
-            (Some(Node::File { file, .. }), Some(picture)) => Some((*file, picture.clone())),
-            _ => None,
-        }
+    pub fn kept_drawn(&self) -> Option<(BlobId, Drawn)> {
+        self.content().zip(self.drawn.clone())
     }
 
     pub fn holds(&self, shows: Shows) -> Preview {
@@ -500,13 +532,13 @@ impl Files {
 
     pub(crate) fn drawn_schema<'a>(&self, file: &'a Opened) -> Option<&'a schema_view::Record> {
         let drawn = !self.shows_source(&file.path);
-        file.schema.as_deref().filter(|_| drawn)
+        file.schema().filter(|_| drawn)
     }
 
     pub(crate) fn drawn_beside_its_source(&self, file: &Opened) -> bool {
         let drawn = match file.holds(self.shows) {
             Preview::Page | Preview::Picture | Preview::Spec => true,
-            Preview::Schema => file.schema.is_some(),
+            Preview::Schema => file.schema().is_some(),
             _ => false,
         };
         drawn && file.text().is_some()

@@ -8,10 +8,13 @@ use mls_member::Member;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use view::methods::{ChainStatus, HostRandom, HostSession, KeySign, NodeStatus, Signing};
+use view::methods::{
+    ChainStatus, HostRandom, HostSession, KeySign, NodeStatus, Query as Ask, Signing,
+};
 
 use super::*;
 use crate::sealed::crypt::{self, Folder};
+use crate::state::PREVIEW;
 use crate::words;
 
 const NET: &str = "net";
@@ -276,14 +279,12 @@ fn a_reader_whose_device_is_not_set_up_sets_it_up_and_then_waits_to_be_added() {
     );
 }
 
-#[test]
-fn a_sealed_file_past_one_segment_lands_a_segment_a_chunk_and_opens_only_its_preview() {
-    let net = seeded();
+fn sealed_finance(net: &Network) -> TestAppContext {
     mls_member::set_time(net.status().time);
     let dev = net.me();
-    guarded(&net, dev, FOLDER);
-    let read = policy(&net, dev, "Finance", ownership::Writers::Owner);
-    let mut cx = rigged(&net);
+    guarded(net, dev, FOLDER);
+    let read = policy(net, dev, "Finance", ownership::Writers::Owner);
+    let mut cx = rigged(net);
     press(&mut cx, "files/place/shared");
     press(&mut cx, "files/entry/finance");
     press(&mut cx, "files/seal/begin");
@@ -292,7 +293,13 @@ fn a_sealed_file_past_one_segment_lands_a_segment_a_chunk_and_opens_only_its_pre
     press(&mut cx, &format!("files/seal/audit/{read}"));
     press(&mut cx, "files/seal/seal");
     assert!(cx.has_text(words::SEALED), "{:?}", cx.texts());
+    cx
+}
 
+#[test]
+fn a_sealed_file_past_one_segment_lands_a_segment_a_chunk_and_opens_only_its_preview() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
     let text = "a".repeat(crypt::SEGMENT as usize + 100);
     press(&mut cx, "files/begin/new-file");
     cx.simulate_input("files/write/name", "big.txt");
@@ -309,6 +316,44 @@ fn a_sealed_file_past_one_segment_lands_a_segment_a_chunk_and_opens_only_its_pre
     press(&mut cx, "files/entry/big.txt");
     let cut = words::cut(text.len() as u64);
     assert!(cx.has_text(&cut), "{:?}", cx.texts());
+}
+
+fn open_sealed_schema(cx: &mut TestAppContext) {
+    let record = format!("{MESSAGING_001}{}", " ".repeat(PREVIEW as usize));
+    press(cx, "files/begin/new-file");
+    cx.simulate_input("files/write/name", "big.schema");
+    cx.simulate_input("files/write/text", &record);
+    press(cx, "files/write/submit");
+    press(cx, "files/entry/big.schema");
+}
+
+#[test]
+fn a_sealed_schema_past_the_preview_is_read_whole_and_drawn() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    open_sealed_schema(&mut cx);
+    assert!(cx.find("files-schema-Op/Post").is_some());
+}
+
+#[test]
+fn a_sealed_schema_on_screen_is_not_read_whole_again_by_a_commit_that_leaves_it() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    open_sealed_schema(&mut cx);
+    let sealed_path = listed(&net, FOLDER)[0].path.clone();
+    let reads = Rc::new(Cell::new(0));
+    let counted = reads.clone();
+    let chain = net.clone();
+    cx.host().handle::<Ask<files::Files>>(move |query| {
+        let reads_it = matches!(&query, Query::Read { path, .. } if *path == sealed_path);
+        counted.set(counted.get() + usize::from(reads_it));
+        chain.query(files::PROGRAM, &query)
+    });
+    let other = put(&net, "/shared/other.txt", b"other");
+    commit(&net, net.me(), "Another file", vec![other]);
+    cx.run_until_parked();
+    assert_eq!(reads.get(), 1, "its first segment again, no more");
+    assert!(cx.find("files-schema-Op/Post").is_some());
 }
 
 #[test]

@@ -98,7 +98,8 @@ path keeps its old links working; a diff folds the recorded `diff/` rows,
 where a removed or moved folder is one entry. `files-view` browses it: a folder at the
 head (read at its first page's snapshot, and again from the head when a later page of it
 answers pruned), a file read as its object's blobs (the object `Stat` names, then its
-chunks by blob id, which never change), a file's text (a
+chunks by blob id, which never change; its first 64 KiB, or all of it where it draws as a
+picture or a `.schema` record, read once while its content stays the same), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
 files they name; an `.html` or `.htm` file drawn as its page, an artifact the host opens
 at once, a `.schema` record drawn by the SDK's `schema-view` as its parts, variants and fields,
