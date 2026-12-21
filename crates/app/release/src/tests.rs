@@ -2,7 +2,7 @@
 //! publishing, the follow handshake, and an arrived release from Announced to its end, its code
 //! judged against the live code's interface.
 use ::program::section::{CUSTOM, MODULE};
-use ::program::{AccountNumber, Env, Error, MessageId, MockHost, Outcome, Program, code};
+use ::program::{AccountNumber, Emitted, Env, Error, MessageId, MockHost, Outcome, Program, code};
 use abi::Roles;
 use crosspond_contract::{Carried, Carrying, Delivery};
 use identity_contract::mock::HostIdentity;
@@ -338,12 +338,12 @@ fn arrival(host: &MockHost, n: u64) -> Arrival {
     }
 }
 
-fn sent_to(host: &MockHost, target: &str) -> Vec<(u64, Vec<u8>)> {
-    host.take_emitted()
-        .into_iter()
+fn sent_to(emitted: &[Emitted], target: &str) -> Vec<(u64, Vec<u8>)> {
+    emitted
+        .iter()
         .enumerate()
         .filter(|(_, emitted)| emitted.message.target == target)
-        .map(|(seq, emitted)| (seq as u64, emitted.message.payload))
+        .map(|(seq, emitted)| (seq as u64, emitted.message.payload.clone()))
         .collect()
 }
 
@@ -378,7 +378,7 @@ fn fetched_as(host: &MockHost, blob: BlobId) {
 }
 
 fn fetched_at(host: &MockHost, arrival: u64, blob: BlobId) {
-    let requests = sent_to(host, CROSSPOND);
+    let requests = sent_to(&host.take_emitted(), CROSSPOND);
     let (seq, _) = requests
         .iter()
         .find(|(_, payload)| {
@@ -423,7 +423,7 @@ fn each_follower_is_offered_a_release_then_told_it() {
     followed(&host, &peer(THEIRS)).unwrap();
     host.take_emitted();
     publish(&host, HOLDER, PUBLISHED).unwrap();
-    let sent: Vec<String> = sent_to(&host, CROSSPOND)
+    let sent: Vec<String> = sent_to(&host.take_emitted(), CROSSPOND)
         .iter()
         .map(|(_, payload)| match decoded(payload).unwrap() {
             crosspond_contract::Op::Offer { blobs, .. } => format!("offer {blobs:?}"),
@@ -488,7 +488,7 @@ fn a_release_is_taken_only_through_the_other_networks_release() {
     assert_eq!(taken, Ok(Taken::Announced));
     assert_eq!(arrival(&host, 1).state, State::Announced);
     assert_eq!(
-        told(&sent_to(&host, ATTRIBUTION)),
+        told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
         [(RING, Some(Strength::Ring))]
     );
 }
@@ -504,7 +504,7 @@ fn with_auto_on_a_program_release_is_fetched_and_set_with_the_live_params_kept()
     );
     assert_eq!(taken, Ok(Taken::Announced));
     fetched(&host);
-    let set = sent_to(&host, "programs");
+    let set = sent_to(&host.take_emitted(), "programs");
     let (seq, payload) = set.first().cloned().expect("a scheduled Set");
     let wanted = programs::Op::ScheduleOverIn {
         blocks: programs::NOTICE,
@@ -520,7 +520,7 @@ fn with_auto_on_a_program_release_is_fetched_and_set_with_the_live_params_kept()
     let at = base().height + programs::NOTICE;
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
     assert_eq!(
-        told(&sent_to(&host, ATTRIBUTION)),
+        told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
         [(RING, Some(Strength::Present))]
     );
 }
@@ -540,7 +540,7 @@ fn with_auto_on_a_name_whose_holder_does_not_list_release_waits_for_the_ring_acc
     arrive(&host, &peer(THEIRS), released(STABLE, board)).unwrap();
     fetched(&host);
     assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
-    assert!(sent_to(&host, "programs").is_empty());
+    assert!(sent_to(&host.take_emitted(), "programs").is_empty());
 }
 
 #[test]
@@ -554,7 +554,7 @@ fn an_arrival_whose_set_is_in_flight_is_ended_by_programs_answer_not_superseded(
     )
     .unwrap();
     fetched(&host);
-    let (seq, _) = sent_to(&host, "programs")
+    let (seq, _) = sent_to(&host.take_emitted(), "programs")
         .first()
         .cloned()
         .expect("a scheduled Set");
@@ -590,7 +590,7 @@ fn code_whose_publisher_changed_params_waits_for_the_ring_account() {
     .unwrap();
     fetched(&host);
     assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
-    assert!(sent_to(&host, "programs").is_empty());
+    assert!(sent_to(&host.take_emitted(), "programs").is_empty());
 }
 
 #[test]
@@ -653,7 +653,7 @@ fn the_ring_account_says_go_for_an_announced_release() {
     assert_eq!(arrival(&host, 1).state, State::Requesting);
     fetched(&host);
     assert_eq!(arrival(&host, 1).state, State::Held);
-    let set = sent_to(&host, "programs");
+    let set = sent_to(&host.take_emitted(), "programs");
     let (_, payload) = set.first().cloned().expect("a scheduled Set");
     let wanted = programs::Op::ScheduleOverIn {
         blocks: programs::NOTICE,
@@ -683,8 +683,9 @@ fn a_release_whose_interface_breaks_the_live_codes_is_rung_for_review_and_not_se
     };
     assert!(why.contains("! "), "{why}");
     assert_eq!(over, LIVE);
-    assert!(sent_to(&host, "programs").is_empty());
-    let rung = told(&sent_to(&host, ATTRIBUTION));
+    let emitted = host.take_emitted();
+    assert!(sent_to(&emitted, "programs").is_empty());
+    let rung = told(&sent_to(&emitted, ATTRIBUTION));
     assert_eq!(rung.last(), Some(&(RING, Some(Strength::Ring))));
 }
 
@@ -704,7 +705,7 @@ fn the_ring_accounts_go_sets_a_release_held_for_review_over_the_code_it_was_held
     assert_eq!(refused.code, code::UNAUTHORIZED);
     LIVE_CODE.set(OTHER);
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
-    let set = sent_to(&host, "programs");
+    let set = sent_to(&host.take_emitted(), "programs");
     let (seq, payload) = set.first().cloned().expect("a scheduled Set");
     let wanted = programs::Op::ScheduleOverIn {
         blocks: programs::NOTICE,
@@ -808,7 +809,7 @@ fn go_latest_says_go_to_each_waiting_newest_arrival_the_sender_answers() {
         None
     );
     assert_eq!(arrival(&host, 1).state, State::Announced);
-    assert!(sent_to(&host, CROSSPOND).is_empty());
+    assert!(sent_to(&host.take_emitted(), CROSSPOND).is_empty());
     run(&host, signed(RING), Op::GoLatest { after: None }).unwrap();
     assert_eq!(
         abi::decode::<Option<String>>(&host.take_output()).unwrap(),
@@ -844,7 +845,7 @@ fn a_release_calling_a_program_that_runs_another_interface_here_is_rung_for_revi
     };
     assert!(why.contains(CHAT), "{why}");
     assert_eq!(over, LIVE);
-    let rung = told(&sent_to(&host, ATTRIBUTION));
+    let rung = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
     assert_eq!(rung.last(), Some(&(RING, Some(Strength::Ring))));
 }
 
@@ -869,7 +870,7 @@ fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_revie
             panic!("{:?}", arrival(&host, 1).state);
         };
         assert!(why.contains(wanted), "{why}");
-        assert!(sent_to(&host, "programs").is_empty());
+        assert!(sent_to(&host.take_emitted(), "programs").is_empty());
     }
 }
 
