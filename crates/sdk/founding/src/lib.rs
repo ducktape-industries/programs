@@ -36,6 +36,7 @@ pub const TOOLS_SECTION: &str = program::tools::SECTION;
 pub const GUIDE_SECTION: &str = program::tools::GUIDE_SECTION;
 pub const FLUSHES_SECTION: &str = "ducktape.flushes";
 pub const PROTOCOLS_SECTION: &str = program::crosspond::SECTION;
+pub const CALLS_SECTION: &str = program::schema::CALLS_SECTION;
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
 pub const FOUNDING: &str = include_str!("../founding.toml");
@@ -276,6 +277,7 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
         tools: &read(release, program, "tools")?,
         flushes: &read(release, program, "flushes")?,
         protocols: &read(release, program, "protocols")?,
+        calls: Some(&read(release, program, "calls")?),
         guide: &read(release, program, "guide")?,
         source,
     })
@@ -299,6 +301,7 @@ pub struct Parts<'a> {
     pub tools: &'a [u8],
     pub flushes: &'a [u8],
     pub protocols: &'a [u8],
+    pub calls: Option<&'a [u8]>,
     pub guide: &'a [u8],
     pub source: Option<&'a Source>,
 }
@@ -318,6 +321,9 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
     let speaks_any = !parts.protocols.is_empty();
     if speaks_any {
         packed = embed_protocols(&packed, parts.protocols)?;
+    }
+    if let Some(calls) = parts.calls {
+        packed = embed_calls(&packed, calls)?;
     }
     let guide_any = !parts.guide.is_empty();
     if guide_any {
@@ -408,6 +414,17 @@ pub fn embed_protocols(program: &[u8], protocols: &[u8]) -> Result<Vec<u8>> {
     abi::decode::<program::crosspond::Spoken>(protocols)
         .map_err(|refusal| format!("the protocols read as no roles and versions: {refusal:?}"))?;
     embed_section(program, PROTOCOLS_SECTION, protocols)
+}
+
+// The `ducktape.calls` section: each program the code calls, by name, with the schema it was built against.
+pub fn embed_calls(program: &[u8], calls: &[u8]) -> Result<Vec<u8>> {
+    let called = abi::decode::<program::schema::Calls>(calls)
+        .map_err(|refusal| format!("the calls read as no names and schemas: {refusal:?}"))?;
+    for (callee, schema) in &called {
+        BorshSchemaContainer::try_from_slice(schema)
+            .map_err(|_| format!("the schema {callee:?} is called by is no interface"))?;
+    }
+    embed_section(program, CALLS_SECTION, calls)
 }
 
 pub fn embed_guide(program: &[u8], guide: &[u8]) -> Result<Vec<u8>> {

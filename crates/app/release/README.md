@@ -45,7 +45,10 @@ stateDiagram-v2
     Withdrawn --> Requesting: Go
     Held --> Scheduled: programs took the Set
     Held --> SetRefused: programs refused it
-    Held --> ReadyToSet: auto off, params changed, or core
+    Held --> ReadyToSet: auto off and no go, params changed, or core
+    Held --> Review: it breaks the live code's interface or meets a callee's otherwise
+    Review --> Scheduled: Go
+    Review --> Superseded
     Announced --> Superseded: a newer release of its subject
     Requesting --> Superseded
 ```
@@ -57,18 +60,38 @@ stateDiagram-v2
   channel is unfollowed.
 - Code that already runs, or a release whose code is already being fetched or applied, is
   answered `AlreadyHave`.
-- With `auto` on, a program release whose publisher kept params is Set over the live code with
+- Every program release, once held, is judged before anything else, with the program SDK's
+  `program::schema::diff`, the comparisons the deploy schema check makes:
+  - against the program's live code: release reads the `ducktape.schema` section of both, and a
+    Breaking difference (`differences`: its code reads the live code's old bytes otherwise) holds it;
+  - against each program it calls: its code's `ducktape.calls` section names each, by the role
+    it fills or else by its name, with the interface it was built against (founding writes it from
+    the crate's links). release finds a role's program in this network's role table, so a network
+    that fills the role with another program judges against that one, and holds the release when
+    the role is unfilled, the program runs nowhere here or, by `diff::called`, it meets it otherwise: an op or
+    query it sends that the callee reads otherwise, or a reply the callee writes that it does not
+    read. What a callee runs where the release lands is the code of the callee's own newest
+    arrival whose Set is in flight or scheduled (`Held`, `Scheduled`), which lands first, else its
+    live code. Code that carries no `ducktape.calls` section is held too, since what it calls is
+    unknown. The deploy check's rulings and its relief for replies only new requests get are a
+    reviewer's to apply, so release holds what they would pass.
+  A held release, or one whose interfaces could not be read, ends `Review { why, over }` (`over`
+  the live code it was judged against) and rings the ring account, so naming an agent as the ring
+  account has an agent review it. Its account's `Go` is the review's answer: it Sets the release as
+  it is over `over`, so code that moved since ends `SetRefused` rather than land unjudged. A view
+  or core release has no interface of its own and is not compared.
+- With `auto` on, or once the ring account said `Go`, a program release whose publisher kept params is Set over the live code with
   the live params kept byte for byte (`ScheduleOverIn`, `NOTICE` blocks ahead, expecting the live
   code), and a view release is `SetView`, each only for a name whose holder lists release's own
   account (programs `Owner`: one of its `Accounts`, or a member of its `Group`), since programs
   takes a Set only from a name's holder. An arrival whose Set is in flight (`Held`) is not
   superseded: programs' answer ends it. A release whose publisher changed params, a name whose
   holder does not list release, every core
-  release, and every release with `auto` off end `ReadyToSet` for the ring account to apply: a
+  release, and every release with `auto` off that nobody said `Go` to end `ReadyToSet` for the ring account to apply: a
   Set, or for core the validators' vote on valset's `Motion::Core` naming the arrival's
   platforms and protocol version (valset README, Protocol decisions).
 - release retries nothing. Each state the ring account must act on rings it through the
-  notifications role, as object `arrival/<n>`: `Announced`, `Failed` and `SetRefused` ring,
+  notifications role, as object `arrival/<n>`: `Announced`, `Failed`, `SetRefused` and `Review` ring,
   `ReadyToSet` alerts, and `Scheduled` is present.
 
 ## Who may call each op
@@ -76,8 +99,12 @@ stateDiagram-v2
 - `Publish`: the validators' vote, or for a program or view the account holding its name
   (programs `Owner`); for core, the account holding release's own name.
 - `Follow`, `Unfollow`, `Settings`, `Source`: the validators' vote or the holder of release's name.
-- `Go { arrival }`, `Withdraw { arrival }`: the account its channel rings, or the vote or the
-  holder of release's name.
+- `Go { arrival }` (apply it: fetch an announced, failed or withdrawn release and Set it as `auto`
+  would, or Set one held for review as it is), `Withdraw { arrival }`: the account its channel
+  rings, or the vote or the holder of release's name.
+- `GoLatest { after }` (update all): anyone; it says go only to the newest arrivals that wait for
+  one (`Announced`, `Failed`, `Withdrawn`; never one in `Review`) and whose go the sender gives, a
+  page of subjects at a time, and returns the subject to resume after.
 - `Send`, `CatchUp`: anyone; release books each page itself, and a page past the last does nothing.
 - `Answered`, `Carried`: crosspond alone, when a sent op is acked or a requested blob's fetch ends.
 
@@ -85,5 +112,7 @@ stateDiagram-v2
 
 `Published` and `Release` read what this network published, `Subscribers` the links following a
 channel, `Follows` the channels followed here, `Sources` where each subject takes its releases
-from, `Arrival` and `Arrivals` what arrived, and `Notes { codes }` the note of the release that
+from, `Arrival` and `Arrivals` what arrived, `Latest { page, asker }` each subject's newest arrival (where the update
+of each program, view or core stands, which the Apps view reads) with whether it waits for a go and
+whether `asker` gives it: the account its channel rings, or one release's holder lists, and `Notes { codes }` the note of the release that
 carried each code, published here or arrived and held. Every list is a page.

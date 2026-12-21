@@ -1,11 +1,12 @@
 //! Apps: the first-party apps the connected node's catalog offers beside what this network runs,
-//! and adding one later: its code and its missing needs' put from the node's archive, then each
-//! name scheduled by its holder, or by the validators' vote (README).
+//! adding one (its code put from the node's archive, then each name scheduled by its holder or the
+//! validators' vote), and the updates the release program holds for what runs (README).
 use programs::{Change, Holder, NOTICE, Programs};
+use release::Release;
 use serde::{Deserialize, Serialize};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogAsk, CatalogCode, CatalogPut, Offered};
-use view::methods::{ChainCatalog, Changes, HostSession, OpCatalogPut, Session, Submit};
+use view::methods::{ChainCatalog, Changes, HostSession, OpCatalogPut, Session, Submit, Submitted};
 use view::prelude::*;
 
 #[cfg(test)]
@@ -44,6 +45,38 @@ pub struct Shelf {
     pub landing: Vec<(String, u64)>,
     pub voice: bool,
     pub plan: Option<Plan>,
+    #[serde(default)]
+    pub updates: Vec<Update>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Update {
+    pub app: String,
+    pub arrival: u64,
+    pub channel: String,
+    pub release: u64,
+    pub note: String,
+    pub stands: Stands,
+    pub waits: bool,
+    pub yours: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stands {
+    Waits,
+    Failed(String),
+    Fetching,
+    Setting,
+    Lands(u64),
+    Refused(String),
+    ReadyToSet,
+    Review(String),
+}
+
+impl Update {
+    pub fn goes_by_update_all(&self) -> bool {
+        self.waits && self.yours
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +105,10 @@ pub struct Apps {
     #[serde(skip)]
     adding: Option<String>,
     #[serde(skip)]
+    updating: bool,
+    #[serde(skip)]
+    update_problem: Option<String>,
+    #[serde(skip)]
     problem: Option<String>,
 }
 
@@ -98,6 +135,11 @@ impl View for Apps {
         cx.follow::<Changes<Programs>>((), |view, change, cx| match change {
             Ok(_) => view.reread(cx),
             Err(refusal) => cx.log_refused("programs' changes", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<Release>>((), |view, change, cx| match change {
+            Ok(_) => view.reread(cx),
+            Err(refusal) => cx.log_refused("release's changes", &refusal),
         })
         .detach();
         self.reread(cx);
@@ -187,6 +229,54 @@ impl Apps {
         cx.land(work, |view, answer: Result<Option<String>, Error>, cx| {
             view.adding = None;
             view.problem = match answer {
+                Ok(problem) => problem,
+                Err(refusal) => Some(design::sentence(&refusal)),
+            };
+            cx.notify();
+            view.reread(cx);
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+impl Apps {
+    fn update_all(&mut self, cx: &mut Context<Self>) {
+        let Some(shelf) = self.shelf.ready() else {
+            return;
+        };
+        let any = shelf.updates.iter().any(Update::goes_by_update_all);
+        if !any {
+            return;
+        }
+        if self.updating {
+            return;
+        }
+        self.updating = true;
+        self.update_problem = None;
+        let host = cx.host();
+        let work = async move {
+            let mut after = None;
+            loop {
+                let sent = host
+                    .ask::<Submit<Release>>(release::Op::GoLatest { after })
+                    .await;
+                if let Some(problem) = design::failure(&sent) {
+                    return Ok(Some(problem));
+                }
+                let Ok(Submitted::Applied { output, .. }) = sent else {
+                    return Ok(None);
+                };
+                after = abi::decode::<Option<String>>(&output)
+                    .map_err(|refusal| view::host::malformed(refusal.sentence))?;
+                if after.is_none() {
+                    return Ok(None);
+                }
+            }
+        };
+        cx.land(work, |view, answer: Result<Option<String>, Error>, cx| {
+            view.updating = false;
+            view.update_problem = match answer {
                 Ok(problem) => problem,
                 Err(refusal) => Some(design::sentence(&refusal)),
             };
@@ -324,11 +414,12 @@ async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Res
         }
     }
     let (height, programs, views) = host.query(programs::ask::Roster).await?;
-    let running: Vec<String> = programs
+    let live: Vec<(String, abi::BlobId)> = programs
         .into_iter()
-        .map(|entry| entry.program)
-        .chain(views.into_iter().map(|view| view.name))
+        .map(|entry| (entry.program, entry.code))
+        .chain(views.into_iter().map(|view| (view.name, view.view)))
         .collect();
+    let running: Vec<String> = live.iter().map(|(name, _)| name.clone()).collect();
     let pending = host
         .query_all(|after| programs::ask::Scheduled {
             page: programs::PageRequest {
@@ -375,6 +466,11 @@ async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Res
         }
         plan = Some(Plan { id, adds, refused });
     }
+    let releases_run = running.iter().any(|name| name == release::PROGRAM);
+    let updates = match releases_run {
+        true => read_updates(&host, &reader, &live).await?,
+        false => Vec::new(),
+    };
     Ok(Shelf {
         height,
         offered,
@@ -382,6 +478,74 @@ async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Res
         landing,
         voice,
         plan,
+        updates,
+    })
+}
+
+async fn read_updates(
+    host: &Host,
+    reader: &Reader,
+    live: &[(String, abi::BlobId)],
+) -> Result<Vec<Update>, Error> {
+    let every = |after| release::PageRequest {
+        after,
+        ..release::PageRequest::every()
+    };
+    let latest = host
+        .query_all(|after| release::ask::Latest {
+            page: every(after),
+            asker: reader.account,
+        })
+        .await?;
+    let mut updates = Vec::new();
+    for newest in latest {
+        let arrived = newest.arrival;
+        let Some((app, code)) = released_code(&arrived.released.what) else {
+            continue;
+        };
+        let runs_it = live
+            .iter()
+            .any(|(name, live)| *name == app && *live == code);
+        if runs_it {
+            continue;
+        }
+        let Some(stands) = stands(&arrived.state) else {
+            continue;
+        };
+        updates.push(Update {
+            app,
+            arrival: arrived.n,
+            channel: arrived.released.channel,
+            release: arrived.released.n,
+            note: arrived.released.note,
+            stands,
+            waits: newest.waits_for_go,
+            yours: newest.gives_go,
+        });
+    }
+    Ok(updates)
+}
+
+fn released_code(what: &release::What) -> Option<(String, abi::BlobId)> {
+    match what {
+        release::What::Program { name, code, .. } => Some((name.clone(), code.blob)),
+        release::What::View { name, code } => Some((name.clone(), code.blob)),
+        release::What::Core { .. } => None,
+    }
+}
+
+fn stands(state: &release::State) -> Option<Stands> {
+    use release::State;
+    Some(match state {
+        State::Announced | State::Withdrawn => Stands::Waits,
+        State::Failed { why } => Stands::Failed(why.clone()),
+        State::Requesting => Stands::Fetching,
+        State::Held => Stands::Setting,
+        State::Scheduled { at } => Stands::Lands(*at),
+        State::SetRefused { why } => Stands::Refused(why.clone()),
+        State::ReadyToSet => Stands::ReadyToSet,
+        State::Review { why, .. } => Stands::Review(why.clone()),
+        State::Superseded => return None,
     })
 }
 

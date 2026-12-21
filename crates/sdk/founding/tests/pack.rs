@@ -31,6 +31,7 @@ fn parts(dir: &Path) -> Vec<OsString> {
         ("--tools", "chat.tools"),
         ("--flushes", "chat.flushes"),
         ("--protocols", "chat.protocols"),
+        ("--calls", "chat.calls"),
         ("--guide", "chat.guide"),
     ];
     named
@@ -85,6 +86,23 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
         founding::section(&written, founding::GUIDE_SECTION).unwrap(),
         Some(guide)
     );
+    let calls = founding::section(&written, founding::CALLS_SECTION)
+        .unwrap()
+        .expect("chat's code names the programs it calls");
+    let calls: program::schema::Calls = abi::decode(&calls).unwrap();
+    use program::schema::Callee;
+    let called: Vec<Callee> = calls.into_iter().map(|(callee, _)| callee).collect();
+    let role = |role: &str| Callee::Role(role.into());
+    for callee in [
+        role("programs"),
+        role("identity"),
+        role("notifications"),
+        Callee::Program("ducktape-industries/conversations".into()),
+    ] {
+        assert!(called.contains(&callee), "{called:?}");
+    }
+    assert!(!called.contains(&Callee::Program("ducktape-industries/chat".into())));
+    assert!(!called.contains(&role("chat")), "{called:?}");
     let put = blob::frame("program", &written).unwrap();
     let recorded = blob::contract::Entry::of(&put).unwrap();
     let id = abi::hex(recorded.id.digest());

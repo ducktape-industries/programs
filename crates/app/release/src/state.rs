@@ -1,5 +1,6 @@
 //! Everything release keeps: what this network published and who follows it, and what it follows,
-//! where each subject takes its releases from, each arrived release, and the notes by code.
+//! where each subject takes its releases from, each arrived release and the ones its account said
+//! go to, and the notes by code.
 use store::{Item, Map, Set};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -18,6 +19,7 @@ pub const SOURCES: Map<String, (LinkId, String)> = Map::new("sources/");
 pub const NEXT_ARRIVAL: Item<u64> = Item::new("next_arrival");
 pub const ARRIVALS: Map<u64, Arrival> = Map::new("arrivals/");
 pub const LATEST: Map<String, u64> = Map::new("latest/");
+pub const TOLD_GO: Set<u64> = Set::new("told_go/");
 
 pub const NOTES: Map<Vec<u8>, Note> = Map::new("notes/");
 pub const PENDING: Map<u64, Pending> = Map::new("pending/");

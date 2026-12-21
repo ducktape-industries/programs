@@ -144,6 +144,17 @@ pub(crate) fn arrivals() -> Query {
     }
 }
 
+pub(crate) fn go_latest() -> Op {
+    Op::GoLatest { after: None }
+}
+
+pub(crate) fn latest() -> Query {
+    Query::Latest {
+        page: PageRequest::default(),
+        asker: Some(15),
+    }
+}
+
 pub(crate) fn notes() -> Query {
     Query::Notes {
         codes: vec![code().blob],

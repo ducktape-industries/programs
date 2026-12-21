@@ -18,6 +18,7 @@ pub struct Crates {
     pub alone: BTreeSet<String>,
     pub manifests: Vec<PathBuf>,
     pub guides: BTreeMap<String, PathBuf>,
+    pub homes: BTreeMap<String, PathBuf>,
 }
 
 #[derive(Debug, Default)]
@@ -97,6 +98,7 @@ impl Crates {
         self.manifests.push(manifest.to_path_buf());
         if shapes(manifest, &name).map_err(at)? {
             self.programs.insert(name.clone());
+            self.homes.insert(name.clone(), manifest.to_path_buf());
             let readme = manifest.with_file_name("README.md");
             if readme.is_file() {
                 self.guides.insert(name.clone(), readme);
@@ -146,6 +148,77 @@ fn shapes(manifest: &Path, name: &str) -> Result<bool, String> {
             Err("a program's folder holds both its wasm crates, program/ and describe/".to_owned())
         }
     }
+}
+
+pub fn calls(
+    crates: &Crates,
+    workspace: &str,
+    workspace_dir: &Path,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let shared: Table =
+        toml::from_str(workspace).map_err(|why| format!("the workspace's Cargo.toml: {why}"))?;
+    let shared = shared
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(Value::as_table);
+    let mut folders = BTreeMap::new();
+    for (name, manifest) in &crates.homes {
+        if let Some(folder) = manifest
+            .parent()
+            .and_then(|folder| folder.canonicalize().ok())
+        {
+            folders.insert(folder, name.clone());
+        }
+    }
+    let mut calls = BTreeMap::new();
+    for (name, manifest) in &crates.homes {
+        let at = |why: String| format!("{}: {why}", manifest.display());
+        let text = fs::read_to_string(manifest).map_err(|why| at(why.to_string()))?;
+        let table: Table = toml::from_str(&text).map_err(|why| at(why.to_string()))?;
+        let Some(dependencies) = table.get("dependencies").and_then(Value::as_table) else {
+            continue;
+        };
+        let home = manifest.parent().unwrap_or(Path::new("."));
+        let mut called = BTreeSet::new();
+        for (dependency, spec) in dependencies {
+            let own = spec
+                .get("path")
+                .and_then(Value::as_str)
+                .map(|path| home.join(path));
+            let inherited = spec.get("workspace").and_then(Value::as_bool) == Some(true);
+            let listed = shared
+                .and_then(|shared| shared.get(dependency))
+                .and_then(|listed| listed.get("path"))
+                .and_then(Value::as_str)
+                .filter(|_| inherited)
+                .map(|path| workspace_dir.join(path));
+            let Some(folder) = own.or(listed).and_then(|path| path.canonicalize().ok()) else {
+                continue;
+            };
+            if let Some(callee) = program_at(&folders, &folder) {
+                called.insert(callee.to_owned());
+            }
+        }
+        called.remove(name);
+        if !called.is_empty() {
+            calls.insert(name.clone(), called.into_iter().collect());
+        }
+    }
+    Ok(calls)
+}
+
+fn program_at<'a>(folders: &'a BTreeMap<PathBuf, String>, folder: &Path) -> Option<&'a str> {
+    if let Some(program) = folders.get(folder) {
+        return Some(program);
+    }
+    if folder.file_name()? != "contract" {
+        return None;
+    }
+    let parent = folder.parent()?;
+    let owner = folders
+        .get(parent)
+        .or_else(|| folders.get(&parent.join("chain")))?;
+    Some(owner)
 }
 
 pub fn crate_of(id: &str) -> &str {
@@ -273,6 +346,22 @@ pub fn interfaces(programs: &[String]) -> String {
     )
 }
 
+pub fn called(calls: &BTreeMap<String, Vec<String>>) -> String {
+    let arms: String = calls
+        .iter()
+        .map(|(program, callees)| {
+            let callees: String = callees
+                .iter()
+                .map(|callee| format!("{callee:?}, "))
+                .collect();
+            format!("        {program:?} => &[{callees}],\n")
+        })
+        .collect();
+    format!(
+        "fn calls(program: &str) -> &'static [&'static str] {{\n    match program {{\n{arms}        _ => &[],\n    }}\n}}\n"
+    )
+}
+
 pub fn guides(guides: &BTreeMap<String, PathBuf>) -> String {
     let arms: String = guides
         .iter()
@@ -346,6 +435,23 @@ mod tests {
 
     fn derived(root: &Path) -> Result<Lists, String> {
         lists(&read(root)?, &founded(FOUNDING)?)
+    }
+
+    #[test]
+    fn a_program_calls_each_program_crate_or_contract_its_manifest_links() {
+        let root = tree();
+        let path = root.path();
+        let chat = "[dependencies]\nbase-contract = { path = \"../../system/base/contract\" }\nlone = { workspace = true }\nview = { path = \"../chat-view\" }\nmissing = { path = \"../gone\" }\nchat = { path = \".\" }\n";
+        program(path, "app/chat", "chat");
+        write(path, "app/chat", "chat", chat);
+        write(path, "system/base/contract", "base-contract", "");
+        let workspace = "[workspace.dependencies]\nlone = { path = \"app/lone\" }\n";
+        let calls = calls(&read(path).unwrap(), workspace, path).unwrap();
+        let chat = calls.get("chat").cloned().unwrap_or_default();
+        assert_eq!(chat, ["base", "lone"]);
+        assert_eq!(calls.len(), 1, "base and lone call nothing");
+        let written = called(&calls);
+        assert!(written.contains("\"chat\" => &[\"base\", \"lone\", ],"));
     }
 
     #[test]

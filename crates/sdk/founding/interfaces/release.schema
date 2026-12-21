@@ -366,6 +366,29 @@
       }
     ],
     [
+      "Newest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "Arrival"
+              ],
+              [
+                "waits_for_go",
+                "bool"
+              ],
+              [
+                "gives_go",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Note",
       {
         "struct": {
@@ -456,6 +479,11 @@
               10,
               "Carried",
               "Op__Carried"
+            ],
+            [
+              11,
+              "GoLatest",
+              "Op__GoLatest"
             ]
           ]
         }
@@ -558,6 +586,21 @@
               [
                 "arrival",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__GoLatest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<String>"
               ]
             ]
           }
@@ -884,6 +927,29 @@
       }
     ],
     [
+      "PageResponse<Newest>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Newest>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Published>",
       {
         "struct": {
@@ -1141,6 +1207,11 @@
               7,
               "Notes",
               "Query__Notes"
+            ],
+            [
+              8,
+              "Latest",
+              "Query__Latest"
             ]
           ]
         }
@@ -1185,6 +1256,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Latest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ],
+              [
+                "asker",
+                "Option<u64>"
               ]
             ]
           }
@@ -1377,6 +1467,11 @@
               7,
               "Notes",
               "Reply__Notes"
+            ],
+            [
+              8,
+              "Latest",
+              "Reply__Latest"
             ]
           ]
         }
@@ -1413,6 +1508,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Follow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Latest",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Newest>"
             ]
           }
         }
@@ -1507,6 +1614,10 @@
               [
                 "Publish",
                 "u64"
+              ],
+              [
+                "GoLatest",
+                "Option<String>"
               ]
             ]
           }
@@ -1586,6 +1697,11 @@
               8,
               "Superseded",
               "State__Superseded"
+            ],
+            [
+              9,
+              "Review",
+              "State__Review"
             ]
           ]
         }
@@ -1635,6 +1751,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Review",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ],
+              [
+                "over",
+                "BlobId"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1785,6 +1920,10 @@
               [
                 "pending/",
                 "Pending"
+              ],
+              [
+                "told_go/",
+                "()"
               ]
             ]
           }
@@ -1835,6 +1974,19 @@
       {
         "sequence": {
           "elements": "Follow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Newest>",
+      {
+        "sequence": {
+          "elements": "Newest",
           "length_range": {
             "end": 4294967295,
             "start": 0

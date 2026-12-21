@@ -347,6 +347,7 @@ dependencies = [
  "identity",
  "ownership",
  "programs",
+ "release",
  "serde",
  "valset",
  "view",

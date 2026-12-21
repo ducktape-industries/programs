@@ -1,21 +1,26 @@
 //! Each op's rule: publishing and sending a channel's releases, following another network's
 //! channels, and walking each arrived release from Announced to its end.
+use ::program::schema::{CALLS_SECTION, Callee, Calls, SECTION as SCHEMA_SECTION, diff};
 use ::program::{
     AccountNumber, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, invalid, is_name,
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
+use borsh::BorshDeserialize;
+use borsh::schema::BorshSchemaContainer;
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
 use programs::{Change, Entry, NOTICE, View};
 use protocol::Peer;
-use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What};
+use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What, program_subject};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{
     ARRIVALS, CAUGHT_UP_TO, FOLLOWS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING,
-    PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS,
+    PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
 };
-use crate::{Arrival, Fetch, Follow, Following, Note, OBJECT, Op, Published, Source, State};
+use crate::{
+    Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Published, Source, State,
+};
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
 
@@ -567,6 +572,7 @@ fn supersede_arrival(
     if older.state == State::Held {
         return Ok(());
     }
+    TOLD_GO.remove(ctx, &older.n);
     ctx.blob_release_lines(arrival_line(older.n));
     let ended = matches!(older.state, State::Scheduled { .. } | State::Superseded);
     if ended {
@@ -805,32 +811,176 @@ fn held(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
     let follow = ring_of(ctx, &arrived)?;
     let ring = follow.as_ref().and_then(|follow| follow.ring);
     let auto = follow.as_ref().is_some_and(|follow| follow.auto);
+    let told_go = TOLD_GO.has(ctx, &arrived.n);
+    TOLD_GO.remove(ctx, &arrived.n);
+    if let Some((why, over)) = review(ctx, &arrived.released.what)? {
+        return move_to(ctx, &mut arrived, State::Review { why, over }, ring);
+    }
+    let applies = auto || told_go;
+    if !applies {
+        return move_to(ctx, &mut arrived, State::ReadyToSet, ring);
+    }
+    apply(ctx, arrived, ring, None)
+}
+
+fn review(ctx: &QueryCtx, what: &What) -> Result<Option<(String, crate::BlobId)>, Error> {
+    let What::Program { name, code, .. } = what else {
+        return Ok(None);
+    };
+    let Some(live) = live_program(ctx, name)? else {
+        return Ok(None);
+    };
+    let mut found: Vec<String> = breaks(ctx, live.code, code.blob).into_iter().collect();
+    found.extend(callees(ctx, code.blob)?);
+    Ok(match found.is_empty() {
+        true => None,
+        false => Some((found.join("; "), live.code)),
+    })
+}
+
+fn breaks(ctx: &QueryCtx, live: crate::BlobId, code: crate::BlobId) -> Option<String> {
+    let compared = interface(ctx, live, "the live code").and_then(|was| {
+        let is = interface(ctx, code, "the released code")?;
+        diff::differences(&was, &is)
+            .map_err(|why| format!("the two interfaces could not be compared: {why}"))
+    });
+    let found = match compared {
+        Ok(found) => found,
+        Err(why) => return Some(why),
+    };
+    let breaking: Vec<String> = found
+        .iter()
+        .filter(|difference| difference.change == diff::Change::Breaking)
+        .map(ToString::to_string)
+        .collect();
+    match breaking.is_empty() {
+        true => None,
+        false => Some(format!(
+            "its code reads the live code's old bytes otherwise: {}",
+            breaking.join("; ")
+        )),
+    }
+}
+
+fn callees(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<String>, Error> {
+    let section = match ::program::section::read(ctx, code, CALLS_SECTION) {
+        Ok(Some(section)) => section,
+        Ok(None) => {
+            return Ok(vec![format!(
+                "the released code carries no {CALLS_SECTION} section, so what it calls is unknown"
+            )]);
+        }
+        Err(error) => {
+            return Ok(vec![format!(
+                "the released code could not be read: {}",
+                error.message
+            )]);
+        }
+    };
+    let Ok(calls) = abi::decode::<Calls>(&section) else {
+        return Ok(vec![format!(
+            "its {CALLS_SECTION} section names no programs and interfaces"
+        )]);
+    };
+    let mut found = Vec::new();
+    for (callee, view) in &calls {
+        found.extend(meets(ctx, callee, view)?);
+    }
+    Ok(found)
+}
+
+fn meets(ctx: &QueryCtx, callee: &Callee, view: &[u8]) -> Result<Option<String>, Error> {
+    let callee = match callee {
+        Callee::Program(name) => name.clone(),
+        Callee::Role(role) => match ctx.env().roles.get(role) {
+            Some(program) => program.to_string(),
+            None => {
+                return Ok(Some(format!(
+                    "it calls the role {role}, which no program fills here"
+                )));
+            }
+        },
+    };
+    let callee = callee.as_str();
+    let Some(runs) = runs_when_it_lands(ctx, callee)? else {
+        return Ok(Some(format!("it calls {callee}, which does not run here")));
+    };
+    let Ok(view) = BorshSchemaContainer::try_from_slice(view) else {
+        return Ok(Some(format!(
+            "the interface of {callee} it was built against is no interface"
+        )));
+    };
+    let met = interface(ctx, runs, &format!("the code {callee} runs")).and_then(|runs| {
+        diff::called(&view, &runs)
+            .map_err(|why| format!("{callee}'s interface could not be compared: {why}"))
+    });
+    let met = match met {
+        Ok(met) => met,
+        Err(why) => return Ok(Some(why)),
+    };
+    let met: Vec<String> = met.iter().map(ToString::to_string).collect();
+    Ok(match met.is_empty() {
+        true => None,
+        false => Some(format!(
+            "it calls {callee}, which runs here otherwise than it was built against: {}",
+            met.join("; ")
+        )),
+    })
+}
+
+fn runs_when_it_lands(ctx: &QueryCtx, callee: &str) -> Result<Option<crate::BlobId>, Error> {
+    if let Some(n) = LATEST.get(ctx, &program_subject(callee))? {
+        let arrived = arrival(ctx, n)?;
+        let landing = matches!(arrived.state, State::Held | State::Scheduled { .. });
+        let code = match &arrived.released.what {
+            What::Program { code, .. } => Some(code.blob),
+            _ => None,
+        };
+        if let (true, Some(code)) = (landing, code) {
+            return Ok(Some(code));
+        }
+    }
+    Ok(live_program(ctx, callee)?.map(|live| live.code))
+}
+
+fn interface(
+    ctx: &QueryCtx,
+    code: crate::BlobId,
+    whose: &str,
+) -> Result<BorshSchemaContainer, String> {
+    let section = ::program::section::read(ctx, code, SCHEMA_SECTION)
+        .map_err(|error| format!("{whose} could not be read: {}", error.message))?;
+    let section = section.ok_or_else(|| format!("{whose} carries no {SCHEMA_SECTION} section"))?;
+    BorshSchemaContainer::try_from_slice(&section)
+        .map_err(|_| format!("{whose}'s {SCHEMA_SECTION} section is no interface"))
+}
+
+fn apply(
+    ctx: &ExecCtx,
+    mut arrived: Arrival,
+    ring: Option<AccountNumber>,
+    over: Option<crate::BlobId>,
+) -> Result<(), Error> {
     let change = match &arrived.released.what {
         What::Program {
             name,
             code,
             params: Params::Kept,
-        } if auto => match live_program(ctx, name)? {
-            Some(live) => Some((
-                Change::Set(Entry {
-                    program: live.program,
-                    code: code.blob,
-                    params: live.params,
-                }),
-                live.code,
-            )),
-            None => None,
-        },
-        What::View { name, code } if auto => match live_view(ctx, name)? {
-            Some(live) => Some((
-                Change::SetView(View {
-                    name: live.name,
-                    view: code.blob,
-                }),
-                live.view,
-            )),
-            None => None,
-        },
+        } => live_program(ctx, name)?.map(|live| {
+            let entry = Entry {
+                program: live.program,
+                code: code.blob,
+                params: live.params,
+            };
+            (Change::Set(entry), live.code)
+        }),
+        What::View { name, code } => live_view(ctx, name)?.map(|live| {
+            let view = View {
+                name: live.name,
+                view: code.blob,
+            };
+            (Change::SetView(view), live.view)
+        }),
         _ => None,
     };
     let Some((change, expected)) = change else {
@@ -844,7 +994,7 @@ fn held(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
     let scheduled = programs::Op::ScheduleOverIn {
         blocks: NOTICE,
         change,
-        expected: Some(expected),
+        expected: Some(over.unwrap_or(expected)),
     };
     let id = ctx.emit(programs, &scheduled, Wanted::Wanted);
     PENDING.put(ctx, &id.seq, &Pending::Set { arrival: arrived.n });
@@ -852,34 +1002,87 @@ fn held(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
 }
 
 fn may_answer(ctx: &QueryCtx, arrived: &Arrival, what: &str) -> Result<(), Error> {
-    let ring = ring_of(ctx, arrived)?.and_then(|follow| follow.ring);
     let sender = ctx
         .env()
         .sender
         .as_ref()
         .and_then(::program::Principal::account);
-    let rung = ring.is_some_and(|ring| sender == Some(ring));
-    if rung {
+    if gives_go(ctx, arrived, sender, false)? {
         return Ok(());
     }
     release_holder(ctx, what)
 }
 
+fn gives_go(
+    ctx: &QueryCtx,
+    arrived: &Arrival,
+    account: Option<AccountNumber>,
+    holds_release: bool,
+) -> Result<bool, Error> {
+    if holds_release {
+        return Ok(true);
+    }
+    let ring = ring_of(ctx, arrived)?.and_then(|follow| follow.ring);
+    Ok(ring.is_some_and(|ring| account == Some(ring)))
+}
+
+fn holds_release(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<bool, Error> {
+    let release = ctx.env().program.clone();
+    match account {
+        Some(account) => programs::holder_lists(ctx, &release, account),
+        None => Ok(false),
+    }
+}
+
 pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let mut arrived = arrival(ctx, n)?;
-    may_answer(ctx, &arrived, "fetches an arrived release")?;
-    let asked_again = matches!(
-        arrived.state,
-        State::Announced | State::Failed { .. } | State::Withdrawn
-    );
-    if !asked_again {
+    may_answer(ctx, &arrived, "applies an arrived release")?;
+    let ring = ring_of(ctx, &arrived)?.and_then(|follow| follow.ring);
+    if let State::Review { over, .. } = arrived.state {
+        return apply(ctx, arrived, ring, Some(over));
+    }
+    if !waits_for_go(&arrived.state) {
         return Err(wrong_state(format!(
-            "arrived release {n} is {:?}: only one announced, failed or withdrawn is fetched again",
+            "arrived release {n} is {:?}: only one announced, failed, withdrawn or held for review is applied",
             arrived.state
         )));
     }
-    let ring = ring_of(ctx, &arrived)?.and_then(|follow| follow.ring);
+    TOLD_GO.insert(ctx, &n);
     request_bytes(ctx, &mut arrived, ring)
+}
+
+fn waits_for_go(state: &State) -> bool {
+    matches!(
+        state,
+        State::Announced | State::Failed { .. } | State::Withdrawn
+    )
+}
+
+pub(crate) fn go_latest(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
+    let mut range = LATEST.prefix_of(&()).limit(PAGE + 1);
+    if let Some(after) = &after {
+        range = range.after(LATEST.key(after));
+    }
+    let mut subjects = LATEST.scan(ctx, range)?;
+    let more = subjects.len() as u64 > PAGE;
+    subjects.truncate(PAGE as usize);
+    for (_, n) in &subjects {
+        let mut arrived = arrival(ctx, *n)?;
+        if !waits_for_go(&arrived.state) {
+            continue;
+        }
+        let answers = may_answer(ctx, &arrived, "applies an arrived release").is_ok();
+        if !answers {
+            continue;
+        }
+        let ring = ring_of(ctx, &arrived)?.and_then(|follow| follow.ring);
+        TOLD_GO.insert(ctx, n);
+        request_bytes(ctx, &mut arrived, ring)?;
+    }
+    let last = subjects.last().map(|(subject, _)| subject.clone());
+    let next = last.filter(|_| more);
+    ctx.set_return_data(abi::encode(&next));
+    Ok(())
 }
 
 pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
@@ -898,7 +1101,10 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
 
 fn strength(state: &State) -> Option<Strength> {
     match state {
-        State::Announced | State::SetRefused { .. } | State::Failed { .. } => Some(Strength::Ring),
+        State::Announced
+        | State::SetRefused { .. }
+        | State::Failed { .. }
+        | State::Review { .. } => Some(Strength::Ring),
         State::ReadyToSet => Some(Strength::Alert),
         State::Scheduled { .. } => Some(Strength::Present),
         State::Requesting | State::Held | State::Withdrawn | State::Superseded => None,
@@ -984,6 +1190,31 @@ pub(crate) fn arrivals(ctx: &QueryCtx, page: &PageRequest) -> Result<PageRespons
     Ok(ARRIVALS
         .range(ctx, &page.bounded(PAGE))?
         .map(|(_, arrived)| arrived))
+}
+
+pub(crate) fn latest(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+    asker: Option<AccountNumber>,
+) -> Result<PageResponse<Newest>, Error> {
+    let subjects = LATEST.range(ctx, &page.bounded(PAGE))?;
+    let holds = holds_release(ctx, asker)?;
+    let mut items = Vec::with_capacity(subjects.items.len());
+    for (_, n) in subjects.items {
+        let arrival = arrival(ctx, n)?;
+        let waits_for_go = waits_for_go(&arrival.state);
+        let gives_go = gives_go(ctx, &arrival, asker, holds)?;
+        items.push(Newest {
+            arrival,
+            waits_for_go,
+            gives_go,
+        });
+    }
+    Ok(PageResponse {
+        height: subjects.height,
+        items,
+        next: subjects.next,
+    })
 }
 
 pub(crate) fn notes(ctx: &QueryCtx, codes: Vec<crate::BlobId>) -> Result<Vec<Option<Note>>, Error> {

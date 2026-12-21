@@ -185,8 +185,9 @@ test:
 ## writes every program's schema (its Op, Query and Reply as one borsh schema
 ## container, from its crate linked natively) into $(WASM_OUT)/<name>.schema,
 ## what it tells agents of each op and query into $(WASM_OUT)/<name>.tools, and
-## its crate's README.md, its guide, into $(WASM_OUT)/<name>.guide. A founding
-## packs them as the `ducktape.schema`, `ducktape.tools` and `ducktape.guide` sections.
+## its crate's README.md, its guide, into $(WASM_OUT)/<name>.guide, and the programs
+## it calls with their interfaces into $(WASM_OUT)/<name>.calls. A founding packs them as
+## the `ducktape.schema`, `ducktape.tools`, `ducktape.guide` and `ducktape.calls` sections.
 wasm-schemas:
 	@mkdir -p $(WASM_OUT)
 	@$(CARGO) run --locked -p founding --bin schemas -- $(WASM_OUT) $(PROGRAMS)

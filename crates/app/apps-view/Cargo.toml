@@ -22,6 +22,8 @@ valset = { path = "../../system/valset" }
 ownership = { path = "../../system/ownership" }
 # the account a key acts as, for a name a key holds (identity OfKey)
 identity = { path = "../../system/identity" }
+# the updates release holds for what runs (Latest, Follows) and update all (GoLatest)
+release = { path = "../release" }
 serde.workspace = true
 
 [package.metadata.ducktape]

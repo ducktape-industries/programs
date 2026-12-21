@@ -1,5 +1,7 @@
 //! A program's interface as one borsh schema: its op, query and reply, and what each op returns,
-//! under the named fields of [`Interface`]. A founding packs it as the [`SECTION`] custom section.
+//! under the named fields of [`Interface`]. A founding packs it as the [`SECTION`] custom section,
+//! and as [`CALLS_SECTION`] each program the code calls, by its role or else its name, with the
+//! schema it was built against.
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
@@ -11,6 +13,15 @@ use crate::Program;
 pub mod diff;
 
 pub const SECTION: &str = "ducktape.schema";
+pub const CALLS_SECTION: &str = "ducktape.calls";
+
+pub type Calls = Vec<(Callee, Vec<u8>)>;
+
+#[derive(Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+pub enum Callee {
+    Program(String),
+    Role(String),
+}
 
 #[derive(BorshSchema)]
 pub struct Interface<O, Q, R, T> {
@@ -309,6 +320,87 @@ mod tests {
         );
         assert!(flushes::<Timer>().is_empty());
         assert!(std::panic::catch_unwind(flushes::<Misflushed>).is_err());
+    }
+
+    mod near {
+        #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+        pub enum Op {
+            Schedule { height: u64 },
+        }
+
+        #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+        pub enum Reply {
+            Done,
+        }
+    }
+
+    mod far {
+        #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+        pub enum Reply {
+            Done,
+            Later { at: u64 },
+        }
+    }
+
+    struct Asked;
+
+    impl Program for Asked {
+        const NAME: &'static str = "asked";
+        type Op = Op;
+        type Query = ();
+        type Reply = near::Reply;
+
+        fn query(_: &QueryCtx, (): ()) -> Result<near::Reply, Error> {
+            Ok(near::Reply::Done)
+        }
+    }
+
+    struct Narrower;
+
+    impl Program for Narrower {
+        const NAME: &'static str = "asked";
+        type Op = near::Op;
+        type Query = ();
+        type Reply = near::Reply;
+
+        fn query(_: &QueryCtx, (): ()) -> Result<near::Reply, Error> {
+            Ok(near::Reply::Done)
+        }
+    }
+
+    struct Wider;
+
+    impl Program for Wider {
+        const NAME: &'static str = "asked";
+        type Op = Op;
+        type Query = ();
+        type Reply = far::Reply;
+
+        fn query(_: &QueryCtx, (): ()) -> Result<far::Reply, Error> {
+            Ok(far::Reply::Done)
+        }
+    }
+
+    #[test]
+    fn a_caller_meets_what_it_sends_unread_or_replies_it_cannot_read_and_nothing_else() {
+        let asked = interface::<Asked>();
+        assert_eq!(diff::called(&asked, &asked), Ok(Vec::new()));
+        let narrower = interface::<Narrower>();
+        let unread = diff::called(&asked, &narrower).unwrap();
+        assert!(!unread.is_empty());
+        assert!(
+            unread
+                .iter()
+                .all(|found| found.change == diff::Change::Breaking)
+        );
+        assert_eq!(diff::called(&narrower, &asked), Ok(Vec::new()));
+        let wider = interface::<Wider>();
+        let replies = diff::called(&asked, &wider).unwrap();
+        assert!(
+            replies
+                .iter()
+                .any(|found| found.change == diff::Change::Appended)
+        );
     }
 
     struct Quiet;

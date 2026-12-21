@@ -1,14 +1,15 @@
-//! How Apps reads on screen: on a desktop the shelf (search, filter, the apps grouped) beside the
-//! picked app; on a phone the shelf on its page and each app on one of its own.
+//! How Apps reads on screen: on a desktop the shelf (update all, search, filter, the apps grouped)
+//! beside the picked app; on a phone the shelf on its page and each app on one of its own.
 use view::design::{Kind, Ladder, Nav, Tone};
 use view::methods::catalog::Offered;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::{Adds, Apps, Filter, Plan, Shelf, Way};
+use crate::{Adds, Apps, Filter, Plan, Shelf, Stands, Update, Way};
 
 const AT_FOUNDING: &str = "A new name without a namespace has to name its owner, so it is added when a network is founded.";
 const NOT_YOURS: &str = "Apps are added by whoever holds the network's names or a validator's vote. You hold neither here.";
+const UPDATES_NOT_YOURS: &str = "Updates are applied by the account the release channel tells, or by whoever holds release's name.";
 
 fn id(prefix: &str, app: &str) -> ElementId {
     ElementId::Name(format!("{prefix}-{app}").into())
@@ -26,7 +27,38 @@ fn landing(shelf: &Shelf, app: &str) -> Option<u64> {
         .map(|(_, height)| *height)
 }
 
+fn update<'a>(shelf: &'a Shelf, app: &str) -> Option<&'a Update> {
+    shelf.updates.iter().find(|update| update.app == app)
+}
+
+fn update_state(stands: &Stands) -> (&'static str, Tone) {
+    match stands {
+        Stands::Waits => ("Update", Tone::Warning),
+        Stands::Failed(_) => ("Update failed", Tone::Danger),
+        Stands::Fetching | Stands::Setting | Stands::Lands(_) => ("Updating", Tone::Warning),
+        Stands::Refused(_) => ("Update refused", Tone::Danger),
+        Stands::ReadyToSet => ("Update ready", Tone::Warning),
+        Stands::Review(_) => ("In review", Tone::Warning),
+    }
+}
+
+fn stands_words(stands: &Stands) -> String {
+    match stands {
+        Stands::Waits => "waits for a go".to_owned(),
+        Stands::Failed(why) => format!("fetching it failed: {why}"),
+        Stands::Fetching => "its code is being fetched".to_owned(),
+        Stands::Setting => "its Set is being scheduled".to_owned(),
+        Stands::Lands(at) => format!("lands at block {}", design::grouped(*at)),
+        Stands::Refused(why) => format!("programs refused its Set: {why}"),
+        Stands::ReadyToSet => "fetched; whoever holds its name sets it".to_owned(),
+        Stands::Review(why) => format!("held for an agent's review, not applied: {why}"),
+    }
+}
+
 fn state(shelf: &Shelf, app: &str) -> (&'static str, Tone) {
+    if let Some(update) = update(shelf, app) {
+        return update_state(&update.stands);
+    }
     if running(shelf, app) {
         return ("Running", Tone::Good);
     }
@@ -64,10 +96,109 @@ fn caption(shelf: &Shelf) -> String {
         design::grouped(on),
         design::grouped(off)
     );
+    let state = match shelf.updates.len() as u64 {
+        0 => state,
+        1 => format!("{state} · 1 update"),
+        many => format!("{state} · {} updates", design::grouped(many)),
+    };
     match shelf.voice {
         true => format!("{state} · you hold a validator vote"),
         false => state,
     }
+}
+
+fn updates_bar(
+    view: &Apps,
+    shelf: &Shelf,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Apps>,
+) -> Option<Div> {
+    if shelf.updates.is_empty() {
+        return None;
+    }
+    let goes = shelf
+        .updates
+        .iter()
+        .filter(|update| update.goes_by_update_all())
+        .count() as u64;
+    let waits_on_others = shelf
+        .updates
+        .iter()
+        .any(|update| update.waits && !update.yours);
+    let in_review = shelf
+        .updates
+        .iter()
+        .filter(|update| matches!(update.stands, Stands::Review(_)))
+        .count() as u64;
+    let mut bar = div().flex().flex_col().gap(design::space::SM);
+    if goes > 0 {
+        let pressed = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.update_all(cx));
+        let verb = design::button(
+            "apps-update-all",
+            format!("Update all · {}", design::grouped(goes)),
+            ladder,
+            theme,
+            pressed,
+        )
+        .kind(Kind::Primary)
+        .enabled(!view.updating)
+        .busy(view.updating);
+        bar = bar.child(div().flex().child(verb));
+    }
+    if waits_on_others {
+        bar = bar.child(design::quiet(UPDATES_NOT_YOURS, theme));
+    }
+    if in_review > 0 {
+        let words = match in_review {
+            1 => "1 update breaks what runs now, so an agent reviews it first.".to_owned(),
+            many => format!(
+                "{} updates break what runs now, so an agent reviews them first.",
+                design::grouped(many)
+            ),
+        };
+        bar = bar.child(design::quiet(words, theme));
+    }
+    let problem = view.update_problem.clone();
+    Some(bar.children(problem.map(|problem| {
+        div()
+            .text_type(ladder.secondary)
+            .text_color(theme.danger)
+            .child(problem)
+    })))
+}
+
+fn update_section(shelf: &Shelf, app: &Offered, ladder: &Ladder, theme: &Theme) -> Option<Div> {
+    let update = update(shelf, &app.id)?;
+    let head = design::section_bar(
+        div()
+            .text_type(ladder.body)
+            .font_weight(FontWeight::MEDIUM)
+            .child(format!("Updating {}", app.title)),
+        div(),
+    );
+    let from = format!(
+        "{} · release {}",
+        update.channel,
+        design::grouped(update.release)
+    );
+    Some(
+        design::section(theme)
+            .child(head)
+            .child(design::fact(
+                "Release".to_owned(),
+                update.note.clone(),
+                ladder,
+                theme,
+            ))
+            .child(design::fact("From".to_owned(), from, ladder, theme))
+            .child(design::fact(
+                "Stands".to_owned(),
+                stands_words(&update.stands),
+                ladder,
+                theme,
+            )),
+    )
 }
 
 fn picked<'a>(view: &Apps, shelf: &'a Shelf) -> Option<&'a Offered> {
@@ -191,6 +322,7 @@ fn shelf_side(
                 .into_element(),
         );
     if query.is_empty() {
+        find = find.children(updates_bar(view, shelf, ladder, theme, cx));
         find = find.child(filters(view, shelf, ladder, theme, cx));
     }
     let mut side = div()
@@ -448,6 +580,7 @@ fn detail(
         .overflow_y_scroll()
         .child(top)
         .child(about)
+        .children(update_section(shelf, app, ladder, theme))
         .child(adding_section(view, shelf, app, ladder, theme, cx))
 }
 

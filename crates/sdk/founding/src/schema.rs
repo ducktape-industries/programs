@@ -1,18 +1,19 @@
-//! Each program's interface schema, what it tells agents and which ops flush once predicted, from
-//! its crate linked natively, and its README.md: what `schemas RELEASE` writes as `<program>.schema`,
-//! `.tools`, `.flushes`, `.protocols` and `.guide`, which the bundle packs as the `ducktape.`
-//! sections of each.
+//! Each program's interface schema, what it tells agents, which ops flush, what it speaks, the
+//! interfaces it calls and its README.md, from its crate linked natively: what `schemas RELEASE`
+//! writes as `<program>.schema`, `.tools`, `.flushes`, `.protocols`, `.calls` and `.guide`.
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
 use program::Program;
+use program::schema::{Callee, Calls};
 use program::tools::Tools;
 
 use crate::Result;
 
-type Interface = (BorshSchemaContainer, Tools, Vec<u8>, Vec<u8>);
+type Interface = (BorshSchemaContainer, Tools, Vec<u8>, Vec<u8>, &'static str);
 
 pub fn schema(program: &str) -> Option<BorshSchemaContainer> {
     interface(program).map(|(schema, ..)| schema)
@@ -51,24 +52,77 @@ where
         P::tools(),
         program::schema::flushes::<P>(),
         protocols::<P>(),
+        P::NAME,
     )
+}
+
+fn found(program: &str) -> Result<Interface> {
+    Ok(interface(program).ok_or_else(|| {
+        format!(
+            "{program} has no schema: it is no crate under crates/system, crates/app or an extension's chain whose folder holds program/ and describe/ crates"
+        )
+    })?)
+}
+
+fn sections(
+    program: &str,
+    schema: &BorshSchemaContainer,
+    tools: &Tools,
+) -> Result<(Vec<u8>, Vec<u8>)> {
+    Ok(borsh_json::tools::sections_of(schema, tools).map_err(|why| format!("{program}: {why}"))?)
+}
+
+fn roles() -> Result<BTreeMap<String, String>> {
+    let written: toml::Table = toml::from_str(&crate::catalog::written(
+        crate::CATALOG,
+        crate::FOUNDING,
+        true,
+    )?)?;
+    let programs = written.get("programs").and_then(toml::Value::as_array);
+    let mut roles = BTreeMap::new();
+    for program in programs.into_iter().flatten() {
+        let id = program.get("id").and_then(toml::Value::as_str);
+        let filled = program.get("roles").and_then(toml::Value::as_array);
+        let role = filled
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .find(|role| !program::crosspond::is_protocol_role(role));
+        if let (Some(id), Some(role)) = (id, role) {
+            roles.insert(id.to_owned(), role.to_owned());
+        }
+    }
+    Ok(roles)
+}
+
+fn called(program: &str, roles: &BTreeMap<String, String>) -> Result<Vec<u8>> {
+    let mut called: Calls = Vec::new();
+    for callee in calls(program) {
+        let (schema, tools, .., name) = found(callee)?;
+        let named = match roles.get(name) {
+            Some(role) => Callee::Role(role.clone()),
+            None => Callee::Program(name.to_owned()),
+        };
+        called.push((named, sections(callee, &schema, &tools)?.0));
+    }
+    Ok(abi::encode(&called))
 }
 
 pub fn write_schemas(release: &Path, programs: &[impl AsRef<str>]) -> Result<()> {
     fs::create_dir_all(release)?;
+    let roles = roles()?;
     for program in programs {
         let program = program.as_ref();
-        let (schema, tools, flushes, protocols) = interface(program).ok_or_else(|| {
-            format!(
-                "{program} has no schema: it is no crate under crates/system, crates/app or an extension's chain whose folder holds program/ and describe/ crates"
-            )
-        })?;
-        let (schema, tools) = borsh_json::tools::sections_of(&schema, &tools)
-            .map_err(|why| format!("{program}: {why}"))?;
+        let (schema, tools, flushes, protocols, _) = found(program)?;
+        let (schema, tools) = sections(program, &schema, &tools)?;
         fs::write(release.join(format!("{program}.schema")), schema)?;
         fs::write(release.join(format!("{program}.tools")), tools)?;
         fs::write(release.join(format!("{program}.flushes")), flushes)?;
         fs::write(release.join(format!("{program}.protocols")), protocols)?;
+        fs::write(
+            release.join(format!("{program}.calls")),
+            called(program, &roles)?,
+        )?;
         fs::write(release.join(format!("{program}.guide")), guide(program))?;
     }
     Ok(())

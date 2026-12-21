@@ -1,6 +1,6 @@
 //! How one program interface differs from another: where the new reads old bytes otherwise than the
-//! old did, what a sender writes that its receiver reads otherwise, and whether the variants a client
-//! sends and reads agree with what a program it meets declares.
+//! old did, what a sender writes that its receiver reads otherwise, what a caller built against one
+//! meets in the other (`called`), and whether a client's variants agree with a program it meets.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -126,6 +126,21 @@ pub fn sent(
     walk.types("op", was.op, is.op);
     walk.types("query", was.query, is.query);
     Ok(walk.found)
+}
+
+pub fn called(
+    view: &BorshSchemaContainer,
+    runs: &BorshSchemaContainer,
+) -> Result<Vec<Difference>, &'static str> {
+    let sends = sent(view, runs)?;
+    let reads = decoded(view, runs)?;
+    let breaks = sends
+        .into_iter()
+        .filter(|difference| difference.change == Change::Breaking);
+    let unread = reads
+        .into_iter()
+        .filter(|difference| difference.change != Change::Retired);
+    Ok(breaks.chain(unread).collect())
 }
 
 pub fn agrees(

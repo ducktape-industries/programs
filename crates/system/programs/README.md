@@ -263,6 +263,14 @@ the role speaks (`Speaking`), and a change that would leave a protocol
 role speaking versions that do not begin with those it speaks now is
 refused, since another network may send in any of them.
 
+founding's `schemas` also writes `<program>.calls`, packed as the
+`ducktape.calls` section (`pack --calls` for a program built elsewhere):
+each program the crate links (its own crate or its `contract`, read from
+its `Cargo.toml`), by the one role it fills (`catalog.toml` and
+`founding.toml`, protocol roles aside) or else by `Program::NAME`, with
+that program's interface at the commit it was built from. release judges an arrived release against
+the code each of those runs (release README).
+
 harness's `network_schema` reads both sections of the code a program runs.
 With no program it lists every program that runs with its `about`; with a
 program, its index (each op and query by name with its description); with an

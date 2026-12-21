@@ -115,10 +115,14 @@ pub enum Arrival {
     NotRunning = 3,
 }
 
+pub fn program_subject(name: &str) -> String {
+    format!("program:{name}")
+}
+
 impl What {
     pub fn subject(&self) -> String {
         match self {
-            What::Program { name, .. } => format!("program:{name}"),
+            What::Program { name, .. } => program_subject(name),
             What::View { name, .. } => format!("view:{name}"),
             What::Core { .. } => "core".to_owned(),
         }

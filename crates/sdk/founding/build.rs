@@ -1,5 +1,5 @@
-//! Writes founding's program lists (`lists.rs`, which lib.rs includes) and its schema table
-//! (`interfaces.rs`, which schema.rs includes) from the crates' own folders: src/derive.rs.
+//! Writes founding's program lists (`lists.rs`, which lib.rs includes) and its schema and calls
+//! tables (`interfaces.rs`, which schema.rs includes) from the crates' own folders: src/derive.rs.
 
 #[path = "src/catalog.rs"]
 mod catalog;
@@ -47,7 +47,10 @@ fn run() -> Result<(), String> {
     let programs: Vec<String> = found.programs.iter().cloned().collect();
     fs::write(out.join("lists.rs"), derive::rust(&lists))
         .map_err(|why| format!("lists.rs: {why}"))?;
-    let interfaces = derive::interfaces(&programs) + &derive::guides(&found.guides);
+    let workspace = crates.join("..");
+    let calls = derive::calls(&found, &text(&workspace.join("Cargo.toml"))?, &workspace)?;
+    let interfaces =
+        derive::interfaces(&programs) + &derive::guides(&found.guides) + &derive::called(&calls);
     fs::write(out.join("interfaces.rs"), interfaces)
         .map_err(|why| format!("interfaces.rs: {why}"))?;
     for group in derive::GROUPS {
@@ -59,6 +62,10 @@ fn run() -> Result<(), String> {
     for manifest in &found.manifests {
         println!("cargo::rerun-if-changed={}", manifest.display());
     }
+    println!(
+        "cargo::rerun-if-changed={}",
+        workspace.join("Cargo.toml").display()
+    );
     for file in [
         "founding.toml",
         "catalog.toml",
