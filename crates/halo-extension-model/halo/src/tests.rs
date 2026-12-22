@@ -754,7 +754,7 @@ fn a_stream_ends_at_the_last_landed_page_not_the_last_read_event() {
         assert_eq!(events.first().unwrap().seq, first);
         assert_eq!(events.last().unwrap().seq + 1, through);
         assert_eq!(sent, through);
-        let end = replying.ended(End::Cut("cut".into()));
+        let end = replying.broken(End::Cut("cut".into()));
         assert!(
             matches!(end, Op::Report { report: Report::End { events, .. }, .. } if events == first)
         );
@@ -764,7 +764,7 @@ fn a_stream_ends_at_the_last_landed_page_not_the_last_read_event() {
 }
 
 #[test]
-fn an_end_names_only_the_events_that_landed() {
+fn a_broken_reply_names_only_the_events_that_landed() {
     let mut replying = Replying::new(attempt(3), true);
     assert!(replying.batch().is_none());
     replying.event("event: a\ndata: {}\n\n");
@@ -784,7 +784,7 @@ fn an_end_names_only_the_events_that_landed() {
     let Op::Report {
         report: Report::End { events, .. },
         ..
-    } = replying.ended(End::Cut("cut".to_owned()))
+    } = replying.broken(End::Cut("cut".to_owned()))
     else {
         panic!("an end is an End op");
     };
@@ -793,11 +793,44 @@ fn an_end_names_only_the_events_that_landed() {
     let Op::Report {
         attempt: sent,
         report: Report::End { events, .. },
-    } = replying.ended(End::Cut("cut".to_owned()))
+    } = replying.broken(End::Cut("cut".to_owned()))
     else {
         panic!("an end is an End op");
     };
     assert_eq!((sent, events), (attempt(3), 2));
+}
+
+#[test]
+fn a_finished_reply_ends_with_its_last_events_before_any_of_them_lands() {
+    let mut replying = Replying::new(attempt(3), true);
+    replying.event("event: a\ndata: {}\n\n");
+    let (_, first) = replying.batch().unwrap();
+    replying.event("event: b\ndata: {}\n\n");
+    replying.event("event: c\ndata: {}\n\n");
+    let response = Response {
+        status: 200,
+        headers: Vec::new(),
+        body: Vec::new(),
+    };
+    let (last, end) = replying.completed(&response);
+    let through: Vec<u64> = last.iter().map(|(_, through)| *through).collect();
+    assert_eq!((first, through), (1, vec![3]));
+    let Op::Report {
+        report: Report::End { events, end, .. },
+        ..
+    } = end
+    else {
+        panic!("an end is an End op");
+    };
+    assert_eq!((events, end), (3, End::Complete(abi::encode(&response))));
+    let refused = Err(program::invalid("refused"));
+    let landed = [(Ok(Vec::new()), 1), (refused, 3), (Ok(Vec::new()), 3)];
+    assert!(replying.landed_in_order(landed).is_err());
+    let cut = replying.broken(End::Cut("refused".to_owned()));
+    assert!(
+        matches!(cut, Op::Report { report: Report::End { events, .. }, .. } if events == 1),
+        "a cut stops at the first events that did not land"
+    );
 }
 
 fn call(id: u64, node: u8) -> Call {

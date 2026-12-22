@@ -1,6 +1,6 @@
 //! How a call answers, as this node's ops, each landed so the run knows what applied: a response
-//! whole, or its events a batch at a time while the next chunk is read and then the end that names
-//! the events that landed; a failure answers as one, on the same state.
+//! whole, or its events a batch at a time while the next chunk is read and then the last ones and
+//! the end at once, which the chain puts in order; a failure ends at the events that landed.
 use std::collections::VecDeque;
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
@@ -74,9 +74,13 @@ impl Replying {
         self.landed = through;
     }
 
-    pub(crate) fn ended(&self, end: End) -> Op {
+    pub(crate) fn broken(&self, end: End) -> Op {
+        self.ended(self.landed, end)
+    }
+
+    fn ended(&self, events: u64, end: End) -> Op {
         self.report(Report::End {
-            events: self.landed,
+            events,
             end,
             evidence: self.evidence.clone(),
         })
@@ -132,13 +136,18 @@ impl Replying {
         }
     }
 
-    async fn settled(&mut self, ctx: &Ctx) -> Result<(), Error> {
-        if let Some((landing, through)) = self.landing.take() {
-            landing.await?;
-            self.landed_through(through);
-        }
-        while let Some((events, through)) = self.batch() {
-            hosted::land(ctx, &events).await?;
+    pub(crate) fn completed(&mut self, response: &Response) -> (Vec<(Op, u64)>, Op) {
+        let last = std::iter::from_fn(|| self.batch()).collect();
+        let end = self.ended(self.seq, End::Complete(abi::encode(response)));
+        (last, end)
+    }
+
+    pub(crate) fn landed_in_order(
+        &mut self,
+        landed: impl IntoIterator<Item = (Result<Vec<u8>, Error>, u64)>,
+    ) -> Result<(), Error> {
+        for (landed, through) in landed {
+            landed?;
             self.landed_through(through);
         }
         Ok(())
@@ -157,9 +166,15 @@ impl Replying {
             let whole = self.report(Report::Answer(answer, self.evidence.clone()));
             return hosted::land(ctx, &whole).await.map(drop);
         }
-        self.settled(ctx).await?;
-        let end = self.ended(End::Complete(abi::encode(&response)));
-        hosted::land(ctx, &end).await.map(drop)
+        let (last, end) = self.completed(&response);
+        let mut landings: Vec<(Landing, u64)> = self.landing.take().into_iter().collect();
+        for (events, through) in last {
+            landings.push((Box::pin(hosted::land(ctx, &events)), through));
+        }
+        landings.push((Box::pin(hosted::land(ctx, &end)), self.seq));
+        let (landings, through): (Vec<Landing>, Vec<u64>) = landings.into_iter().unzip();
+        let landed = program::all(landings).await;
+        self.landed_in_order(landed.into_iter().zip(through))
     }
 
     pub(crate) async fn failed(&mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {
@@ -185,7 +200,7 @@ impl Replying {
                 self.landed_through(through);
             }
         }
-        let end = self.ended(end);
+        let end = self.broken(end);
         hosted::land(ctx, &end).await.map(drop)
     }
 }

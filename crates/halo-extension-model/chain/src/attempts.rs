@@ -1,6 +1,7 @@
 //! The call id and delivery survive handoff. Each assignment owns one registration and its start
 //! revision. Evidence is final even if delivery waits for earlier events.
 //! A call its node lost before delivering anything is assigned again, never ended lost.
+//! A complete end may wait for its events; its node's break or loss takes that end's place.
 use super::*;
 
 pub const ASSIGNMENTS: Map<u64, AttemptState> = Map::new("assignment/");
@@ -101,6 +102,9 @@ fn lapsed(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
 }
 
 fn outcome(ctx: &ExecCtx, assignment: &Assignment, mut evidence: Evidence) -> Result<(), Error> {
+    if assignment.ended {
+        return Ok(());
+    }
     if !assignment.consumes && matches!(evidence.outcome, Use::Completed | Use::Unconfirmed) {
         evidence.outcome = Use::None;
     }
@@ -116,7 +120,15 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
         return Ok(());
     }
     let ask = this_nodes_call(ctx, id)?;
-    if assignment.ended && !matches!(report, Report::Events(_)) {
+    let settles_a_waiting_end = matches!(
+        report,
+        Report::Events(_)
+            | Report::End {
+                end: End::Cut(_) | End::Lost(_),
+                ..
+            }
+    );
+    if assignment.ended && !settles_a_waiting_end {
         return Ok(());
     }
     match report {

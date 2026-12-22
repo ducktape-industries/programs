@@ -691,6 +691,34 @@ fn a_stale_attempt_cannot_finish_on_the_same_node_or_mix_fragments_between_calls
 }
 
 #[test]
+fn a_break_takes_the_place_of_an_end_whose_events_never_came() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask_delivered(&chain, HARNESS, None, streamed());
+    chain.at(2, 0);
+    let end = |events, end| Report::End {
+        events,
+        end,
+        evidence: evidence(Use::Completed),
+    };
+    let heard = Report::Events(vec![Event {
+        id: 1,
+        seq: 0,
+        data: b"heard".to_vec(),
+    }]);
+    let complete = End::Complete(answered_with(200));
+    node_says(&chain, NODE, &on_attempt(&chain, 1, heard)).unwrap();
+    node_says(&chain, NODE, &on_attempt(&chain, 1, end(2, complete))).unwrap();
+    assert!(answers(&chain, HARNESS).is_empty());
+    let cut = End::Cut("its last events were refused".into());
+    node_says(&chain, NODE, &on_attempt(&chain, 1, end(1, cut))).unwrap();
+    assert!(assignment(&chain, 1).is_none());
+    assert_eq!(counts(&chain)[0].1, 1);
+    let [ended] = answers(&chain, HARNESS).try_into().unwrap();
+    assert!(ended.unwrap_err().message.contains("were refused"));
+}
+
+#[test]
 fn delivery_survives_replacement_but_no_evidence_crosses_registrations() {
     let chain = chain();
     login(&chain);
