@@ -2186,8 +2186,10 @@ fn retry_withdraws_the_call_a_turn_waits_on_and_the_turn_asks_again() {
     );
     let told = notices(chain, thread);
     assert!(
-        told.iter()
-            .any(|text| text.contains("harness withdrew the model call")),
+        told.iter().any(|text| {
+            text.contains("harness withdrew the model call")
+                && text.contains("harness asks the model again at once")
+        }),
         "{told:?}"
     );
     let late = model::Op::Answer {

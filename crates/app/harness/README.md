@@ -346,8 +346,8 @@ its canonical conversation; a person who manages is sent nothing, reads `FinalEr
 chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
 before its next ceiling retry. A valid answered turn resets the allowance. A step that gives up (a final
 answer, a failed or cut summary, a configuration harness can't read) is listed in
-`FinalErrors` the same way, and harness asks nothing more of that conversation until new input
-comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
+`FinalErrors` the same way, and harness asks nothing more of that conversation, an idle
+compaction included, until new input comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
 failed, retrying, spent or given up, at once with a fresh allowance: the input the step gave up
 on is asked again, and a failed idle compaction compacts again, its listing cleared once the
 summary lands. A conversation still waiting on its model call has that call withdrawn from
@@ -830,7 +830,8 @@ fit or a summary lands. A failed summary's text names what the provider said of 
 (its `stop_details`, as for a refused turn) and the provider's request id
 (`request-id`, `x-request-id`) when the answer carries one. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
-retries a smaller settled prefix, and exhausting those prefixes reports a final error.
+retries a smaller settled prefix, and a summary with no prefix left to try has failed as any
+other does.
 A summary ends after an input, never between a tool call and its result, nor between a server tool's
 use and a result the API sends in a later turn, however the results of the calls beside it came
 in: the cut reads which server tool uses a request keeps from `pairing`, which also writes the
@@ -839,11 +840,17 @@ once in a notice and compacts at the next settled input. Anthropic caches every
 breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
 conversation that ends a pass idle (no turn, open call, unseen or held input) that a wait, a
 watched stream, its place or being its agent's current conversation will wake, with a context
-of at least 100k tokens, books a check that paces itself toward 5 minutes before its
+of at least 100k tokens and no failed ask unresolved, books a check that paces itself toward 5 minutes before its
 provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
 minimum lifetime); if it is still idle then, it compacts, so
 the wake that ends its wait caches the summary instead of rewriting the whole context. Any
-input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A server tool use that a later turn or input
+input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A
+compaction once due stays due until its summary lands, it gives up, the model changes or the
+conversation closes, so one whose call is withdrawn or lost, or whose request the model
+refused for its length, its size or its images, is asked again, ahead of input that came
+meanwhile. One that fails with such input waiting says why in a notice and the input is asked
+uncompacted; with none waiting it gives up as any step does. One with nothing settled to cover
+just ends. A server tool use that a later turn or input
 leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request
 itself too long, the next one covers less. When nothing the model already answered is
 left to summarize and the request is still too long, harness leaves the largest new

@@ -218,6 +218,28 @@ fn a_compaction_at_compact_at_that_fails_inside_the_window_lets_the_turn_go_on()
 }
 
 #[test]
+fn a_compaction_at_compact_at_too_long_to_ask_at_all_lets_the_turn_go_on() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = due_to_compact_after(&world, 1000);
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(request.made + 1, 0);
+    refused_as_too_long(chain);
+    let told = could_not_compact(chain, thread);
+    let [said] = told.as_slice() else {
+        panic!("the failure is told once: {told:?}");
+    };
+    assert!(
+        said.ends_with(crate::turns::COMPACTION_PASSED_OVER),
+        "{said}"
+    );
+    answered_after(chain, 1000);
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    assert!(super::compaction_progress::errors(&world).is_empty());
+}
+
+#[test]
 fn after_a_failed_compaction_at_compact_at_inputs_go_on_uncompacted_until_the_window_needs_one() {
     let world = world();
     let chain = &world.chain;

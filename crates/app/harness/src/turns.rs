@@ -226,6 +226,8 @@ fn gave_up(
     compacting: bool,
     text: String,
 ) -> Result<(), Error> {
+    let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
+    crate::idle_compaction::ended(ctx, thread.id);
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
         append(ctx, thread, Body::Notice { text: text.clone() })?;
         crate::usage::model_failed(ctx, thread, &text)?;
@@ -235,7 +237,7 @@ fn gave_up(
         unpause(ctx, thread)?;
     }
     append(ctx, thread, Body::Notice { text: text.clone() })?;
-    crate::failures::gave_up(ctx, thread, compacting, text)?;
+    crate::failures::gave_up(ctx, thread, compacting || compacting_idle, text)?;
     thread.seen = thread.seen.max(thread.last_input);
     thread.last_stop = None;
     RETRIES.remove(ctx, &thread.id);
@@ -833,6 +835,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
     SPLICES_CHECKED.remove(ctx, &thread.id);
     crate::optional_compaction::cleared(ctx, thread.id);
+    crate::idle_compaction::ended(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
@@ -1201,7 +1204,13 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         crate::public_activity::clear_tools(ctx, id)?;
         crate::network_context::tell(ctx, &mut thread)?;
     }
-    let step = plan(ctx, &mut thread, &agent, tried)?;
+    let planned = plan(ctx, &mut thread, &agent, tried)?;
+    let idle_is_over = compacting_idle && !crate::idle_compaction::due(ctx, id);
+    let input_is_next = planned.is_none() && idle_is_over && may_ask(&thread);
+    let step = match input_is_next {
+        true => plan(ctx, &mut thread, &agent, tried)?,
+        false => planned,
+    };
     THREADS.put(ctx, &id, &thread);
     Ok(step)
 }
@@ -1362,10 +1371,12 @@ fn plan_summary(
 ) -> Result<Option<Step>, Error> {
     crate::optional_compaction::due(ctx, thread.id, optional)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
-    crate::idle_compaction::taken(ctx, thread.id);
     let summarized = summarize_parts(ctx, thread, &turn)?;
-    let nothing_settled_while_idle = compacting_idle && summarized.is_none();
-    if nothing_settled_while_idle {
+    let every_prefix_refused = thread.compact_before.is_some();
+    let nothing_to_cover = summarized.is_none() && !every_prefix_refused;
+    let idle_is_over = compacting_idle && nothing_to_cover;
+    if idle_is_over {
+        crate::idle_compaction::ended(ctx, thread.id);
         return Ok(None);
     }
     let Some((through, parts)) = summarized else {
@@ -1377,14 +1388,17 @@ fn plan_summary(
             )?;
             return Ok(None);
         }
-        if thread.compact_before.is_some() {
+        if every_prefix_refused {
             crate::summaries::failed(
                 ctx,
                 thread,
                 "no settled prefix fits the model's summary request: start a new conversation or choose a model with a larger context window".into(),
             )?;
             thread.compact_before = None;
-            return Ok(None);
+            return match optional {
+                true => plan_turn(ctx, thread, turn),
+                false => Ok(None),
+            };
         }
         return match thread.context {
             Context::Measured(_) => {
@@ -1677,6 +1691,7 @@ fn summarize(
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::failures::compacted(ctx, thread)?;
+    crate::idle_compaction::ended(ctx, thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
     pictures::let_go_through(ctx, thread.id, through)?;
     unseal(ctx, thread)

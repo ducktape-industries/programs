@@ -155,9 +155,13 @@ fn answered(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
 }
 
 pub(crate) fn compacted(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
-    if !COMPACTION_GAVE_UP.has(ctx, &thread.id) {
+    let gave_up = COMPACTION_GAVE_UP.has(ctx, &thread.id);
+    let asked_while_idle = crate::idle_compaction::due(ctx, thread.id);
+    let was_the_failed_ask = gave_up || asked_while_idle;
+    if !was_the_failed_ask {
         return Ok(());
     }
+    MODEL_FAILURES.remove(ctx, &thread.id);
     COMPACTION_GAVE_UP.remove(ctx, &thread.id);
     let key = (thread.agent, thread.id);
     if FINAL_ERRORS.get(ctx, &key)?.is_some() {

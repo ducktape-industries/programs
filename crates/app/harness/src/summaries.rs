@@ -1,5 +1,6 @@
 //! Summary streams retain only their terminal answer; progress extends the model flight. A failed
-//! summary is a final error, unless the compaction was optional: then the turn goes on uncompacted.
+//! summary is a final error, unless the turn behind it can go on uncompacted: the compaction was
+//! optional, or it was asked while idle and input came meanwhile.
 use ::program::{Error, ExecCtx};
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -121,6 +122,11 @@ pub(crate) fn read(
 pub(crate) fn failed(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     crate::turns::unhold(ctx, thread)?;
     let text = format!("the conversation could not compact: {text}");
+    let input_came_while_idle = crate::idle_compaction::due(ctx, thread.id) && thread.due();
+    if input_came_while_idle {
+        crate::idle_compaction::ended(ctx, thread.id);
+        return crate::turns::go_on_uncompacted(ctx, thread, text);
+    }
     match crate::optional_compaction::failed(ctx, thread.id)? {
         true => crate::turns::go_on_uncompacted(ctx, thread, text),
         false => crate::turns::give_up_compacting(ctx, thread, text),

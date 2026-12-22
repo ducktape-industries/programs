@@ -156,12 +156,18 @@ fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
         "a given-up compaction asks nothing by itself"
     );
     assert_eq!(final_errors(&world).len(), 1);
+    let retried_at = asked + 200;
+    assert_eq!(
+        first_ask(chain, asked + 2, retried_at),
+        None,
+        "it is not compacted again an hour later"
+    );
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
         .unwrap();
-    let (again, head) = open_request(chain);
+    let (_, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
-    chain.at(again.made + 1, (asked + 2) * BLOCK_MS);
+    chain.at(retried_at + 1, (retried_at + 1) * BLOCK_MS);
     summarized(chain, "Waiting for block 100000.");
     assert!(compacted(chain, thread));
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
@@ -169,4 +175,210 @@ fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
         final_errors(&world).is_empty(),
         "the summary that lands resolves the compaction that gave up"
     );
+}
+
+fn withdrawals_told(chain: &MockChain, thread: u64) -> usize {
+    notices(chain, thread)
+        .iter()
+        .filter(|text| text.contains("harness withdrew the model call"))
+        .count()
+}
+
+#[test]
+fn a_withdrawn_idle_compaction_is_asked_again_at_once() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, _) = open_request(chain);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (again, head) = open_request(chain);
+    assert_ne!(again.id, request.id);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(withdrawals_told(chain, thread), 1);
+    chain.at(asked + 2, (asked + 2) * BLOCK_MS);
+    summarized(chain, "Waiting for block 100000.");
+    assert!(compacted(chain, thread));
+    assert_eq!(
+        first_ask(chain, asked + 3, asked + 200),
+        None,
+        "a landed summary is not asked again"
+    );
+}
+
+#[test]
+fn a_withdrawn_idle_compaction_is_asked_once_more_ahead_of_the_input_held_meanwhile() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    world.mention("m2", "still there?");
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(withdrawals_told(chain, thread), 1);
+    chain.at(asked + 2, (asked + 2) * BLOCK_MS);
+    summarized(chain, "Waiting for block 100000.");
+    assert!(compacted(chain, thread));
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+}
+
+#[test]
+fn a_lost_idle_compaction_is_asked_again_at_the_block_its_notice_names() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, _) = open_request(chain);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    let lost = "the halo restarted while this call was answered";
+    lost_after_an_event(chain, &request, lost);
+    assert!(called(chain).is_empty());
+    let named = format!("harness asks the model again at block {}", asked + 2);
+    let told = notices(chain, thread);
+    assert!(told.iter().any(|text| text.contains(&named)), "{told:?}");
+    chain.at(asked + 3, (asked + 3) * BLOCK_MS);
+    let (again, head) = open_request(chain);
+    assert_eq!(again.made, asked + 2);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    summarized(chain, "Waiting for block 100000.");
+    assert!(compacted(chain, thread));
+    let nothing_failed = chain.submit(signed(ADA), PROGRAM, &Op::Retry { thread });
+    assert_eq!(nothing_failed.unwrap_err().code, code::WRONG_STATE);
+}
+
+#[test]
+fn a_conversation_whose_turn_gave_up_is_left_uncompacted_and_retry_asks_its_input_again() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    world.mention("m2", "still there?");
+    chain.at(6, 6 * BLOCK_MS);
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "malformed request" } });
+    answer(chain, &request, Answer::Output(response(400, refused)));
+    assert_eq!(final_errors(&world).len(), 1);
+    assert_eq!(
+        first_ask(chain, 7, 400),
+        None,
+        "harness asks nothing more until new input or Retry"
+    );
+    assert_eq!(final_errors(&world).len(), 1, "the failure stays listed");
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    let sent = Value::Array(sent_messages(chain)).to_string();
+    assert!(sent.contains("still there?"), "{sent}");
+}
+
+fn refused_until_nothing_is_left_to_cover(chain: &MockChain, thread: u64, from: u64) -> Vec<u64> {
+    let mut covered: Vec<u64> = Vec::new();
+    let mut height = from;
+    while let Asking::Compacting { through } = thread_row(chain, thread).asking {
+        assert!(
+            covered.last().is_none_or(|before| through < *before),
+            "{through} covers no less than {covered:?}"
+        );
+        covered.push(through);
+        height += 1;
+        chain.at(height, height * BLOCK_MS);
+        refused_as_too_long(chain);
+    }
+    covered
+}
+
+#[test]
+fn an_idle_compaction_refused_as_too_long_covers_less_until_it_gives_up_and_retry_asks_it_whole() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let covered = refused_until_nothing_is_left_to_cover(chain, thread, asked);
+    assert!(covered.len() > 1, "it is asked again: {covered:?}");
+    assert!(called(chain).is_empty());
+    let errors = final_errors(&world);
+    let [error] = errors.as_slice() else {
+        panic!("one final error: {errors:?}");
+    };
+    assert!(
+        error.text.contains("no settled prefix fits"),
+        "{}",
+        error.text
+    );
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let asking = thread_row(chain, thread).asking;
+    assert!(
+        matches!(asking, Asking::Compacting { through } if through == covered[0]),
+        "{asking:?}"
+    );
+}
+
+#[test]
+fn the_input_held_behind_an_idle_compaction_with_nothing_left_to_cover_is_asked() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    world.mention("m2", "still there?");
+    let covered = refused_until_nothing_is_left_to_cover(chain, thread, asked + 1);
+    assert!(covered.len() > 1, "it is asked again: {covered:?}");
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    assert!(final_errors(&world).is_empty());
+}
+
+#[test]
+fn the_input_held_behind_an_idle_compaction_that_fails_is_asked_uncompacted() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, _) = open_request(chain);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    world.mention("m2", "still there?");
+    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad summary" } });
+    answer(chain, &request, Answer::Output(response(400, refused)));
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    let sent = Value::Array(sent_messages(chain)).to_string();
+    assert!(sent.contains("still there?"), "{sent}");
+    let told = notices(chain, thread);
+    assert!(
+        told.iter()
+            .any(|text| text.ends_with(crate::turns::COMPACTION_PASSED_OVER)),
+        "{told:?}"
+    );
+    assert!(final_errors(&world).is_empty());
+}
+
+#[test]
+fn an_idle_compaction_too_large_for_the_service_is_asked_again_with_its_largest_input_left_out() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, _) = open_request(chain);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    let refused = json!({ "type": "error", "error": { "type": "request_too_large", "message": "too many bytes" } });
+    answer(chain, &request, Answer::Output(response(413, refused)));
+    let (again, head) = open_request(chain);
+    assert_ne!(again.id, request.id);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(asked + 2, (asked + 2) * BLOCK_MS);
+    summarized(chain, "Waiting for block 100000.");
+    assert!(compacted(chain, thread));
+    assert!(final_errors(&world).is_empty());
 }

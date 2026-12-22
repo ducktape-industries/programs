@@ -79,6 +79,7 @@ pub(crate) fn request(
     CHANGES.put(ctx, &id, &change);
     crate::state::MODEL_FAILURES.remove(ctx, &id);
     crate::state::RETRIES.remove(ctx, &id);
+    crate::idle_compaction::ended(ctx, id);
     crate::routes::released(ctx, id);
     let notice = HarnessNotice::ModelChange {
         from: change.expected.clone(),

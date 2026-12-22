@@ -115,6 +115,11 @@ impl Failure {
         }
     }
 
+    fn withdrawn(&self) -> bool {
+        let cause = self.cause.as_ref();
+        cause.is_some_and(|error| error.code == model::WITHDRAWN)
+    }
+
     pub fn unreached(error: &Error) -> Failure {
         let said = refusal(error);
         let text = match error.code.as_str() {
@@ -487,6 +492,12 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         THREADS.put(ctx, &id, &row);
         return Ok(());
     };
+    if failure.withdrawn() {
+        let text = format!("{}; harness asks the model again at once", failure.text);
+        append(ctx, &mut row, Body::Notice { text })?;
+        THREADS.put(ctx, &id, &row);
+        return Ok(());
+    }
     let env = ctx.env();
     let (height, now) = (env.height, env.time);
     let attempt = attempts(ctx, id)?.saturating_add(1);

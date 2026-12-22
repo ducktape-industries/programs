@@ -31,7 +31,7 @@ pub(crate) fn due(ctx: &QueryCtx, id: u64) -> bool {
     DUE.has(ctx, &id)
 }
 
-pub(crate) fn taken(ctx: &ExecCtx, id: u64) {
+pub(crate) fn ended(ctx: &ExecCtx, id: u64) {
     DUE.remove(ctx, &id);
 }
 
@@ -139,9 +139,10 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let bound_to_a_place = !row.place.is_empty();
     let the_agents_current = CURRENT.get(ctx, &row.agent)? == Some(row.id);
     let changing_model = crate::model_change::active(ctx, row.id)?;
+    let failing = crate::failures::unresolved(ctx, row)?;
     let quiet = open && at_rest && no_call_running && nothing_unseen && nothing_held;
     let woken_later =
         a_wait_is_armed || a_stream_is_watched || bound_to_a_place || the_agents_current;
-    let compacts = quiet && large && woken_later && !changing_model;
+    let compacts = quiet && large && woken_later && !changing_model && !failing;
     Ok(lifetime.filter(|_| compacts))
 }
