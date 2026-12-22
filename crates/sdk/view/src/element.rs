@@ -436,8 +436,8 @@ impl<'a> Lowering<'a> {
         self.app.inner.viewport.get()
     }
 
-    pub(crate) fn follow(&self, part: crate::measured::PartAt) {
-        self.app.inner.measured.follow(&self.authored_path, part);
+    pub(crate) fn follow(&self, part: crate::measured::Part, at: crate::measured::PartAt) {
+        (self.app.inner.measured).follow(&self.authored_path, part, at);
     }
 
     pub(crate) fn mark_dense(&self) {

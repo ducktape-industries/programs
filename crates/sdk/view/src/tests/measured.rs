@@ -352,3 +352,99 @@ fn a_kept_line_is_lowered_again_where_a_build_and_its_hold_meet() {
     assert_eq!(cx.memos_lowered(), ["held"]);
     assert_eq!(hold(&cx), (400., LEAST, 700.));
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Tall;
+
+impl View for Tall {
+    const NAME: &'static str = "Tall";
+}
+
+impl Render for Tall {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let list = div().id("list").overflow_y_scroll().child("words");
+        div().child(fitted(list, |size, style| style.max_h(size.height * 0.5)))
+    }
+}
+
+#[test]
+fn a_size_no_part_moves_at_is_not_looked_for_in_the_tree() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(500., 600.);
+    cx.open::<Tall>();
+    for width in 501..900 {
+        cx.simulate_resize(width as f32, 600.);
+    }
+    assert_eq!(cx.looks(), 0, "the list goes by the height alone");
+    cx.simulate_resize(900., 400.);
+    assert_eq!(cx.looks(), 2, "the root and the list");
+    assert_eq!(cx.style("list").max_size.height, Some(px(200.).into()));
+    cx.simulate_resize(900., 600.);
+    assert_eq!(cx.style("list").max_size.height, Some(px(300.).into()));
+    assert_eq!(cx.renders(), 1);
+}
+
+#[test]
+fn a_fitted_style_a_whole_frame_numbered_anew_follows_the_next_size() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(500., 600.);
+    cx.open::<Tall>();
+    cx.simulate_resize(500., 400.);
+    cx.simulate_resync();
+    assert_eq!(cx.style("list").max_size.height, Some(px(200.).into()));
+    cx.simulate_resize(500., 500.);
+    assert_eq!(cx.style("list").max_size.height, Some(px(250.).into()));
+    assert_eq!(cx.looks(), 4);
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Long {
+    rows: usize,
+}
+
+impl Long {
+    fn list(&self) -> SidePane {
+        SidePane::before(LEAST, KEEPS)
+    }
+}
+
+impl View for Long {
+    const NAME: &'static str = "Long";
+}
+
+impl Render for Long {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows = (0..self.rows).map(|row| div().id(row).child(div().id("name").child("a name")));
+        let line = design::divider(
+            "split",
+            "Resize the list",
+            |view: &Self, size| view.list().held(size),
+            &Theme::light(),
+            cx,
+            |_, _| {},
+        );
+        div()
+            .id("page")
+            .child(self.list().pane(div().id("list")).children(rows))
+            .child(line)
+    }
+}
+
+#[test]
+fn a_part_that_moved_is_found_at_the_same_cost_however_long_the_list_beside_it() {
+    let looked = |rows| {
+        let mut cx = TestAppContext::new();
+        cx.simulate_resize(900., TALL);
+        let view = cx.open::<Long>();
+        cx.update(&view, |view, _, cx| {
+            view.rows = rows;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(hold(&cx), (LEAST, LEAST, 600.));
+        cx.simulate_resize(901., TALL);
+        assert_eq!(hold(&cx), (LEAST, LEAST, 601.));
+        cx.looks()
+    };
+    assert_eq!(looked(500), looked(1));
+}

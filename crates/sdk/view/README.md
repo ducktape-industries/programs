@@ -392,8 +392,10 @@ refuses both `unknown_request`.
 - `fitted(element, |size, style| style.max_h(size.height * 0.4))` gives an
   element with an id a style worked out from the size the view is laid out in
   (`src/measured.rs`): a new size moves that style on the host with nothing
-  rendered. It is for a length the layout cannot say, such as a share of the
-  whole pane deep inside boxes with no height of their own.
+  rendered, and one the style stands at costs asking it and no more. The element
+  is found by the ids it stands under, so what else the view shows adds nothing.
+  It is for a length the layout cannot say, such as a share of the whole pane
+  deep inside boxes with no height of their own.
 - `design::divider` takes the pane it sizes as a `Held` for a view laid out at a
   size (`|view, size| view.list().held(size)`, a `SidePane`'s own, or
   `Held::before` or `Held::after` the line: the size the pane is drawn at, its
@@ -401,7 +403,8 @@ refuses both `unknown_request`.
   pane at the drag while the line is held. `drag` hears the width the pane was let
   go at from `divider`, the whole move and the size from `edge`. A new size moves
   a hold on the host with nothing rendered (`ResizeHandle::holds`, the wire's
-  `hold`).
+  `hold`), found the same way: give a long list beside the line an id, and the
+  look for the line stops at it.
   A `ResizeHandle` is `Styled`: a view sizes the box its line sits in, where
   the handle's own listeners (the wheel) hear, as it sizes a `Div`.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,

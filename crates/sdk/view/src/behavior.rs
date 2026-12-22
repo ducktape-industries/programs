@@ -163,7 +163,10 @@ impl Element for ResizeHandle {
         let grip = *self.grip;
         let hold = grip.hold.and_then(|at| {
             let hold = at(lowering.viewport());
-            lowering.follow(Box::new(move |size, _| Part::Hold(at(size))));
+            lowering.follow(
+                Part::Hold(hold),
+                Box::new(move |size, _| Part::Hold(at(size))),
+            );
             hold
         });
         wire::Node::ResizeHandle {

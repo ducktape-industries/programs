@@ -1,6 +1,7 @@
 //! What a view's last tree took from the size it is laid out in: each answer `App::measure` gave
 //! while the tree was built, and each part of a node that follows the size by itself. A new size
-//! is put to these alone: an answer that moved draws, a part that moved goes to the host alone.
+//! is put to these alone: an answer that moved draws, a part that moved goes to the host alone,
+//! and one that moved is found by its path, whatever else the tree holds.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -17,15 +18,6 @@ pub(crate) enum Part {
 }
 
 impl Part {
-    fn stands(self, node: &wire::Node) -> bool {
-        match self {
-            Self::Hold(held) => {
-                matches!(node, wire::Node::ResizeHandle { hold, .. } if *hold == held)
-            }
-            Self::Style(style) => node.style() == Some(style),
-        }
-    }
-
     fn put(self, node: &mut wire::Node) {
         match (self, node) {
             (Self::Hold(held), wire::Node::ResizeHandle { hold, .. }) => *hold = held,
@@ -47,6 +39,12 @@ pub(crate) type PartAt = Box<dyn Fn(Size<Pixels>, &AppState) -> Part>;
 pub(crate) struct Follower {
     path: Vec<wire::ElementIdWire>,
     at: PartAt,
+    last: Cell<Part>,
+}
+
+pub(crate) struct Moved {
+    follower: Rc<Follower>,
+    part: Part,
 }
 
 #[derive(Clone)]
@@ -101,10 +99,10 @@ impl Measured {
         answer
     }
 
-    pub fn follow(&self, path: &[wire::ElementIdWire], at: PartAt) {
+    pub fn follow(&self, path: &[wire::ElementIdWire], part: Part, at: PartAt) {
         if let Some(open) = self.open.borrow_mut().last_mut() {
-            let path = path.to_vec();
-            open.push(Read::Follower(Rc::new(Follower { path, at })));
+            let (path, last) = (path.to_vec(), Cell::new(part));
+            open.push(Read::Follower(Rc::new(Follower { path, at, last })));
         }
     }
 
@@ -124,45 +122,52 @@ impl Measured {
         })
     }
 
-    pub fn followed(
-        &self,
-        size: Size<Pixels>,
-        app: &AppState,
-        root: &mut wire::Node,
-    ) -> Vec<wire::Patch> {
+    pub fn moved(&self, size: Size<Pixels>, app: &AppState) -> Vec<Moved> {
         let tree = self.tree.borrow();
-        let followers: Vec<&Follower> = tree
-            .iter()
-            .filter_map(|read| match read {
-                Read::Follower(follower) => Some(&**follower),
-                Read::Answer(_) => None,
+        let followers = tree.iter().filter_map(|read| match read {
+            Read::Follower(follower) => Some(follower),
+            Read::Answer(_) => None,
+        });
+        followers
+            .filter_map(|follower| {
+                let part = (follower.at)(size, app);
+                let moved = follower.last.replace(part) != part;
+                let follower = follower.clone();
+                moved.then_some(Moved { follower, part })
             })
-            .collect();
-        let targets = (followers.iter().enumerate())
-            .map(|(index, follower)| (follower.path.as_slice(), index))
-            .collect();
-        let mut found: Vec<(Vec<u32>, usize)> =
-            crate::memo::find_all(root, &targets).into_iter().collect();
-        found.sort_unstable();
-        let mut patches = Vec::new();
-        for (path, index) in found {
-            let node = crate::memo::at_mut(root, &path).expect("a node just found");
-            let own = &followers[index].path;
-            let moved: Vec<Part> = followers
-                .iter()
-                .filter(|follower| follower.path == *own)
-                .map(|follower| (follower.at)(size, app))
-                .filter(|part| !part.stands(node))
-                .collect();
-            if moved.is_empty() {
-                continue;
-            }
-            moved.into_iter().for_each(|part| part.put(node));
-            let node = crate::memo::shell(node);
-            patches.push(wire::Patch::Props { path, node });
-        }
-        patches
+            .collect()
     }
+
+    pub fn styles_mut(&self, visit: &mut dyn FnMut(&mut wire::StyleId)) {
+        for read in self.tree.borrow().iter() {
+            if let Read::Follower(follower) = read
+                && let Part::Style(mut style) = follower.last.get()
+            {
+                visit(&mut style);
+                follower.last.set(Part::Style(style));
+            }
+        }
+    }
+}
+
+pub(crate) fn put(moved: &[Moved], root: &mut wire::Node) -> (Vec<wire::Patch>, u64) {
+    let targets = (moved.iter().enumerate())
+        .map(|(index, moved)| (moved.follower.path.as_slice(), index))
+        .collect();
+    let crate::memo::Found { at, looked } = crate::memo::find_all(root, &targets);
+    let mut found: Vec<(Vec<u32>, usize)> = at.into_iter().collect();
+    found.sort_unstable();
+    let mut patches = Vec::new();
+    for (path, index) in found {
+        let node = crate::memo::at_mut(root, &path).expect("a node just found");
+        let own = &moved[index].follower.path;
+        for moved in moved.iter().filter(|moved| moved.follower.path == *own) {
+            moved.part.put(node);
+        }
+        let node = crate::memo::shell(node);
+        patches.push(wire::Patch::Props { path, node });
+    }
+    (patches, looked)
 }
 
 pub struct Fitted<E> {
@@ -213,9 +218,10 @@ impl<E: Element + Styled> Element for Fitted<E> {
             Some(style),
             "an element fitted to the pane lowers the style it was given"
         );
-        lowering.follow(Box::new(move |size, app| {
-            Part::Style(app.styles.borrow_mut().intern(&fit(size)))
-        }));
+        lowering.follow(
+            Part::Style(style),
+            Box::new(move |size, app| Part::Style(app.styles.borrow_mut().intern(&fit(size)))),
+        );
         node
     }
 }

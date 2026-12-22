@@ -167,15 +167,33 @@ impl Cache {
     }
 }
 
-pub(crate) fn without_pictures(node: &mut wire::Node) {
-    node.for_each_mut(&mut |node| match node {
+fn without_picture(node: &mut wire::Node) {
+    match node {
         wire::Node::Svg {
             source: wire::SvgSource::Data { bytes, .. },
             ..
         } => *bytes = None,
         wire::Node::Image { data, .. } => *data = None,
         _ => {}
-    });
+    }
+}
+
+pub(crate) fn without_pictures(node: &mut wire::Node) {
+    node.for_each_mut(&mut without_picture);
+}
+
+pub(crate) fn without_sent_pictures(kept: &mut wire::Node, sent: &mut [wire::Patch]) {
+    for patch in sent {
+        match patch {
+            wire::Patch::Replace { node, .. } | wire::Patch::Insert { node, .. } => {
+                without_pictures(node)
+            }
+            wire::Patch::Props { path, .. } => {
+                without_picture(at_mut(kept, path).expect("a node just sent"))
+            }
+            wire::Patch::Remove { .. } | wire::Patch::Move { .. } => {}
+        }
+    }
 }
 
 pub(crate) fn shell(node: &mut wire::Node) -> wire::Node {
@@ -203,17 +221,43 @@ pub(crate) fn shell(node: &mut wire::Node) -> wire::Node {
     shell
 }
 
+#[derive(Default)]
+struct Ahead<'a> {
+    here: Option<usize>,
+    under: HashMap<&'a wire::ElementIdWire, Ahead<'a>>,
+}
+
+impl<'a> Ahead<'a> {
+    fn of(targets: &HashMap<&'a [wire::ElementIdWire], usize>) -> Self {
+        let mut ahead = Self::default();
+        for (path, &target) in targets {
+            let mut at = &mut ahead;
+            for id in *path {
+                at = at.under.entry(id).or_default();
+            }
+            at.here = Some(target);
+        }
+        ahead
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Found {
+    pub at: HashMap<Vec<u32>, usize>,
+    pub looked: u64,
+}
+
 fn find(
     root: &wire::Node,
     targets: &HashMap<&[wire::ElementIdWire], usize>,
 ) -> HashMap<Vec<u32>, usize> {
-    found(root, targets, false)
+    found(root, targets, false).at
 }
 
 pub(crate) fn find_all(
     root: &wire::Node,
     targets: &HashMap<&[wire::ElementIdWire], usize>,
-) -> HashMap<Vec<u32>, usize> {
+) -> Found {
     found(root, targets, true)
 }
 
@@ -221,54 +265,42 @@ fn found(
     root: &wire::Node,
     targets: &HashMap<&[wire::ElementIdWire], usize>,
     inside: bool,
-) -> HashMap<Vec<u32>, usize> {
+) -> Found {
     fn walk(
         node: &wire::Node,
         row: Option<usize>,
-        path: &mut Vec<wire::ElementIdWire>,
+        ahead: &Ahead<'_>,
         at: &mut Vec<u32>,
-        (targets, inside): (&HashMap<&[wire::ElementIdWire], usize>, bool),
-        found: &mut HashMap<Vec<u32>, usize>,
+        inside: bool,
+        found: &mut Found,
     ) {
-        let segment = wire::identity::segment(node.identity().cloned(), row);
-        let entered = segment.is_some();
-        if let Some(segment) = segment {
-            path.push(segment);
-            if let Some(&target) = targets.get(path.as_slice()) {
-                found.insert(at.clone(), target);
+        found.looked += 1;
+        let mut ahead = ahead;
+        if let Some(id) = wire::identity::segment(node.identity().cloned(), row) {
+            let Some(entered) = ahead.under.get(&id) else {
+                return;
+            };
+            if let Some(target) = entered.here {
+                found.at.insert(at.clone(), target);
                 if !inside {
-                    path.pop();
                     return;
                 }
             }
+            ahead = entered;
+        }
+        if ahead.under.is_empty() {
+            return;
         }
         for (index, child) in node.children().iter().enumerate() {
             at.push(index as u32);
-            walk(
-                child,
-                wire::identity::row(node, index),
-                path,
-                at,
-                (targets, inside),
-                found,
-            );
+            let row = wire::identity::row(node, index);
+            walk(child, row, ahead, at, inside, found);
             at.pop();
         }
-        if entered {
-            path.pop();
-        }
     }
-    let mut found = HashMap::new();
-    if !targets.is_empty() {
-        walk(
-            root,
-            None,
-            &mut Vec::new(),
-            &mut Vec::new(),
-            (targets, inside),
-            &mut found,
-        );
-    }
+    let mut found = Found::default();
+    let ahead = Ahead::of(targets);
+    walk(root, None, &ahead, &mut Vec::new(), inside, &mut found);
     found
 }
 

@@ -142,9 +142,18 @@ fn frames_to_park(
     let mut events = events;
     let mut frames = 1;
     while driver.tick_with(std::mem::take(&mut events), |frame| host.take(frame)) {
+        keeps_no_picture(driver);
         frames += 1;
     }
+    keeps_no_picture(driver);
     frames
+}
+
+fn keeps_no_picture(driver: &Driver<Gallery>) {
+    let mut kept = 0;
+    let mut tree = driver.last_root.clone().expect("the tree it last sent");
+    tree.for_each_mut(&mut |node| kept += usize::from(payload(node).is_some()));
+    assert_eq!(kept, 0, "pictures the view still holds once they are sent");
 }
 
 fn show(driver: &mut Driver<Gallery>, sizes: Vec<usize>) {
@@ -171,6 +180,24 @@ fn every_picture_drawn_reaches_the_host_in_one_frame() {
         "picture bytes the host's sanitizer dropped"
     );
     assert_eq!(frames, 1);
+}
+
+#[test]
+fn a_picture_that_changed_in_its_place_is_sent_alone_and_dropped() {
+    let mut driver = Driver::<Gallery>::new();
+    let mut host = Host::default();
+    let mut sizes = vec![KIB; 8];
+    show(&mut driver, sizes.clone());
+    frames_to_park(&mut driver, &mut host, vec![]);
+    sizes[3] = 2 * KIB;
+    show(&mut driver, sizes);
+    let sent = driver.tick_with(vec![], |frame| {
+        host.take(frame);
+        frame.patches.clone()
+    });
+    assert!(matches!(sent[..], [wire::Patch::Props { .. }]), "{sent:?}");
+    keeps_no_picture(&driver);
+    assert_eq!((host.drawn.len(), host.missing()), (8, 0));
 }
 
 #[test]

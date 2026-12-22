@@ -17,6 +17,7 @@ trait TestDriver {
     fn host(&self) -> Host;
     fn snapshot(&self) -> Result<Vec<u8>, String>;
     fn renders(&self) -> u64;
+    fn looks(&self) -> u64;
 }
 impl<V: View> TestDriver for Driver<V> {
     fn tick(&mut self, events: Vec<Event>) -> (Frame, usize, std::time::Duration) {
@@ -40,6 +41,9 @@ impl<V: View> TestDriver for Driver<V> {
     }
     fn renders(&self) -> u64 {
         self.renders
+    }
+    fn looks(&self) -> u64 {
+        self.looks
     }
 }
 
@@ -178,6 +182,12 @@ impl TestAppContext {
     /// after an event to pin what the event costs.
     pub fn renders(&self) -> u64 {
         self.driver.as_ref().expect("open a view first").renders()
+    }
+    /// How many nodes of the open view's last tree were looked at for the
+    /// parts new sizes moved: those on the way to one and beside it, none
+    /// for a size every part stands at.
+    pub fn looks(&self) -> u64 {
+        self.driver.as_ref().expect("open a view first").looks()
     }
     /// How many ticks the open view ran since it was opened or restored:
     /// one per batch of host events, and again while it says it is busy.

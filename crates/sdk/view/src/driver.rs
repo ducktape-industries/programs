@@ -13,6 +13,7 @@ pub(crate) struct Driver<V: View> {
     pub(crate) last_root: Option<wire::Node>,
     pub(crate) busy: bool,
     pub(crate) renders: u64,
+    pub(crate) looks: u64,
     pub(crate) spent: Spent,
     older_host: OlderHost,
 }
@@ -79,6 +80,7 @@ impl<V: View> Driver<V> {
             last_root: None,
             busy: false,
             renders: 0,
+            looks: 0,
             spent: Spent::default(),
             older_host: OlderHost::new(keeps_closed),
         }
@@ -104,19 +106,17 @@ impl<V: View> Driver<V> {
     }
 
     fn put_back(&mut self, frame: wire::Frame) {
-        let kept = match frame.root {
-            Some(root) => self.last_root.insert(root),
-            None if frame.patches.is_empty() => return,
-            None => {
-                let kept = self
-                    .last_root
-                    .as_mut()
-                    .expect("a patch frame has a tree to patch");
-                put_back(kept, frame.patches);
-                kept
-            }
-        };
-        crate::memo::without_pictures(kept);
+        let mut patches = frame.patches;
+        if let Some(root) = frame.root {
+            crate::memo::without_pictures(self.last_root.insert(root));
+        } else if !patches.is_empty() {
+            let kept = self
+                .last_root
+                .as_mut()
+                .expect("a patch frame has a tree to patch");
+            crate::memo::without_sent_pictures(kept, &mut patches);
+            put_back(kept, patches);
+        }
     }
 
     fn tick_wire(&mut self, events: Vec<wire::Event>) -> wire::Frame {
@@ -419,9 +419,14 @@ impl<V: View> Driver<V> {
             inner.memos.borrow_mut().resized(size);
             return Vec::new();
         }
+        let moved = inner.measured.moved(size, &inner);
         match &mut self.last_root {
-            Some(root) => inner.measured.followed(size, &inner, root),
-            None => Vec::new(),
+            Some(root) if !moved.is_empty() => {
+                let (patches, looked) = crate::measured::put(&moved, root);
+                self.looks += looked;
+                patches
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -521,6 +526,7 @@ impl<V: View> Driver<V> {
                 for entry in memos.entries.values_mut() {
                     entry.shell.for_each_mut(&mut |node| node.styles_mut(visit));
                 }
+                self.app.inner.measured.styles_mut(visit);
             });
         }
         styles.unsent()
