@@ -1,23 +1,21 @@
 //! Quickchat: the reader's quickchats newest first beside the open one, whose header (its title,
 //! which its opener renames in place, and its agent) sits over its conversation drawn by
 //! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
-use quickchat_ask as asking;
 mod lists;
 mod render;
 #[cfg(test)]
 mod tests;
 mod words;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use harness::AskableAgent;
 use quickchat::QuickchatRow;
+use quickchat_ask::{Asked, Asking};
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{Change, HostRoute, HostShowing, HostTitle};
 use view::prelude::*;
-
-use asking::{Asked, Asking};
 
 pub use lists::QuickchatLists;
 view::export_notifier!(QuickchatLists);
@@ -56,6 +54,7 @@ pub struct Quickchats {
     name: TextField,
     failed: Option<String>,
     draft: TextField,
+    asking: BTreeMap<u64, Asking>,
     #[serde(skip)]
     submitting: Option<Task<()>>,
     #[serde(skip)]
@@ -78,8 +77,6 @@ pub struct Quickchats {
     keeping: Option<Task<()>>,
     #[serde(skip)]
     reading_agents: Option<Task<()>>,
-    #[serde(skip)]
-    asking: Asking,
     #[serde(skip)]
     agent_name: Option<(u64, Option<String>)>,
     #[serde(skip)]
@@ -168,6 +165,7 @@ impl Quickchats {
             self.account = account;
             self.read_list(cx);
             self.read_agents(cx);
+            self.look(cx);
         }
         cx.notify();
     }
@@ -236,6 +234,7 @@ impl Quickchats {
     }
 
     fn heard(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
+        self.look(cx);
         let Some(change) = change else {
             self.reread(cx);
             return self.read_list(cx);
@@ -344,33 +343,61 @@ impl Quickchats {
         cx.notify();
     }
 
-    fn send(&mut self, cx: &mut Context<Self>) {
-        let text = self.draft.text().trim().to_owned();
-        let Some(agent) = self.chosen() else {
-            return;
-        };
-        let nothing_to_send = text.is_empty() | self.asking.sending();
-        if nothing_to_send {
-            return;
-        }
-        let asked = asking::ask(cx.host(), agent, self.asking.kept_id(), text);
-        let asked = async move { Ok::<_, Error>(asked.await) };
-        let landing = cx.land(asked, |view, asked, cx| view.asked(asked, cx));
-        self.asking = Asking::Sending { _landing: landing };
-        cx.notify();
+    fn asking(&self) -> &Asking {
+        let asking = self.account.and_then(|account| self.asking.get(&account));
+        asking.unwrap_or(&Asking::Idle)
     }
 
-    fn asked(&mut self, asked: Result<Asked, Error>, cx: &mut Context<Self>) {
-        let asked = asked.unwrap_or_else(|refused| Asked::Refused(refused.message));
-        self.asking = match asked {
-            Asked::Opened(quickchat) => {
-                self.draft.reset("");
-                self.open(Some(quickchat), cx);
-                Asking::Idle
-            }
-            Asked::InDoubt(message_id) => Asking::InDoubt(message_id),
-            Asked::Refused(why) => Asking::Refused(why),
+    fn send(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.account else {
+            return;
         };
+        if self.asking().sending() {
+            return;
+        }
+        let landed = Self::landed(account);
+        if self.asking().question().is_some() {
+            return quickchat_ask::again(self, Self::asking_of(account), landed, cx);
+        }
+        let text = self.draft.text().trim().to_owned();
+        let Some(agent) = self.chosen().filter(|_| !text.is_empty()) else {
+            return;
+        };
+        self.asking.entry(account).or_default();
+        quickchat_ask::ask(self, Self::asking_of(account), agent, text, landed, cx);
+    }
+
+    fn look(&mut self, cx: &mut Context<Self>) {
+        if let Some(account) = self.account {
+            quickchat_ask::look(self, Self::asking_of(account), Self::landed(account), cx);
+        }
+    }
+
+    fn asking_of(account: u64) -> impl Fn(&mut Self) -> Option<&mut Asking> + 'static {
+        move |view| view.asking.get_mut(&account)
+    }
+
+    fn landed(account: u64) -> impl FnOnce(&mut Self, &str, Asked, &mut Context<Self>) + 'static {
+        move |view, text, asked, cx| view.asked(account, text, asked, cx)
+    }
+
+    fn asked(&mut self, account: u64, text: &str, asked: Asked, cx: &mut Context<Self>) {
+        let elsewhere = self.opened.is_some() | (self.account != Some(account));
+        match asked {
+            Asked::Opened(quickchat) => {
+                self.asking.remove(&account);
+                if self.draft.text().trim() == text {
+                    self.draft.reset("");
+                }
+                if !elsewhere {
+                    self.open(Some(quickchat), cx);
+                }
+            }
+            Asked::Refused(why) if elsewhere => {
+                self.failed = Some(words::not_asked(text, &why));
+            }
+            Asked::Refused(_) | Asked::InDoubt => {}
+        }
         cx.notify();
     }
 

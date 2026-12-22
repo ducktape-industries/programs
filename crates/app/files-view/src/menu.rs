@@ -79,7 +79,7 @@ impl Files {
         if at.is_some() {
             window.focus(MENU);
         }
-        self.sheet = Some(Sheet::Menu(Menu { on, at, active: 0 }));
+        self.show_sheet(Some(Sheet::Menu(Menu { on, at, active: 0 })), cx);
         cx.notify();
     }
 
@@ -118,7 +118,7 @@ impl Files {
         if let Some(back) = back {
             window.focus(back);
         }
-        self.sheet = None;
+        self.show_sheet(None, cx);
         cx.notify();
     }
 
@@ -131,7 +131,7 @@ impl Files {
                 self.copy(link, cx);
             }
             Item::Write(write) => {
-                self.sheet = None;
+                self.show_sheet(None, cx);
                 self.begin(write, cx);
             }
         }

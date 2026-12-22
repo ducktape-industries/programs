@@ -1045,7 +1045,7 @@ fn creating_a_repository_validates_its_name_then_shows_the_submission() {
     cx.simulate_input("forge-new-repo-name", "ledger");
     cx.simulate_click("forge-new-repo-submit");
     cx.run_until_parked();
-    view.read(|forge| assert!(forge.new_repo.is_none()));
+    view.read(|forge| assert!(forge.new_repos.is_empty()));
     cx.simulate_click("forge-new-repo");
     assert!(
         cx.has_text(
@@ -1072,7 +1072,7 @@ fn creating_a_repository_validates_its_name_then_shows_the_submission() {
             ("imported".to_owned(), abi::HashKind::Sha1),
         ]
     );
-    view.read(|forge| assert!(forge.new_repo.is_none()));
+    view.read(|forge| assert!(forge.new_repos.is_empty()));
 }
 
 fn focused(cx: &TestAppContext) -> Option<String> {
@@ -1088,7 +1088,7 @@ fn a_new_repository_form_opens_focused_and_enter_creates() {
     cx.simulate_input("forge-new-repo-name", "ledger");
     cx.simulate_submit("forge-new-repo-name");
     cx.run_until_parked();
-    view.read(|forge| assert!(forge.new_repo.is_none(), "the form closed"));
+    view.read(|forge| assert!(forge.new_repos.is_empty(), "the form closed"));
     assert!(
         cx.host()
             .requests::<SubmitForge>()
@@ -1096,6 +1096,45 @@ fn a_new_repository_form_opens_focused_and_enter_creates() {
             .any(|op| matches!(op, forge::Op::Create { repo, .. } if repo == "ledger")),
         "Enter created it"
     );
+}
+
+#[test]
+fn a_refused_repository_keeps_its_name_in_the_form() {
+    let (mut cx, _) = booted("default");
+    cx.simulate_click("forge-new-repo");
+    cx.run_until_parked();
+    cx.simulate_input("forge-new-repo-name", "ledger");
+    cx.host()
+        .refuse::<SubmitForge>("already_exists", "ledger is taken");
+    cx.simulate_submit("forge-new-repo-name");
+    cx.run_until_parked();
+    let name = cx.field_text("forge-new-repo-name");
+    assert_eq!(name.as_deref(), Some("ledger"));
+    let said = cx.texts().iter().any(|text| text.contains("is taken"));
+    assert!(said, "{:?}", cx.texts());
+}
+
+#[test]
+fn a_repository_refused_after_the_reader_left_says_so_and_keeps_its_name() {
+    let (mut cx, view) = booted("default");
+    cx.simulate_click("forge-new-repo");
+    cx.run_until_parked();
+    cx.simulate_input("forge-new-repo-name", "ledger");
+    cx.host().never::<SubmitForge>();
+    cx.simulate_submit("forge-new-repo-name");
+    cx.run_until_parked();
+    cx.simulate_click("forge-repo-project-open");
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<SubmitForge>("already_exists", "ledger is taken");
+    cx.host().answer_held::<SubmitForge>();
+    cx.run_until_parked();
+    let said = cx.texts().iter().any(|text| text.contains("is taken"));
+    assert!(said, "{:?}", cx.texts());
+    cx.update(&view, |forge, _, cx| forge.open_repos(cx));
+    cx.run_until_parked();
+    let name = cx.field_text("forge-new-repo-name");
+    assert_eq!(name.as_deref(), Some("ledger"));
 }
 
 #[test]
@@ -1763,7 +1802,7 @@ fn refs_carry_their_distance_from_the_default_head_and_open_a_draft() {
     cx.simulate_click("forge-compare-clean");
     cx.run_until_parked();
     view.read(|forge| {
-        let form = forge.form.as_ref().expect("a change draft");
+        let form = forge.change_form().expect("a change draft");
         assert_eq!(form.from, b"refs/heads/clean".to_vec());
         assert_eq!(form.into, b"refs/heads/main".to_vec());
     });
@@ -2832,7 +2871,7 @@ fn the_ref_list_is_a_grid_whose_right_reaches_compare() {
     cx.simulate_key_down("forge-refs-list", "enter");
     cx.run_until_parked();
     view.read(|forge| {
-        let form = forge.form.as_ref().expect("a change draft");
+        let form = forge.change_form().expect("a change draft");
         assert_eq!(form.from, format!("refs/heads/{label}").into_bytes());
     });
 }
@@ -2859,7 +2898,7 @@ fn a_reader_who_may_not_write_has_no_compare_cell() {
     assert!(compare.aria.disabled == Some(true) && !compare.aria.active_descendant);
     cx.simulate_key_down("forge-refs-list", "enter");
     cx.run_until_parked();
-    view.read(|forge| assert!(forge.form.is_none(), "no draft for a reader"));
+    view.read(|forge| assert!(forge.forms.is_empty(), "no draft for a reader"));
 }
 
 #[test]

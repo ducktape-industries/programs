@@ -358,8 +358,8 @@ pub(crate) fn overview(
             ladder,
             "forge-repos-search",
         ));
-    if let Some(form) = &forge.new_repo {
-        column = column.child(dialog(form, cx, theme, ladder));
+    if let Some(form) = forge.repo_form() {
+        column = column.child(dialog(form, forge.sending(form.sent), cx, theme, ladder));
     }
     column = column.child(pending(forge, "repos", theme));
     let body = match body {
@@ -685,12 +685,13 @@ fn header(
 
 fn dialog(
     form: &crate::state::NewRepo,
+    sending: bool,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let typed = cx.listener(|forge, _: &wire::TextChange, _, cx| {
-        if let Some(form) = &mut forge.new_repo {
+        if let Some(form) = forge.repo_form_mut() {
             form.error.clear();
         }
         cx.notify();
@@ -706,7 +707,7 @@ fn dialog(
             (id("forge-new-repo-sha1"), "SHA-1".into()),
         ],
         cx.processor(|forge, picked: usize, _, cx| {
-            if let Some(form) = &mut forge.new_repo {
+            if let Some(form) = forge.repo_form_mut() {
                 form.sha1 = picked == 1;
             }
             cx.notify();
@@ -766,6 +767,7 @@ fn dialog(
                             .bg(theme.background)
                             .text_color(theme.foreground)
                             .placeholder(words::NAME_RULE)
+                            .disabled(sending)
                             .on_change(typed)
                             .on_submit(cx.listener(|forge, _: &(), _, cx| forge.create_repo(cx))),
                         ),
@@ -801,7 +803,8 @@ fn dialog(
             )
             .child(
                 button(id("forge-new-repo-submit"), "Create", ladder, theme, create)
-                    .kind(design::Kind::Primary),
+                    .kind(design::Kind::Primary)
+                    .busy(sending),
             ),
     )
     .into_any_element()

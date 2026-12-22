@@ -1,5 +1,6 @@
 //! A gesture has one owner until release or cancellation; commits carry its starting revision.
 use crate::scene::{Camera, Scene, Selection, between, minus};
+use borsh::{BorshDeserialize, BorshSerialize};
 use sketch::{Action, Area, End, Field, Guard, Kind, Point, Value};
 use std::collections::BTreeMap;
 
@@ -33,7 +34,7 @@ pub fn turned(area: Area, from: i32, start: Point, at: Point) -> i32 {
     (i64::from(from) + by).rem_euclid(360_000) as i32
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, BorshSerialize, BorshDeserialize)]
 pub struct Batch {
     pub actions: Vec<Action>,
     pub guards: Vec<Guard>,

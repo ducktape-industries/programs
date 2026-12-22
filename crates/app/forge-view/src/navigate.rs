@@ -46,7 +46,7 @@ impl Forge {
         if let Some(sheet) = self.sheet {
             return Some(Overlay::Sheet(sheet));
         }
-        if self.new_repo.is_some() {
+        if self.repo_form().is_some() {
             return Some(Overlay::NewRepository);
         }
         let finishing = self.review().is_some_and(|review| review.finishing);
@@ -370,7 +370,7 @@ impl Forge {
                 }
             }
             Menu::Source | Menu::Target => {
-                if let Some(form) = &mut self.form {
+                if let Some(form) = self.change_form_mut() {
                     match menu {
                         Menu::Source => form.from = name,
                         _ => form.into = name,
@@ -527,7 +527,6 @@ impl Forge {
         self.nav.dock = None;
         self.layout.dock_open = false;
         self.closing = None;
-        self.reply.reset("");
         self.moved(cx);
     }
 

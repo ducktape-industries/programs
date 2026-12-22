@@ -114,7 +114,7 @@ fn sheet(
         Overlay::Sheet(Sheet::Grant) => tabs::grant_sheet(forge, cx, ladder, theme),
         Overlay::Sheet(Sheet::Reviewers) => new_change::reviewers_sheet(forge, cx, ladder, theme),
         Overlay::NewRepository => {
-            repos::new_repository(forge.new_repo.as_ref()?, cx, ladder, theme)
+            repos::new_repository(forge.repo_form()?, forge, cx, ladder, theme)
         }
         Overlay::FinishReview => review::render(forge, forge.review()?, cx, ladder, theme),
         Overlay::Policy => crate::policies::sheet(forge, cx, ladder, theme)?,

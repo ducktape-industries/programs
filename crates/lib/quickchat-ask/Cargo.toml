@@ -7,3 +7,5 @@ edition.workspace = true
 view = { path = "../../sdk/view" }
 quickchat = { path = "../../app/quickchat" }
 conversations = { path = "../../app/conversations" }
+serde.workspace = true
+borsh.workspace = true

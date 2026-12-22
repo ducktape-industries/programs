@@ -1,5 +1,6 @@
 //! Open at a bounded set of object numbers and cross the gap with the same stream used live.
-use sketch::{Find, Head, Packet, PageRequest, Snapshot, ask};
+use sketch::{Find, Head, Packet, PageRequest, Reason, Snapshot, ask};
+use std::collections::BTreeSet;
 use view::prelude::*;
 
 pub struct Refresh {
@@ -58,6 +59,62 @@ pub async fn refresh(
     }))
 }
 
+/// One change, whole.
+pub async fn change(host: Host, board: u64, number: u64) -> Result<Vec<Packet>, Error> {
+    host.query_all(|after| ask::Changes {
+        board,
+        since: number - 1,
+        through: number,
+        newest: false,
+        details: true,
+        page: PageRequest { after, limit: None },
+    })
+    .await
+}
+
+/// The newest change of `account` still standing that is not in `but`.
+pub async fn standing(
+    host: Host,
+    board: u64,
+    account: u64,
+    through: u64,
+    but: BTreeSet<u64>,
+) -> Result<Option<u64>, Error> {
+    let mut seen = BTreeSet::new();
+    let mut after = None;
+    loop {
+        let page = host
+            .query(ask::Changes {
+                board,
+                since: 0,
+                through,
+                newest: true,
+                details: false,
+                page: PageRequest { after, limit: None },
+            })
+            .await?;
+        for change in page.items.into_iter().map(|p| p.change) {
+            if change.by != account {
+                continue;
+            }
+            let (number, stands) = match change.reason {
+                Reason::Edit => (change.number, true),
+                Reason::Redo(n) => (n, true),
+                Reason::Undo(n) => (n, false),
+            };
+            let newest_word = seen.insert(number);
+            let found = newest_word && stands && !but.contains(&number);
+            if found {
+                return Ok(Some(number));
+            }
+        }
+        if page.next.is_none() {
+            return Ok(None);
+        }
+        after = page.next;
+    }
+}
+
 use crate::{
     Panel, Sketches,
     scene::{between, enclose},
@@ -108,18 +165,7 @@ impl Sketches {
             cx.notify();
             return;
         }
-        let host = cx.host();
-        let work = async move {
-            host.query_all(|after| ask::Changes {
-                board,
-                since: n - 1,
-                through: n,
-                newest: false,
-                details: true,
-                page: PageRequest { after, limit: None },
-            })
-            .await
-        };
+        let work = change(cx.host(), board, n);
         self.editor.jump = Some(cx.land(work, move |v, result, cx| {
             let e = &mut v.editor;
             e.jump = None;

@@ -40,6 +40,13 @@ comment anchors remain separate from the document body.
   snapshot keeps navigation and drafts, never wire records. `select.rs` reads
   the screens' facts out of it. Closed and merged changes compare and list commits by the retained
   endpoint OIDs returned by forge, never by refs that can be deleted or reused.
+- `drafts.rs`: what the reader wrote and no block has carried. A change form, a
+  review and a reply stand under the account that wrote them, the repository and
+  the change (none for a new one), a new repository under its account; opening
+  one takes up what was left there. A draft goes when its op is applied, less
+  what was written since it was sent; refused, it stays with its words. Cancel
+  drops one that is not out, and only puts by one that is. A refusal whose
+  screen is not drawn is said in the notice (`Forge::draws`).
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.
 - `navigate.rs`, `actions.rs`, `review.rs`, `tree.rs`: what an event changes.

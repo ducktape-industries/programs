@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages::{BlockEdit, Listed, PageId, Place};
-use view::methods::{ChainTx, Submit, Submitted, TxAsk, TxRef};
+use view::methods::{Submit, Submitted};
 use view::pictures::{picture_in_chunks, read_blob};
 use view::prelude::*;
 
@@ -126,19 +126,6 @@ pub(crate) async fn edit(
 ) -> Result<Submitted, Error> {
     let op = pages::Op::Edit { page, tag, edits };
     host.ask::<Submit<pages::Pages>>(op).await
-}
-
-pub(crate) async fn landed(host: Host, frame: [u8; 32]) -> Result<Option<bool>, Error> {
-    let located = host
-        .ask::<ChainTx>(TxAsk {
-            tx: TxRef::Hash(frame),
-            most: 1,
-        })
-        .await?;
-    Ok(located.map(|located| {
-        let outcome = located.tx.receipt.map(|receipt| receipt.outcome);
-        matches!(outcome, Some(view::methods::Outcome::Applied { .. }))
-    }))
 }
 
 pub(crate) async fn random(host: Host) -> Result<u64, Error> {

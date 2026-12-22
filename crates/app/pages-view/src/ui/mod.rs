@@ -6,7 +6,8 @@ use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
 
 use crate::store::Found;
-use crate::{Cx, Kit, Pages, Saving, Side, more, words};
+use crate::unsent::Saving;
+use crate::{Cx, Kit, Pages, Side, more, words};
 
 pub(crate) mod blocks;
 pub(crate) mod contents;
@@ -219,7 +220,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element();
     };
     let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
-    let state = match &view.saving {
+    let state = match &doc.saving {
         Saving::Saved => words::SAVED.to_owned(),
         Saving::Edited => words::EDITED.to_owned(),
         Saving::Sending => words::SAVING.to_owned(),
@@ -247,7 +248,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         )
     });
     design::page_header("pages-head", title, &k.ladder, &theme)
-        .state(match view.saving {
+        .state(match doc.saving {
             Saving::Sending => design::waiting("pages-saving", state, &theme).into_any_element(),
             _ => design::quiet(state, &theme).into_any_element(),
         })

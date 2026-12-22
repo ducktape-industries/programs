@@ -1,9 +1,7 @@
-//! The open page against the pages program: follows the session, links, the program and the
-//! chain's heads; lists each place's pages, opens and makes them, sends what the page shows as one
-//! edit at a time, and hears what lands on it.
-use pages::{Event, PageId, Place, Since};
-use view::Pushed;
-use view::methods::{ChainHeads, Submitted};
+//! The open page against the pages program: follows the session, links and the program; lists each
+//! place's pages, opens, makes and removes them. What is typed in them is `unsent.rs`.
+use pages::{PageId, Place};
+use view::methods::Submitted;
 use view::prelude::*;
 use view::wire::{Mark, TextMark, TextRange};
 
@@ -12,8 +10,7 @@ use crate::doc::Doc;
 use crate::edit::{Landing, Target};
 use crate::inline::Inline;
 use crate::store::{self, Found};
-use crate::sync::Sync;
-use crate::{Making, Pages, Saving, words};
+use crate::{Pages, words};
 
 impl Pages {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
@@ -45,14 +42,6 @@ impl Pages {
             Ok(ask) => view.create_asked(ask, cx),
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the host's create asks", &refused),
-        })
-        .detach();
-        cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => {
-                view.make_head(head.height, cx);
-                view.head(head.height, cx)
-            }
-            Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
         cx.follow::<Changes<pages::Pages>>((), |view, change, cx| match change {
@@ -97,6 +86,7 @@ impl Pages {
             .detach();
         }
         self.read_tree(cx);
+        self.reseat(cx);
         self.read_discussion(cx);
         self.read_cursor(cx);
         cx.notify();
@@ -204,35 +194,6 @@ impl Pages {
             )),
             Err(refusal) => Loadable::Failed(refusal),
         })
-    }
-
-    fn stand_page_row(&mut self, cx: &mut Context<Self>) {
-        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
-            self.page_row = None;
-            return;
-        };
-        let standing =
-            (self.page_row.as_ref()).is_some_and(|held| held.asks(pages::ask::Page { page }));
-        if standing {
-            return;
-        }
-        let row = cx.watch(
-            pages::ask::Page { page },
-            move |view, pushed, cx| match pushed {
-                Pushed::Answer(row) => {
-                    let held = view.doc.as_ref().filter(|doc| doc.page.id == page);
-                    let moved = held
-                        .zip(row)
-                        .is_some_and(|(doc, row)| row.seq > doc.sync.seq);
-                    if moved {
-                        view.pages_moved(cx);
-                    }
-                }
-                Pushed::Refused(refusal) => cx.log_refused("the page", &refusal),
-                Pushed::Moved | Pushed::Ended(_) => view.pages_moved(cx),
-            },
-        );
-        self.page_row = Some(row);
     }
 
     pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
@@ -366,18 +327,22 @@ impl Pages {
             return;
         }
         self.leave_page(cx);
-        self.reading = Some(page);
+        let left = self.take_left(page);
+        self.reading = left.is_none().then_some(page);
         self.removing = false;
         self.menu = None;
         self.page_menu = None;
         self.selected.clear();
         self.talk = Default::default();
         self.history = Default::default();
-        self.read_page(page, cx);
+        match left {
+            Some(doc) => self.show(doc, cx),
+            None => self.fetch(page, cx),
+        }
         cx.notify();
     }
 
-    fn read_page(&mut self, page: PageId, cx: &mut Context<Self>) {
+    fn fetch(&mut self, page: PageId, cx: &mut Context<Self>) {
         let host = cx.host();
         let read = async move {
             let opened = store::open(host.clone(), page).await?;
@@ -385,14 +350,16 @@ impl Pages {
             Ok::<_, Error>(opened.map(|opened| (opened, seed)))
         };
         cx.land(read, move |view, read, cx| {
-            let wanted = (view.reading == Some(page))
-                | view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
-            if !wanted {
+            if view.reading != Some(page) {
                 return;
             }
             view.reading = None;
             match read {
-                Ok(Some(((row, sync), seed))) => view.opened(row, sync, seed, cx),
+                Ok(Some(((row, sync), seed))) => {
+                    let read = Doc::of(row, sync, seed >> 1);
+                    let doc = view.take_left(page).unwrap_or(read);
+                    view.show(doc, cx)
+                }
                 Ok(None) => view.note = Some(words::GONE.into()),
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
@@ -402,9 +369,8 @@ impl Pages {
     }
 
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
-        self.save(cx);
         self.leave_page(cx);
-        self.doc = None;
+        self.put_by(cx);
         self.removing = false;
         self.kept = None;
         self.visits.replaces();
@@ -414,31 +380,38 @@ impl Pages {
         self.side = crate::Side::None;
         self.talk = Default::default();
         self.history = Default::default();
-        self.page_row = None;
+        self.stand_pages(cx);
         self.cursor = None;
         cx.notify();
     }
 
-    fn show(&mut self, doc: Doc, cx: &mut Context<Self>) {
+    fn show(&mut self, mut doc: Doc, cx: &mut Context<Self>) {
         let page = doc.page.id;
         let landing = (self.landing).take_if(|landing| landing.target.page() == page);
         if let Some(landing) = landing {
             self.landed(landing);
         }
-        self.kept = Some(doc.page.id);
-        self.unfold_to(doc.page.id);
-        self.focus = doc.rows.first().map(|row| row.id);
+        self.put_by(cx);
+        doc.by = doc.by.or(self.me);
         self.doc = Some(doc);
-        self.saving = Saving::Saved;
-        self.read_discussion(cx);
-        self.read_cursor(cx);
-        self.stand_page_row(cx);
+        self.stands(cx);
         if self.side == crate::Side::History {
             self.open_history(cx);
         }
         if let Some(landing) = landing {
             self.arrive(landing.target, cx);
         }
+    }
+
+    pub(crate) fn stands(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let page = doc.page.id;
+        self.kept = Some(page);
+        self.focus = doc.rows.first().map(|row| row.id);
+        self.unfold_to(page);
+        self.read_discussion(cx);
+        self.read_cursor(cx);
+        self.stand_pages(cx);
     }
 
     pub(crate) fn may_remove(&self) -> bool {
@@ -459,7 +432,10 @@ impl Pages {
         cx.land(removed, move |view, removed, cx| {
             match removed {
                 Ok(Submitted::Applied { .. }) => {
-                    if view.doc.as_ref().is_some_and(|doc| doc.page.id == page) {
+                    let open = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
+                    view.forget(page);
+                    view.stand_pages(cx);
+                    if open {
                         view.close(cx);
                     }
                     view.note = Some(words::PAGE_DELETED.into());
@@ -512,7 +488,9 @@ impl Pages {
         };
         cx.land(made, move |view, made, cx| {
             match made {
-                Ok((page, answer)) => view.make_submitted(page, parent.zip(after), answer, asked),
+                Ok((page, answer)) => {
+                    view.make_answered(page, parent.zip(after), answer, asked, cx)
+                }
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
@@ -520,66 +498,34 @@ impl Pages {
         .detach();
     }
 
-    fn make_submitted(
+    fn make_answered(
         &mut self,
         page: PageId,
         link: Option<(PageId, u64)>,
         answer: Submitted,
         asked: Option<view::create::Asked>,
+        cx: &mut Context<Self>,
     ) {
         match answer {
-            Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until } => {
-                self.making = Some(Making {
-                    page,
-                    link,
-                    frame: (frame, until),
-                    asked,
-                });
-            }
-            Submitted::Refused { refusal, .. } => self.note = Some(design::sentence(&refusal)),
-        }
-    }
-
-    fn make_head(&mut self, height: u64, cx: &mut Context<Self>) {
-        let Some(frame) = self.making.as_ref().map(|making| making.frame) else {
-            return;
-        };
-        let read = store::landed(cx.host(), frame.0);
-        cx.land(read, move |view, landed, cx| {
-            let Ok(landed) = landed else { return };
-            let this_make = view.making.as_ref().filter(|making| making.frame == frame);
-            let Some(made) = this_make.map(|making| making.made(landed, height)) else {
+            Submitted::Applied { .. } => {}
+            Submitted::InDoubt { .. } => {
+                self.note = Some(words::MAKE_IN_DOUBT.into());
                 return;
-            };
-            match made {
-                Made::Waiting => return,
-                Made::Landed => {
-                    let Some(making) = view.making.take() else {
-                        return;
-                    };
-                    let Making {
-                        page, link, asked, ..
-                    } = making;
-                    if let Some(asked) = asked {
-                        asked.made(page.to_string());
-                    }
-                    if let Some((parent, after)) = link {
-                        view.file_under(page, parent, cx);
-                        view.link_page(parent, after, page, cx);
-                    }
-                    match link.is_some() {
-                        true => view.go(Target::Page(page), cx),
-                        false => view.open(page, cx),
-                    }
-                }
-                Made::Lost => {
-                    view.making = None;
-                    view.note = Some(words::NOT_MADE.into());
-                }
             }
-            cx.notify();
-        })
-        .detach();
+            Submitted::Refused { refusal, .. } => {
+                self.note = Some(design::sentence(&refusal));
+                return;
+            }
+        }
+        if let Some(asked) = asked {
+            asked.made(page.to_string());
+        }
+        let Some((parent, after)) = link else {
+            return self.open(page, cx);
+        };
+        self.file_under(page, parent, cx);
+        self.link_page(parent, after, page, cx);
+        self.go(Target::Page(page), cx);
     }
 
     fn link_page(&mut self, parent: PageId, after: u64, page: PageId, cx: &mut Context<Self>) {
@@ -602,214 +548,7 @@ impl Pages {
             row.field = field;
             row.asked = None;
         }
-        self.save(cx);
-    }
-
-    pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
-        self.saving = Saving::Edited;
-        self.save(cx);
-    }
-
-    pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &mut self.doc else { return };
-        if doc.sync.flight.is_some() {
-            self.saving = Saving::Sending;
-            return;
-        }
-        doc.next += 1;
-        let tag = doc.next;
-        let Some(edits) = doc.send(tag) else {
-            self.saving = Saving::Saved;
-            return;
-        };
-        self.saving = Saving::Sending;
-        let page = doc.page.id;
-        let send = store::edit(cx.host(), page, tag, edits);
-        cx.land(send, move |view, answer, cx| {
-            let Some(doc) = view.doc.as_mut().filter(|doc| doc.page.id == page) else {
-                return;
-            };
-            let Some(flight) = doc.sync.flight.as_mut().filter(|flight| flight.tag == tag) else {
-                return;
-            };
-            match answer {
-                Ok(
-                    Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until },
-                ) => {
-                    flight.frame = Some((frame, until));
-                }
-                Ok(Submitted::Refused {
-                    frame,
-                    until,
-                    refusal,
-                }) => {
-                    flight.frame = Some((frame, until));
-                    view.saving = Saving::Refused(design::sentence(&refusal));
-                }
-                Err(refusal) => {
-                    let why = design::sentence(&refusal);
-                    return view.settled(page, Ended::Refused(why), cx);
-                }
-            }
-            view.pages_moved(cx);
-            cx.notify();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    fn opened(&mut self, row: pages::Page, sync: Sync, seed: u64, cx: &mut Context<Self>) {
-        self.stale = false;
-        let Some(doc) = self.doc.as_mut().filter(|doc| doc.page.id == row.id) else {
-            return self.show(Doc::of(row, sync, seed >> 1), cx);
-        };
-        let commands = doc.reread(row, sync);
-        self.pending.extend(commands);
-        self.save(cx);
-    }
-
-    fn read_again(&mut self, page: PageId, cx: &mut Context<Self>) {
-        let flying = self
-            .doc
-            .as_ref()
-            .is_some_and(|doc| doc.sync.flight.is_some());
-        self.stale = flying;
-        if !flying {
-            self.read_page(page, cx);
-        }
-    }
-
-    pub(crate) fn pages_moved(&mut self, cx: &mut Context<Self>) {
-        if self.doc.is_some() {
-            self.read_cursor(cx);
-            let follows_history =
-                (self.side == crate::Side::History) | self.history.since.is_some();
-            if follows_history {
-                self.history_moved(cx);
-            }
-        }
-        let Some(doc) = &self.doc else {
-            return;
-        };
-        if self.stale {
-            return;
-        }
-        let (page, after) = (doc.page.id, doc.sync.seq);
-        let read = store::since(cx.host(), page, after);
-        cx.land(read, move |view, since, cx| match since {
-            Ok(Since::Events { events, more }) => view.heard(page, events, more, cx),
-            Ok(Since::Behind { .. }) => view.read_again(page, cx),
-            Err(refusal) => cx.log_refused("the page's edits", &refusal),
-        })
-        .detach();
-    }
-
-    fn heard(&mut self, page: PageId, events: Vec<Event>, more: bool, cx: &mut Context<Self>) {
-        let me = self.me;
-        let Some(doc) = self.doc.as_mut().filter(|doc| doc.page.id == page) else {
-            return;
-        };
-        for event in &events {
-            if event.seq <= doc.sync.seq {
-                continue;
-            }
-            if event.seq != doc.sync.seq + 1 {
-                return self.read_again(page, cx);
-            }
-            match doc.hear(event, me) {
-                Ok(commands) => self.pending.extend(commands),
-                Err(_) => return self.read_again(page, cx),
-            }
-        }
-        let flying = doc.sync.flight.is_some();
-        if more {
-            self.pages_moved(cx);
-        }
-        if !flying {
-            self.save(cx);
-        }
-        cx.notify();
-    }
-
-    fn head(&mut self, height: u64, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let Some((frame, until)) = doc.sync.flight.as_ref().and_then(|flight| flight.frame) else {
-            return;
-        };
-        let page = doc.page.id;
-        let read = store::landed(cx.host(), frame);
-        cx.land(read, move |view, landed, cx| {
-            let Ok(landed) = landed else { return };
-            let Some(doc) = view.doc.as_ref().filter(|doc| doc.page.id == page) else {
-                return;
-            };
-            let ours = doc
-                .sync
-                .flight
-                .as_ref()
-                .is_some_and(|flight| flight.frame == Some((frame, until)));
-            let lapsed = landed.is_none() & (height > until);
-            let ended = match (ours, landed) {
-                (true, Some(true)) => Ended::Landed,
-                (true, Some(false)) => Ended::Refused(words::NOT_SAVED.into()),
-                (true, None) if lapsed => Ended::Lapsed,
-                _ => return,
-            };
-            view.settled(page, ended, cx);
-        })
-        .detach();
-    }
-
-    fn settled(&mut self, page: PageId, ended: Ended, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc.as_mut().filter(|doc| doc.page.id == page) else {
-            return;
-        };
-        let landed = matches!(ended, Ended::Landed);
-        if !landed {
-            doc.sync.lost();
-        }
-        if let Ended::Refused(why) = &ended {
-            self.saving = Saving::Refused(why.clone());
-        }
-        match (self.stale, ended) {
-            (true, _) => self.read_page(page, cx),
-            (false, Ended::Landed) => self.pages_moved(cx),
-            (false, Ended::Lapsed) => self.save(cx),
-            (false, Ended::Refused(_)) => {}
-        }
-        cx.notify();
-    }
-}
-
-/// How the edit in flight ended.
-enum Ended {
-    /// A block carries it: its event is in the feed.
-    Landed,
-    /// It was refused, so what it held is sent again with the next edit.
-    Refused(String),
-    /// No block carried it by its last height.
-    Lapsed,
-}
-
-/// How a page being made ended, as far as the chain says.
-enum Made {
-    /// A block carries it: the page reads from now on.
-    Landed,
-    /// A block refused it, or none carried it by its last height.
-    Lost,
-    /// No block carries it yet, and one still may.
-    Waiting,
-}
-
-impl Making {
-    fn made(&self, landed: Option<bool>, height: u64) -> Made {
-        let lapsed = height > self.frame.1;
-        match landed {
-            Some(true) => Made::Landed,
-            Some(false) => Made::Lost,
-            None if lapsed => Made::Lost,
-            None => Made::Waiting,
-        }
+        self.edited(cx);
     }
 }
 
@@ -852,14 +591,13 @@ mod tests {
     use std::rc::Rc;
 
     use pages::{PageId, PageResponse, Place, Query, Reply};
-    use view::methods::{
-        ChainHeads, ChainTx, Head, HostRandom, Located, Outcome, Receipt, Submit, Submitted, Tx,
-    };
+    use view::methods::{HostRandom, Submit, Submitted};
     use view::prelude::*;
     use view::testing::TestAppContext;
 
     use crate::{Pages, Side, words};
 
+    mod left;
     mod message_links;
 
     const FRAME: [u8; 32] = [9; 32];
@@ -898,34 +636,6 @@ mod tests {
         }
     }
 
-    fn carried() -> Located {
-        let receipt = Receipt {
-            program: pages::PROGRAM.to_owned(),
-            outcome: Outcome::Applied { output: Vec::new() },
-            events: Vec::new(),
-            nested: Vec::new(),
-        };
-        let tx = Tx {
-            hash: FRAME,
-            receipt: Some(receipt),
-            ..Tx::default()
-        };
-        Located {
-            height: 3,
-            position: 0,
-            time: 0,
-            tx,
-        }
-    }
-
-    fn head(height: u64) -> Head {
-        Head {
-            height,
-            time: 0,
-            id: [0; 32],
-        }
-    }
-
     fn answer(cx: &TestAppContext, landed: Rc<Cell<bool>>) {
         let host = cx.host();
         host.never::<view::methods::Query<identity::Identity>>();
@@ -940,14 +650,12 @@ mod tests {
                 output: Vec::new(),
             })
         });
-        let made = landed.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
-            Query::Page { page } => Ok(Reply::Page(made.get().then(|| made_page(page)))),
+            Query::Page { page } => Ok(Reply::Page(landed.get().then(|| made_page(page)))),
             Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
             Query::Placed { .. } => Ok(Reply::Pages(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
-        host.handle::<ChainTx>(move |_| Ok(landed.get().then(carried)));
     }
 
     fn shown(cx: &mut TestAppContext, pages: &Entity<Pages>) -> (Option<String>, Option<u64>) {
@@ -957,16 +665,14 @@ mod tests {
     }
 
     #[test]
-    fn a_made_page_opens_once_a_block_carries_it_and_never_reads_as_gone() {
+    fn a_made_page_opens_once_the_program_made_it_and_never_reads_as_gone() {
         let mut cx = TestAppContext::new();
         let landed = Rc::new(Cell::new(false));
         answer(&cx, landed.clone());
-        let heads = cx.host().stream::<ChainHeads>();
+        cx.host().never::<Submit<pages::Pages>>();
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
-        cx.run_until_parked();
-        heads.send(head(3));
         cx.run_until_parked();
         let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
         let read_the_page = asked
@@ -974,28 +680,41 @@ mod tests {
             .any(|query| matches!(query, Query::Page { .. }));
         assert!(!read_the_page);
         assert_eq!(shown(&mut cx, &pages), (None, None));
+        answer(&cx, landed.clone());
         landed.set(true);
-        heads.send(head(4));
+        cx.host().answer_held::<Submit<pages::Pages>>();
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(7)));
     }
 
     #[test]
-    fn a_made_page_no_block_carried_by_its_last_height_says_so_and_opens_nothing() {
-        let mut cx = TestAppContext::new();
-        answer(&cx, Rc::new(Cell::new(false)));
-        let heads = cx.host().stream::<ChainHeads>();
-        let pages = cx.open::<Pages>();
-        cx.run_until_parked();
-        cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
-        cx.run_until_parked();
-        heads.send(head(UNTIL));
-        cx.run_until_parked();
-        assert_eq!(shown(&mut cx, &pages), (None, None));
-        heads.send(head(UNTIL + 1));
-        cx.run_until_parked();
-        let lost = Some(words::NOT_MADE.to_owned());
-        assert_eq!(shown(&mut cx, &pages), (lost, None));
+    fn a_page_the_program_would_not_make_says_why_and_opens_nothing() {
+        let refused = Submitted::Refused {
+            frame: FRAME,
+            until: UNTIL,
+            refusal: view::host::Error::new("unauthorized", "a home page is its account's to make"),
+        };
+        let in_doubt = Submitted::InDoubt {
+            frame: FRAME,
+            until: UNTIL,
+        };
+        let cases = [
+            (refused, "a home page is its account's to make"),
+            (in_doubt, words::MAKE_IN_DOUBT),
+        ];
+        for (answered, said) in cases {
+            let mut cx = TestAppContext::new();
+            answer(&cx, Rc::new(Cell::new(false)));
+            cx.host()
+                .handle::<Submit<pages::Pages>>(move |_| Ok(answered.clone()));
+            let pages = cx.open::<Pages>();
+            cx.run_until_parked();
+            cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
+            cx.run_until_parked();
+            let (note, open) = shown(&mut cx, &pages);
+            let note = note.expect("the refusal is said");
+            assert_eq!((note.trim_end_matches('.'), open), (said, None));
+        }
     }
 
     #[test]
@@ -1100,6 +819,10 @@ mod tests {
             ],
         };
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Page { page } => Ok(Reply::Page(Some(pages::Page {
+                seq: 1,
+                ..made_page(page)
+            }))),
             Query::Since { .. } => Ok(Reply::Since(pages::Since::Events {
                 events: vec![wrapped.clone()],
                 more: false,
@@ -1118,7 +841,7 @@ mod tests {
             view.me = Some(15);
             let sync = crate::sync::Sync::of(3, 0, crate::sync::Tree::of(blocks));
             view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
-            view.pages_moved(cx);
+            view.stand_pages(cx);
         });
         cx.run_until_parked();
         let shown = cx.update(&pages, |view, _, _| {

@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::prelude::*;
 
-use forge::{CommitInfo, LineComment, Query, Reply, Revision, Side, Verdict};
+use crate::drafts::DraftKey;
+use forge::{CommitInfo, LineComment, Query, Reply, ReviewDraft, Revision, Side, Verdict};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Talk {
@@ -31,12 +32,16 @@ pub struct Forge {
     pub(crate) search: TextField,
     pub(crate) change_search: TextField,
     pub(crate) tree_search: TextField,
-    pub(crate) reviews: BTreeMap<String, ReviewSession>,
+    #[serde(default)]
+    pub(crate) reviews: BTreeMap<DraftKey, ReviewSession>,
     pub(crate) viewed: BTreeSet<String>,
-    pub(crate) new_repo: Option<NewRepo>,
-    pub(crate) form: Option<ChangeForm>,
+    #[serde(default)]
+    pub(crate) new_repos: BTreeMap<Option<u64>, NewRepo>,
+    #[serde(default)]
+    pub(crate) forms: BTreeMap<DraftKey, ChangeForm>,
     pub(crate) repo_settings: Option<SettingsForm>,
-    pub(crate) reply: TextField,
+    #[serde(default)]
+    pub(crate) replies: BTreeMap<DraftKey, TextField>,
     pub(crate) notice: String,
     #[serde(skip)]
     pub(crate) copied: Option<String>,
@@ -490,6 +495,16 @@ impl ReviewSession {
             })
             .collect()
     }
+    pub fn emptied_by(&mut self, sent: &ReviewDraft) -> bool {
+        let written = self.line_comments();
+        let mut written = written.iter();
+        (self.comments)
+            .retain(|_| (written.next()).is_none_or(|line| !sent.comments.contains(line)));
+        if self.body.text() == sent.body {
+            self.body.reset("");
+        }
+        self.comments.is_empty() & self.open.is_none() & self.body.is_blank()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -532,7 +547,6 @@ pub(crate) fn verdict_verb(verdict: Verdict) -> &'static str {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct ChangeForm {
-    /// the repository it was opened in, the only one that shows it
     pub repo: String,
     /// `Some(n)` edits that change instead of opening a new one
     pub edit: Option<u64>,
@@ -543,6 +557,12 @@ pub(crate) struct ChangeForm {
     pub body: TextField,
     pub reviewers: Vec<forge::Principal>,
     pub error: String,
+    /// the op it went out as, until that is answered
+    #[serde(skip)]
+    pub sent: Option<u64>,
+    /// closed while it was out: opening it again takes it up
+    #[serde(default)]
+    pub away: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -551,6 +571,12 @@ pub(crate) struct NewRepo {
     /// SHA-256 unless SHA-1 is picked (to push an existing git project)
     pub sha1: bool,
     pub error: String,
+    /// the op it went out as, until that is answered
+    #[serde(skip)]
+    pub sent: Option<u64>,
+    /// closed while it was out: opening it again takes it up
+    #[serde(default)]
+    pub away: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

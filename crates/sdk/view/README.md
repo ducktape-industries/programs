@@ -855,7 +855,8 @@ starts follows the host after a redeploy. The snapshot is the view's own serde
 as named MessagePack (`src/snapshot.rs`), taken whenever the host asks,
 mid-work too: a `Task` does not cross, so `attach` asks again for what the
 state says it wants (`Loadable` snapshots a read in flight as one to read
-again), and a mark that a write is in flight is `#[serde(skip)]`. Derive `Default`/`Serialize`/`Deserialize`
+again), and a task or a mark that only spins is `#[serde(skip)]`. What a person typed or drew is the
+view's until the chain has it (What a person wrote, below). Derive `Default`/`Serialize`/`Deserialize`
 and keep `Task`s out of the state (`Loadable` does). A program's type that
 derives only borsh goes in the state as its bytes:
 `#[serde(with = "view::borsh_bytes")]` on the field
@@ -863,6 +864,27 @@ derives only borsh goes in the state as its bytes:
 launch or another network starts the view from `new`, so what must outlive the instance (a fold, a
 way picked, a size set) goes in the store, read in `attach` and written as it changes (Keeping
 things on the device).
+
+### What a person wrote
+
+An edit the chain has not answered belongs to what it edits, never to what is on screen. Another
+page, a closed sheet, a new account or a new instance of the view changes what is shown; none of
+them may drop the words or the reason they were refused.
+
+- Key an unsent edit by the account that wrote it and the thing it edits, and address every answer
+  by that key. Leaving puts the edit by under its key; coming back takes it up again.
+- A draft goes when its op is `Applied`, not when it is sent. Refused, it stays with the reason
+  beside it, and where the thing is not on screen the reason is said on what is.
+- An op in doubt ends too. At the first block past its `until` none can carry it any more: read
+  whether it landed, and if it did not, say so as a refusal, with the words kept. A read that would
+  tell how an op ended and fails is said the same way. The next save reads again, then sends.
+- The snapshot carries the unsent edits. An op whose answer the last instance never heard goes
+  again under the same request id or tag, whole and unchanged, so the program answers it once.
+- An edit is sent only while the account that wrote it is seated.
+
+`pages-view` (`src/unsent.rs`), `sketch-view` (`src/keep.rs`) and `quickchat-ask` do this for pages,
+boards and a question to an agent, `forge-view` (`src/drafts.rs`) for its forms, reviews and
+replies. A test for it types, sends, types again, leaves, and only then lets the host answer.
 
 ## Child entities
 

@@ -1,0 +1,585 @@
+//! Each page's edits until the program has answered for them, whether the page is open or was left:
+//! one edit out at a time, what was typed after it sent next, a refusal said wherever the reader is
+//! by then, and what is unsent carried into the view's next instance.
+use std::collections::{BTreeMap, BTreeSet};
+
+use borsh::{BorshDeserialize, BorshSerialize};
+use pages::{Event, PageId, Since};
+use view::Pushed;
+use view::methods::{Call, ChainHeads, Held, HeldEnd, OpHeld, Submitted};
+use view::prelude::*;
+
+use crate::blocks;
+use crate::doc::Doc;
+use crate::store;
+use crate::sync::{Sync, Teller, Tree};
+use crate::{Pages, words};
+
+/// How a page stands against the program: all landed, edited, an edit in flight, refused.
+#[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
+pub(crate) enum Saving {
+    #[default]
+    Saved,
+    Edited,
+    Sending,
+    Refused(String),
+}
+
+/// Whose page it is: the account that writes in it, and the page.
+pub(crate) type Key = (Option<u64>, PageId);
+
+/// The pages that left the screen before the program answered for all that was typed in them.
+pub(crate) type Left = BTreeMap<Key, Doc>;
+
+/// An unsent page as the view's next instance takes it over.
+#[derive(BorshSerialize, BorshDeserialize)]
+struct Kept {
+    by: Option<u64>,
+    page: pages::Page,
+    next: u64,
+    saving: Saving,
+    stale: bool,
+    sync: Sync,
+    shown: Tree,
+}
+
+impl Kept {
+    fn of(doc: &Doc) -> Option<Kept> {
+        let unsent = doc.saving != Saving::Saved;
+        unsent.then(|| Kept {
+            by: doc.by,
+            page: doc.page.clone(),
+            next: doc.next,
+            saving: doc.saving.clone(),
+            stale: doc.stale,
+            sync: doc.sync.clone(),
+            shown: Tree::shown(&blocks::wanted(&doc.rows)),
+        })
+    }
+
+    fn doc(self) -> Doc {
+        let mut sync = self.sync;
+        if let Some(flight) = &mut sync.flight {
+            flight.teller = match flight.teller {
+                Teller::Submit | Teller::Outbox | Teller::Feed => Teller::Outbox,
+                told => told,
+            };
+        }
+        let flying = sync.flight.is_some();
+        let mut doc = Doc::of(self.page, sync, self.next);
+        doc.rows = blocks::rows_of(&self.shown);
+        doc.by = self.by;
+        doc.saving = self.saving;
+        doc.stale = self.stale & flying;
+        doc
+    }
+}
+
+pub(crate) mod kept_open {
+    use serde::{Deserializer, Serializer};
+
+    use super::{Doc, Kept};
+
+    pub(crate) fn serialize<S: Serializer>(doc: &Option<Doc>, s: S) -> Result<S::Ok, S::Error> {
+        view::borsh_bytes::serialize(&doc.as_ref().and_then(Kept::of), s)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Doc>, D::Error> {
+        let kept: Option<Kept> = view::borsh_bytes::deserialize(d)?;
+        Ok(kept.map(Kept::doc))
+    }
+}
+
+pub(crate) mod kept_left {
+    use serde::{Deserializer, Serializer};
+
+    use super::{Kept, Left};
+
+    pub(crate) fn serialize<S: Serializer>(left: &Left, s: S) -> Result<S::Ok, S::Error> {
+        let kept: Vec<Kept> = left.values().filter_map(Kept::of).collect();
+        view::borsh_bytes::serialize(&kept, s)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Left, D::Error> {
+        let kept: Vec<Kept> = view::borsh_bytes::deserialize(d)?;
+        let docs = kept.into_iter().map(Kept::doc);
+        Ok(docs.map(|doc| (doc.key(), doc)).collect())
+    }
+}
+
+impl Pages {
+    fn held(&mut self, key: Key) -> Option<&mut Doc> {
+        match self.doc.as_mut().filter(|doc| doc.key() == key) {
+            Some(open) => Some(open),
+            None => self.left.get_mut(&key),
+        }
+    }
+
+    fn is_open(&self, key: Key) -> bool {
+        self.doc.as_ref().is_some_and(|doc| doc.key() == key)
+    }
+
+    fn held_keys(&self) -> Vec<Key> {
+        let open = self.doc.as_ref().map(Doc::key);
+        open.into_iter().chain(self.left.keys().copied()).collect()
+    }
+
+    fn open_key(&self) -> Option<Key> {
+        self.doc.as_ref().map(Doc::key)
+    }
+
+    pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
+        if let Some(doc) = &mut self.doc {
+            doc.saving = Saving::Edited;
+        }
+        self.save(cx);
+    }
+
+    pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
+        if let Some(key) = self.open_key() {
+            self.save_page(key, cx);
+        }
+    }
+
+    fn save_page(&mut self, key: Key, cx: &mut Context<Self>) {
+        let seated = key.0 == self.me;
+        let Some(doc) = self.held(key) else { return };
+        let unheard = doc.sync.is_unheard();
+        let next = doc.next_edit(seated);
+        cx.notify();
+        let Some((tag, edits)) = next else {
+            self.let_go(key, cx);
+            if unheard {
+                self.ask_again(key, cx);
+            }
+            return;
+        };
+        let send = store::edit(cx.host(), key.1, tag, edits);
+        cx.land(send, move |view, answer, cx| {
+            view.answered(key, tag, answer, cx)
+        })
+        .detach();
+    }
+
+    fn let_go(&mut self, key: Key, cx: &mut Context<Self>) {
+        let answered = (self.left.get(&key)).is_some_and(|doc| doc.saving == Saving::Saved);
+        if answered {
+            self.left.remove(&key);
+        }
+        self.stand_pages(cx);
+    }
+
+    pub(crate) fn put_by(&mut self, cx: &mut Context<Self>) {
+        self.save(cx);
+        let Some(doc) = self.doc.take() else { return };
+        self.left.insert(doc.key(), doc);
+        self.drop_saved(cx);
+    }
+
+    fn drop_saved(&mut self, cx: &mut Context<Self>) {
+        self.left.retain(|_, doc| doc.saving != Saving::Saved);
+        self.stand_pages(cx);
+    }
+
+    pub(crate) fn take_left(&mut self, page: PageId) -> Option<Doc> {
+        let mut doc = self.left.remove(&(self.me, page))?;
+        doc.reseed();
+        Some(doc)
+    }
+
+    pub(crate) fn forget(&mut self, page: PageId) {
+        self.left.retain(|key, _| key.1 != page);
+        self.doc.take_if(|doc| doc.page.id == page);
+    }
+
+    fn answered(
+        &mut self,
+        key: Key,
+        tag: u64,
+        answer: Result<Submitted, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.held(key) else { return };
+        let Some(flight) = doc.sync.flight.as_mut().filter(|flight| flight.tag == tag) else {
+            return;
+        };
+        cx.notify();
+        let refused = match answer {
+            Ok(Submitted::Applied { .. }) => {
+                flight.teller = Teller::Landed;
+                None
+            }
+            Ok(Submitted::InDoubt { until, .. }) => {
+                flight.teller = Teller::Doubt { until };
+                None
+            }
+            Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => Some(refusal),
+        };
+        if let Some(refusal) = &refused {
+            doc.refused(design::sentence(refusal));
+        }
+        let stale = doc.stale;
+        match (stale, refused) {
+            (true, _) => self.read_again(key, cx),
+            (false, None) => self.catch_up(key, cx),
+            (false, Some(_)) => {}
+        }
+        self.follow_heads(cx);
+        self.say_refused(key);
+    }
+
+    fn follow_heads(&mut self, cx: &mut Context<Self>) {
+        let keys = self.held_keys();
+        let doubts = (keys.into_iter())
+            .any(|key| (self.held(key)).is_some_and(|doc| doc.sync.in_doubt_until().is_some()));
+        match (doubts, &self.heads) {
+            (true, Some(_)) => {}
+            (true, None) => {
+                let heads = cx.follow_then::<ChainHeads>(
+                    (),
+                    |view, head, cx| match head {
+                        Ok(head) => view.block_landed(head.height, cx),
+                        Err(refusal) => cx.log_refused("the chain's heads", &refusal),
+                    },
+                    |view, _, _| view.heads = None,
+                );
+                self.heads = Some(heads);
+            }
+            (false, _) => self.heads = None,
+        }
+    }
+
+    fn block_landed(&mut self, height: u64, cx: &mut Context<Self>) {
+        for key in self.held_keys() {
+            let until = self.held(key).and_then(|doc| doc.sync.in_doubt_until());
+            if until.is_some_and(|until| height > until) {
+                self.ask_the_feed(key, Teller::Lapsed, cx);
+            }
+        }
+        self.follow_heads(cx);
+    }
+
+    fn ask_the_feed(&mut self, key: Key, teller: Teller, cx: &mut Context<Self>) {
+        let Some(doc) = self.held(key) else { return };
+        doc.sync.told(teller);
+        cx.notify();
+        self.read_the_end(key, cx);
+    }
+
+    fn ask_again(&mut self, key: Key, cx: &mut Context<Self>) {
+        let lapsed = (self.held(key)).is_some_and(|doc| doc.sync.told_by(Teller::Lapsed));
+        match lapsed {
+            true => self.ask_the_feed(key, Teller::Feed, cx),
+            false => self.read_the_end(key, cx),
+        }
+    }
+
+    fn read_the_end(&mut self, key: Key, cx: &mut Context<Self>) {
+        let Some(doc) = self.held(key) else { return };
+        doc.sync.set_unheard(false);
+        let stale = std::mem::take(&mut doc.stale);
+        match stale {
+            true => self.read_again(key, cx),
+            false => self.read_on(key, cx),
+        }
+    }
+
+    fn say_refused(&mut self, key: Key) {
+        let elsewhere = (key.0 == self.me) & !self.is_open(key);
+        let Some(doc) = self.left.get(&key).filter(|_| elsewhere) else {
+            return;
+        };
+        if let Saving::Refused(why) = &doc.saving {
+            let title = words::shown_title(&doc.title().unwrap_or_default());
+            self.note = Some(words::left_unsaved(&title, why));
+        }
+    }
+
+    fn catch_up(&mut self, key: Key, cx: &mut Context<Self>) {
+        if self.is_open(key) {
+            self.read_cursor(cx);
+            let follows_history =
+                (self.side == crate::Side::History) | self.history.since.is_some();
+            if follows_history {
+                self.history_moved(cx);
+            }
+        }
+        self.read_on(key, cx);
+    }
+
+    fn read_on(&mut self, key: Key, cx: &mut Context<Self>) {
+        let Some(doc) = self.held(key).filter(|doc| !doc.stale) else {
+            return;
+        };
+        let decides = doc.sync.flown().filter(|_| doc.sync.feed_tells());
+        let read = store::since(cx.host(), key.1, doc.sync.seq);
+        cx.land(read, move |view, since, cx| match since {
+            Ok(Since::Events { events, more }) => view.heard(key, events, more, decides, cx),
+            Ok(Since::Behind { .. }) => view.read_again(key, cx),
+            Err(refusal) => view.unheard(key, &refusal, cx),
+        })
+        .detach();
+    }
+
+    fn unheard(&mut self, key: Key, refusal: &Error, cx: &mut Context<Self>) {
+        cx.log_refused("the page's edits", refusal);
+        let Some(doc) = self.held(key) else { return };
+        let waits = doc.sync.feed_tells() | doc.sync.told_by(Teller::Landed);
+        if waits {
+            doc.unheard(design::sentence(refusal));
+            cx.notify();
+            self.say_refused(key);
+        }
+    }
+
+    fn heard(
+        &mut self,
+        key: Key,
+        events: Vec<Event>,
+        more: bool,
+        decides: Option<u64>,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.is_open(key);
+        let Some(doc) = self.held(key) else { return };
+        cx.notify();
+        let flew = doc.sync.flown();
+        let mut commands = Vec::new();
+        let mut gap = false;
+        for event in &events {
+            if event.seq <= doc.sync.seq {
+                continue;
+            }
+            let heard = match event.seq == doc.sync.seq + 1 {
+                true => doc.hear(event, key.0),
+                false => Err(crate::sync::Gap),
+            };
+            match heard {
+                Ok(heard) => commands.extend(heard),
+                Err(crate::sync::Gap) => {
+                    gap = true;
+                    break;
+                }
+            }
+        }
+        let landed = flew.is_some() & (doc.sync.flown() != flew);
+        if landed {
+            doc.saving = Saving::Edited;
+        }
+        let read_whole = !gap & !more;
+        let asked_of = decides.is_some() & (doc.sync.flown() == decides);
+        let never_landed = read_whole & asked_of;
+        let lapsed = never_landed & doc.sync.told_by(Teller::Lapsed);
+        let never = Saving::Refused(words::NEVER_LANDED.to_owned());
+        let news = lapsed & (doc.saving != never);
+        if news {
+            doc.unheard(words::NEVER_LANDED.to_owned());
+        }
+        let unknown_to_all = never_landed & !lapsed;
+        if unknown_to_all {
+            doc.sync.lost();
+        }
+        let flying = doc.sync.flight.is_some();
+        let refused = matches!(doc.saving, Saving::Refused(_));
+        if open {
+            self.pending.extend(commands);
+        }
+        if gap {
+            return self.read_again(key, cx);
+        }
+        if more {
+            self.catch_up(key, cx);
+        }
+        if news {
+            self.say_refused(key);
+        }
+        let sends_next = !flying & !refused;
+        if sends_next {
+            self.save_page(key, cx);
+        }
+    }
+
+    fn read_again(&mut self, key: Key, cx: &mut Context<Self>) {
+        let Some(doc) = self.held(key) else { return };
+        cx.notify();
+        if doc.sync.feed_tells() {
+            doc.sync.lost();
+        }
+        let ended = doc.sync.flight.is_none() | doc.sync.told_by(Teller::Landed);
+        doc.stale = true;
+        if ended {
+            self.reread(key, cx);
+        }
+    }
+
+    fn reread(&mut self, key: Key, cx: &mut Context<Self>) {
+        let landed = self.held(key).and_then(|doc| doc.sync.flown());
+        let read = store::open(cx.host(), key.1);
+        cx.land(read, move |view, read, cx| {
+            let Some(doc) = view.held(key) else { return };
+            cx.notify();
+            doc.stale = false;
+            let (refusal, gone) = match read {
+                Ok(Some((row, sync))) => return view.reread_landed(key, landed, row, sync, cx),
+                Ok(None) => (words::GONE.to_owned(), true),
+                Err(refusal) => (design::sentence(&refusal), false),
+            };
+            let unsent = doc.saving != Saving::Saved;
+            let in_flight = !gone & doc.sync.flight.is_some();
+            match (unsent, in_flight) {
+                (true, true) => {
+                    doc.unheard(refusal.clone());
+                    doc.stale = true;
+                }
+                (true, false) => doc.refused(refusal.clone()),
+                (false, _) => {}
+            }
+            match view.is_open(key) {
+                true => view.note = Some(refusal),
+                false => view.say_refused(key),
+            }
+        })
+        .detach();
+    }
+
+    fn reread_landed(
+        &mut self,
+        key: Key,
+        landed: Option<u64>,
+        row: pages::Page,
+        sync: Sync,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.is_open(key);
+        let Some(doc) = self.held(key) else { return };
+        let sent_since = doc.sync.flight.is_some() & (doc.sync.flown() != landed);
+        if sent_since {
+            return self.read_again(key, cx);
+        }
+        if row.seq < doc.sync.seq {
+            return self.read_on(key, cx);
+        }
+        let commands = doc.reread(row, sync);
+        if open {
+            self.pending.extend(commands);
+        }
+        self.save_page(key, cx);
+    }
+
+    pub(crate) fn reseat(&mut self, cx: &mut Context<Self>) {
+        let me = self.me;
+        let open = self.doc.as_ref().map(|doc| (doc.by, doc.page.id));
+        if let Some((by, page)) = open {
+            let anothers = by.is_some() & (by != me);
+            let left_here = self.left.contains_key(&(me, page));
+            if anothers | left_here {
+                self.put_by(cx);
+                self.visit(page, cx);
+            }
+        }
+        if let Some(doc) = &mut self.doc {
+            doc.by = doc.by.or(me);
+        }
+        let mine = self.held_keys().into_iter().filter(|key| key.0 == me);
+        let mine: Vec<Key> = mine.collect();
+        for key in &mine {
+            self.go_on(*key, cx);
+            self.say_refused(*key);
+        }
+        self.follow_heads(cx);
+        let asks_the_outbox = (mine.iter())
+            .any(|key| (self.held(*key)).is_some_and(|doc| doc.sync.told_by(Teller::Outbox)));
+        self.outbox = asks_the_outbox.then(|| {
+            cx.follow::<OpHeld>((), |view, item, cx| match item {
+                Ok(Held::Now { holding, ended }) => view.outbox_holds(&holding, ended, cx),
+                Ok(Held::Ended(end)) => view.outbox_ended(end, cx),
+                Err(refusal) => {
+                    cx.log_refused("the host's outbox", &refusal);
+                    view.outbox_holds(&[], Vec::new(), cx);
+                }
+            })
+        });
+    }
+
+    fn go_on(&mut self, key: Key, cx: &mut Context<Self>) {
+        let Some(doc) = self.held(key) else { return };
+        let refused = matches!(doc.saving, Saving::Refused(_));
+        let flying = doc.sync.flight.is_some();
+        if doc.stale & doc.sync.told_by(Teller::Landed) {
+            return self.read_again(key, cx);
+        }
+        self.read_on(key, cx);
+        let sends = !flying & !refused;
+        if sends {
+            self.save_page(key, cx);
+        }
+    }
+
+    fn outbox_holds(&mut self, holding: &[Call], ended: Vec<HeldEnd>, cx: &mut Context<Self>) {
+        for end in ended {
+            self.outbox_ended(end, cx);
+        }
+        let held: BTreeSet<(PageId, u64)> = holding.iter().filter_map(edit_of).collect();
+        let me = self.me;
+        for key in self.held_keys() {
+            let Some(doc) = self.held(key).filter(|_| key.0 == me) else {
+                continue;
+            };
+            let known = (doc.sync.flown()).is_some_and(|tag| held.contains(&(key.1, tag)));
+            let unknown = doc.sync.told_by(Teller::Outbox) & !known;
+            if unknown {
+                self.ask_the_feed(key, Teller::Feed, cx);
+            }
+        }
+    }
+
+    fn outbox_ended(&mut self, end: HeldEnd, cx: &mut Context<Self>) {
+        if let Some((page, tag)) = edit_of(&end.call) {
+            self.answered((self.me, page), tag, end.answer, cx);
+        }
+    }
+
+    pub(crate) fn stand_pages(&mut self, cx: &mut Context<Self>) {
+        let held: BTreeSet<PageId> = self.held_keys().into_iter().map(|key| key.1).collect();
+        self.page_rows.retain(|page, _| held.contains(page));
+        for page in held {
+            if self.page_rows.contains_key(&page) {
+                continue;
+            }
+            let row = cx.watch(
+                pages::ask::Page { page },
+                move |view, pushed, cx| match pushed {
+                    Pushed::Answer(row) => {
+                        let seq = row.map_or(0, |row| row.seq);
+                        view.page_moved(page, Some(seq), cx);
+                    }
+                    Pushed::Refused(refusal) => cx.log_refused("the page", &refusal),
+                    Pushed::Moved | Pushed::Ended(_) => view.page_moved(page, None, cx),
+                },
+            );
+            self.page_rows.insert(page, row);
+        }
+    }
+
+    fn page_moved(&mut self, page: PageId, seq: Option<u64>, cx: &mut Context<Self>) {
+        for key in self.held_keys() {
+            let of_this_page = key.1 == page;
+            let Some(doc) = self.held(key).filter(|_| of_this_page) else {
+                continue;
+            };
+            let news = seq.is_none_or(|seq| seq > doc.sync.seq);
+            if news {
+                self.catch_up(key, cx);
+            }
+        }
+    }
+}
+
+fn edit_of(call: &Call) -> Option<(PageId, u64)> {
+    let ours = call.target == pages::PROGRAM;
+    let op = ours.then(|| borsh::from_slice::<pages::Op>(&call.body).ok());
+    match op.flatten() {
+        Some(pages::Op::Edit { page, tag, .. }) => Some((page, tag)),
+        _ => None,
+    }
+}

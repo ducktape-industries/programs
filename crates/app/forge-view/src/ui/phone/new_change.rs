@@ -42,8 +42,8 @@ pub(super) fn render(
         .gap(design::space::XL)
         .p(design::space::BLOCK)
         .child(endpoints(forge, form, cx, ladder, theme))
-        .child(title_field(form, cx, ladder, theme))
-        .child(body_field(form, ladder, theme))
+        .child(title_field(forge, form, cx, ladder, theme))
+        .child(body_field(forge, form, ladder, theme))
         .child(reviewers(forge, form, cx, ladder, theme));
     design::page(
         "forge-page-change-form",
@@ -133,19 +133,21 @@ fn comparison(forge: &Forge) -> Option<String> {
 }
 
 fn title_field(
+    forge: &Forge,
     form: &ChangeForm,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
     let typed = cx.listener(|forge, _: &wire::TextChange, _, cx| {
-        if let Some(form) = &mut forge.form {
+        if let Some(form) = forge.change_form_mut() {
             form.error.clear();
         }
         cx.notify();
     });
     let input = Input::new(id("forge-change-title"), &form.title, "Title")
         .placeholder(words::TITLE_PROMPT)
+        .disabled(forge.sending(form.sent))
         .on_change(typed);
     design::field(input, ladder, theme)
         .label("Title")
@@ -154,9 +156,15 @@ fn title_field(
         })
 }
 
-fn body_field(form: &ChangeForm, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
-    let field =
-        Textarea::new(id("forge-change-body"), &form.body, "Body").placeholder(words::BODY_PROMPT);
+fn body_field(
+    forge: &Forge,
+    form: &ChangeForm,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> impl IntoElement + use<> {
+    let field = Textarea::new(id("forge-change-body"), &form.body, "Body")
+        .placeholder(words::BODY_PROMPT)
+        .disabled(forge.sending(form.sent));
     design::field(field, ladder, theme).label("Body")
 }
 
@@ -171,7 +179,7 @@ fn reviewers(
         let name = forge.principal_name(who);
         let gone = who.clone();
         let remove = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-            if let Some(form) = &mut forge.form {
+            if let Some(form) = forge.change_form_mut() {
                 form.reviewers.retain(|kept| *kept != gone);
             }
             cx.notify();
@@ -245,8 +253,7 @@ pub(super) fn reviewers_sheet(
     theme: &Theme,
 ) -> AnyElement {
     let skip = forge
-        .form
-        .as_ref()
+        .change_form()
         .map(|form| form.reviewers.clone())
         .unwrap_or_default();
     let ask = parts::PeopleAsk {
@@ -256,7 +263,7 @@ pub(super) fn reviewers_sheet(
         skip: &skip,
     };
     let add = |forge: &mut Forge, person: forge::Principal, cx: &mut Context<Forge>| {
-        if let Some(form) = &mut forge.form {
+        if let Some(form) = forge.change_form_mut() {
             form.reviewers.push(person);
         }
         cx.notify();

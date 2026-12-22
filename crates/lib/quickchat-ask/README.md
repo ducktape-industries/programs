@@ -1,3 +1,7 @@
 # Quickchat requests from a view
 
-Send a question and open its conversation as the same `Ask` from the active account. Keep the message id with the original question until an uncertain outcome is resolved; the reply is a conversation number, not the answer to the question. A duplicate id locates the first conversation instead of creating another one. Choosing the agent and naming the context are the composing view's responsibilities.
+Send a question and open its conversation as the same `Ask` from the active account. The reply is a conversation number, not the answer to the question. Choosing the agent and naming the context are the composing view's responsibilities.
+
+A view keeps an `Asking` where its question belongs (an account, a board) and hands `ask`, `again` and `look` the way to it. `ask` holds the question whole, agent, words and message id, until it is known whether it was posted, so no other words go out under that id. In doubt, `again` sends the held question as it was, and `look` asks whether its message was posted, which a view does when quickchat or the board moves. An id already taken locates the first conversation instead of opening another. `Asking` crosses a view's snapshot as the held question and comes back in doubt; a refused question is let go, with the reason.
+
+`send` and `posted` are the two halves for a caller that keeps the question itself, as Tidy does in the account's settings.

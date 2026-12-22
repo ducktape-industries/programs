@@ -551,7 +551,7 @@ pub(crate) fn pending(
 /// Whether a write of the open change (a review among them) is on its
 /// way: a second built from what is on screen could land twice.
 pub(crate) fn sending(forge: &Forge) -> bool {
-    forge.review_key().is_some_and(|key| forge.busy(&key))
+    forge.open_change_key().is_some_and(|key| forge.busy(&key))
 }
 
 /// What every screen says over its body: the last refusal of a read the

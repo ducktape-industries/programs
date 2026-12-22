@@ -1,0 +1,389 @@
+//! What was drawn or typed is sent or its refusal shown, whatever board or account is shown when
+//! the network answers, and an undo the program will not take steps aside for the one before it.
+use super::*;
+use sketch::{Cursor, Receipt, Reversal};
+use std::{cell::RefCell, rc::Rc};
+
+/// Board 7 as the network holds it; every other board is empty.
+#[derive(Default)]
+struct Node {
+    packets: Vec<Packet>,
+    cursor: Cursor,
+}
+type Held = Rc<RefCell<Node>>;
+
+impl Node {
+    fn answer(&self, query: Read) -> Reply {
+        let here = |board: u64| if board == 7 { &self.packets[..] } else { &[] };
+        let boards = |items| {
+            Reply::Boards(PageResponse {
+                items,
+                height: 1,
+                next: None,
+            })
+        };
+        match query {
+            Read::Board { board, .. } => {
+                let last = here(board).len() as u64;
+                Reply::Board(Some(Head {
+                    board: Board {
+                        id: board,
+                        title: format!("Board {board}"),
+                        titled: 0,
+                        title_origin: 0,
+                        last,
+                        change: last,
+                    },
+                    cursor: self.cursor,
+                }))
+            }
+            Read::Objects { board, .. } => Reply::Objects(PageResponse {
+                items: here(board).iter().flat_map(|p| p.objects.clone()).collect(),
+                height: 1,
+                next: None,
+            }),
+            Read::Changes {
+                board,
+                since,
+                through,
+                newest,
+                ..
+            } => {
+                let within = |p: &&Packet| (since + 1..=through).contains(&p.change.number);
+                let mut items: Vec<Packet> = here(board).iter().filter(within).cloned().collect();
+                if newest {
+                    items.reverse();
+                }
+                Reply::Changes(PageResponse {
+                    items,
+                    height: 1,
+                    next: None,
+                })
+            }
+            Read::Receipt { request, .. } => {
+                let made = here(7).iter().find(|p| p.change.request == request);
+                Reply::Receipt(made.map(|p| receipt(p.change.number)))
+            }
+            Read::Mine { .. } => boards(vec![]),
+            other => panic!("unexpected query {other:?}"),
+        }
+    }
+}
+
+fn receipt(change: u64) -> Receipt {
+    Receipt {
+        board: 7,
+        change,
+        added: vec![],
+    }
+}
+
+fn handled(held: &Held) -> TestAppContext {
+    let cx = TestAppContext::new();
+    cx.host()
+        .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
+    cx.host().handle::<HostMethods>(|_| {
+        Ok(Hosted {
+            level: view::wire::PRESS_CANCEL_LEVEL,
+            kinds: vec![],
+        })
+    });
+    let node = held.clone();
+    cx.host()
+        .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
+    cx.host().never::<Submit<sketch::Sketch>>();
+    cx
+}
+
+fn seat(cx: &mut TestAppContext, account: u64) {
+    cx.host().stream::<HostSession>().send(Identity {
+        account: Some(account),
+        chain_id: "duckpond-725bcad1".into(),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+}
+
+fn go(cx: &mut TestAppContext, route: &str) {
+    cx.host().stream::<HostRoute>().send(route.into());
+    cx.run_until_parked();
+}
+
+fn framed(cx: &mut TestAppContext) {
+    cx.host().stream::<FrameGiven>().send(Framed {
+        given: view::Given::default().to_bytes(),
+        hears: true,
+        flows: false,
+    });
+    cx.run_until_parked();
+}
+
+fn on_board(held: &Held) -> TestAppContext {
+    let mut cx = handled(held);
+    cx.open::<Sketches>();
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    cx
+}
+
+fn draw(cx: &mut TestAppContext) {
+    cx.simulate_focus("paper");
+    cx.simulate_key_down("paper", "r");
+    cx.simulate_mouse_down(
+        "paper",
+        MouseDownEvent {
+            button: MouseButton::Left,
+            click_count: 1,
+            ..Default::default()
+        },
+    );
+    cx.simulate_mouse_up(
+        "paper",
+        MouseUpEvent {
+            button: MouseButton::Left,
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+}
+
+fn sent(cx: &TestAppContext) -> Vec<sketch::Op> {
+    cx.host().requests::<Submit<sketch::Sketch>>()
+}
+
+fn request(op: &sketch::Op) -> String {
+    match op {
+        sketch::Op::Create { request, .. }
+        | sketch::Op::Edit { request, .. }
+        | sketch::Op::Reverse { request, .. } => request.clone(),
+    }
+}
+
+fn reversals(cx: &TestAppContext) -> Vec<Reversal> {
+    let action = |op| match op {
+        sketch::Op::Reverse { action, .. } => Some(action),
+        _ => None,
+    };
+    sent(cx).into_iter().filter_map(action).collect()
+}
+
+fn says(cx: &TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(words))
+}
+
+fn refuse(cx: &mut TestAppContext, code: &str, why: &str) {
+    cx.host().refuse::<Submit<sketch::Sketch>>(code, why);
+    cx.host().answer_held::<Submit<sketch::Sketch>>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_shape_refused_after_its_board_was_left_says_so_there_and_waits_on_its_board() {
+    let held = Held::default();
+    let mut cx = on_board(&held);
+    draw(&mut cx);
+    assert_eq!(sent(&cx).len(), 1);
+    go(&mut cx, "8");
+    refuse(&mut cx, "invalid", "the board is full");
+    assert!(says(&cx, "“Board 7” has a change that wasn't saved"));
+    assert!(says(&cx, "the board is full"));
+    go(&mut cx, "7");
+    assert!(!says(&cx, "“Board 7” has a change"));
+    assert!(says(&cx, "the board is full"), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_waits_on_a_shape_still_being_saved_goes_out_after_the_board_was_left() {
+    let held = Held::default();
+    let mut cx = on_board(&held);
+    draw(&mut cx);
+    cx.simulate_key_down("paper", "enter");
+    cx.run_until_parked();
+    cx.simulate_input("label", "Request comes in");
+    cx.simulate_click("My boards");
+    cx.run_until_parked();
+    let first = sent(&cx);
+    assert_eq!(first.len(), 1, "the words wait for the shape: {first:?}");
+    held.borrow_mut()
+        .packets
+        .push(commit(1, &request(&first[0]), 1));
+    cx.host()
+        .handle::<Submit<sketch::Sketch>>(|_| Ok(view::testing::applied(abi::encode(&receipt(1)))));
+    cx.host().answer_held::<Submit<sketch::Sketch>>();
+    cx.run_until_parked();
+    let all = sent(&cx);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(format!("{:?}", all[1]).contains("Request comes in"));
+}
+
+#[test]
+fn a_shape_of_one_account_is_never_sent_as_another() {
+    let held = Held::default();
+    let mut cx = on_board(&held);
+    draw(&mut cx);
+    cx.simulate_key_down("paper", "enter");
+    cx.run_until_parked();
+    cx.simulate_input("label", "Mine");
+    seat(&mut cx, 2);
+    let first = request(&sent(&cx)[0]);
+    held.borrow_mut().packets.push(commit(1, &first, 1));
+    cx.host()
+        .handle::<Submit<sketch::Sketch>>(|_| Ok(view::testing::applied(abi::encode(&receipt(1)))));
+    cx.host().answer_held::<Submit<sketch::Sketch>>();
+    cx.run_until_parked();
+    assert_eq!(sent(&cx).len(), 1, "account 2 is seated");
+    seat(&mut cx, 1);
+    let all = sent(&cx);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(format!("{:?}", all[1]).contains("Mine"));
+}
+
+#[test]
+fn a_shape_the_view_went_away_with_is_sent_again_under_its_request_and_drawn_once() {
+    let held = Held::default();
+    let mut old = on_board(&held);
+    draw(&mut old);
+    let first = request(&sent(&old)[0]);
+    let kept = old.snapshot().expect("the view is saved");
+    held.borrow_mut().packets.push(commit(1, &first, 1));
+    let mut cx = handled(&held);
+    cx.host().handle::<Submit<sketch::Sketch>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 1,
+            refusal: Error::new("already_exists", "read the receipt of this request"),
+        })
+    });
+    let editor = cx.restore::<Sketches>(&kept).expect("the view is back");
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    assert_eq!(request(&sent(&cx)[0]), first);
+    cx.host().stream::<ChainHeads>().send(tip(1));
+    cx.run_until_parked();
+    cx.update(&editor, |v, _, _| {
+        assert!(v.editor.paper.pending.is_empty());
+        assert_eq!(v.editor.paper.scene.order, [1]);
+    });
+}
+
+#[test]
+fn a_name_being_typed_when_the_view_went_away_is_still_in_its_field() {
+    let held = Held::default();
+    let mut old = on_board(&held);
+    old.simulate_click("title");
+    old.run_until_parked();
+    old.simulate_input("label", "Delivery");
+    let kept = old.snapshot().expect("the view is saved");
+    let mut cx = handled(&held);
+    cx.restore::<Sketches>(&kept).expect("the view is back");
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    let typed = cx.field_text("label");
+    assert_eq!(typed.as_deref(), Some("Delivery"));
+}
+
+fn own(n: u64, reason: Reason) -> Packet {
+    let mut packet = commit(1, &format!("own:{n}"), n);
+    packet.change.reason = reason;
+    packet
+}
+
+#[test]
+fn an_undo_overlapped_by_later_work_says_so_and_the_next_press_undoes_the_one_before() {
+    let held = Held::default();
+    {
+        let mut node = held.borrow_mut();
+        node.packets = vec![
+            own(1, Reason::Edit),
+            own(2, Reason::Edit),
+            own(3, Reason::Undo(2)),
+            own(4, Reason::Edit),
+            commit(2, "theirs", 5),
+        ];
+        node.cursor.undo = Some(4);
+    }
+    let mut cx = on_board(&held);
+    cx.simulate_click("Undo (⌘Z)");
+    cx.run_until_parked();
+    refuse(&mut cx, "stale", "action 4 overlaps later work on object 4");
+    assert!(cx.has_text(writes::CANNOT_UNDO), "{:?}", cx.texts());
+    cx.host().never::<Submit<sketch::Sketch>>();
+    cx.simulate_click("Undo (⌘Z)");
+    cx.run_until_parked();
+    assert_eq!(
+        reversals(&cx),
+        [Reversal::Latest(4), Reversal::Specific(1)],
+        "change 2 is undone already"
+    );
+}
+
+#[test]
+fn an_undo_whose_history_moved_goes_again_at_the_newest() {
+    let held = Held::default();
+    held.borrow_mut().packets = vec![own(1, Reason::Edit)];
+    held.borrow_mut().cursor.undo = Some(1);
+    let mut cx = on_board(&held);
+    cx.simulate_click("Undo (⌘Z)");
+    cx.run_until_parked();
+    held.borrow_mut().packets.push(own(2, Reason::Edit));
+    held.borrow_mut().cursor.undo = Some(2);
+    cx.host().handle::<Submit<sketch::Sketch>>({
+        let tries = std::cell::Cell::new(0);
+        move |_| {
+            tries.set(tries.get() + 1);
+            match tries.get() {
+                1 => Err(Error::new("stale", "history moved")),
+                _ => Ok(Submitted::InDoubt {
+                    frame: [0; 32],
+                    until: 9,
+                }),
+            }
+        }
+    });
+    cx.host().answer_held::<Submit<sketch::Sketch>>();
+    cx.run_until_parked();
+    assert_eq!(reversals(&cx), [Reversal::Latest(1), Reversal::Latest(2)]);
+    assert!(!cx.has_text(writes::CANNOT_UNDO));
+}
+
+#[test]
+fn a_second_undo_waits_for_the_first_and_then_takes_the_newest() {
+    let held = Held::default();
+    held.borrow_mut().packets = vec![own(1, Reason::Edit), own(2, Reason::Edit)];
+    held.borrow_mut().cursor.undo = Some(2);
+    let mut cx = on_board(&held);
+    for _ in 0..2 {
+        cx.simulate_click("Undo (⌘Z)");
+        cx.run_until_parked();
+    }
+    draw(&mut cx);
+    let first = sent(&cx);
+    assert_eq!(reversals(&cx), [Reversal::Latest(2)]);
+    assert_eq!(first.len(), 1, "the shape waits behind both undos");
+    {
+        let mut node = held.borrow_mut();
+        let mut undone = commit(1, &request(&first[0]), 3);
+        undone.change.reason = Reason::Undo(2);
+        node.packets.push(undone);
+        node.cursor.undo = Some(1);
+    }
+    cx.host().handle::<Submit<sketch::Sketch>>({
+        let tries = std::cell::Cell::new(0);
+        move |_| {
+            tries.set(tries.get() + 1);
+            match tries.get() {
+                1 => Ok(view::testing::applied(abi::encode(&receipt(3)))),
+                _ => Ok(Submitted::InDoubt {
+                    frame: [0; 32],
+                    until: 9,
+                }),
+            }
+        }
+    });
+    cx.host().answer_held::<Submit<sketch::Sketch>>();
+    cx.run_until_parked();
+    assert_eq!(reversals(&cx), [Reversal::Latest(2), Reversal::Latest(1)]);
+}

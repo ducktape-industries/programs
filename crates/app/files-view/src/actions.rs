@@ -157,7 +157,7 @@ impl Files {
             return self.close_policy_sheet(cx);
         }
         if self.sheet_shown().is_some() {
-            self.sheet = None;
+            self.show_sheet(None, cx);
             cx.notify();
             return;
         }
@@ -168,18 +168,18 @@ impl Files {
     }
 
     pub(crate) fn open_actions(&mut self, cx: &mut Context<Self>) {
-        self.sheet = Some(Sheet::Actions);
+        self.show_sheet(Some(Sheet::Actions), cx);
         cx.notify();
     }
 
     pub(crate) fn close_sheet(&mut self, cx: &mut Context<Self>) {
-        self.sheet = None;
+        self.show_sheet(None, cx);
         cx.notify();
     }
 
     fn moved(&mut self, cx: &mut Context<Self>) {
         self.picture_zoom = 1.;
-        self.sheet = None;
+        self.show_sheet(None, cx);
         self.note = None;
         self.read_page(cx);
         cx.notify();

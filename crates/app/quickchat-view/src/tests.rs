@@ -263,10 +263,20 @@ fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
     );
 }
 
-#[test]
-fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
-    let held: Held = Rc::new(RefCell::new(Vec::new()));
-    let mut cx = routed(&held, "");
+fn asks(cx: &TestAppContext) -> Vec<quickchat::Op> {
+    cx.host().requests::<Submit<quickchat::Quickchat>>()
+}
+
+fn ask_op(id: u8, text: &str) -> quickchat::Op {
+    quickchat::Op::Ask {
+        agent: TECH,
+        message_id: format!("ask-{}", format!("{id:02x}").repeat(16)),
+        blocks: conversations::parse_message(text),
+    }
+}
+
+fn doubted(held: &Held) -> TestAppContext {
+    let mut cx = routed(held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![2; bytes as usize]));
     cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
@@ -275,30 +285,102 @@ fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
             until: 1,
         })
     });
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
     cx.simulate_input("quickchat-draft", "hello");
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();
     assert!(cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    cx
+}
+
+#[test]
+fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = doubted(&held);
     cx.host().refuse::<Submit<quickchat::Quickchat>>(
         "already_exists",
         "a message by that id is already posted",
     );
-    cx.host()
-        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();
-    let ids: Vec<String> = (cx
-        .host()
-        .requests::<Submit<quickchat::Quickchat>>()
-        .into_iter())
-    .filter_map(|op| match op {
-        quickchat::Op::Ask { message_id, .. } => Some(message_id),
-        _ => None,
-    })
-    .collect();
-    assert_eq!(ids.len(), 2);
-    assert_eq!(ids[0], ids[1], "the resend goes under the first message id");
+    assert_eq!(asks(&cx), [ask_op(2, "hello"), ask_op(2, "hello")]);
     assert_eq!(cx.host().requests::<HostRandom>().len(), 1);
+    assert!(cx.has_text("a message by that id is already posted"));
+}
+
+#[test]
+fn a_draft_rewritten_after_a_lost_answer_stays_while_the_first_question_is_settled() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = doubted(&held);
+    cx.simulate_input("quickchat-draft", "something else");
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), [ask_op(2, "hello"), ask_op(2, "hello")]);
+    assert_eq!(
+        (cx.host().requests::<HostShowing>().last()).map(String::as_str),
+        Some("9")
+    );
+    cx.simulate_click("quickchat-new");
+    cx.run_until_parked();
+    let draft = cx.field_text("quickchat-draft");
+    assert_eq!(draft.as_deref(), Some("something else"));
+}
+
+#[test]
+fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let old = doubted(&held);
+    let kept = old.snapshot().expect("the view is saved");
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    agents(&cx, &[(TECH, "tech")], None);
+    let read = held.clone();
+    cx.host()
+        .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
+    cx.restore::<Quickchats>(&kept).expect("the view is back");
+    let session = |account| Session {
+        account: Some(account),
+        chain_id: "duckpond-725bcad1".into(),
+        ..Session::default()
+    };
+    cx.host().stream::<HostSession>().send(session(ORTHORY));
+    cx.host().stream::<HostRoute>().send(String::new());
+    cx.run_until_parked();
+    assert!(cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|_| Ok(harness::Reply::Askable(askable(&[]))));
+    cx.host().stream::<HostSession>().send(session(EDDY));
+    cx.run_until_parked();
+    assert!(!cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), []);
+}
+
+#[test]
+fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed(&held, "");
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.simulate_input("quickchat-draft", "why is it slow?");
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    cx.simulate_click("quickchat-row-7");
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Submit<quickchat::Quickchat>>("unauthorized", "tech takes no questions");
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    let said = words::not_asked("why is it slow?", "tech takes no questions");
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
+    assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
 }
 
 #[test]

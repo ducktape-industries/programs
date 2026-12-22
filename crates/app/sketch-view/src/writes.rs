@@ -1,6 +1,6 @@
 //! A matching board change ends a pending edit, whichever answer reached us first. A submission
 //! left in doubt ends at the height the host names as its frame's last.
-use crate::{Batch, Label, Panel, Route, Sketches, Status};
+use crate::{Batch, Label, Panel, Place, Route, Sketches, Status, pending::Step, read};
 use futures::StreamExt;
 use sketch::{Action, Op, Receipt, Reversal, Value, ask};
 use view::methods::ChainHeads;
@@ -8,6 +8,11 @@ use view::prelude::*;
 
 pub const NEVER_LANDED: &str = "This change didn't reach the network, so nothing was saved.";
 const ALREADY_DECIDED: u64 = 0;
+pub const CANNOT_UNDO: &str = "This change can't be undone, because someone has since changed the \
+                               same part of the board. Undo again to take back the one before it.";
+pub const CANNOT_REDO: &str =
+    "This change can't be redone, because someone has since changed the same part of the board.";
+pub const NOTHING_EARLIER: &str = "There is nothing earlier of yours to undo on this board.";
 
 async fn known(
     host: Host,
@@ -36,6 +41,20 @@ async fn known(
     ))
 }
 
+impl crate::Editor {
+    pub fn can_reverse(&self, redo: bool) -> bool {
+        let saving = !self.paper.pending.is_empty();
+        let cursor = self.head.as_ref().map(|h| h.cursor).unwrap_or_default();
+        match redo {
+            true => {
+                let last = cursor.redo;
+                !saving && last.is_some_and(|n| !self.paper.overlapped.contains(&n))
+            }
+            false => saving || cursor.undo.is_some(),
+        }
+    }
+}
+
 impl Sketches {
     pub fn can_create(&self) -> bool {
         self.creating.is_none() && !self.session.seed.is_empty() && self.session.account.is_some()
@@ -44,9 +63,14 @@ impl Sketches {
         if !self.can_create() {
             return;
         }
+        let Some(account) = self.session.account else {
+            return;
+        };
         let request = self.session.request();
         self.creating = Some(request.clone());
         self.submit(
+            account,
+            None,
             request.clone(),
             Op::Create {
                 request,
@@ -66,119 +90,238 @@ impl Sketches {
         if !added.is_empty() {
             e.selected = added;
         }
-        self.flush(cx);
+        self.flush_here(cx);
         cx.notify();
     }
     pub fn reverse(&mut self, redo: bool, cx: &mut Context<Self>) {
-        if !self.editable() {
+        let possible = self.editable() && self.editor.can_reverse(redo);
+        if !possible {
             return;
         }
-        if !self.editor.paper.pending.is_empty() {
-            let request = self.session.request();
-            if !redo && self.editor.paper.undo_last(request) {
-                self.flush(cx);
-                cx.notify();
-            }
-            return;
-        }
-        let Some(cursor) = self.editor.head.as_ref().map(|h| h.cursor) else {
-            return;
-        };
-        let action = if redo {
-            cursor.redo.map(Reversal::Redo)
+        let request = self.session.request();
+        if redo {
+            self.editor.paper.redo(request);
         } else {
-            cursor.undo.map(Reversal::Latest)
-        };
-        if let Some(action) = action {
-            self.editor.paper.reverse(self.session.request(), action);
-            self.flush(cx);
-            cx.notify();
+            self.editor.paper.undo(request);
+        }
+        self.flush_here(cx);
+        cx.notify();
+    }
+    fn flush_here(&mut self, cx: &mut Context<Self>) {
+        if let Some(place) = self.editor.place {
+            self.flush(place, cx);
         }
     }
-    pub fn flush(&mut self, cx: &mut Context<Self>) {
-        let Some(board) = self.session.route.board else {
+    /// Sends what is clear to go on `place`, only as the account it was drawn by.
+    pub fn flush(&mut self, place: Place, cx: &mut Context<Self>) {
+        if !self.seated(place) {
+            return;
+        }
+        let Some(e) = self.at(place) else {
             return;
         };
-        for (key, op) in self.editor.paper.ready(board) {
-            self.submit(key, op, cx);
+        let Some(cursor) = e.head.as_ref().map(|h| h.cursor) else {
+            return;
+        };
+        let mut ended = false;
+        for (key, step) in e.paper.ready(place.1, cursor) {
+            match step {
+                Step::Send(op) => self.submit(place.0, Some(place), key, op, cx),
+                Step::Seek => self.seek(place, key, cx),
+                Step::Nothing => {
+                    ended = true;
+                    if let Some(e) = self.at(place) {
+                        e.paper.reject(&key);
+                    }
+                }
+                Step::Overlapped { redo } => {
+                    ended = true;
+                    let why = if redo { CANNOT_REDO } else { CANNOT_UNDO };
+                    self.reject(place, &key, why);
+                }
+            }
+        }
+        if ended {
+            self.flush(place, cx);
         }
     }
-    fn submit(&mut self, key: String, op: Op, cx: &mut Context<Self>) {
+    fn seek(&mut self, place: Place, key: String, cx: &mut Context<Self>) {
+        let Some(e) = self.at(place) else {
+            return;
+        };
+        let but = e.paper.overlapped.clone();
+        let standing = read::standing(cx.host(), place.1, place.0, e.number(), but);
+        cx.land(standing, move |v, found, cx| {
+            let draft = v.at(place).and_then(|e| e.paper.draft(&key));
+            let Some(draft) = draft else {
+                return;
+            };
+            match found {
+                Ok(Some(n)) => {
+                    draft.reverse = Some(Reversal::Specific(n));
+                    draft.status = Status::Waiting;
+                }
+                Ok(None) => v.reject(place, &key, NOTHING_EARLIER),
+                Err(refused) => v.reject(place, &key, &refused.message),
+            }
+            v.flush(place, cx);
+            cx.notify();
+        })
+        .detach();
+    }
+    fn submit(
+        &mut self,
+        account: u64,
+        place: Option<Place>,
+        key: String,
+        op: Op,
+        cx: &mut Context<Self>,
+    ) {
         let work = cx.host().ask::<Submit<sketch::Sketch>>(op);
         cx.land(work, move |v, result, cx| match result {
             Ok(Submitted::Applied { output, until, .. }) => match abi::decode(&output) {
-                Ok(receipt) => v.applied(&key, receipt, cx),
-                Err(_) => v.doubt(key, until, cx),
+                Ok(receipt) => v.applied(place, &key, receipt, cx),
+                Err(_) => v.doubt(account, place, key, until, cx),
             },
-            Ok(Submitted::InDoubt { until, .. }) => v.doubt(key, until, cx),
+            Ok(Submitted::InDoubt { until, .. }) => v.doubt(account, place, key, until, cx),
             Ok(Submitted::Refused { refusal, .. }) if refusal.code == "already_exists" => {
-                v.doubt(key, ALREADY_DECIDED, cx)
+                v.doubt(account, place, key, ALREADY_DECIDED, cx)
             }
             Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-                v.refused(&key, refusal.message, cx)
+                v.refused(place, &key, refusal, cx)
             }
         })
         .detach();
     }
-    fn doubt(&mut self, key: String, until: u64, cx: &mut Context<Self>) {
-        let Some(account) = self.session.account else {
-            return;
-        };
+    fn doubt(
+        &mut self,
+        account: u64,
+        place: Option<Place>,
+        key: String,
+        until: u64,
+        cx: &mut Context<Self>,
+    ) {
         let known = known(cx.host(), account, key.clone(), until);
         cx.land(known, move |v, receipt, cx| match receipt {
-            Ok(Some(receipt)) => v.applied(&key, receipt, cx),
-            Ok(None) => v.refused(&key, NEVER_LANDED.into(), cx),
+            Ok(Some(receipt)) => v.applied(place, &key, receipt, cx),
+            Ok(None) => {
+                let never = Error::new(view::methods::refusal::REQUEST_CLOSED, NEVER_LANDED);
+                v.refused(place, &key, never, cx)
+            }
             Err(e) => v.failure(e, cx),
         })
         .detach();
     }
-    fn applied(&mut self, key: &str, receipt: Receipt, cx: &mut Context<Self>) {
-        let created = self.creating.as_deref() == Some(key);
-        if created {
-            self.creating = None;
-            if self.session.route.board.is_none() {
-                self.open(
-                    Route {
-                        board: Some(receipt.board),
-                        change: None,
-                    },
-                    cx,
-                );
-            }
-        } else if let Some(d) = self
-            .editor
-            .paper
-            .pending
-            .iter_mut()
-            .find(|d| d.request == key)
-        {
-            d.status = Status::Applied;
-            self.refresh(cx);
+    fn applied(
+        &mut self,
+        place: Option<Place>,
+        key: &str,
+        receipt: Receipt,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(place) = place else {
+            return self.created(key, receipt.board, cx);
+        };
+        let Some(e) = self.at(place) else {
+            return;
+        };
+        let drawn = receipt.change <= e.number();
+        let Some(draft) = e.paper.draft(key) else {
+            return;
+        };
+        draft.status = Status::Applied;
+        if drawn {
+            self.settle(place, receipt.change, cx);
+        } else {
+            self.refresh(place, cx);
         }
         cx.notify();
     }
-    pub(crate) fn refused(&mut self, key: &str, message: String, cx: &mut Context<Self>) {
-        let created = self.creating.as_deref() == Some(key);
-        if created {
-            self.creating = None;
-            self.editor.failed = Some(message);
-        } else {
-            let rejected = self.editor.paper.reject(key);
-            if rejected.is_empty() {
+    /// Settles the draft whose change the paper opened with.
+    fn settle(&mut self, place: Place, change: u64, cx: &mut Context<Self>) {
+        let read = read::change(cx.host(), place.1, change);
+        cx.land(read, move |v, packets, cx| {
+            let Some(e) = v.at(place) else {
                 return;
+            };
+            match packets {
+                Ok(packets) => e.install(e.number(), packets),
+                Err(refused) => e.failed = Some(refused.message),
             }
-            for (s, d) in rejected {
-                self.editor.settled(&s);
-                let reason = if d.request == key {
-                    message.clone()
-                } else {
-                    "Earlier edit was refused".into()
-                };
-                self.editor.rejected.push((d, reason));
-            }
-            self.refresh(cx);
+            v.flush(place, cx);
+            v.send_when_ready(place, cx);
+            v.let_go(place);
+            cx.notify();
+        })
+        .detach();
+    }
+    fn created(&mut self, key: &str, board: u64, cx: &mut Context<Self>) {
+        if self.creating.as_deref() != Some(key) {
+            return;
+        }
+        self.creating = None;
+        if self.session.route.board.is_none() {
+            let route = Route {
+                board: Some(board),
+                change: None,
+            };
+            self.open(route, cx);
         }
         cx.notify();
+    }
+    pub(crate) fn refused(
+        &mut self,
+        place: Option<Place>,
+        key: &str,
+        refusal: Error,
+        cx: &mut Context<Self>,
+    ) {
+        cx.notify();
+        let Some(place) = place else {
+            return self.not_created(key, refusal.message);
+        };
+        let Some(e) = self.at(place) else {
+            return;
+        };
+        let reverses = e.paper.draft(key).is_some_and(|d| d.reverse.is_some());
+        let stale = reverses && refusal.code == "stale";
+        if !stale {
+            self.reject(place, key, &refusal.message);
+        } else if !e.paper.stale(key) {
+            self.reject(place, key, CANNOT_UNDO);
+        }
+        self.refresh(place, cx);
+    }
+    fn not_created(&mut self, key: &str, why: String) {
+        if self.creating.as_deref() != Some(key) {
+            return;
+        }
+        self.creating = None;
+        if self.session.route.board.is_none() {
+            self.editor.failed = Some(why);
+        } else {
+            self.elsewhere = Some((None, format!("The new board wasn't made: {why}")));
+        }
+    }
+    /// Ends a draft and those that depend on it, and says why.
+    fn reject(&mut self, place: Place, key: &str, why: &str) {
+        let Some(e) = self.at(place) else {
+            return;
+        };
+        let rejected = e.paper.reject(key);
+        if rejected.is_empty() {
+            return;
+        }
+        for (s, d) in rejected {
+            e.settled(&s);
+            let reason = if d.request == key {
+                why.to_owned()
+            } else {
+                "Earlier edit was refused".into()
+            };
+            e.rejected.push((d, reason));
+        }
+        self.say_elsewhere(place, why);
     }
     pub(super) fn label(&mut self, label: Label, cx: &mut Context<Self>) {
         let e = &mut self.editor;
@@ -195,6 +338,9 @@ impl Sketches {
         }
     }
     pub fn finish_text(&mut self, cx: &mut Context<Self>) {
+        if !self.editable() {
+            return;
+        }
         let e = &mut self.editor;
         let Some((label, since)) = e.editing.take() else {
             return;

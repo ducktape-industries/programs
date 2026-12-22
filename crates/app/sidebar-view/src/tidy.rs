@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use conversations::{Block, MsgRow, Principal, Resource};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, WriteMode};
-use quickchat_ask::Asked;
+use quickchat_ask::{Asked, Question};
 use serde::{Deserialize, Serialize};
 use view::Task;
 use view::methods::{Change, HostRandom};
@@ -539,20 +539,14 @@ impl Sidebar {
         if !idle {
             return;
         }
-        let posted = conversations::ask::MessageById {
-            message_id: tidying.ask.clone(),
-        };
-        let read = cx.host().query(posted);
+        let host = cx.host();
+        let ask = tidying.ask.clone();
+        let read = async move { quickchat_ask::posted(&host, ask).await };
         self.tidy.asking = Some(cx.land(read, move |view, posted, cx| {
             view.tidy.asking = None;
             match posted {
-                Ok(posted) => {
-                    let opened =
-                        posted.and_then(|row| quickchat::view::of_conversation(&row.root_key));
-                    if let Some(quickchat) = opened {
-                        view.tidy_opened(&tidying.ask, quickchat, cx);
-                    }
-                }
+                Ok(Some(quickchat)) => view.tidy_opened(&tidying.ask, quickchat, cx),
+                Ok(None) => {}
                 Err(refusal) => cx.log_refused("finding Tidy's ask", &refusal),
             }
         }));
@@ -581,15 +575,15 @@ impl Sidebar {
                 (link.unwrap_or_default(), group)
             })
             .collect();
-        let asked = quickchat_ask::ask(
-            cx.host(),
-            tidying.agent,
-            Some(tidying.ask.clone()),
-            request(&rows),
-        );
-        let ask = tidying.ask;
+        let question = Question {
+            message_id: tidying.ask,
+            agent: tidying.agent,
+            text: request(&rows),
+        };
+        let ask = question.message_id.clone();
+        let host = cx.host();
         self.tidy.asking = Some(cx.land(
-            async move { Ok::<_, Error>(asked.await) },
+            async move { Ok::<_, Error>(quickchat_ask::send(host, &question).await) },
             move |view, asked, cx| view.tidy_asked(&ask, asked, cx),
         ));
     }
@@ -605,7 +599,7 @@ impl Sidebar {
         }
         match asked.unwrap_or_else(|refused| Asked::Refused(refused.message)) {
             Asked::Opened(quickchat) => self.tidy_opened(ask, quickchat, cx),
-            Asked::InDoubt(_) => {
+            Asked::InDoubt => {
                 self.tidy.in_doubt = true;
                 self.settle_ask(tidying, cx);
             }

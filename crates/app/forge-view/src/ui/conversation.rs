@@ -244,11 +244,14 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
 }
 
 fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let Some(reply) = forge.reply() else {
+        return div().into_any_element();
+    };
     let send = cx.listener(|forge, _: &ClickEvent, window, cx| forge.post_reply(window, cx));
     let replying = forge.reply_scope().is_some_and(|scope| forge.busy(&scope));
     design::reply_box(
         "forge",
-        &forge.reply,
+        reply,
         words::REPLY_IN_CHANGE,
         forge.may_write() && !replying,
         ladder,

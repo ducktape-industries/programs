@@ -6,10 +6,6 @@ use crate::state::{Forge, PendingComment, ReviewRefusal, ReviewSession, change_k
 use forge::{Op, ReviewDraft, Verdict};
 
 impl Forge {
-    pub(crate) fn review_key(&self) -> Option<String> {
-        Some(change_key(self.nav().repo.as_deref()?, self.nav().change?))
-    }
-
     pub(crate) fn start_review(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.review_key() else { return };
         let Some((_, source, _, _)) = self.change() else {
@@ -109,7 +105,7 @@ impl Forge {
         let (Some(repo), Some(n)) = (self.nav().repo.clone(), self.nav().change) else {
             return;
         };
-        let key = change_key(&repo, n);
+        let Some(key) = self.review_key() else { return };
         let Some(review) = self.reviews.get(&key).cloned() else {
             return;
         };
@@ -132,16 +128,20 @@ impl Forge {
             review.finishing = false;
             review.refused = None;
         }
-        self.submit(
-            Op::ReviewSubmit {
-                repo,
-                n,
-                review: draft,
-            },
-            key,
-            "Submitting this review",
-            cx,
-        );
+        let sent = draft.clone();
+        let applied = move |forge: &mut Self, _: u64| {
+            let review = forge.reviews.get_mut(&key);
+            if review.is_some_and(|review| review.emptied_by(&sent)) {
+                forge.reviews.remove(&key);
+            }
+        };
+        let scope = change_key(&repo, n);
+        let op = Op::ReviewSubmit {
+            repo,
+            n,
+            review: draft,
+        };
+        self.submit_draft(op, scope, "Submitting this review", applied, cx);
     }
 
     pub(crate) fn outdated(&self, commit_oid: &str) -> bool {

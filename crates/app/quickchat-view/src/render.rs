@@ -4,10 +4,10 @@
 use std::ops::Range;
 
 use quickchat::QuickchatRow;
+use quickchat_ask::Asking;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::asking::Asking;
 use crate::{Agents, Quickchats, Shown, words};
 
 impl Render for Quickchats {
@@ -199,7 +199,8 @@ impl Quickchats {
     }
 
     fn composer(&mut self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let sending = self.asking.sending();
+        let sending = self.asking().sending();
+        let in_doubt = matches!(self.asking(), Asking::InDoubt(_));
         let chosen = self.chosen();
         let named = chosen.map(|agent| self.agent_named(agent));
         let label = named.as_deref().map_or(words::DRAFT.to_owned(), words::ask);
@@ -215,7 +216,7 @@ impl Quickchats {
         let send = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.send(cx));
         let send = design::button("quickchat-send", words::SEND, ladder, theme, send)
             .kind(design::Kind::Primary)
-            .enabled(chosen.is_some())
+            .enabled(chosen.is_some() | in_doubt)
             .busy(sending);
         let chip = matches!(self.agents, Agents::Read(_)).then(|| {
             let toggle = cx
@@ -260,7 +261,7 @@ impl Quickchats {
     }
 
     fn composer_line(&self, named: Option<&str>) -> Option<(String, bool)> {
-        let asked = match &self.asking {
+        let asked = match self.asking() {
             Asking::InDoubt(_) => Some((words::IN_DOUBT.to_owned(), true)),
             Asking::Refused(why) => Some((why.clone(), true)),
             Asking::Idle | Asking::Sending { .. } => None,

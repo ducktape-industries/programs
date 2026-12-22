@@ -27,6 +27,7 @@ view::export_notifier!(ForgeNotices);
 mod api;
 mod blob;
 mod commit;
+mod drafts;
 mod editor;
 mod labels;
 mod list;

@@ -301,7 +301,9 @@ fn the_conversation_is_the_hidden_chat_channel_and_the_forge_body() {
         "the reply is the host's multi-line editor"
     );
     cx.update(&view, |forge, _, cx| {
-        forge.reply = view::TextField::new("looks right to me");
+        let key = forge.review_key().expect("a change is open");
+        let reply = view::TextField::new("looks right to me");
+        forge.replies.insert(key, reply);
         cx.notify();
     });
     cx.run_until_parked();
@@ -316,7 +318,7 @@ fn the_conversation_is_the_hidden_chat_channel_and_the_forge_body() {
                 conversations::Op::Post { at, .. } if at.resource.id == "project:1"
             ))
     );
-    view.read(|forge| assert!(forge.reply.text().is_empty()));
+    view.read(|forge| assert!(forge.reply().unwrap().is_blank()));
 }
 
 #[test]
@@ -1047,7 +1049,7 @@ fn editing_a_change_keeps_the_paragraphs_of_its_body() {
     let body = "What: a body.\n\nWhy: it reads.\n\nTest: this one.";
     cx.update(&view, |forge, window, cx| {
         forge.start_edit(window, cx);
-        forge.form.as_mut().unwrap().body = view::TextField::new(body);
+        forge.change_form_mut().unwrap().body = view::TextField::new(body);
     });
     cx.run_until_parked();
     assert!(
@@ -1112,7 +1114,7 @@ fn a_change_form_opens_focused_on_its_title_and_enter_submits() {
     cx.simulate_input("forge-change-title", "Clean up");
     cx.simulate_submit("forge-change-title");
     cx.run_until_parked();
-    view.read(|forge| assert!(forge.form.is_none(), "the draft left on Enter"));
+    view.read(|forge| assert!(forge.forms.is_empty(), "the draft left on Enter"));
     assert!(
         cx.host()
             .requests::<SubmitForge>()
@@ -1137,6 +1139,203 @@ fn a_change_form_opens_focused_on_its_title_and_enter_submits() {
         1,
         "the heading does not share the field's id while editing"
     );
+}
+
+#[test]
+fn a_change_form_waits_for_its_answer_and_keeps_its_words_when_refused() {
+    let (mut cx, view) = opened_as("default", 1);
+    cx.simulate_click("forge-tab-refs");
+    cx.run_until_parked();
+    cx.simulate_click("forge-compare-clean");
+    cx.run_until_parked();
+    cx.simulate_input("forge-change-title", "Clean up");
+    cx.simulate_input("forge-change-body", "Drop the old path");
+    cx.host().never::<SubmitForge>();
+    let before = cx.host().requests::<SubmitForge>().len();
+    for _ in 0..2 {
+        cx.simulate_submit("forge-change-title");
+        cx.run_until_parked();
+    }
+    let sent = cx.host().requests::<SubmitForge>().len();
+    assert_eq!(sent, before + 1, "one press, one change");
+    cx.host()
+        .refuse::<SubmitForge>("not_found", "refs/heads/clean is gone");
+    cx.host().answer_held::<SubmitForge>();
+    cx.run_until_parked();
+    let (title, body) = (
+        cx.field_text("forge-change-title"),
+        cx.field_text("forge-change-body"),
+    );
+    assert_eq!(title.as_deref(), Some("Clean up"));
+    assert_eq!(body.as_deref(), Some("Drop the old path"));
+    let said = cx.texts().iter().any(|text| text.contains("is gone"));
+    assert!(said, "{:?}", cx.texts());
+    cx.host()
+        .handle::<SubmitForge>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.simulate_submit("forge-change-title");
+    cx.run_until_parked();
+    view.read(|forge| assert!(forge.forms.is_empty(), "applied, the form closes"));
+}
+
+/// A new change of project's clean branch, sent and not answered yet.
+fn a_change_is_out() -> (view::testing::TestAppContext, view::Entity<crate::Forge>) {
+    let (mut cx, view) = opened_as("default", 1);
+    cx.simulate_click("forge-tab-refs");
+    cx.run_until_parked();
+    cx.simulate_click("forge-compare-clean");
+    cx.run_until_parked();
+    cx.simulate_input("forge-change-title", "Clean up");
+    cx.simulate_input("forge-change-body", "Drop the old path");
+    cx.host().never::<SubmitForge>();
+    cx.simulate_submit("forge-change-title");
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn clean_is_gone(cx: &mut view::testing::TestAppContext) {
+    cx.host()
+        .refuse::<SubmitForge>("not_found", "refs/heads/clean is gone");
+    cx.host().answer_held::<SubmitForge>();
+    cx.run_until_parked();
+}
+
+fn says(cx: &view::testing::TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(words))
+}
+
+#[test]
+fn a_form_refused_after_another_opened_says_so_there_and_keeps_its_words() {
+    let (mut cx, _) = a_change_is_out();
+    cx.simulate_click("forge-tab-changes");
+    cx.run_until_parked();
+    cx.simulate_click("forge-change-1");
+    cx.run_until_parked();
+    cx.simulate_click("forge-edit-change");
+    cx.run_until_parked();
+    cx.simulate_input("forge-change-title", "Another title");
+    clean_is_gone(&mut cx);
+    assert!(says(&cx, "is gone"), "{:?}", cx.texts());
+    assert!(says(&cx, "Clean up"), "which one: {:?}", cx.texts());
+    let title = cx.field_text("forge-change-title");
+    assert_eq!(title.as_deref(), Some("Another title"));
+    cx.simulate_click("forge-change-back");
+    cx.run_until_parked();
+    let title = cx.field_text("forge-change-title");
+    let body = cx.field_text("forge-change-body");
+    assert_eq!(title.as_deref(), Some("Clean up"));
+    assert_eq!(body.as_deref(), Some("Drop the old path"));
+}
+
+#[test]
+fn a_form_closed_while_it_is_out_is_there_again_if_it_was_refused() {
+    let (mut cx, view) = a_change_is_out();
+    cx.simulate_click("forge-change-cancel");
+    cx.run_until_parked();
+    assert!(cx.find("forge-change-form").is_none());
+    clean_is_gone(&mut cx);
+    assert!(says(&cx, "is gone"), "{:?}", cx.texts());
+    cx.simulate_click("forge-compare-clean");
+    cx.run_until_parked();
+    let title = cx.field_text("forge-change-title");
+    assert_eq!(title.as_deref(), Some("Clean up"));
+    cx.simulate_click("forge-change-cancel");
+    cx.run_until_parked();
+    view.read(|forge| assert!(forge.forms.is_empty(), "answered, it is thrown away"));
+
+    let (mut cx, view) = a_change_is_out();
+    cx.simulate_click("forge-change-cancel");
+    cx.host()
+        .handle::<SubmitForge>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<SubmitForge>();
+    cx.run_until_parked();
+    view.read(|forge| assert!(forge.forms.is_empty(), "applied, it goes"));
+}
+
+#[test]
+fn a_form_is_shown_to_the_account_that_wrote_it_alone() {
+    let (mut cx, view) = a_change_is_out();
+    let seat = |account| {
+        move |forge: &mut crate::Forge,
+              _: &mut view::Window,
+              cx: &mut view::Context<crate::Forge>| {
+            let session = view::methods::Session {
+                account: Some(account),
+                ..forge.session.clone()
+            };
+            forge.session_changed(session, cx);
+        }
+    };
+    cx.update(&view, seat(9));
+    cx.run_until_parked();
+    assert!(cx.find("forge-change-form").is_none(), "{:?}", cx.texts());
+    cx.update(&view, seat(1));
+    cx.run_until_parked();
+    let title = cx.field_text("forge-change-title");
+    assert_eq!(title.as_deref(), Some("Clean up"));
+}
+
+#[test]
+fn a_form_goes_on_in_the_views_next_instance() {
+    let (mut cx, _) = a_change_is_out();
+    let snapshot = cx.snapshot().unwrap();
+    cx.restore::<crate::Forge>(&snapshot).unwrap();
+    cx.run_until_parked();
+    let title = cx.field_text("forge-change-title");
+    assert_eq!(title.as_deref(), Some("Clean up"));
+}
+
+#[test]
+fn a_reply_refused_after_its_change_was_left_says_so_and_stands_there() {
+    type Post = Submit<::conversations::Conversations>;
+    let (mut cx, view) = change_screen_as("default", ChangeTab::Conversation, 1);
+    cx.host().never::<Post>();
+    cx.simulate_input("forge-reply", "Looks good");
+    cx.simulate_click("forge-reply-send");
+    cx.run_until_parked();
+    cx.update(&view, |forge, _, cx| forge.open_route("other/1", cx));
+    cx.run_until_parked();
+    let reply = cx.field_text("forge-reply");
+    assert_eq!(reply.as_deref(), Some(""), "other's change has its own");
+    cx.host().refuse::<Post>("unauthorized", "you were muted");
+    cx.host().answer_held::<Post>();
+    cx.run_until_parked();
+    assert!(says(&cx, "you were muted"), "{:?}", cx.texts());
+    cx.update(&view, |forge, _, cx| forge.open_route("project/1", cx));
+    cx.run_until_parked();
+    let reply = cx.field_text("forge-reply");
+    assert_eq!(reply.as_deref(), Some("Looks good"));
+}
+
+#[test]
+fn a_line_comment_staged_while_the_review_is_out_stays_for_the_next() {
+    let (mut cx, view) = change_screen("reviewed", ChangeTab::Files);
+    cx.simulate_click("forge-start-review");
+    cx.run_until_parked();
+    let comment = |cx: &mut view::testing::TestAppContext, line: u64, body: &str| {
+        cx.update(&view, |forge, window, cx| {
+            forge.open_comment(b"src/lib.rs".to_vec(), true, line, window, cx)
+        });
+        cx.run_until_parked();
+        cx.simulate_input("forge-comment-body", body);
+        cx.simulate_click("forge-comment-save");
+        cx.run_until_parked();
+    };
+    comment(&mut cx, 3, "sent");
+    cx.host().never::<SubmitForge>();
+    cx.update(&view, |forge, _, cx| {
+        forge.finish_review(Verdict::Comment, cx)
+    });
+    cx.run_until_parked();
+    comment(&mut cx, 1, "written since");
+    cx.host()
+        .handle::<SubmitForge>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<SubmitForge>();
+    cx.run_until_parked();
+    view.read(|forge| {
+        let review = forge.review().expect("what was written since");
+        let left: Vec<String> = review.line_comments().into_iter().map(|c| c.body).collect();
+        assert_eq!(left, ["written since"]);
+    });
 }
 
 #[test]

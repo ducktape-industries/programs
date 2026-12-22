@@ -54,8 +54,15 @@ pub(crate) const TITLE: &str = "Title";
 pub(crate) const TABLE_CELL: &str = "Table cell";
 pub(crate) const RESIZE_COLUMN: &str = "Resize the column";
 pub(crate) const GONE: &str = "This page no longer exists";
-pub(crate) const NOT_MADE: &str = "The page wasn't made: try again";
-pub(crate) const NOT_SAVED: &str = "The last edit was refused: the next one sends the page again";
+pub(crate) const NEVER_LANDED: &str = "The last edit never reached the network";
+pub(crate) const MAKE_IN_DOUBT: &str =
+    "No answer from the node yet: the page may still appear in the list";
+
+pub(crate) fn left_unsaved(title: &str, why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    format!("{title} was not saved: {why}. Open it to find what you wrote and save it again.")
+}
+
 pub(crate) const OPEN_PAGE: &str = "Open page";
 pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const EMBED: &str = "Embed";

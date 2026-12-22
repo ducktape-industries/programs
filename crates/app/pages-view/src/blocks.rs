@@ -183,20 +183,36 @@ fn mint(next: &mut u64) -> BlockId {
     *next
 }
 
-fn want_table(row: &mut Row, next: &mut u64, out: &mut Vec<Want>) {
+pub(crate) fn name(rows: &mut [Row], next: &mut u64) {
+    for row in rows.iter_mut() {
+        if row.block.kind == Kind::Title {
+            row.id = TITLE;
+        }
+        if row.block.kind.is_table() {
+            name_table(row, next);
+        }
+        name(&mut row.children, next);
+    }
+}
+
+fn name_table(row: &mut Row, next: &mut u64) {
     let lines = row.block.rows.len();
     row.lines.truncate(lines);
     while row.lines.len() < lines {
         let line = mint(next);
         row.lines.push((line, Vec::new()));
     }
-    let mut after_line = None;
-    for (index, cells) in row.block.rows.iter().enumerate() {
-        let (line, ids) = &mut row.lines[index];
+    for (cells, (_, ids)) in row.block.rows.iter().zip(&mut row.lines) {
         ids.truncate(cells.len());
         while ids.len() < cells.len() {
             ids.push(mint(next));
         }
+    }
+}
+
+fn want_table(row: &Row, out: &mut Vec<Want>) {
+    let mut after_line = None;
+    for (cells, (line, ids)) in row.block.rows.iter().zip(&row.lines) {
         out.push(Want {
             id: *line,
             parent: Some(row.id),
@@ -208,7 +224,7 @@ fn want_table(row: &mut Row, next: &mut u64, out: &mut Vec<Want>) {
         });
         after_line = Some(*line);
         let mut after_cell = None;
-        for (cell, id) in cells.iter().zip(ids.iter()) {
+        for (cell, id) in cells.iter().zip(ids) {
             out.push(Want {
                 id: *id,
                 parent: Some(*line),
@@ -223,17 +239,14 @@ fn want_table(row: &mut Row, next: &mut u64, out: &mut Vec<Want>) {
     }
 }
 
-fn want_rows(rows: &mut [Row], parent: Option<BlockId>, next: &mut u64, out: &mut Vec<Want>) {
+fn want_rows(rows: &[Row], parent: Option<BlockId>, out: &mut Vec<Want>) {
     let mut after = None;
-    for row in rows.iter_mut() {
+    for row in rows {
         let marks = match row.block.kind.has_inline() {
             true => marks_out(&row.block.inline),
             false => Vec::new(),
         };
         let is_the_title = row.block.kind == Kind::Title;
-        if is_the_title {
-            row.id = TITLE;
-        }
         let is_a_todo = matches!(row.block.kind, Kind::Todo { .. });
         out.push(Want {
             id: row.id,
@@ -249,15 +262,15 @@ fn want_rows(rows: &mut [Row], parent: Option<BlockId>, next: &mut u64, out: &mu
         }
         after = Some(row.id);
         if row.block.kind.is_table() {
-            want_table(row, next, out);
+            want_table(row, out);
         }
-        want_rows(&mut row.children, Some(row.id), next, out);
+        want_rows(&row.children, Some(row.id), out);
     }
 }
 
-pub(crate) fn wanted(rows: &mut [Row], next: &mut u64) -> Vec<Want> {
+pub(crate) fn wanted(rows: &[Row]) -> Vec<Want> {
     let mut out = Vec::new();
-    want_rows(rows, None, next, &mut out);
+    want_rows(rows, None, &mut out);
     out
 }
 

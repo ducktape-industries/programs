@@ -1,7 +1,7 @@
 //! Freeze the subject at compose time. A later receipt can resolve a name but not replace the
 //! subject.
 use crate::{
-    Panel, Sketches,
+    Panel, Place, Sketches,
     pending::{Basis, Settlement},
     scene::Selection,
 };
@@ -26,14 +26,12 @@ pub struct Question {
     pub asking: Asking,
     pub opened: Option<u64>,
     pub choosing: bool,
-    frozen: Option<(u64, String)>,
 }
 impl Question {
     pub fn can_send(&self) -> bool {
-        !self.busy()
-            && !self.basis.failed
-            && self.chosen.is_some()
-            && !self.note.text().trim().is_empty()
+        let written = !self.note.text().trim().is_empty();
+        let ready = !self.basis.failed && self.chosen.is_some() && written;
+        !self.busy() && (ready || self.asking.question().is_some())
     }
     pub fn settle(&mut self, s: &Settlement) {
         s.selection(&mut self.selected);
@@ -47,15 +45,16 @@ impl Question {
         self.queued || self.asking.sending()
     }
     pub fn locked(&self) -> bool {
-        self.busy() || self.frozen.is_some()
+        self.busy() || self.asking.question().is_some()
     }
 }
 
 impl Sketches {
     pub fn compose(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.session.account else {
+        let Some(place) = self.editor.place.filter(|place| self.seated(*place)) else {
             return;
         };
+        let account = place.0;
         let e = &mut self.editor;
         e.panel = Panel::Ask;
         if e.question.locked() {
@@ -121,8 +120,11 @@ impl Sketches {
             })
             .await
         };
-        q.loading = Some(cx.land(read, |v, agents, cx| {
-            let q = &mut v.editor.question;
+        q.loading = Some(cx.land(read, move |v, agents, cx| {
+            let Some(e) = v.at(place) else {
+                return;
+            };
+            let q = &mut e.question;
             q.loading = None;
             match agents {
                 Ok(agents) => {
@@ -146,54 +148,78 @@ impl Sketches {
             return;
         }
         q.queued = true;
-        self.send_when_ready(cx);
+        if let Some(place) = self.editor.place {
+            self.send_when_ready(place, cx);
+        }
         cx.notify();
     }
-    pub fn send_when_ready(&mut self, cx: &mut Context<Self>) {
-        let Some(link) = self.session.link_here() else {
-            return;
-        };
-        let e = &mut self.editor;
-        let q = &mut e.question;
-        let ready = q.queued && !q.basis.failed && q.basis.waiting.is_empty();
-        if !ready {
+    /// Sends the question of `place` once its selection is saved; one in doubt goes as it was.
+    pub fn send_when_ready(&mut self, place: Place, cx: &mut Context<Self>) {
+        if !self.seated(place) {
             return;
         }
-        let Some(agent) = q.chosen else { return };
-        let (agent, text) = match &q.frozen {
-            Some(frozen) => frozen.clone(),
-            None => {
-                let guards = q.basis.guards(&e.paper.scene);
-                let note = q.note.text();
-                let text = request(note.trim(), &link, q.basis.since, &q.selected, &guards);
-                q.frozen = Some((agent, text.clone()));
-                (agent, text)
-            }
+        let Some(link) = self.session.link(place.1) else {
+            return;
         };
-        let work = quickchat_ask::ask(cx.host(), agent, q.asking.kept_id(), text);
+        let Some(e) = self.at(place) else {
+            return;
+        };
+        let q = &mut e.question;
+        if !q.queued {
+            return;
+        }
+        let asking = asking_of(place);
+        let landed = move |v: &mut Self, _: &str, asked: Asked, cx: &mut Context<Self>| {
+            v.asked(place, asked, cx)
+        };
+        if q.asking.question().is_some() {
+            q.queued = false;
+            return quickchat_ask::again(self, asking, landed, cx);
+        }
+        let ready = !q.basis.failed && q.basis.waiting.is_empty();
+        let Some(agent) = q.chosen.filter(|_| ready) else {
+            return;
+        };
+        let guards = q.basis.guards(&e.paper.scene);
+        let text = request(
+            q.note.text().trim(),
+            &link,
+            q.basis.since,
+            &q.selected,
+            &guards,
+        );
         q.queued = false;
         q.fault = None;
-        let landing = cx.land(async move { Ok(work.await) }, |v, answer, cx| {
-            let e = &mut v.editor;
-            let q = &mut e.question;
-            q.asking = match answer.unwrap_or_else(|e| Asked::Refused(e.message)) {
-                Asked::Opened(n) => {
-                    q.opened = Some(n);
-                    q.note.reset("");
-                    q.frozen = None;
+        quickchat_ask::ask(self, asking, agent, text, landed, cx);
+        cx.notify();
+    }
+    /// Looks whether the question in doubt on `place` was posted.
+    pub fn look(&mut self, place: Place, cx: &mut Context<Self>) {
+        let asking = asking_of(place);
+        let landed = move |v: &mut Self, _: &str, asked: Asked, cx: &mut Context<Self>| {
+            v.asked(place, asked, cx)
+        };
+        quickchat_ask::look(self, asking, landed, cx);
+    }
+    fn asked(&mut self, place: Place, asked: Asked, cx: &mut Context<Self>) {
+        let Some(e) = self.at(place) else {
+            return;
+        };
+        match asked {
+            Asked::Opened(n) => {
+                e.question.opened = Some(n);
+                e.question.note.reset("");
+                if e.panel == Panel::Ask {
                     e.panel = Panel::None;
-                    Asking::Idle
                 }
-                Asked::InDoubt(id) => Asking::InDoubt(id),
-                Asked::Refused(message) => {
-                    q.frozen = None;
-                    q.fault = Some(message);
-                    Asking::Idle
-                }
-            };
-            cx.notify();
-        });
-        q.asking = Asking::Sending { _landing: landing };
+            }
+            Asked::Refused(why) => {
+                e.question.fault = Some(why.clone());
+                self.say_elsewhere(place, &why);
+            }
+            Asked::InDoubt => {}
+        }
+        self.let_go(place);
         cx.notify();
     }
     pub fn open_chat(&mut self, cx: &mut Context<Self>) {
@@ -206,6 +232,10 @@ impl Sketches {
             cx.host().notify::<LinkWindow>(link);
         }
     }
+}
+
+fn asking_of(place: Place) -> impl Fn(&mut Sketches) -> Option<&mut Asking> + Copy + 'static {
+    move |view| view.at(place).map(|e| &mut e.question.asking)
 }
 
 fn request(

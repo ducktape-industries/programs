@@ -3,12 +3,13 @@
 //! carried over what this view has not yet seen land.
 use std::collections::{BTreeMap, BTreeSet};
 
+use borsh::{BorshDeserialize, BorshSerialize};
 use pages::text::{self, transform};
 use pages::{
     BlockEdit, BlockId, Change, Event, Kind, Marked, PageBlock, PageId, Splice, TITLE, order,
 };
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Node {
     pub(crate) parent: Option<BlockId>,
     pub(crate) pos: Vec<u8>,
@@ -33,7 +34,7 @@ pub(crate) struct Want {
 }
 
 /// A page's blocks by id.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Tree {
     pub(crate) nodes: BTreeMap<BlockId, Node>,
 }
@@ -48,6 +49,28 @@ impl Tree {
             .into_iter()
             .map(|block| (block.id, node(block)))
             .collect();
+        Tree { nodes }
+    }
+
+    pub(crate) fn shown(wanted: &[Want]) -> Self {
+        let mut last: BTreeMap<Option<BlockId>, Vec<u8>> = BTreeMap::new();
+        let mut nodes = BTreeMap::new();
+        for want in wanted {
+            let above = last.entry(want.parent).or_default();
+            let pos = order::between(Some(above.as_slice()).filter(|pos| !pos.is_empty()), None);
+            above.clone_from(&pos);
+            let node = Node {
+                parent: want.parent,
+                pos,
+                kind: want.kind.clone(),
+                text: want.text.clone(),
+                marks: want.marks.clone(),
+                checked: want.checked,
+                rev: 0,
+                by: None,
+            };
+            nodes.insert(want.id, node);
+        }
         Tree { nodes }
     }
 
@@ -485,12 +508,32 @@ pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
 }
 
 /// An edit sent and not yet seen land: its tag, its edits carried over what landed since, and
-/// the frame it went in, once the node answered.
-#[derive(Clone, Debug, PartialEq)]
+/// who tells how it ended.
+#[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Flight {
     pub(crate) tag: u64,
     pub(crate) edits: Vec<BlockEdit>,
-    pub(crate) frame: Option<([u8; 32], u64)>,
+    pub(crate) teller: Teller,
+    /// The feed was asked and named no end: the next save asks it again.
+    pub(crate) unheard: bool,
+}
+
+/// Who tells how the edit in flight ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) enum Teller {
+    /// The ask that sent it.
+    Submit,
+    /// The host's outbox: an earlier instance of the view sent it.
+    Outbox,
+    /// The page's feed, read to its end once: the outbox no longer knows it.
+    Feed,
+    /// Its event, or the first block past `until`: the node could not say.
+    Doubt { until: u64 },
+    /// The page's feed: no block can carry it any more. Not there, it is said and stays, to be
+    /// known if it is heard after all, until the next save.
+    Lapsed,
+    /// Nobody more: a block carries it, and its event is still to be heard.
+    Landed,
 }
 
 impl Flight {
@@ -544,7 +587,7 @@ pub(crate) enum Shown {
 
 /// The open page's sync: what was heard of it, the edit in flight, and the blocks as they will
 /// stand once it lands.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Sync {
     pub(crate) page: PageId,
     pub(crate) seq: u64,
@@ -576,9 +619,45 @@ impl Sync {
         self.flight = Some(Flight {
             tag,
             edits: edits.clone(),
-            frame: None,
+            teller: Teller::Submit,
+            unheard: false,
         });
         Some(edits)
+    }
+
+    pub(crate) fn flown(&self) -> Option<u64> {
+        self.flight.as_ref().map(|flight| flight.tag)
+    }
+
+    pub(crate) fn told_by(&self, teller: Teller) -> bool {
+        (self.flight.as_ref()).is_some_and(|flight| flight.teller == teller)
+    }
+
+    pub(crate) fn is_unheard(&self) -> bool {
+        self.flight.as_ref().is_some_and(|flight| flight.unheard)
+    }
+
+    pub(crate) fn set_unheard(&mut self, unheard: bool) {
+        if let Some(flight) = &mut self.flight {
+            flight.unheard = unheard;
+        }
+    }
+
+    pub(crate) fn feed_tells(&self) -> bool {
+        self.told_by(Teller::Feed) | self.told_by(Teller::Lapsed)
+    }
+
+    pub(crate) fn in_doubt_until(&self) -> Option<u64> {
+        match self.flight.as_ref()?.teller {
+            Teller::Doubt { until } => Some(until),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn told(&mut self, teller: Teller) {
+        if let Some(flight) = &mut self.flight {
+            flight.teller = teller;
+        }
     }
 
     pub(crate) fn lost(&mut self) {

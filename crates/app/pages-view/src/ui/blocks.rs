@@ -2016,7 +2016,9 @@ mod row_tests {
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            let mut doc = Doc::of(page(), Sync::of(1, 0, table()), 100);
+            doc.by = view.me;
+            view.doc = Some(doc);
             cx.notify();
         });
         cx.run_until_parked();
@@ -2088,7 +2090,9 @@ mod row_tests {
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            let mut doc = Doc::of(page(), Sync::of(1, 0, table()), 100);
+            doc.by = view.me;
+            view.doc = Some(doc);
             cx.notify();
         });
         cx.run_until_parked();

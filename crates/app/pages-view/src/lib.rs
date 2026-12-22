@@ -1,6 +1,6 @@
-//! Pages: the program's pages, edited block by block, each edit sent as it is made and others' heard
-//! as they land, with history, versions and conversations. Model `doc.rs`, sync `sync.rs`/`blocks.rs`,
-//! the program `page.rs`/`store.rs`, history `history.rs`, discussion `discussion.rs`, tree `tree.rs`.
+//! Pages: the program's pages, edited block by block, with history, versions and conversations.
+//! Model `doc.rs`, sync `sync.rs`/`blocks.rs`, edits on their way `unsent.rs`, the program
+//! `page.rs`/`store.rs`, history `history.rs`, discussion `discussion.rs`, tree `tree.rs`.
 mod block;
 mod blocks;
 mod byline;
@@ -26,6 +26,7 @@ mod store;
 mod sync;
 mod tree;
 mod ui;
+mod unsent;
 mod words;
 mod working;
 
@@ -49,16 +50,6 @@ pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
 pub(crate) struct Kit {
     pub(crate) theme: Theme,
     pub(crate) ladder: Ladder,
-}
-
-/// How the open page stands against the program: all landed, edited, an edit in flight, refused.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) enum Saving {
-    #[default]
-    Saved,
-    Edited,
-    Sending,
-    Refused(String),
 }
 
 /// What the side of a wide pane shows beside the page.
@@ -87,15 +78,6 @@ pub(crate) struct Menu {
     pub(crate) kind: MenuKind,
     pub(crate) from: usize,
     pub(crate) highlight: mention_view::Highlight,
-}
-
-/// A page asked to be made: its frame settles on the chain's heads before it opens, and the
-/// sidebar's ask it answers, if one asked for it.
-pub(crate) struct Making {
-    pub(crate) page: pages::PageId,
-    pub(crate) link: Option<(pages::PageId, u64)>,
-    pub(crate) frame: ([u8; 32], u64),
-    pub(crate) asked: Option<view::create::Asked>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -127,7 +109,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) turns: working_view::Turns,
     #[serde(skip)]
-    pub(crate) page_row: Option<view::Standing>,
+    pub(crate) page_rows: BTreeMap<pages::PageId, view::Standing>,
     #[serde(skip)]
     pub(crate) cursor: Option<view::Standing>,
     #[serde(skip)]
@@ -138,16 +120,17 @@ pub struct Pages {
     pub(crate) search: TextField,
     #[serde(skip)]
     pub(crate) hits: search::Search,
-    #[serde(skip)]
+    // the page open, and those left with something unsent: what is unsent goes on in the next instance
+    #[serde(default, with = "unsent::kept_open")]
     pub(crate) doc: Option<Doc>,
+    #[serde(default, with = "unsent::kept_left")]
+    pub(crate) left: unsent::Left,
+    #[serde(skip)]
+    pub(crate) outbox: Option<Task<()>>,
+    #[serde(skip)]
+    pub(crate) heads: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) reading: Option<pages::PageId>,
-    #[serde(skip)]
-    pub(crate) making: Option<Making>,
-    #[serde(skip)]
-    pub(crate) saving: Saving,
-    #[serde(skip)]
-    pub(crate) stale: bool,
     #[serde(skip)]
     pub(crate) focus: Option<u64>,
     #[serde(skip)]
@@ -245,17 +228,17 @@ impl Default for Pages {
             orders: BTreeMap::new(),
             working: Default::default(),
             turns: Default::default(),
-            page_row: None,
+            page_rows: BTreeMap::new(),
             cursor: None,
             shared: Loadable::Idle,
             mine: Loadable::Idle,
             search: TextField::default(),
             hits: Default::default(),
             doc: None,
+            left: BTreeMap::new(),
+            outbox: None,
+            heads: None,
             reading: None,
-            making: None,
-            saving: Saving::Saved,
-            stale: false,
             focus: None,
             selected: Selection::default(),
             pointer: Pointer::Up,
@@ -337,8 +320,10 @@ impl View for Pages {
             });
         })
         .detach();
-        if let Some(page) = self.kept {
-            self.visit(page, cx);
+        match (&self.doc, self.kept) {
+            (Some(_), _) => self.stands(cx),
+            (None, Some(page)) => self.visit(page, cx),
+            (None, None) => self.stand_pages(cx),
         }
     }
 }

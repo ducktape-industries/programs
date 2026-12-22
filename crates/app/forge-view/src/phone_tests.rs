@@ -972,7 +972,7 @@ fn a_reply_keeps_its_text_until_it_lands() {
     cx.simulate_input("forge-reply", "Looks good");
     press(&mut cx, "forge-reply-send");
     assert!(cx.has_text("Replying · Submitting"), "{:?}", cx.texts());
-    view.read(|forge| assert_eq!(forge.reply.text(), "Looks good"));
+    view.read(|forge| assert_eq!(forge.reply().unwrap().text(), "Looks good"));
     assert!(disabled(&cx, "forge-reply-send"), "Send waits");
     let mut cx = change("default");
     cx.simulate_input("forge-reply", "Looks good");
@@ -1013,7 +1013,7 @@ fn a_refused_reply_says_why_and_keeps_its_text() {
         "{:?}",
         cx.texts()
     );
-    view.read(|forge| assert_eq!(forge.reply.text(), "Looks good"));
+    view.read(|forge| assert_eq!(forge.reply().unwrap().text(), "Looks good"));
     assert!(!disabled(&cx, "forge-reply-send"), "it may be sent again");
 }
 

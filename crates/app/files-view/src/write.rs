@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use files::{BlobId, Change, Content, Node, Ownership, Party};
 use policy_view::link;
-use view::methods::{BlobBody, FileRelease, NewBlob, PutBlobs, Submitted};
+use view::methods::{BlobBody, NewBlob, PutBlobs, Submitted};
 use view::prelude::*;
 
 use crate::state::{Note, Route, Sheet, child_of, parent_of};
@@ -217,6 +217,7 @@ struct Sent {
     changes: Vec<Change>,
     message: String,
     list: Option<(String, Ownership)>,
+    read: Vec<u64>,
 }
 
 impl Files {
@@ -314,6 +315,18 @@ impl Files {
         }
     }
 
+    /// Puts `sheet` in the shown one's place, giving back what that one picked unless a write
+    /// still reads it: that write gives it back as it lands.
+    pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
+        let old = std::mem::replace(&mut self.sheet, sheet);
+        if let Some(Sheet::Write(form)) = old {
+            let read_later = form.sealed & form.sending;
+            if !read_later {
+                upload::release(upload::handles(&form.upload), cx);
+            }
+        }
+    }
+
     pub(crate) fn begin(&mut self, write: Write, cx: &mut Context<Self>) {
         if let Write::Upload { folder } = write {
             return self.pick(folder, cx);
@@ -330,7 +343,7 @@ impl Files {
         let text = text.unwrap_or_default().to_owned();
         let sealed = self.seal_of(write.on()).is_some();
         self.forms += 1;
-        self.sheet = Some(Sheet::Write(Box::new(Form {
+        let form = Sheet::Write(Box::new(Form {
             id: self.forms,
             sealed,
             write,
@@ -345,7 +358,8 @@ impl Files {
             problem: None,
             refused: None,
             sending: false,
-        })));
+        }));
+        self.show_sheet(Some(form), cx);
         cx.notify();
     }
 
@@ -364,12 +378,9 @@ impl Files {
         upload: Vec<Upload>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Sheet::Write(old)) = &self.sheet {
-            release(&old.upload, cx);
-        }
         let sealed = self.seal_of(write.on()).is_some();
         self.forms += 1;
-        self.sheet = Some(Sheet::Write(Box::new(Form {
+        let form = Sheet::Write(Box::new(Form {
             id: self.forms,
             sealed,
             write,
@@ -384,7 +395,8 @@ impl Files {
             problem: None,
             refused: None,
             sending: false,
-        })));
+        }));
+        self.show_sheet(Some(form), cx);
         cx.notify();
     }
 
@@ -454,6 +466,7 @@ impl Files {
             changes,
             message,
             list,
+            read: Vec::new(),
         };
         let ask = cx.host().ask::<Submit<files::Files>>(op);
         cx.land(ask, move |view, answer, cx| view.landed(sent, answer, cx))
@@ -487,6 +500,7 @@ impl Files {
             changes: changes.clone(),
             message: message.clone(),
             list: None,
+            read: upload::handles(&form.upload),
         };
         let changes = changes
             .into_iter()
@@ -544,15 +558,18 @@ impl Files {
 
     fn landed(&mut self, sent: Sent, answer: Result<Submitted, Error>, cx: &mut Context<Self>) {
         let problem = design::failure(&answer);
-        let form = match &mut self.sheet {
+        let mut form = match &mut self.sheet {
             Some(Sheet::Write(form)) if form.id == sent.form => Some(form),
             _ => None,
         };
+        match &mut form {
+            Some(form) => form.sending = false,
+            None => upload::release(sent.read, cx),
+        }
         match (problem, form) {
             (None, form) => {
-                if let Some(form) = form {
-                    release(&form.upload, cx);
-                    self.sheet = None;
+                if form.is_some() {
+                    self.show_sheet(None, cx);
                 }
                 sent.changes.iter().for_each(|change| self.follow(change));
                 self.note = Some(Note::Committed(sent.message));
@@ -562,7 +579,6 @@ impl Files {
                 }
             }
             (Some(problem), Some(form)) => {
-                form.sending = false;
                 form.refused = Some(problem);
             }
             (Some(problem), None) => self.note = Some(Note::Refused(problem)),
@@ -585,13 +601,6 @@ impl Files {
             }
             _ => {}
         }
-    }
-}
-
-fn release(uploads: &[Upload], cx: &mut Context<Files>) {
-    let handles = upload::handles(uploads);
-    if !handles.is_empty() {
-        cx.host().notify::<FileRelease>(handles);
     }
 }
 

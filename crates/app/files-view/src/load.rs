@@ -165,7 +165,7 @@ impl Files {
         self.screens = Default::default();
         self.load_screens(cx);
         *self.reader.name = Loadable::Idle;
-        self.sheet = None;
+        self.show_sheet(None, cx);
         self.note = None;
         self.read_reader(cx);
         self.read_page(cx);

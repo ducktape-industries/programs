@@ -16,6 +16,7 @@ use crate::blocks;
 use crate::inline::{Inline, Names};
 use crate::page_lines::{self, Laid};
 use crate::sync::{Gap, Shown, Sync, Tree, splice_between};
+use crate::unsent::{Key, Saving};
 
 /// One block on screen: its kind, its field, its table's cells and a toggle's blocks.
 pub(crate) struct Row {
@@ -46,6 +47,11 @@ pub(crate) struct Doc {
     pub(crate) rows: Vec<Row>,
     pub(crate) next: u64,
     pub(crate) sync: Sync,
+    /// The account that writes in it: its words are never sent as another's.
+    pub(crate) by: Option<u64>,
+    pub(crate) saving: Saving,
+    /// The feed no longer tells how the page moved: it is to be read whole.
+    pub(crate) stale: bool,
     moved: Moved,
     laid: OnceCell<Rc<Laid>>,
 }
@@ -282,6 +288,9 @@ impl Doc {
             rows,
             next,
             sync,
+            by: None,
+            saving: Saving::Saved,
+            stale: false,
             moved: Moved {
                 rows: BTreeSet::new(),
                 shape: true,
@@ -298,8 +307,61 @@ impl Doc {
     }
 
     pub(crate) fn send(&mut self, tag: u64) -> Option<Vec<BlockEdit>> {
-        let wanted = blocks::wanted(&mut self.rows, &mut self.next);
-        self.sync.send(&wanted, tag)
+        blocks::name(&mut self.rows, &mut self.next);
+        self.sync.send(&blocks::wanted(&self.rows), tag)
+    }
+
+    pub(crate) fn key(&self) -> Key {
+        (self.by, self.page.id)
+    }
+
+    pub(crate) fn next_edit(&mut self, seated: bool) -> Option<(u64, Vec<BlockEdit>)> {
+        if self.saving == Saving::Saved {
+            return None;
+        }
+        if self.sync.flight.is_some() {
+            blocks::name(&mut self.rows, &mut self.next);
+            self.saving = Saving::Sending;
+            return None;
+        }
+        self.next += 1;
+        let tag = self.next;
+        let edits = self.send(tag);
+        self.saving = match (&edits, seated) {
+            (None, _) => Saving::Saved,
+            (Some(_), true) => Saving::Sending,
+            (Some(_), false) => Saving::Edited,
+        };
+        if !seated {
+            self.sync.lost();
+            return None;
+        }
+        edits.map(|edits| (tag, edits))
+    }
+
+    pub(crate) fn refused(&mut self, why: String) {
+        self.sync.lost();
+        self.saving = Saving::Refused(why);
+    }
+
+    pub(crate) fn unheard(&mut self, why: String) {
+        self.sync.set_unheard(true);
+        self.saving = Saving::Refused(why);
+    }
+
+    pub(crate) fn reseed(&mut self) {
+        fn walk(rows: &mut [Row]) {
+            for row in rows {
+                row.reseed(row.block.inline.clone());
+                let lines = row.block.rows.iter();
+                row.cells = lines
+                    .map(|line| line.iter().map(seeded).collect())
+                    .collect();
+                walk(&mut row.children);
+            }
+        }
+        walk(&mut self.rows);
+        self.reshaped();
     }
 
     pub(crate) fn hear(
@@ -1287,6 +1349,9 @@ mod tests {
             rows,
             next,
             sync: Sync::default(),
+            by: None,
+            saving: Saving::Saved,
+            stale: false,
             moved: Moved::default(),
             laid: std::cell::OnceCell::new(),
         }

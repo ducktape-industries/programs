@@ -1098,6 +1098,22 @@ fn a_pick_with_nothing_to_send_offers_no_commit() {
 }
 
 #[test]
+fn a_dropped_upload_form_gives_its_picked_files_back() {
+    let released = |cx: &TestAppContext| cx.host().requests::<methods::FileRelease>();
+    for way in ["files/write/cancel", "files/entry/docs"] {
+        let net = seeded();
+        let mut cx = desktop(&net);
+        open_home(&mut cx);
+        net.device(&[("dot.png", &PNG)]);
+        begin(&mut cx, "upload");
+        assert!(released(&cx).is_empty(), "the open form still holds it");
+        cx.simulate_click(way);
+        cx.run_until_parked();
+        assert_eq!(released(&cx), [vec![1]], "{way}");
+    }
+}
+
+#[test]
 fn a_cancel_opens_nothing_and_a_refused_pick_says_why() {
     let net = seeded();
     let mut cx = desktop(&net);

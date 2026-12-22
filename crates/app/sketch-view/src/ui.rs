@@ -28,6 +28,7 @@ impl Kit {
         act: impl Fn(&mut Sketches, Cx) + 'static,
     ) -> AnyElement {
         let tap = cx.listener(move |v: &mut Sketches, _: &ClickEvent, w, cx| {
+            v.finish_text(cx);
             act(v, cx);
             v.focus_editor(w);
             cx.notify();
@@ -47,10 +48,9 @@ impl Kit {
         act: impl Fn(&mut Sketches, Cx) + 'static,
     ) -> AnyElement {
         let tap = cx.listener(move |v: &mut Sketches, _: &ClickEvent, w, cx| {
+            v.finish_text(cx);
             act(v, cx);
-            if v.editor.panel == Panel::None {
-                w.focus("paper");
-            }
+            v.focus_editor(w);
             cx.notify();
         });
         let enabled = match press {
@@ -99,6 +99,7 @@ impl Kit {
                 continue;
             }
             let tap = cx.listener(move |v: &mut Sketches, _: &ClickEvent, w, cx| {
+                v.finish_text(cx);
                 v.editor.select_tool(tool);
                 w.focus("paper");
                 cx.notify();
@@ -181,7 +182,8 @@ impl Render for Sketches {
             };
             let mut empty = column().p(space::BLOCK).child(said);
             if self.editor.failed.is_some() {
-                empty = empty.child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh(cx)));
+                empty =
+                    empty.child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh_here(cx)));
             }
             let inaccessible = self.editor.missing || self.editor.failed.is_some();
             if inaccessible {
@@ -336,6 +338,9 @@ impl Sketches {
                         v.list(true, cx)
                     }));
         }
+        if let Some((_, text)) = &self.elsewhere {
+            pane = pane.child(self.elsewhere_line(text, k, cx));
+        }
         for board in &self.mine.items {
             let n = board.id;
             pane = pane.child(k.button(
@@ -368,21 +373,19 @@ impl Sketches {
     fn actions(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
         let has = !e.selected.is_empty();
-        let cursor = e.head.as_ref().map(|h| h.cursor).unwrap_or_default();
-        let busy = !e.paper.pending.is_empty();
         row()
             .gap(space::XXS)
             .child(k.icon(
                 "undo-2",
                 "Undo (⌘Z)",
-                busy || cursor.undo.is_some(),
+                e.can_reverse(false),
                 cx,
                 |v, cx| v.reverse(false, cx),
             ))
             .child(k.icon(
                 "redo-2",
                 "Redo (⌘⇧Z)",
-                !busy && cursor.redo.is_some(),
+                e.can_reverse(true),
                 cx,
                 |v, cx| v.reverse(true, cx),
             ))
@@ -399,27 +402,17 @@ impl Sketches {
         let e = &self.editor;
         let mut bar = island(&k.t);
         if self.session.inline {
-            bar = bar.child(k.button(
-                "finish",
-                "Finish editing",
-                e.paper.pending.is_empty(),
-                cx,
-                |v, _| {
-                    let e = &mut v.editor;
-                    e.cancel();
-                    e.inline_edit = false;
-                    e.fit = true;
-                    e.panel = Panel::None;
-                },
-            ));
+            bar = bar.child(k.button("finish", "Finish editing", true, cx, |v, _| {
+                let e = &mut v.editor;
+                e.cancel();
+                e.inline_edit = false;
+                e.fit = true;
+                e.panel = Panel::None;
+            }));
         } else {
-            bar = bar.child(k.icon(
-                "chevron-left",
-                "My boards",
-                e.paper.pending.is_empty(),
-                cx,
-                |v, cx| v.leave_board(cx),
-            ));
+            bar = bar.child(k.icon("chevron-left", "My boards", true, cx, |v, cx| {
+                v.leave_board(cx)
+            }));
         }
         let renaming = matches!(e.editing, Some((Label::Title, _))) && e.panel == Panel::Text;
         if renaming {
@@ -598,6 +591,13 @@ impl Sketches {
                 .into_any_element(),
         )
     }
+    fn elsewhere_line(&self, text: &str, k: &Kit, cx: Cx) -> Div {
+        row()
+            .flex_wrap()
+            .gap(space::SM)
+            .child(div().text_color(k.t.danger).child(text.to_owned()))
+            .child(k.icon("x", "Dismiss", true, cx, |v, _| v.elsewhere = None))
+    }
     fn notice(&self, k: &Kit, cx: Cx) -> Option<Div> {
         let e = &self.editor;
         let mut strip = island(&k.t)
@@ -608,10 +608,12 @@ impl Sketches {
         let touch = k.l.touch && self.editable();
         let update = touch && !self.session.cancel;
         let hint = touch && matches!(e.tool, Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase);
-        strip = if let Some(err) = &e.failed {
+        strip = if let Some((_, text)) = &self.elsewhere {
+            strip.child(self.elsewhere_line(text, k, cx))
+        } else if let Some(err) = &e.failed {
             strip
                 .child(err.clone())
-                .child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh(cx)))
+                .child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh_here(cx)))
         } else if let Some((_, err)) = e.rejected.last() {
             strip = strip.child(div().text_color(k.t.danger).child(err.clone()));
             if let Some((label, text)) = self.conflict() {

@@ -4,13 +4,14 @@ use crate::{
     gesture::Batch,
     scene::{Scene, Selection},
 };
+use borsh::{BorshDeserialize, BorshSerialize};
 use sketch::{
-    Action, Cell, Edit, End, Field, Guard, Object, Op, Reversal, Snapshot, Target, Value,
+    Action, Cell, Cursor, Edit, End, Field, Guard, Object, Op, Reversal, Snapshot, Target, Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 type Versions = BTreeMap<(u64, Field), u64>;
-#[derive(Default)]
+#[derive(Clone, Default, BorshSerialize, BorshDeserialize)]
 pub struct Basis {
     pub since: u64,
     pub ids: Selection,
@@ -181,25 +182,65 @@ impl Basis {
     }
 }
 
-#[derive(Default, PartialEq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub enum Status {
     #[default]
     Waiting,
     Sent,
     Applied,
+    /// Refused as no longer the newest: the next read of the board says why.
+    Stale,
+    /// Looking for the newest change it can take back.
+    Seeking,
 }
-#[derive(Default)]
+/// What an undo or a redo takes back, named once it can be sent.
+#[derive(Clone, PartialEq, BorshSerialize, BorshDeserialize)]
+pub enum Reverses {
+    /// A change still being saved, by its request.
+    Edit(String),
+    /// The newest change to undo or redo; `refused` was it when the program refused it.
+    Newest { redo: bool, refused: Option<u64> },
+}
+#[derive(Clone, Default, BorshSerialize, BorshDeserialize)]
 pub struct Draft {
     pub request: String,
     pub batch: Batch,
     pub reverse: Option<Reversal>,
-    undoes: Option<String>,
+    pub reverses: Option<Reverses>,
     pub basis: Basis,
+    /// The requests that must end first, however they end.
+    after: BTreeSet<String>,
+    #[borsh(skip)]
     pub status: Status,
     pub names: Vec<(String, u64)>,
     touched: Selection,
 }
+/// What a draft that is clear to go needs next.
+#[derive(Debug, PartialEq)]
+pub enum Step {
+    Send(Op),
+    /// Find a change to undo that is not one of the overlapped ones.
+    Seek,
+    /// Nothing is left to undo or redo.
+    Nothing,
+    /// Other work changed the same things since.
+    Overlapped {
+        redo: bool,
+    },
+}
 impl Draft {
+    fn is_edit(&self) -> bool {
+        self.reverse.is_none() && self.reverses.is_none()
+    }
+    fn takes_newest(&self) -> bool {
+        matches!(self.reverses, Some(Reverses::Newest { .. }))
+    }
+    fn clear(&self) -> bool {
+        self.status == Status::Waiting
+            && self.after.is_empty()
+            && self.basis.waiting.is_empty()
+            && !self.basis.failed
+    }
     fn project(&self, scene: &mut Scene) {
         let mut rows = Vec::new();
         for action in &self.batch.actions {
@@ -273,10 +314,22 @@ fn local(value: Value) -> Cell {
 pub struct Paper {
     pub scene: Scene,
     pub pending: Vec<Draft>,
+    /// Own changes the program will not reverse, since later work overlaps them.
+    pub overlapped: BTreeSet<u64>,
     originals: BTreeMap<u64, Option<Object>>,
     allocated: u64,
 }
 impl Paper {
+    pub fn again(pending: Vec<Draft>, allocated: u64) -> Self {
+        Self {
+            pending,
+            allocated,
+            ..Self::default()
+        }
+    }
+    pub fn allocated(&self) -> u64 {
+        self.allocated
+    }
     pub fn freeze(&self, ids: Selection, since: u64) -> Basis {
         let waiting = self
             .pending
@@ -340,6 +393,7 @@ impl Paper {
             basis,
             names,
             touched,
+            after: self.requests(Draft::takes_newest),
             ..Draft::default()
         };
         for id in &d.touched {
@@ -351,27 +405,77 @@ impl Paper {
         self.pending.push(d);
         added
     }
-    pub fn reverse(&mut self, request: String, action: Reversal) {
-        self.pending.push(Draft {
-            request,
-            reverse: Some(action),
-            ..Draft::default()
-        });
+    fn requests(&self, of: impl Fn(&Draft) -> bool) -> BTreeSet<String> {
+        let those = self.pending.iter().filter(|d| of(d));
+        those.map(|d| d.request.clone()).collect()
     }
-    pub fn undo_last(&mut self, request: String) -> bool {
-        let Some(last) = self.pending.last().map(|d| d.request.clone()) else {
-            return false;
+    pub fn undo(&mut self, request: String) {
+        let reversed = |d: &Draft| {
+            let by = Some(Reverses::Edit(d.request.clone()));
+            self.pending.iter().any(|other| other.reverses == by)
+        };
+        let saving = self.pending.iter().rev();
+        let saving = saving
+            .take_while(|d| !d.takes_newest())
+            .find(|d| d.is_edit() && !reversed(d))
+            .map(|d| d.request.clone());
+        let Some(saving) = saving else {
+            return self.newest(request, false);
         };
         self.pending.push(Draft {
             request,
-            undoes: Some(last.clone()),
+            reverses: Some(Reverses::Edit(saving.clone())),
             basis: Basis {
-                waiting: BTreeSet::from([last]),
+                waiting: BTreeSet::from([saving]),
                 ..Basis::default()
             },
             ..Draft::default()
         });
+    }
+    pub fn redo(&mut self, request: String) {
+        self.newest(request, true);
+    }
+    fn newest(&mut self, request: String, redo: bool) {
+        self.pending.push(Draft {
+            request,
+            reverses: Some(Reverses::Newest {
+                redo,
+                refused: None,
+            }),
+            after: self.requests(|_| true),
+            ..Draft::default()
+        });
+    }
+    pub fn draft(&mut self, request: &str) -> Option<&mut Draft> {
+        self.pending.iter_mut().find(|d| d.request == request)
+    }
+    /// A reversal the program refused as stale: `true` while the board's next read decides it.
+    pub fn stale(&mut self, request: &str) -> bool {
+        let Some(d) = self.draft(request) else {
+            return false;
+        };
+        let named = match d.reverse {
+            Some(Reversal::Latest(n) | Reversal::Redo(n)) => n,
+            Some(Reversal::Specific(n)) => {
+                self.overlapped.insert(n);
+                return false;
+            }
+            None => return false,
+        };
+        let redo = matches!(d.reverse.take(), Some(Reversal::Redo(_)));
+        d.reverses = Some(Reverses::Newest {
+            redo,
+            refused: Some(named),
+        });
+        d.status = Status::Stale;
         true
+    }
+    pub fn read_again(&mut self) {
+        for d in &mut self.pending {
+            if d.status == Status::Stale {
+                d.status = Status::Waiting;
+            }
+        }
     }
     fn restore(&mut self) {
         let mut rows = Vec::new();
@@ -409,21 +513,40 @@ impl Paper {
             d.project(&mut self.scene);
         }
     }
-    pub fn ready(&mut self, board: u64) -> Vec<(String, Op)> {
-        if !self
-            .pending
-            .iter()
-            .any(|d| d.status == Status::Waiting && d.basis.waiting.is_empty())
-        {
+    pub fn ready(&mut self, board: u64, cursor: Cursor) -> Vec<(String, Step)> {
+        if !self.pending.iter().any(Draft::clear) {
             return vec![];
         }
         self.restore();
-        let mut sends = vec![];
-        for d in &mut self.pending {
-            let blocked =
-                d.status != Status::Waiting || !d.basis.waiting.is_empty() || d.basis.failed;
-            if blocked {
-                continue;
+        let mut steps = vec![];
+        for d in self.pending.iter_mut().filter(|d| d.clear()) {
+            if d.reverse.is_none() {
+                d.reverse = match d.reverses {
+                    Some(Reverses::Newest { redo, refused }) => {
+                        let newest = if redo { cursor.redo } else { cursor.undo };
+                        let Some(newest) = newest else {
+                            steps.push((d.request.clone(), Step::Nothing));
+                            continue;
+                        };
+                        if refused == Some(newest) {
+                            self.overlapped.insert(newest);
+                            steps.push((d.request.clone(), Step::Overlapped { redo }));
+                            continue;
+                        }
+                        let seeks = !redo && self.overlapped.contains(&newest);
+                        if seeks {
+                            d.status = Status::Seeking;
+                            steps.push((d.request.clone(), Step::Seek));
+                            continue;
+                        }
+                        Some(if redo {
+                            Reversal::Redo(newest)
+                        } else {
+                            Reversal::Latest(newest)
+                        })
+                    }
+                    _ => None,
+                };
             }
             d.status = Status::Sent;
             let request = d.request.clone();
@@ -438,10 +561,10 @@ impl Paper {
                     edit: d.basis.edit(board, &d.batch, &self.scene),
                 },
             };
-            sends.push((request, op));
+            steps.push((request, Step::Send(op)));
         }
         self.project();
-        sends
+        steps
     }
     fn finish(&mut self, index: usize, result: Option<(u64, &[Snapshot])>) -> (Settlement, Draft) {
         let d = self.pending.remove(index);
@@ -470,9 +593,10 @@ impl Paper {
             changed,
         };
         for next in &mut self.pending {
-            if next.undoes.as_ref() == Some(&s.request) {
+            if next.reverses == Some(Reverses::Edit(s.request.clone())) {
                 next.reverse = s.change.map(Reversal::Specific);
             }
+            next.after.remove(&s.request);
             next.basis.settle(&s);
             s.batch(&mut next.batch);
             s.selection(&mut next.touched);
@@ -491,7 +615,13 @@ impl Paper {
         self.project();
         rejected
     }
-    pub fn install(&mut self, account: u64, packets: Vec<sketch::Packet>) -> Vec<Settlement> {
+    /// Settles the drafts `packets` hold, and draws those newer than `held`.
+    pub fn install(
+        &mut self,
+        account: u64,
+        held: u64,
+        packets: Vec<sketch::Packet>,
+    ) -> Vec<Settlement> {
         self.restore();
         let mut settled = Vec::new();
         let mut rows = Vec::new();
@@ -507,6 +637,10 @@ impl Paper {
                 .position(|d| c.by == account && d.request == c.request)
             {
                 settled.push(self.finish(i, Some((c.number, &rows))).0);
+            }
+            if c.number <= held {
+                rows.clear();
+                continue;
             }
             for r in &rows {
                 if !r.object.alive() {

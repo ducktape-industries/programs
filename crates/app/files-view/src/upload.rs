@@ -2,7 +2,7 @@
 //! blobs the host reads from it (`op.put`), then one commit into a folder by
 //! their names. A file no path takes is left out and says why on its row.
 use files::{Change, Content, EntryInfo, Node};
-use view::methods::{BlobBody, FilePick, NewBlob, Pick, Picked};
+use view::methods::{BlobBody, FilePick, FileRelease, NewBlob, Pick, Picked};
 use view::prelude::*;
 
 use crate::state::Note;
@@ -108,6 +108,12 @@ pub(crate) fn puts(
     }
 }
 
+pub(crate) fn release(handles: Vec<u64>, cx: &mut Context<Files>) {
+    if !handles.is_empty() {
+        cx.host().notify::<FileRelease>(handles);
+    }
+}
+
 impl Files {
     pub(crate) fn pick(&mut self, folder: String, cx: &mut Context<Self>) {
         if self.picking {
@@ -138,6 +144,7 @@ impl Files {
             return;
         }
         let Some(listed) = self.folder_at(&folder) else {
+            release(picked.iter().map(|picked| picked.file).collect(), cx);
             self.note = Some(Note::Refused(words::FOLDER_LEFT.into()));
             cx.notify();
             return;

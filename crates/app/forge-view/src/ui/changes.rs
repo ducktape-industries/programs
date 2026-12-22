@@ -420,6 +420,7 @@ pub(crate) fn form(
                     submit,
                 )
                 .kind(design::Kind::Primary)
+                .busy(forge.sending(form.sent))
                 .enabled(forge.may_write()),
             ),
     )
@@ -427,8 +428,9 @@ pub(crate) fn form(
 }
 
 fn form_fields(form: &ChangeForm, forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Div {
+    let sending = forge.sending(form.sent);
     let title = cx.listener(|forge, _: &wire::TextChange, _, cx| {
-        if let Some(form) = &mut forge.form {
+        if let Some(form) = forge.change_form_mut() {
             form.error.clear();
         }
         cx.notify();
@@ -447,6 +449,7 @@ fn form_fields(form: &ChangeForm, forge: &Forge, cx: &mut Context<Forge>, theme:
                 .bg(theme.background)
                 .text_color(theme.foreground)
                 .placeholder(words::TITLE_PROMPT)
+                .disabled(sending)
                 .on_change(title)
                 .when(forge.may_write(), |title| {
                     title.on_submit(cx.listener(|forge, _: &(), _, cx| forge.submit_change(cx)))
@@ -455,6 +458,7 @@ fn form_fields(form: &ChangeForm, forge: &Forge, cx: &mut Context<Forge>, theme:
         .child(
             Textarea::new(id("forge-change-body"), &form.body, "Change body")
                 .placeholder(words::BODY_PROMPT)
+                .disabled(sending)
                 .min_h(design::size::CONTROL * 4.)
                 .w_full()
                 .px_2()
@@ -476,7 +480,7 @@ fn reviewers(
         return waiting(words::READING_ROSTER, theme);
     }
     let toggle = |forge: &mut Forge, key: forge::Principal| {
-        if let Some(form) = &mut forge.form {
+        if let Some(form) = forge.change_form_mut() {
             if let Some(at) = form.reviewers.iter().position(|held| *held == key) {
                 form.reviewers.remove(at);
             } else {

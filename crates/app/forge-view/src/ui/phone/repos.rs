@@ -256,20 +256,23 @@ fn repo_row(card: &RepoCard, forge: &Forge, ladder: &Ladder, theme: &Theme) -> R
 
 pub(super) fn new_repository(
     form: &NewRepo,
+    forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let close = cx.listener(|forge, _: &(), _, cx| forge.cancel_repo(cx));
+    let sending = forge.sending(form.sent);
     let body = div()
         .id(id("forge-new-repo-body"))
         .flex()
         .flex_col()
         .gap(design::space::BLOCK)
         .p(design::space::BLOCK)
-        .child(name_field(form, cx, ladder, theme))
+        .child(name_field(form, sending, cx, ladder, theme))
         .child(format_choice(form, cx, ladder, theme))
-        .child(new_repository_actions(cx, ladder, theme));
+        .child(new_repository_actions(sending, cx, ladder, theme))
+        .children(parts::pending(forge, "repos", cx, ladder, theme));
     let form = div()
         .id(id("forge-new-repo-form"))
         .size_full()
@@ -296,12 +299,13 @@ pub(super) fn new_repository(
 
 fn name_field(
     form: &NewRepo,
+    sending: bool,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
     let typed = cx.listener(|forge, _: &wire::TextChange, _, cx| {
-        if let Some(form) = &mut forge.new_repo {
+        if let Some(form) = forge.repo_form_mut() {
             form.error.clear();
         }
         cx.notify();
@@ -309,6 +313,7 @@ fn name_field(
     let create = cx.listener(|forge, _: &(), _, cx| forge.create_repo(cx));
     let input = Input::new(id("forge-new-repo-name"), &form.name, "Name")
         .placeholder(words::REPOSITORY_NAME)
+        .disabled(sending)
         .on_change(typed)
         .on_submit(create);
     design::field(input, ladder, theme)
@@ -321,7 +326,7 @@ fn name_field(
 
 fn format_choice(form: &NewRepo, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
     let pick = cx.processor(|forge, picked: usize, _, cx| {
-        if let Some(form) = &mut forge.new_repo {
+        if let Some(form) = forge.repo_form_mut() {
             form.sha1 = picked == 0;
         }
         cx.notify();
@@ -353,7 +358,12 @@ fn format_choice(form: &NewRepo, cx: &mut Context<Forge>, ladder: &Ladder, theme
         .child(line(words::FORMAT_RULE))
 }
 
-fn new_repository_actions(cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
+fn new_repository_actions(
+    sending: bool,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_repo(cx));
     let create = cx.listener(|forge, _: &ClickEvent, _, cx| forge.create_repo(cx));
     div()
@@ -366,6 +376,7 @@ fn new_repository_actions(cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         )
         .child(
             design::button(id("forge-new-repo-create"), "Create", ladder, theme, create)
-                .kind(Kind::Primary),
+                .kind(Kind::Primary)
+                .busy(sending),
         )
 }

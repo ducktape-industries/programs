@@ -1,4 +1,6 @@
 //! Cross the two orderings of an answer and a replay with changes from a second author.
+mod kept;
+
 use super::*;
 use sketch::{Action, Area, Cell, Object, Packet, Reason, Snapshot};
 fn rect() -> Batch {
@@ -90,22 +92,22 @@ fn a_waiting_question_resolves_only_its_own_object_and_edits_do_not_double_draw(
         let mut text = Batch::default();
         text.set(temp, 0, vec![Value::Text("hello".into())]);
         p.stage("b".into(), text, 0);
-        assert_eq!(p.ready(8).len(), 1);
+        assert_eq!(p.ready(8, Default::default()).len(), 1);
         if answer_first {
             p.pending[0].status = Status::Applied;
         }
-        assert!(p.install(2, vec![commit(3, "a", 1)]).is_empty());
+        assert!(p.install(2, 0, vec![commit(3, "a", 1)]).is_empty());
         assert_eq!(p.scene.objects.len(), 2);
         assert!(!question.waiting.is_empty());
-        let settled = p.install(2, vec![commit(2, "a", 2)]);
+        let settled = p.install(2, 1, vec![commit(2, "a", 2)]);
         question.settle(&settled[0]);
         assert_eq!(p.scene.objects.len(), 2);
         assert_eq!(p.scene.objects[&2].text(), "hello");
         assert!(question.waiting.is_empty());
         assert_eq!(question.ids, Selection::from([2]));
         assert!(question.guards(&p.scene).iter().all(|g| g.since == 2));
-        let sends = p.ready(8);
-        let sketch::Op::Edit { edit, .. } = &sends[0].1 else {
+        let sends = p.ready(8, Default::default());
+        let pending::Step::Send(sketch::Op::Edit { edit, .. }) = &sends[0].1 else {
             panic!()
         };
         assert!(matches!(
@@ -125,7 +127,7 @@ fn a_refusal_stops_only_dependent_drafts_and_never_expands_to_the_whole_board() 
     let mut ask = p.freeze(ids.clone(), 0);
     p.stage("erase".into(), Batch::delete(&ids, 0), 0);
     p.stage("elsewhere".into(), rect(), 0);
-    assert_eq!(p.ready(8).len(), 2);
+    assert_eq!(p.ready(8, Default::default()).len(), 2);
     let rejected = p.reject("one");
     assert_eq!(rejected.len(), 2);
     for (s, _) in rejected {
@@ -281,12 +283,7 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
             }],
         }))
     });
-    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
-        Ok(Submitted::InDoubt {
-            frame: [0; 32],
-            until: 1,
-        })
-    });
+    cx.host().never::<Submit<quickchat::Quickchat>>();
     cx.update(&editor, |v, _, cx| {
         v.commit(rect(), cx);
         v.compose(cx);
@@ -303,9 +300,9 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
     );
     cx.update(&editor, |v, _, cx| {
         let request = v.editor.paper.pending[0].request.clone();
-        let settled = v.editor.paper.install(1, vec![commit(1, &request, 1)]);
+        let settled = v.editor.paper.install(1, 0, vec![commit(1, &request, 1)]);
         v.editor.settled(&settled[0]);
-        v.send_when_ready(cx);
+        v.send_when_ready((1, 7), cx);
     });
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();
@@ -765,9 +762,9 @@ fn undo_pressed_while_an_edit_saves_undoes_that_edit_or_falls_with_it() {
         let first = v.editor.paper.pending[0].request.clone();
         v.reverse(false, cx);
         v.commit(rect(), cx);
-        let settled = v.editor.paper.install(1, vec![commit(1, &first, 1)]);
+        let settled = v.editor.paper.install(1, 0, vec![commit(1, &first, 1)]);
         v.editor.settled(&settled[0]);
-        v.flush(cx);
+        v.flush((1, 7), cx);
     });
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<sketch::Sketch>>();
@@ -784,7 +781,7 @@ fn undo_pressed_while_an_edit_saves_undoes_that_edit_or_falls_with_it() {
         let last = v.editor.paper.pending.last().unwrap().request.clone();
         v.reverse(false, cx);
         let before = v.editor.paper.pending.len();
-        v.refused(&last, "no".into(), cx);
+        v.refused(Some((1, 7)), &last, Error::new("invalid", "no"), cx);
         assert_eq!(v.editor.paper.pending.len(), before - 2);
     });
 }

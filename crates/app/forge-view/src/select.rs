@@ -4,7 +4,7 @@ use std::rc::Rc;
 use view::prelude::*;
 
 use crate::queries::PAGE;
-use crate::state::{self, Anchor, ChangeTab, Forge, Menu, Nav, Progress, Talk, change_key};
+use crate::state::{self, Anchor, ChangeTab, Forge, Menu, Nav, Progress, Talk};
 use crate::words::{self, ref_label};
 use forge::Principal;
 use forge::{
@@ -341,7 +341,7 @@ impl Forge {
     /// desktop's settings form, the saved one on the phone), or the change
     /// form's source or target.
     pub(crate) fn menu_picked(&self, menu: Menu) -> Vec<u8> {
-        let form = self.form.as_ref();
+        let form = self.change_form();
         match menu {
             Menu::Ref => self.head_name(),
             Menu::Head if self.touch => self.default_head(),
@@ -659,13 +659,12 @@ impl Forge {
     }
 
     pub(crate) fn review(&self) -> Option<&state::ReviewSession> {
-        self.reviews
-            .get(&change_key(self.nav.repo.as_deref()?, self.nav.change?))
+        self.reviews.get(&self.review_key()?)
     }
 
     /// The open change's review being written, to edit.
     pub(crate) fn review_mut(&mut self) -> Option<&mut state::ReviewSession> {
-        let key = change_key(self.nav.repo.as_deref()?, self.nav.change?);
+        let key = self.review_key()?;
         self.reviews.get_mut(&key)
     }
 
@@ -682,9 +681,16 @@ impl Forge {
             .any(|op| !matches!(op.progress, Progress::Refused(_)))
     }
 
+    /// Whether the op a form went out as is still unanswered.
+    pub(crate) fn sending(&self, sent: Option<u64>) -> bool {
+        self.pending
+            .iter()
+            .any(|op| Some(op.id) == sent && op.progress == Progress::Submitting)
+    }
+
     /// Where the open change's reply shows while it is on its way.
     pub(crate) fn reply_scope(&self) -> Option<String> {
-        Some(format!("{}/reply", self.review_key()?))
+        Some(format!("{}/reply", self.open_change_key()?))
     }
 
     // ------------------------------------------------------ the open change
@@ -897,15 +903,6 @@ impl Forge {
         let (info, _) = self.repo()?;
         let settings = &info.repo.settings;
         words::forbids(settings.allow_force, settings.allow_delete)
-    }
-
-    /// The change form this screen shows: a draft on its repository's
-    /// Changes and Refs tabs, an edit on its change's page. Anywhere else
-    /// it waits, its text kept.
-    pub(crate) fn change_form(&self) -> Option<&state::ChangeForm> {
-        self.form.as_ref().filter(|form| {
-            self.nav.repo.as_ref() == Some(&form.repo) && form.edit == self.nav.change
-        })
     }
 
     pub(crate) fn nav(&self) -> &Nav {

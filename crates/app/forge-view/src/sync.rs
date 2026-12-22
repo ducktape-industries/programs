@@ -259,6 +259,7 @@ impl Forge {
         self.land_link(cx);
         self.land_goto();
         self.land_reveal();
+        self.seat_reply();
         let needed = self.needed();
         let keys: BTreeSet<&Query> = needed.iter().collect();
         self.data.retain(|query, _| keys.contains(query));

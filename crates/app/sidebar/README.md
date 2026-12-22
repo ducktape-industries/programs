@@ -213,7 +213,7 @@ shows while `slot.unread` names the row's item.
 Tidy asks an agent to tidy Desk's unstarred rows. The agent is the one the person picks from the
 chevron beside Tidy, among harness's `Askable` agents, kept in the shared field `desk/tidier` (an
 account number); with none kept, pressing Tidy opens that picker first, and no agent is assumed.
-Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`, once,
+Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`'s `send`, once,
 and opens nothing: the person stays where they are. The request numbers each unstarred
 row by its item's duck link and the group it is in now, with no titles since a quickchat is not
 sealed, and asks for one message holding one code block whose language is `desk-tidy`, holding

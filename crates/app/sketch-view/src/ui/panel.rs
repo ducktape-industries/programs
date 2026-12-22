@@ -439,12 +439,12 @@ impl Sketches {
                 &k.t,
             ));
         }
-        let (label, waits) = if q.asking.kept_id().is_some() {
+        let (label, waits) = if q.asking.sending() {
+            ("Sending", true)
+        } else if q.asking.question().is_some() {
             ("Check conversation", false)
         } else if q.queued {
             ("Waiting for selection", true)
-        } else if q.asking.sending() {
-            ("Sending", true)
         } else {
             ("Send", false)
         };

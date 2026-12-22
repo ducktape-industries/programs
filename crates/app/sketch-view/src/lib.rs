@@ -3,6 +3,7 @@ mod agent;
 mod drawing;
 mod gesture;
 mod input;
+mod keep;
 mod pending;
 mod read;
 mod scene;
@@ -11,11 +12,12 @@ mod tests;
 mod ui;
 mod writes;
 
+use borsh::{BorshDeserialize, BorshSerialize};
 use gesture::{Batch, Drag, Gesture, Tool};
 use pending::{Paper, Settlement, Status};
 use scene::{Camera, Selection};
-use serde::{Deserialize, Serialize};
 use sketch::{Board, Change, Field, Head, Kind, PageRequest, Point, Value, ask};
+use std::collections::BTreeMap;
 use view::prelude::*;
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -46,12 +48,16 @@ enum Panel {
     Text,
     Objects,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, BorshSerialize, BorshDeserialize)]
 enum Label {
     Title,
     Object(u64),
     New(Point),
 }
+/// An account's paper on a board, by both their numbers; account 0 only reads.
+type Place = (u64, u64);
+/// What went unsaved away from what is shown, and the board it was for.
+type Elsewhere = (Option<Place>, String);
 struct Listing<T> {
     items: Vec<T>,
     next: Option<Vec<u8>>,
@@ -68,6 +74,8 @@ impl<T> Default for Listing<T> {
 }
 #[derive(Default)]
 struct Editor {
+    place: Option<Place>,
+    visit: Option<u64>,
     head: Option<Head>,
     paper: Paper,
     selected: Selection,
@@ -102,20 +110,15 @@ struct Editor {
     hover: Option<u64>,
     grip: Option<view::CursorStyle>,
 }
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Default)]
 pub struct Sketches {
-    #[serde(skip)]
     session: Session,
-    #[serde(skip)]
     visits: view::Visits,
-    #[serde(skip)]
     editor: Editor,
-    #[serde(skip)]
+    left: BTreeMap<Place, Editor>,
+    elsewhere: Option<Elsewhere>,
     mine: Listing<Board>,
-    #[serde(skip)]
     creating: Option<String>,
-    #[serde(skip)]
     copied: Option<String>,
 }
 #[derive(Default)]
@@ -192,6 +195,9 @@ impl View for Sketches {
                 v.mine = Listing::default();
                 v.creating = None;
                 v.enter(cx);
+                for place in v.left_here() {
+                    v.refresh(place, cx);
+                }
             }
             Err(e) => v.failure(e, cx),
         })
@@ -216,11 +222,18 @@ impl View for Sketches {
         self.seed(cx);
         cx.follow::<Changes<sketch::Sketch>>((), |v, event, cx| {
             let Ok(change) = event else { return };
-            if let Some(board) = v.session.route.board {
+            let wrote = |board| {
+                let keys = change.as_ref().map(|c| &c.keys);
+                keys.is_none_or(|keys| sketch::written(keys, board))
+            };
+            for place in v.left_here().into_iter().filter(|p| wrote(p.1)) {
+                v.refresh(place, cx);
+            }
+            if let Some(place) = v.editor.place {
                 let watching = v.editor.watch.as_ref().is_some_and(Standing::stands);
-                let refresh = change.is_none_or(|c| !watching && sketch::written(&c.keys, board));
+                let refresh = change.is_none() || (!watching && wrote(place.1));
                 if refresh {
-                    v.refresh(cx);
+                    v.refresh(place, cx);
                 }
             } else if v.session.ready {
                 v.list(true, cx);
@@ -288,7 +301,7 @@ impl Sketches {
         cx.notify();
     }
     fn enter(&mut self, cx: &mut Context<Self>) {
-        self.editor = Editor::default();
+        self.put_by(cx);
         self.session.showing = None;
         cx.notify();
         if !self.session.ready {
@@ -298,65 +311,87 @@ impl Sketches {
             return self.list(true, cx);
         };
         let account = self.session.account.unwrap_or_default();
-        let watch = cx.watch(ask::Board { board, account }, |v, event, cx| {
+        let place = (account, board);
+        self.editor = self.take_up(place);
+        self.editor.visit = self.session.route.change;
+        let watch = cx.watch(ask::Board { board, account }, move |v, event, cx| {
             let held = v.editor.head.as_ref().map(|h| h.board.change);
             match event {
                 Pushed::Answer(Some(head)) => {
                     let behind = held.is_none_or(|held| held < head.board.change);
                     if behind {
-                        v.refresh(cx);
+                        v.refresh(place, cx);
                     }
                 }
-                Pushed::Answer(None) | Pushed::Moved | Pushed::Ended(_) => v.refresh(cx),
+                Pushed::Answer(None) | Pushed::Moved | Pushed::Ended(_) => v.refresh(place, cx),
                 Pushed::Refused(refused) => v.failure(refused, cx),
             }
         });
         self.editor.watch = Some(watch);
-        self.refresh(cx);
+        self.refresh(place, cx);
     }
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        let Some(board) = self.session.route.board else {
+    fn refresh_here(&mut self, cx: &mut Context<Self>) {
+        if let Some(place) = self.editor.place {
+            self.refresh(place, cx);
+        }
+    }
+    fn refresh(&mut self, place: Place, cx: &mut Context<Self>) {
+        let Some(e) = self.at(place) else {
             return;
         };
-        if self.editor.reading.is_some() {
-            self.editor.again = true;
+        if e.reading.is_some() {
+            e.again = true;
             return;
         }
-        let account = self.session.account.unwrap_or_default();
-        let since = self.editor.head.as_ref().map(|h| h.board.change);
-        let read = read::refresh(cx.host(), board, account, since);
-        self.editor.reading = Some(cx.land(read, move |v, result, cx| {
-            let e = &mut v.editor;
-            e.reading = None;
-            e.failed = None;
-            match result {
-                Ok(Some(read)) => {
-                    let first = read.initial.is_some();
-                    if let Some(rows) = read.initial {
-                        e.paper.scene.apply(rows);
-                        e.fit = true;
-                    }
-                    for settled in e.paper.install(account, read.packets) {
-                        e.settled(&settled);
-                    }
-                    e.selected
-                        .retain(|id| e.paper.scene.objects.contains_key(id));
-                    e.missing = false;
-                    e.head = Some(read.head);
-                    if let Some(n) = v.session.route.change.filter(|_| first) {
-                        v.locate(n, cx);
-                    }
-                    v.flush(cx);
-                    v.send_when_ready(cx);
+        let since = e.head.as_ref().map(|h| h.board.change);
+        let read = read::refresh(cx.host(), place.1, place.0, since);
+        e.reading = Some(cx.land(read, move |v, result, cx| v.refreshed(place, result, cx)));
+        cx.notify();
+    }
+    fn refreshed(
+        &mut self,
+        place: Place,
+        result: Result<Option<read::Refresh>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(e) = self.at(place) else {
+            return;
+        };
+        e.reading = None;
+        e.failed = None;
+        let again = std::mem::take(&mut e.again);
+        let mut visit = None;
+        let read = matches!(result, Ok(Some(_)));
+        match result {
+            Ok(Some(read)) => {
+                if let Some(rows) = read.initial {
+                    e.paper.scene.apply(rows);
+                    e.fit = true;
                 }
-                Ok(None) => e.missing = true,
-                Err(err) => e.failed = Some(err.message),
+                let held = e.number();
+                e.install(held, read.packets);
+                e.missing = false;
+                e.head = Some(read.head);
+                if !again {
+                    e.paper.read_again();
+                }
+                visit = e.visit.take();
             }
-            if std::mem::take(&mut v.editor.again) {
-                v.refresh(cx);
-            }
-            cx.notify();
-        }));
+            Ok(None) => e.missing = true,
+            Err(err) => e.failed = Some(err.message),
+        }
+        if let Some(n) = visit {
+            self.locate(n, cx);
+        }
+        if read {
+            self.flush(place, cx);
+            self.send_when_ready(place, cx);
+            self.look(place, cx);
+        }
+        if again {
+            self.refresh(place, cx);
+        }
+        self.let_go(place);
         cx.notify();
     }
     fn list(&mut self, reset: bool, cx: &mut Context<Self>) {
@@ -421,6 +456,16 @@ impl Editor {
             .as_ref()
             .map(|h| h.board.change)
             .unwrap_or_default()
+    }
+    fn install(&mut self, held: u64, packets: Vec<sketch::Packet>) {
+        let Some((account, _)) = self.place else {
+            return;
+        };
+        for settled in self.paper.install(account, held, packets) {
+            self.settled(&settled);
+        }
+        let objects = &self.paper.scene.objects;
+        self.selected.retain(|id| objects.contains_key(id));
     }
     fn settled(&mut self, s: &Settlement) {
         s.selection(&mut self.selected);

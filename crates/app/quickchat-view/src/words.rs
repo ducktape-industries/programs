@@ -43,6 +43,10 @@ pub fn opens_with(name: &str) -> String {
     format!("Opens a new quickchat with {name}.")
 }
 
+pub fn not_asked(text: &str, why: &str) -> String {
+    format!("Your question “{text}” was not sent: {why}")
+}
+
 pub fn account(number: u64) -> String {
     format!("account {number}")
 }

@@ -340,6 +340,14 @@ asks its conversation for the keyboard (`conversations::frame::Given { compose }
 reader writes at once. One a link opens, a notification's included, is opened to be read and
 asks for nothing.
 
+## What its view keeps until it is answered
+
+The view holds what is typed by account and page (`src/unsent.rs`), whether the page is open or was
+left. One edit is out at a time and what was typed after it goes next. An edit's tag is its name in
+the feed, so one the view never heard the end of is looked for there before it is sent again.
+Refused, the words stay in the page with the reason, and a reader who has left is told on whatever
+is open. A page that is only read sends nothing.
+
 ## What its view reads again
 
 The pages view (`crates/app/pages-view`) and its sidebar notifier hold each place's pages once

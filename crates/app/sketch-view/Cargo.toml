@@ -15,6 +15,7 @@ sketch = { path = "../sketch" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
 quickchat = { path = "../quickchat" }
 harness = { path = "../harness" }
+borsh.workspace = true
 futures.workspace = true
 serde.workspace = true
 

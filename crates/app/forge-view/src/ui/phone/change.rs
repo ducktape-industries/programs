@@ -679,8 +679,11 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
     let send = cx.listener(|forge, _: &ClickEvent, window, cx| forge.post_reply(window, cx));
     let me = forge.me_principal().is_some();
     let scope = forge.reply_scope().unwrap_or_default();
-    let blank = forge.reply.is_blank();
-    let field = Textarea::new(id("forge-reply"), &forge.reply, words::REPLY_IN_CHANGE)
+    let Some(reply) = forge.reply() else {
+        return div();
+    };
+    let blank = reply.is_blank();
+    let field = Textarea::new(id("forge-reply"), reply, words::REPLY_IN_CHANGE)
         .read_only(!me)
         .placeholder(words::REPLY_IN_CHANGE);
     let row = div()
@@ -1130,7 +1133,7 @@ pub(super) fn actions_sheet(
     theme: &Theme,
 ) -> AnyElement {
     let dismiss = cx.listener(|forge, _: &(), _, cx| forge.close_sheet(cx));
-    let asking = forge.closing.is_some() && forge.review_key() == forge.closing;
+    let asking = forge.closing.is_some() && forge.open_change_key() == forge.closing;
     let body = match asking {
         true => close_for_good(cx, ladder, theme),
         false => actions(forge, cx, ladder, theme),

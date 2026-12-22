@@ -1,16 +1,31 @@
-//! The composer's ask: quickchat's Ask to the app's quickchat agent under one message id, kept
-//! while the answer is in doubt, so sending again finds the quickchat the first send opened.
+//! A composer's question to an agent: sent as quickchat's Ask under one message id, and held whole
+//! with that id until it is known whether it was posted, so no other words ever go under it.
+use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::methods::{HostRandom, Submitted};
 use view::prelude::*;
+use view::{AsyncApp, WeakEntity};
 
+/// A question and the message id it goes out with.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+pub struct Question {
+    pub message_id: String,
+    pub agent: u64,
+    pub text: String,
+}
+
+/// Where a composer's question stands. Kept across a view's instances, a question on its way or
+/// in doubt comes back in doubt.
 #[derive(Default)]
 pub enum Asking {
     #[default]
     Idle,
+    /// On its way: a question still without its message id was not sent yet.
     Sending {
+        question: Option<Question>,
         _landing: Task<()>,
     },
-    InDoubt(String),
+    InDoubt(Question),
     Refused(String),
 }
 
@@ -19,11 +34,34 @@ impl Asking {
         matches!(self, Self::Sending { .. })
     }
 
-    pub fn kept_id(&self) -> Option<String> {
+    pub fn question(&self) -> Option<&Question> {
         match self {
-            Self::InDoubt(message_id) => Some(message_id.clone()),
-            Self::Idle | Self::Sending { .. } | Self::Refused(_) => None,
+            Self::Sending { question, .. } => question.as_ref(),
+            Self::InDoubt(question) => Some(question),
+            Self::Idle | Self::Refused(_) => None,
         }
+    }
+
+    fn in_doubt(&self) -> Option<&Question> {
+        self.question().filter(|_| !self.sending())
+    }
+}
+
+impl From<Option<Question>> for Asking {
+    fn from(question: Option<Question>) -> Self {
+        question.map_or(Self::Idle, Self::InDoubt)
+    }
+}
+
+impl Serialize for Asking {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Serialize::serialize(&self.question(), s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Asking {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        <Option<Question> as Deserialize>::deserialize(d).map(Self::from)
     }
 }
 
@@ -31,47 +69,161 @@ impl Asking {
 pub enum Asked {
     Opened(u64),
     Refused(String),
-    InDoubt(String),
+    InDoubt,
 }
 
-pub async fn ask(host: Host, agent: u64, kept: Option<String>, text: String) -> Asked {
-    let message_id = match kept {
-        Some(message_id) => message_id,
-        None => match host.ask::<HostRandom>(16).await {
-            Ok(bytes) => message_id(&bytes),
-            Err(refused) => return Asked::Refused(refused.message),
-        },
-    };
-    let op = quickchat::Op::Ask {
-        agent,
-        message_id: message_id.clone(),
-        blocks: conversations::parse_message(&text),
-    };
-    let sent = host.ask::<Submit<quickchat::Quickchat>>(op).await;
-    match sent {
-        Ok(Submitted::Applied { output, .. }) => match quickchat::view::opened(&output) {
-            Some(quickchat) => Asked::Opened(quickchat),
-            None => Asked::InDoubt(message_id),
-        },
-        Ok(Submitted::Refused { refusal, .. }) if refusal.code == "already_exists" => {
-            posted(&host, message_id, refusal.message).await
+/// Sends `text` to `agent` under a message id of its own. `at` finds the asking it stands in;
+/// `landed` hears the text and how it went.
+pub fn ask<V: 'static>(
+    view: &mut V,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    agent: u64,
+    text: String,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) {
+    let Some(asking) = at(view) else { return };
+    let host = cx.host();
+    let _landing = cx.spawn(async move |this, cx| {
+        let bytes = match host.ask::<HostRandom>(16).await {
+            Ok(bytes) => bytes,
+            Err(refused) => {
+                let refused = Asked::Refused(refused.message);
+                let _ = this.update(cx, |view, cx| {
+                    end(at(view), None, &refused);
+                    landed(view, &text, refused, cx);
+                    cx.notify();
+                });
+                return;
+            }
+        };
+        let question = Question {
+            message_id: message_id(&bytes),
+            agent,
+            text,
+        };
+        let held = question.clone();
+        let named = this.update(cx, |view, cx| {
+            if let Some(Asking::Sending { question, .. }) = at(view) {
+                *question = Some(held);
+            }
+            cx.notify();
+        });
+        if named.is_ok() {
+            land(question, at, landed, this, cx).await;
         }
-        Ok(Submitted::Refused { refusal, .. }) => Asked::Refused(refusal.message),
-        Ok(Submitted::InDoubt { .. }) => Asked::InDoubt(message_id),
-        Err(refused) => Asked::Refused(refused.message),
+    });
+    *asking = Asking::Sending {
+        question: None,
+        _landing,
+    };
+    cx.notify();
+}
+
+/// Sends the question in doubt again, as it was and under its own message id.
+pub fn again<V: 'static>(
+    view: &mut V,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) {
+    let Some(asking) = at(view) else { return };
+    let Some(question) = asking.in_doubt().cloned() else {
+        return;
+    };
+    let sent = question.clone();
+    let _landing = cx.spawn(async move |this, cx| land(sent, at, landed, this, cx).await);
+    *asking = Asking::Sending {
+        question: Some(question),
+        _landing,
+    };
+    cx.notify();
+}
+
+/// Looks for the question in doubt among the messages posted; it stays in doubt while it is not
+/// there.
+pub fn look<V: 'static>(
+    view: &mut V,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    cx: &mut Context<V>,
+) {
+    let Some(question) = at(view).and_then(|asking| asking.in_doubt().cloned()) else {
+        return;
+    };
+    let host = cx.host();
+    cx.spawn(async move |this, cx| {
+        let Ok(Some(quickchat)) = posted(&host, question.message_id.clone()).await else {
+            return;
+        };
+        let _ = this.update(cx, |view, cx| {
+            let still = at(view).filter(|asking| asking.in_doubt() == Some(&question));
+            let Some(asking) = still else { return };
+            *asking = Asking::Idle;
+            landed(view, &question.text, Asked::Opened(quickchat), cx);
+            cx.notify();
+        });
+    })
+    .detach();
+}
+
+async fn land<V: 'static>(
+    question: Question,
+    at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
+    this: WeakEntity<V>,
+    cx: &mut AsyncApp,
+) {
+    let asked = send(cx.host(), &question).await;
+    let _ = this.update(cx, |view, cx| {
+        end(at(view), Some(&question), &asked);
+        landed(view, &question.text, asked, cx);
+        cx.notify();
+    });
+}
+
+fn end(asking: Option<&mut Asking>, question: Option<&Question>, asked: &Asked) {
+    let Some(asking) = asking else { return };
+    *asking = match asked {
+        Asked::Opened(_) => Asking::Idle,
+        Asked::Refused(why) => Asking::Refused(why.clone()),
+        Asked::InDoubt => question.cloned().into(),
+    };
+}
+
+/// Sends `question` once and says how it went, looking for its message where the answer does not.
+pub async fn send(host: Host, question: &Question) -> Asked {
+    let op = quickchat::Op::Ask {
+        agent: question.agent,
+        message_id: question.message_id.clone(),
+        blocks: conversations::parse_message(&question.text),
+    };
+    let taken = match host.ask::<Submit<quickchat::Quickchat>>(op).await {
+        Ok(Submitted::Applied { output, .. }) => match quickchat::view::opened(&output) {
+            Some(quickchat) => return Asked::Opened(quickchat),
+            None => None,
+        },
+        Ok(Submitted::InDoubt { .. }) => None,
+        Ok(Submitted::Refused { refusal, .. }) if refusal.code == "already_exists" => {
+            Some(refusal.message)
+        }
+        Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
+            return Asked::Refused(refusal.message);
+        }
+    };
+    match (posted(&host, question.message_id.clone()).await, taken) {
+        (Ok(Some(quickchat)), _) => Asked::Opened(quickchat),
+        (Ok(None), Some(said)) => Asked::Refused(said),
+        (Ok(None), None) | (Err(_), _) => Asked::InDoubt,
     }
 }
 
-async fn posted(host: &Host, message_id: String, said: String) -> Asked {
-    let asked = conversations::ask::MessageById { message_id };
-    let posted_in = match host.query(asked).await {
-        Ok(Some(row)) => quickchat::view::of_conversation(&row.root_key),
-        Ok(None) | Err(_) => None,
-    };
-    match posted_in {
-        Some(quickchat) => Asked::Opened(quickchat),
-        None => Asked::Refused(said),
-    }
+/// The quickchat a message was posted in, once it is.
+pub async fn posted(host: &Host, message_id: String) -> Result<Option<u64>, Error> {
+    let row = host
+        .query(conversations::ask::MessageById { message_id })
+        .await?;
+    Ok(row.and_then(|row| quickchat::view::of_conversation(&row.root_key)))
 }
 
 fn message_id(bytes: &[u8]) -> String {

@@ -9,7 +9,7 @@ use view::prelude::*;
 
 use crate::api::SubmitForge;
 use crate::select::Writer;
-use crate::state::{Answer, ChangeForm, Forge, NewRepo, Pending, Progress, change_key};
+use crate::state::{Answer, ChangeForm, Forge, Pending, Progress, change_key};
 use crate::words;
 use forge::{Mergeability, Op, Principal, Revision, Settings, valid_repo_name};
 use identity::{Ownership, Party};
@@ -86,19 +86,29 @@ impl MergeBlock {
 
 impl Forge {
     pub(crate) fn submit(&mut self, op: Op, scope: String, label: &str, cx: &mut Context<Self>) {
-        let review = matches!(op, Op::ReviewSubmit { .. }).then(|| scope.clone());
+        self.submit_draft(op, scope, label, |_, _| {}, cx);
+    }
+
+    /// Submits what a draft holds and answers the id it went out as; `applied` drops the draft.
+    pub(crate) fn submit_draft(
+        &mut self,
+        op: Op,
+        scope: String,
+        label: &str,
+        applied: impl FnOnce(&mut Self, u64) + 'static,
+        cx: &mut Context<Self>,
+    ) -> u64 {
         let id = self.issue(scope, label, cx);
         let submit = cx.host().ask::<SubmitForge>(op);
         cx.land(submit, move |forge, answer, cx| {
             cx.notify();
             if forge.settle(id, answer) {
-                if let Some(key) = &review {
-                    forge.reviews.remove(key);
-                }
+                applied(forge, id);
                 forge.refresh(cx);
             }
         })
         .detach();
+        id
     }
 
     fn issue(&mut self, scope: String, label: &str, cx: &mut Context<Self>) -> u64 {
@@ -121,7 +131,12 @@ impl Forge {
             return false;
         };
         if !matches!(answer, Ok(Submitted::Applied { .. })) {
+            let why = design::failure(&answer).unwrap_or_default();
+            let (scope, said) = (op.scope.clone(), format!("{} · {why}", op.label));
             op.progress = Progress::Refused(answer);
+            if !self.draws(&scope) {
+                self.notice = said;
+            }
             return false;
         }
         if block > op.issued {
@@ -139,7 +154,9 @@ impl Forge {
     }
 
     pub(crate) fn create_repo(&mut self, cx: &mut Context<Self>) {
-        let Some(form) = &mut self.new_repo else {
+        let sending = (self.repo_form()).is_some_and(|form| self.sending(form.sent));
+        let by = self.my_account();
+        let Some(form) = self.repo_form_mut().filter(|_| !sending) else {
             return;
         };
         let name = form.name.text().trim().to_owned();
@@ -153,26 +170,32 @@ impl Forge {
         } else {
             abi::HashKind::Sha256
         };
-        self.new_repo = None;
-        self.submit(
+        let sent = self.submit_draft(
             Op::Create {
                 repo: name.clone(),
                 hash,
             },
             "repos".into(),
             &format!("Creating {name}"),
+            move |forge, id| {
+                (forge.new_repos).retain(|of, form| (*of != by) | (form.sent != Some(id)));
+            },
             cx,
         );
+        if let Some(form) = self.repo_form_mut() {
+            form.sent = Some(sent);
+        }
     }
 
     pub(crate) fn start_repo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.new_repo = Some(NewRepo::default());
+        let form = self.new_repos.entry(self.my_account()).or_default();
+        form.away = false;
         window.focus(crate::id("forge-new-repo-name"));
         cx.notify();
     }
 
     pub(crate) fn cancel_repo(&mut self, cx: &mut Context<Self>) {
-        self.new_repo = None;
+        self.put_repo_form_away();
         cx.notify();
     }
 
@@ -182,12 +205,19 @@ impl Forge {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.form = Some(ChangeForm {
+        let Some(key) = self.draft_key() else { return };
+        let left = ChangeForm {
             repo: self.repo_name(),
-            from,
             into: self.default_head(),
             ..ChangeForm::default()
-        });
+        };
+        let sent = self.forms.get(&key).and_then(|form| form.sent);
+        let picked = !self.sending(sent) & !from.is_empty();
+        let form = self.forms.entry(key).or_insert(left);
+        form.away = false;
+        if picked {
+            form.from = from;
+        }
         window.focus(crate::id("forge-change-title"));
         cx.notify();
     }
@@ -196,7 +226,7 @@ impl Forge {
         let Some((change, _, _, _)) = self.change() else {
             return;
         };
-        self.form = Some(ChangeForm {
+        let stands = ChangeForm {
             repo: self.repo_name(),
             edit: Some(change.n),
             from: match &change.from {
@@ -207,19 +237,25 @@ impl Forge {
             title: TextField::new(change.title.clone()),
             body: TextField::new(change.body.clone()),
             reviewers: change.reviewers.clone(),
-            error: String::new(),
-        });
+            ..ChangeForm::default()
+        };
+        let Some(key) = self.draft_key() else { return };
+        self.forms.entry(key).or_insert(stands).away = false;
         window.focus(crate::id("forge-change-title"));
         cx.notify();
     }
 
     pub(crate) fn cancel_change(&mut self, cx: &mut Context<Self>) {
-        self.form = None;
+        self.put_form_away();
         cx.notify();
     }
 
     pub(crate) fn submit_change(&mut self, cx: &mut Context<Self>) {
-        let Some(form) = &mut self.form else { return };
+        let sending = (self.change_form()).is_some_and(|form| self.sending(form.sent));
+        let Some(key) = self.draft_key() else { return };
+        let Some(form) = self.change_form_mut().filter(|_| !sending) else {
+            return;
+        };
         if form.title.is_blank() {
             form.error = "A change needs a title".into();
             cx.notify();
@@ -229,7 +265,6 @@ impl Forge {
             return;
         }
         let form = form.clone();
-        self.form = None;
         let repo = form.repo.clone();
         let (op, label, scope) = match form.edit {
             Some(n) => (
@@ -256,7 +291,13 @@ impl Forge {
                 "changes".to_owned(),
             ),
         };
-        self.submit(op, scope, &label, cx);
+        let applied = move |forge: &mut Self, id| {
+            (forge.forms).retain(|of, form| (*of != key) | (form.sent != Some(id)));
+        };
+        let sent = self.submit_draft(op, scope, &label, applied, cx);
+        if let Some(form) = self.change_form_mut() {
+            form.sent = Some(sent);
+        }
     }
 
     pub(crate) fn close_change(&mut self, cx: &mut Context<Self>) {
@@ -460,10 +501,11 @@ impl Forge {
     // ------------------------------------------------------ conversation
 
     pub(crate) fn post_reply(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.reply.text().trim().to_owned();
-        let Some(scope) = self.reply_scope() else {
+        let (Some(scope), Some(key)) = (self.reply_scope(), self.review_key()) else {
             return;
         };
+        let text = (self.reply()).map(|reply| reply.text().trim().to_owned());
+        let text = text.unwrap_or_default();
         if text.is_empty() || self.busy(&scope) {
             return;
         }
@@ -489,8 +531,9 @@ impl Forge {
                 return;
             }
             forge.pending.retain(|op| op.id != id);
-            if forge.reply.text().trim() == sent {
-                forge.reply.reset("");
+            let reply = forge.replies.get_mut(&key);
+            if let Some(reply) = reply.filter(|reply| reply.text().trim() == sent) {
+                reply.reset("");
             }
             forge.refresh(cx);
         })
