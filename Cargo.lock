@@ -6553,6 +6553,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "node-wire"
+version = "0.1.0"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5#007fd2fd4fd827044186bfd644cc3774b405c3c5"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
+ "borsh",
+ "serde",
+]
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8431,6 +8441,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "keyscheme",
+ "node-wire",
  "program 0.1.0",
  "programs",
  "serde_json",

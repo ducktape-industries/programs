@@ -434,11 +434,6 @@ fn the_dev_validator_opens_the_door_alone_and_a_person_enrolls_as_a_resident() {
 }
 
 #[test]
-fn the_rig_speaks_the_node_contract_core_speaks() {
-    assert_eq!(wire::NODE_CONTRACT, 9);
-}
-
-#[test]
 fn a_put_reads_a_held_file_and_its_blob_is_held_at_once() {
     use view::methods::{BlobBody, NewBlob, Pick, Picked, PutBlobs, Putting};
     let net = Network::new();

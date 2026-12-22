@@ -85,6 +85,7 @@ host = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd82704418
 blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }
 keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }
 light = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }
+node-wire = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }
 fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }
 state = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }
 node = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }

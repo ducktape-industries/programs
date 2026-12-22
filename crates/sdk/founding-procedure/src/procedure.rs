@@ -14,7 +14,7 @@ mod tests;
 use std::future::Future;
 
 use abi::BlobId;
-use abi::founding::{Created, LEVEL, Opened, Part, Progress, Step};
+use abi::founding::{Created, Opened, Part, Progress, Step};
 use model_contract::PROGRAM as MODEL;
 use programs_contract::Entry;
 
@@ -148,11 +148,6 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
 
 pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Stop> {
     let Opened { named, created } = opened;
-    if named.level != LEVEL {
-        return Err(Stop::Failed(
-            "Update the app or node: the founding details do not match this pack.".into(),
-        ));
-    }
     let mut stages = Stages::new(port);
     let Created {
         key,

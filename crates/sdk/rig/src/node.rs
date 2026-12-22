@@ -242,7 +242,10 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 Ok(query) => query,
                 Err(error) => return malformed(error.sentence),
             };
-            let frame = match verify_signed_frame(&query.frame) {
+            let wire::Ask::Signed(frame) = query.ask else {
+                return malformed("the window signs every query".to_owned());
+            };
+            let frame = match verify_signed_frame(&frame, wire::QUERY_NAMESPACE) {
                 Ok(frame) => frame,
                 Err(response) => return response,
             };
@@ -261,7 +264,11 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
             }
         }
         ("POST", route::SUBMIT) => {
-            let frame = match verify_signed_frame(&body) {
+            let submit: wire::Submit = match abi::decode(&body) {
+                Ok(submit) => submit,
+                Err(error) => return malformed(error.sentence),
+            };
+            let frame = match verify_signed_frame(&submit.frame, wire::FRAME_NAMESPACE) {
                 Ok(frame) => frame,
                 Err(response) => return response,
             };
@@ -297,11 +304,14 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
             if carried {
                 net.spend(id);
             }
-            Response::borsh(&wire::Receipt {
-                program: frame.body.target,
-                outcome,
-                events: Vec::new(),
-                nested: Vec::new(),
+            Response::borsh(&match submit.preconfirm {
+                wire::Preconfirm::Off => wire::Submitted::Pooled,
+                wire::Preconfirm::On => wire::Submitted::Preconfirmed(wire::Receipt {
+                    program: frame.body.target,
+                    outcome,
+                    events: Vec::new(),
+                    nested: Vec::new(),
+                }),
             })
         }
         ("POST", route::BLOB_GET) => {
@@ -347,27 +357,40 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
             }
         }
         ("POST", route::BLOCK_FACTS) => {
-            let ask: methods::FactsAsk = match abi::decode(&body) {
+            let ask: wire::FactsAsk = match abi::decode(&body) {
                 Ok(ask) => ask,
                 Err(error) => return malformed(error.sentence),
             };
-            match net.answer("chain.facts", None, &methods::encode(&ask)) {
+            let ask = methods::encode(&methods::FactsAsk {
+                before: ask.before,
+                limit: ask.limit,
+            });
+            match net.answer("chain.facts", None, &ask) {
                 Ok(bytes) => {
                     let page: methods::FactsPage = methods::decode(&bytes).expect("own bytes");
-                    Response::borsh(&page)
+                    Response::borsh(&wire::facts_page(page))
                 }
                 Err(error) => Response::refused(refusal(&error)),
             }
         }
         ("POST", route::TXS) => {
-            let range: methods::TxRange = match abi::decode(&body) {
+            let range: wire::TxRange = match abi::decode(&body) {
                 Ok(range) => range,
                 Err(error) => return malformed(error.sentence),
             };
-            match net.answer("chain.txs", None, &methods::encode(&range)) {
+            let range = methods::encode(&methods::TxRange {
+                before: range.before.map(|place| methods::TxPlace {
+                    height: place.height,
+                    position: place.position,
+                }),
+                oldest: range.oldest,
+                target: range.target,
+                limit: range.limit,
+            });
+            match net.answer("chain.txs", None, &range) {
                 Ok(bytes) => {
                     let page: methods::TxPage = methods::decode(&bytes).expect("own bytes");
-                    Response::borsh(&page)
+                    Response::borsh(&wire::tx_page(page))
                 }
                 Err(error) => Response::refused(refusal(&error)),
             }
@@ -414,49 +437,16 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 Err(error) => Response::refused(refusal(&error)),
             }
         }
-        ("POST", route::INVITE) => {
-            let ttl = serde_json::from_slice::<serde_json::Value>(&body)
-                .ok()
-                .and_then(|json| json.get("ttl_days")?.as_u64())
-                .unwrap_or(0);
-            let ask = methods::encode(&methods::CreateInvite { ttl_days: ttl });
-            match net.answer("invite.create", None, &ask) {
-                Ok(bytes) => {
-                    let invite: methods::Invite = methods::decode(&bytes).expect("own bytes");
-                    let notes: Vec<serde_json::Value> = invite
-                        .notes
-                        .iter()
-                        .map(|note| serde_json::json!({ "reason": note.code, "sentence": note.message }))
-                        .collect();
-                    Response {
-                        status: 200,
-                        content_type: "application/json",
-                        body: serde_json::json!({ "invite": invite.invite, "notes": notes })
-                            .to_string()
-                            .into_bytes(),
-                    }
-                }
-                Err(error) => Response {
-                    status: 400,
-                    content_type: "application/json",
-                    body: serde_json::json!({ "error": error.message, "reason": error.code })
-                        .to_string()
-                        .into_bytes(),
-                },
-            }
-        }
         _ => Response::text(404, "no such route"),
     }
 }
 
-fn verify_signed_frame(bytes: &[u8]) -> Result<wire::Frame, Response> {
+fn verify_signed_frame(bytes: &[u8], namespace: &[u8]) -> Result<wire::Frame, Response> {
     let frame: wire::Frame = abi::decode(bytes).map_err(|error| malformed(error.sentence))?;
-    let verified = frame.body.scheme.verify(
-        &frame.body.signer,
-        wire::FRAME_NAMESPACE,
-        &frame.body.preimage(),
-        &frame.proof,
-    );
+    let verified = keyscheme::KeyScheme::from_scheme(frame.body.scheme).is_some_and(|scheme| {
+        let body = &frame.body;
+        scheme.verify(&body.signer, namespace, &body.preimage(), &frame.proof)
+    });
     if !verified {
         return Err(Response::refused(abi::Refusal::new(
             "bad_signature",
@@ -599,23 +589,28 @@ mod tests {
         op: &identity::Op,
     ) -> (wire::Body, Vec<u8>) {
         let body = wire::Body {
-            scheme: wire::KeyScheme::Ed25519,
+            scheme: abi::Scheme::Ed25519,
             signer: net.key_of(net.me()),
             network: CHAIN.as_bytes().to_vec(),
             anchor,
             salt,
             target: identity::PROGRAM.into(),
             payload: methods::encode(op),
+            client: None,
         };
         let proof = key_from_seed(DEV_SEED)
             .sign(wire::FRAME_NAMESPACE, &body.preimage())
             .as_ref()
             .to_vec();
-        let frame = abi::encode(&wire::Frame {
+        let frame = wire::Frame {
             body: body.clone(),
             proof,
+        };
+        let submit = abi::encode(&wire::Submit {
+            frame: frame.encode(),
+            preconfirm: wire::Preconfirm::On,
         });
-        (body, frame)
+        (body, submit)
     }
 
     fn tip(net: &Network) -> wire::Tip {
@@ -623,6 +618,13 @@ mod tests {
         wire::Tip {
             height: status.height,
             id: status.tip,
+        }
+    }
+
+    fn preconfirmed(response: &Response) -> wire::Receipt {
+        match abi::decode(&response.body).unwrap() {
+            wire::Submitted::Preconfirmed(receipt) => receipt,
+            wire::Submitted::Pooled => panic!("a preconfirmed submit answers its receipt"),
         }
     }
 
@@ -639,7 +641,7 @@ mod tests {
         let (_, frame) = signed(&net, tip(&net), None);
         let response = respond(&net, "POST", route::SUBMIT, frame);
         assert_eq!(response.status, 200);
-        let receipt: wire::Receipt = abi::decode(&response.body).unwrap();
+        let receipt = preconfirmed(&response);
         let abi::Outcome::Applied { output } = receipt.outcome else {
             panic!("the chain applies a CreateAgent: {:?}", receipt.outcome)
         };
@@ -655,7 +657,7 @@ mod tests {
         );
         let response = respond(&net, "POST", route::SUBMIT, frame);
         assert_eq!(response.status, 200);
-        let receipt: wire::Receipt = abi::decode(&response.body).unwrap();
+        let receipt = preconfirmed(&response);
         assert!(
             matches!(receipt.outcome, abi::Outcome::Rejected(_)),
             "the program refuses a suspend of no account: {:?}",
@@ -671,7 +673,7 @@ mod tests {
         let (body, frame) = signed(&net, tip(&net), None);
         let response = respond(&net, "POST", route::SUBMIT, frame);
         assert_eq!(response.status, 200);
-        let receipt: wire::Receipt = abi::decode(&response.body).unwrap();
+        let receipt = preconfirmed(&response);
         assert_eq!(
             receipt.outcome,
             abi::Outcome::Rejected(abi::Refusal::new("closed", "refused by the test"))

@@ -121,7 +121,7 @@ fn key_from_seed(seed: u64) -> ed25519::PrivateKey {
 
 fn verify(scheme: abi::Scheme, key: &[u8], namespace: &[u8], message: &[u8], proof: &[u8]) -> bool {
     scheme == abi::Scheme::Ed25519
-        && wire::KeyScheme::Ed25519.verify(key, namespace, message, proof)
+        && keyscheme::KeyScheme::Ed25519.verify(key, namespace, message, proof)
 }
 
 impl Network {

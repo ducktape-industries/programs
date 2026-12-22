@@ -19,6 +19,7 @@ futures = { workspace = true }
 identity = { path = "../../system/identity" }
 identity-contract = { path = "../../system/identity/contract" }
 keyscheme = { workspace = true }
+node-wire = { workspace = true }
 program = { path = "../program", features = ["serde"] }
 programs = { path = "../../system/programs" }
 serde_json = { workspace = true }

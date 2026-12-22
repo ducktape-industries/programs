@@ -929,15 +929,11 @@ fn what_no_answer_separates_is_one_frame() {
 }
 
 #[test]
-fn a_mismatched_bundle_stops_before_the_first_request() {
+fn a_founding_runs_whatever_level_its_names_carry() {
     let fake = Fake::default();
     let mut opened = new();
-    opened.named.level -= 1;
-    let stopped = futures::executor::block_on(super::founding(&fake, opened));
-    assert!(matches!(stopped, Err(super::Stop::Failed(why)) if why.contains("Update")));
-    assert!(fake.found.borrow().is_none());
-    assert!(fake.sent.borrow().is_empty());
-    assert!(fake.shown.borrow().is_empty());
+    opened.named.level += 1;
+    run(&fake, opened).unwrap();
 }
 
 #[test]
