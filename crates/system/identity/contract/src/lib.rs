@@ -235,6 +235,22 @@ pub struct SharedSecret {
     pub sealed: Vec<u8>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RecoveryKey {
+    pub key: Vec<u8>,
+    pub scheme: String,
+    pub sealing_key: Vec<u8>,
+    pub published_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RecoverySeal {
+    pub program: ProgramId,
+    pub generation: u64,
+    pub epoch: u64,
+    pub sealed: Vec<u8>,
+}
+
 pub fn device_group_key(program: &str, account: AccountNumber, generation: u64) -> String {
     format!("devices/{program}/{account}/{generation}")
 }
@@ -620,6 +636,19 @@ pub enum Op {
         invite: Vec<u8>,
         proof: Vec<u8>,
     },
+    #[tool_op(description = "Say that the key that signs this frame, one your account holds, is a recovery key: the public sealing key its secret (words on paper) derives, and scheme, the name of how bytes are sealed to it. From then on each program's devices leave it the archive key of their device group (SealToRecoveryKey), so whoever holds the secret opens what the account kept sealed after every device is lost. The same key again changes nothing; another one replaces it, drops what was sealed to the one before and marks those device groups behind, so nothing sealed later opens with what the old one was left. It goes when the key leaves the account, with the same effect.", example = examples::publish_recovery_key)]
+    PublishRecoveryKey {
+        scheme: String,
+        sealing_key: Vec<u8>,
+    },
+    #[tool_op(description = "Leave the archive key of the current epoch of your account's device group for program to a recovery key of the account that published a sealing key: bytes sealed to that sealing key, which identity never opens. It replaces what was sealed to that key of the same generation, since a later epoch's archive key opens the earlier ones by the chain. From a device that holds a live leaf of the current group, naming its generation and current epoch, and only while the group is not behind, so what a removed key knew is never sealed again.", example = examples::seal_to_recovery_key)]
+    SealToRecoveryKey {
+        key: Vec<u8>,
+        program: ProgramId,
+        generation: u64,
+        epoch: u64,
+        sealed: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -855,6 +884,30 @@ pub enum Query {
         after: Option<ProgramId>,
         limit: u32,
     },
+    #[ask(Reply::RecoveryKeys(PageResponse<RecoveryKey>))]
+    #[reads(tables::RECOVERY_KEYS)]
+    #[tool_query(description = "The keys of account that published a sealing key (PublishRecoveryKey), a page at a time: each key, its scheme, its sealing key and when it published it.", example = examples::recovery_keys)]
+    RecoveryKeys {
+        account: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::RecoveryKeys(PageResponse<RecoveryKey>))]
+    #[reads(
+        tables::RECOVERY_KEYS,
+        tables::RECOVERY_SEALS,
+        tables::DEVICE_GROUP_GENERATIONS,
+        tables::DEVICE_GROUP_CHAINS
+    )]
+    #[tool_query(description = "The recovery keys of account that nothing is sealed to yet of the current epoch of its device group for program, a page at a time: what a device of the group seals to next (SealToRecoveryKey). None while the account has no such group. A page may hold fewer than it asked for, or none, and still have a next.", example = examples::recovery_keys_to_seal)]
+    RecoveryKeysToSeal {
+        program: ProgramId,
+        account: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::RecoverySeals(PageResponse<RecoverySeal>))]
+    #[reads(tables::RECOVERY_SEALS)]
+    #[tool_query(description = "What is sealed to a recovery key, a page at a time: for each program and each generation of the account's device group there, the newest epoch sealed and the sealed archive key of that epoch.", example = examples::recovery_seals)]
+    RecoverySeals { key: Vec<u8>, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -903,6 +956,8 @@ pub enum Reply {
         programs: Vec<ProgramId>,
         next: Option<ProgramId>,
     },
+    RecoveryKeys(PageResponse<RecoveryKey>),
+    RecoverySeals(PageResponse<RecoverySeal>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1045,7 +1100,9 @@ pub mod tables {
     use abi::ProgramId;
     use store::Map;
 
-    use crate::{Account, AccountMlsKey, AccountNumber, Home, Ownership};
+    use crate::{
+        Account, AccountMlsKey, AccountNumber, Home, Ownership, RecoveryKey, RecoverySeal,
+    };
 
     pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
     pub const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
@@ -1058,6 +1115,9 @@ pub mod tables {
         Map::new("account-mls-key/");
     pub const DEVICE_OFFERS: Map<(ProgramId, AccountNumber), u64> = Map::new("device-offers/");
     pub const INVITES: Map<Vec<u8>, AccountNumber> = Map::new("invite/");
+    pub const RECOVERY_KEYS: Map<(AccountNumber, Vec<u8>), RecoveryKey> = Map::new("recovery-key/");
+    pub const RECOVERY_SEALS: Map<(Vec<u8>, ProgramId, u64), RecoverySeal> =
+        Map::new("recovery-seal/");
 }
 
 pub mod written {

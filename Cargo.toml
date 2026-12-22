@@ -110,6 +110,8 @@ sha2 = "0.10"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "de7ec0557fd67a130c0edb91292bc682b63f6a35", features = ["signer"] }
 ml-kem = { version = "0.3.4", default-features = false }
+x-wing = { version = "0.1.1", default-features = false, features = ["zeroize"] }
+hpke-rs = { version = "0.7", features = ["libcrux"] }
 hkdf = "0.12"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 ed25519-dalek = "2"

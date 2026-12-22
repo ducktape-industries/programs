@@ -1842,7 +1842,7 @@ dependencies = [
  "programs",
  "serde",
  "serde_json",
- "store",
+ "store 0.1.0",
  "unicode-normalization",
  "valset",
  "view",
@@ -5320,6 +5320,7 @@ dependencies = [
  "rand_core 0.10.1",
  "sha3 0.12.0",
  "shake",
+ "zeroize",
 ]
 
 [[package]]
@@ -5401,6 +5402,7 @@ dependencies = [
 name = "mls-view"
 version = "0.1.0"
 dependencies = [
+ "borsh",
  "ducklink",
  "error 0.1.0",
  "futures",
@@ -5409,6 +5411,7 @@ dependencies = [
  "mls-keys",
  "mls-member",
  "program 0.1.0",
+ "seal",
  "view",
 ]
 
@@ -5493,6 +5496,7 @@ dependencies = [
  "ctutils",
  "hybrid-array",
  "num-traits",
+ "zeroize",
 ]
 
 [[package]]
@@ -7437,7 +7441,9 @@ dependencies = [
  "borsh",
  "chacha20poly1305 0.11.0",
  "hkdf 0.12.4",
+ "hpke-rs",
  "sha2 0.10.9",
+ "x-wing",
  "x25519-dalek 3.0.0",
 ]
 
@@ -9929,7 +9935,7 @@ version = "0.1.0"
 dependencies = [
  "ducklink",
  "harness",
- "store",
+ "store 0.1.0",
  "view",
 ]
 
@@ -9989,6 +9995,7 @@ dependencies = [
  "sha3 0.12.0",
  "shake",
  "x25519-dalek 3.0.0",
+ "zeroize",
 ]
 
 [[package]]

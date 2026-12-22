@@ -14,6 +14,7 @@ mod devices;
 mod groups;
 mod invites;
 mod program;
+mod recovery;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -324,6 +325,31 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("invite", Value::Key(invite.clone())),
             ],
         ),
+        Op::PublishRecoveryKey {
+            scheme,
+            sealing_key,
+        } => (
+            "Publish recovery key".into(),
+            vec![
+                field("sealed by", Value::text(scheme)),
+                field("sealing key", Value::Key(sealing_key.clone())),
+            ],
+        ),
+        Op::SealToRecoveryKey {
+            key,
+            program,
+            generation,
+            epoch,
+            ..
+        } => (
+            "Seal to recovery key".into(),
+            vec![
+                field("key", Value::Key(key.clone())),
+                field("program", Value::Program(program.clone())),
+                field("generation", Value::Text(generation.to_string())),
+                field("epoch", Value::Text(epoch.to_string())),
+            ],
+        ),
         Op::NodeAccount { key, active } => (
             "Node account".into(),
             vec![
@@ -373,6 +399,8 @@ fn op_variants_only_append() {
             "WithdrawInvite",
             "CreateInvited",
             "AddKeyInvited",
+            "PublishRecoveryKey",
+            "SealToRecoveryKey",
         ]
     );
 }
@@ -422,6 +450,9 @@ fn query_and_reply_variants_only_append() {
             "DeviceEntry",
             "DeviceEntries",
             "GroupsWithout",
+            "RecoveryKeys",
+            "RecoveryKeysToSeal",
+            "RecoverySeals",
         ]
     );
     assert_eq!(
@@ -457,6 +488,8 @@ fn query_and_reply_variants_only_append() {
             "Departures",
             "Invites",
             "Programs",
+            "RecoveryKeys",
+            "RecoverySeals",
         ]
     );
 }

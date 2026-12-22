@@ -171,7 +171,7 @@ pub(crate) fn publish_key_packages(
     Ok(())
 }
 
-fn seals(
+pub(crate) fn seals(
     ctx: &ExecCtx,
     program: &ProgramId,
     generation: u64,
@@ -273,31 +273,54 @@ pub(crate) fn departed(
 ) -> Result<(), Error> {
     let count = DEPARTED.get(ctx, &account)?.unwrap_or(0);
     DEPARTED.put(ctx, &account, &(count + 1));
+    let mut opened = crate::recovery::opened(ctx, account)?;
     for group in mls_groups::groups_of(ctx, key)? {
-        let Some((program, holder, generation)) = device_group_of(&group) else {
-            continue;
-        };
-        let at = (program, holder);
-        if holder != account || !gone.reaches(ctx, &at.0)? {
-            continue;
+        if let Some((program, holder, generation)) = device_group_of(&group)
+            && holder == account
+        {
+            opened.insert((program, generation));
         }
-        let Some(kept) = GENERATIONS.get(ctx, &at)? else {
-            continue;
-        };
-        if generation == kept {
-            mls_groups::mark_behind(ctx, &group)?;
+    }
+    for (program, generation) in opened {
+        if gone.reaches(ctx, &program)? {
+            lost(ctx, &(program, account), generation)?;
         }
-        let Some(mut row) = ACCOUNT_KEYS.get(ctx, &at)? else {
-            continue;
-        };
-        let opened_the_key = (row.generation..=kept).contains(&generation);
-        if !opened_the_key {
-            continue;
-        }
-        row.retired = true;
-        ACCOUNT_KEYS.put(ctx, &at, &row);
     }
     Ok(())
+}
+
+pub(crate) fn lost(
+    ctx: &ExecCtx,
+    at: &(ProgramId, AccountNumber),
+    generation: u64,
+) -> Result<(), Error> {
+    let Some(kept) = GENERATIONS.get(ctx, at)? else {
+        return Ok(());
+    };
+    if generation == kept {
+        mls_groups::mark_behind(ctx, &device_group_key(&at.0, at.1, generation))?;
+    }
+    let Some(mut row) = ACCOUNT_KEYS.get(ctx, at)? else {
+        return Ok(());
+    };
+    let opened_the_key = (row.generation..=kept).contains(&generation);
+    if opened_the_key {
+        row.retired = true;
+        ACCOUNT_KEYS.put(ctx, at, &row);
+    }
+    Ok(())
+}
+
+pub(crate) fn standing(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+) -> Result<Option<(u64, u64)>, Error> {
+    let Some(generation) = GENERATIONS.get(ctx, &(program.clone(), account))? else {
+        return Ok(None);
+    };
+    let kept = group_of(ctx, &device_group_key(program, account, generation))?;
+    Ok(Some((generation, kept.epoch)))
 }
 
 pub(crate) fn device_group(

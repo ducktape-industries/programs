@@ -990,6 +990,16 @@
               32,
               "AddKeyInvited",
               "Op__AddKeyInvited"
+            ],
+            [
+              33,
+              "PublishRecoveryKey",
+              "Op__PublishRecoveryKey"
+            ],
+            [
+              34,
+              "SealToRecoveryKey",
+              "Op__SealToRecoveryKey"
             ]
           ]
         }
@@ -1360,6 +1370,25 @@
       }
     ],
     [
+      "Op__PublishRecoveryKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "scheme",
+                "String"
+              ],
+              [
+                "sealing_key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RemoveKey",
       {
         "struct": {
@@ -1432,6 +1461,37 @@
               [
                 "accounts",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SealToRecoveryKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2196,6 +2256,52 @@
       }
     ],
     [
+      "PageResponse<RecoveryKey>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<RecoveryKey>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<RecoverySeal>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<RecoverySeal>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Vec<u8>>",
       {
         "struct": {
@@ -2490,6 +2596,21 @@
               39,
               "GroupsWithout",
               "Query__GroupsWithout"
+            ],
+            [
+              40,
+              "RecoveryKeys",
+              "Query__RecoveryKeys"
+            ],
+            [
+              41,
+              "RecoveryKeysToSeal",
+              "Query__RecoveryKeysToSeal"
+            ],
+            [
+              42,
+              "RecoverySeals",
+              "Query__RecoverySeals"
             ]
           ]
         }
@@ -3120,6 +3241,67 @@
       }
     ],
     [
+      "Query__RecoveryKeys",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RecoveryKeysToSeal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RecoverySeals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__RemovalAgreements",
       {
         "struct": {
@@ -3253,6 +3435,60 @@
               ],
               [
                 "added_by",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RecoveryKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "scheme",
+                "String"
+              ],
+              [
+                "sealing_key",
+                "Vec<u8>"
+              ],
+              [
+                "published_at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RecoverySeal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sealed",
                 "Vec<u8>"
               ]
             ]
@@ -3505,6 +3741,16 @@
               29,
               "Programs",
               "Reply__Programs"
+            ],
+            [
+              30,
+              "RecoveryKeys",
+              "Reply__RecoveryKeys"
+            ],
+            [
+              31,
+              "RecoverySeals",
+              "Reply__RecoverySeals"
             ]
           ]
         }
@@ -3802,6 +4048,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<ReaderKey>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RecoveryKeys",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<RecoveryKey>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RecoverySeals",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<RecoverySeal>"
             ]
           }
         }
@@ -4322,6 +4592,32 @@
       {
         "sequence": {
           "elements": "ReaderKey",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RecoveryKey>",
+      {
+        "sequence": {
+          "elements": "RecoveryKey",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RecoverySeal>",
+      {
+        "sequence": {
+          "elements": "RecoverySeal",
           "length_range": {
             "end": 4294967295,
             "start": 0

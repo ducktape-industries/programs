@@ -1,13 +1,14 @@
 //! Two people's devices in one sealed direct room, over the real identity, conversations and chat:
 //! an approved device enters its account at a press with every other device asleep, hands on what it
-//! held, and an account whose key no device can open sets a new one instead of staying shut out.
+//! held, an account whose key no device can open sets a new one instead of staying shut out, and a
+//! person who lost every device reads on by the words they wrote down.
 use std::cell::Cell;
 use std::rc::Rc;
 
 use conversations::Address;
 use futures::executor::block_on;
 use mls_keys::{Kept, KeptAt, Names};
-use mls_view::{Slot, Status};
+use mls_view::{Slot, Status, recovery};
 use program::{Ask, Interface, MockChain, MockHost, Origin, Scheme};
 
 use super::*;
@@ -20,10 +21,16 @@ const NAMES: Names = Names {
 const NOW: u64 = 1_800_000_000_000;
 const LAPTOP: &[u8] = &[0xa1; 32];
 const PHONE: &[u8] = &[0xa2; 32];
+const TABLET: &[u8] = &[0xa4; 32];
+const LAPTOP_AGAIN: &[u8] = &[0xa5; 32];
+const PAPER: &[u8] = &[0xa9; 32];
+const SPOILED: &[u8] = &[0xa8; 32];
+const UNKNOWN: &[u8] = &[0xa7; 32];
 const DESK: &[u8] = &[0xb1; 32];
 const ADA: u64 = 1;
 const BO: u64 = 2;
 const DM: &str = "dm-1-2";
+const WORDS: [u8; 32] = [0x77; 32];
 
 struct Rooms;
 
@@ -33,6 +40,8 @@ struct Machine {
     draws: Cell<u8>,
     secrets: RefCell<BTreeMap<String, [u8; 32]>>,
     kept: RefCell<BTreeMap<String, Vec<u8>>>,
+    recovered: Vec<recovery::Opened>,
+    signs_seals: Cell<bool>,
 }
 
 struct Hand {
@@ -113,6 +122,14 @@ impl Device for Machine {
         let reply = (self.chain).query_as(origin, <A::Program as Interface>::NAME, &query)?;
         A::answer(reply).ok_or_else(|| fault("another question was answered"))
     }
+
+    async fn recovered(&self) -> Result<Vec<recovery::Opened>, Error> {
+        Ok(self.recovered.clone())
+    }
+
+    async fn seals_to_recovery_keys(&self) -> bool {
+        self.signs_seals.get()
+    }
 }
 
 impl Machine {
@@ -161,6 +178,8 @@ impl Hand {
                 draws: Cell::new(0),
                 secrets: RefCell::default(),
                 kept: RefCell::default(),
+                recovered: Vec::new(),
+                signs_seals: Cell::new(true),
             },
             account,
             slot: Slot::default(),
@@ -407,6 +426,52 @@ fn remove(chain: &MockChain, by: &[u8], key: &[u8]) {
     (chain.submit(signed(by), identity::PROGRAM, &remove)).unwrap();
 }
 
+fn new_keys(chain: &Rc<MockChain>, account: u64, key: &'static [u8]) -> Hand {
+    let hand = Hand::new(chain, account, key);
+    hand.machine.draws.set(100);
+    hand
+}
+
+fn publish(chain: &MockChain, key: &[u8], scheme: &str, sealing_key: Vec<u8>) {
+    approve(chain, LAPTOP, key);
+    let publish = identity::Op::PublishRecoveryKey {
+        scheme: scheme.into(),
+        sealing_key,
+    };
+    (chain.submit(signed(key), identity::PROGRAM, &publish)).unwrap();
+}
+
+fn write_words_down(chain: &MockChain) {
+    let sealing_key = recovery::Words::of(&WORDS).sealing_key();
+    publish(chain, PAPER, recovery::SCHEME, sealing_key);
+}
+
+fn opened_by_the_words(chain: &MockChain) -> Vec<recovery::Opened> {
+    let asked = identity::Query::RecoverySeals {
+        key: PAPER.to_vec(),
+        page: identity::PageRequest::first(PAGE.into()),
+    };
+    let answered = chain.query_as(signed(PAPER), identity::PROGRAM, &asked);
+    let identity::Reply::RecoverySeals(seals) = answered.unwrap() else {
+        panic!("another question was answered");
+    };
+    let mut opened = recovery::Words::of(&WORDS).open("net", ADA, &seals.items);
+    opened.remove(chat::PROGRAM).unwrap_or_default()
+}
+
+fn joined_by_the_words(chain: &Rc<MockChain>, key: &'static [u8]) -> Hand {
+    let recovered = opened_by_the_words(chain);
+    approve(chain, PAPER, key);
+    let hand = new_keys(chain, ADA, key);
+    Hand {
+        machine: Machine {
+            recovered,
+            ..hand.machine
+        },
+        ..hand
+    }
+}
+
 fn talking() -> (Rc<MockChain>, Hand, Hand) {
     let chain = network();
     let laptop = Hand::new(&chain, ADA, LAPTOP);
@@ -553,4 +618,124 @@ fn an_account_whose_only_device_lost_its_keys_is_seated_again_by_the_peers_next_
         ["sealed", "sealed", "can you read this?", "yes"]
     );
     assert_eq!(desk.reads(), ["hello", "hi", "can you read this?", "yes"]);
+}
+
+#[test]
+fn a_person_who_lost_every_device_reads_every_old_message_and_writes_on_by_their_words_alone() {
+    let (chain, laptop, desk) = talking();
+    write_words_down(&chain);
+    assert!(laptop.open_chat());
+    drop(laptop);
+    desk.say("are you there?").unwrap();
+
+    let phone = joined_by_the_words(&chain, PHONE);
+    assert!(!phone.open_chat(), "nothing says the laptop is lost");
+    assert!(phone.press());
+    phone.say("back again").unwrap();
+    let all = ["hello", "hi", "are you there?", "back again"];
+    assert_eq!(phone.reads(), all);
+    assert_eq!(desk.reads(), all);
+
+    drop(phone);
+    let tablet = joined_by_the_words(&chain, TABLET);
+    assert!(tablet.press());
+    assert_eq!(tablet.reads(), all, "the words go on opening what is new");
+}
+
+#[test]
+fn the_words_open_what_was_sealed_in_every_group_the_accounts_devices_started() {
+    let (chain, laptop, desk) = talking();
+    write_words_down(&chain);
+    assert!(laptop.open_chat());
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(phone.press(), "it starts a group that carries nothing over");
+    desk.say("new phone?").unwrap();
+    phone.say("yes").unwrap();
+    assert_eq!(phone.reads(), ["sealed", "sealed", "new phone?", "yes"]);
+    drop((laptop, phone));
+
+    let tablet = joined_by_the_words(&chain, TABLET);
+    assert!(tablet.press());
+    let all = ["hello", "hi", "new phone?", "yes"];
+    assert_eq!(tablet.reads(), all);
+    approve(&chain, TABLET, LAPTOP_AGAIN);
+    let laptop = Hand::new(&chain, ADA, LAPTOP_AGAIN);
+    laptop.open_chat();
+    tablet.open_chat();
+    assert!(laptop.open_chat());
+    assert_eq!(
+        laptop.reads(),
+        all,
+        "a device let in later opens them from the one that had the words"
+    );
+    assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn a_recovery_key_nothing_can_be_sealed_to_keeps_no_other_from_being_covered() {
+    let (chain, laptop, _desk) = talking();
+    publish(
+        &chain,
+        SPOILED,
+        recovery::SCHEME,
+        b"no sealing key".to_vec(),
+    );
+    publish(&chain, UNKNOWN, "another scheme", b"public".to_vec());
+    write_words_down(&chain);
+    laptop.open_chat();
+    let listed = identity::Query::RecoveryKeys {
+        account: ADA,
+        page: identity::PageRequest::first(PAGE.into()),
+    };
+    let answered = chain.query_as(signed(PAPER), identity::PROGRAM, &listed);
+    let identity::Reply::RecoveryKeys(listed) = answered.unwrap() else {
+        panic!("another question was answered");
+    };
+    let order: Vec<_> = listed.items.into_iter().map(|row| row.key).collect();
+    assert_eq!(order, [UNKNOWN, SPOILED, PAPER], "the good one is met last");
+    assert_eq!(opened_by_the_words(&chain).len(), 1);
+}
+
+#[test]
+fn a_device_whose_app_would_ask_its_person_leaves_the_seal_to_another() {
+    let (chain, laptop, _desk) = talking();
+    write_words_down(&chain);
+    laptop.machine.signs_seals.set(false);
+    assert!(laptop.open_chat());
+    assert_eq!(opened_by_the_words(&chain), []);
+    laptop.machine.signs_seals.set(true);
+    assert!(laptop.open_chat());
+    assert_eq!(opened_by_the_words(&chain).len(), 1);
+}
+
+#[test]
+fn words_taken_off_the_account_open_nothing_sealed_after() {
+    let (chain, laptop, desk) = talking();
+    write_words_down(&chain);
+    assert!(laptop.open_chat());
+    let known = opened_by_the_words(&chain);
+    assert_eq!(known.len(), 1);
+    remove(&chain, LAPTOP, PAPER);
+    assert_eq!(opened_by_the_words(&chain), []);
+
+    assert!(laptop.open_chat());
+    assert_eq!(laptop.old_seats(), 0, "no room is left on a key they open");
+    desk.say("just us now").unwrap();
+    laptop.say("just us").unwrap();
+    assert_eq!(laptop.reads(), ["hello", "hi", "just us now", "just us"]);
+    let asked = conversations::ask::Archived {
+        resource: chat::room(DM),
+        account: ADA,
+        from: 0,
+        limit: PAGE,
+    };
+    let rows = block_on(laptop.machine.query(asked)).unwrap();
+    let last = rows.last().unwrap();
+    assert_eq!(last.generation, known[0].generation);
+    assert!(
+        last.devices_epoch > known[0].epoch,
+        "what is archived now is under a key the words never held"
+    );
+    assert_eq!(opened_by_the_words(&chain), []);
 }

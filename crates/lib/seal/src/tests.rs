@@ -50,7 +50,7 @@ fn rfc_9180_a_2_1_base_mode_of_the_suite() {
         hex("0bbe78490412b4bbea4812666f7916932b828bba79942424abb65244930d69a7")
     );
     let info = bytes("4f6465206f6e2061204772656369616e2055726e");
-    let (key, base_nonce) = hpke::schedule(&shared_secret, &info);
+    let (key, base_nonce) = hpke::schedule(hpke::X25519, &shared_secret, &info);
     assert_eq!(
         key,
         hex("ad2744de8e17f4ebba575b3f5f5a8fa1f69c2a07f6e7500bc60ca6e3e3ec1c91")
@@ -224,4 +224,84 @@ fn each_context_is_the_borsh_of_its_label_and_fields() {
     };
     let want = borsh::to_vec(&("ducktape-seal/body/v1", "dm-1-2", "m1", 3u64, 9u64)).unwrap();
     assert_eq!(body.aad(), want);
+}
+
+mod recovery {
+    use hpke_rs::hpke_types::{AeadAlgorithm, KdfAlgorithm, KemAlgorithm};
+    use hpke_rs::libcrux::HpkeLibcrux;
+    use hpke_rs::{Hpke, HpkePublicKey, Mode};
+
+    use crate::recovery::{At, Opening, RANDOM, seal};
+    use crate::{KEY, Refused};
+
+    const WORDS: [u8; KEY] = [7; KEY];
+    const HERE: At = At {
+        network: b"net",
+        account: 7,
+        program: "chat",
+        generation: 1,
+        epoch: 4,
+    };
+
+    #[test]
+    fn the_words_alone_open_what_was_sealed_to_them_and_only_where_it_was_sealed() {
+        let words = Opening::of_words(&WORDS);
+        let sealed = seal(&words.sealing_key(), &[9; KEY], &HERE, [3; RANDOM]).unwrap();
+        assert_eq!(Opening::of_words(&WORDS).open(&sealed, &HERE), Ok([9; KEY]));
+        let others = Opening::of_words(&[8; KEY]);
+        assert_eq!(others.open(&sealed, &HERE), Err(Refused::Unopenable));
+        let elsewhere = [
+            At {
+                network: b"other",
+                ..HERE
+            },
+            At { account: 8, ..HERE },
+            At {
+                program: "files",
+                ..HERE
+            },
+            At {
+                generation: 2,
+                ..HERE
+            },
+            At { epoch: 5, ..HERE },
+        ];
+        for at in elsewhere {
+            assert_eq!(words.open(&sealed, &at), Err(Refused::Unopenable), "{at:?}");
+        }
+        assert_eq!(words.open(&sealed[1..], &HERE), Err(Refused::Unopenable));
+        assert_eq!(words.open(&[], &HERE), Err(Refused::Unopenable));
+        let nowhere = seal(b"no key", &[9; KEY], &HERE, [3; RANDOM]);
+        assert_eq!(nowhere, Err(Refused::NoSealingKey));
+    }
+
+    #[test]
+    fn what_another_hpke_seals_to_the_words_opens() {
+        let words = Opening::of_words(&WORDS);
+        let mut other = Hpke::<HpkeLibcrux>::new(
+            Mode::Base,
+            KemAlgorithm::XWingDraft06,
+            KdfAlgorithm::HkdfSha256,
+            AeadAlgorithm::ChaCha20Poly1305,
+        );
+        let to = HpkePublicKey::new(words.sealing_key());
+        let (enc, body) = other
+            .seal(&to, &HERE.info(), &[], &[9; KEY], None, None, None)
+            .unwrap();
+        let sealed = [enc, body].concat();
+        assert_eq!(words.open(&sealed, &HERE), Ok([9; KEY]));
+    }
+
+    #[test]
+    fn the_words_hold_the_same_sealing_key_for_good() {
+        use sha2::Digest as _;
+        let key = Opening::of_words(&WORDS).sealing_key();
+        let digest: String = (sha2::Sha256::digest(&key).iter())
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(
+            digest,
+            "4c10216f8c57546cd20afaa8ed8be4f483809fd2b1161e74b694688380cd0719"
+        );
+    }
 }

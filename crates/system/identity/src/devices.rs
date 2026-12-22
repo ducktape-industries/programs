@@ -16,7 +16,7 @@ const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
 const REMOVALS: Map<u64, Removed> = Map::new("removed/");
 const REMOVAL_HEAD: Item<u64> = Item::new("removed-head");
 
-fn signing(ctx: &ExecCtx) -> Result<(Vec<u8>, AccountNumber), Error> {
+pub(crate) fn signing(ctx: &ExecCtx) -> Result<(Vec<u8>, AccountNumber), Error> {
     let key = ctx.env().signer()?;
     let number = ctx
         .sender()?
@@ -25,7 +25,7 @@ fn signing(ctx: &ExecCtx) -> Result<(Vec<u8>, AccountNumber), Error> {
     let held_by_sender = OF_KEY.get(ctx, &key)? == Some(number);
     if !held_by_sender {
         return Err(unauthorized(
-            "a device record belongs to the key that signs the frame, and this frame's key is not one your account holds",
+            "a device record and a recovery key belong to the key that signs the frame, and this frame's key is not one your account holds",
         ));
     }
     Ok((key, number))
@@ -140,6 +140,7 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
 
 pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {
     let key = key.to_vec();
+    crate::recovery::forget(ctx, account, &key)?;
     let Some(device) = DEVICES.get(ctx, &key)? else {
         return departed(ctx, account, &key, &Gone::Key);
     };

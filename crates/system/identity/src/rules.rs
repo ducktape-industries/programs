@@ -1125,6 +1125,8 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::CreateInvited { .. }
         | Op::AddKeyInvited { .. }
         | Op::NodeAccount { .. }
+        | Op::PublishRecoveryKey { .. }
+        | Op::SealToRecoveryKey { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }

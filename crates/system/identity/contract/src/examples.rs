@@ -436,6 +436,45 @@ pub(crate) fn share_secret() -> Op {
     }
 }
 
+pub(crate) fn publish_recovery_key() -> Op {
+    Op::PublishRecoveryKey {
+        scheme: "hpke-x-wing-06".into(),
+        sealing_key: vec![0; 4],
+    }
+}
+
+pub(crate) fn seal_to_recovery_key() -> Op {
+    Op::SealToRecoveryKey {
+        key: key(),
+        program: "chat".into(),
+        generation: 0,
+        epoch: 1,
+        sealed: vec![0; 48],
+    }
+}
+
+pub(crate) fn recovery_keys() -> Query {
+    Query::RecoveryKeys {
+        account: 21,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn recovery_keys_to_seal() -> Query {
+    Query::RecoveryKeysToSeal {
+        program: "chat".into(),
+        account: 21,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn recovery_seals() -> Query {
+    Query::RecoverySeals {
+        key: key(),
+        page: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn device_group() -> Query {
     Query::DeviceGroup {
         program: "chat".into(),

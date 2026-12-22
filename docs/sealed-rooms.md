@@ -14,6 +14,8 @@ Participation still shows: who posts, when, how much, reactions and thread shape
 - A device joins at the epoch whose commit added it and reads from there on. Posts from before it
   joined open on it only through its own account's archive (Your devices and history, below);
   no other account's device opens them.
+- Whoever holds an account's recovery words opens every post its devices could open while the words
+  stood on the account (The recovery words, below), and nothing sealed after they were taken off.
 - A device removed by a commit opens nothing posted after that commit. A device whose key
   identity no longer holds, or whose chat entry went, is removed before the room takes another
   post.
@@ -215,6 +217,39 @@ reaches a device only from one that has it.
   a founding carries: generation, epoch, key), so they open what was archived before they came.
 - identity's `GroupsWithout { account, device, after, limit }` answers the programs whose device
   group of `account` holds no leaf of `device`.
+
+## The recovery words
+
+A person who has lost every device has no device to be handed the account by. Their recovery words
+stand in for one: 24 words whose 32-byte secret is a signing key of the account and derives, under a
+label of its own, an X-Wing key (X25519 and ML-KEM-768 together, since what is sealed to it stays on
+a public chain). The app publishes the public half as the words are made, or as a person types words
+made earlier once more (identity's `PublishRecoveryKey`).
+
+- In each pass of `keep_account`, once the device is in its account's group and before it archives
+  anything, it leaves the group's archive key of that epoch to every recovery key that holds none
+  (`RecoveryKeysToSeal`, `SealToRecoveryKey`; HPKE base mode, its info naming the network, the
+  account, the program, the generation and the epoch). So nothing is archived under an epoch the
+  words cannot reach, and a seal one pass missed the next one leaves.
+- An app that does not know the op would ask its person to approve each seal, so Chat seals only
+  where the app says it signs them (`Hosted::signs_recovery_seals`). A device on an older app leaves
+  it to the account's others.
+- Only an open Chat seals: a view's notifier submits nothing. Words made while Chat is closed are
+  covered the next time it runs, and a device lost before then leaves nothing for them.
+- As the words are typed on a new device, the app opens every program's row, adds the device's key by
+  the words' consent, and leaves the opened archive keys to that program's view in its secret store
+  (`mls_view::recovery`). It keeps neither the words nor their secret.
+- The new device takes an opened archive key as one of a group it held (`held_archive`): its press
+  starts the next generation, which carries the newest over, and it shares the others with the
+  account's later devices as any device that held them does. The lost devices still count as live
+  until the person removes them, which is why it takes the press.
+- Taking the recovery key off the account counts as a device leaving: the next commit moves the group
+  to an epoch the words never held, the account's key is replaced and every seat moves to it. So does
+  a recovery key that publishes another sealing key.
+- A device the words let in holds what they opened before it holds a leaf. So while words stand on
+  the account, any key taken off it moves the group on, whether or not it held a leaf.
+- A recovery key that takes no seal (its sealing key is not one of the scheme it names, or the scheme
+  is unknown here) is logged and passed over, and the account's others are sealed to.
 
 ## Moving an account's seats
 

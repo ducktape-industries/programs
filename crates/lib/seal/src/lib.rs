@@ -1,7 +1,8 @@
 //! Sealing for chat's rooms: a key wrapped to each device with HPKE base mode (RFC 9180), and each
-//! body under XChaCha20-Poly1305.
+//! body under XChaCha20-Poly1305; and `recovery`, sealing to the key an account's recovery words hold.
 //! It draws no randomness and keeps nothing: the caller brings the random bytes and holds the keys.
 mod hpke;
+pub mod recovery;
 #[cfg(test)]
 mod tests;
 
@@ -15,6 +16,7 @@ pub const WRAPPED: usize = hpke::ENC + KEY + hpke::TAG;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
     LowOrderKey,
+    NoSealingKey,
     Unopenable,
     TooLong,
 }

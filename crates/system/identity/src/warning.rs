@@ -73,6 +73,8 @@ pub fn warning(op: &Op) -> Description {
         | Op::PublishDeviceKeyPackages { .. }
         | Op::SetAccountMlsKey { .. }
         | Op::ShareSecret { .. }
+        | Op::PublishRecoveryKey { .. }
+        | Op::SealToRecoveryKey { .. }
         | Op::NodeAccount { .. }
         | Op::Invite { .. }
         | Op::WithdrawInvite { .. }

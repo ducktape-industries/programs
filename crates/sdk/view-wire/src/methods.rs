@@ -1758,6 +1758,10 @@ impl Hosted {
         self.level >= crate::MODEL_NODE_LEVEL
     }
 
+    pub fn signs_recovery_seals(&self) -> bool {
+        self.level >= crate::RECOVERY_SEAL_LEVEL
+    }
+
     pub fn frames_hear(&self) -> bool {
         self.level >= crate::FRAME_ASK_LEVEL
     }

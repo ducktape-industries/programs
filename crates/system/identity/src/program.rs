@@ -144,6 +144,17 @@ impl Program for Identity {
                 proof,
             } => crate::invites::add_key_invited(ctx, scheme, label, consent, invite, proof),
             Op::NodeAccount { key, active } => crate::rules::node_account(ctx, key, active),
+            Op::PublishRecoveryKey {
+                scheme,
+                sealing_key,
+            } => crate::recovery::publish(ctx, scheme, sealing_key),
+            Op::SealToRecoveryKey {
+                key,
+                program,
+                generation,
+                epoch,
+                sealed,
+            } => crate::recovery::seal(ctx, key, program, generation, epoch, sealed),
         }
     }
 
@@ -326,6 +337,17 @@ impl Program for Identity {
                 after,
                 limit,
             } => crate::groups::groups_without(ctx, account, &device, after, limit)?,
+            Query::RecoveryKeys { account, page } => {
+                Reply::RecoveryKeys(crate::recovery::keys(ctx, account, &page)?)
+            }
+            Query::RecoveryKeysToSeal {
+                program,
+                account,
+                page,
+            } => Reply::RecoveryKeys(crate::recovery::to_seal(ctx, program, account, &page)?),
+            Query::RecoverySeals { key, page } => {
+                Reply::RecoverySeals(crate::recovery::seals(ctx, key, &page)?)
+            }
         })
     }
 }

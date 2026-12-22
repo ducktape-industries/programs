@@ -96,6 +96,11 @@ slot item. It returns `None` if none remains and does not mark it read.
 Older hosts omit these methods from `host.methods` and refuse them with
 `unknown_request`; the earlier methods and their replies are unchanged.
 
+At wire level 92 a host signs identity's `SealToRecoveryKey` for the program that submits it
+without asking the person, as it signs that program's other device group ops. A host before
+`RECOVERY_SEAL_LEVEL` cannot read the op and asks the person to approve it, so a view seals to
+recovery keys only where `Hosted::signs_recovery_seals` says so.
+
 At wire level 78 a node handling a long press can supply `Interactivity.on_press_cancel`.
 A platform cancellation then ends that press with `Event::PressCancel` instead of a release.
 A real release, even at the original point, is still `MouseUp`. Without the listener the

@@ -1,6 +1,7 @@
 //! A client's side of conversations' sealed conversations over mls-view: each room's group, the
-//! account's device group in identity and its one leaf in each room, and the archive its devices keep
-//! of each epoch they enter, from which another device of the account opens a room it never joined.
+//! account's device group in identity and its one leaf in each room, the archive its devices keep of
+//! each epoch they enter, from which another device of the account opens a room it never joined, and
+//! what its recovery words open once every device is lost (`recovery`).
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -11,6 +12,8 @@ use error::Error;
 use mls_keys::{Ending, Keys, Store};
 use mls_member::{Heard, Past};
 use mls_view::{Add, Device, Program, Target, fault, refused};
+
+mod recovery;
 
 #[cfg(test)]
 mod tests;
@@ -64,6 +67,7 @@ pub struct Local<L> {
     devices: RefCell<Option<(String, u64)>>,
     kept: RefCell<Option<String>>,
     emulation: RefCell<Option<Vec<u8>>>,
+    recovered: RefCell<Option<Vec<mls_view::recovery::Opened>>>,
     archives: RefCell<Vec<Op>>,
     pass: futures::lock::Mutex<()>,
 }
@@ -531,7 +535,7 @@ async fn found<C: Client>(
 ) -> Result<bool, Error> {
     let place = devices_place(kept, held.account, generation);
     let keys = held.keys(host);
-    let earlier = newest_held(&keys, kept, held.account, generation).await?;
+    let earlier = newest_held::<C>(host, held, kept, generation).await?;
     let turn = keys.turn().await?;
     let made = founded(&keys, &place, earlier).await;
     turn.end().await?;
@@ -567,16 +571,15 @@ async fn found<C: Client>(
     Ok(true)
 }
 
-async fn newest_held<K: Keys>(
-    keys: &K,
+async fn newest_held<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
     kept: &str,
-    account: u64,
     before: u64,
-) -> Result<Option<(u64, String)>, Error> {
+) -> Result<Option<(u64, Archive)>, Error> {
     for generation in (0..before).rev() {
-        let place = devices_place(kept, account, generation);
-        if keys.epoch(place.clone()).await?.is_some() {
-            return Ok(Some((generation, place)));
+        if let Some(archive) = held_archive::<C>(host, held, kept, generation).await? {
+            return Ok(Some((generation, archive)));
         }
     }
     Ok(None)
@@ -585,19 +588,15 @@ async fn newest_held<K: Keys>(
 async fn founded<K: Keys>(
     keys: &K,
     place: &str,
-    earlier: Option<(u64, String)>,
+    earlier: Option<(u64, Archive)>,
 ) -> Result<Vec<u8>, Error> {
     if keys.epoch(place.to_owned()).await?.is_none() {
         keys.found(place.to_owned()).await?;
     }
-    let Some((generation, earlier)) = earlier else {
-        return Ok(Vec::new());
-    };
-    let Some(epoch) = keys.epoch(earlier.clone()).await? else {
+    let Some((generation, (epoch, key))) = earlier else {
         return Ok(Vec::new());
     };
     let first = archive_key(keys, place).await?;
-    let key = archive_key(keys, &earlier).await?;
     seal(
         &first,
         &chain_label(place, 0),
@@ -680,6 +679,7 @@ pub async fn keep_account<C: Client>(
         return Ok(true);
     }
     let within = devices::<C>(host, held, pressed).await;
+    recovery::keep::<C>(host, held).await;
     send_archives::<C>(host, held).await;
     if !within? {
         return Ok(false);
@@ -884,10 +884,11 @@ async fn held_archive<C: Client>(
 ) -> Result<Option<Archive>, Error> {
     let keys = held.keys(host);
     let place = devices_place(kept, held.account, generation);
-    match keys.epoch(place.clone()).await? {
-        Some(epoch) => Ok(Some((epoch, archive_key(&keys, &place).await?))),
-        None => Ok(None),
-    }
+    let own = match keys.epoch(place.clone()).await? {
+        Some(epoch) => Some((epoch, archive_key(&keys, &place).await?)),
+        None => None,
+    };
+    Ok(own.max(recovery::opened::<C>(host, held, generation).await?))
 }
 
 async fn shared_archive<C: Client>(

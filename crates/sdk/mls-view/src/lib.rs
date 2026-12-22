@@ -14,6 +14,7 @@ pub use mls_keys::{self, Agreement, Store, mls_member};
 
 #[cfg(feature = "view")]
 mod in_view;
+pub mod recovery;
 #[cfg(test)]
 mod tests;
 
@@ -36,6 +37,12 @@ pub trait Device: Store {
         &self,
         ask: A,
     ) -> impl Future<Output = Result<A::Reply, Error>>;
+    fn recovered(&self) -> impl Future<Output = Result<Vec<recovery::Opened>, Error>> {
+        futures::future::ready(Ok(Vec::new()))
+    }
+    fn seals_to_recovery_keys(&self) -> impl Future<Output = bool> {
+        futures::future::ready(false)
+    }
 }
 
 pub trait Program: 'static {

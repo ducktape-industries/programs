@@ -7,7 +7,7 @@ use crate::{
 };
 use mls_groups::testing::{Handset, Shared, bytes, handset};
 
-const CHAT: &str = "chat";
+pub(super) const CHAT: &str = "chat";
 
 fn group_id(place: &str) -> Vec<u8> {
     abi::encode(&(b"net".to_vec(), place.to_owned()))
@@ -58,7 +58,7 @@ fn found(generation: u64, chain: &[u8]) -> Op {
     }
 }
 
-fn account_key(epoch: u64, seed: u8) -> Op {
+pub(super) fn account_key(epoch: u64, seed: u8) -> Op {
     Op::SetAccountMlsKey {
         program: CHAT.into(),
         generation: 0,
@@ -68,7 +68,7 @@ fn account_key(epoch: u64, seed: u8) -> Op {
     }
 }
 
-fn group(store: &MockHost, account: u64) -> Option<DeviceGroup> {
+pub(super) fn group(store: &MockHost, account: u64) -> Option<DeviceGroup> {
     let asked = Query::DeviceGroup {
         program: CHAT.into(),
         account,
@@ -101,7 +101,7 @@ fn departures(store: &MockHost, accounts: &[u64]) -> Vec<u64> {
     }
 }
 
-fn departed(store: &MockHost, account: u64) -> u64 {
+pub(super) fn departed(store: &MockHost, account: u64) -> u64 {
     match query(store, Query::Departed { account }) {
         Reply::Departed(count) => count,
         other => panic!("{other:?}"),
@@ -138,14 +138,14 @@ fn chain(store: &MockHost, account: u64, generation: u64) -> Vec<(u64, Vec<u8>)>
     sealed(store, asked)
 }
 
-struct Pair {
-    store: MockHost,
-    alice: u64,
-    laptop: Handset,
-    phone: Handset,
+pub(super) struct Pair {
+    pub(super) store: MockHost,
+    pub(super) alice: u64,
+    pub(super) laptop: Handset,
+    pub(super) phone: Handset,
 }
 
-fn two_devices() -> Pair {
+pub(super) fn two_devices() -> Pair {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");
     add_second(&store, alice);

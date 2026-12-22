@@ -91,7 +91,7 @@ with the generation and epoch that seal it. identity opens none of these.
 
 A view follows these rows by the tables the contract publishes: `DEVICE_GROUP_GENERATIONS` (a
 founding), `DEVICE_GROUP_CHAINS` (a founding's carry and every commit), `ACCOUNT_MLS_KEYS`,
-`DEVICE_OFFERS` (how many times the account's devices offered KeyPackages for a program, raised by
+`RECOVERY_KEYS` (a recovery key to seal to), `DEVICE_OFFERS` (how many times the account's devices offered KeyPackages for a program, raised by
 each `PublishDeviceKeyPackages`, so a live device learns a sibling waits to be added) and
 `DEPARTED`. `DeviceGroup` and `DeviceKeyPackages` declare them as what they read.
 
@@ -99,11 +99,13 @@ Device KeyPackages are kept per program: one offered for a program is never hand
 used up by or replaced through another, even where a device carries one MLS key under both.
 
 A key or a device entry that leaves (`RemoveKey`, `Revoke`, `RevokeMany`, an entry replaced or
-retired) marks the group behind when it held a leaf of its current generation, retires the
-account's MLS key in that same op when it held a leaf of any generation from the one the key was
+retired) marks the group behind when it opened its current generation, retires the
+account's MLS key in that same op when it opened any generation from the one the key was
 set at to the current one, since each of those can open it, and raises the account's
-`Departed` count by one, whether or not the key held a device record. The group is found by the leaf the key holds, never by the name on its entry, so one
-founded before its program was renamed is marked too. The devices that stay commit the leaf out
+`Departed` count by one, whether or not the key held a device record. It opened a generation it
+held a leaf of, and every generation sealed to a recovery key of the account (Recovery keys, below).
+A group it was in is found by the leaf it holds, never by the name on its entry, so one founded
+before its program was renamed is marked too. The devices that stay commit the leaf out
 and set a new account key.
 
 `AccountLeaves { program, accounts, device }` answers a program in one read for every account it
@@ -118,6 +120,34 @@ there.
 `Departures { accounts }` answers it for several accounts in one read: a program that keeps a
 group of several accounts' devices keeps the numbers at the group's commit and refuses to go on
 while one differs, so a key that left stops counting in the block it left, with no sweep.
+
+## Recovery keys
+
+A person may keep a key whose secret is words on paper and nothing else. `PublishRecoveryKey {
+scheme, sealing_key }`, signed by that key, says so: the public sealing key its secret derives, and
+the name of how bytes are sealed to it. identity knows no scheme and opens nothing; the one in use,
+`hpke-x-wing-06`, is `crates/lib/seal`'s `recovery`. A key that already stands on an account
+publishes itself the same way, later. The same sealing key again changes nothing; another replaces
+it.
+
+`SealToRecoveryKey { key, program, generation, epoch, sealed }` leaves it the archive key of a
+device group's epoch, under the rule of every sealed write above: from a device holding a live leaf,
+on the current generation and epoch, while the group is not behind. One row stands for each key,
+program and generation, the newest epoch sealed, since that epoch's archive key opens the ones
+before it by the chain; each generation keeps its own, since one started by a device that held
+nothing carries nothing over. `RecoveryKeysToSeal { program, account, page }` answers the recovery
+keys that hold nothing of the current epoch, what a device seals to next; `RecoverySeals { key, page
+}` what stands for a key, which the words open; `RecoveryKeys { account, page }` the keys that
+published one.
+
+What was sealed to a recovery key counts as opened by whoever leaves, so nobody who left opens
+anything sealed after the commit that follows:
+
+- A recovery key that leaves the account, or publishes another sealing key, drops its rows, and each
+  dropped row marks its group behind and retires the account's MLS key, as a lost leaf does.
+- Any other key that leaves does the same for every row that stands. A device the words let in is
+  left what they opened before it holds a leaf, and identity cannot tell it from one that was not.
+  The cost is one more commit of the group when such a key leaves.
 
 ## Accounts of linked networks
 

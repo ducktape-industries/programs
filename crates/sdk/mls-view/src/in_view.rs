@@ -5,6 +5,7 @@ use mls_keys::Store;
 use view::methods::{ChainStatus, KeySign, Signing, Submit, Submitted};
 use view::prelude::*;
 
+use crate::recovery::Opened;
 use crate::{Device, Status};
 
 impl Device for Host {
@@ -36,5 +37,15 @@ impl Device for Host {
 
     async fn query<A: program::Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
         Host::query(self, ask).await
+    }
+
+    async fn recovered(&self) -> Result<Vec<Opened>, Error> {
+        let opened = view::store::secret_get(self, crate::recovery::SECRET).await?;
+        Ok(opened.unwrap_or_default())
+    }
+
+    async fn seals_to_recovery_keys(&self) -> bool {
+        let hosted = self.hosted().await;
+        hosted.is_some_and(|hosted| hosted.signs_recovery_seals())
     }
 }

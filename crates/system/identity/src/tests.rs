@@ -12,6 +12,7 @@ mod managers;
 mod nodes;
 mod post_quantum;
 mod readers;
+mod recovery;
 mod renames;
 mod revoke;
 mod status;

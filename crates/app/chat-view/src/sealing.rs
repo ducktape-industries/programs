@@ -130,6 +130,7 @@ pub(crate) fn identity_moved(
 ) -> bool {
     use identity_contract::tables::{
         ACCOUNT_MLS_KEYS, DEPARTED, DEVICE_GROUP_CHAINS, DEVICE_GROUP_GENERATIONS, DEVICE_OFFERS,
+        RECOVERY_KEYS,
     };
     let Some(change) = change else {
         return true;
@@ -146,7 +147,8 @@ pub(crate) fn identity_moved(
             .is_ok_and(|(group, _)| group.starts_with(&mine));
         let keyed = ACCOUNT_MLS_KEYS.key_of(key).is_ok_and(|(_, at)| at == me);
         let offered = DEVICE_OFFERS.key_of(key).is_ok_and(|(_, at)| at == me);
-        departed || founded || committed || keyed || offered
+        let written_down = RECOVERY_KEYS.key_of(key).is_ok_and(|(at, _)| at == me);
+        departed || founded || committed || keyed || offered || written_down
     })
 }
 
