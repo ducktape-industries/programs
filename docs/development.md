@@ -176,12 +176,16 @@ is a development build.
 
 `make wasm-founding` packs a founding, `founding.tar.gz`: each program with its describe module,
 its warning module (`warning`) where it ships one, its schema and any view embedded (`crates/sdk/founding`), stamped with the commit it was built
-from (`ducktape.source`, which the programs role's `Sources` reads back; a checkout with changes
-git sees stamps none), `forge.params`, a
+from (`ducktape.source`, which the programs role's `Sources` reads back), as each view listed with no
+program behind it is, `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
 address are filled, and `catalog.toml`: every program and view a network may run, founded with it
 or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title, line, needs and,
 written in, its code file, params and roles), every one it offers packed beside the founded ones.
+A pack always names the commit it was built from: once everything is built,
+`tools/source-commit.sh` reads it from git, and where git sees a change in the checkout it lists
+the change and the pack fails, as `make wasm-program`'s does. So commit before packing. The wasm
+builds are `--locked`, so none of them writes the Cargo.lock it builds from.
 `founding.toml`'s programs are what a new network founds with, every one, with no pick: they stand in the catalog's order, each after
 what its `init` calls, and hold every program each of them needs; the build refuses one that
 does not.
@@ -264,7 +268,9 @@ RUSTFLAGS. Cargo builds each crate the views share once, with the features the
 views turn on in it unified; each such feature only adds items, and no crate
 links a view. `VIEWS=<view>` narrows which views are gated and placed, not which
 are built, and `make dev V=<view>` builds the same two invocations, so a view's
-bytes are the same alone, in a founding or out of the edit loop; `PROGRAMS=` and
+bytes are the same alone, in a founding or out of the edit loop. A view a founding
+lists with no program behind it ships as those bytes and its stamp, which
+`make wasm-program P=<view>` packs for a deploy; `PROGRAMS=` and
 `make dev P=<program>` narrow the programs the same way. Each view's
 gate is a make target of its own (`wasm-views/<view>`), so `make -j` optimizes
 them at once. The bytes before wasm-opt stay beside each

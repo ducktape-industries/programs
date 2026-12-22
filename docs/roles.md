@@ -320,11 +320,12 @@ What each running program was built from is `Sources`: per program its code
 and the `Provenance` that code carries, `Commit(Source { repo, commit })` from
 its `ducktape.source` section, `Unstamped` for code with none, or `Unread`
 with why (a blob not held here, a section that does not decode). A founding
-stamps the section as it packs a program (`crates/sdk/founding`), with the
-commit of the checkout it ran in while git sees no change there and nothing
-otherwise, so code built from uncommitted work never names a commit. The
-stamp is part of the code, so it cannot be mislabelled, and one commit packs
-to one set of bytes.
+stamps the section as it packs each program and each view it lists with no
+program behind it (`crates/sdk/founding`), with the commit of the checkout it
+ran in, and the pack fails where git sees a change there. `Unstamped` is then
+code packed another way: by `tools/pack.sh` from uncommitted work or with no
+`REPO`, or before packers stamped one. The stamp is part of the code, so it
+cannot be mislabelled, and one commit packs to one set of bytes.
 
 Where each running program's custom sections lie in its code is `Sections { page }`:
 a bounded, resumable `PageResponse`, with each program's code and `SectionLayout`: `Module` with each section's name and

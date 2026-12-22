@@ -523,6 +523,6 @@ ducktape op programs '{"schedule_over": {"expected": .., "scheduled": {..}}}' --
 - A table whose stored type changes is a new table. Rows already written keep the old shape.
 - An owned row deleted and written again belongs to its new writer.
 - A branch goes with forge `DeleteBranch {repo, branch, expected}`: the full ref name and its full oid. A git push deletes a branch only where the repository's settings allow deletes (`Configure`), while `DeleteBranch` doesn't read that setting.
-- Code built from a checkout with changes git sees carries no source stamp, and `Sources` says so.
+- Code `tools/pack.sh` packs from a checkout with changes git sees carries no source stamp, and `Sources` says so.
 - A build without `--locked` can move the lock and the bytes. pack.sh builds with it.
 - A test that presses keys focuses the node first, and every frame a view test reaches passes the accessibility audit.

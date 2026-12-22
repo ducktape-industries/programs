@@ -171,7 +171,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
-    founding::bundle(built.path(), out.path(), None, None, None).unwrap();
+    founding::bundle(built.path(), out.path(), &stamp(COMMIT), None, None).unwrap();
 
     let procedure = fs::read(out.path().join(abi::founding::FILE)).unwrap();
     assert_eq!(procedure, module(founding::PROCEDURE));
@@ -313,7 +313,8 @@ fn a_bundle_offers_the_networks_its_publisher_names() {
         "0a1b2c3d".repeat(8)
     );
     fs::write(&anchors, example).unwrap();
-    founding::bundle(built.path(), out.path(), None, None, Some(&anchors)).unwrap();
+    let source = stamp(COMMIT);
+    founding::bundle(built.path(), out.path(), &source, None, Some(&anchors)).unwrap();
     let params = fs::read(out.path().join("crosspond.params")).unwrap();
     let crosspond: crosspond::Founding = abi::decode(&params).unwrap();
     let offered: Vec<&str> = crosspond
@@ -330,7 +331,7 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     let out = tempfile::tempdir().unwrap();
     release(built.path());
     let source = stamp(COMMIT);
-    founding::bundle(built.path(), out.path(), Some(&source), None, None).unwrap();
+    founding::bundle(built.path(), out.path(), &source, None, None).unwrap();
     let offered: Vec<String> = founding::catalog::offers(founding::CATALOG)
         .unwrap()
         .iter()
@@ -338,9 +339,10 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
         .map(founding::catalog::Offer::code)
         .collect();
     let viewed = founding::PROGRAMS.iter().map(|(program, _)| *program);
-    for program in viewed.chain(founding::UNVIEWED.iter().copied()) {
+    let founded = viewed.chain(founding::UNVIEWED.iter().copied());
+    for program in founded.chain(founding::VIEWS) {
         let bundled = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
-        let packed = founding::pack(built.path(), program, Some(&source)).unwrap();
+        let packed = founding::pack(built.path(), program, &source).unwrap();
         assert_eq!(packed, bundled);
     }
     assert_eq!(founding::modules("chat"), Some(Some("chat_view")));
@@ -350,7 +352,7 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     assert_eq!(founding::modules("compute"), Some(Some("compute_view")));
     for program in founding::UNFOUNDED {
         let view = founding::modules(program).unwrap();
-        let packed = founding::pack(built.path(), program, None).unwrap();
+        let packed = founding::pack(built.path(), program, &source).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert_eq!(
             section(&packed, founding::VIEW_SECTION),
@@ -359,8 +361,12 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
         let file = format!("{program}.wasm");
         assert_eq!(out.path().join(&file).exists(), offered.contains(&file));
     }
-    assert_eq!(founding::modules("explorer_view"), None);
-    assert!(founding::pack(built.path(), "explorer_view", None).is_err());
+    assert_eq!(
+        founding::modules("explorer-view"),
+        Some(Some("explorer_view"))
+    );
+    assert_eq!(founding::modules("chat-view"), None);
+    assert!(founding::pack(built.path(), "chat-view", &source).is_err());
 }
 
 const COMMIT: &str = "4cd69803b2faa3996ce1ddadbbc9b1d6e7641133";
@@ -373,10 +379,114 @@ fn stamp(commit: &str) -> founding::Source {
 }
 
 #[test]
+fn every_program_and_view_a_pack_holds_names_the_commit_it_was_built_from() {
+    let built = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    release(built.path());
+    founding::bundle(built.path(), out.path(), &stamp(COMMIT), None, None).unwrap();
+    let mut named = Vec::new();
+    for entry in fs::read_dir(out.path()).unwrap() {
+        let file = entry.unwrap().file_name().into_string().unwrap();
+        let program_or_view = file.ends_with(".wasm") && file != abi::founding::FILE;
+        if program_or_view {
+            let code = fs::read(out.path().join(&file)).unwrap();
+            let source = section(&code, founding::SOURCE_SECTION);
+            assert_eq!(source, [abi::encode(&stamp(COMMIT))], "{file}");
+            named.push(file);
+        }
+    }
+    for held in ["chat.wasm", "explorer_view.wasm"] {
+        assert!(named.iter().any(|file| file == held), "{named:?}");
+    }
+}
+
+#[test]
+fn a_network_founded_from_a_pack_says_the_commit_of_every_program() {
+    use programs::{Entry, Provenance, Query, Reply, View};
+    let built = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    release(built.path());
+    founding::bundle(built.path(), out.path(), &stamp(COMMIT), None, None).unwrap();
+    let text = fs::read_to_string(out.path().join("founding.toml")).unwrap();
+    let file: toml::Table = toml::from_str(&text).unwrap();
+    let mut chain = program::MockChain::default();
+    chain.seat::<programs::Programs>(programs::PROGRAM);
+    let listed = |list: &str, name: &str| -> Vec<(String, abi::BlobId)> {
+        let entries = file[list].as_array().unwrap().iter();
+        entries
+            .map(|entry| {
+                let code = fs::read(out.path().join(entry["code"].as_str().unwrap())).unwrap();
+                let id = chain.put_blob(programs::CODE_KIND, code).unwrap();
+                (entry[name].as_str().unwrap().to_owned(), id)
+            })
+            .collect()
+    };
+    let founded = listed("programs", "id");
+    let views = listed("views", "name");
+    let genesis = programs::Genesis {
+        programs: founded
+            .iter()
+            .map(|(program, code)| Entry {
+                program: program.clone(),
+                code: *code,
+                params: Vec::new(),
+            })
+            .collect(),
+        views: views
+            .into_iter()
+            .map(|(name, view)| View { name, view })
+            .collect(),
+        hooks: Vec::new(),
+        roles: program::Roles::default(),
+        namespaces: Vec::new(),
+    };
+    chain.init(programs::PROGRAM, &genesis).unwrap();
+    let asked = chain.query(programs::PROGRAM, &Query::Sources).unwrap();
+    let Reply::Sources { programs: said, .. } = asked else {
+        panic!("Sources answers Sources")
+    };
+    assert_eq!(said.len(), founded.len());
+    for built in said {
+        let source = Provenance::Commit(stamp(COMMIT));
+        assert_eq!(built.source, source, "{}", built.program);
+    }
+}
+
+#[test]
+fn a_program_packed_outside_joins_a_bundle_only_with_its_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let offer = founding::catalog::Offer {
+        id: "ada/poll".into(),
+        title: "Poll".into(),
+        summary: "asks a question".into(),
+        needs: Vec::new(),
+        roles: Vec::new(),
+        view: None,
+        packed: Some("polls".into()),
+        params: None,
+    };
+    let code = dir.path().join(offer.code());
+    let unstamped = module("poll");
+    fs::write(&code, &unstamped).unwrap();
+    let refused = founding::packed_outside(dir.path(), &offer).unwrap_err();
+    assert!(refused.to_string().contains("poll.wasm names no commit"));
+    let source = founding::Source {
+        repo: "polls".into(),
+        commit: COMMIT.into(),
+    };
+    let stamped = founding::embed_source(&unstamped, &source).unwrap();
+    fs::write(&code, &stamped).unwrap();
+    assert_eq!(
+        founding::packed_outside(dir.path(), &offer).unwrap(),
+        stamped
+    );
+}
+
+#[test]
 fn a_stamp_names_the_commit_and_one_commit_packs_one_set_of_bytes() {
     let built = tempfile::tempdir().unwrap();
     release(built.path());
-    let at = |commit: &str| founding::pack(built.path(), "chat", Some(&stamp(commit))).unwrap();
+    let at = |commit: &str| founding::pack(built.path(), "chat", &stamp(commit)).unwrap();
     let stamped = at(COMMIT);
     assert_eq!(at(COMMIT), stamped);
     assert_eq!(
@@ -385,15 +495,13 @@ fn a_stamp_names_the_commit_and_one_commit_packs_one_set_of_bytes() {
     );
     let read = founding::interface(&stamped).unwrap();
     assert_eq!((read.code, read.source), (true, Some(stamp(COMMIT))));
-    let unstamped = founding::pack(built.path(), "chat", None).unwrap();
+    let unstamped = founding::strip_section(&stamped, founding::SOURCE_SECTION).unwrap();
     assert!(section(&unstamped, founding::SOURCE_SECTION).is_empty());
     assert_eq!(founding::interface(&unstamped).unwrap().source, None);
     let other = at("1bb4744a329b8848e797b299687df15fc8cd76b7");
     assert_ne!(other, stamped);
-    for code in [&stamped, &other] {
-        let stripped = founding::strip_section(code, founding::SOURCE_SECTION).unwrap();
-        assert_eq!(stripped, unstamped, "the stamp is the only difference");
-    }
+    let stripped = founding::strip_section(&other, founding::SOURCE_SECTION).unwrap();
+    assert_eq!(stripped, unstamped, "the stamp is the only difference");
     let upper = COMMIT.to_uppercase();
     for commit in ["4cd69803", "dev", upper.as_str(), ""] {
         let refused = founding::embed_source(&unstamped, &stamp(commit));

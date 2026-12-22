@@ -79,7 +79,7 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
         repo: founding::REPO.into(),
         commit: COMMIT.into(),
     };
-    let founded = founding::pack(dir.path(), "chat", Some(&source)).unwrap();
+    let founded = founding::pack(dir.path(), "chat", &source).unwrap();
     let written = fs::read(&out).unwrap();
     assert_eq!(written, founded);
     let guide = fs::read(dir.path().join("chat.guide")).unwrap();

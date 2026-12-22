@@ -197,7 +197,7 @@ pub fn halo_grants() -> Vec<(String, Grants)> {
 pub fn bundle(
     release: &Path,
     out: &Path,
-    source: Option<&Source>,
+    source: &Source,
     outside: Option<&Path>,
     anchors: Option<&Path>,
 ) -> Result<()> {
@@ -217,15 +217,12 @@ pub fn bundle(
     }
     if let Some(dir) = outside {
         for offer in offered.iter().filter(|offer| offer.packed.is_some()) {
-            let bytes = fs::read(dir.join(offer.code()))?;
-            validate(&bytes)?;
-            fs::write(out.join(offer.code()), bytes)?;
+            fs::write(out.join(offer.code()), packed_outside(dir, offer)?)?;
         }
     }
     for view in VIEWS {
-        let bytes = read(release, view, "wasm")?;
-        validate(&bytes)?;
-        fs::write(out.join(format!("{view}.wasm")), bytes)?;
+        let code = pack(release, view, source)?;
+        fs::write(out.join(format!("{view}.wasm")), code)?;
     }
     let procedure = read(release, PROCEDURE, "wasm")?;
     validate(&procedure)?;
@@ -254,9 +251,23 @@ pub fn bundle(
     Ok(())
 }
 
-// The view a founding packs into `program`, by the module name `make wasm-modules` builds it
-// as; `None` for a program no founding holds.
+pub fn packed_outside(dir: &Path, offer: &catalog::Offer) -> Result<Vec<u8>> {
+    let code = fs::read(dir.join(offer.code()))?;
+    validate(&code)?;
+    if section(&code, SOURCE_SECTION)?.is_none() {
+        return Err(format!(
+            "{} names no commit it was built from: pack it with REPO naming its repository, from a checkout git sees no change in",
+            offer.code()
+        )
+        .into());
+    }
+    Ok(code)
+}
+
 pub fn modules(program: &str) -> Option<Option<&'static str>> {
+    if let Some(view) = view_listed_alone(program) {
+        return Some(Some(view));
+    }
     let view = RIDES
         .iter()
         .find(|(name, _)| *name == program)
@@ -266,12 +277,17 @@ pub fn modules(program: &str) -> Option<Option<&'static str>> {
     packed.then_some(view)
 }
 
-// One program's code as the bundle writes it: what `make wasm-modules` built for it under
-// `release`, with its view, describe module, warning module, schema and tools embedded, and stamped with
-// `source` when the build names the commit it ran at.
-pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Vec<u8>> {
-    let view =
-        modules(program).ok_or_else(|| format!("{program} is not a program a founding packs"))?;
+fn view_listed_alone(name: &str) -> Option<&'static str> {
+    let module = name.replace('-', "_");
+    VIEWS.iter().copied().find(|view| *view == module)
+}
+
+pub fn pack(release: &Path, program: &str, source: &Source) -> Result<Vec<u8>> {
+    if let Some(view) = view_listed_alone(program) {
+        return embed_source(&read(release, view, "wasm")?, source);
+    }
+    let view = modules(program)
+        .ok_or_else(|| format!("{program} is not a program or view a founding packs"))?;
     let stem = program.replace('-', "_");
     let view = view.map(|view| read(release, view, "wasm")).transpose()?;
     let warning = WARNED
@@ -290,7 +306,7 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
         records: &read(release, program, "records")?,
         calls: Some(&read(release, program, "calls")?),
         guide: &read(release, program, "guide")?,
-        source,
+        source: Some(source),
     })
 }
 

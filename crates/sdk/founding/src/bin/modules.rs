@@ -1,5 +1,5 @@
-//! `modules PROGRAM`: the view crate a founding packs into PROGRAM, as the make variable
-//! `make wasm-program` narrows `wasm-views` to.
+//! `modules PROGRAM`: the view crate a founding packs into PROGRAM, or PROGRAM itself where it is a
+//! view a founding lists alone, as the make variable `make wasm-program` narrows `wasm-views` to.
 
 use std::process::ExitCode;
 
@@ -10,7 +10,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let Some(view) = founding::modules(program) else {
-        eprintln!("modules: {program} is not a program a founding packs");
+        eprintln!("modules: {program} is not a program or view a founding packs");
         return ExitCode::FAILURE;
     };
     println!("VIEWS={}", view.unwrap_or_default().replace('_', "-"));

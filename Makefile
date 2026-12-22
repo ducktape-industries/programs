@@ -75,7 +75,9 @@ SYSROOT := $(shell rustc --print sysroot)
 # as it does without it. The last matching remap wins: both read /rustc/<commit>.
 RUSTC_COMMIT := $(shell rustc -vV | sed -n 's/^commit-hash: //p')
 WASM_RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build --remap-path-prefix=$(CARGO_HOME_DIR)=/cargo --remap-path-prefix=$(SYSROOT)=/rustc --remap-path-prefix=$(SYSROOT)/lib/rustlib/src/rust=/rustc/$(RUSTC_COMMIT)
-WASM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) build --target wasm32-unknown-unknown
+# Locked: a build takes its dependencies from the Cargo.lock its commit holds and leaves that file
+# as it is. `make dev` runs the native tests first, which write a lock an edited Cargo.toml changed.
+WASM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) build --locked --target wasm32-unknown-unknown
 WASM_BUILD = $(WASM_CARGO) --profile $(WASM_PROFILE)
 # A view whose wasm supplies getrandom's custom backends from host.random says `host_random = true`
 # under `[package.metadata.ducktape]`: every view that links mls-member, as files-sealed does, since
@@ -83,7 +85,7 @@ WASM_BUILD = $(WASM_CARGO) --profile $(WASM_PROFILE)
 # crate with none, so no other artifact's bytes move.
 HOST_RANDOM := $(call crates_with,^host_random = true)
 HOST_RANDOM_CFG := --cfg getrandom_backend=\"custom\"
-HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown
+HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) build --locked --target wasm32-unknown-unknown
 HOST_RANDOM_BUILD = $(HOST_RANDOM_CARGO) --profile $(WASM_PROFILE)
 # The view gate: wasm-opt, then the ABI check; `--fast` skips wasm-opt for
 # any profile but release (tools/view-gate.sh).
@@ -198,11 +200,12 @@ wasm-schemas:
 
 .PHONY: wasm-modules wasm-reproducible wasm-founding
 
-# The commit a founding stamps into each program it packs (its `ducktape.source` section, which
-# the programs role's `Sources` reads back): HEAD while git sees no change in the checkout, else
-# none, so code built from uncommitted work never names a commit it was not built from.
-SOURCE_COMMIT = $(shell test -z "$$(git status --porcelain 2>/dev/null)" && git rev-parse HEAD 2>/dev/null)
-STAMP = $(if $(SOURCE_COMMIT),--commit $(SOURCE_COMMIT))
+# pack ARGUMENTS: runs founding over what was built, once it was built, with the commit it stamps
+# into each program and each view listed alone (their `ducktape.source` section, which the programs
+# role's `Sources` reads back for a program). tools/source-commit.sh names it, and fails the pack
+# where git sees a change in the checkout, so no pack leaves its commit out or names a wrong one.
+pack = commit=$$(tools/source-commit.sh) && echo "source: $$commit" && \
+	  $(CARGO) run --locked --release -p founding -- --commit $$commit $1
 
 ## builds every program, its describe module and schema, every view (with
 ## its notifier, when it has one) and the founding procedure under $(WASM_OUT)/, unpacked.
@@ -220,8 +223,7 @@ wasm-modules: wasm-programs wasm-schemas wasm-views
 export FOUNDING_ANCHORS := $(if $(ANCHORS),$(abspath $(ANCHORS)))
 wasm-founding: wasm-modules
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz
-	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
-	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(if $(PACKED),--packed $(PACKED)) $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/founding
+	@$(call pack,$(if $(PACKED),--packed $(PACKED)) $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/founding)
 	@cd $(WASM_OUT)/founding && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 	@tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@$$(git show -s --format=%ct HEAD) \
 	  -cf $(WASM_OUT)/founding.tar -C $(WASM_OUT) founding && gzip -n $(WASM_OUT)/founding.tar
@@ -235,20 +237,19 @@ wasm-founding: wasm-modules
 ## wasm-modules does, in the one invocation, so its bytes are founding/<P>.wasm's,
 ## and only what those programs carry beside it (each one's schema, and the view
 ## `founding`'s `modules` names for it). A deploy of programs builds this,
-## not the whole founding. A standalone view ships as wasm-views builds it:
-## `make wasm-views VIEWS=explorer-view`.
+## not the whole founding. A view a founding lists alone is packed here too,
+## `make wasm-program P=explorer-view`, and alone builds no program's wasm.
 wasm-program:
-	@test -n "$(P)" || { echo "usage: make wasm-program P='<program>...'"; exit 1; }
-	+@$(MAKE) --no-print-directory wasm-programs
+	@test -n "$(P)" || { echo "usage: make wasm-program P='<program or view listed alone>...'"; exit 1; }
+	+@$(if $(filter-out $(SHIPPING_VIEWS),$(P)),$(MAKE) --no-print-directory wasm-programs,true)
 	+@views=""; \
 	  for p in $(P); do \
 	    modules=$$($(CARGO) run --locked -q -p founding --bin modules -- $$p) || exit 1; \
 	    views="$$views $${modules#VIEWS=}"; \
 	  done; \
 	  $(MAKE) --no-print-directory wasm-schemas wasm-views \
-	    PROGRAMS="$(P)" VIEWS="$$views"
-	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
-	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(WASM_OUT) $(WASM_OUT)/program $(P)
+	    PROGRAMS="$(filter-out $(SHIPPING_VIEWS),$(P))" VIEWS="$$views"
+	@$(call pack,$(WASM_OUT) $(WASM_OUT)/program $(P))
 	@cd $(WASM_OUT)/program && sha256sum $(addsuffix .wasm,$(P))
 
 ## builds every program and view twice, the second time from a fresh target
