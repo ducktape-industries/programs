@@ -1,6 +1,6 @@
 //! What huddle tells the notifications role: each ring, knock and letting in while it is asked,
-//! one object for each call and asked account, withdrawn as the ask ends, and the name huddle
-//! answers conversations for one.
+//! one object for each call and asked account, withdrawn as the ask ends. An ask no one can be
+//! told of is refused; whom it reaches later, and its end, stand whatever the role answers.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
 use borsh::BorshSerialize;
 use conversations::{Hooks, Label, Tags};
@@ -13,6 +13,8 @@ pub const ASK: &str = "ask";
 pub const RING: &str = "ring";
 pub const KNOCK: &str = "knock";
 pub const LET_IN: &str = "in";
+
+const ACCOUNT_AFTER: char = ':';
 
 fn sender(ctx: &ExecCtx) -> Actor {
     match ctx.sender_account() {
@@ -56,14 +58,12 @@ fn report(
     account: u64,
     actor: Actor,
     relations: Vec<Noted>,
+    refusal: Reply,
 ) -> Result<(), Error> {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
         return Ok(());
     };
-    let object = Object {
-        kind: ASK.into(),
-        id: format!("{call}/{account}"),
-    };
+    let object = Object::new(ASK, format!("{call}{ACCOUNT_AFTER}{account}"))?;
     let report = Report {
         revision: next_revision(ctx, &seat, &object)?,
         object,
@@ -72,13 +72,13 @@ fn report(
         transfers: Vec::new(),
     };
     let op = notifications_contract::Op::Report(report);
-    ctx.emit(&seat, &op, Reply::None);
+    ctx.emit(&seat, &op, refusal);
     Ok(())
 }
 
 pub(crate) fn asked(ctx: &ExecCtx, call: &str, account: u64, asking: Asking) -> Result<(), Error> {
     let to = noted(asking, vec![account]);
-    report(ctx, call, account, sender(ctx), to)
+    report(ctx, call, account, sender(ctx), to, Reply::None)
 }
 
 pub(crate) fn knock(
@@ -88,11 +88,19 @@ pub(crate) fn knock(
     joined: Vec<u64>,
 ) -> Result<(), Error> {
     let made = Actor::Account(knocker);
-    report(ctx, call, knocker, made, noted(Asking::Knock, joined))
+    let to = noted(Asking::Knock, joined);
+    report(ctx, call, knocker, made, to, Reply::None)
 }
 
-pub(crate) fn ended(ctx: &ExecCtx, call: &str, account: u64) -> Result<(), Error> {
-    report(ctx, call, account, sender(ctx), Vec::new())
+pub(crate) fn still_knocks(ctx: &ExecCtx, call: &str, knocker: u64, joined: Vec<u64>) {
+    let made = Actor::Account(knocker);
+    let to = noted(Asking::Knock, joined);
+    let _stands_told_or_not = report(ctx, call, knocker, made, to, Reply::Wanted);
+}
+
+pub(crate) fn ended(ctx: &ExecCtx, call: &str, account: u64) {
+    let made = sender(ctx);
+    let _ends_told_or_not = report(ctx, call, account, made, Vec::new(), Reply::Wanted);
 }
 
 fn tag(value: &impl BorshSerialize) -> u8 {
@@ -133,7 +141,7 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
     if !names_an_ask {
         return Ok(None);
     }
-    let Some((call, account)) = id.rsplit_once('/') else {
+    let Some((call, account)) = id.rsplit_once(ACCOUNT_AFTER) else {
         return Ok(None);
     };
     let Ok(account) = account.parse::<u64>() else {

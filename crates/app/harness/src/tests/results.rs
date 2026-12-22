@@ -13,10 +13,10 @@ impl ::program::Program for Reporter {
 
     fn execute(ctx: &::program::ExecCtx, relation: attribution::Relation) -> Result<(), Error> {
         let update = attribution::Update {
-            object: attribution::Object {
-                kind: "request".into(),
-                id: String::from_utf8_lossy(&relation.detail).into_owned(),
-            },
+            object: attribution::Object::new(
+                "request",
+                String::from_utf8_lossy(&relation.detail).into_owned(),
+            )?,
             revision: 1,
             actor: attribution::Actor::Account(ctx.sender_account()?),
             relations: vec![relation],

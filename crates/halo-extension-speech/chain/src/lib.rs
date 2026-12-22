@@ -85,7 +85,7 @@ pub enum Op {
     },
     #[tool_op(description = "Mark a session closed: the app ends its call when it reads it. The person who opened it, or the account it talks with (an agent ending the call the person asked it to end).", example = crate::examples::close)]
     Close { session: String },
-    #[tool_op(description = "Ring a person under an id you choose: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for RING_BLOCKS blocks, after which the program's own scheduled Expire marks it run out. room is the chat place the call talks in. Anyone.", example = crate::examples::ring)]
+    #[tool_op(description = "Ring a person under an id you choose, with no /: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for RING_BLOCKS blocks, after which the program's own scheduled Expire marks it run out. room is the chat place the call talks in. Anyone.", example = crate::examples::ring)]
     Ring {
         ring: String,
         to: AccountNumber,

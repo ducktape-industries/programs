@@ -497,10 +497,7 @@ fn a_turn_another_programs_object_woke_works_where_that_program_places_the_objec
         .submit(signed(ADA), BOARDS, &BoardsOp::Discuss)
         .unwrap();
     let mention = attribution::Op::Attribute(attribution::Update {
-        object: attribution::Object {
-            kind: "card".into(),
-            id: "5".into(),
-        },
+        object: attribution::Object::new("card", "5").unwrap(),
         revision: 1,
         actor: attribution::Actor::Account(world.ada),
         relations: vec![attribution::Relation {

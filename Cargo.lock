@@ -4303,14 +4303,17 @@ name = "huddle"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
+ "attribution",
  "borsh",
  "borsh-json",
  "chat",
  "conformance",
  "conversations",
  "describe",
+ "identity-contract",
  "notifications-contract",
  "program 0.1.0",
+ "scheduler",
  "scheduler-contract",
  "store 0.1.0",
 ]

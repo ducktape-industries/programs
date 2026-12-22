@@ -561,7 +561,7 @@ fn cleared(reports: &[notifications_contract::Report]) -> Vec<(String, u64)> {
         .iter()
         .map(|report| {
             assert!(report.relations.is_empty());
-            (report.object.id.clone(), report.revision)
+            (report.object.id().to_owned(), report.revision)
         })
         .collect()
 }

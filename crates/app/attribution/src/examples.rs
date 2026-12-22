@@ -6,10 +6,7 @@ use crate::{
 };
 
 fn object() -> Object {
-    Object {
-        kind: "message".into(),
-        id: "general-176".into(),
-    }
+    Object::new("message", "general-176").expect("an object an example names")
 }
 
 fn source() -> Source {

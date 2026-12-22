@@ -553,8 +553,8 @@ pub(crate) async fn filed(
 fn source_of(change: &Change) -> Resource {
     Resource {
         program: change.source.program.to_string(),
-        kind: change.source.object.kind.clone(),
-        id: change.source.object.id.clone(),
+        kind: change.source.object.kind().to_owned(),
+        id: change.source.object.id().to_owned(),
     }
 }
 

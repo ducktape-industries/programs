@@ -132,10 +132,7 @@ fn notice(
             seq,
             source: attribution::Source {
                 program: "pages".into(),
-                object: attribution::Object {
-                    kind: "page".into(),
-                    id: format!("p{seq}"),
-                },
+                object: attribution::Object::new("page", format!("p{seq}")).unwrap(),
             },
             revision: 0,
             recipient: READER,
@@ -4513,10 +4510,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
                 seq,
                 source: attribution::Source {
                     program: quickchat::PROGRAM.into(),
-                    object: attribution::Object {
-                        kind: "quickchat".into(),
-                        id: "7".into(),
-                    },
+                    object: attribution::Object::new("quickchat", "7").unwrap(),
                 },
                 revision: 0,
                 recipient: READER,

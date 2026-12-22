@@ -127,12 +127,12 @@ fn arming_now(ctx: &ExecCtx, agent: AccountNumber) -> Result<bool, Error> {
 
 pub(crate) fn from_wake(ctx: &QueryCtx, change: &Change) -> Result<bool, Error> {
     Ok(ctx.same_program(&change.source.program, wake::PROGRAM)?
-        && change.source.object.kind == wake::KIND
+        && change.source.object.kind() == wake::KIND
         && change.reason == Reason::Result)
 }
 
 pub(crate) fn told(ctx: &ExecCtx, change: &Change) -> Result<Option<u64>, Error> {
-    let Ok(id) = change.source.object.id.parse::<u64>() else {
+    let Ok(id) = change.source.object.id().parse::<u64>() else {
         return Ok(None);
     };
     if let Some(wait) = WAKE_WAITS.get(ctx, &id)? {

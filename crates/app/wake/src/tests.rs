@@ -567,10 +567,7 @@ fn a_height_wake_is_told_once_at_its_block_through_attribution() {
         panic!("ChangesTo answers Changes");
     };
     let [change] = page.items.try_into().expect("one change");
-    let object = attribution::Object {
-        kind: KIND.into(),
-        id: id.to_string(),
-    };
+    let object = attribution::Object::new(KIND, id.to_string()).unwrap();
     assert_eq!(change.source.object, object);
     assert_eq!(change.reason, attribution::Reason::Result);
     assert_eq!(change.actor, attribution::Actor::Program(PROGRAM.into()));

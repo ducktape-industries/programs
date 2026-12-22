@@ -733,7 +733,7 @@ fn noticed(world: &World, account: AccountNumber) -> Vec<(String, Strength)> {
     let notifications_contract::Reply::Notices(page) = held else {
         panic!("LiveNotices answers Notices");
     };
-    let told = |notice: Notice| (notice.change.source.object.id, notice.strength);
+    let told = |notice: Notice| (notice.change.source.object.id().to_owned(), notice.strength);
     page.items.into_iter().map(told).collect()
 }
 
@@ -752,6 +752,14 @@ fn a_ring_is_told_to_the_one_rung_at_ring_strength_until_it_is_declined_or_runs_
     world.after(RING_BLOCKS);
     world.after(1);
     assert!(noticed(&world, world.eddy).is_empty());
+}
+
+#[test]
+fn a_ring_no_object_can_be_named_by_is_refused_as_it_is_asked() {
+    let world = world();
+    let refused = world.ring(CHIEF, "a/b", world.eddy).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert_eq!(world.ring_row("a/b"), None);
 }
 
 #[test]

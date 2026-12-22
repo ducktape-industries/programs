@@ -95,9 +95,8 @@ fn tell(
     actor: Actor,
 ) -> Result<(), Error> {
     let asked = still_asked(ctx, repo, change)?;
-    let object = Object {
-        kind: CHANGE_KIND.into(),
-        id: format!("{repo}:{}", change.n),
+    let Ok(object) = Object::new(CHANGE_KIND, format!("{repo}:{}", change.n)) else {
+        return Ok(());
     };
     let source = Source {
         program: ctx.env().program.clone(),

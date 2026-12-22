@@ -686,11 +686,11 @@ fn designation(
         return reacted(ctx, row, actor, &emoji);
     }
     let from_chat = ctx.same_program(&change.source.program, conversations::PROGRAM)?
-        && change.source.object.kind == conversations::attributed::MESSAGE;
+        && change.source.object.kind() == conversations::attributed::MESSAGE;
     let message = match from_chat {
         true => {
             let asked = conversations::Query::MessageById {
-                message_id: change.source.object.id.clone(),
+                message_id: change.source.object.id().to_owned(),
             };
             match crate::reading::said_for(ctx, change.recipient, &asked)? {
                 conversations::Reply::Message(row) => row,
@@ -707,8 +707,8 @@ fn designation(
     };
     let Some(row) = message else {
         let Source { program, object } = &change.source;
-        let place = format!("{program}/{}/{}", object.kind, object.id);
-        let resource = conversations::Resource::new(program, &object.kind, &object.id);
+        let place = format!("{program}/{}/{}", object.kind(), object.id());
+        let resource = conversations::Resource::new(program, object.kind(), object.id());
         let asked = conversations::Query::PlaceOf {
             object: resource.clone(),
         };
@@ -749,7 +749,7 @@ fn reacted_on(
     change: &Change,
 ) -> Result<Option<(conversations::MsgRow, String)>, Error> {
     let reaction = ctx.same_program(&change.source.program, conversations::PROGRAM)?
-        && change.source.object.kind == conversations::attributed::REACTION;
+        && change.source.object.kind() == conversations::attributed::REACTION;
     if !reaction {
         return Ok(None);
     }
@@ -1135,7 +1135,7 @@ impl Told<'_> {
         match self {
             Told::Attributed(change) => {
                 let Source { program, object } = &change.source;
-                let (kind, id) = (object.kind.clone(), object.id.clone());
+                let (kind, id) = (object.kind().to_owned(), object.id().to_owned());
                 (program.clone(), kind, id, change.seq)
             }
             Told::Posted(row) => (
@@ -1300,12 +1300,12 @@ fn posted_row(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::M
         return Ok(Some(row));
     }
     let from_chat = ctx.same_program(&change.source.program, conversations::PROGRAM)?
-        && change.source.object.kind == conversations::attributed::MESSAGE;
+        && change.source.object.kind() == conversations::attributed::MESSAGE;
     if !from_chat {
         return Ok(None);
     }
     let asked = conversations::Query::MessageById {
-        message_id: change.source.object.id.clone(),
+        message_id: change.source.object.id().to_owned(),
     };
     match crate::reading::said_for(ctx, change.recipient, &asked)? {
         conversations::Reply::Message(row) => Ok(row),

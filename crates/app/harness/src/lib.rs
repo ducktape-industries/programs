@@ -2962,10 +2962,7 @@ fn the_delivery_prefix_decodes_as_attributed() {
         seq: 7,
         source: attribution::Source {
             program: "chat".into(),
-            object: attribution::Object {
-                kind: "message".into(),
-                id: "m1".into(),
-            },
+            object: attribution::Object::new("message", "m1").unwrap(),
         },
         revision: 1,
         recipient: 4,

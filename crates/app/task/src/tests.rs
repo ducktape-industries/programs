@@ -1807,8 +1807,8 @@ fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_fi
     let requester = attribution::Reason::Defined(REQUESTER.into());
     let opened = attributed(&host);
     assert_eq!(opened.len(), 1);
-    assert_eq!(opened[0].object.kind, TASK);
-    assert_eq!(opened[0].object.id, "1");
+    assert_eq!(opened[0].object.kind(), TASK);
+    assert_eq!(opened[0].object.id(), "1");
     assert_eq!(opened[0].actor, attribution::Actor::Account(ORTHORY));
     assert_eq!(
         held(&opened[0]),
@@ -1885,7 +1885,7 @@ fn attribution_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
             "this attribution answers Relations alone",
         ));
     };
-    let held = (source.object.id == "2").then(|| attribution::Relations {
+    let held = (source.object.id() == "2").then(|| attribution::Relations {
         source,
         revision: 9,
         relations: Vec::new(),
@@ -1940,10 +1940,7 @@ fn index_reports_each_open_task_attribution_holds_nothing_for_once_as_the_progra
             other => panic!("{other:?}"),
         })
         .collect();
-    let ids: Vec<&str> = reported
-        .iter()
-        .map(|update| update.object.id.as_str())
-        .collect();
+    let ids: Vec<&str> = reported.iter().map(|update| update.object.id()).collect();
     assert_eq!(ids, ["1", "4"], "held and finished tasks are not reported");
     let requester = attribution::Reason::Defined(REQUESTER.into());
     for update in &reported {
@@ -1951,7 +1948,7 @@ fn index_reports_each_open_task_attribution_holds_nothing_for_once_as_the_progra
             update.actor,
             attribution::Actor::Program(ProgramId::from(PROGRAM))
         );
-        let id: TaskId = update.object.id.parse().unwrap();
+        let id: TaskId = update.object.id().parse().unwrap();
         assert_eq!(update.revision, u64::from(task(&host, id).steps));
         assert_eq!(
             held(update),

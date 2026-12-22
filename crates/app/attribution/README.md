@@ -6,6 +6,10 @@ reader that follows speak the role's interface, the `notifications-contract` cra
 (`crates/app/attribution/contract`), to whatever program the role names, and name attribution
 nowhere.
 
+An object is a kind and an id, each named and with no `/`: `Object::new` in the contract makes
+one and refuses any other, so a program that names its objects badly fails its own tests, and
+attribution holds what it decodes to the same `well_named`.
+
 A program reports an object of its own (`Report`: its relations as of a revision that only
 grows; a mention, an author, an owner, an assignee, or a reason it names, each with the
 strength it is told at, or none for a relation that is no notice) and attribution records what

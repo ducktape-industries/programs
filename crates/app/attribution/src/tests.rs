@@ -110,10 +110,7 @@ fn signed(key: &[u8]) -> Origin {
 fn source(id: &str) -> Source {
     Source {
         program: REPORTER.into(),
-        object: Object {
-            kind: "task".into(),
-            id: id.into(),
-        },
+        object: Object::new("task", id).unwrap(),
     }
 }
 
@@ -135,7 +132,13 @@ fn changes_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reaso
     };
     page.items
         .into_iter()
-        .map(|change| (change.source.object.id, change.reason, change.kind))
+        .map(|change| {
+            (
+                change.source.object.id().to_owned(),
+                change.reason,
+                change.kind,
+            )
+        })
         .collect()
 }
 
@@ -158,7 +161,7 @@ fn changes_to_after(
 
 fn kinds(page: &PageResponse<Change>) -> Vec<(String, Kind)> {
     (page.items.iter())
-        .map(|change| (change.source.object.id.clone(), change.kind.clone()))
+        .map(|change| (change.source.object.id().to_owned(), change.kind.clone()))
         .collect()
 }
 
@@ -195,10 +198,7 @@ fn change_at(chain: &MockChain, seq: u64) -> Option<Change> {
 
 fn update(id: &str, revision: u64, relations: Vec<Relation>, transfers: Vec<Transfer>) -> Op {
     Op::Attribute(Update {
-        object: Object {
-            kind: "task".into(),
-            id: id.into(),
-        },
+        object: Object::new("task", id).unwrap(),
         revision,
         actor: Actor::System,
         relations,
@@ -270,7 +270,6 @@ fn a_program_reports_only_its_own_objects_and_only_forward() {
     );
 
     for bad in [
-        update("a/b", 1, Vec::new(), Vec::new()),
         update("u", 1, vec![owner(0)], Vec::new()),
         update("u", 1, vec![owner(1), owner(1)], Vec::new()),
         update(
@@ -430,7 +429,11 @@ fn a_change_reads_back_by_its_seq() {
     let chain = chain();
     report(&chain, update("t", 1, vec![owner(1), owner(2)], Vec::new())).unwrap();
     let second = change_at(&chain, 2).unwrap();
-    let read = (second.seq, second.recipient, second.source.object.id);
+    let read = (
+        second.seq,
+        second.recipient,
+        second.source.object.id().to_owned(),
+    );
     assert_eq!(read, (2, 2, "t".to_owned()));
     assert_eq!(second.kind, Kind::Added);
     assert_eq!(change_at(&chain, 3), None);
@@ -457,10 +460,7 @@ fn migrate_moves_a_renamed_programs_objects_their_changes_and_its_registration()
     };
     let at = |program: &str, id: &str| Source {
         program: program.into(),
-        object: Object {
-            kind: "task".into(),
-            id: id.into(),
-        },
+        object: Object::new("task", id).unwrap(),
     };
     let key = |id: &str| Some((REPORTER.to_owned(), "task".to_owned(), id.to_owned()));
     migrate(Rows::Objects {
@@ -540,7 +540,13 @@ fn live_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reason, 
     };
     page.items
         .into_iter()
-        .map(|change| (change.source.object.id, change.reason, change.kind))
+        .map(|change| {
+            (
+                change.source.object.id().to_owned(),
+                change.reason,
+                change.kind,
+            )
+        })
         .collect()
 }
 
@@ -637,10 +643,7 @@ fn noted(recipient: AccountNumber, strength: Option<Strength>) -> Noted {
 
 fn telling(id: &str, revision: u64, actor: Actor, relations: Vec<Noted>) -> crate::Report {
     crate::Report {
-        object: Object {
-            kind: "task".into(),
-            id: id.into(),
-        },
+        object: Object::new("task", id).unwrap(),
         revision,
         actor,
         relations,
@@ -669,7 +672,7 @@ fn told_at(notices: &[Notice]) -> Vec<(String, Kind, Strength)> {
         .map(|notice| {
             let change = &notice.change;
             (
-                change.source.object.id.clone(),
+                change.source.object.id().to_owned(),
                 change.kind.clone(),
                 notice.strength,
             )
@@ -854,10 +857,7 @@ fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept(
     report(&chain, update("u", 1, vec![owner(1), owner(2)], Vec::new())).unwrap();
     report(&chain, update("u", 2, vec![owner(1)], Vec::new())).unwrap();
     let by_its_holder = Op::Attribute(Update {
-        object: Object {
-            kind: "task".into(),
-            id: "v".into(),
-        },
+        object: Object::new("task", "v").unwrap(),
         revision: 1,
         actor: Actor::Account(1),
         relations: vec![owner(1)],
@@ -1075,5 +1075,24 @@ fn a_reader_asks_which_of_its_notices_still_stand_and_is_answered_alone() {
             ask(origin, vec![kept]).unwrap_err().code,
             code::UNAUTHORIZED
         );
+    }
+}
+
+#[test]
+fn an_object_named_with_a_slash_or_not_at_all_is_made_by_no_one_and_refused_off_the_wire() {
+    let chain = chain();
+    for (kind, id) in [("task", "a/b"), ("a/b", "t"), ("task", ""), ("", "t")] {
+        let unmade = Object::new(kind, id).unwrap_err();
+        assert_eq!(unmade.code, code::INVALID_INPUT, "{kind:?} {id:?}");
+        let decoded: Object = abi::decode(&abi::encode(&(kind, id))).unwrap();
+        let named = Op::Attribute(Update {
+            object: decoded,
+            revision: 1,
+            actor: Actor::System,
+            relations: vec![owner(1)],
+            transfers: Vec::new(),
+        });
+        let refused = report(&chain, named).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{kind:?} {id:?}");
     }
 }

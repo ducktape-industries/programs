@@ -216,7 +216,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         involve(ctx, id, account);
     }
     kept(ctx, &task, at, &opened)?;
-    report(ctx, &task);
+    report(ctx, &task)?;
     register_opened(ctx, id, opening.parent)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
@@ -275,7 +275,7 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
 
 fn turn_posting(ctx: &ExecCtx, task: &TaskRow, opens: bool) -> Result<(), Error> {
     hear_links(ctx, task.id, opens)?;
-    report(ctx, task);
+    report(ctx, task)?;
     retell(ctx, task.id);
     for account in task.owner.into_iter().chain(task.requester) {
         if opens {
@@ -309,8 +309,7 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         follow(ctx, id, account);
     }
     kept(ctx, &task, at, &what)?;
-    report(ctx, &task);
-    Ok(())
+    report(ctx, &task)
 }
 
 pub(crate) fn hand(

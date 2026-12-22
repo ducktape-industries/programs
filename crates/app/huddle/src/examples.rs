@@ -161,13 +161,13 @@ pub(crate) fn discuss() -> Op {
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
         kind: crate::told::ASK.into(),
-        id: format!("{}/18", call()),
+        id: format!("{}:18", call()),
     }
 }
 
 pub(crate) fn label() -> Query {
     Query::Label {
         kind: crate::told::ASK.into(),
-        id: format!("{}/18", call()),
+        id: format!("{}:18", call()),
     }
 }

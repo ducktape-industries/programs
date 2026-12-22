@@ -2,7 +2,7 @@
 //! block's or a version note's marks mention.
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, ExecCtx, Reply};
+use ::program::{AccountNumber, Error, ExecCtx, Reply};
 use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
 
 use crate::{BlockId, Marked, PageId, Style};
@@ -59,9 +59,9 @@ fn attribute(
     object: Object,
     revision: u64,
     relations: Vec<Relation>,
-) {
+) -> Result<(), Error> {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return;
+        return Ok(());
     };
     let actor = Actor::Account(sender);
     let made = Strength::of_act_by(&actor, true);
@@ -75,6 +75,7 @@ fn attribute(
     };
     let op = notifications_contract::Op::Report(report);
     ctx.emit(&seat, &op, Reply::None);
+    Ok(())
 }
 
 pub(crate) fn tell_mentioned(
@@ -83,19 +84,16 @@ pub(crate) fn tell_mentioned(
     kind: &str,
     id: String,
     marks: &[Marked],
-) {
+) -> Result<(), Error> {
     let recipients: Vec<AccountNumber> = mentioned(marks)
         .into_iter()
         .filter(|account| *account != sender)
         .collect();
     if recipients.is_empty() {
-        return;
+        return Ok(());
     }
-    let object = Object {
-        kind: kind.into(),
-        id,
-    };
-    attribute(ctx, sender, object, 1, mentions(recipients));
+    let object = Object::new(kind, id)?;
+    attribute(ctx, sender, object, 1, mentions(recipients))
 }
 
 pub(crate) fn tell_block_mentions(
@@ -105,18 +103,15 @@ pub(crate) fn tell_block_mentions(
     seq: u64,
     before: &BTreeSet<AccountNumber>,
     after: &BTreeSet<AccountNumber>,
-) {
+) -> Result<(), Error> {
     let relations: BTreeSet<AccountNumber> = after
         .iter()
         .copied()
         .filter(|account| (*account != sender) | before.contains(account))
         .collect();
     if relations == *before {
-        return;
+        return Ok(());
     }
-    let object = Object {
-        kind: BLOCK.into(),
-        id: format!("{page}.{block}"),
-    };
-    attribute(ctx, sender, object, seq, mentions(relations));
+    let object = Object::new(BLOCK, format!("{page}.{block}"))?;
+    attribute(ctx, sender, object, seq, mentions(relations))
 }

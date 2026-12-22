@@ -292,7 +292,7 @@ pub enum Op {
     },
     #[tool_op(description = "Nothing left to do: once it carried the calls an earlier seat clock left open into Join and Leave records, and every call is now judged by Join and Leave alone. Returns true, the walk done, writes nothing and reads no `limit`. Anyone.", returns = bool, example = examples::migrate)]
     Migrate { limit: u64 },
-    #[tool_op(description = "Register with conversations the name huddle answers for what it asks of a person (kind ask, id <call>/<account>), which a reader of that person's notices shows, as huddle's init does on a new network. Anyone may; sending it again changes nothing.", example = examples::discuss)]
+    #[tool_op(description = "Register with conversations the name huddle answers for what it asks of a person (kind ask, id <call>:<account>), which a reader of that person's notices shows, as huddle's init does on a new network. Anyone may; sending it again changes nothing.", example = examples::discuss)]
     Discuss,
 }
 
@@ -365,7 +365,7 @@ pub enum Query {
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<conversations::Label>))]
     #[reads(state::CALLS, state::ASKS)]
-    #[tool_query(description = "For conversations: what is asked of an account at a call (kind ask, id <call>/<account>) as a notice names it, and the call's link path, [\"call\", <call>]; null once the ask ended.", example = examples::label)]
+    #[tool_query(description = "For conversations: what is asked of an account at a call (kind ask, id <call>:<account>) as a notice names it, and the call's link path, [\"call\", <call>]; null once the ask ended.", example = examples::label)]
     Label { kind: String, id: String },
 }
 

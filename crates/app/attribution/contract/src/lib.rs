@@ -6,6 +6,7 @@ pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::Error;
 
 pub const ROLE: &str = "notifications";
 
@@ -17,8 +18,38 @@ pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
 )]
 pub struct Object {
-    pub kind: String,
-    pub id: String,
+    kind: String,
+    id: String,
+}
+
+impl Object {
+    pub fn new(kind: impl Into<String>, id: impl Into<String>) -> Result<Object, Error> {
+        let object = Object {
+            kind: kind.into(),
+            id: id.into(),
+        };
+        object.well_named()?;
+        Ok(object)
+    }
+
+    pub fn well_named(&self) -> Result<(), Error> {
+        let named = |text: &str| !text.is_empty() && !text.contains('/');
+        match named(&self.kind) && named(&self.id) {
+            true => Ok(()),
+            false => Err(program::invalid(format!(
+                "an object has a kind and an id, each named and with no '/': kind {:?}, id {:?}",
+                self.kind, self.id
+            ))),
+        }
+    }
+
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
 }
 
 #[derive(

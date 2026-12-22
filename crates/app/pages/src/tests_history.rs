@@ -535,7 +535,7 @@ fn told(host: &MockHost) -> Vec<(String, Vec<u64>)> {
             };
             let recipients = update.relations.iter().map(|r| r.recipient).collect();
             (
-                format!("{}/{}", update.object.kind, update.object.id),
+                format!("{}/{}", update.object.kind(), update.object.id()),
                 recipients,
             )
         })

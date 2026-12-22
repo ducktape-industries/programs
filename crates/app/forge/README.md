@@ -707,7 +707,9 @@ review the head or the change closes or merges, and is raised again by a new hea
 it and finds where it opens from `Label { kind, id }`, as it does the change's conversation. The
 report is `Reply::Wanted`, so a refusal never fails
 forge's write; the next event compares again with what the role holds, so a refused report, or a
-role that moved to another program, is told again by it. On a network that seats no program at the
+role that moved to another program, is told again by it. A repository in an account's space has
+a `/` in its name, which no object's id may hold, so forge reports no review asked there: the
+notice in the change's conversation tells it. On a network that seats no program at the
 role forge reports nothing. A change opened before forge reported is told by `TellReviews`, which
 walks every open change with reviewers a page a block and is sent once after forge's code that
 reports lands.

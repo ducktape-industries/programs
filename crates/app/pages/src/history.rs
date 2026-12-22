@@ -368,7 +368,7 @@ pub(crate) fn freeze(
         notes::VERSION,
         format!("{page}.v{n}"),
         &version.marks,
-    );
+    )?;
     ctx.set_return_data(abi::encode(&n));
     Ok(())
 }

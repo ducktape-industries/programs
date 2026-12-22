@@ -26,10 +26,7 @@ fn mention(seq: u64, actor: Actor, kind: Kind) -> Change {
         seq,
         source: Source {
             program: <Conversations as Program>::NAME.into(),
-            object: Object {
-                kind: conversations::attributed::MESSAGE.into(),
-                id: format!("m{seq}"),
-            },
+            object: Object::new(conversations::attributed::MESSAGE, format!("m{seq}")).unwrap(),
         },
         revision: 0,
         recipient: READER,
@@ -53,10 +50,7 @@ fn block_mention(seq: u64) -> Change {
     Change {
         source: Source {
             program: PAGES.into(),
-            object: Object {
-                kind: "block".into(),
-                id: "31.5".into(),
-            },
+            object: Object::new("block", "31.5").unwrap(),
         },
         ..mention(seq, Actor::Account(8), Kind::Added)
     }
@@ -84,10 +78,7 @@ fn assigned(seq: u64) -> Change {
     Change {
         source: Source {
             program: "ducktape-industries/task".into(),
-            object: Object {
-                kind: "task".into(),
-                id: "1169".into(),
-            },
+            object: Object::new("task", "1169").unwrap(),
         },
         reason: Reason::Assignment,
         ..mention(seq, Actor::Account(17), Kind::Added)
@@ -98,10 +89,7 @@ fn review_asked(seq: u64) -> Change {
     Change {
         source: Source {
             program: forge::PROGRAM.into(),
-            object: Object {
-                kind: "change".into(),
-                id: "programs:1971".into(),
-            },
+            object: Object::new("change", "programs:1971").unwrap(),
         },
         reason: Reason::Defined(forge::REVIEW.into()),
         ..mention(seq, Actor::Account(8), Kind::Added)

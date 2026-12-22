@@ -53,10 +53,7 @@ fn signed(key: &[u8]) -> Origin {
 fn chat_source(message: &str) -> Source {
     Source {
         program: crate::PROGRAM.into(),
-        object: Object {
-            kind: MESSAGE.into(),
-            id: message.into(),
-        },
+        object: Object::new(MESSAGE, message).unwrap(),
     }
 }
 
@@ -96,7 +93,13 @@ fn changes_to(chain: &MockChain, recipient: u64) -> Vec<(String, Reason, Changed
     };
     changes(chain, asked)
         .into_iter()
-        .map(|change| (change.source.object.id, change.reason, change.kind))
+        .map(|change| {
+            (
+                change.source.object.id().to_owned(),
+                change.reason,
+                change.kind,
+            )
+        })
         .collect()
 }
 
@@ -510,7 +513,7 @@ fn a_mention_is_reported_to_whichever_program_fills_the_notifications_role() {
         panic!()
     };
     let told: Vec<_> = (page.items.into_iter())
-        .map(|notice| (notice.change.source.object.id, notice.strength))
+        .map(|notice| (notice.change.source.object.id().to_owned(), notice.strength))
         .collect();
     let alert = notifications_contract::Strength::Alert;
     assert_eq!(told, [("m1".to_owned(), alert)]);
@@ -526,7 +529,7 @@ fn told_at(chain: &MockChain, recipient: u64) -> Vec<(String, Strength)> {
         panic!()
     };
     (page.items.into_iter())
-        .map(|notice| (notice.change.source.object.id, notice.strength))
+        .map(|notice| (notice.change.source.object.id().to_owned(), notice.strength))
         .collect()
 }
 
@@ -641,7 +644,7 @@ fn live_to(chain: &MockChain, recipient: u64) -> Vec<String> {
     };
     changes(chain, asked)
         .into_iter()
-        .map(|change| change.source.object.id)
+        .map(|change| change.source.object.id().to_owned())
         .collect()
 }
 
@@ -1005,10 +1008,7 @@ fn react(chain: &MockChain, key: &[u8], seq: u64, on: bool) {
 fn reaction_source(id: &str) -> Source {
     Source {
         program: crate::PROGRAM.into(),
-        object: Object {
-            kind: REACTION.into(),
-            id: id.into(),
-        },
+        object: Object::new(REACTION, id).unwrap(),
     }
 }
 

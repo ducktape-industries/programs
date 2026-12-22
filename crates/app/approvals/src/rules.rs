@@ -55,7 +55,7 @@ pub(crate) fn ask(
     if let Some(held) = choice {
         CHOICES.put(ctx, &held, &n);
     }
-    keep(ctx, &approval, asker);
+    keep(ctx, &approval, asker)?;
     ctx.set_return_data(abi::encode(&n));
     Ok(())
 }
@@ -68,14 +68,12 @@ pub(crate) fn approve(n: u64) -> Result<(), Error> {
 
 pub(crate) fn ran(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let (mut approval, signer) = open_to_answer(ctx, n)?;
-    answer(ctx, &mut approval, signer, Answered::Ran);
-    Ok(())
+    answer(ctx, &mut approval, signer, Answered::Ran)
 }
 
 pub(crate) fn decline(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let (mut approval, signer) = open_to_answer(ctx, n)?;
-    answer(ctx, &mut approval, signer, Answered::Declined);
-    Ok(())
+    answer(ctx, &mut approval, signer, Answered::Declined)
 }
 
 pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
@@ -95,8 +93,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     }
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval);
-    keep(ctx, &approval, sender);
-    Ok(())
+    keep(ctx, &approval, sender)
 }
 
 pub(crate) fn settle(
@@ -118,8 +115,7 @@ pub(crate) fn settle(
         true => Answered::Approved,
         false => Answered::Declined,
     };
-    answer(ctx, &mut approval, by, answered);
-    Ok(())
+    answer(ctx, &mut approval, by, answered)
 }
 
 pub(crate) fn withdraw_choice(ctx: &ExecCtx, key: String) -> Result<(), Error> {
@@ -128,8 +124,7 @@ pub(crate) fn withdraw_choice(ctx: &ExecCtx, key: String) -> Result<(), Error> {
     };
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval);
-    keep(ctx, &approval, ctx.sender_account()?);
-    Ok(())
+    keep(ctx, &approval, ctx.sender_account()?)
 }
 
 pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
@@ -360,7 +355,12 @@ fn sent_op(ctx: &QueryCtx, target: &Target) -> Result<(ProgramId, Vec<u8>), Erro
         .sent(|| -> Result<ProgramId, Error> { Ok(ctx.env().role(abi::role::VALIDATORS)?.clone()) })
 }
 
-fn answer(ctx: &ExecCtx, approval: &mut Approval, by: AccountNumber, answered: Answered) {
+fn answer(
+    ctx: &ExecCtx,
+    approval: &mut Approval,
+    by: AccountNumber,
+    answered: Answered,
+) -> Result<(), Error> {
     let height = ctx.env().height;
     approval.answers.push(Answer {
         by,
@@ -381,7 +381,7 @@ fn answer(ctx: &ExecCtx, approval: &mut Approval, by: AccountNumber, answered: A
         }
         false => WAITING.remove(ctx, &(by, approval.n)),
     }
-    keep(ctx, approval, by);
+    keep(ctx, approval, by)
 }
 
 fn newest_answer_first(by: AccountNumber, height: u64, n: u64) -> (AccountNumber, u64, u64) {
@@ -422,19 +422,16 @@ fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {
     }
 }
 
-fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) {
+fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), Error> {
     APPROVALS.put(ctx, &approval.n, approval);
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return;
+        return Ok(());
     };
     let actor = Actor::Account(actor);
     let made = Strength::of_act_by(&actor, true);
     let told = relations(ctx, approval).into_iter();
     let report = Report {
-        object: Object {
-            kind: OBJECT.to_owned(),
-            id: approval.n.to_string(),
-        },
+        object: Object::new(OBJECT, approval.n.to_string())?,
         revision: revision(approval),
         actor,
         relations: told.map(|related| related.noted(Some(made))).collect(),
@@ -442,6 +439,7 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) {
     };
     let op = notifications_contract::Op::Report(report);
     ctx.emit(&seat, &op, ::program::Reply::None);
+    Ok(())
 }
 
 fn revision(approval: &Approval) -> u64 {

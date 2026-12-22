@@ -25,8 +25,8 @@ type Held = BTreeMap<(AccountNumber, Reason), Vec<u8>>;
 fn object_key(source: &Source) -> ObjectKey {
     (
         source.program.clone(),
-        source.object.kind.clone(),
-        source.object.id.clone(),
+        source.object.kind().to_owned(),
+        source.object.id().to_owned(),
     )
 }
 
@@ -71,17 +71,8 @@ fn added_at(
     Ok(added)
 }
 
-fn named(text: &str) -> bool {
-    !text.is_empty() && !text.contains('/')
-}
-
 fn well_formed(update: &Update) -> Result<(), Error> {
-    let object_named = named(&update.object.kind) && named(&update.object.id);
-    if !object_named {
-        return Err(invalid(
-            "an object has a kind and an id, each named and with no '/'",
-        ));
-    }
+    update.object.well_named()?;
     let actor_named = match &update.actor {
         Actor::Account(number) => *number != 0,
         Actor::Key(key) => !key.is_empty(),
@@ -291,7 +282,9 @@ fn attribute_one(
     if reported {
         return Err(stale(format!(
             "{program}/{}/{} was already reported at revision {}: read the latest revision before reporting a newer one",
-            source.object.kind, source.object.id, update.revision
+            source.object.kind(),
+            source.object.id(),
+            update.revision
         )));
     }
     let before = previous

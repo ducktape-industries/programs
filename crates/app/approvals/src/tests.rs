@@ -129,10 +129,7 @@ fn actions(chain: &MockChain, n: u64, reader: AccountNumber) -> Vec<LinkAction> 
 fn reasons_to(chain: &MockChain, n: u64, recipient: AccountNumber) -> Vec<Reason> {
     let source = Source {
         program: PROGRAM.into(),
-        object: Object {
-            kind: crate::OBJECT.into(),
-            id: n.to_string(),
-        },
+        object: Object::new(crate::OBJECT, n.to_string()).unwrap(),
     };
     match chain
         .query(

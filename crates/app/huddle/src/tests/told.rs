@@ -1,120 +1,243 @@
-//! What huddle reports to the notifications role as a ring is asked and declined, read from what
-//! it emits to the program seated there.
-use ::program::{Env, Error, MockHost, Program};
-use notifications_contract::{Actor, Reason, Report, Strength};
+//! What huddle tells the notifications role as it asks, retells and ends: read back as the notices
+//! attribution, seated at the role, holds for each account, and against a role that stops taking
+//! reports while a call stands.
+use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, invalid};
+use notifications_contract::{Notice, Object, Reason, Strength};
 
-use crate::told::{ASK, RING};
-use crate::{Huddle, Op, PROGRAM, Query, Reply};
+use super::{ADA, BO, CALL, CY, DEE};
+use crate::told::{KNOCK, LET_IN, RING};
+use crate::{Call, Huddle, Op, PROGRAM, Query, RING_BLOCKS, Reply};
 
 const SEAT: &str = "notices";
 
-fn holds_nothing(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
-    Ok(abi::encode(&notifications_contract::Reply::Relations(None)))
+fn seating<M: Program>() -> MockChain {
+    let roles = MockHost::roles_with(notifications_contract::ROLE, SEAT);
+    let mut chain = MockChain::founded(roles);
+    chain.seat::<M>(SEAT);
+    chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
+    chain.seat::<Huddle>(PROGRAM);
+    chain.register(SEAT, 901);
+    chain.register(PROGRAM, 902);
+    for account in [ADA, BO, CY, DEE] {
+        chain.hold(account.to_be_bytes(), account);
+    }
+    identity_contract::mock::answer_identity(&chain);
+    chain
 }
 
-fn host() -> MockHost {
-    let host = MockHost::default();
-    let answers = Box::new(holds_nothing);
-    host.borrow_mut().siblings.insert(SEAT.into(), answers);
-    host
+fn attributing() -> MockChain {
+    seating::<attribution::Attribution>()
 }
 
-fn send(host: &MockHost, who: u64, op: Op) {
-    let env = Env {
-        roles: MockHost::roles_with(notifications_contract::ROLE, SEAT),
-        ..MockHost::env(PROGRAM)
+fn send(chain: &MockChain, who: u64, op: Op) -> Result<(), Error> {
+    let signed = Origin::Signed(who.to_be_bytes().to_vec());
+    chain.submit(signed, PROGRAM, &op).map(drop)
+}
+
+fn start(call: &str, invited: &[u64]) -> Op {
+    Op::Start {
+        call: call.into(),
+        invited: invited.to_vec(),
+    }
+}
+
+fn knock() -> Op {
+    Op::Knock { call: CALL.into() }
+}
+
+fn join() -> Op {
+    Op::Join { call: CALL.into() }
+}
+
+fn leave() -> Op {
+    Op::Leave { call: CALL.into() }
+}
+
+fn decline() -> Op {
+    Op::Decline { call: CALL.into() }
+}
+
+fn end() -> Op {
+    Op::End { call: CALL.into() }
+}
+
+fn notices(chain: &MockChain, account: u64) -> Vec<Notice> {
+    let asked = notifications_contract::Query::LiveNotices {
+        recipient: account,
+        page: notifications_contract::PageRequest::first(8),
     };
-    let signed = env.signed(who.to_be_bytes(), Some(who));
-    Huddle::execute(&host.exec(signed), op).unwrap();
+    let notifications_contract::Reply::Notices(page) = chain.query(SEAT, &asked).unwrap() else {
+        panic!("LiveNotices answers Notices");
+    };
+    page.items
 }
 
-fn reported(host: &MockHost) -> Vec<Report> {
-    host.take_emissions()
-        .into_iter()
-        .filter(|message| message.target == SEAT)
-        .map(|message| match abi::decode(&message.payload) {
-            Ok(notifications_contract::Op::Report(report)) => report,
-            other => panic!("{other:?}"),
-        })
-        .collect()
+fn told(chain: &MockChain, account: u64) -> Vec<(String, Reason, Strength)> {
+    let shown = |notice: Notice| {
+        let change = notice.change;
+        (
+            change.source.object.id().to_owned(),
+            change.reason,
+            notice.strength,
+        )
+    };
+    notices(chain, account).into_iter().map(shown).collect()
+}
+
+fn asked(of: u64, reason: &str, strength: Strength) -> Vec<(String, Reason, Strength)> {
+    let reason = Reason::Defined(reason.into());
+    vec![(format!("{CALL}:{of}"), reason, strength)]
 }
 
 #[test]
-fn a_ring_is_reported_to_the_one_rung_and_withdrawn_as_they_decline() {
-    let host = host();
-    let start = Op::Start {
-        call: "call-1".into(),
-        invited: vec![2],
+fn a_ring_is_told_to_each_one_rung_until_they_decline_join_or_it_runs_out() {
+    let chain = attributing();
+    send(&chain, ADA, start(CALL, &[BO])).unwrap();
+    let invite = Op::Invite {
+        call: CALL.into(),
+        accounts: vec![CY, DEE],
     };
-    send(&host, 1, start);
-    let rung = reported(&host);
-    assert_eq!(rung.len(), 1);
-    assert_eq!(rung[0].object.kind, ASK);
-    assert_eq!(rung[0].object.id, "call-1/2");
-    assert_eq!(rung[0].actor, Actor::Account(1));
-    let told: Vec<_> = (rung[0].relations.iter())
-        .map(|noted| (noted.recipient, noted.reason.clone(), noted.strength))
-        .collect();
-    let ring = Reason::Defined(RING.into());
-    assert_eq!(told, [(2, ring, Some(Strength::Ring))]);
-
-    let decline = Op::Decline {
-        call: "call-1".into(),
-    };
-    send(&host, 2, decline);
-    let withdrawn = reported(&host);
-    assert_eq!(withdrawn.len(), 1);
-    assert_eq!(withdrawn[0].object, rung[0].object);
-    assert!(withdrawn[0].relations.is_empty());
+    send(&chain, ADA, invite).unwrap();
+    for rung in [BO, CY, DEE] {
+        assert_eq!(told(&chain, rung), asked(rung, RING, Strength::Ring));
+    }
+    assert!(told(&chain, ADA).is_empty(), "the caller is asked nothing");
+    send(&chain, BO, decline()).unwrap();
+    assert!(told(&chain, BO).is_empty(), "declined");
+    send(&chain, CY, join()).unwrap();
+    assert!(told(&chain, CY).is_empty(), "joined");
+    chain.at(1 + RING_BLOCKS, 0);
+    assert_eq!(told(&chain, DEE), asked(DEE, RING, Strength::Ring));
+    chain.at(2 + RING_BLOCKS, 0);
+    assert!(told(&chain, DEE).is_empty(), "ran out");
 }
 
 #[test]
-fn a_network_that_seats_no_program_at_the_role_is_told_nothing() {
-    let host = MockHost::default();
-    let start = Op::Start {
-        call: "call-1".into(),
-        invited: vec![2],
+fn a_knock_is_told_to_everyone_in_the_call_and_the_letting_in_to_the_one_let_in() {
+    let chain = attributing();
+    send(&chain, ADA, start(CALL, &[BO])).unwrap();
+    send(&chain, CY, knock()).unwrap();
+    let knocked = asked(CY, KNOCK, Strength::Alert);
+    assert_eq!(told(&chain, ADA), knocked);
+    send(&chain, BO, join()).unwrap();
+    assert_eq!(told(&chain, BO), knocked, "told as they come in");
+    send(&chain, BO, leave()).unwrap();
+    assert!(told(&chain, BO).is_empty(), "and no more once they leave");
+    let admit = Op::Admit {
+        call: CALL.into(),
+        account: CY,
     };
-    let signed = MockHost::env(PROGRAM).signed(1u64.to_be_bytes(), Some(1));
-    Huddle::execute(&host.exec(signed), start).unwrap();
-    let told = host.take_emissions();
-    assert!(told.iter().all(|message| message.target != SEAT));
+    send(&chain, ADA, admit).unwrap();
+    assert!(told(&chain, ADA).is_empty(), "answered");
+    assert_eq!(told(&chain, CY), asked(CY, LET_IN, Strength::Alert));
+    send(&chain, CY, join()).unwrap();
+    assert!(told(&chain, CY).is_empty(), "joined");
 }
 
-fn named(host: &MockHost, id: &str) -> Option<conversations::Label> {
+fn named(chain: &MockChain, object: &Object) -> Option<conversations::Label> {
     let asked = Query::Label {
-        kind: ASK.into(),
-        id: id.into(),
+        kind: object.kind().into(),
+        id: object.id().into(),
     };
-    match Huddle::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap() {
+    match chain.query(PROGRAM, &asked).unwrap() {
         Reply::Label(named) => named,
         other => panic!("{other:?}"),
     }
 }
 
 #[test]
-fn an_ask_is_named_for_conversations_while_it_stands() {
-    let host = host();
-    let start = Op::Start {
-        call: "call-1".into(),
-        invited: vec![2],
-    };
-    send(&host, 1, start);
-    let ring = named(&host, "call-1/2").expect("a ring that stands is named");
+fn the_object_of_a_notice_is_named_for_conversations_while_its_ask_stands() {
+    let chain = attributing();
+    send(&chain, ADA, start(CALL, &[BO])).unwrap();
+    let [notice] = notices(&chain, BO).try_into().expect("one ring");
+    let rung = notice.change.source.object;
+    let ring = named(&chain, &rung).expect("a ring that stands is named");
     assert_eq!(ring.title, "Huddle with 2 people");
-    assert_eq!(ring.path, ["call", "call-1"]);
-    let decline = Op::Decline {
-        call: "call-1".into(),
+    assert_eq!(ring.path, ["call", CALL]);
+    send(&chain, BO, decline()).unwrap();
+    assert_eq!(named(&chain, &rung), None);
+    let nobody = Object::new(rung.kind(), format!("{CALL}:x")).unwrap();
+    assert_eq!(named(&chain, &nobody), None);
+}
+
+const REFUSES_REPORTS: u64 = 2;
+const ANSWERS_NOTHING: u64 = 3;
+
+struct StopsTaking;
+
+impl Program for StopsTaking {
+    const NAME: &'static str = SEAT;
+    type Op = notifications_contract::Op;
+    type Query = notifications_contract::Query;
+    type Reply = notifications_contract::Reply;
+
+    fn execute(ctx: &ExecCtx, _: Self::Op) -> Result<(), Error> {
+        match ctx.env().height < REFUSES_REPORTS {
+            true => Ok(()),
+            false => Err(invalid("takes no more reports")),
+        }
+    }
+
+    fn query(ctx: &QueryCtx, _: Self::Query) -> Result<Self::Reply, Error> {
+        match ctx.env().height < ANSWERS_NOTHING {
+            true => Ok(notifications_contract::Reply::Relations(None)),
+            false => Err(invalid("answers no more")),
+        }
+    }
+}
+
+fn call(chain: &MockChain) -> Call {
+    let asked = Query::Call { id: CALL.into() };
+    let Reply::Call(Some(call)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("a call answers its call");
     };
-    send(&host, 2, decline);
-    assert_eq!(named(&host, "call-1/2"), None);
-    assert_eq!(named(&host, "call-1/x"), None);
+    call
+}
+
+#[test]
+fn a_role_that_refuses_keeps_an_ask_from_being_asked_and_no_one_in_a_call() {
+    for height in [REFUSES_REPORTS, ANSWERS_NOTHING] {
+        let chain = seating::<StopsTaking>();
+        send(&chain, ADA, start(CALL, &[BO, CY])).unwrap();
+        send(&chain, DEE, knock()).unwrap();
+        chain.at(height, 0);
+        assert!(send(&chain, ADA, start("call-2", &[BO])).is_err());
+        send(&chain, CY, decline()).unwrap();
+        send(&chain, BO, join()).unwrap();
+        assert_eq!(call(&chain).joined, [ADA, BO]);
+        send(&chain, BO, leave()).unwrap();
+        assert_eq!(call(&chain).joined, [ADA]);
+        send(&chain, ADA, end()).unwrap();
+        assert!(call(&chain).ended.is_some());
+    }
+}
+
+#[test]
+fn a_ring_no_one_can_be_told_the_end_of_still_runs_out() {
+    let chain = seating::<StopsTaking>();
+    send(&chain, ADA, start(CALL, &[BO])).unwrap();
+    chain.at(2 + RING_BLOCKS, 0);
+    let asked = Query::Ringing { account: BO };
+    let Reply::Calls(ringing) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Ringing answers Calls");
+    };
+    assert!(ringing.is_empty());
+}
+
+#[test]
+fn a_network_that_seats_no_program_at_the_role_is_told_nothing() {
+    let host = MockHost::default();
+    let signed = MockHost::env(PROGRAM).signed(ADA.to_be_bytes(), Some(ADA));
+    Huddle::execute(&host.exec(signed), start(CALL, &[BO])).unwrap();
+    let told = host.take_emissions();
+    assert!(told.iter().all(|message| message.target != SEAT));
 }
 
 #[test]
 fn discuss_registers_the_name_hook_with_conversations() {
-    let host = host();
-    send(&host, 1, Op::Discuss);
+    let host = MockHost::default();
+    let signed = MockHost::env(PROGRAM).signed(ADA.to_be_bytes(), Some(ADA));
+    Huddle::execute(&host.exec(signed), Op::Discuss).unwrap();
     let mut sent = host.take_emissions().into_iter();
     let registered = sent.find(|message| message.target == conversations::PROGRAM);
     let message = registered.expect("Discuss registers with conversations");

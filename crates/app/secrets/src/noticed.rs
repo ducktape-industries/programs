@@ -22,10 +22,7 @@ pub(crate) fn clear(ctx: &ExecCtx, id: u64, revision: u64) -> Result<(), Error> 
         return Ok(());
     };
     let report = Report {
-        object: Object {
-            kind: ASK.into(),
-            id: id.to_string(),
-        },
+        object: Object::new(ASK, id.to_string())?,
         revision,
         actor: actor(ctx)?,
         relations: Vec::new(),

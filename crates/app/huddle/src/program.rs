@@ -1,7 +1,7 @@
 //! The program (its name and types, which a view names it by) and its
 //! dispatch: every op and every query, each handed to its function in
 //! `rules.rs` or `queries.rs`.
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::queries;
 use crate::rules::{
@@ -60,6 +60,10 @@ impl Program for Huddle {
                 Ok(())
             }
         }
+    }
+
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

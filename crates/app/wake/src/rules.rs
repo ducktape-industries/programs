@@ -363,10 +363,7 @@ fn end(ctx: &ExecCtx, id: u64, what: String) -> Result<(), Error> {
     let actor = Actor::Program(PROGRAM.into());
     let made = Strength::of_act_by(&actor, true);
     let report = Report {
-        object: Object {
-            kind: KIND.into(),
-            id: id.to_string(),
-        },
+        object: Object::new(KIND, id.to_string())?,
         revision: 1,
         actor,
         relations: vec![Noted {

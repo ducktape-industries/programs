@@ -13,14 +13,17 @@ pub const RING: &str = "ring";
 const RINGING: u64 = 1;
 const ENDED: u64 = 2;
 
-fn report(ctx: &ExecCtx, id: &str, revision: u64, actor: Actor, relations: Vec<Noted>) {
+fn report(
+    ctx: &ExecCtx,
+    id: &str,
+    revision: u64,
+    actor: Actor,
+    relations: Vec<Noted>,
+) -> Result<(), Error> {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return;
+        return Ok(());
     };
-    let object = Object {
-        kind: RING.into(),
-        id: id.into(),
-    };
+    let object = Object::new(RING, id)?;
     let report = Report {
         object,
         revision,
@@ -30,21 +33,27 @@ fn report(ctx: &ExecCtx, id: &str, revision: u64, actor: Actor, relations: Vec<N
     };
     let op = notifications_contract::Op::Report(report);
     ctx.emit(&seat, &op, Reply::None);
+    Ok(())
 }
 
-pub(crate) fn rings(ctx: &ExecCtx, id: &str, by: AccountNumber, to: AccountNumber) {
+pub(crate) fn rings(
+    ctx: &ExecCtx,
+    id: &str,
+    by: AccountNumber,
+    to: AccountNumber,
+) -> Result<(), Error> {
     let rung = Noted {
         recipient: to,
         reason: Reason::Defined(RING.into()),
         detail: Vec::new(),
         strength: Some(Strength::Ring),
     };
-    report(ctx, id, RINGING, Actor::Account(by), vec![rung]);
+    report(ctx, id, RINGING, Actor::Account(by), vec![rung])
 }
 
-pub(crate) fn ended(ctx: &ExecCtx, id: &str) {
+pub(crate) fn ended(ctx: &ExecCtx, id: &str) -> Result<(), Error> {
     let own = Actor::Program(ctx.env().program.clone());
-    report(ctx, id, ENDED, own, Vec::new());
+    report(ctx, id, ENDED, own, Vec::new())
 }
 
 fn tag(value: &impl BorshSerialize) -> u8 {

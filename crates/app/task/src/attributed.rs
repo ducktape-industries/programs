@@ -27,38 +27,36 @@ pub fn relations(task: &TaskRow) -> Vec<Relation> {
     owner.into_iter().chain(requester).collect()
 }
 
-fn object(task: &TaskRow) -> Object {
-    Object {
-        kind: TASK.into(),
-        id: task.id.to_string(),
-    }
+fn object(task: &TaskRow) -> Result<Object, Error> {
+    Object::new(TASK, task.id.to_string())
 }
 
-fn report_of(task: &TaskRow, actor: Actor) -> Report {
+fn report_of(task: &TaskRow, actor: Actor) -> Result<Report, Error> {
     let made = Strength::of_act_by(&actor, false);
     let told = relations(task).into_iter();
-    Report {
-        object: object(task),
+    Ok(Report {
+        object: object(task)?,
         revision: u64::from(task.steps),
         actor,
         relations: told.map(|related| related.noted(Some(made))).collect(),
         transfers: Vec::new(),
-    }
+    })
 }
 
-pub(crate) fn report(ctx: &ExecCtx, task: &TaskRow) {
+pub(crate) fn report(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        return;
+        return Ok(());
     };
     let actor = Actor::Account(task.updated.by);
-    let op = notifications_contract::Op::Report(report_of(task, actor));
+    let op = notifications_contract::Op::Report(report_of(task, actor)?);
     ctx.emit(&seat, &op, Reply::None);
+    Ok(())
 }
 
 fn unreported(ctx: &QueryCtx, seat: &ProgramId, task: &TaskRow) -> Result<bool, Error> {
     let source = Source {
         program: ctx.env().program.clone(),
-        object: object(task),
+        object: object(task)?,
     };
     let asked = notifications_contract::Query::Relations { source };
     match ctx.query(seat, &asked)? {
@@ -89,7 +87,7 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
         let task = stored(ctx, id)?;
         if !relations(&task).is_empty() && unreported(ctx, &seat, &task)? {
             let actor = Actor::Program(ctx.env().program.clone());
-            reports.push(report_of(&task, actor));
+            reports.push(report_of(&task, actor)?);
         }
     }
     if !reports.is_empty() {

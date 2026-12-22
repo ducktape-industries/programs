@@ -4,6 +4,7 @@ mod common;
 use common::story::*;
 use common::*;
 use forge::{OpReply, Verdict};
+use gitcore::{Hash, Oid};
 use identity_contract::Profile;
 use identity_contract::mock::Profiles as _;
 use notifications_contract::{Notice, Reason, Strength};
@@ -34,7 +35,11 @@ fn noticed(rig: &Rig, account: u64) -> Vec<(String, Reason, Strength)> {
     };
     let told = |notice: Notice| {
         let change = notice.change;
-        (change.source.object.id, change.reason, notice.strength)
+        (
+            change.source.object.id().to_owned(),
+            change.reason,
+            notice.strength,
+        )
     };
     page.items.into_iter().map(told).collect()
 }
@@ -72,6 +77,43 @@ fn a_reviewer_is_told_while_asked_at_the_head_and_no_more_once_it_is_reviewed_or
     })
     .unwrap();
     assert!(noticed(&rig, 2).is_empty(), "closed");
+}
+
+#[test]
+fn a_change_in_an_accounts_space_opens_and_closes_with_no_notice_held_for_it() {
+    let mut rig = rig();
+    let story = Story::pushed(&mut rig);
+    let spaced = "~1/notes";
+    let create = Op::Create {
+        repo: spaced.into(),
+        hash: HashKind::Sha1,
+    };
+    rig.execute(&create).unwrap();
+    let objects = pack_of(&story.objects, &all_ids(&story.objects));
+    let pack = held_blob(&rig.sandbox, forge::PACK_KIND, &objects);
+    let absent = Oid::Sha1([0; 20]);
+    let at = |hex: &str| Oid::from_hex(Hash::Sha1, hex.as_bytes()).unwrap();
+    let branches = [
+        (absent, at(&story.root), "refs/heads/main"),
+        (absent, at(&story.feature), "refs/heads/feature"),
+    ];
+    let push = Op::Push {
+        repo: spaced.into(),
+        request: push_request(&branches),
+        pack: Some(pack),
+    };
+    rig.execute(&push).unwrap();
+    let mut open = story.open("Feature");
+    if let Op::ChangeOpen { repo, .. } = &mut open {
+        *repo = spaced.into();
+    }
+    let n = opened(&mut rig, &open);
+    assert!(noticed(&rig, 2).is_empty());
+    let close = Op::ChangeClose {
+        repo: spaced.into(),
+        n,
+    };
+    rig.execute(&close).unwrap();
 }
 
 fn walked(rig: &mut Rig) -> Option<Vec<u8>> {

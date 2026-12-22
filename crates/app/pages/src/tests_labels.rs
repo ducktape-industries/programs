@@ -217,7 +217,7 @@ fn a_mention_in_a_block_or_a_version_note_is_named_by_its_page_and_links_where_i
     };
     let read_back = |host: &MockHost| -> Vec<_> {
         (told.iter())
-            .map(|object| label(host, &object.kind, &object.id))
+            .map(|object| label(host, object.kind(), object.id()))
             .collect()
     };
     assert_eq!(

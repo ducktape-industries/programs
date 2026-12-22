@@ -290,7 +290,7 @@ fn apply_edits(
     row.seq += 1;
     let mentioned_after = mentions_of(ctx, page, &touched)?;
     for ((block, before), after) in touched.iter().zip(&mentioned_before).zip(&mentioned_after) {
-        notes::tell_block_mentions(ctx, sender, (page, *block), row.seq, before, after);
+        notes::tell_block_mentions(ctx, sender, (page, *block), row.seq, before, after)?;
     }
     let event = Event {
         seq: row.seq,

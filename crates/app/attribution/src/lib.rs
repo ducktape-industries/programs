@@ -187,7 +187,7 @@ pub fn describe(op: &Op) -> describe::Description {
     let object_of = |object: &Object| {
         field(
             "object",
-            Value::text(format!("{}/{}", object.kind, object.id)),
+            Value::text(format!("{}/{}", object.kind(), object.id())),
         )
     };
     let accounts = |recipients: Vec<AccountNumber>| {

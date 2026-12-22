@@ -76,7 +76,8 @@ answers the link_previews contract (`store::labels`): a ring's link (`[room, rin
 reason, and a ring in another room or none as null.
 
 Speech reports each ring to the program seated at the `notifications` role, in the interface
-`crates/app/attribution/contract` holds: the object of kind `ring` whose id is the ring's, the
+`crates/app/attribution/contract` holds: the object of kind `ring` whose id is the ring's
+(so an id with a `/` is refused, as every object's is), the
 account rung, for the reason `ring`, at strength ring, by the agent that rang. As the ring is
 answered, declined or runs out, speech reports the same object with no one, which withdraws the
 notice. A reader rings for it while it stands and words it from `Ring { id }`. On a network that

@@ -21,6 +21,11 @@ scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# seated at the notifications role in tests: an ask read back as the notice it is
+attribution = { path = "../attribution" }
+# `mock::answer_identity`: the profiles attribution asks for
+identity-contract = { path = "../../system/identity/contract" }
+scheduler = { path = "../../system/scheduler" }
 borsh-json = { path = "../../lib/borsh-json" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }

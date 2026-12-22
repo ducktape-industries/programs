@@ -427,10 +427,7 @@ fn attribution_round_trips() {
     let attribution = roots(interface::<attribution::Attribution>());
     let source = attribution::Source {
         program: "chat".into(),
-        object: attribution::Object {
-            kind: "message".into(),
-            id: "general/1".into(),
-        },
+        object: attribution::Object::new("message", "general-1").unwrap(),
     };
     attribution.op(&attribution::Op::Attribute(attribution::Update {
         object: source.object.clone(),

@@ -129,7 +129,7 @@ pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
     call.declined.retain(|account| *account != me);
     CALLS.put(ctx, &id, &call);
     sit(ctx, &id, &call, me);
-    ask_ends(ctx, &id, me)?;
+    ask_ends(ctx, &id, me);
     tell_door(ctx, &id, &call)?;
     // in: the knock that let them in has done its work
     KNOCKS.remove(ctx, &(id, me));
@@ -149,7 +149,7 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         if knock.answer == Some(Answer::Admitted) {
             decline(ctx, me, id.clone())?;
         }
-        ask_ends(ctx, &id, me)?;
+        ask_ends(ctx, &id, me);
         KNOCKS.remove(ctx, &(id, me));
         return Ok(());
     }
@@ -179,7 +179,8 @@ pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
     }
     CALLS.put(ctx, &id, &call);
     stand(ctx, &id, &call, me);
-    ask_ends(ctx, &id, me)
+    ask_ends(ctx, &id, me);
+    Ok(())
 }
 
 pub(crate) fn end(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
@@ -247,7 +248,8 @@ pub(crate) fn turn_away(ctx: &ExecCtx, me: u64, id: String, account: u64) -> Res
     let mut knock = knocking(ctx, &id, account)?;
     knock.answer = Some(Answer::TurnedAway);
     KNOCKS.put(ctx, &(id.clone(), account), &knock);
-    ask_ends(ctx, &id, account)
+    ask_ends(ctx, &id, account);
+    Ok(())
 }
 
 pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> Result<(), Error> {
@@ -264,7 +266,7 @@ pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> R
         .get(ctx, &(id.clone(), account))?
         .is_some_and(|ask| ask == booked);
     if asked_then {
-        ask_ends(ctx, &id, account)?;
+        ask_ends(ctx, &id, account);
     }
     Ok(())
 }
@@ -420,7 +422,7 @@ fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error
         KNOCKS.remove(ctx, &(id.to_owned(), knocker.account));
     }
     for ((_, account), _) in ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))? {
-        ask_ends(ctx, id, account)?;
+        ask_ends(ctx, id, account);
     }
     PUBLIC.remove(ctx, &id.to_owned());
     if let Some(place) = PLACES.get(ctx, &id.to_owned())? {
@@ -446,7 +448,7 @@ fn stand(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
 
 fn tell_door(ctx: &ExecCtx, id: &str, call: &Call) -> Result<(), Error> {
     for knocker in waiting(ctx, id)? {
-        crate::told::knock(ctx, id, knocker.account, call.joined.clone())?;
+        crate::told::still_knocks(ctx, id, knocker.account, call.joined.clone());
     }
     Ok(())
 }
@@ -484,13 +486,12 @@ fn ask(ctx: &ExecCtx, id: &str, account: u64, asking: Asking) -> Result<(), Erro
     }
 }
 
-fn ask_ends(ctx: &ExecCtx, id: &str, account: u64) -> Result<(), Error> {
+fn ask_ends(ctx: &ExecCtx, id: &str, account: u64) {
     let key = (id.to_owned(), account);
-    if !ASKS.has(ctx, &key) {
-        return Ok(());
+    if ASKS.has(ctx, &key) {
+        ASKS.remove(ctx, &key);
+        crate::told::ended(ctx, id, account);
     }
-    ASKS.remove(ctx, &key);
-    crate::told::ended(ctx, id, account)
 }
 
 pub(crate) fn asking(ctx: &QueryCtx, id: &str, account: u64) -> Result<Option<Asking>, Error> {

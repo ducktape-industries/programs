@@ -2772,10 +2772,7 @@ fn a_change_is_taken_only_from_the_program_at_the_notifications_role() {
         seq: 99,
         source: attribution::Source {
             program: chat::PROGRAM.into(),
-            object: attribution::Object {
-                kind: "message".into(),
-                id: "m1".into(),
-            },
+            object: attribution::Object::new("message", "m1").unwrap(),
         },
         revision: 9,
         recipient: world.agent,
@@ -2801,10 +2798,7 @@ fn only_attribution_delivers_and_a_list_leaves_closing_to_the_manager() {
         seq: 99,
         source: attribution::Source {
             program: chat::PROGRAM.into(),
-            object: attribution::Object {
-                kind: "message".into(),
-                id: "m1".into(),
-            },
+            object: attribution::Object::new("message", "m1").unwrap(),
         },
         revision: 9,
         recipient: world.agent,

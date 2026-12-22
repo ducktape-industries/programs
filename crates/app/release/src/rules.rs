@@ -1058,10 +1058,7 @@ fn move_to(
         })
         .collect();
     let report = Report {
-        object: Object {
-            kind: OBJECT.to_owned(),
-            id: arrived.n.to_string(),
-        },
+        object: Object::new(OBJECT, arrived.n.to_string())?,
         revision: arrived.revision,
         actor: Actor::Program(ctx.env().program.clone()),
         relations,

@@ -73,15 +73,18 @@ it.
 
 Each ask is reported to the program seated at the `notifications` role, in
 the interface `crates/app/attribution/contract` holds, as the object of kind
-`ask` and id `<call>/<account>`: a ring to the account rung, for the reason
+`ask` and id `<call>:<account>`: a ring to the account rung, for the reason
 `ring` at strength ring; a let in to the account let in, for the reason `in`
 at strength alert; a knock to every account joined in the call, for the
 reason `knock` at strength alert, by the knocker, and reported again as
 people join and leave. When the ask ends, the same object is reported with no
 one, which withdraws the notice. huddle asks the role the object's revision
-(`Relations`) and reports the next, once for an object in a frame. A refusal
-fails the op, since an ask no one is told of is not asked. On a network that
-seats no program at the role huddle reports nothing.
+(`Relations`) and reports the next, once for an object in a frame. Asking is
+refused if the role refuses its report, since an ask no one is told of is not
+asked. A knock reported again as people join and leave, and an ask's end, are
+already so: the op stands whatever the role answers, so nobody is kept in a
+call by who is told of it. On a network that seats no program at the role
+huddle reports nothing.
 
 A reader of a person's notices names one by asking conversations, which asks
 huddle `Label { kind, id }`: for an ask that stands, what is asked (a ring as

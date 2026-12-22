@@ -170,10 +170,7 @@ pub(crate) fn report(
     };
     let relations = after.into_iter().map(|told| noted(told, &actor)).collect();
     let report = Report {
-        object: Object {
-            kind: MESSAGE.into(),
-            id: row.message_id.clone(),
-        },
+        object: Object::new(MESSAGE, row.message_id.clone())?,
         revision: revision(row),
         actor,
         relations,
@@ -269,10 +266,7 @@ fn peer_agents(ctx: &QueryCtx, peers: &[AccountNumber]) -> Result<Vec<AccountNum
 fn held(ctx: &QueryCtx, seat: &ProgramId, row: &MsgRow) -> Result<bool, Error> {
     let source = Source {
         program: ctx.env().program.clone(),
-        object: Object {
-            kind: MESSAGE.into(),
-            id: row.message_id.clone(),
-        },
+        object: Object::new(MESSAGE, row.message_id.clone())?,
     };
     let asked = notifications_contract::Query::Relations { source };
     match ctx.query(seat, &asked) {
@@ -309,10 +303,10 @@ pub(crate) fn reaction(
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
         return Ok(None);
     };
-    let object = Object {
-        kind: REACTION.into(),
-        id: reaction_id(&row.root_key, row.seq, *reactor, emoji),
-    };
+    let object = Object::new(
+        REACTION,
+        reaction_id(&row.root_key, row.seq, *reactor, emoji),
+    )?;
     let source = Source {
         program: ctx.env().program.clone(),
         object: object.clone(),
