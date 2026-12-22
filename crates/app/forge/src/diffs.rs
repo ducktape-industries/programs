@@ -63,11 +63,11 @@ fn changes(
     }
     let old = base.as_ref().map(|s| r.tree_id(s)).transpose()?;
     let new = r.tree_id(head)?;
-    let changes = r.result(diff::tree_diff(&r.store, old.as_ref(), Some(&new)))?;
-    Ok(changes
-        .into_iter()
-        .filter(|c| path.is_none_or(|p| c.path == p))
-        .collect())
+    let Some(path) = path else {
+        return r.result(diff::tree_diff(&r.store, old.as_ref(), Some(&new)));
+    };
+    let change = r.result(diff::file_diff(&r.store, old.as_ref(), Some(&new), path))?;
+    Ok(change.into_iter().collect())
 }
 
 fn endpoints(

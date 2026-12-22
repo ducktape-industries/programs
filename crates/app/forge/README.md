@@ -258,7 +258,8 @@ text is valid.
 
 `Diff` compares trees directly; use `base: None` for a root commit. For a change's
 merge-base diff, first use `Compare.base`, then `Diff { base, head: from, ... }`.
-An optional path selects one exact changed file. Each file carries old/new paths,
+An optional path selects one exact changed file, and only the folders above it are
+read, so its cost doesn't grow with the comparison. Each file carries old/new paths,
 OIDs, modes, sizes, status, content classification, additions/deletions and hunks.
 Renames appear as delete/add, with no heuristic rename tracking. Gitlinks have
 headers, not blob reads. A file is `Oversize` when either side is above

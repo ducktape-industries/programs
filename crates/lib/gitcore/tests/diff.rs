@@ -4,8 +4,76 @@
 mod common;
 
 use common::{blob, tree};
-use gitcore::diff::{ChangeKind, Hunk, Op, lines, tree_diff, unified};
-use gitcore::{Error, Hash, MemoryObjects, Mode};
+use gitcore::diff::{ChangeKind, Hunk, Op, file_diff, lines, tree_diff, unified};
+use gitcore::{Error, Hash, MemoryObjects, Mode, Object, Objects, Oid};
+use std::cell::Cell;
+
+struct CountedReads<'a> {
+    store: &'a MemoryObjects,
+    reads: Cell<usize>,
+}
+
+impl Objects for CountedReads<'_> {
+    fn get(&self, id: &Oid) -> gitcore::Result<Option<Object>> {
+        self.reads.set(self.reads.get() + 1);
+        self.store.get(id)
+    }
+
+    fn has(&self, id: &Oid) -> gitcore::Result<bool> {
+        self.store.has(id)
+    }
+}
+
+#[test]
+fn a_file_diff_is_the_tree_diffs_answer_at_that_path_and_reads_only_the_folders_above_it() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let a = blob(&mut store, b"a\n");
+    let b = blob(&mut store, b"b\n");
+    let folders: Vec<String> = (0..50).map(|n| format!("dir{n:02}")).collect();
+    let mut side = |id: Oid, own: &str| {
+        let folder = tree(
+            &mut store,
+            &[(own, Mode::Regular, id), ("x", Mode::Regular, id)],
+        );
+        let entries: Vec<(&str, Mode, Oid)> = folders
+            .iter()
+            .map(|name| (name.as_str(), Mode::Directory, folder))
+            .collect();
+        tree(&mut store, &entries)
+    };
+    let old = side(a, "old");
+    let new = side(b, "new");
+    let every = tree_diff(&store, Some(&old), Some(&new)).unwrap();
+    for path in [
+        "dir07/x",
+        "dir07/old",
+        "dir07/new",
+        "dir07",
+        "dir07/none",
+        "x/x",
+    ] {
+        let expected = every.iter().find(|change| change.path == path.as_bytes());
+        let counted = CountedReads {
+            store: &store,
+            reads: Cell::new(0),
+        };
+        let found = file_diff(&counted, Some(&old), Some(&new), path.as_bytes()).unwrap();
+        assert_eq!(found.as_ref(), expected, "{path}");
+        let reads = counted.reads.get();
+        assert!(
+            reads <= 4,
+            "{path}: {reads} reads, two folders on each side"
+        );
+    }
+    let from_nothing = file_diff(&store, None, Some(&new), b"dir07/x").unwrap();
+    assert_eq!(
+        from_nothing.map(|change| change.kind),
+        Some(ChangeKind::Added {
+            mode: Mode::Regular,
+            id: b
+        })
+    );
+}
 
 #[test]
 fn tree_diff_recurses_sorts_and_skips_identical_subtrees() {

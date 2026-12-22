@@ -4,7 +4,7 @@ use crate::error::{Error, Result};
 use crate::object::{Mode, TreeEntry};
 use crate::oid::{Oid, push_decimal};
 use crate::store::Objects;
-use crate::walk::tree_of;
+use crate::walk::{tree_at_path, tree_of};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
@@ -46,6 +46,32 @@ pub fn tree_diff<S: Objects + ?Sized>(
     diff_trees(store, old.copied(), new.copied(), &mut Vec::new(), &mut out)?;
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
+}
+
+// What differs at the one file `path` names: its entry is looked up on each side, so the folders
+// above it are read and nothing else, however much the two trees differ elsewhere.
+pub fn file_diff<S: Objects + ?Sized>(
+    store: &S,
+    old: Option<&Oid>,
+    new: Option<&Oid>,
+    path: &[u8],
+) -> Result<Option<Change>> {
+    let file = |root: Option<&Oid>| -> Result<Option<TreeEntry>> {
+        let Some(root) = root else {
+            return Ok(None);
+        };
+        let entry = tree_at_path(store, root, path)?;
+        Ok(entry.filter(|entry| !entry.mode.is_directory()))
+    };
+    let mut at = path.to_vec();
+    let mut out = Vec::new();
+    match (file(old)?, file(new)?) {
+        (None, Some(added)) => add_entry(store, &added, &mut at, &mut out)?,
+        (Some(deleted), None) => delete_entry(store, &deleted, &mut at, &mut out)?,
+        (Some(before), Some(after)) => diff_entry(store, &before, &after, &mut at, &mut out)?,
+        (None, None) => {}
+    }
+    Ok(out.pop())
 }
 
 fn entries_of<S: Objects + ?Sized>(
