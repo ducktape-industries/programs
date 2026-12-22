@@ -3733,8 +3733,8 @@ impl Capability {
                 "내가 시키면 화면을 공유합니다. 담고 보내는 것은 앱이고, 뷰는 보지 못합니다",
             ),
             Self::Recipient => (
-                "on a server that carries many people's notices, tells each their own, reading only as each",
-                "여러 사람의 알림을 나르는 서버에서, 저마다 그 사람으로서만 읽어 자기 알림을 전합니다",
+                "asks to tell many people their notices at once, as a notification server would: the app on your own device never answers it",
+                "알림 서버처럼 여러 사람에게 저마다의 알림을 한꺼번에 전하겠다고 청합니다. 내 기기의 앱은 이 청을 들어주지 않습니다",
             ),
             Self::Session => (
                 "joins live sessions in its program's rooms: sees what happens there and sends what you do",
