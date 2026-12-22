@@ -11,6 +11,7 @@ use crate::viewer::Told;
 
 const PAGE: u32 = 1;
 const OTHER: u32 = 2;
+const LATER: u32 = 3;
 
 fn document(clock: u64, nodes: Value) -> Document {
     serde_json::from_value(json!({"clock": clock, "nodes": nodes, "scenes": ["s"]})).unwrap()
@@ -252,6 +253,77 @@ fn a_viewer_is_shown_each_change() {
     let theirs = document(4, json!({"a": {"type": "rect", "x": 5}}));
     let read = room.step(Input::Read(Ok(at(2, theirs.clone()))));
     assert!(read.contains(&Command::Show(OTHER, theirs)));
+}
+
+#[test]
+fn a_viewer_of_a_path_that_holds_nothing_is_told_so_until_a_canvas_is_there() {
+    let none = Found {
+        base: None,
+        object: None,
+        document: Document::default(),
+    };
+    let mut room = Room::default();
+    assert_eq!(room.step(Input::Viewed(OTHER)), [Command::Read]);
+    let gone = || Command::Refuse(OTHER, Unshown::NoFile);
+    let read = room.step(Input::Read(Ok(none.clone())));
+    assert_eq!(read, [gone()]);
+    room.step(Input::Closed(OTHER));
+    assert_eq!(room.step(Input::Viewed(OTHER)), [gone()]);
+    room.step(Input::FilesChanged);
+    let read = room.step(Input::Read(Ok(start())));
+    assert_eq!(read, [Command::Show(OTHER, start().document)]);
+    room.step(Input::FilesChanged);
+    assert_eq!(room.step(Input::Read(Ok(none))), [gone()]);
+}
+
+#[test]
+fn an_empty_canvas_is_shown_as_one_and_not_as_a_path_that_holds_nothing() {
+    let mut room = Room::default();
+    room.step(Input::Viewed(OTHER));
+    let read = room.step(Input::Read(Ok(at(1, Document::default()))));
+    assert_eq!(read, [Command::Show(OTHER, Document::default())]);
+}
+
+#[test]
+fn a_file_that_turned_into_no_canvas_is_said_to_every_viewer_and_the_same_canvas_back_is_shown() {
+    let mut room = joined();
+    room.step(Input::Viewed(OTHER));
+    room.step(Input::FilesChanged);
+    let none = Unread::NoDocument("no canvas document".into());
+    let told = |socket| Command::Refuse(socket, Unshown::NoDocument);
+    assert_eq!(room.step(Input::Read(Err(none))), [told(OTHER)]);
+    assert_eq!(room.step(Input::Viewed(LATER)), [told(LATER)]);
+    assert_eq!(room.document(), None);
+    room.step(Input::FilesChanged);
+    let shown = |socket| Command::Show(socket, start().document);
+    let read = room.step(Input::Read(Ok(start())));
+    assert_eq!(read, [shown(OTHER), shown(LATER)]);
+}
+
+#[test]
+fn a_viewer_with_nothing_shown_is_told_why_a_read_failed() {
+    let failed = || Input::Read(Err(Unread::Failed("pruned".into())));
+    let mut room = Room::default();
+    room.step(Input::Viewed(OTHER));
+    let unread = Unshown::Unread("pruned".into());
+    assert_eq!(
+        room.step(failed()),
+        [Command::Refuse(OTHER, unread.clone())]
+    );
+    assert_eq!(room.step(Input::Head { height: 7 }), []);
+    assert_eq!(room.step(Input::Again), [Command::Read]);
+    assert_eq!(
+        room.step(failed()),
+        [Command::Refuse(OTHER, unread)],
+        "an asked read that fails is answered too"
+    );
+    assert_eq!(room.step(Input::Again), [Command::Read]);
+    let read = room.step(Input::Read(Ok(start())));
+    assert_eq!(read, [Command::Show(OTHER, start().document)]);
+    room.step(Input::FilesChanged);
+    assert_eq!(room.step(failed()), [], "the canvas stays shown");
+    assert!(!room.never_read());
+    assert_eq!(room.kept(), Some(Kept::Unread("pruned")));
 }
 
 struct Counting;

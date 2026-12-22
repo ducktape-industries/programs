@@ -5,28 +5,53 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>
 html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; overflow: hidden; }
+#said { position: absolute; inset: 0; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: var(--ground); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+#said[hidden] { display: none; }
+#said p { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+#said .waits { color: var(--quiet); }
+#said .waits::before { content: ""; display: inline-block; box-sizing: border-box; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: turn 1s linear infinite; }
+#said .head { font-weight: 500; }
+#said .why { margin-top: 4px; font-size: 13px; color: var(--quiet); }
+#said button { margin-top: 16px; padding: 0 16px; min-height: 32px; border: 0; border-radius: 6px; background: var(--raised); color: inherit; font: 500 13px/1.4 system-ui, sans-serif; }
+body.touch #said { font-size: 16px; }
+body.touch #said .why, body.touch #said button { font-size: 15px; }
+body.touch #said button { min-height: 44px; }
+@keyframes turn { to { transform: rotate(1turn); } }
 #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; }
 #stage img { display: block; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 body.touch { touch-action: none; user-select: none; -webkit-user-select: none; }
-body.touch iframe { position: absolute; left: 0; top: 0; visibility: hidden; }
+body.touch iframe { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
 body.touch #stage { display: block; }
 </style>
 </head>
 <body>
-<iframe id="grida" src="https://grida.co/embed/v1"></iframe>
+<iframe id="grida"></iframe>
 <div id="stage"></div>
+<div id="said"></div>
 <script>
 (() => {
   const grida = document.getElementById("grida");
   const stage = document.getElementById("stage");
-  const touch = TOUCH;
+  const said = document.getElementById("said");
+  const EMBED = "https://grida.co/embed/v1";
+  const { socket: address, file, touch, again: retry, colours } = GIVEN;
+  const empty = { head: `${file} is empty`, why: "Nothing is drawn on it yet." };
+  const unreached = { head: "grida.co did not answer", why: "It draws every canvas, so this one cannot show without it.", again: () => reach() };
+  const undrawn = { head: "grida.co could not draw it", why: "It answered without a picture of any frame." };
   const density = devicePixelRatio;
   if (touch) document.body.classList.add("touch");
-  const socket = new WebSocket(SOCKET);
+  const paint = (colours) => {
+    for (const [name, colour] of Object.entries(colours)) said.style.setProperty(`--${name}`, colour);
+  };
+  paint(colours);
+  const socket = new WebSocket(address);
   let ready = false;
   let loaded = false;
   let focused = null;
   let shown = null;
+  let drawing = false;
+  let refused = null;
+  let failed = null;
   let asked = 0;
   let pictures = [];
   let urls = [];
@@ -35,6 +60,46 @@ body.touch #stage { display: block; }
   let fitted_to = null;
   const camera = { x: 0, y: 0, scale: 1 };
   const queued = [];
+  const line = (kind, words) => {
+    const line = document.createElement("p");
+    line.className = kind;
+    line.textContent = words;
+    return line;
+  };
+  const say = () => {
+    const why = refused || failed;
+    said.hidden = drawing && !why;
+    said.setAttribute("role", why ? "alert" : "status");
+    if (!why) return said.replaceChildren(line("waits", shown ? "Waiting for grida.co to draw it" : `Reading ${file}`));
+    said.replaceChildren(line("head", why.head), line("why", why.why));
+    if (!why.again) return;
+    const again = document.createElement("button");
+    again.textContent = retry;
+    again.onclick = why.again;
+    said.append(again);
+  };
+  const answer = (why) => {
+    failed = why;
+    say();
+  };
+  const ask = () => {
+    refused = null;
+    say();
+    socket.send(JSON.stringify({ type: "again" }));
+  };
+  const reach = () => {
+    grida.src = EMBED;
+    answer(null);
+    const none = () => ready || answer(unreached);
+    fetch(EMBED).then((reply) => reply.ok || none(), none);
+  };
+  const drew = () => {
+    drawing = true;
+    if (!scene_first()) return answer(empty);
+    answer(touch && !urls.length ? undrawn : null);
+  };
+  const scene_first = () => (shown.scenes_ref || []).find((scene) => frames_of(scene).length);
+  const frames_of = (scene) => (shown.links || {})[scene] || [];
   const tell = (message, moved) => {
     if (!ready) return queued.push([message, moved]);
     grida.contentWindow.postMessage(message, "*", moved || []);
@@ -66,6 +131,7 @@ body.touch #stage { display: block; }
       if (round !== asked) return;
       for (const image of images) image.style.width = `${image.naturalWidth / density}px`;
       stage.replaceChildren(...images);
+      drew();
       if (drawn_for === fitted_to) return;
       fitted_to = drawn_for;
       fit();
@@ -73,14 +139,13 @@ body.touch #stage { display: block; }
   };
   const picture = () => {
     if (!touch || !shown) return;
-    const scene = focused ? focused.scene : (shown.scenes_ref || [])[0];
-    const frames = focused ? [focused.frame] : ((shown.links || {})[scene] || []);
+    const scene = focused ? focused.scene : scene_first();
+    const frames = focused ? [focused.frame] : frames_of(scene);
     asked += 1;
     column = !focused;
     looked_at = focused ? `frame:${focused.frame}` : `scene:${scene}`;
     pictures = frames.map(() => null);
     if (!frames.length) return drawn();
-    if (!focused) tell({ type: "grida:load-scene", sceneId: scene });
     frames.forEach((frame, at) => tell({
       type: "grida:export",
       requestId: `${asked}:${at}`,
@@ -90,6 +155,7 @@ body.touch #stage { display: block; }
   };
   const focus = () => {
     if (!focused) {
+      if (scene_first()) tell({ type: "grida:load-scene", sceneId: scene_first() });
       tell({ type: "grida:fit", selector: "*" });
       return picture();
     }
@@ -138,10 +204,12 @@ body.touch #stage { display: block; }
     const message = event.data || {};
     if (message.type === "grida:ready") {
       ready = true;
+      answer(null);
       for (const [held, moved] of queued.splice(0)) grida.contentWindow.postMessage(held, "*", moved || []);
     }
     if (message.type === "grida:document-load") {
       loaded = true;
+      if (!touch) drew();
       focus();
     }
     if (message.type === "grida:export-result") {
@@ -156,14 +224,22 @@ body.touch #stage { display: block; }
     if (message.type === "show") {
       loaded = false;
       shown = message.document.document;
+      refused = null;
+      say();
       const bytes = new TextEncoder().encode(JSON.stringify(message.document)).buffer;
       tell({ type: "grida:load", data: bytes, format: "grida1" }, [bytes]);
+    }
+    if (message.type === "look") paint(message.colours);
+    if (message.type === "refused") {
+      refused = { head: message.head, why: message.why, again: message.again && ask };
+      say();
     }
     if (message.type === "focus") {
       focused = message.frame ? message : null;
       if (loaded) focus();
     }
   };
+  reach();
 })();
 </script>
 </body>

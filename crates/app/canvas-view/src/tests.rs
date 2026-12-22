@@ -1,6 +1,6 @@
 //! The view over a test host: the canvases files lists, and the page's room socket accepted and
 //! joined to the document files hold at the room's path.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use files::{BlobId, EntryInfo, Node, PageResponse, Reply};
@@ -82,7 +82,11 @@ fn handler(cx: &TestAppContext, key: &str) -> u32 {
     else {
         panic!("no serving web piece: {:?}", cx.root());
     };
-    assert_eq!(serves, &[ROOMS.to_owned()]);
+    let address = match key.starts_with("grida-viewer-") {
+        true => viewer::VIEWS,
+        false => ROOMS,
+    };
+    assert_eq!(serves, &[address.to_owned()]);
     *handler
 }
 
@@ -452,7 +456,10 @@ fn a_canvas_link_the_app_opens_shows_that_canvas() {
     assert!(cx.find(EDITOR).is_none(), "no editor runs with no canvas");
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
-    assert_eq!(page(&cx, "grida-viewer-plan"), viewer::page("plan", false));
+    assert_eq!(
+        page(&cx, "grida-viewer-plan"),
+        viewer::page("plan", "plan.grida", false, &Theme::light())
+    );
     assert!(
         cx.find("grida-plan").is_none(),
         "a routed canvas opens in the viewer"
@@ -610,6 +617,121 @@ fn a_canvas_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
 }
 
 #[test]
+fn a_canvas_link_to_a_file_that_is_not_there_says_so_in_the_look_of_the_app() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
+            files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
+                snapshot: Some(SNAPSHOT),
+                entry: None,
+            }),
+            other => panic!("unexpected query: {other:?}"),
+        });
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Canvas>();
+    cx.run_until_parked();
+    routes.send(PLAN.to_owned());
+    cx.run_until_parked();
+    let url = format!("{}plan", viewer::VIEWS);
+    let opened = SocketEvent::Opened { url };
+    let told = settle_at(&mut cx, "grida-viewer-plan", opened);
+    assert_eq!(told[0], WebCommand::SocketAccept(1));
+    let why = "It was moved, renamed or removed.";
+    let head = "plan.grida is not in files";
+    let refused = json!({"type": "refused", "head": head, "why": why, "again": false});
+    assert!(sent(&told).contains(&refused), "{told:?}");
+    let look = |theme: &Theme| serde_json::from_str(&viewer::Told::look(theme).text()).unwrap();
+    let light: Value = look(&Theme::light());
+    assert_eq!(sent(&told)[0], light, "a page that joins hears the look");
+    let dark: Value = look(&Theme::dark());
+    cx.tick(vec![Event::Theme {
+        dark: true,
+        colours: Vec::new(),
+        strong: None,
+    }]);
+    let told = commands(&cx, "grida-viewer-plan");
+    assert_eq!(sent(&told), [dark], "a changed look reaches the open page");
+}
+
+fn plan_read_by(read: impl Fn() -> Result<Reply, Error> + 'static) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
+            files::Query::Stat { at: None, .. } => read(),
+            other => panic!("unexpected query: {other:?}"),
+        });
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Canvas>();
+    cx.run_until_parked();
+    routes.send(PLAN.to_owned());
+    cx.run_until_parked();
+    cx
+}
+
+fn view_plan(cx: &mut TestAppContext) -> Vec<Value> {
+    let url = format!("{}plan", viewer::VIEWS);
+    let opened = SocketEvent::Opened { url };
+    sent(&settle_at(cx, "grida-viewer-plan", opened))
+}
+
+#[test]
+fn a_canvas_never_read_says_so_once_in_its_pane_and_a_press_there_reads_it_again() {
+    let reads = Rc::new(Cell::new(0));
+    let counted = reads.clone();
+    let mut cx = plan_read_by(move || {
+        counted.set(counted.get() + 1);
+        Err(view::host::malformed("no node answers".to_owned()))
+    });
+    let unread = |told: &[Value]| {
+        let head = json!("plan.grida could not be read");
+        let said = |one: &&Value| one["head"] == head && one["again"] == true;
+        told.iter().filter(said).count()
+    };
+    assert_eq!(unread(&view_plan(&mut cx)), 1);
+    assert_eq!(reads.get(), 1);
+    let asks = SocketEvent::Text(r#"{"type":"again"}"#.into());
+    let told = sent(&settle_at(&mut cx, "grida-viewer-plan", asks));
+    assert_eq!(reads.get(), 2);
+    assert_eq!(unread(&told), 1, "a press that finds no node is answered");
+    assert!(
+        cx.find("canvas/kept-refused").is_none(),
+        "the page says it, so the bar does not"
+    );
+}
+
+#[test]
+fn a_canvas_read_before_says_under_it_that_the_next_read_failed() {
+    let fails = Rc::new(Cell::new(false));
+    let failing = fails.clone();
+    let mut cx = plan_read_by(move || match failing.get() {
+        true => Err(view::host::malformed("no node answers".to_owned())),
+        false => Ok(Reply::Stat {
+            snapshot: Some(SNAPSHOT),
+            entry: None,
+        }),
+    });
+    view_plan(&mut cx);
+    assert!(cx.find("canvas/kept-refused").is_none());
+    fails.set(true);
+    let changes = cx.host().stream::<Changes<files::Files>>();
+    changes.send(Some(Changed {
+        height: 4,
+        keys: vec![files::tables::HEAD.key()],
+    }));
+    cx.run_until_parked();
+    assert!(
+        cx.find("canvas/kept-refused").is_some(),
+        "it is drawn as it fails"
+    );
+    fails.set(false);
+    cx.simulate_click("canvas/kept-retry");
+    cx.run_until_parked();
+    assert!(cx.find("canvas/kept-refused").is_none());
+}
+
+#[test]
 fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
     let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
     cx.simulate_touch(true);
@@ -619,7 +741,10 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
         wire::Node::Web { url, .. } => url.clone(),
         other => panic!("no web piece: {other:?}"),
     };
-    assert_eq!(url, viewer::page("plan", true));
+    assert_eq!(
+        url,
+        viewer::page("plan", "plan.grida", true, &Theme::light())
+    );
     assert!(cx.find("canvas/edit").is_none(), "a finger only views");
 }
 

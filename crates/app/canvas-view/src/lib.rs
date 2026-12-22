@@ -16,8 +16,8 @@ use view::{Div, Stateful, Web};
 
 use crate::document::{Document, Frame};
 use crate::protocol::Outbound;
-use crate::room::{Command, Found, Input, Kept, Room, Unread, Written};
-use crate::viewer::{Told, VIEWS};
+use crate::room::{Command, Found, Input, Kept, Room, Unread, Unshown, Written};
+use crate::viewer::{Asked, Told, VIEWS};
 
 pub use canvas_files::{EXTENSION, FOLDER, room_at};
 
@@ -70,6 +70,8 @@ pub struct Canvas {
     page: WebHandle,
     #[serde(skip)]
     viewer: WebHandle,
+    #[serde(skip)]
+    look: Theme,
     #[serde(skip)]
     rooms: BTreeMap<String, Room>,
     #[serde(skip)]
@@ -160,9 +162,10 @@ impl Render for Canvas {
         if self.room.is_empty() {
             return self.shelf(window, cx);
         }
+        self.look(cx.global::<Theme>());
         let viewer = web(
             format!("grida-viewer-{}", self.room),
-            viewer::page(&self.room, window.touch()),
+            viewer::page(&self.room, &file_of(&self.room), window.touch(), &self.look),
         )
         .track(&self.viewer)
         .serves(
@@ -198,6 +201,13 @@ impl Render for Canvas {
             .child(div().flex_1().min_h_0().child(editor))
             .children(self.kept(window, cx))
             .into_any_element()
+    }
+}
+
+fn said(kept: Kept) -> String {
+    match kept {
+        Kept::Unsaved(why) => format!("Your changes aren't saved. {why}"),
+        Kept::Unread(why) => format!("This canvas couldn't be read. {why}"),
     }
 }
 
@@ -238,6 +248,11 @@ pub fn path_of(room: &str) -> String {
         Some(path) => path,
         None => format!("{FOLDER}{room}.{EXTENSION}"),
     }
+}
+
+fn file_of(room: &str) -> String {
+    let path = path_of(room);
+    path.rsplit('/').next().unwrap_or_default().to_owned()
 }
 
 fn unhex(hex: &str) -> Option<String> {
@@ -484,9 +499,7 @@ impl Canvas {
             _ => false,
         };
         if gone {
-            let path = path_of(&self.room);
-            let file = path.rsplit('/').next().unwrap_or_default();
-            let said = format!("This frame is no longer in {file}");
+            let said = format!("This frame is no longer in {}", file_of(&self.room));
             return div()
                 .id("canvas/gone")
                 .w_full()
@@ -516,16 +529,17 @@ impl Canvas {
     fn viewing(&self, viewer: Web, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
+        let page_says_it = (self.rooms.get(&self.room)).is_some_and(Room::never_read);
+        let kept = match page_says_it {
+            true => None,
+            false => self.kept(window, cx),
+        };
         let frames = self.frames();
         let at =
             (self.frame.as_ref()).and_then(|id| frames.iter().position(|frame| frame.id == *id));
         let said = match at {
             Some(at) => format!("{} of {} · {}", at + 1, frames.len(), frames[at].name),
-            None => path_of(&self.room)
-                .rsplit('/')
-                .next()
-                .unwrap_or_default()
-                .to_owned(),
+            None => file_of(&self.room),
         };
         let step = |id: &'static str, glyph: &'static str, name: &'static str, by: isize| {
             let press = cx
@@ -598,16 +612,12 @@ impl Canvas {
             .flex()
             .flex_col()
             .child(div().flex_1().min_h_0().child(viewer))
-            .children(self.kept(window, cx))
+            .children(kept)
             .child(bar)
     }
 
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let kept = self.rooms.get(&self.room)?.kept()?;
-        let said = match kept {
-            Kept::Unsaved(why) => format!("Your changes aren't saved. {why}"),
-            Kept::Unread(why) => format!("This canvas couldn't be read. {why}"),
-        };
+        let said = said(self.rooms.get(&self.room)?.kept()?);
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
         let again = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
@@ -651,16 +661,24 @@ impl Canvas {
         let frames = self.frames();
         let frame =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
-        let told = Told::focus(frame).text();
-        let room = self.room.clone();
-        let viewers: Vec<u32> = (self.peers.values())
-            .filter(|peer| peer.piece == Piece::Viewer && peer.room == room)
-            .map(|peer| peer.socket)
-            .collect();
-        for socket in viewers {
-            self.viewer.send(socket, &told);
-        }
+        self.tell_viewers(&Told::focus(frame));
         cx.notify();
+    }
+
+    fn look(&mut self, theme: &Theme) {
+        if self.look != *theme {
+            self.look = *theme;
+            self.tell_viewers(&Told::look(theme));
+        }
+    }
+
+    fn tell_viewers(&self, told: &Told) {
+        let told = told.text();
+        for peer in self.peers.values() {
+            if peer.piece == Piece::Viewer && peer.room == self.room {
+                self.viewer.send(peer.socket, &told);
+            }
+        }
     }
 
     fn socket(&mut self, piece: Piece, socket: &PageSocket, cx: &mut Context<Self>) {
@@ -696,6 +714,9 @@ impl Canvas {
             return;
         };
         self.handle(piece).accept(socket);
+        if piece == Piece::Viewer {
+            self.viewer.send(socket, Told::look(&self.look).text());
+        }
         cx.notify();
         self.last_peer += 1;
         let at = self.last_peer;
@@ -719,6 +740,9 @@ impl Canvas {
             return;
         };
         if piece == Piece::Viewer {
+            if let Ok(Asked::Again) = serde_json::from_str(text) {
+                self.step(&room, Input::Again, cx);
+            }
             return;
         }
         match protocol::parse(text) {
@@ -747,9 +771,10 @@ impl Canvas {
 
     fn step(&mut self, room: &str, input: Input, cx: &mut Context<Self>) {
         let stepped = self.rooms.entry(room.to_owned()).or_default();
-        let object = stepped.object();
+        let shown = |room: &Room| (room.holds(), room.kept().map(said));
+        let before = shown(stepped);
         let commands = stepped.step(input);
-        if stepped.object() != object {
+        if shown(stepped) != before {
             cx.notify();
         }
         self.run(room, commands, cx);
@@ -772,6 +797,7 @@ impl Canvas {
                     }
                 }
                 Command::Show(at, document) => self.show(at, &document, cx),
+                Command::Refuse(at, unshown) => self.refuse(room, at, unshown, cx),
                 Command::Read => self.read(room, cx),
                 Command::Write {
                     write,
@@ -808,6 +834,14 @@ impl Canvas {
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.viewer.send(socket, Told::focus(focused).text());
         cx.notify();
+    }
+
+    fn refuse(&mut self, room: &str, at: u32, unshown: Unshown, cx: &mut Context<Self>) {
+        if let Some(peer) = self.peers.get(&at) {
+            let told = Told::refused(&file_of(room), unshown).text();
+            self.viewer.send(peer.socket, told);
+            cx.notify();
+        }
     }
 
     fn read(&mut self, room: &str, cx: &mut Context<Self>) {

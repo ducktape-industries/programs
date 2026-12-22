@@ -35,6 +35,29 @@ pub enum Unread {
     Failed(String),
 }
 
+/// Why a viewer is shown no canvas.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unshown {
+    /// The path holds nothing.
+    NoFile,
+    /// What the path holds is no canvas document.
+    NoDocument,
+    /// The read was not answered, with the refusal's words.
+    Unread(String),
+}
+
+/// What the room's path holds, as the last read found it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Holding {
+    /// No read was answered yet.
+    #[default]
+    Unasked,
+    /// The canvas the room knows.
+    Canvas,
+    /// None to show.
+    NoCanvas(Unshown),
+}
+
 /// What reaches a room.
 #[derive(Debug)]
 pub enum Input {
@@ -68,6 +91,8 @@ pub enum Command {
     Close(u32),
     /// The whole document for a viewer's socket.
     Show(u32, Document),
+    /// Why a viewer's socket is shown none.
+    Refuse(u32, Unshown),
     /// Read the room's file.
     Read,
     /// Write the document as the room's file, over the snapshot `base`.
@@ -144,9 +169,10 @@ enum Reading {
     Owed,
 }
 
-/// One room.
+/// One room: what its path holds, and the last document read there, which saves rest on.
 #[derive(Debug, Default)]
 pub struct Room {
+    holding: Holding,
     known: Option<Found>,
     sockets: BTreeMap<u32, Joining>,
     queued: VecDeque<Push>,
@@ -171,6 +197,13 @@ impl Room {
         }
     }
 
+    pub fn never_read(&self) -> bool {
+        matches!(
+            self.holding,
+            Holding::Unasked | Holding::NoCanvas(Unshown::Unread(_))
+        )
+    }
+
     pub fn step(&mut self, input: Input) -> Vec<Command> {
         let mut commands = Vec::new();
         match input {
@@ -179,8 +212,8 @@ impl Room {
             }
             Input::Viewed(socket) => {
                 self.sockets.insert(socket, Joining::Viewing);
-                match &self.known {
-                    Some(known) => commands.push(Command::Show(socket, known.document.clone())),
+                match self.shown_to(socket) {
+                    Some(shown) => commands.push(shown),
                     None => self.read(&mut commands),
                 }
             }
@@ -269,22 +302,50 @@ impl Room {
     }
 
     pub fn frames(&self) -> Vec<Frame> {
-        (self.known.as_ref()).map_or_else(Vec::new, |known| known.document.frames())
+        (self.document()).map_or_else(Vec::new, Document::frames)
     }
 
     pub fn document(&self) -> Option<&Document> {
-        self.known.as_ref().map(|known| &known.document)
+        let known = self.known.as_ref()?;
+        (self.holding == Holding::Canvas).then_some(&known.document)
     }
 
-    pub fn object(&self) -> Option<Option<BlobId>> {
-        self.known.as_ref().map(|known| known.object)
+    pub fn holds(&self) -> (Holding, Option<BlobId>) {
+        let object = self.known.as_ref().and_then(|known| known.object);
+        (self.holding.clone(), object)
+    }
+
+    fn shown_to(&self, socket: u32) -> Option<Command> {
+        match &self.holding {
+            Holding::Unasked => None,
+            Holding::Canvas => {
+                let document = self.document()?.clone();
+                Some(Command::Show(socket, document))
+            }
+            Holding::NoCanvas(unshown) => Some(Command::Refuse(socket, unshown.clone())),
+        }
+    }
+
+    fn hold(&mut self, holding: Holding, redrawn: bool, commands: &mut Vec<Command>) {
+        let told = redrawn || self.holding != holding;
+        self.holding = holding;
+        if told {
+            for socket in self.viewing() {
+                commands.extend(self.shown_to(socket));
+            }
+        }
     }
 
     fn found(&mut self, found: Found, commands: &mut Vec<Command>) {
+        let holding = match found.object {
+            Some(_) => Holding::Canvas,
+            None => Holding::NoCanvas(Unshown::NoFile),
+        };
         if let Some(known) = self.known.as_mut()
             && known.object == found.object
         {
             known.base = found.base;
+            self.hold(holding, false, commands);
             return self.settle(commands);
         }
         if let Some(known) = &self.known {
@@ -307,24 +368,25 @@ impl Room {
             commands.push(Command::Send(socket, joined));
             self.sockets.insert(socket, Joining::Joined);
         }
-        let shown = (self.known.as_ref()).is_none_or(|known| known.document != found.document);
-        if shown {
-            for socket in self.viewing() {
-                commands.push(Command::Show(socket, found.document.clone()));
-            }
-        }
+        let redrawn = (self.known.as_ref()).is_none_or(|known| known.document != found.document);
         self.known = Some(found);
+        self.hold(holding, redrawn, commands);
         self.settle(commands);
     }
 
     fn unreadable(&mut self, unread: Unread, commands: &mut Vec<Command>) {
         let why = match unread {
             Unread::Failed(why) => {
+                if self.never_read() {
+                    let unread = Holding::NoCanvas(Unshown::Unread(why.clone()));
+                    self.hold(unread, false, commands);
+                }
                 self.unread = Some(why);
                 return;
             }
             Unread::NoDocument(why) => why,
         };
+        self.hold(Holding::NoCanvas(Unshown::NoDocument), false, commands);
         for socket in self.waiting() {
             commands.push(Command::Send(socket, Outbound::error("unavailable", &why)));
             commands.push(Command::Close(socket));
@@ -456,6 +518,9 @@ impl Room {
             .map(|writing| writing.flight = Flight::Lapsed);
         let owed = unsent.or(self.unread.as_ref().map(drop));
         if owed.is_some() {
+            if self.never_read() {
+                self.hold(Holding::Unasked, false, commands);
+            }
             self.read(commands);
         }
     }
