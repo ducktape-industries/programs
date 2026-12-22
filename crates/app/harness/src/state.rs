@@ -549,6 +549,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::retired::QUEUED.table(),
     MODEL_KEPT.table(),
     SECTIONS.table(),
+    crate::tools::file::FOLDERS.table(),
     crate::network_list::LIST.table(),
     crate::network_context::NETWORK_CONTEXT.table(),
     crate::network_context::CONTEXT_KEPT.table(),

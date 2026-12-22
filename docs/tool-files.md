@@ -235,7 +235,9 @@ query), only the unreserved characters pass, so a value may hold `&`, `=`, `/` o
 
 ## Checked before it is offered
 
-harness reads every tool file before each model call. A file is offered only when it parses with no
+harness checks a folder's tool files when a model call finds the folder, or the code of any program
+that runs, changed since it last did, and keeps what it found (`tool-folder/`) for the calls after
+it, so an edit still reaches the next model call. A file is offered only when it parses with no
 unknown keys, its `name` is its file's and none of harness's own tools', every `$` in a step's body,
 `keep`, `target` or `labels` names an input or an earlier step's `as`, every query or op step's body fits its program's live schema (read from
 the program's code), and every service step names a service, a method and a target, each `$` string standing for a value of any type. A file that fails is left out,

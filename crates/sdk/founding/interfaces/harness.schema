@@ -14373,6 +14373,10 @@
                 "SectionRow"
               ],
               [
+                "tool-folder/",
+                "ToolFolder"
+              ],
+              [
                 "network-list",
                 "Listed"
               ],
@@ -15087,6 +15091,52 @@
       }
     ],
     [
+      "ToolFile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "stem",
+                "String"
+              ],
+              [
+                "path",
+                "String"
+              ],
+              [
+                "read",
+                "ToolRead"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolFolder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "roster",
+                "Vec<(String, BlobId)>"
+              ],
+              [
+                "files",
+                "Vec<ToolFile>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ToolInfo",
       {
         "struct": {
@@ -15107,6 +15157,60 @@
               [
                 "writes",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolRead",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Offered",
+              "ToolRead__Offered"
+            ],
+            [
+              1,
+              "LeftOut",
+              "ToolRead__LeftOut"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolRead__LeftOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolRead__Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "description",
+                "String"
+              ],
+              [
+                "schema",
+                "String"
               ]
             ]
           }
@@ -17218,6 +17322,19 @@
       {
         "sequence": {
           "elements": "ThreadRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ToolFile>",
+      {
+        "sequence": {
+          "elements": "ToolFile",
           "length_range": {
             "end": 4294967295,
             "start": 0

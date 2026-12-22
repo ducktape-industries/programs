@@ -1,12 +1,12 @@
 //! The network's programs as their live code declares them: what each is for and the names of its
 //! ops and queries, one list every agent's system prompt carries, built again when what runs moves.
-use ::program::{BlobId, ExecCtx};
+use ::program::{BlobId, Error, ExecCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use borsh_json::discover;
 use serde_json::Value;
 
 use crate::calls::refusal;
-use crate::schema::{running, schema_in, told_in};
+use crate::schema::{schema_in, told_in};
 
 pub(crate) const LIST: store::Item<Listed> = store::Item::new("network-list");
 
@@ -22,16 +22,13 @@ const OPENING: &str = "ducktape network programs: each program that runs here, w
      them). It is read from the code each program runs now, so it changes when a program's code \
      does.";
 
-pub(crate) fn text(ctx: &ExecCtx) -> String {
-    let roster: Vec<(String, BlobId)> = match running(ctx) {
-        Ok(entries) => entries
-            .into_iter()
-            .map(|entry| (entry.program, entry.code))
-            .collect(),
+pub(crate) fn text(ctx: &ExecCtx, roster: Result<&[(String, BlobId)], &Error>) -> String {
+    let roster = match roster {
+        Ok(roster) => roster,
         Err(error) => {
             return format!(
                 "{OPENING}\nThe programs that run do not read now: {}",
-                refusal(&error)
+                refusal(error)
             );
         }
     };
@@ -45,7 +42,7 @@ pub(crate) fn text(ctx: &ExecCtx) -> String {
         .collect();
     let text = format!("{OPENING}\n{}", lines.join("\n"));
     let listed = Listed {
-        roster,
+        roster: roster.to_vec(),
         text: text.clone(),
     };
     LIST.put(ctx, &listed);

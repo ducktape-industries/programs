@@ -66,7 +66,7 @@ fn cached() -> Value {
     json!({ "type": "ephemeral", "ttl": "1h" })
 }
 
-fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
+fn definitions(files: &[tools::file::Offered]) -> Vec<Value> {
     let native = tools::CATALOG.iter().map(|entry| {
         json!({
             "name": entry.name,
@@ -79,7 +79,7 @@ fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
         json!({
             "name": tool.name,
             "description": format!("{} (tool file {})", tool.description, tool.path),
-            "input_schema": crate::tools::offered(tool.schema(), tool.answer),
+            "input_schema": tool.schema,
             "eager_input_streaming": true,
         })
     });

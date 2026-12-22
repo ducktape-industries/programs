@@ -328,7 +328,8 @@ pub(crate) fn undetached(input: &str) -> String {
 pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::AgentTools, Error> {
     let profile = crate::agents::profile(ctx, agent)?
         .ok_or_else(|| ::program::not_found(format!("no account {agent}")))?;
-    let loaded = file::load(ctx, &profile.name);
+    let roster = crate::schema::roster(ctx).unwrap_or_default();
+    let loaded = file::load(ctx, &profile.name, &roster);
     let native = CATALOG.iter().map(|entry| crate::AgentTool {
         name: entry.name.into(),
         source: crate::ToolSource::Native,

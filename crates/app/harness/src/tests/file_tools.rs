@@ -313,6 +313,79 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
     );
 }
 
+fn tool_file_reads(chain: &MockChain) -> std::rc::Rc<std::cell::Cell<usize>> {
+    let host = chain.host(PROGRAM);
+    let files_id = ::program::ProgramId::from(files::PROGRAM);
+    let current = host.borrow_mut().siblings.remove(&files_id).unwrap();
+    let reads = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = reads.clone();
+    let counting: ::program::Sibling = Box::new(move |env, request| {
+        if let Ok(files::Query::Read { path, .. }) = abi::decode::<files::Query>(request)
+            && path.starts_with("/shared/tools/")
+        {
+            counted.set(counted.get() + 1);
+        }
+        current(env, request)
+    });
+    host.borrow_mut().siblings.insert(files_id, counting);
+    reads
+}
+
+#[test]
+fn a_model_call_reads_no_tool_file_again_until_its_folder_changes() {
+    let world = tooled();
+    let chain = &world.chain;
+    commit(chain, ADA, "/shared/tools/channel_name.toml", CHANNEL);
+    let reads = tool_file_reads(chain);
+    world.opened("m1", "name a channel", Some(WINDOW));
+    let folder = reads.get();
+    assert!(folder > 0);
+    let done = json!([{ "type": "text", "text": "Hi." }]);
+
+    chain.at(3, 0);
+    model_says(chain, done.clone(), "end_turn");
+    commit(chain, ADA, "/shared/notes.md", "the files moved on");
+    chain.at(4, 0);
+    world.mention("m2", "again");
+    let (tools, _) = sent(chain);
+    assert_eq!(named(&tools, "channel_name").len(), 1);
+    assert_eq!(reads.get(), folder, "an unchanged tool file was read again");
+
+    chain.at(5, 0);
+    model_says(chain, done, "end_turn");
+    let changed = CHANNEL.replace("A chat channel's name.", "What a room is called.");
+    commit(chain, ADA, "/shared/tools/channel_name.toml", &changed);
+    chain.at(6, 0);
+    world.mention("m3", "once more");
+    let (tools, _) = sent(chain);
+    let [tool] = named(&tools, "channel_name").try_into().unwrap();
+    let description = tool["description"].as_str().unwrap();
+    assert!(
+        description.starts_with("What a room is called."),
+        "{description}"
+    );
+    assert_eq!(reads.get(), 2 * folder);
+}
+
+#[test]
+fn a_tool_folder_is_checked_again_when_a_programs_code_changes() {
+    let world = tooled();
+    let chain = &world.chain;
+    commit(chain, ADA, "/shared/tools/channel_name.toml", CHANNEL);
+    let reads = tool_file_reads(chain);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let mut roster = crate::schema::roster(&ctx).unwrap();
+    let loaded = crate::tools::file::load(&ctx, "Scout", &roster);
+    let folder = reads.get();
+    assert_eq!(loaded.tools.len(), folder, "{:?}", loaded.problems);
+    crate::tools::file::load(&ctx, "Scout", &roster);
+    assert_eq!(reads.get(), folder);
+    let (last, first) = (roster[1].1, &mut roster[0].1);
+    *first = last;
+    crate::tools::file::load(&ctx, "Scout", &roster);
+    assert_eq!(reads.get(), 2 * folder);
+}
+
 const CONTROL: &str = r#"name = "control"
 description = "Open changes with scoped control and machine-local query results."
 [input]

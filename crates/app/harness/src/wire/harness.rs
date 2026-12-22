@@ -77,7 +77,7 @@ pub(crate) fn header(header: &Header) -> String {
         json!({
             "name": tool.name,
             "description": format!("{} (tool file {})", tool.description, tool.path),
-            "schema": crate::tools::offered(tool.schema(), tool.answer),
+            "schema": tool.schema,
         })
     });
     let tools: Vec<Value> = native.chain(written).collect();

@@ -1,6 +1,7 @@
 //! Tools written as files: a TOML file in an agent's `/home/<name>/tools/` or in `/shared/tools/`
 //! names its input and the queries, ops, egress service calls and workspace tool calls it sends, `$`
-//! naming the input and earlier steps' results; checked against the live schemas each time read.
+//! naming the input and earlier steps' results; checked against the live schemas when it, or what
+//! runs, changes (`folder`), and again as a call runs it.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
@@ -21,6 +22,10 @@ use crate::schema::{Interface, Keeps, schema_of};
 use crate::state::Streamed;
 
 mod flow;
+mod folder;
+
+pub(crate) use folder::FOLDERS;
+use folder::ToolRead;
 
 pub(crate) const SHARED: &str = "/shared/tools";
 
@@ -181,8 +186,6 @@ pub(crate) struct FileTool {
     pub name: String,
     pub doing: String,
     pub description: String,
-    pub path: String,
-    pub snapshot: BlobId,
     input: BTreeMap<String, Field>,
     steps: Vec<Checked>,
     flow: flow::Block,
@@ -508,7 +511,7 @@ fn checked(
     at: Option<BlobId>,
     schemas: &mut Schemas,
 ) -> Result<FileTool, String> {
-    let (snapshot, bytes) = read(ctx.query_ctx(), path, at).map_err(|error| refusal(&error))?;
+    let (_, bytes) = read(ctx.query_ctx(), path, at).map_err(|error| refusal(&error))?;
     let text = String::from_utf8(bytes).map_err(|_| "the file is no UTF-8 text".to_owned())?;
     let written = parsed(&text)?;
     named(stem, &written.name)?;
@@ -556,8 +559,6 @@ fn checked(
         doing: written.doing.unwrap_or_else(|| written.name.clone()),
         name: written.name,
         description: written.description,
-        path: path.to_owned(),
-        snapshot,
         input: written.input,
         steps,
         flow,
@@ -781,30 +782,23 @@ fn stem(path: &str) -> Option<&str> {
     name.strip_suffix(".toml").filter(|stem| !stem.is_empty())
 }
 
-// the `*.toml` files directly in `folder`, read at `at`, which the first listing sets
-fn listed(
-    ctx: &QueryCtx,
-    folder: &str,
-    at: &mut Option<BlobId>,
-) -> Result<Vec<(String, String)>, Error> {
+// the `*.toml` files directly in `folder` at the snapshot `at`
+fn listed(ctx: &QueryCtx, folder: &str, at: BlobId) -> Result<Vec<(String, String)>, Error> {
     let mut found = Vec::new();
     let mut after = None;
     loop {
         let asked = files::Query::List {
             path: folder.to_owned(),
-            at: *at,
+            at: Some(at),
             page: PageRequest {
                 after,
                 ..PageRequest::every()
             },
         };
-        let (snapshot, entries) = match ctx.query(files::PROGRAM, &asked) {
-            Ok(files::Reply::Listing { snapshot, entries }) => (snapshot, entries),
-            Ok(other) => return Err(unexpected_reply(files::PROGRAM, "List", &other)),
-            Err(error) if error.code == code::NOT_FOUND => return Ok(found),
-            Err(error) => return Err(error),
+        let entries = match ctx.query(files::PROGRAM, &asked)? {
+            files::Reply::Listing { entries, .. } => entries,
+            other => return Err(unexpected_reply(files::PROGRAM, "List", &other)),
         };
-        *at = at.or(snapshot);
         for entry in entries.items {
             let file = matches!(entry.node, files::Node::File { .. });
             if let Some(stem) = stem(&entry.path).filter(|_| file) {
@@ -818,37 +812,61 @@ fn listed(
     }
 }
 
+// a tool file as a model is told of it, and the snapshot its folder stands at
+pub(crate) struct Offered {
+    pub name: String,
+    pub description: String,
+    pub path: String,
+    pub snapshot: BlobId,
+    pub schema: Value,
+}
+
 #[derive(Default)]
 pub(crate) struct Loaded {
-    pub tools: Vec<FileTool>,
+    pub tools: Vec<Offered>,
     pub shadowed: Vec<String>,
     pub problems: Vec<String>,
 }
 
 // every tool file `agent` gets, its own first: a file of its own takes the place of a shared one
 // of the same name
-pub(crate) fn load(ctx: &dyn Keeps, agent: &str) -> Loaded {
+pub(crate) fn load(ctx: &dyn Keeps, agent: &str, roster: &[(String, BlobId)]) -> Loaded {
     let mut loaded = Loaded::default();
-    let mut schemas = Schemas::default();
-    let mut at = None;
     let mut seen = BTreeSet::new();
-    for folder in [home(agent), SHARED.to_owned()] {
-        let found = match listed(ctx.query_ctx(), &folder, &mut at) {
-            Ok(found) => found,
+    for within in [home(agent), SHARED.to_owned()] {
+        let (snapshot, files) = match folder::read(ctx, &within, roster) {
+            Ok(Some(found)) => found,
+            Ok(None) => continue,
             Err(error) => {
-                let problem = format!("{folder}: {}", refusal(&error));
+                let problem = format!("{within}: {}", refusal(&error));
                 loaded.problems.push(problem);
                 continue;
             }
         };
-        for (stem, path) in found {
-            if !seen.insert(stem.clone()) {
-                loaded.shadowed.push(path);
+        for file in files {
+            let name = file.stem;
+            if !seen.insert(name.clone()) {
+                loaded.shadowed.push(file.path);
                 continue;
             }
-            match checked(ctx, &stem, &path, at, &mut schemas) {
-                Ok(tool) => loaded.tools.push(tool),
-                Err(problem) => loaded.problems.push(format!("tool {stem}: {problem}")),
+            let offered = match file.read {
+                ToolRead::Offered {
+                    description,
+                    schema,
+                } => serde_json::from_str(&schema)
+                    .map(|schema| (description, schema))
+                    .map_err(|error| error.to_string()),
+                ToolRead::LeftOut { why } => Err(why),
+            };
+            match offered {
+                Ok((description, schema)) => loaded.tools.push(Offered {
+                    name,
+                    description,
+                    path: file.path,
+                    snapshot,
+                    schema,
+                }),
+                Err(why) => loaded.problems.push(format!("tool {name}: {why}")),
             }
         }
     }

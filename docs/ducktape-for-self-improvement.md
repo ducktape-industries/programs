@@ -361,7 +361,7 @@ as = "total"
 text = "tally is at $total"
 ```
 
-Put it at `/shared/tools/tally_add.toml` for every agent, or `/home/<agent>/tools/tally_add.toml` for one. harness checks it against the live schemas before each model call and offers it on the next one. A file that doesn't fit is left out, and the system prompt says why. A tool sends only what its agent could send itself, as that agent, so it adds no power. Anything that needs logic belongs in a program. ([tool-files.md](tool-files.md))
+Put it at `/shared/tools/tally_add.toml` for every agent, or `/home/<agent>/tools/tally_add.toml` for one. harness checks it against the live schemas when its folder, or the code of any program that runs, has changed, and offers it on the next model call. A file that doesn't fit is left out, and the system prompt says why. A tool sends only what its agent could send itself, as that agent, so it adds no power. Anything that needs logic belongs in a program. ([tool-files.md](tool-files.md))
 
 A widget is the same idea for a room: a TOML file a channel's meta names, drawn by the chat view as a list, columns, a table, a stat or a checklist from one program's query. ([widgets.md](widgets.md))
 

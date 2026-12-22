@@ -14,7 +14,7 @@ use crate::state::{SECTIONS, SectionRow};
 
 pub(crate) trait Keeps {
     fn query_ctx(&self) -> &QueryCtx;
-    fn keep(&self, key: &(String, String), row: &SectionRow);
+    fn writes(&self) -> Option<&ExecCtx>;
 }
 
 impl Keeps for QueryCtx {
@@ -22,7 +22,9 @@ impl Keeps for QueryCtx {
         self
     }
 
-    fn keep(&self, _: &(String, String), _: &SectionRow) {}
+    fn writes(&self) -> Option<&ExecCtx> {
+        None
+    }
 }
 
 impl Keeps for ExecCtx {
@@ -30,8 +32,8 @@ impl Keeps for ExecCtx {
         self
     }
 
-    fn keep(&self, key: &(String, String), row: &SectionRow) {
-        SECTIONS.put(self, key, row);
+    fn writes(&self) -> Option<&ExecCtx> {
+        Some(self)
     }
 }
 
@@ -40,8 +42,8 @@ impl Keeps for Ctx {
         self
     }
 
-    fn keep(&self, key: &(String, String), row: &SectionRow) {
-        SECTIONS.put(self, key, row);
+    fn writes(&self) -> Option<&ExecCtx> {
+        Some(self)
     }
 }
 
@@ -59,11 +61,13 @@ fn kept_section(
         return Ok(row.section);
     }
     let section = section::read(ctx.query_ctx(), code, name)?;
-    let row = SectionRow {
-        code,
-        section: section.clone(),
-    };
-    ctx.keep(&key, &row);
+    if let Some(ctx) = ctx.writes() {
+        let row = SectionRow {
+            code,
+            section: section.clone(),
+        };
+        SECTIONS.put(ctx, &key, &row);
+    }
     Ok(section)
 }
 
@@ -130,4 +134,10 @@ pub(crate) fn running(ctx: &QueryCtx) -> Result<Vec<role::Entry>, Error> {
         role::Reply::Programs(entries) => Ok(entries),
         other => Err(::program::unexpected_reply(&programs, "At", &other)),
     }
+}
+
+// The same, as what a reading kept at the code it was made from is held against.
+pub(crate) fn roster(ctx: &QueryCtx) -> Result<Vec<(String, BlobId)>, Error> {
+    let entries = running(ctx)?.into_iter();
+    Ok(entries.map(|entry| (entry.program, entry.code)).collect())
 }
