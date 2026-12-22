@@ -192,14 +192,16 @@ core). The app and CLI collect only the network's name and the founder's name (`
 the node one `Name`; no provider or login is known before the network runs. Model accounts are
 the network's own: once genesis is done the procedure reads the pool from
 `ducktape-industries/model` `Status`, and with no account it signs one in itself through the
-founding's generic inputs: it asks the founder to `Choose` one of model-wire's ways, takes a key
-as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the client to `Open`
+founding's generic inputs: it asks the founder to `Choose` a provider and then, where it has more
+than one, one of its ways in model-wire, takes a key as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the client to `Open`
 the page and hand back the address it returns to or the pasted code, seals what was given to the
 model node with model's `sign_in::request`, has that node make the account over its
-`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. The last choice is
-`later`: the procedure then opens the first rooms and ends, with no team and no greeting; the
+`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. The first choice, in sight
+however many providers follow it, is `later`: the procedure then opens the first rooms and ends, with no team and no greeting; the
 model stays placed, so an account can be added at any time. Every question the procedure asks a
-founder must have such a way on. With an account it waits until a
+founder must have such a way on: the first of a provider's ways leads back to the providers, and a
+key or a page answered `back` does too. A way's `terms` are told where it is chosen and again on the
+question that takes its key or opens its page. With an account it waits until a
 pooled provider answers, lists its models through harness (`ListModels`, `ProviderModels`),
 orders them by model-wire's naming (each family's latest release first) and asks the founder to
 `Choose` the team's model, the first one chosen. A client holds no fact of any provider.

@@ -2,7 +2,7 @@
 //! (crates/sdk/founding/interfaces) and answers from a small chain of its own.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 
 use abi::founding::{
@@ -62,6 +62,8 @@ struct Chain {
     terms: Option<halo::Terms>,
 }
 
+const TERMS: &str = "The provider may review what is sent.";
+
 #[derive(Default)]
 struct Fake {
     interfaces: RefCell<BTreeMap<String, Interface>>,
@@ -74,6 +76,7 @@ struct Fake {
     full: Option<u64>,
     unpooled: bool,
     way: &'static str,
+    said: RefCell<VecDeque<&'static str>>,
     refuses: Option<&'static str>,
     picked: usize,
     folder: &'static str,
@@ -277,21 +280,21 @@ impl Fake {
                     abi::encode(&model::Reply::Availability(status))
                 }
                 model::Query::Ways { .. } => {
-                    let way = |provider: &str, way: &str, plan: bool| model::sign_in::Offered {
-                        provider: provider.into(),
-                        provider_name: provider.into(),
+                    let way = |name: &str, way: &str, plan: bool| model::sign_in::Offered {
+                        provider: name.to_lowercase(),
+                        provider_name: name.into(),
                         way: way.into(),
                         name: way.into(),
                         plan,
-                        terms: None,
+                        terms: plan.then(|| TERMS.into()),
                     };
                     let page = model::PageResponse {
                         height: 1,
                         items: vec![
-                            way("anthropic", "claude", true),
-                            way("anthropic", "anthropic-key", false),
-                            way("openai", "chatgpt", true),
-                            way("openai", "openai-key", false),
+                            way("Anthropic", "claude", true),
+                            way("Anthropic", "anthropic-key", false),
+                            way("OpenAI", "chatgpt", true),
+                            way("OpenAI", "openai-key", false),
                         ],
                         next: None,
                     };
@@ -551,17 +554,36 @@ impl Port for Fake {
     fn call(&self, request: Request) -> impl Future<Output = Answer> {
         let answer = match request {
             Request::Ask(input) => {
-                let reply = match &input.kind {
-                    InputKind::Choose { choices, many } if input.title == "A model account" => {
+                let titles = [
+                    "A model account",
+                    "Sign in to Anthropic",
+                    "Sign in to OpenAI",
+                ];
+                let accounts = titles.contains(&input.title.as_str());
+                let said = self.said.borrow_mut().pop_front();
+                let reply = match (&input.kind, said) {
+                    (InputKind::Choose { choices, .. }, Some(said)) => {
+                        assert!(choices.iter().any(|choice| choice.id == said));
+                        Reply::Chosen(vec![said.to_owned()])
+                    }
+                    (_, Some(said)) => Reply::Text(said.to_owned()),
+                    (InputKind::Choose { choices, many }, None) if accounts => {
                         assert!(!many);
                         let way = match self.way {
                             "" => "anthropic/anthropic-key",
                             way => way,
                         };
-                        assert!(choices.iter().any(|choice| choice.id == way));
-                        Reply::Chosen(vec![way.to_owned()])
+                        let (provider, way) = way.split_once('/').unwrap_or((way, way));
+                        let id = match input.title.as_str() {
+                            "A model account" => provider,
+                            _ => way,
+                        };
+                        assert!(choices.iter().any(|choice| choice.id == id));
+                        Reply::Chosen(vec![id.to_owned()])
                     }
-                    InputKind::Choose { choices, many } if input.title == super::folder::TITLE => {
+                    (InputKind::Choose { choices, many }, None)
+                        if input.title == super::folder::TITLE =>
+                    {
                         assert!(!many);
                         let answer = match self.folder {
                             "" => super::folder::GIVE,
@@ -570,18 +592,18 @@ impl Port for Fake {
                         assert!(choices.iter().any(|choice| choice.id == answer));
                         Reply::Chosen(vec![answer.to_owned()])
                     }
-                    InputKind::Choose { choices, many } => {
+                    (InputKind::Choose { choices, many }, None) => {
                         assert!(!many);
                         Reply::Chosen(vec![choices[self.picked].id.clone()])
                     }
-                    InputKind::Secret => Reply::Text("sk-ant-example".into()),
-                    InputKind::Open { url, back } => {
+                    (InputKind::Secret, None) => Reply::Text("sk-ant-example".into()),
+                    (InputKind::Open { url, back }, None) => {
                         let state = url.split("state=").nth(1);
                         let state = state.and_then(|rest| rest.split('&').next());
                         let state = state.unwrap_or_default();
                         Reply::Text(format!("{back}?code=abc&state={state}"))
                     }
-                    other => panic!("the founding asks {other:?}"),
+                    (other, None) => panic!("the founding asks {other:?}"),
                 };
                 self.asked.borrow_mut().push(input);
                 Answer::Answered(reply)
@@ -861,7 +883,7 @@ fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["choose", "secret", "choose", "choose"]);
+    assert_eq!(kinds, ["choose", "choose", "secret", "choose", "choose"]);
     assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
     assert_eq!(
         ops(&fake, model::PROGRAM),
@@ -887,8 +909,9 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
         panic!("the model question is a choice");
     };
     assert_eq!(
-        choices.last().map(|choice| choice.id.as_str()),
-        Some("later")
+        choices.first().map(|choice| choice.id.as_str()),
+        Some("later"),
+        "the way on stands in sight however many providers follow it"
     );
     assert!(choices.iter().all(|choice| !choice.chosen));
     let shown = fake.shown.borrow();
@@ -908,6 +931,102 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
 }
 
 #[test]
+fn the_model_question_names_each_provider_once_and_then_only_its_ways() {
+    let fake = Fake {
+        unpooled: true,
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    let ids = |nth: usize| -> Vec<String> {
+        let InputKind::Choose { choices, .. } = &asked[nth].kind else {
+            panic!("the model question is a choice");
+        };
+        choices.iter().map(|choice| choice.id.clone()).collect()
+    };
+    let mut named = ids(0);
+    let offered = named.len();
+    named.sort();
+    named.dedup();
+    assert_eq!(named.len(), offered, "a provider with many ways is one row");
+    assert_eq!(asked[1].title, "Sign in to Anthropic");
+    let ways = ids(1);
+    assert!(ways.contains(&"anthropic-key".to_owned()));
+    assert!(!ways.iter().any(|way| way.starts_with("openai")));
+}
+
+#[test]
+fn a_provider_with_one_way_is_not_asked_how_to_sign_in() {
+    let offered = |provider: &str, way: &str| model::sign_in::Offered {
+        provider: provider.into(),
+        provider_name: provider.into(),
+        way: way.into(),
+        name: way.into(),
+        plan: false,
+        terms: None,
+    };
+    let ways = [
+        offered("mistral", "mistral-key"),
+        offered("openai", "chatgpt"),
+        offered("openai", "openai-key"),
+    ];
+    let fake = Fake {
+        way: "mistral",
+        ..Fake::default()
+    };
+    let way = futures::executor::block_on(super::models::way(&fake, &ways)).unwrap();
+    assert_eq!(way.map(|way| way.way), Some("mistral-key".to_owned()));
+    assert_eq!(fake.asked.borrow().len(), 1);
+}
+
+#[test]
+fn every_question_about_an_account_leads_back_to_the_providers_where_later_is() {
+    let said = [
+        "anthropic",
+        "back",
+        "anthropic",
+        "claude",
+        "Back",
+        "openai",
+        "openai-key",
+        "back",
+        "later",
+    ];
+    let fake = Fake {
+        unpooled: true,
+        said: RefCell::new(said.into()),
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    assert!(fake.said.borrow().is_empty());
+    assert_eq!(fake.asked.borrow().len(), said.len());
+    assert!(fake.chain.borrow().added.is_empty());
+    assert!(fake.shown.borrow()[1].about.contains("without agents"));
+}
+
+#[test]
+fn a_ways_terms_are_told_where_it_is_chosen_and_before_its_page_opens() {
+    let fake = Fake {
+        unpooled: true,
+        way: "openai/chatgpt",
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    let InputKind::Choose { choices, .. } = &asked[1].kind else {
+        panic!("the ways are a choice");
+    };
+    let told = |id: &str| {
+        let choice = choices.iter().find(|choice| choice.id == id);
+        choice.is_some_and(|choice| choice.caption.contains(TERMS))
+    };
+    assert!(told("chatgpt"));
+    assert!(!told("openai-key"));
+    assert!(matches!(asked[2].kind, InputKind::Open { .. }));
+    assert!(asked[2].caption.contains(TERMS), "{}", asked[2].caption);
+}
+
+#[test]
 fn a_plan_sign_in_opens_its_page_and_takes_back_the_address_it_returns_to() {
     let fake = Fake {
         unpooled: true,
@@ -916,7 +1035,7 @@ fn a_plan_sign_in_opens_its_page_and_takes_back_the_address_it_returns_to() {
     };
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
-    let Some(InputKind::Open { url, back }) = asked.get(1).map(|input| &input.kind) else {
+    let Some(InputKind::Open { url, back }) = asked.get(2).map(|input| &input.kind) else {
         panic!("a plan's sign-in asks to open its page");
     };
     assert!(url.starts_with("https://") && url.contains("state="));

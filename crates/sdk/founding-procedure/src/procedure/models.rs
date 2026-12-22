@@ -1,6 +1,6 @@
 //! The team's model, chosen once the network runs: with no account in the pool the founder signs
-//! one in by a way model's Ways lists, made by the model node, or leaves it for later and gets no
-//! team; then picks a model its ready providers list, as model-wire names them (newest first).
+//! one in, picking a provider and then one of the ways model's Ways lists for it, each question
+//! leading back to the providers, or leaves it for later; then picks a model its ready providers list.
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
 use model::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
@@ -11,7 +11,14 @@ use super::call;
 use crate::port::{Port, Refused};
 
 const LATER: &str = "later";
-pub(super) const WITHOUT_AGENTS: &str = "The network opens without agents. Add a model account in Models, then make agents in Agents, whenever you like.";
+const BACK: &str = "back";
+const BACK_ON: &str = "To choose again, answer “back”.";
+const LATER_ON: &str =
+    "Add a model account in Models, then make agents in Agents, whenever you like.";
+
+pub(super) fn without_agents() -> String {
+    format!("The network opens without agents. {LATER_ON}")
+}
 
 pub struct Selected {
     pub provider: String,
@@ -48,10 +55,22 @@ async fn pooled(port: &impl Port) -> Result<Vec<String>, Refused> {
     }
 }
 
-async fn text(port: &impl Port, input: Input) -> Result<String, Refused> {
-    match call::answered(port, input).await? {
-        Reply::Text(text) if !text.trim().is_empty() => Ok(text.trim().to_owned()),
-        _ => Err("Answer the question to go on.".to_owned()),
+async fn text(port: &impl Port, input: Input) -> Result<Option<String>, Refused> {
+    let text = match call::answered(port, input).await? {
+        Reply::Text(text) => text.trim().to_owned(),
+        _ => String::new(),
+    };
+    match text.as_str() {
+        "" => Err("Answer the question to go on.".to_owned()),
+        back if back.eq_ignore_ascii_case(BACK) => Ok(None),
+        _ => Ok(Some(text)),
+    }
+}
+
+fn termed(way: &Offered, said: &str) -> String {
+    match &way.terms {
+        Some(terms) => format!("{said} {terms}"),
+        None => said.to_owned(),
     }
 }
 
@@ -69,58 +88,134 @@ async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
     }
 }
 
-async fn given(port: &impl Port) -> Result<Option<Given>, Refused> {
-    let ways = ways(port).await?;
-    let later = Choice {
-        id: LATER.to_owned(),
-        title: "Later".to_owned(),
-        caption: WITHOUT_AGENTS.to_owned(),
+fn choice(id: &str, title: &str, caption: &str) -> Choice {
+    Choice {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        caption: caption.to_owned(),
         chosen: false,
-    };
-    let choices = ways
-        .iter()
-        .map(|offered| Choice {
-            id: format!("{}/{}", offered.provider, offered.way),
-            title: offered.name.clone(),
-            caption: offered.provider_name.clone(),
-            chosen: false,
-        })
-        .chain([later]);
+    }
+}
+
+async fn picked(
+    port: &impl Port,
+    title: String,
+    caption: String,
+    choices: Vec<Choice>,
+) -> Result<String, Refused> {
     let input = Input {
-        title: "A model account".to_owned(),
-        caption: "Your network has no model account yet. Choose how it signs in.".to_owned(),
+        title,
+        caption,
         kind: InputKind::Choose {
-            choices: choices.collect(),
+            choices,
             many: false,
         },
     };
-    let Reply::Chosen(ids) = call::answered(port, input).await? else {
-        return Err("Choose one of the ways listed.".to_owned());
+    let answer = match call::answered(port, input).await? {
+        Reply::Chosen(ids) => ids.into_iter().next(),
+        _ => None,
     };
-    let answer = ids.first().map(String::as_str);
-    if answer == Some(LATER) {
+    answer.ok_or_else(|| "Choose one from the list.".to_owned())
+}
+
+fn providers(ways: &[Offered]) -> Vec<Vec<&Offered>> {
+    let mut providers: Vec<Vec<&Offered>> = Vec::new();
+    for offered in ways {
+        let listed = providers
+            .iter_mut()
+            .find(|ways| ways[0].provider == offered.provider);
+        match listed {
+            Some(ways) => ways.push(offered),
+            None => providers.push(vec![offered]),
+        }
+    }
+    providers
+}
+
+async fn provider<'a>(
+    port: &impl Port,
+    providers: &'a [Vec<&'a Offered>],
+) -> Result<Option<&'a [&'a Offered]>, Refused> {
+    let named = providers.iter().map(|ways| {
+        let names: Vec<&str> = ways.iter().map(|way| way.name.as_str()).collect();
+        choice(&ways[0].provider, &ways[0].provider_name, &names.join(", "))
+    });
+    let later = choice(LATER, "Later", "Open the network without agents");
+    let title = "A model account".to_owned();
+    let caption =
+        format!("Your agents answer with it. With none to hand, choose Later. {LATER_ON}");
+    let offers = std::iter::once(later).chain(named).collect();
+    let provider = picked(port, title, caption, offers).await?;
+    if provider == LATER {
         return Ok(None);
     }
-    let picked = answer.and_then(|id| id.split_once('/'));
-    let chosen = picked.and_then(|(provider, way)| {
-        ways.iter()
-            .find(|offered| offered.provider == provider && offered.way == way)
+    let ways = providers.iter().find(|ways| ways[0].provider == provider);
+    let ways = ways.ok_or_else(|| "Choose one of the providers listed.".to_owned())?;
+    Ok(Some(ways))
+}
+
+async fn way_of(port: &impl Port, ways: &[&Offered]) -> Result<Option<Offered>, Refused> {
+    let offered = ways.iter().map(|way| {
+        let caption = match way.plan {
+            true => "Sign in on its page.",
+            false => "Paste a key.",
+        };
+        choice(&way.way, &way.name, &termed(way, caption))
     });
-    let Some(offered) = chosen else {
-        return Err("Choose one of the ways listed.".to_owned());
-    };
+    let back = choice(BACK, "Choose again", "Another provider, or Later.");
+    let offers = std::iter::once(back).chain(offered).collect();
+    let title = format!("Sign in to {}", ways[0].provider_name);
+    let id = picked(port, title, "Choose how.".to_owned(), offers).await?;
+    if id == BACK {
+        return Ok(None);
+    }
+    let way = ways.iter().find(|way| way.way == id);
+    let way = way.ok_or_else(|| "Choose one of the ways listed.".to_owned())?;
+    Ok(Some((*way).clone()))
+}
+
+pub(super) async fn way(port: &impl Port, ways: &[Offered]) -> Result<Option<Offered>, Refused> {
+    let providers = providers(ways);
+    loop {
+        let Some(ways) = provider(port, &providers).await? else {
+            return Ok(None);
+        };
+        if let [only] = ways {
+            return Ok(Some((*only).clone()));
+        }
+        if let Some(way) = way_of(port, ways).await? {
+            return Ok(Some(way));
+        }
+    }
+}
+
+async fn given(port: &impl Port) -> Result<Option<Given>, Refused> {
+    let ways = ways(port).await?;
+    loop {
+        let Some(offered) = way(port, &ways).await? else {
+            return Ok(None);
+        };
+        if let Some(given) = given_in(port, &offered).await? {
+            return Ok(Some(given));
+        }
+    }
+}
+
+async fn given_in(port: &impl Port, offered: &Offered) -> Result<Option<Given>, Refused> {
+    let caption = |said: &str| format!("{} {BACK_ON}", termed(offered, said));
     let (provider, way) = (offered.provider.as_str(), offered.way.as_str());
     if !offered.plan {
         let input = Input {
             title: format!("{}: the key", offered.name),
-            caption: "The node that holds the account keeps it sealed.".to_owned(),
+            caption: caption("The node that holds the account keeps it sealed."),
             kind: InputKind::Secret,
         };
-        return Ok(Some(Given::Key {
+        let key = text(port, input).await?;
+        return Ok(key.map(|key| Given::Key {
             provider: provider.to_owned(),
             way: way.to_owned(),
             name: way.to_owned(),
-            key: text(port, input).await?,
+            key,
         }));
     }
     let begun = Begun::new(&call::random(port, DRAWN).await?)?;
@@ -136,13 +231,15 @@ async fn given(port: &impl Port) -> Result<Option<Given>, Refused> {
     };
     let input = Input {
         title: format!("Sign in: {}", offered.name),
-        caption: "Open the page and sign in. Paste the code it shows if it asks you to.".to_owned(),
+        caption: caption("Open the page and sign in. Paste the code it shows if it asks you to."),
         kind: InputKind::Open {
             url: opening.url,
             back: opening.back,
         },
     };
-    let returned = text(port, input).await?;
+    let Some(returned) = text(port, input).await? else {
+        return Ok(None);
+    };
     begun.given(provider, way, way, &returned).map(Some)
 }
 
@@ -274,19 +371,10 @@ async fn chosen(port: &impl Port, listed: &[harness::ProviderModel]) -> Result<S
     if choices.is_empty() {
         return Err("The model accounts that answer list no model yet.".to_owned());
     }
-    let input = Input {
-        title: "The team's model".to_owned(),
-        caption: "Your agents work with this model. Each family's newest comes first.".to_owned(),
-        kind: InputKind::Choose {
-            choices,
-            many: false,
-        },
-    };
-    let Reply::Chosen(ids) = call::answered(port, input).await? else {
-        return Err("Choose one of the models listed.".to_owned());
-    };
-    let picked = ids.first().and_then(|id| id.split_once('/'));
-    let Some((provider, id)) = picked else {
+    let title = "The team's model".to_owned();
+    let caption = "Your agents work with this model. Each family's newest comes first.".to_owned();
+    let answer = picked(port, title, caption, choices).await?;
+    let Some((provider, id)) = answer.split_once('/') else {
         return Err("Choose one of the models listed.".to_owned());
     };
     Ok(Selected {

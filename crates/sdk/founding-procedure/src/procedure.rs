@@ -77,7 +77,7 @@ impl<'a, P: Port> Stages<'a, P> {
 
     fn teamless(&mut self) {
         self.steps.truncate(self.current + 1);
-        self.steps[self.current].about = models::WITHOUT_AGENTS.to_owned();
+        self.steps[self.current].about = models::without_agents();
         self.show();
     }
 
