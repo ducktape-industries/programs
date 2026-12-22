@@ -49,6 +49,7 @@ struct Chain {
     founder: Option<u64>,
     agents: Vec<(String, u64, u64)>,
     voter_keyed: bool,
+    web: Option<valset::web::Web>,
     placed: Vec<String>,
     catalog: Option<egress_contract::RegisteredService>,
     endpoint: Option<egress_contract::Endpoint>,
@@ -79,6 +80,7 @@ struct Fake {
     running: Option<Vec<&'static str>>,
     full: Option<u64>,
     unpooled: bool,
+    packs_web: bool,
     way: &'static str,
     said: RefCell<VecDeque<&'static str>>,
     refuses: Option<&'static str>,
@@ -186,13 +188,14 @@ impl Fake {
                 }
                 other => panic!("identity is asked {other:?}"),
             }),
-            "valset" => {
-                let voices = match chain.voter_keyed {
+            "valset" => abi::encode(&match decoded::<valset::Query>(query) {
+                valset::Query::Web => valset::Reply::Web(chain.web),
+                valset::Query::Voices { .. } => valset::Reply::Voices(match chain.voter_keyed {
                     true => vec![NODE.to_vec()],
                     false => Vec::new(),
-                };
-                abi::encode(&valset::Reply::Voices(voices))
-            }
+                }),
+                other => panic!("valset is asked {other:?}"),
+            }),
             "halo" => abi::encode(&match decoded::<halo::Query>(query) {
                 halo::Query::Node { key } => halo::Reply::Node(Some(halo::Node {
                     key,
@@ -478,8 +481,15 @@ impl Fake {
                 _ => Vec::new(),
             },
             "valset" => {
-                let valset::Op::Vote(valset::Motion::Role { role, op }) = decoded(op) else {
-                    panic!("valset is sent another op than a role vote");
+                let (role, op) = match decoded(op) {
+                    valset::Op::Vote(valset::Motion::Role { role, op }) => (role, op),
+                    valset::Op::Vote(valset::Motion::Web { archive }) => {
+                        assert!(chain.voter_keyed);
+                        let before = None;
+                        chain.web = Some(valset::web::Web { archive, before });
+                        return abi::encode(&valset::Voted::Enacted);
+                    }
+                    other => panic!("valset is sent {other:?}"),
                 };
                 match role.as_str() {
                     abi::role::CROSSPOND => match decoded::<crosspond::Op>(&op) {
@@ -705,6 +715,10 @@ impl Port for Fake {
                 output: self.frame(&program, &op),
             }),
             Request::Written { program, after } => Answer::Written(self.written(&program, after)),
+            Request::Read { path, .. } => {
+                assert_eq!(path, valset::web::FILE);
+                Answer::Read(Ok(self.packs_web.then(Vec::new)))
+            }
             Request::Put { blobs, .. } => {
                 let ids = (0..blobs.len()).map(|nth| BlobId::Sha256([nth as u8; 32]));
                 Answer::Put(Ok(ids.collect()))
@@ -1208,6 +1222,39 @@ fn what_is_set_up_follows_what_the_chain_runs() {
     assert!(!chain.placed.contains(&"crosspond".to_owned()));
     assert_eq!(chain.agents.len(), 1 + super::team::names().len());
     assert!(chain.catalog.is_none());
+}
+
+#[test]
+fn the_packs_web_app_is_voted_in_once_and_a_pack_without_one_leaves_the_node_its_own() {
+    let fake = Fake {
+        packs_web: true,
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let served = valset::web::Web {
+        archive: BlobId::Sha256([0; 32]),
+        before: None,
+    };
+    assert_eq!(fake.chain.borrow().web, Some(served));
+    assert_eq!(ops(&fake, "blobs"), ["blobs Taken"]);
+    let listed = |fake: &Fake| -> Vec<String> {
+        let shown = fake.shown.borrow();
+        shown[0]
+            .parts
+            .iter()
+            .map(|part| part.title.clone())
+            .collect()
+    };
+    let with_a_page = listed(&fake);
+    let frames = *fake.frames.borrow();
+    fake.sent.borrow_mut().clear();
+    run(&fake, resume(Action::Continue)).unwrap();
+    assert!(ops(&fake, "valset").is_empty());
+    let bare = Fake::default();
+    run(&bare, new()).unwrap();
+    assert_eq!(bare.chain.borrow().web, None);
+    assert_eq!(listed(&bare), with_a_page, "the page is no line of its own");
+    assert_eq!(*bare.frames.borrow(), frames, "nor a frame of its own");
 }
 
 #[test]

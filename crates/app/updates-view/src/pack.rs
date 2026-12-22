@@ -3,6 +3,7 @@
 //! them to land at one block (README).
 use std::collections::{BTreeMap, BTreeSet};
 
+use abi::BlobId;
 use program::schema::{CALLS_SECTION, SECTION, judge};
 use programs_contract::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Undone, VOTE_FLOOR, Way, Whose};
@@ -11,6 +12,8 @@ use valset_contract::Motion;
 use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
 use view::methods::{BlobSection, OpCatalogPut, SectionAsk};
 use view::prelude::*;
+
+use crate::web_app;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Runs {
@@ -54,6 +57,7 @@ pub struct Pack {
     pub needed: u64,
     pub voices: Vec<Vec<u8>>,
     pub bulks: bool,
+    pub web_voters: Vec<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,22 +94,40 @@ pub enum Next {
     NotYours(Vec<String>),
     NeedsBulk(usize),
     Votes(u64),
-    Send { steps: Vec<(Op, Way)>, at: u64 },
+    WebAppVoted,
+    VoteWebApp(BlobId),
+    Send {
+        steps: Vec<(Op, Way)>,
+        at: u64,
+        web: Option<BlobId>,
+    },
 }
 
-fn all_by_the_vote_one_needs(set: &mut BTreeMap<usize, Whose>) {
-    let needs_the_vote = set.values().any(|whose| *whose == Whose::By(Way::Vote));
+impl Next {
+    pub fn sends(&self) -> Vec<&str> {
+        let (steps, web) = match self {
+            Next::Send { steps, web, .. } => (steps.as_slice(), web.is_some()),
+            Next::VoteWebApp(_) => (&[][..], true),
+            _ => (&[][..], false),
+        };
+        let apps = steps.iter().filter_map(|(op, _)| app_of(op));
+        apps.chain(web.then_some(web_app::ID)).collect()
+    }
+}
+
+fn all_by_the_vote_one_needs(changes: Vec<&mut Whose>) {
+    let needs_the_vote = changes.iter().any(|whose| **whose == Whose::By(Way::Vote));
     if !needs_the_vote {
         return;
     }
-    for whose in set.values_mut() {
+    for whose in changes {
         if matches!(whose, Whose::By(_)) {
             *whose = Whose::By(Way::Vote);
         }
     }
 }
 
-pub fn app_of(op: &Op) -> Option<&str> {
+fn app_of(op: &Op) -> Option<&str> {
     match op {
         Op::ScheduleOver { scheduled, .. } => Some(scheduled.change.program()),
         Op::Cancel { program, .. } => Some(program),
@@ -158,6 +180,11 @@ impl Pack {
         Some(gathering.voters.len() as u64)
     }
 
+    pub fn web_votes(&self) -> Option<u64> {
+        let votes = self.web_voters.len() as u64;
+        (votes > 0).then_some(votes)
+    }
+
     fn gathers(&self, app: &Offered) -> Option<&Gathering> {
         self.gathering
             .iter()
@@ -165,6 +192,14 @@ impl Pack {
             .filter(|gathering| gathering.at > self.height)
             .filter_map(|gathering| self.votes_for(app, gathering.at))
             .max_by_key(|gathering| (gathering.voters.len(), gathering.at))
+    }
+
+    fn voters(&self, app: &Offered) -> Option<&[Vec<u8>]> {
+        if web_app::is(app) {
+            return Some(self.web_voters.as_slice()).filter(|voters| !voters.is_empty());
+        }
+        let gathering = self.gathers(app)?;
+        Some(&gathering.voters)
     }
 
     pub fn stands(&self, id: &str) -> Stands {
@@ -181,9 +216,9 @@ impl Pack {
         if !self.differs(app) {
             return Stands::Same;
         }
-        match self.gathers(app) {
-            Some(gathering) => Stands::Gathering {
-                votes: gathering.voters.len() as u64,
+        match self.voters(app) {
+            Some(voters) => Stands::Gathering {
+                votes: voters.len() as u64,
                 needed: self.needed,
             },
             None => Stands::Differs,
@@ -343,6 +378,7 @@ impl Pack {
         let runs = self
             .runs
             .iter()
+            .filter(|(id, _)| *id != web_app::ID)
             .map(|(id, runs)| (id.clone(), runs.code.clone()));
         let landing = others
             .into_iter()
@@ -360,8 +396,8 @@ impl Pack {
     }
 
     pub fn voted(&self, app: &Offered) -> bool {
-        self.gathers(app)
-            .is_some_and(|gathering| self.have_my_votes(&gathering.voters))
+        self.voters(app)
+            .is_some_and(|voters| self.have_my_votes(voters))
     }
 
     pub fn ways(&self, checked: &Checked) -> Vec<(&Offered, Whose)> {
@@ -374,9 +410,20 @@ impl Pack {
     }
 
     pub fn next(&self, checked: &Checked) -> Next {
-        let left = self.ways(checked);
+        let left = self.ways(checked).into_iter();
+        let (web, left): (Vec<_>, Vec<_>) = left.partition(|(app, _)| web_app::is(app));
+        let web = web.first();
+        let web_vote = web.and_then(|(app, whose)| match whose {
+            Whose::By(_) if !self.voted(app) => schedule_view::code_of(&app.code),
+            _ => None,
+        });
         let Some(&(_, first)) = left.first() else {
-            return Next::Nothing;
+            return match (web, web_vote) {
+                (_, Some(archive)) => Next::VoteWebApp(archive),
+                (Some((_, Whose::By(_))), None) => Next::WebAppVoted,
+                (Some((app, _)), None) => Next::NotYours(vec![app.id.clone()]),
+                (None, None) => Next::Nothing,
+            };
         };
         let others: Vec<String> = left
             .iter()
@@ -401,13 +448,14 @@ impl Pack {
                 .is_some_and(|gathering| self.have_my_votes(&gathering.voters))
         };
         if apps.iter().all(has_my_votes) {
-            return Next::Votes(at);
+            return web_vote.map_or(Next::Votes(at), Next::VoteWebApp);
         }
         let steps = apps
             .into_iter()
             .filter_map(|app| self.op(app, at, way).map(|op| (op, way)))
             .collect();
-        Next::Send { steps, at }
+        let web = web_vote.filter(|_| self.bulks);
+        Next::Send { steps, at, web }
     }
 
     pub fn whole(&self, steps: &[(Op, Way)]) -> updates_contract::Op {
@@ -569,7 +617,8 @@ pub async fn check(
         whole.found.is_empty() && names_something_new && pack.another_programs_judges();
     let (goes, after_programs) = match programs_goes_first {
         true => {
-            let first = [programs_contract::PROGRAM.to_owned()];
+            let web = asked.iter().filter(|id| *id == web_app::ID).cloned();
+            let first: Vec<String> = web.chain([programs_contract::PROGRAM.to_owned()]).collect();
             let first = together(&mut codes, reader, pack, &first).await?;
             let after = whole
                 .apps
@@ -621,10 +670,18 @@ async fn together(
         for at in joining {
             let app = &pack.offered[at];
             let publishes = matches!(pack.change(app), Some(Change::Publish { .. }));
-            let whose = schedule_view::whose(codes.host, reader, voice, &app.id, publishes).await?;
+            let whose = match web_app::is(app) {
+                true if voice => Whose::By(Way::Vote),
+                true => Whose::NotYours,
+                false => {
+                    schedule_view::whose(codes.host, reader, voice, &app.id, publishes).await?
+                }
+            };
             set.insert(at, whose);
         }
-        all_by_the_vote_one_needs(&mut set);
+        let changes = set.iter_mut();
+        let changes = changes.filter(|(at, _)| !web_app::is(&pack.offered[**at]));
+        all_by_the_vote_one_needs(changes.map(|(_, whose)| whose).collect());
         found = judged(codes, pack, &set).await;
         joining = pack.joining(&set, &found);
     }
@@ -732,8 +789,16 @@ pub async fn read(
     reader: &Reader,
     height: u64,
     offered: Vec<Offered>,
-    runs: BTreeMap<String, Runs>,
+    mut runs: BTreeMap<String, Runs>,
 ) -> Result<Pack, Error> {
+    let web = offered.iter().find(|app| web_app::is(app));
+    let served = match web {
+        Some(_) => web_app::served(host).await?,
+        None => None,
+    };
+    let votable = web.filter(|_| served.is_some());
+    let archive = votable.and_then(|app| schedule_view::code_of(&app.code));
+    runs.extend(served.map(|served| (web_app::ID.to_owned(), served)));
     let roles = host.query(programs_contract::ask::Roles).await?;
     let pending = host
         .query_all(|after| programs_contract::ask::Scheduled {
@@ -759,7 +824,8 @@ pub async fn read(
         needed,
         gathering,
         cancelling,
-    } = votes(host).await?;
+        web_voters,
+    } = votes(host, archive).await?;
     Ok(Pack {
         height,
         offered,
@@ -774,6 +840,7 @@ pub async fn read(
         needed,
         voices: schedule_view::voices(host, reader).await?,
         bulks: schedule_view::bulks(host, height).await?,
+        web_voters,
     })
 }
 
@@ -782,9 +849,10 @@ struct Votes {
     needed: u64,
     gathering: Vec<Gathering>,
     cancelling: Vec<Cancelling>,
+    web_voters: Vec<Vec<u8>>,
 }
 
-async fn votes(host: &Host) -> Result<Votes, Error> {
+async fn votes(host: &Host, web: Option<BlobId>) -> Result<Votes, Error> {
     let mut votes = Votes::default();
     let mut after = None;
     loop {
@@ -792,10 +860,13 @@ async fn votes(host: &Host) -> Result<Votes, Error> {
             after,
             ..valset_contract::PageRequest::every()
         };
-        let (needed, page) = host.query(valset_contract::ask::Motions { page }).await?;
+        let (needed, page) = match web {
+            Some(_) => host.query(valset_contract::ask::Ballots { page }).await?,
+            None => host.query(valset_contract::ask::Motions { page }).await?,
+        };
         votes.needed = needed;
         for pending in page.items {
-            votes.add(pending);
+            votes.add(pending, web);
         }
         match page.next {
             Some(next) => after = Some(next),
@@ -805,9 +876,14 @@ async fn votes(host: &Host) -> Result<Votes, Error> {
 }
 
 impl Votes {
-    fn add(&mut self, pending: valset_contract::Pending) {
-        let Motion::Role { role, op } = pending.motion else {
-            return;
+    fn add(&mut self, pending: valset_contract::Pending, web: Option<BlobId>) {
+        let (role, op) = match pending.motion {
+            Motion::Role { role, op } => (role, op),
+            Motion::Web { archive } if Some(archive) == web => {
+                self.web_voters = pending.voters;
+                return;
+            }
+            _ => return,
         };
         if role != abi::role::PROGRAMS {
             return;

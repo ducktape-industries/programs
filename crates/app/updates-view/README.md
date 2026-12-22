@@ -98,6 +98,26 @@ already set, so uneven votes cannot start again elsewhere, and the last two may 
 Votes for a block that has passed count for nothing, so the page reads the network again as each
 block it waits on passes (`chain.heads`) and offers those apps again.
 
+### The web app
+
+The pack also holds the web app, which the page lists with the apps, checks and updates by the same
+presses. The node lists what its pack holds with each blob's kind (`chain.pack`), and the page takes
+the one of kind `web` (valset `web::KIND`) and passes over every kind it does not know. It is an
+update waiting where the archive the network serves (valset `Web`) is another, or where the network
+has voted for none.
+
+Only the validators' vote puts it up (valset `Vote(Web)`), so it is the reader's where the reader has
+a voice. No app needs it and it needs none, so it neither draws an app into the vote nor holds one
+back: whether apps can go together is asked of the apps alone, and its vote goes beside them where the
+reader has a voice and the network runs bulks, or by a press of its own after them. It names no block:
+it goes up as soon as the vote passes, and the apps land at theirs. An open page works with programs
+older than itself, as an app does. Votes for it stand until it goes up, so it waits for no block where
+every vote starts level.
+
+An app or a node too old to say what a pack holds, and a valset too old to know this vote, list no
+web app, and the rest updates as it did. On such a network the first update brings the new valset, and
+the web app is the next one waiting.
+
 ## From release's channels
 
 Each subject's newest arrival (release `Latest`) whose code is not the live code is an update, with

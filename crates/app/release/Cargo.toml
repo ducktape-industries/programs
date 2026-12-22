@@ -18,6 +18,7 @@ protocol = { path = "../../sdk/protocol" }
 release-protocol = { path = "../../protocols/release" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
+valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
 programs = { path = "../../system/programs" }

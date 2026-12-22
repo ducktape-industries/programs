@@ -1,6 +1,6 @@
 # release
 
-A network publishes prebuilt program, view and core releases in named channels, and the networks
+A network publishes prebuilt program, view, core and web app releases in named channels, and the networks
 that follow a channel take each release and apply it themselves. Only metadata travels as
 release's ops; the bytes a release names cross a link once, when the following network asks for
 them, by crosspond's `Offer` and `Request`. release fills the protocol role `crosspond/release`
@@ -10,16 +10,19 @@ carrying blobs").
 ## Publishing
 
 `Publish { channel, what, note, source, tag }` makes a release the channel's newest of its
-subject: `program:<name>`, `view:<name>` or `core`. A program or view release names code this
+subject: `program:<name>`, `view:<name>`, `core` or `web`. A program or view release names code this
 network holds as a `program` blob at the length given; `params` says whether the publisher's own
 Set of it changed the program's params. A core release names each platform's node and halo
-binaries. release holds each blob it publishes until a newer release of the same subject replaces
+binaries, and a web release the archive of the web app a network's nodes serve, a blob of kind
+`web`: one of another kind is refused here, since no network's vote would take it. release holds each blob it publishes until a newer release of the same subject replaces
 it, and offers it to each following link for as long as it holds it.
 
 Each release is told to every following link a page (`crosspond_contract::MAX_PAGE` links) a block:
 `Send { channel, n }` offers the bytes and sends `Released` for release's own account, then books
 the next page through the scheduler. A link that begins to follow gets the channel's newest
-release of each subject the same way (`CatchUp`).
+release of each subject the same way (`CatchUp`). A link that speaks only a version of the protocol
+from before a kind of release existed is passed over for a release of that kind, and told it when it
+follows again speaking a newer one.
 
 ## Following
 
@@ -45,7 +48,7 @@ stateDiagram-v2
     Withdrawn --> Requesting: Go
     Held --> Scheduled: programs took the Set
     Held --> SetRefused: programs refused it
-    Held --> ReadyToSet: auto off and no go, params changed, or core
+    Held --> ReadyToSet: auto off and no go, params changed, or core or web
     Held --> Review: it breaks the live code's interface or meets a callee's otherwise
     Review --> Scheduled: Go
     Review --> Superseded
@@ -58,8 +61,8 @@ stateDiagram-v2
 - A subject takes its releases from one followed channel, the first that sends one; another
   channel's release of it is answered `NotSource` until `Source` names that channel or the source
   channel is unfollowed.
-- Code that already runs, or a release whose code is already being fetched or applied, is
-  answered `AlreadyHave`.
+- Code that already runs, the web app the network serves already (valset's `Web`), or a release
+  whose code is already being fetched or applied, is answered `AlreadyHave`.
 - Every program release, once held, is judged before anything else, with the program SDK's
   `program::schema::diff`, the comparisons the deploy schema check makes:
   - against the program's live code: release reads the `ducktape.schema` section of both, and a
@@ -78,8 +81,8 @@ stateDiagram-v2
   A held release, or one whose interfaces could not be read, ends `Review { why, over }` (`over`
   the live code it was judged against) and rings the ring account, so naming an agent as the ring
   account has an agent review it. Its account's `Go` is the review's answer: it Sets the release as
-  it is over `over`, so code that moved since ends `SetRefused` rather than land unjudged. A view
-  or core release has no interface of its own and is not compared.
+  it is over `over`, so code that moved since ends `SetRefused` rather than land unjudged. A view,
+  core or web release has no interface of its own and is not compared.
 - With `auto` on, or once the ring account said `Go`, a program release whose publisher kept params is Set over the live code with
   the live params kept byte for byte (`ScheduleOverIn`, `NOTICE` blocks ahead, expecting the live
   code), and a view release is `SetView`, each only for a name whose holder lists release's own
@@ -87,9 +90,11 @@ stateDiagram-v2
   takes a Set only from a name's holder. An arrival whose Set is in flight (`Held`) is not
   superseded: programs' answer ends it. A release whose publisher changed params, a name whose
   holder does not list release, every core
-  release, and every release with `auto` off that nobody said `Go` to end `ReadyToSet` for the ring account to apply: a
+  and web release, and every release with `auto` off that nobody said `Go` to end `ReadyToSet` for the ring account to apply: a
   Set, or for core the validators' vote on valset's `Motion::Core` naming the arrival's
-  platforms and protocol version (valset README, Protocol decisions).
+  platforms and protocol version (valset README, Protocol decisions), and for web the vote on
+  `Motion::Web` naming its archive (valset README, The web app), whatever `auto` says: the page runs
+  with the keys of whoever opens it.
 - release retries nothing. Each state the ring account must act on rings it through the
   notifications role, as object `arrival/<n>`: `Announced`, `Failed`, `SetRefused` and `Review` ring,
   `ReadyToSet` alerts, and `Scheduled` is present.
@@ -102,7 +107,7 @@ stateDiagram-v2
 ## Who may call each op
 
 - `Publish`: the validators' vote, or for a program or view the account holding its name
-  (programs `Owner`); for core, the account holding release's own name.
+  (programs `Owner`); for core and web, the account holding release's own name.
 - `Follow`, `Unfollow`, `Settings`, `Source`: the validators' vote or the holder of release's name.
 - `Go { arrival }` (apply it: fetch an announced, failed or withdrawn release and Set it as `auto`
   would, or Set one held for review as it is), `Withdraw { arrival }`: the account its channel
@@ -118,6 +123,6 @@ stateDiagram-v2
 `Published` and `Release` read what this network published, `Subscribers` the links following a
 channel, `Follows` the channels followed here, `Sources` where each subject takes its releases
 from, `Arrival` and `Arrivals` what arrived, `Latest { page, asker }` each subject's newest arrival (where the update
-of each program, view or core stands, which the Updates view reads) with whether it waits for a go and
+of each program, view, core or web app stands, which the Updates view reads) with whether it waits for a go and
 whether `asker` gives it: the account its channel rings, or one release's holder lists, and `Notes { codes }` the note of the release that
 carried each code, published here or arrived and held. Every list is a page.

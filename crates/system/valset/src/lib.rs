@@ -5,6 +5,7 @@
 mod program;
 mod rules;
 mod schedule;
+mod serving;
 #[cfg(test)]
 mod tests;
 
@@ -90,6 +91,10 @@ pub fn describe(op: &Op) -> describe::Description {
                         .iter()
                         .map(|platform| field("platform", Value::text(platform.name.clone())))
                         .collect(),
+                ),
+                Motion::Web { archive } => (
+                    "serve this web app".into(),
+                    vec![field("archive", Value::Hash(archive.digest().to_vec()))],
                 ),
                 Motion::Upgrade(change) => (
                     format!("adopt protocol {}", change.next.version),

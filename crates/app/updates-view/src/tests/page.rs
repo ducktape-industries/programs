@@ -9,10 +9,10 @@ use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Sche
 use release::Release;
 use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
-use view::methods::catalog::{CatalogPage, Offered};
+use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainHeads, Head, HostSession, OpCatalogPut, Sectioned, Session,
-    Submit,
+    BlobSection, ChainCatalog, ChainHeads, ChainPack, Head, HostSession, OpCatalogPut, Sectioned,
+    Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -23,6 +23,7 @@ use crate::Updates;
 const CROSSPOND: &str = "ducktape-industries/crosspond";
 const HEIGHT: u64 = 10;
 const LIVE: u8 = 1;
+const WEB: u8 = 21;
 const IDENTITY: u8 = 11;
 const NEW_CROSSPOND: u8 = 12;
 const NEW_PROGRAMS: u8 = 13;
@@ -147,7 +148,18 @@ struct Network {
     programs_rule: Rule,
     runs: Vec<(&'static str, u8)>,
     crosspond_offered: u8,
+    packs_web: bool,
+    serves: Serves,
     touch: bool,
+}
+
+/// What the network's valset says of its web app.
+#[derive(Clone, Copy, Default)]
+enum Serves {
+    #[default]
+    NothingKnown,
+    NoneVoted,
+    Archive(abi::BlobId),
 }
 
 impl Default for Network {
@@ -162,6 +174,8 @@ impl Default for Network {
             programs_rule: |_, _| Ok(()),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
             crosspond_offered: NEW_CROSSPOND,
+            packs_web: false,
+            serves: Serves::default(),
             touch: false,
         }
     }
@@ -173,6 +187,7 @@ struct Chain {
     waiting: Vec<Pending>,
     before_the_frame: Vec<Pending>,
     steps: Vec<Receipt>,
+    serves: Serves,
 }
 
 type Held = Rc<RefCell<Chain>>;
@@ -183,7 +198,7 @@ impl Chain {
             runs: runs.iter().map(|(id, params)| entry(id, *params)).collect(),
             before_the_frame: waiting.clone(),
             waiting,
-            steps: Vec::new(),
+            ..Chain::default()
         }))
     }
 
@@ -214,6 +229,16 @@ impl Chain {
             Err(refusal) => Outcome::Rejected(refusal),
         };
         self.steps.push(enacted(became));
+    }
+
+    fn votes_web(&mut self, archive: abi::BlobId) {
+        self.serves = Serves::Archive(archive);
+        let output = abi::encode(&valset::Voted::Enacted);
+        self.steps.push(receipt(
+            valset::PROGRAM,
+            Outcome::Applied { output },
+            vec![],
+        ));
     }
 
     fn ends_whole(&mut self, changes: Vec<::updates::Named>) -> Result<(), Error> {
@@ -279,6 +304,35 @@ fn catalog(cx: &TestAppContext, crosspond_offered: u8) {
     });
 }
 
+fn pack(cx: &TestAppContext, holds_web: bool) {
+    if !holds_web {
+        cx.host()
+            .refuse::<ChainPack>(refusal::UNKNOWN_REQUEST, "no such method");
+        return;
+    }
+    cx.host().handle::<ChainPack>(|asked| {
+        let held = |name: &str, kind: &str, byte| Packed {
+            name: name.into(),
+            kind: kind.into(),
+            blob: code(byte),
+            len: 12,
+        };
+        Ok(match asked.after {
+            None => PackPage {
+                packed: vec![held("identity", "program", IDENTITY)],
+                next: Some("identity".into()),
+            },
+            Some(_) => PackPage {
+                packed: vec![
+                    held("later", "of no kind known", 1),
+                    held("page", "web", WEB),
+                ],
+                next: None,
+            },
+        })
+    });
+}
+
 fn entry(program: &str, params: u8) -> programs::Entry {
     programs::Entry {
         program: program.into(),
@@ -322,6 +376,7 @@ fn valset_answers(
     voice: bool,
     needed: u64,
     motions: Vec<valset::Pending>,
+    chain: Held,
 ) {
     cx.host().handle::<Asked<Valset>>(move |query| {
         Ok(match query {
@@ -329,14 +384,27 @@ fn valset_answers(
                 true => vec![vec![9; 32]],
                 false => Vec::new(),
             }),
-            valset::Query::Motions { .. } => valset::Reply::Motions {
-                needed,
-                page: PageResponse {
-                    height: HEIGHT,
-                    items: motions.clone(),
-                    next: None,
-                },
+            valset::Query::Web => match chain.borrow().serves {
+                Serves::NothingKnown => {
+                    let why = "valset: Query did not decode";
+                    return Err(Error::new(abi::reason::INVALID_INPUT, why));
+                }
+                Serves::NoneVoted => valset::Reply::Web(None),
+                Serves::Archive(archive) => valset::Reply::Web(Some(valset::web::Web {
+                    archive,
+                    before: None,
+                })),
             },
+            valset::Query::Motions { .. } | valset::Query::Ballots { .. } => {
+                valset::Reply::Motions {
+                    needed,
+                    page: PageResponse {
+                        height: HEIGHT,
+                        items: motions.clone(),
+                        next: None,
+                    },
+                }
+            }
             valset::Query::ProtocolStart => {
                 valset::Reply::ProtocolStart(Some(Start::Created(Founding {
                     genesis: [0; 32],
@@ -374,7 +442,9 @@ fn network(network: Network) -> TestAppContext {
 fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let chain = Chain::running(&network.runs, network.waiting);
+    chain.borrow_mut().serves = network.serves;
     catalog(&cx, network.crosspond_offered);
+    pack(&cx, network.packs_web);
     programs_answer(&cx, network.height, chain.clone());
     valset_answers(
         &cx,
@@ -382,6 +452,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         network.voice,
         network.needed,
         network.motions,
+        chain.clone(),
     );
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     cx.host().handle::<BlobSection>(|ask| {
@@ -396,11 +467,14 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     });
     let (voted, rule) = (chain.clone(), network.programs_rule);
     cx.host().handle::<Submit<Valset>>(move |op| {
-        let valset::Op::Vote(Motion::Role { op, .. }) = op else {
-            panic!("unexpected op: {op:?}");
-        };
-        let op = abi::decode(&op).unwrap();
-        voted.borrow_mut().votes(op, rule);
+        let mut voted = voted.borrow_mut();
+        match op {
+            valset::Op::Vote(Motion::Role { op, .. }) => {
+                voted.votes(abi::decode(&op).unwrap(), rule);
+            }
+            valset::Op::Vote(Motion::Web { archive }) => voted.votes_web(archive),
+            op => panic!("unexpected op: {op:?}"),
+        }
         Ok(view::testing::applied(Vec::new()))
     });
     let ended = chain.clone();
@@ -663,6 +737,136 @@ fn a_set_is_checked_then_updated_by_one_press_and_taken_back_by_one() {
         vec![whole(at), whole(at)]
     );
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
+}
+
+fn voted_web() -> valset::Op {
+    valset::Op::Vote(Motion::Web { archive: blob(WEB) })
+}
+
+#[test]
+fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
+    let mut cx = network(Network {
+        packs_web: true,
+        serves: Serves::Archive(blob(LIVE)),
+        ..Network::default()
+    });
+    reads(
+        &cx,
+        &[
+            "3 differ from this node's pack · you hold a validator vote",
+            "Web app",
+        ],
+    );
+    press(&mut cx, "updates-check-all");
+    reads(
+        &cx,
+        &[
+            "Update 3 apps",
+            "Checked: the new code fits what runs, once these 2 apps update together. The web app goes up as soon as the vote passes.",
+        ],
+    );
+    press(&mut cx, "updates-update");
+    let at = HEIGHT + 2 * NOTICE;
+    let votes = vec![
+        voted(&over("identity", IDENTITY, 5, at)),
+        voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
+        voted_web(),
+    ];
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), votes);
+    assert_eq!(
+        cx.host().requests::<Submit<::updates::Updates>>(),
+        vec![whole(at)]
+    );
+    press(&mut cx, "update-web");
+    reads(&cx, &["Updating", "Up to date", &code(WEB)]);
+}
+
+#[test]
+fn a_network_that_voted_for_no_web_app_writes_its_first_record_by_that_press() {
+    let mut cx = network(Network {
+        packs_web: true,
+        serves: Serves::NoneVoted,
+        ..Network::default()
+    });
+    press(&mut cx, "update-web");
+    assert!(!cx.has_text("Live code"), "{:?}", cx.texts());
+    press(&mut cx, "updates-check");
+    press(&mut cx, "updates-update");
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
+    assert!(
+        cx.host()
+            .requests::<Submit<::updates::Updates>>()
+            .is_empty()
+    );
+    reads(&cx, &["Live code", &code(WEB)]);
+}
+
+#[test]
+fn a_holders_own_updates_do_not_wait_for_the_vote_the_web_app_takes() {
+    let mut cx = network(Network {
+        runs: vec![(CROSSPOND, 6), ("files", 7)],
+        packs_web: true,
+        serves: Serves::NoneVoted,
+        needed: 3,
+        ..Network::default()
+    });
+    press(&mut cx, "updates-check-all");
+    press(&mut cx, "updates-update");
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
+}
+
+#[test]
+fn a_holder_with_no_voice_updates_their_own_and_is_told_only_the_web_app_is_not_theirs() {
+    let mut cx = network(Network {
+        runs: vec![(CROSSPOND, 6), ("files", 7)],
+        packs_web: true,
+        serves: Serves::NoneVoted,
+        voice: false,
+        ..Network::default()
+    });
+    press(&mut cx, "updates-check-all");
+    reads(&cx, &["Update Crosspond"]);
+    press(&mut cx, "updates-update");
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    reads(
+        &cx,
+        &["You cannot update Web app: its holder or the validators' vote does."],
+    );
+    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn without_bulks_the_web_app_waits_for_a_press_of_its_own() {
+    let mut cx = network(Network {
+        runs: vec![(CROSSPOND, 6), ("files", 7)],
+        packs_web: true,
+        serves: Serves::NoneVoted,
+        protocol: 2,
+        ..Network::default()
+    });
+    press(&mut cx, "updates-check-all");
+    press(&mut cx, "updates-update");
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    reads(&cx, &["Update Web app"]);
+    press(&mut cx, "updates-update");
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
+}
+
+#[test]
+fn an_older_app_node_or_valset_lists_no_web_app_and_updates_the_rest() {
+    for (packs_web, serves) in [(false, Serves::NoneVoted), (true, Serves::NothingKnown)] {
+        let cx = network(Network {
+            packs_web,
+            serves,
+            ..Network::default()
+        });
+        assert!(cx.find("update-web").is_none(), "{:?}", cx.texts());
+        reads(&cx, &["Check all · 2"]);
+    }
 }
 
 fn pending(op: &Op, voter: u8) -> valset::Pending {

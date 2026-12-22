@@ -56,3 +56,21 @@ answers it. Nodes and the app take a version's binaries from this record, never 
 outside the chain. A followed network's core release arrives through release
 (`crates/app/release`), which fetches its binaries, and release's ring account asks the
 validators for this vote. `Motions` omits it, as it omits protocol votes.
+
+## The web app
+
+`Web { archive }` puts up the page a person opens in a browser, which every node of the network
+serves under `/app`. The archive is a blob of kind `web` (`web::KIND`) held on this network: a zstd
+tar of the page's files. A motion naming an archive not held here, a blob of another kind, or the
+archive the network serves already is refused before anyone votes. Enacting it keeps the record at
+`web`, the archive and the one before it, and holds both, each on a line of its own
+(`web/<archive>`), letting go of any older one. A vote for the one before goes back to it with no
+bytes to send. `Web` answers the record. Nodes read it as the block that wrote it applies, take the
+archive from the network's blobs and serve it in place of the page they had.
+
+The page runs with the authority of whoever opens it, their keys included, so only this vote puts
+one up. A followed network's web app arrives through release (`crates/app/release`), which fetches
+the archive, and release's ring account asks the validators for the vote; a network that runs no
+release votes for its node's pack's on the Updates page (`crates/app/updates-view`). `web::FILE`
+names the archive in a pack, whose founding procedure casts this vote on a new network. `Motions`
+omits it, as it omits protocol votes; `Ballots` lists it.

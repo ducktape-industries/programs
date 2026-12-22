@@ -121,11 +121,11 @@ fn a_kept_bulk_names_each_change_a_passed_vote_did_not_make() {
     let change = receipt("programs", applied(), vec![]);
     let taken = vec![change.clone(), enacted(applied()), counted()];
     let bulk = receipt("$bulk", applied(), taken);
-    assert_eq!(untaken(&bulk, 3), []);
+    assert_eq!(untaken(&bulk, 3, 4), []);
     let steps = vec![change, enacted(refused()), enacted(applied())];
     let bulk = receipt("$bulk", applied(), steps);
     let why = RoleVote::ChangeRefused(refusal()).message();
-    assert_eq!(untaken(&bulk, 3), [(1, why)]);
+    assert_eq!(untaken(&bulk, 3, 4), [(1, why)]);
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn a_bulk_refused_by_the_step_that_ends_it_names_each_change_not_taken_with_its_
     };
     let refused = RoleVote::ChangeRefused(refusal());
     assert_eq!(
-        untaken(&bulk, 3),
+        untaken(&bulk, 3, 4),
         [(1, refused.message()), (2, counted.message())]
     );
 }
@@ -155,6 +155,6 @@ fn a_bulk_that_stopped_at_a_change_names_that_change_alone() {
     let vote = RoleVote::VoteRefused(refusal()).message();
     for (stopped, why) in [(by_vote, vote), (by_holder, refusal().message)] {
         let bulk = receipt("$bulk", refused(), vec![counted(), stopped]);
-        assert_eq!(untaken(&bulk, 3), [(1, why)]);
+        assert_eq!(untaken(&bulk, 3, 4), [(1, why)]);
     }
 }

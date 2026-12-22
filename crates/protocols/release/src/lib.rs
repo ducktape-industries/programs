@@ -74,6 +74,8 @@ pub enum What {
         protocol: u64,
         platforms: Vec<Platform>,
     } = 2,
+    /// The web app a network's nodes serve: its archive, a blob of kind web.
+    Web { code: Code } = 3,
 }
 
 /// A blob by its sha256 id and length.
@@ -125,12 +127,15 @@ impl What {
             What::Program { name, .. } => program_subject(name),
             What::View { name, .. } => format!("view:{name}"),
             What::Core { .. } => "core".to_owned(),
+            What::Web { .. } => "web".to_owned(),
         }
     }
 
     pub fn blobs(&self) -> Vec<Code> {
         match self {
-            What::Program { code, .. } | What::View { code, .. } => vec![code.clone()],
+            What::Program { code, .. } | What::View { code, .. } | What::Web { code } => {
+                vec![code.clone()]
+            }
             What::Core { platforms, .. } => platforms
                 .iter()
                 .flat_map(|platform| [platform.node.clone(), platform.halo.clone()])

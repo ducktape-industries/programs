@@ -1,17 +1,17 @@
 //! How Updates reads on screen: on a desktop the shelf (check or update all, the apps that differ,
 //! the rest) beside the picked app; on a phone the shelf on its page and each app on one of its own.
-use programs_contract::Op;
 use schedule_view::{Way, Whose};
 use view::design::{Kind, Ladder, Nav, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::channel::{self, Channels, Update};
-use crate::pack::{Checked, Next, Pack, Stands, app_of};
-use crate::{Busy, Shelf, Updates};
+use crate::pack::{Checked, Next, Pack, Stands};
+use crate::{Busy, Shelf, Updates, web_app};
 
 const BEFORE_THE_CHECK: &str = "Checking brings the new code onto the network and reads whether it fits what runs. Nothing changes until you update.";
 const NOT_YOURS: &str = "Updates are applied by the account the release channel tells, or by whoever holds release's name.";
+const WEB_APP_GOES_UP: &str = "The web app goes up as soon as the vote passes.";
 const FOLLOWS_NOTHING: &str =
     "This network follows no release channel, so nothing arrives until it does.";
 
@@ -328,7 +328,8 @@ fn together(pack: &Pack, shelf: &Shelf, checked: &Checked, app: &str) -> Vec<(St
         .filter(|(id, _)| id != app)
         .filter_map(|(id, _)| pack.offer(id))
         .map(|offer| {
-            let live = match pack.runs.get(&offer.id) {
+            let runs = pack.runs.get(&offer.id);
+            let live = match runs.filter(|runs| !runs.code.is_empty()) {
                 Some(runs) => code(&runs.code),
                 None => div().child("not running yet"),
             };
@@ -363,21 +364,17 @@ fn who(pack: &Pack, shelf: &Shelf, checked: &Checked) -> Vec<(&'static str, Stri
     .collect()
 }
 
-fn sends(steps: &[(Op, Way)]) -> Vec<&str> {
-    steps.iter().filter_map(|(op, _)| app_of(op)).collect()
-}
-
 fn stands_words(pack: &Pack, app: &str, next: &Next) -> String {
     let counted = |votes: u64| {
         let needed = many(pack.needed as usize, "vote", "votes");
         format!("{} of {needed}, more needed", design::grouped(votes))
     };
-    let sent_to = match next {
-        Next::Send { steps, at } if sends(steps).contains(&app) => Some(*at),
-        _ => None,
-    };
-    if let Some(at) = sent_to {
-        let votes = pack.votes_at(app, at);
+    let goes_next = next.sends().contains(&app);
+    if goes_next {
+        let votes = match next {
+            Next::Send { at, .. } if app != web_app::ID => pack.votes_at(app, *at),
+            _ => pack.web_votes(),
+        };
         return votes.map_or_else(|| "next".to_owned(), counted);
     }
     match pack.stands(app) {
@@ -512,7 +509,7 @@ fn next_words(shelf: &Shelf, started: bool, next: &Next) -> Option<String> {
             design::grouped(left as u64)
         ),
     };
-    Some(match next {
+    let words = match next {
         Next::Nothing => return None,
         Next::NotYours(apps) => {
             let names: Vec<&str> = apps.iter().map(|app| title(shelf, app)).collect();
@@ -530,11 +527,20 @@ fn next_words(shelf: &Shelf, started: bool, next: &Next) -> Option<String> {
             "Your votes are in. Other validators vote by updating the same apps here before block {}.",
             design::grouped(*at)
         ),
+        Next::WebAppVoted => {
+            "Your vote is in. The web app goes up once enough other validators update it here."
+                .to_owned()
+        }
+        Next::VoteWebApp(_) => WEB_APP_GOES_UP.to_owned(),
         Next::Send { at, .. } if started => format!(
             "What is left lands together at block {}.",
             design::grouped(*at)
         ),
         Next::Send { steps, .. } => checked(steps.len()),
+    };
+    Some(match next {
+        Next::Send { web: Some(_), .. } => format!("{words} {WEB_APP_GOES_UP}"),
+        _ => words,
     })
 }
 
@@ -568,7 +574,7 @@ fn acts(
     let takes_back = started && !pack.take_back(&view.reader).is_empty();
     let words = next_words(shelf, started, next);
     section = section.children(words.map(|words| match next {
-        Next::NeedsBulk(_) | Next::Votes(_) => warning(words, ladder, theme),
+        Next::NeedsBulk(_) | Next::Votes(_) | Next::WebAppVoted => warning(words, ladder, theme),
         _ => design::quiet(words, theme),
     }));
     let after_programs = judged.and_then(|checked| after_programs_words(shelf, checked));
@@ -588,12 +594,10 @@ fn acts(
             .busy(view.busy == Some(Busy::Checking));
         verbs = verbs.child(verb);
     }
-    if let Next::Send { steps, .. } = next {
-        let first = sends(steps)
-            .first()
-            .map_or(app, |first| title(shelf, first));
-        let label = match steps.len() {
-            1 => format!("Update {first}"),
+    let sends = next.sends();
+    if let Some(first) = sends.first() {
+        let label = match sends.len() {
+            1 => format!("Update {}", title(shelf, first)),
             many => format!("Update {} apps", design::grouped(many as u64)),
         };
         let pressed = cx.listener(|view: &mut Updates, _: &ClickEvent, _, cx| view.update(cx));
@@ -615,9 +619,9 @@ fn acts(
 
 fn facts(shelf: &Shelf, app: &str, ladder: &Ladder, theme: &Theme) -> Div {
     let fact = |label: &'static str, words: String| design::fact(label, words, ladder, theme);
-    let live = shelf
-        .runs()
-        .get(app)
+    let runs = shelf.runs().get(app);
+    let live = runs
+        .filter(|runs| !runs.code.is_empty())
         .map(|runs| design::fact("Live code", code(&runs.code), ladder, theme));
     let facts = div().flex().flex_col().children(live);
     match shelf {

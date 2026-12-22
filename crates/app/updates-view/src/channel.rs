@@ -104,7 +104,7 @@ fn released_code(what: &release_contract::What) -> Option<(String, String)> {
     let (name, code) = match what {
         release_contract::What::Program { name, code, .. } => (name, code),
         release_contract::What::View { name, code } => (name, code),
-        release_contract::What::Core { .. } => return None,
+        release_contract::What::Core { .. } | release_contract::What::Web { .. } => return None,
     };
     Some((name.clone(), schedule_view::code_id(&code.blob)))
 }

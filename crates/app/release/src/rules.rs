@@ -11,6 +11,7 @@ use programs_contract::{Change, Entry, NOTICE, View};
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What, program_subject};
 use store::{PageRequest, PageResponse};
+use valset_contract::web;
 
 use crate::state::{
     ARRIVALS, CAUGHT_UP_TO, FOLLOWS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING,
@@ -168,6 +169,10 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
             programs_contract::held_code(ctx, code.blob)?;
         }
         What::Core { .. } => release_holder(ctx, &publishes)?,
+        What::Web { code } => {
+            release_holder(ctx, &publishes)?;
+            web::held_archive(ctx, code.blob)?;
+        }
     }
     for code in what.blobs() {
         held_at_length(ctx, &code)?;
@@ -252,6 +257,11 @@ fn offer_and_tell(
     published: &Published,
     account: AccountNumber,
 ) -> Result<(), Error> {
+    let told = release_protocol::Op::Released(published.released.clone());
+    let unread_there = protocol::untold::<release_protocol::Release>(ctx, link, &told)?;
+    if unread_there.is_some() {
+        return Ok(());
+    }
     let crosspond = crosspond(ctx)?;
     let offered = published
         .released
@@ -269,7 +279,6 @@ fn offer_and_tell(
     if let Some(replaced) = published.replaced {
         withdraw_replaced(ctx, link, &published.released, replaced)?;
     }
-    let told = release_protocol::Op::Released(published.released.clone());
     release_protocol::send(ctx, link, &told, account, None)?;
     Ok(())
 }
@@ -543,6 +552,15 @@ fn live_view(ctx: &QueryCtx, name: &str) -> Result<Option<View>, Error> {
     }
 }
 
+fn served_web(ctx: &QueryCtx) -> Result<Option<crate::BlobId>, Error> {
+    use valset_contract::{Query, Reply};
+    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    match ctx.query::<Query, Reply>(&valset, &Query::Web)? {
+        Reply::Web(served) => Ok(served.map(|web| web.archive)),
+        other => Err(unexpected_reply(&valset, "Web", &other)),
+    }
+}
+
 enum Live {
     NotRunning,
     Runs(Option<crate::BlobId>),
@@ -559,6 +577,7 @@ fn live(ctx: &QueryCtx, what: &What) -> Result<Live, Error> {
             None => Live::NotRunning,
         }),
         What::Core { .. } => Ok(Live::Runs(None)),
+        What::Web { .. } => Ok(Live::Runs(served_web(ctx)?)),
     }
 }
 

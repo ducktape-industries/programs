@@ -423,6 +423,12 @@ fn every_motion_reads_in_words() {
             "Close the door: enrolling takes an invite",
         ),
         (
+            Motion::Web {
+                archive: abi::BlobId::Sha256([0xcd; 32]),
+            },
+            "Serve web app sha256:cdcdcdcd…cdcd to everyone who opens the network in a browser",
+        ),
+        (
             Motion::Role {
                 role: abi::role::PROGRAMS.into(),
                 op: abi::encode(&programs::Op::Cancel {

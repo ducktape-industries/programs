@@ -41,8 +41,31 @@ pub struct Offered {
     pub params: Vec<u8>,
 }
 
-/// The code of the apps a view adds, each as the catalog offered it (`Offered::code`, `code_len`),
-/// which the host puts from the node's archive; answered once the blobs program holds it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct PackPage {
+    pub packed: Vec<Packed>,
+    pub next: Option<String>,
+}
+
+/// One blob the node's pack holds, by the pack's name for it, under the kind a network keeps it as;
+/// `blob` is its id as `blob.get` names one, `len` its framed length.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Packed {
+    pub name: String,
+    pub kind: String,
+    pub blob: String,
+    pub len: u64,
+}
+
+/// What a view puts of the node's pack, each as the catalog offered it (`Offered::code`, `code_len`)
+/// or the pack listed it (`Packed::blob`, `len`), which the host puts from the node's archive under
+/// the kind the pack gives it; answered once the blobs program holds it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
 )]

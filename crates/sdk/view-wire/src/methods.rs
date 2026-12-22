@@ -2421,6 +2421,9 @@ methods! {
     ChainTraffic, "chain.traffic", traffic::Ask, traffic::Page;
     /// `chain.catalog`: a page of the apps the connected node's catalog offers.
     ChainCatalog, "chain.catalog", catalog::CatalogAsk, catalog::CatalogPage;
+    /// `chain.pack`: a page of every blob the connected node's pack holds, each with its kind, of
+    /// which `op.catalog_put` puts any; `unknown_request` before.
+    ChainPack, "chain.pack", catalog::CatalogAsk, catalog::PackPage;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
     SoundPlay, "sound.play", SaveFile, ();

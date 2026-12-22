@@ -1,11 +1,12 @@
 //! After genesis, on the network: the founder's account, the validator vote its node holds for it,
-//! and the halo programs placed on the node, which the founder lets the network place on and allows
-//! the grants they need.
+//! the web app the network serves, and the halo programs placed on the node, which the founder lets
+//! the network place on and allows the grants they need.
 
+use abi::founding::Blob;
 use crosspond_contract as crosspond;
 use halo_contract as halo;
 use identity_contract::{self as identity, PageRequest};
-use valset_contract as valset;
+use valset_contract::{self as valset, web};
 
 use super::call::{self, Batch};
 use super::{Runs, catalog};
@@ -14,6 +15,7 @@ use crate::port::{Port, Refused};
 pub const IDENTITY: &str = identity::PROGRAM;
 const VALSET: &str = valset::PROGRAM;
 pub const HALO: &str = halo::PROGRAM;
+const BLOBS: &str = "blobs";
 const VOTER: &str = "validator";
 const NODE_KEY: &str = "node";
 const PAGE: u64 = 100;
@@ -119,6 +121,7 @@ pub async fn start(
     .filter_map(|(runs, program)| runs.then_some(program))
     .collect();
     let mut votes = place(port, node, &hosted, &mut batch).await?;
+    votes.extend(serve(port, &mut batch).await?);
     if runs.crosspond {
         votes.extend(link(port, node, &mut batch).await?);
     }
@@ -176,6 +179,28 @@ fn voted<O: borsh::BorshSerialize>(batch: &mut Batch, role: &str, op: &O, about:
     };
     let step = batch.add(VALSET, &valset::Op::Vote(motion));
     Vote { step, about }
+}
+
+async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refused> {
+    if call::asked(port, VALSET, valset::ask::Web).await?.is_some() {
+        return Ok(None);
+    }
+    if !call::packed(port, web::FILE).await? {
+        return Ok(None);
+    }
+    let packed = vec![Blob::Pack(web::FILE.to_owned())];
+    let put = call::put(port, web::KIND, packed).await?;
+    let [archive] = put[..] else {
+        return Err("The node put another number of blobs than the pack's one web app.".to_owned());
+    };
+    let up = valset::Op::Vote(valset::Motion::Web { archive });
+    let step = batch.add(VALSET, &up);
+    let taken = blob::contract::Op::Taken {
+        blobs: vec![archive],
+    };
+    batch.add(BLOBS, &taken);
+    let about = "serve the pack's web app".to_owned();
+    Ok(Some(Vote { step, about }))
 }
 
 async fn place(

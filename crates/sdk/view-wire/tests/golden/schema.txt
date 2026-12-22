@@ -9,6 +9,7 @@ chain.catalog None CatalogAsk -> CatalogPage
 chain.facts None FactsAsk -> FactsPage
 chain.heads None () -> Head
 chain.network None () -> NetworkStatus
+chain.pack None CatalogAsk -> PackPage
 chain.slow_blocks None SlowBlocksAsk -> SlowBlocksPage
 chain.status None () -> NodeStatus
 chain.storage None StorageAsk -> StoragePage
@@ -442,6 +443,8 @@ Option<u64> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "u6
 Outcome = Enum { tag_width: 1, variants: [(0, "Applied", "Outcome__Applied"), (1, "Rejected", "Outcome__Rejected")] }
 Outcome__Applied = Struct { fields: NamedFields([("output", "Vec<u8>")]) }
 Outcome__Rejected = Struct { fields: UnnamedFields(["Error"]) }
+PackPage = Struct { fields: NamedFields([("packed", "Vec<Packed>"), ("next", "Option<String>")]) }
+Packed = Struct { fields: NamedFields([("name", "String"), ("kind", "String"), ("blob", "String"), ("len", "u64")]) }
 Page = Struct { fields: NamedFields([("node_key", "Vec<u8>"), ("observed_at_ms", "u64"), ("node_started_at_ms", "u64"), ("node_started_at_height", "u64"), ("tip_height", "u64"), ("halo", "HaloPage"), ("peers", "PeerPage"), ("blobs", "BlobTransfers"), ("http", "HttpCounts"), ("egress", "EgressPage")]) }
 PartRead = Struct { fields: NamedFields([("read_to", "Option<u64>"), ("display_after", "Option<u64>"), ("unread_notices", "u32")]) }
 Pasted = Struct { fields: NamedFields([("files", "Vec<Picked>"), ("text", "String")]) }
@@ -611,6 +614,7 @@ Vec<NoticeAnswer> = Sequence { length_width: 4, length_range: 0..=4294967295, el
 Vec<NoticeCount> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeCount" }
 Vec<Offered> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Offered" }
 Vec<Option<Shows>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Option<Shows>" }
+Vec<Packed> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Packed" }
 Vec<PartRead> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PartRead" }
 Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Peer" }
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }

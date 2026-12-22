@@ -3917,6 +3917,7 @@ name = "founding-procedure"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
+ "blob 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
  "borsh",
  "borsh-json",
  "chat",
@@ -8323,6 +8324,7 @@ dependencies = [
  "release-protocol",
  "scheduler-contract",
  "store 0.1.0",
+ "valset-contract",
 ]
 
 [[package]]

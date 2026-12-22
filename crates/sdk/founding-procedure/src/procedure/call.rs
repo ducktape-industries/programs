@@ -147,6 +147,18 @@ pub async fn put(port: &impl Port, kind: &str, blobs: Vec<Blob>) -> Result<Vec<B
     }
 }
 
+pub async fn packed(port: &impl Port, path: &str) -> Result<bool, Refused> {
+    let request = Request::Read {
+        path: path.to_owned(),
+        offset: 0,
+        len: 0,
+    };
+    match port.call(request).await {
+        Answer::Read(read) => read.map(|held| held.is_some()),
+        other => Err(unexpected("whether the pack holds a file", &other)),
+    }
+}
+
 pub async fn node_consent(
     port: &impl Port,
     account: u64,

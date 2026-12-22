@@ -1,12 +1,14 @@
 //! The validators program's interface: its members and queries, its ops and votes.
 pub mod protocol;
 pub mod tools;
+pub mod web;
 
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, MAX_MEMBERS, Member, QueryPolicy};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use protocol::{Adoption, Core, Import, Start, Upgrade};
 pub use store::{PageRequest, PageResponse};
+use web::Web;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Op {
@@ -57,6 +59,10 @@ pub enum Motion {
     Upgrade(Upgrade),
     /// The node and halo binaries of the latest adopted protocol version, per platform.
     Core(Core),
+    /// The web app every node serves: a held blob of kind `web`.
+    Web {
+        archive: abi::BlobId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -172,6 +178,9 @@ pub enum Query {
     #[ask(Reply::Core(Option<Core>))]
     #[tool_query(description = "The node and halo binaries the vote adopted for protocol version, one entry per platform, each a blob held here by its sha256 id and length; null while it adopted none.", example = crate::tools::core)]
     Core { version: u64 },
+    #[ask(Reply::Web(Option<Web>))]
+    #[tool_query(description = "The web app every node of the network serves under /app: archive, the one the vote put up, a blob of kind web held here, and before, the one it replaced, held too so a vote can go back to it; null while the vote put none up, when each node serves the page it has.", example = crate::tools::web)]
+    Web,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -191,6 +200,7 @@ pub enum Reply {
     Upgrades(PageResponse<Adoption>),
     Speaks(Vec<String>),
     Core(Option<Core>),
+    Web(Option<Web>),
 }
 
 /// A motion waiting for votes, and the validators that cast one: only

@@ -8,12 +8,13 @@ use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
 use valset_contract::Contract as Valset;
 use view::methods::catalog::Offered;
-use view::methods::{BulkStep, ChainHeads, Changes, HostSession, Session};
+use view::methods::{BulkStep, ChainHeads, Changes, HostSession, Session, Submit};
 use view::prelude::*;
 
 pub mod channel;
 pub mod pack;
 mod ui;
+mod web_app;
 
 #[cfg(test)]
 mod tests;
@@ -259,7 +260,10 @@ impl Updates {
                 return Ok(vec![CHANGED.to_owned()]);
             }
             match pack.next(&checked) {
-                Next::Send { steps, .. } => Ok(send(&host, &pack, steps).await),
+                Next::Send { steps, web, .. } => Ok(send(&host, &pack, steps, web).await),
+                Next::VoteWebApp(archive) => {
+                    Ok(send(&host, &pack, Vec::new(), Some(archive)).await)
+                }
                 _ => Ok(Vec::new()),
             }
         };
@@ -275,7 +279,7 @@ impl Updates {
         let work = async move {
             let pack = read_pack(&host, &reader, offered).await?;
             let steps = pack.take_back(&reader);
-            Ok(send(&host, &pack, steps).await)
+            Ok(send(&host, &pack, steps, None).await)
         };
         self.act(Busy::TakingBack, work, cx);
     }
@@ -311,17 +315,31 @@ impl Updates {
     }
 }
 
-async fn send(host: &Host, pack: &Pack, mut steps: Vec<(Op, Way)>) -> Vec<String> {
-    if steps.len() > 1 {
-        let last = BulkStep {
-            target: updates_contract::PROGRAM.to_owned(),
-            body: abi::encode(&pack.whole(&steps)),
+async fn send(
+    host: &Host,
+    pack: &Pack,
+    mut steps: Vec<(Op, Way)>,
+    web: Option<abi::BlobId>,
+) -> Vec<String> {
+    let web = web.map(web_app::vote);
+    let go_as_one = steps.len() + usize::from(web.is_some()) > 1;
+    if go_as_one {
+        let step = |target: &str, body: Vec<u8>| BulkStep {
+            target: target.to_owned(),
+            body,
             fills: Vec::new(),
         };
-        return match schedule_view::send_as_one(host, &steps, last).await {
+        let web = web.map(|vote| step(valset_contract::PROGRAM, abi::encode(&vote)));
+        let whole = step(updates_contract::PROGRAM, abi::encode(&pack.whole(&steps)));
+        let beside = web.into_iter().chain([whole]).collect();
+        return match schedule_view::send_as_one(host, &steps, beside).await {
             Ok(()) => Vec::new(),
             Err(undone) => pack.why_undone(&steps, undone),
         };
+    }
+    if let Some(vote) = web {
+        let sent = host.ask::<Submit<Valset>>(vote).await;
+        return design::failure(&sent).into_iter().collect();
     }
     let Some((op, way)) = steps.pop() else {
         return Vec::new();
@@ -361,6 +379,8 @@ async fn read_shelf(host: Host, reader: Reader) -> Result<Shelf, Error> {
         let channels = channel::read(&host, reader.account, offered, runs).await?;
         return Ok(Shelf::Channels(channels));
     }
+    let web = web_app::offered(&host).await?;
+    let offered = offered.into_iter().chain(web).collect();
     let pack = pack::read(&host, &reader, height, offered, runs).await?;
     Ok(Shelf::Pack(pack))
 }

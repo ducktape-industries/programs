@@ -411,6 +411,10 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             change.next.version,
             design::grouped(change.next.from)
         ),
+        Motion::Web { archive } => format!(
+            "Serve web app {} to everyone who opens the network in a browser",
+            code_words(archive)
+        ),
         Motion::Core(core) => {
             let platforms: Vec<&str> = core.platforms.iter().map(|it| it.name.as_str()).collect();
             format!(

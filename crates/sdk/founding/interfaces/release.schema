@@ -2097,6 +2097,11 @@
               2,
               "Core",
               "What__Core"
+            ],
+            [
+              3,
+              "Web",
+              "What__Web"
             ]
           ]
         }
@@ -2154,6 +2159,21 @@
                 "name",
                 "String"
               ],
+              [
+                "code",
+                "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "code",
                 "Code"

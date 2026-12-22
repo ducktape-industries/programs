@@ -214,11 +214,10 @@ pub async fn send(host: &Host, op: programs_contract::Op, way: Way) -> Result<Ro
 
 pub async fn send_as_one(
     host: &Host,
-    steps: &[(programs_contract::Op, Way)],
-    last: BulkStep,
+    changes: &[(programs_contract::Op, Way)],
+    beside: Vec<BulkStep>,
 ) -> Result<(), Undone> {
-    let changes = steps.len();
-    let steps = steps
+    let steps: Vec<BulkStep> = changes
         .iter()
         .map(|(op, way)| {
             let (target, body) = match way {
@@ -234,8 +233,9 @@ pub async fn send_as_one(
                 fills: Vec::new(),
             }
         })
-        .chain([last])
+        .chain(beside)
         .collect();
-    let sent = host.ask::<OpBulk>(steps).await;
-    vote_view::bulked(host, sent, changes).await
+    let sent = steps.len();
+    let answer = host.ask::<OpBulk>(steps).await;
+    vote_view::bulked(host, answer, changes.len(), sent).await
 }

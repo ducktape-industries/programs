@@ -428,6 +428,11 @@
               8,
               "Core",
               "Motion__Core"
+            ],
+            [
+              9,
+              "Web",
+              "Motion__Web"
             ]
           ]
         }
@@ -558,6 +563,21 @@
           "fields": {
             "unnamed_fields": [
               "Upgrade"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "archive",
+                "BlobId"
+              ]
             ]
           }
         }
@@ -725,6 +745,26 @@
       }
     ],
     [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Core>",
       {
         "enum": {
@@ -839,6 +879,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Web>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Web"
             ]
           ]
         }
@@ -1064,6 +1124,11 @@
               12,
               "Core",
               "Query__Core"
+            ],
+            [
+              13,
+              "Web",
+              "Query__Web"
             ]
           ]
         }
@@ -1266,6 +1331,14 @@
       }
     ],
     [
+      "Query__Web",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1330,6 +1403,11 @@
               11,
               "Core",
               "Reply__Core"
+            ],
+            [
+              12,
+              "Web",
+              "Reply__Web"
             ]
           ]
         }
@@ -1481,6 +1559,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Web",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Web>"
             ]
           }
         }
@@ -1768,6 +1858,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "archive",
+                "BlobId"
+              ],
+              [
+                "before",
+                "Option<BlobId>"
+              ]
+            ]
+          }
         }
       }
     ],

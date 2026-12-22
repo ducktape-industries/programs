@@ -2168,6 +2168,21 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 next: Some("ducktape-industries/town".into()),
             },
         ),
+        exchange::<methods::ChainPack>(
+            methods::catalog::CatalogAsk {
+                after: None,
+                limit: 2,
+            },
+            methods::catalog::PackPage {
+                packed: vec![methods::catalog::Packed {
+                    name: "web".into(),
+                    kind: "web".into(),
+                    blob: format!("sha256:{}", "cd".repeat(32)),
+                    len: 12,
+                }],
+                next: Some("web".into()),
+            },
+        ),
         exchange::<methods::OpCatalogPut>(
             methods::catalog::CatalogPut {
                 codes: vec![methods::catalog::CatalogCode {

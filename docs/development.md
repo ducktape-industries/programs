@@ -195,6 +195,13 @@ builds are `--locked`, so none of them writes the Cargo.lock it builds from.
 `founding.toml`'s programs are what a new network founds with, every one, with no pick: they stand in the catalog's order, each after
 what its `init` calls, and hold every program each of them needs; the build refuses one that
 does not.
+A release's pack (`tools/release-pack.sh`) holds one file more, `web.tar.zst`: the archive of the web
+app a new network starts with, which is not built here. The founding procedure puts it as a blob of
+kind `web` and casts the vote that puts it up (`crates/system/valset/README.md`, The web app); a
+founding without the file votes none, and its nodes serve the page of the pack they read. What a pack
+holds that is no program's code it names in its `catalog.toml`, under `[[blobs]]` (`name`, `kind`,
+`file`): the node lists each by its kind (`/v1/pack`) and puts it as that kind, so a new kind needs no
+node and no app release.
 It also carries `founding.wasm` (`crates/sdk/founding-procedure`): the founding procedure
 itself, built from this pack's own contract crates with the onboarding and catalog baked in.
 The node runs it off chain with no host imports, answering its requests (`abi::founding` in

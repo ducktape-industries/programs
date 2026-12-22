@@ -27,6 +27,7 @@ const OWN: AccountNumber = 900;
 const THEIRS: AccountNumber = 40;
 const HERE: AccountNumber = abi::FOREIGN | 4;
 const LINK: u64 = 3;
+const OLDER_LINK: u64 = 4;
 const STABLE: &str = "stable";
 const BETA: &str = "beta";
 const CHAT: &str = "ducktape-industries/chat";
@@ -42,6 +43,8 @@ const GONE: &str = "ducktape-industries/gone";
 const BOARD_ROLE: &str = "board";
 const PUBLISHED: BlobId = BlobId::Sha256([10; 32]);
 const CALLS_NEWER_BOARD_ROLE: BlobId = BlobId::Sha256([1; 32]);
+const WEB_APP: BlobId = BlobId::Sha256([11; 32]);
+const SERVED: BlobId = BlobId::Sha256([12; 32]);
 
 thread_local! {
     static LIVE_CODE: std::cell::Cell<BlobId> = const { std::cell::Cell::new(LIVE) };
@@ -115,9 +118,14 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
 fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use crosspond_contract::{Query, Reply};
     match decoded::<Query>(request)? {
-        Query::Heard { .. } => Ok(abi::encode(&Reply::Spoken(Some(
-            release_protocol::Release::VERSIONS.to_vec(),
-        )))),
+        Query::Heard { link, .. } => {
+            let versions = release_protocol::Release::VERSIONS;
+            let speaks = match link {
+                OLDER_LINK => &versions[..1],
+                _ => versions,
+            };
+            Ok(abi::encode(&Reply::Spoken(Some(speaks.to_vec()))))
+        }
         other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     }
 }
@@ -130,6 +138,18 @@ fn blobs_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
             len: LEN,
             kind: programs::CODE_KIND.to_owned(),
             since: 1,
+        })))),
+        other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+    }
+}
+
+fn validators_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use valset_contract::web::Web;
+    use valset_contract::{Query, Reply};
+    match decoded::<Query>(request)? {
+        Query::Web => Ok(abi::encode(&Reply::Web(Some(Web {
+            archive: SERVED,
+            before: None,
         })))),
         other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     }
@@ -200,6 +220,8 @@ fn scripted(host: &MockHost) {
         mock.siblings
             .insert(CROSSPOND.into(), Box::new(crosspond_role));
         mock.siblings.insert("blobs".into(), Box::new(blobs_role));
+        mock.siblings
+            .insert("valset".into(), Box::new(validators_role));
         let ours = ::program::schema::interface::<Release>();
         let theirs = ::program::schema::interface::<programs::Programs>();
         let program = |name: &str| Callee::Program(name.into());
@@ -227,6 +249,11 @@ fn scripted(host: &MockHost) {
             let body = body.clone();
             mock.blobs.insert(blob, abi::Blob { kind, body });
         }
+        let archive = abi::Blob {
+            kind: valset_contract::web::KIND.to_owned(),
+            body: published,
+        };
+        mock.blobs.insert(WEB_APP, archive);
     }
 }
 
@@ -272,6 +299,12 @@ fn chat(blob: BlobId, params: Params) -> What {
         name: CHAT.into(),
         code: Code { blob, len: LEN },
         params,
+    }
+}
+
+fn web(blob: BlobId) -> What {
+    What::Web {
+        code: Code { blob, len: LEN },
     }
 }
 
@@ -619,6 +652,8 @@ fn what_this_network_does_not_run_or_already_runs_is_not_taken() {
         released(STABLE, chat(LIVE, Params::Kept)),
     );
     assert_eq!(live, Ok(Taken::AlreadyHave));
+    let served = arrive(&host, &peer(THEIRS), released(STABLE, web(SERVED)));
+    assert_eq!(served, Ok(Taken::AlreadyHave));
     let arrived = Release::query(&host.query(base()), Query::Arrival { n: 1 }).unwrap();
     assert_eq!(arrived, Reply::Arrival(None));
 }
@@ -919,4 +954,65 @@ fn a_callee_named_by_its_role_is_judged_as_the_program_filling_that_role_here() 
         panic!("{:?}", arrival(&host, 1).state);
     };
     assert!(why.contains(BOARD), "{why}");
+}
+
+#[test]
+fn a_web_app_is_told_to_each_follower_that_reads_one_and_holds_up_no_other() {
+    let host = host();
+    let older = Peer {
+        link: OLDER_LINK,
+        version: release_protocol::Release::VERSIONS[0],
+        ..peer(THEIRS)
+    };
+    followed(&host, &older).unwrap();
+    followed(&host, &peer(THEIRS)).unwrap();
+    host.take_emitted();
+    let publishes = |by, archive| {
+        let op = Op::Publish {
+            channel: STABLE.into(),
+            what: web(archive),
+            note: "The composer grows with what is typed.".into(),
+            source: None,
+            tag: None,
+        };
+        run(&host, signed(by), op)
+    };
+    let stranger = publishes(STRANGER, WEB_APP).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    let no_archive = publishes(HOLDER, PUBLISHED).unwrap_err();
+    assert_eq!(no_archive.code, code::INVALID_INPUT);
+    publishes(HOLDER, WEB_APP).unwrap();
+    let told_links = |emitted: &[Emitted]| -> Vec<u64> {
+        sent_to(emitted, CROSSPOND)
+            .iter()
+            .map(|(_, payload)| match decoded(payload).unwrap() {
+                crosspond_contract::Op::Offer { link, .. } => link,
+                crosspond_contract::Op::SendAbout { to, .. } => to,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(told_links(&host.take_emitted()), [LINK, LINK]);
+    publish(&host, HOLDER, PUBLISHED).unwrap();
+    assert_eq!(
+        told_links(&host.take_emitted()),
+        [LINK, LINK, OLDER_LINK, OLDER_LINK]
+    );
+    followed(&host, &older).unwrap();
+    assert_eq!(told_links(&host.take_emitted()), [OLDER_LINK, OLDER_LINK]);
+}
+
+#[test]
+fn a_web_app_waits_for_the_validators_vote_with_auto_on() {
+    let host = host();
+    follow(&host, STABLE, true);
+    arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
+    fetched(&host);
+    assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
+    let emitted = host.take_emitted();
+    assert!(sent_to(&emitted, "programs").is_empty());
+    assert_eq!(
+        told(&sent_to(&emitted, ATTRIBUTION)),
+        [(RING, Some(Strength::Alert))]
+    );
 }

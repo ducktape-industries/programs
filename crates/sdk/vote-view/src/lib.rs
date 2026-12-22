@@ -58,6 +58,7 @@ pub async fn bulked(
     host: &Host,
     answer: Result<Bulked, Error>,
     changes: usize,
+    steps: usize,
 ) -> Result<(), Undone> {
     let ran = match &answer {
         Ok(Bulked::Applied { frame, until, .. } | Bulked::Refused { frame, until, .. }) => {
@@ -73,7 +74,7 @@ pub async fn bulked(
         None => None,
     };
     let refused = design::failure(&answer.map(Bulked::submitted));
-    let untaken = receipt.map(|receipt| untaken(&receipt, changes));
+    let untaken = receipt.map(|receipt| untaken(&receipt, changes, steps));
     let why = match (refused, &untaken) {
         (Some(refused), _) => refused,
         (None, Some(untaken)) if untaken.is_empty() => return Ok(()),
@@ -86,15 +87,15 @@ pub async fn bulked(
     })
 }
 
-fn untaken(bulk: &Receipt, changes: usize) -> Vec<(usize, String)> {
+fn untaken(bulk: &Receipt, changes: usize, steps: usize) -> Vec<(usize, String)> {
     let undone = matches!(bulk.outcome, Outcome::Rejected(_));
-    let stopped_at_a_change = undone && bulk.nested.len() <= changes;
-    let from = match stopped_at_a_change {
+    let stopped_before_the_last = undone && bulk.nested.len() < steps;
+    let from = match stopped_before_the_last {
         true => bulk.nested.len().saturating_sub(1),
         false => 0,
     };
-    let steps = bulk.nested.iter().enumerate().take(changes).skip(from);
-    steps
+    let changes = bulk.nested.iter().enumerate().take(changes).skip(from);
+    changes
         .filter_map(|(at, step)| Some((at, why_untaken(step, undone)?)))
         .collect()
 }

@@ -106,6 +106,7 @@ fn a_network_that_runs_bulks_takes_the_whole_set_by_one_vote_frame_with_its_live
             (set("x/chat", 6, at), Way::Vote),
         ],
         at,
+        web: None,
     };
     assert_eq!(pack(1, true).next(&checked()), sends);
 }
@@ -150,6 +151,7 @@ fn a_network_without_bulks_updates_an_app_alone_and_never_a_set_in_parts() {
     let alone = Next::Send {
         steps: vec![(set("valset", 4, at), Way::Vote)],
         at,
+        web: None,
     };
     assert_eq!(pack.next(&checked), alone);
 }
@@ -162,7 +164,7 @@ fn a_frame_ends_by_naming_each_change_it_schedules_or_cancels() {
         program: program.into(),
         code: abi::BlobId::Sha256([7; 32]),
     };
-    let Next::Send { steps, at } = pack.next(&checked()) else {
+    let Next::Send { steps, at, .. } = pack.next(&checked()) else {
         panic!("{:?}", pack.next(&checked()));
     };
     let changes = vec![
@@ -184,6 +186,7 @@ fn all_three(at: u64) -> Next {
             .map(|(id, params)| (set(id, params, at), Way::Vote))
             .into(),
         at,
+        web: None,
     }
 }
 
@@ -230,6 +233,7 @@ fn what_is_left_lands_with_or_after_what_is_scheduled_and_never_waits_for_it() {
                 (set("x/chat", 6, at), Way::Vote),
             ],
             at,
+            web: None,
         };
         assert_eq!(pack.next(&rest), sends);
     }
@@ -348,4 +352,44 @@ fn someone_elses_app_holds_the_whole_set() {
         pack(1, true).next(&checked),
         Next::NotYours(vec!["x/chat".into()])
     );
+}
+
+#[test]
+fn the_web_app_is_voted_beside_the_apps_and_waits_for_no_block() {
+    let archive = abi::BlobId::Sha256([8; 32]);
+    let mut pack = pack(3, true);
+    pack.offered.push(Offered {
+        view: true,
+        code: code(8),
+        ..offered("web", &[])
+    });
+    pack.runs.insert(
+        "web".into(),
+        Runs {
+            code: String::new(),
+            params: Vec::new(),
+        },
+    );
+    let mut checked = checked();
+    checked.apps.push(("web".into(), Whose::By(Way::Vote)));
+    let at = HEIGHT + 500;
+    pack.gathering = gathering_all(at, &[[2; 32]]);
+    let Next::Send { steps, web, .. } = pack.next(&checked) else {
+        panic!("{:?}", pack.next(&checked));
+    };
+    assert_eq!((steps.len(), web), (3, Some(archive)));
+
+    pack.gathering = gathering_all(at, &[[2; 32], ME]);
+    pack.web_voters = vec![vec![2; 32]];
+    assert_eq!(pack.next(&checked), Next::VoteWebApp(archive));
+    let counted = Stands::Gathering {
+        votes: 1,
+        needed: 3,
+    };
+    assert_eq!(pack.stands("web"), counted);
+
+    pack.web_voters.push(ME.to_vec());
+    assert_eq!(pack.next(&checked), Next::Votes(at));
+    checked.apps.drain(..3);
+    assert_eq!(pack.next(&checked), Next::WebAppVoted);
 }
