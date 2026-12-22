@@ -34,8 +34,9 @@ id as the programs roster names it, the one this guide was read under.
    a helper to switch accounts. If a build requires either, do not offer it for compute. On macOS
    tools must use the run's writable folders, not the host account's shared temporary files or
    caches. Other systems run no compute. A run fetches its forge inputs inside its confinement
-   with the `git` of the offer's `read` folders (on Linux `/usr`), and `git-remote-duck` needs no
-   install: each of compute's steps runs the halo's own under that name.
+   with the `git`, and gives their files their times with the `awk`, `find` and `xargs`, of the
+   offer's `read` folders (on Linux `/usr`), and `git-remote-duck` needs no install: each of
+   compute's steps runs the halo's own under that name.
 2. **A halo on it.** A founded node runs a halo of its own already, keyed by
    `halo/identity.key` in the node's workspace. On another computer, install the release's
    `halo` and run `halo --workspace <folder> --join <a member node's http address> --owner
@@ -115,7 +116,14 @@ it ships as a Set of compute.
   begin with `-`, so no text of a body reaches git as an option. A commit forge lacks is filled
   from the pack compute keeps for it at `/shared/compute/packs/<repo>/<commit>.pack`.
 - `cache` (`{"line": text, "writes": true or false}`) names the build line the command sees at
-  `CACHE`, one of the requester's own lines; without it the requester's own line, written.
+  `CACHE`, one of the requester's own lines; without it the requester's own line, written. The line
+  keeps the time each file of the last kept run's forge inputs came with, in its `times` folder, and
+  a file whose content is the same gets that time back before the command, so a build tool that goes
+  by file times, as cargo and make do, builds again only what changed. A file the last command
+  touched, and every file of a folder that gained or lost a name since, is as new as its checkout.
+  Every run that writes a line passes this step, one with no forge input too, so the times are never
+  of another checkout than the builds beside them. A compute that lacks the step breaks that, so the
+  code Set after such a rollback keeps its times in a folder of another name.
 - `ahead` (`true`) puts the run before its account's other queued runs when a place comes to that
   account; how many places each account holds is shared out the same with it or without it.
 - `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's

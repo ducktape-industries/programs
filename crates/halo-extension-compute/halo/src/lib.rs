@@ -4,6 +4,7 @@
 mod inputs;
 mod ran;
 mod steps;
+mod times;
 
 use abi::role::halo::{Event, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;

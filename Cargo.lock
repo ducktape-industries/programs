@@ -3698,6 +3698,7 @@ dependencies = [
  "halo-queue",
  "program 0.1.0",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

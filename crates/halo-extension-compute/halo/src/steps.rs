@@ -1,12 +1,13 @@
-//! A run's body read as the Steps its halo runs: its files and blobs placed in the tree, each forge
-//! input fetched by a step of its own from the network its halo names, through a git line no other
-//! step sees, the requester's command on its build line, then a step packing `out/commits`' commits.
+//! A run's body read as the Steps its halo runs: its files and blobs placed, each forge input fetched
+//! by its own step through a git line no other step sees, the times its build line kept given back,
+//! the requester's command, the times kept again, then a step packing `out/commits`' commits.
 use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Step, Steps};
 use compute::Offer;
 use program::BlobId;
 use serde_json::Value;
 
 use crate::inputs::blob_of;
+use crate::times;
 
 pub const OUTPUT: &str = "output";
 pub const LENT: &str = "git-remote-duck";
@@ -16,6 +17,7 @@ const URL: &str = "FORGE_URL";
 const WORK: &str = "work";
 const OUT: &str = "out";
 const PACKS: &str = "packs";
+const TIMES: &str = "times";
 const CACHE: &str = "cache";
 const GIT: &str = "git";
 const HANDED: &str = "handed";
@@ -162,8 +164,10 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
         name: line,
         at: CACHE.into(),
     }];
+    let build = LineUse { line: 0, writes };
     let mut places = Vec::new();
     let mut steps = Vec::new();
+    let mut fetched = Vec::new();
     for (index, input) in run.inputs.iter().enumerate() {
         let path = input.at.clone();
         match &input.source {
@@ -181,15 +185,18 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
                 let url = forge::repo_link(NETWORK, &asked.repo)
                     .ok_or("forge's id is no link segment")?;
                 steps.push(fetch(&input.at, &url, asked, &pack));
+                fetched.push(input.at.clone());
             }
         }
     }
-    if !steps.is_empty() {
+    if !fetched.is_empty() {
         lines.push(Line {
             name: GIT_LINE.into(),
             at: GIT.into(),
         });
     }
+    let given = shell(times::GIVE_BACK, TIMES, fetched.clone(), vec![build]);
+    steps.push(given);
     let mut env = run.env.clone();
     for (name, folder) in [("OUT", OUT), ("WORK", WORK), ("CACHE", CACHE)] {
         env.push((name.into(), format!("${{TREE}}/{folder}")));
@@ -199,9 +206,12 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
         env,
         workdir: Some(run.workdir.clone().unwrap_or_else(|| WORK.into())),
         toolchain: run.toolchain.clone(),
-        lines: vec![LineUse { line: 0, writes }],
+        lines: vec![build],
         lend: vec![LENT.into()],
     });
+    if writes {
+        steps.push(shell(times::KEEP, TIMES, fetched, vec![build]));
+    }
     steps.push(shell(PACK, "pack", Vec::new(), Vec::new()));
     Ok(Steps {
         name,
