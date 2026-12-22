@@ -518,8 +518,7 @@ impl Sidebar {
         }
         let drawn_under = self.drawn_under();
         self.held_lines(&Holder::Top, 0, &drawn_under, &mut lines);
-        let direct = (self.levels.get(&Holder::Direct)).is_some_and(Held::lists);
-        if direct {
+        if self.account.is_some() {
             lines.push((0, Line::Head("direct", "Direct Messages")));
             self.held_lines(&Holder::Direct, 0, &drawn_under, &mut lines);
         }

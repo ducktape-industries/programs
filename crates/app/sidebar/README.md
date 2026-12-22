@@ -301,7 +301,9 @@ refuses shows as one line at the top until it is pressed:
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
   read at the later block; folders and entries start folded, and which ones the user unfolded is
   kept in the store, per device, network and account. Direct Messages follows: the reader's own
-  direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree. Workspace
+  direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree.
+  Its head shows for every seated account, with no room under it as with many, and a read that
+  fails says so under it as any level does. Workspace
   holds no Ungrouped and reads no program's own list; what is filed nowhere is found in Resources.
   A line or a folder's head dragged and let go lands
   where the pointer is: on a folder's head, its top quarter right before that folder, its bottom

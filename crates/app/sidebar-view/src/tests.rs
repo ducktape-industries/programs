@@ -3732,6 +3732,61 @@ fn the_readers_direct_rooms_show_under_direct_messages_and_never_drop_into_the_t
     );
 }
 
+fn seated_in_workspace(cx: &mut TestAppContext) {
+    use view::methods::{HostSession, Session};
+    let session = cx.host().stream::<HostSession>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(7),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn direct_messages_is_headed_for_a_seated_reader_who_has_no_direct_room() {
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    shared(&cx, &tree);
+    let node = cx.host().stand::<Hierarchy>();
+    seated_in_workspace(&mut cx);
+    assert!(
+        cx.find("head-direct").is_some(),
+        "the head shows whether or not there is a room under it"
+    );
+    assert!(!cx.has_text("Loading"), "no room is an answer, not a wait");
+    tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
+    tree.height.set(tree.height.get() + 1);
+    node.moved();
+    cx.run_until_parked();
+    assert!(drawn_after(&cx, "Direct Messages", "dm-7-9"));
+}
+
+#[test]
+fn direct_rooms_that_could_not_be_read_say_so_under_their_head() {
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
+    let answering = tree.clone();
+    cx.host()
+        .handle::<Asked<Hierarchy>>(move |asked| match asked {
+            hierarchy::Query::Personal { .. } => Err(view::host::Error::new("internal", "no node")),
+            asked => Ok(answering.answer(asked)),
+        });
+    cx.host().never::<Asked<Programs>>();
+    let _node = cx.host().stand::<Hierarchy>();
+    seated_in_workspace(&mut cx);
+    assert!(cx.find("head-direct").is_some());
+    assert!(cx.has_text("Try again"));
+    shared(&cx, &tree);
+    cx.simulate_click("held-end-Direct");
+    cx.run_until_parked();
+    assert!(cx.find("filed-chat/dm-7-9").is_some());
+    assert!(!cx.has_text("Try again"));
+}
+
 #[test]
 fn a_filed_line_let_go_on_move_to_ungrouped_is_unfiled() {
     use view::methods::Submit;
