@@ -253,17 +253,20 @@ fn a_refused_run_leaves_the_answer_shown_and_the_next_answer_lands_over_it() {
 }
 
 #[test]
-fn a_question_refused_before_any_answer_shows_why() {
+fn a_question_refused_before_any_answer_shows_why_until_a_block_moves_it() {
     let counts = Rc::new(Counts::default());
     counts.refuse(Some("tea"));
     let mut cx = counted(&counts);
-    let node = cx.host().stand::<Tally>();
+    let _node = cx.host().stand::<Tally>();
     cx.open::<Counted>();
     cx.run_until_parked();
     assert!(cx.has_text("no tea counted"), "{:?}", cx.texts());
     counts.refuse(None);
     counts.set("tea", 5);
-    node.moved();
+    cx.host().stream::<Changes<Tally>>().send(Some(Change {
+        height: 2,
+        keys: vec![b"tea".to_vec()],
+    }));
     cx.run_until_parked();
     assert!(cx.has_text("5"), "{:?}", cx.texts());
 }
