@@ -9,6 +9,7 @@ identity-contract = { path = "../identity/contract" }
 halo-contract = { path = "contract" }
 ownership-contract = { path = "../ownership/contract" }
 programs-contract = { path = "../programs/contract" }
+scheduler-contract = { path = "../scheduler/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }

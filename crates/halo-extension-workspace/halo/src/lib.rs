@@ -162,20 +162,20 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
     }
 }
 
-async fn resumed(ctx: &Ctx, row: Row) -> Result<(), Error> {
+async fn resumed(ctx: &Ctx, row: Row, refused: Option<String>) -> Result<(), Error> {
     let streamed = !matches!(row.delivery, Delivery::Whole);
     let (shell, Call { tool, every }, _) = match called(ctx, &row).await {
         Ok(called) => called,
         Err(refused) => return cut(ctx, row, refused.error).await,
     };
     let Some(background) = resumes(&tool) else {
-        return cut(ctx, row, REPLACED.to_owned()).await;
+        return cut(ctx, row, refused.unwrap_or_else(|| REPLACED.to_owned())).await;
     };
     let name = runs::named(&row);
     let held = hosted::process(ctx, &ProcessAsk::Held { name }).await;
     let started = match left(held) {
         Left::Held(started) => started,
-        Left::Cut(why) => return cut(ctx, row, why).await,
+        Left::Cut(why) => return cut(ctx, row, refused.unwrap_or(why)).await,
     };
     let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let command = started.id;
@@ -188,13 +188,6 @@ async fn resumed(ctx: &Ctx, row: Row) -> Result<(), Error> {
             let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
             answering.whole(ctx, &whole).await
         }
-    }
-}
-
-async fn served(ctx: &Ctx, row: Row, left: bool) -> Result<(), Error> {
-    match left {
-        true => resumed(ctx, row).await,
-        false => handled(ctx, row).await,
     }
 }
 
@@ -252,11 +245,16 @@ impl Awaiting for WorkspaceHalo {
         let Some(assigned) = assigned else {
             return Ok(());
         };
-        let cuts = (assigned.refused.into_iter()).map(|(row, why)| cut(&ctx, row, why));
-        let mut ran = program::all(cuts).await;
-        let left = assigned.left.into_iter().map(|row| (row, true));
-        let rows = left.chain(assigned.due.into_iter().map(|row| (row, false)));
-        ran.extend(program::all(rows.map(|(row, left)| served(&ctx, row, left))).await);
+        let refused = (assigned.refused.into_iter()).map(|(row, why)| (row, Some(why)));
+        let begun = assigned
+            .left
+            .into_iter()
+            .map(|row| (row, None))
+            .chain(refused);
+        let begun = begun.map(|(row, why)| resumed(&ctx, row, why));
+        let mut ran = program::all(begun).await;
+        let due = assigned.due.into_iter().map(|row| handled(&ctx, row));
+        ran.extend(program::all(due).await);
         first_refusal(ran)
     }
 }

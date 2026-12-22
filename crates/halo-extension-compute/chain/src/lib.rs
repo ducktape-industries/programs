@@ -241,9 +241,17 @@ impl Awaiting for Compute {
             Op::Expire { id } => expired(&ctx, id),
             Op::Requeue { id, why } => requeue(&ctx, id, why).await,
             Op::Lost { node, limit } => {
-                let lost = lost(&ctx, node, limit).await?;
+                let lost = lost(&ctx, node.clone(), limit).await?;
                 ctx.set_return_data(abi::encode(&lost));
-                Ok(())
+                let left = lost == LostRuns::Back { left: true };
+                halo_queue::lost_on(&ctx, left, &Op::Lost { node, limit }).await
+            }
+            Op::Hear => {
+                let lost = Op::Lost {
+                    node: Vec::new(),
+                    limit: 0,
+                };
+                halo_queue::hear_lost(&ctx, &lost)
             }
             Op::Migrate { rows, limit } => {
                 let next = migrate::migrate(&ctx, rows, limit)?;
@@ -920,6 +928,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 "Hand node {} the queued runs it has room for",
                 abi::hex(node)
             ),
+            Vec::new(),
+        ),
+        Op::Hear => (
+            "Hear from halo each node that stops running compute".to_owned(),
             Vec::new(),
         ),
         Op::Lost { node, limit } => (

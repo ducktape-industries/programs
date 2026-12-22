@@ -5,9 +5,9 @@ mod inputs;
 mod ran;
 mod steps;
 
-use abi::role::halo::{Event, LAND, MAX_PAGE, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
+use abi::role::halo::{Event, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
-use compute::{Call, End, LostRuns, Offer, Op};
+use compute::{Call, End, Offer, Op};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 pub const RESTARTED: &str =
@@ -77,27 +77,6 @@ pub(crate) async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error
     submit(ctx, &Op::Requeue { id, why }).await
 }
 
-async fn lost(ctx: &Ctx, nodes: Vec<Vec<u8>>) -> Result<(), Error> {
-    for node in nodes {
-        loop {
-            let limit = u64::from(MAX_PAGE);
-            let answer = land(
-                ctx,
-                &Op::Lost {
-                    node: node.clone(),
-                    limit,
-                },
-            )
-            .await?;
-            match abi::decode(&answer).map_err(program::kernel::error_from)? {
-                LostRuns::Back { left: true } => continue,
-                LostRuns::Back { left: false } | LostRuns::Placed => break,
-            }
-        }
-    }
-    Ok(())
-}
-
 fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
@@ -109,15 +88,15 @@ impl Awaiting for ComputeHalo {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, &node).await?;
                 halo_queue::placed_follow_terms(&ctx, id).await?;
-                halo_queue::placed_follow_placements(&ctx).await
+                let lost = Op::Lost {
+                    node: Vec::new(),
+                    limit: 0,
+                };
+                halo_queue::placed_hears(&ctx, &lost, &Op::Hear).await
             }
             event if halo_queue::terms_read(&event) => submit(&ctx, &Op::Fill { node }).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
-                let holding = || halo_queue::nodes_holding(&ctx);
-                if let Some(nodes) = halo_queue::placements_lost(&event, holding)? {
-                    return lost(&ctx, nodes).await;
-                }
                 let assigned = halo_queue::placed_calls_assigned(&ctx, event)?;
                 let Some(assigned) = assigned else {
                     return Ok(());
@@ -126,8 +105,9 @@ impl Awaiting for ComputeHalo {
                 let adopted =
                     (assigned.left.into_iter()).map(|row| ran::adopt(&ctx, row, offer.clone()));
                 let mut ended = program::all(adopted).await;
-                let cuts = (assigned.refused.into_iter()).map(|(row, why)| cut(&ctx, row, why));
-                ended.extend(program::all(cuts).await);
+                let refused =
+                    (assigned.refused.into_iter()).map(|(row, why)| ran::refused(&ctx, row, why));
+                ended.extend(program::all(refused).await);
                 let runs = (assigned.due.into_iter()).map(|row| ran::run(&ctx, row, offer.clone()));
                 ended.extend(program::all(runs).await);
                 first_refusal(ended)

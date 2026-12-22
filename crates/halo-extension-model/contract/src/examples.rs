@@ -113,6 +113,10 @@ pub(crate) fn withdraw() -> Op {
     }
 }
 
+pub(crate) fn hear() -> Op {
+    Op::Hear
+}
+
 pub(crate) fn lost() -> Op {
     Op::Lost {
         node: vec![7; 32],

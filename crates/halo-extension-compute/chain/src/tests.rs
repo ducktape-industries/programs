@@ -1326,6 +1326,65 @@ fn unplaced(chain: &MockChain, node: &[u8]) {
     chain.submit(by_the_vote, halo::PROGRAM, &unplace).unwrap();
 }
 
+fn hears(chain: &MockChain) {
+    let anyone = Origin::Signed(OTHER_KEY.to_vec());
+    chain.submit(anyone, PROGRAM, &Op::Hear).unwrap();
+}
+
+#[test]
+fn a_node_that_stops_running_compute_gives_its_runs_back_with_no_node_left_to_say_so() {
+    let World { chain, agent } = world();
+    hears(&chain);
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    run(&chain, agent, &[]);
+    offered(&chain, OTHER_KEY, RESERVED, Some(offer(&[], false))).unwrap();
+    unplaced(&chain, &NODE);
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    let (height, time) = (chain.env(PROGRAM).height + 2, 0);
+    chain.at(height, time);
+    assert_eq!(
+        [handed(&chain, 1), handed(&chain, 2)],
+        [Some(RESERVED), Some(RESERVED)]
+    );
+}
+
+#[test]
+fn a_told_loss_longer_than_its_limit_goes_on_in_the_next_block_until_none_is_left() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    for _ in 0..3 {
+        run(&chain, agent, &[]);
+    }
+    offered(&chain, OTHER_KEY, RESERVED, Some(offer(&[], false))).unwrap();
+    unplaced(&chain, &NODE);
+    let next = chain.env(PROGRAM).height + 1;
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 1,
+    };
+    let told = ::scheduler::Op::Schedule {
+        height: next,
+        target: PROGRAM.into(),
+        payload: abi::encode(&lost),
+    };
+    chain
+        .submit(Origin::Program("halo".into()), ::scheduler::PROGRAM, &told)
+        .unwrap();
+    let given_back = |chain: &MockChain| {
+        let ids = 1..=3;
+        ids.filter(|id| handed(chain, *id) == Some(RESERVED))
+            .count()
+    };
+    let counted: Vec<usize> = (1..=3)
+        .map(|blocks| {
+            chain.at(next + blocks, 0);
+            given_back(&chain)
+        })
+        .collect();
+    assert_eq!(counted, [1, 2, 3]);
+}
+
 #[test]
 fn a_cancelled_run_tells_its_caller_ended_cancelled_however_it_closes() {
     let World { chain, agent } = world();

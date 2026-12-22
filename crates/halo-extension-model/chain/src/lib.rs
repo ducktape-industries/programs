@@ -554,6 +554,13 @@ impl Awaiting for Model {
             Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
+            Op::Hear => {
+                let lost = Op::Lost {
+                    node: Vec::new(),
+                    limit: 0,
+                };
+                halo_queue::hear_lost(&ctx, &lost)
+            }
             Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
             Op::SetOwners { group } => set_owners(&ctx, group),
@@ -1628,9 +1635,10 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         after: None,
         limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
     };
-    let calls = halo_queue::pending_calls(ctx, &node, &page)?.items;
-    let mut ended = !calls.is_empty();
-    for call in calls {
+    let calls = halo_queue::pending_calls(ctx, &node, &page)?;
+    let left = calls.next.is_some();
+    let mut ended = !calls.items.is_empty();
+    for call in calls.items {
         halo_queue::untimed(ctx, call.id).await?;
         attempts::interrupted(ctx, call.id)?;
         let ask = ask_of(&call)?;
@@ -1658,7 +1666,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
             "no open call is named to node {hex}, and no queued call is left without an account"
         )));
     }
-    Ok(())
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
 }
 
 async fn limited(ctx: &Ctx, id: u64, ask: Ask) -> Result<(), Error> {
@@ -1846,6 +1854,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Withdraw { .. } => (
             "Withdraw the calls delivered as named".to_owned(),
+            Vec::new(),
+        ),
+        Op::Hear => (
+            "Hear from halo each node that stops running model".to_owned(),
             Vec::new(),
         ),
         Op::Lost { node, limit } => (

@@ -57,6 +57,11 @@ pub fn written(event: &Event, id: u32) -> Vec<Vec<u8>> {
             id: changed,
             writes,
             ..
+        }
+        | Event::Unanswered {
+            id: changed,
+            writes,
+            ..
         } if *changed == id => (writes.iter())
             .filter(|(_, row)| row.is_some())
             .map(|(key, _)| key.clone())
@@ -68,6 +73,11 @@ pub fn written(event: &Event, id: u32) -> Vec<Vec<u8>> {
 pub fn gone(event: &Event, id: u32) -> Vec<Vec<u8>> {
     match event {
         Event::Changed {
+            id: changed,
+            writes,
+            ..
+        }
+        | Event::Unanswered {
             id: changed,
             writes,
             ..
@@ -319,23 +329,21 @@ impl Awaiting for Vault {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         let me = placement(&ctx).await?.node;
         match &event {
-            Event::Placed { .. } => placed(&ctx, &me).await,
+            Event::Placed { .. } | Event::Unfinished { .. } => placed(&ctx, &me).await,
             Event::Lane {
                 lane,
                 arrived: Arrived::Opened { stream, from, .. },
             } if lane == LANE => served(&ctx, Stream::new(*stream), from.clone()).await,
-            Event::Seeded { id, .. } | Event::Changed { id, .. } => match *id {
-                STORED_FOLLOWED => stored(&ctx, &me).await,
-                ASKS_FOLLOWED => delivered(&ctx, &me, &event).await,
-                SLOTS_FOLLOWED => handed(&ctx, &me).await,
-                HELD_FOLLOWED => removed(&ctx, &event).await,
-                _ => Ok(()),
-            },
-            Event::Head { .. }
-            | Event::Lane { .. }
-            | Event::Unfinished { .. }
-            | Event::Cut { .. }
-            | Event::Unanswered { .. } => Ok(()),
+            Event::Seeded { id, .. } | Event::Changed { id, .. } | Event::Unanswered { id, .. } => {
+                match *id {
+                    STORED_FOLLOWED => stored(&ctx, &me).await,
+                    ASKS_FOLLOWED => delivered(&ctx, &me, &event).await,
+                    SLOTS_FOLLOWED => handed(&ctx, &me).await,
+                    HELD_FOLLOWED => removed(&ctx, &event).await,
+                    _ => Ok(()),
+                }
+            }
+            Event::Head { .. } | Event::Lane { .. } | Event::Cut { .. } => Ok(()),
         }
     }
 }

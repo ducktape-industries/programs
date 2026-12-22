@@ -13,8 +13,8 @@ use identity_contract::AccountNumber;
 use store::{Item, Map};
 
 use crate::{
-    Capability, Grants, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, PLACED_FOR, Placement,
-    PlacementId, ProgramGrants, ProgramPlacers, Slot, TERMS, Terms,
+    Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, PLACED_FOR,
+    Placement, PlacementId, ProgramGrants, ProgramPlacers, Slot, TERMS, Terms,
 };
 
 const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
@@ -77,9 +77,15 @@ pub(crate) fn set_grants(
         return Ok(());
     };
     let grants = ordered(grants);
+    let needed = GRANTS.get(ctx, &program)?.unwrap_or_default().grants;
     let mut refusing = Vec::new();
     for (node, _) in placed {
-        let missing = missing(&grants.grants, &takes(ctx, &node)?);
+        let taken = takes(ctx, &node)?;
+        let idle = !runs(&needed, &taken);
+        if idle {
+            continue;
+        }
+        let missing = missing(&grants.grants, &taken);
         if !missing.is_empty() {
             refusing.push(format!(
                 "node {} takes no {}",
@@ -136,11 +142,16 @@ fn granted(ctx: &QueryCtx, slot: Slot) -> Result<Option<Placement>, Error> {
     let Some(row) = grants(ctx, &slot.program)? else {
         return Ok(None);
     };
+    let taken = takes(ctx, &slot.node)?;
+    let idle = !runs(&row.grants, &taken);
+    if idle {
+        return Ok(None);
+    }
     let Some(code) = rostered(ctx, &slot.program)? else {
         return Ok(None);
     };
     let offered = optional(ctx, &slot.program)?;
-    let grants = row.granted(&offered, &takes(ctx, &slot.node)?);
+    let grants = row.granted(&offered, &taken);
     Ok(Some(slot.placed(code, grants)))
 }
 
@@ -227,6 +238,10 @@ fn missing(needs: &[Capability], accepted: &[Capability]) -> Vec<Capability> {
         .filter(|grant| !accepted.contains(grant))
         .copied()
         .collect()
+}
+
+fn runs(needs: &[Capability], taken: &[Capability]) -> bool {
+    missing(needs, taken).is_empty()
 }
 
 fn names(grants: &[Capability]) -> String {
@@ -319,6 +334,27 @@ pub(crate) fn set_placers_of(
     Ok(())
 }
 
+pub(crate) fn hears(ctx: &ExecCtx, lost: u8) -> Result<(), Error> {
+    let program = ctx.env().sending_program()?.to_string();
+    HEARS.put(ctx, &program, &lost);
+    Ok(())
+}
+
+fn tell_lost(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
+    let Some(lost) = HEARS.get(ctx, &program.to_owned())? else {
+        return Ok(());
+    };
+    let fields = abi::encode(&(node.to_vec(), u64::from(MAX_PAGE)));
+    let told = scheduler_contract::Op::Schedule {
+        height: ctx.env().height + 1,
+        target: program.into(),
+        payload: [vec![lost], fields].concat(),
+    };
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    ctx.emit(scheduler, &told, ::program::Reply::None);
+    Ok(())
+}
+
 pub(crate) fn register(ctx: &ExecCtx, asks: AccountNumber) -> Result<(), Error> {
     let key = ctx.env().signer()?;
     let node = match node(ctx, &key)? {
@@ -382,8 +418,16 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     listed_node(ctx, &key)?;
     accepted.sort();
     accepted.dedup();
+    let before = takes(ctx, &key)?;
     ACCEPTS.put(ctx, &key, &accepted);
-    drop_untaken(ctx, &key)
+    let now = takes(ctx, &key)?;
+    for (_, program, needs) in needs_on(ctx, &key)? {
+        let stopped = runs(&needs, &before) && !runs(&needs, &now);
+        if stopped {
+            tell_lost(ctx, &key, &program)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn allow(
@@ -395,7 +439,12 @@ pub(crate) fn allow(
     grants.sort();
     grants.dedup();
     OWNER_GRANTS.put(ctx, &listed.key, &grants);
-    drop_untaken(ctx, &listed.key)
+    for (id, program, needs) in needs_on(ctx, &listed.key)? {
+        if !runs(&needs, &grants) {
+            remove(ctx, &listed.key, id, &program)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(), Error> {
@@ -407,16 +456,6 @@ pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(),
     let owner = ctx.sender_account()?;
     for (id, _, _) in needs_on(ctx, &listed.key)? {
         TERMS.put(ctx, &id, &owners_terms(&listed.key, owner));
-    }
-    Ok(())
-}
-
-fn drop_untaken(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
-    let taken = takes(ctx, node)?;
-    for (id, program, needs) in needs_on(ctx, node)? {
-        if !missing(&needs, &taken).is_empty() {
-            remove(ctx, node, id, &program)?;
-        }
     }
     Ok(())
 }
@@ -721,7 +760,7 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
     TERMS.remove(ctx, &id);
     NODE_OF.remove(ctx, &id);
     SLOTS.remove(ctx, &(node.to_vec(), id));
-    Ok(())
+    tell_lost(ctx, node, program)
 }
 
 pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
@@ -756,6 +795,10 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
         PLACERS_OF.remove(ctx, &from);
         PLACERS_OF.put(ctx, &to, &policy);
     }
+    if let Some(lost) = HEARS.get(ctx, &from)? {
+        HEARS.remove(ctx, &from);
+        HEARS.put(ctx, &to, &lost);
+    }
     for (node, id) in slots_for(ctx, &from)? {
         PLACED_FOR.remove(ctx, &(from.clone(), node.clone()));
         PLACED_FOR.put(ctx, &(to.clone(), node.clone()), &id);
@@ -778,7 +821,8 @@ fn keeps(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
     let program = program.to_owned();
     let row = GRANTS.get(ctx, &program)?.is_some()
         || OPTIONAL.get(ctx, &program)?.is_some()
-        || PLACERS_OF.get(ctx, &program)?.is_some();
+        || PLACERS_OF.get(ctx, &program)?.is_some()
+        || HEARS.get(ctx, &program)?.is_some();
     Ok(row || !slots_for(ctx, &program)?.is_empty())
 }
 

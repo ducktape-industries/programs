@@ -94,6 +94,6 @@ time it was heard, until the check ends. A beat comes every `every` seconds (hal
 `DEFAULT_WAIT` blocks at the block time measured between the check's offer and its run), so a
 read time that stops moving while the check still runs says its run is lost. compute never
 expires a handed run: it ends by what its node sends, or goes back to the queue once its node holds
-compute's placement no more (compute `Lost`, which compute's placed nodes send when they hear the
-placement go), and only its end errs the check. An event's `data:` field reads
+compute's placement no more (compute `Lost`, which halo has the scheduler run when the node stops
+running compute), and only its end errs the check. An event's `data:` field reads
 with or without the space after its colon, as Server-Sent Events allow.

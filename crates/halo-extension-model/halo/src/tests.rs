@@ -719,6 +719,42 @@ fn a_shot_is_this_programs_under_the_id_it_runs_as_or_a_name_a_rename_moved_it_f
 }
 
 #[test]
+fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed() {
+    use abi::role::halo::Event;
+    let began = |event: Event| {
+        let host = program::MockHost::default();
+        let exec = host.exec(program::MockHost::env(contract::PROGRAM));
+        let _step = program::awaiting::start::<crate::ModelHalo>(exec, &abi::encode(&event));
+        host.take_calls().len()
+    };
+    for id in [0, taking::FOLLOWED, opening::FOLLOWED] {
+        let changed = began(Event::Changed {
+            id,
+            since: 1,
+            height: 2,
+            writes: Vec::new(),
+        });
+        let unanswered = began(Event::Unanswered {
+            id,
+            since: 1,
+            height: 2,
+            why: "refused".to_owned(),
+            writes: Vec::new(),
+        });
+        assert_eq!((id, changed, unanswered), (id, 1, 1));
+    }
+}
+
+#[test]
+fn a_sealed_opener_is_kept_only_as_the_seed_of_the_key_its_row_names() {
+    let seed = [11; 32];
+    let key = opening::key_of(&seed);
+    assert_eq!(opening::seed_of(key, &seed), Some(seed));
+    assert_eq!(opening::seed_of(key, &[12; 32]), None, "another key's");
+    assert_eq!(opening::seed_of(key, &seed[..31]), None, "no seed at all");
+}
+
+#[test]
 fn the_secret_goes_on_to_each_other_node_whose_row_names_another_key_or_none() {
     let key = [1; 32];
     let (me, holds, stale, none) = (vec![9; 32], vec![2; 32], vec![3; 32], vec![4; 32]);

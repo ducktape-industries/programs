@@ -149,7 +149,7 @@ pub enum Op {
     Requeue { id: u64, why: String } = 9,
     #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, then drop the start reports nodes sent while a node claimed again once it reported on its runs, then index the runs still queued by their kind (account, labels and toolchain), and answer where to go on (null once none is left). An old run whose want named owners keeps its labels alone.", returns = Option<Migrating>, example = crate::examples::migrate)]
     Migrate { rows: Migrating, limit: u32 } = 10,
-    #[tool_op(description = "Anyone, once a node holds compute's placement no more (compute's placed nodes send it when they hear the placement go): up to limit of the runs handed to it are handed again under their ids as a new run is, each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
+    #[tool_op(description = "halo has the scheduler run it on compute when a node stops running it (compute named it with Hear), and anyone may send it, once a node holds compute's placement no more: up to limit of the runs handed to it are handed again under their ids as a new run is, each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
     #[tool_op(description = "The node running a run says how it ended and what it kept, each file with whether the run left it executable: compute commits the log and out to files under the folder the run's asker named, where that account may write or the folder's write list names compute, each file executable where the run left it so, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
     KeptFiles {
@@ -161,4 +161,6 @@ pub enum Op {
     AtOnce { node: Vec<u8>, runs: Option<u32> } = 17,
     #[tool_op(description = "Anyone: compute hands the node the oldest queued runs its offer and its slot's terms take, until it holds as many as its slot runs at once. compute's placed code sends it whenever it reads its slot's terms, since neither a placement nor its terms reach compute as an op.", example = crate::examples::fill)]
     Fill { node: Vec<u8> } = 18,
+    #[tool_op(description = "Anyone: compute names Lost to halo as the op it hears each node that stops running it by. compute's placed code sends it when it loads and halo names no such op for compute yet.", example = crate::examples::hear)]
+    Hear = 19,
 }

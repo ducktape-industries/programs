@@ -455,6 +455,38 @@ fn a_head_run_holds_the_placements_heads_before_it_asks_anything_else() {
     assert_eq!(calls[0].target, abi::role::halo::HOLD);
 }
 
+#[test]
+fn a_cut_follow_ends_well_and_a_refused_one_is_answered_as_the_change_it_was_handed() {
+    let id = 0;
+    let began = |event: abi::role::halo::Event| {
+        let host = program::MockHost::default();
+        let exec = host.exec(program::MockHost::env("crosspond"));
+        let step = program::awaiting::start::<crate::CrosspondHalo>(exec, &abi::encode(&event));
+        (step, host.take_calls().len())
+    };
+    let cut = abi::role::halo::Event::Cut {
+        id,
+        why: "the node ended the follow".into(),
+    };
+    let (step, asked) = began(cut);
+    assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
+    assert_eq!(asked, 0);
+    let changed = abi::role::halo::Event::Changed {
+        id,
+        since: 1,
+        height: 2,
+        writes: Vec::new(),
+    };
+    let unanswered = abi::role::halo::Event::Unanswered {
+        id,
+        since: 1,
+        height: 2,
+        why: "refused".into(),
+        writes: Vec::new(),
+    };
+    assert_eq!(began(unanswered).1, began(changed).1);
+}
+
 struct Relays;
 
 impl program::Program for Relays {

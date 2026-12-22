@@ -39,9 +39,9 @@ impl Awaiting for ForgeHalo {
                 halo_queue::placed_follow(&ctx, &following()).await?;
                 acted(&ctx).await
             }
-            Event::Seeded { id: FOLLOWED, .. } | Event::Changed { id: FOLLOWED, .. } => {
-                acted(&ctx).await
-            }
+            Event::Seeded { id: FOLLOWED, .. }
+            | Event::Changed { id: FOLLOWED, .. }
+            | Event::Unanswered { id: FOLLOWED, .. } => acted(&ctx).await,
             _ => Ok(()),
         }
     }

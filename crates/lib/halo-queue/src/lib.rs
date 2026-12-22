@@ -11,7 +11,7 @@ use ::program::{
     Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, invalid, not_found,
     unauthorized, wrong_state,
 };
-use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Seeding};
+use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, SUBMIT, Seeding};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo::Terms;
@@ -501,73 +501,36 @@ pub fn terms_read(event: &Handed) -> bool {
     )
 }
 
-pub const PLACEMENTS_FOLLOWED: u32 = 2;
-
-pub fn placements_followed(halo: &str, program: &str) -> FollowAsk {
-    FollowAsk {
-        id: PLACEMENTS_FOLLOWED,
-        program: halo.to_owned(),
-        prefixes: vec![halo::PLACED_FOR.key(&program.to_owned())],
-    }
-}
-
-pub async fn placed_follow_placements(ctx: &Ctx) -> Result<(), Error> {
+pub fn hear_lost(ctx: &ExecCtx, lost: &impl BorshSerialize) -> Result<(), Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
-    placed_follow(ctx, &placements_followed(&halo, &ctx.env().program)).await
+    let hears = halo::Op::Hears { lost: tag(lost) };
+    ctx.emit(halo, &hears, ::program::Reply::None);
+    Ok(())
 }
 
-pub fn placements_lost(
-    event: &Handed,
-    holding: impl FnOnce() -> Result<Vec<Vec<u8>>, Error>,
-) -> Result<Option<Vec<Vec<u8>>>, Error> {
-    let lost = match event {
-        Handed::Changed {
-            id: PLACEMENTS_FOLLOWED,
-            writes,
-            ..
-        }
-        | Handed::Unanswered {
-            id: PLACEMENTS_FOLLOWED,
-            writes,
-            ..
-        } => {
-            let removed = writes.iter().filter(|(_, value)| value.is_none());
-            removed
-                .map(|(key, _)| placed_node(key))
-                .collect::<Result<_, _>>()?
-        }
-        Handed::Seeded {
-            id: PLACEMENTS_FOLLOWED,
-            entries,
-            ..
-        } => {
-            let placed = entries.iter().map(|(key, _)| placed_node(key));
-            let placed = placed.collect::<Result<Vec<_>, _>>()?;
-            let holding = holding()?.into_iter();
-            holding.filter(|node| !placed.contains(node)).collect()
-        }
-        _ => return Ok(None),
-    };
-    Ok(Some(lost))
-}
-
-fn placed_node(key: &[u8]) -> Result<Vec<u8>, Error> {
-    halo::PLACED_FOR.key_of(key).map(|(_, node)| node)
-}
-
-pub fn nodes_holding(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
-    let program = &ctx.env().program;
-    let mut scan = ASSIGNED.prefix_of(&());
-    let mut nodes = Vec::new();
-    loop {
-        let first = ASSIGNED.rows_of(ctx, program, scan.clone().limit(1))?;
-        let Some((node, _)) = first.into_iter().next() else {
-            return Ok(nodes);
-        };
-        let past = ASSIGNED.prefix_of(&node).end;
-        scan.start = past.ok_or_else(|| wrong_state("a node's runs end at the last key"))?;
-        nodes.push(node);
+pub async fn placed_hears<O: BorshSerialize>(ctx: &Ctx, lost: &O, hear: &O) -> Result<(), Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let program = ctx.env().program.to_string();
+    let named = halo::HEARS.row_of(ctx, &halo, &program)?;
+    if named == Some(tag(lost)) {
+        return Ok(());
     }
+    let asked = (program, abi::encode(hear));
+    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
+}
+
+fn tag(op: &impl BorshSerialize) -> u8 {
+    abi::encode(op)[0]
+}
+
+pub async fn lost_on(ctx: &Ctx, left: bool, lost: &impl BorshSerialize) -> Result<(), Error> {
+    let told_by_halo = matches!(ctx.env().cause, Cause::Scheduled { .. });
+    let goes_on = left && told_by_halo;
+    if goes_on {
+        let next = ctx.env().height + 1;
+        ctx.schedule(next, ctx.env().program.clone(), lost).await?;
+    }
+    Ok(())
 }
 
 pub fn placed_assigned(ctx: &QueryCtx, event: Handed) -> Result<Option<Assigned>, Error> {

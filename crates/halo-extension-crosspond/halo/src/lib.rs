@@ -49,10 +49,10 @@ impl Awaiting for CrosspondHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => discovery::follow(&ctx).await,
-            Event::Seeded { .. } | Event::Changed { .. } => discovery::requested(&ctx).await,
-            Event::Cut { why, .. } | Event::Unanswered { why, .. } => {
-                Err(program::wrong_state(why))
+            Event::Seeded { .. } | Event::Changed { .. } | Event::Unanswered { .. } => {
+                discovery::requested(&ctx).await
             }
+            Event::Cut { .. } => Ok(()),
             Event::Head { .. } => {
                 ctx.call_raw(HOLD, Vec::new()).await?;
                 let spoke = carried::speak(&ctx).await;

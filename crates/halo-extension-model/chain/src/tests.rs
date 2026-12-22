@@ -1222,6 +1222,21 @@ fn a_placed_node_keeps_its_calls_and_once_unplaced_they_go_back_for_another_read
 }
 
 #[test]
+fn a_node_that_stops_running_model_gives_its_calls_back_with_no_one_sending_lost() {
+    let chain = chain();
+    let anyone = Origin::Signed(OTHER_KEY.to_vec());
+    chain.submit(anyone, PROGRAM, &Op::Hear).unwrap();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, Some("a"));
+    unplaced(&chain, NODE);
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    chain.at(chain.env(PROGRAM).height + 2, 0);
+    assert!(pending(&chain, NODE).is_empty());
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+}
+
+#[test]
 fn a_call_with_no_other_ready_account_is_lost_with_its_unplaced_node() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
@@ -1628,6 +1643,7 @@ fn op_variants_only_append() {
             "Measured",
             "RequestFor",
             "OpenLanes",
+            "Hear",
         ]
     );
 }

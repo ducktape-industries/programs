@@ -114,6 +114,28 @@ impl ::program::Program for Roster {
     }
 }
 
+thread_local! {
+    static BOOKED: RefCell<Vec<scheduler_contract::Op>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Scheduler;
+
+impl ::program::Program for Scheduler {
+    const NAME: &'static str = scheduler_contract::PROGRAM;
+    type Op = scheduler_contract::Op;
+    type Query = ();
+    type Reply = ();
+
+    fn execute(_: &::program::ExecCtx, op: scheduler_contract::Op) -> Result<(), Error> {
+        BOOKED.with_borrow_mut(|booked| booked.push(op));
+        Ok(())
+    }
+
+    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
 fn lane(name: &str, id: LaneId, cap: Class, since: u64) -> Lane {
     Lane {
         name: name.into(),

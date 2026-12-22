@@ -24,16 +24,28 @@ impl Awaiting for PushHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
             Event::Placed { .. } => sender::follow(&ctx).await,
-            Event::Unfinished { .. }
-            | Event::Seeded {
+            Event::Unfinished { .. } => {
+                sender::follow(&ctx).await?;
+                sender::send(&ctx).await
+            }
+            Event::Seeded {
                 id: sender::FOLLOWED,
                 ..
             }
             | Event::Changed {
                 id: sender::FOLLOWED,
                 ..
+            }
+            | Event::Unanswered {
+                id: sender::FOLLOWED,
+                ..
             } => sender::send(&ctx).await,
             Event::Changed {
+                id: sender::ENROLLED,
+                writes,
+                ..
+            }
+            | Event::Unanswered {
                 id: sender::ENROLLED,
                 writes,
                 ..

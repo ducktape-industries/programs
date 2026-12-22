@@ -9,7 +9,7 @@ use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub mod tables;
-pub use tables::{NODES, PLACED_FOR, TERMS};
+pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 
 pub const PROGRAM: &str = "halo";
 
@@ -109,6 +109,11 @@ pub enum Op {
     Coordinators {
         list: Vec<Coordinator>,
     } = 19,
+    /// A program names its own op, by its tag, that halo has the scheduler run on it, from halo, in
+    /// the next block when a node stops running it: its fields are the node's key and a limit, a u64.
+    Hears {
+        lost: u8,
+    } = 20,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of

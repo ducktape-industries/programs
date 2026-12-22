@@ -146,7 +146,7 @@ impl Described for Ops {
             ),
             op(
                 "Allow",
-                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant the node no longer takes is taken away.",
+                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away.",
                 Op::Allow {
                     node: node_key(),
                     grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
@@ -182,6 +182,11 @@ impl Described for Ops {
                         at: "coordinator.example.org:9100".into(),
                     }],
                 },
+            ),
+            op(
+                "Hears",
+                "A program names, for itself, the op of its own it hears its lost nodes by, as that op's tag: its place among the program's ops. The op's fields are the node's key and a limit, a u64. Each time a node stops running the program, because its slot was taken away or its computer no longer offers a grant the program needs, the scheduler runs that op on the program in the next block with the node's key and a page's limit, so the program gives back what it handed that node. It comes from halo, not from the program itself, so the op must take halo as its sender. The last name stands.",
+                Op::Hears { lost: 13 },
             ),
         ]
     }

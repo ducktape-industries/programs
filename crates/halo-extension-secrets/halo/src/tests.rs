@@ -49,6 +49,15 @@ fn a_follow_event_names_the_rows_it_wrote_and_the_rows_it_removed() {
     };
     assert_eq!(written(&changed, 3), vec![b"kept".to_vec()]);
     assert_eq!(gone(&changed, 3), vec![b"gone".to_vec()]);
+    let unanswered = Event::Unanswered {
+        id: 3,
+        since: 1,
+        height: 2,
+        why: "refused".into(),
+        writes: vec![(b"kept".to_vec(), Some(vec![])), (b"gone".to_vec(), None)],
+    };
+    assert_eq!(written(&unanswered, 3), written(&changed, 3));
+    assert_eq!(gone(&unanswered, 3), gone(&changed, 3));
     assert!(written(&changed, 1).is_empty());
     assert!(gone(&changed, 1).is_empty());
     let seeded = Event::Seeded {

@@ -585,6 +585,11 @@
               19,
               "Coordinators",
               "Op__Coordinators"
+            ],
+            [
+              20,
+              "Hears",
+              "Op__Hears"
             ]
           ]
         }
@@ -686,6 +691,21 @@
               [
                 "grants",
                 "Option<Grants>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hears",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "lost",
+                "u8"
               ]
             ]
           }

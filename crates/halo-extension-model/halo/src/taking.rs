@@ -314,5 +314,6 @@ pub(crate) async fn unanswered(
         .into_iter()
         .map(|id| (id, State::Failed(why.clone())))
         .collect();
-    report(ctx, failures).await
+    report(ctx, failures).await?;
+    taken(ctx, node).await
 }

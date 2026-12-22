@@ -3647,6 +3647,7 @@ dependencies = [
  "ownership-contract",
  "program 0.1.0",
  "programs-contract",
+ "scheduler-contract",
  "store 0.1.0",
  "valset",
  "valset-contract 0.1.0",

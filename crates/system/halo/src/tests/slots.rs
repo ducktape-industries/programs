@@ -5,8 +5,8 @@ use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::{self, halo};
 
 use super::{
-    PLACER, STRANGER, UNROSTERED, as_key, asking, chain, claimed, enacted, founded_code,
-    founded_grants, key, listed, owned_by, placements_on, registered,
+    BOOKED, PLACER, STRANGER, Scheduler, UNROSTERED, as_key, asking, chain, claimed, enacted,
+    founded_code, founded_grants, key, listed, owned_by, placements_on, registered,
 };
 use crate::{
     Capability, Grants, Halo, Hosting, Migrated, Moved, Op, PROGRAM, Placement, PlacementId,
@@ -383,7 +383,7 @@ fn a_new_node_takes_every_default_grant_but_shell_and_only_its_owner_places_unti
 }
 
 #[test]
-fn a_node_takes_only_what_its_owner_allows_within_its_computer_and_a_narrowing_takes_away_what_it_no_longer_takes()
+fn a_node_takes_only_what_its_owner_allows_within_its_computer_and_its_owner_narrowing_that_takes_slots_away()
  {
     let chain = placed();
     let terminal = Grants {
@@ -413,13 +413,13 @@ fn a_node_takes_only_what_its_owner_allows_within_its_computer_and_a_narrowing_t
     assert_eq!(placement(&chain, 0), None);
     assert!(placement(&chain, 1).is_some());
     describe(&chain, 20, Capability::ALL.to_vec()).unwrap();
-    place(&chain, OPERATOR_KEY, 20, "terminal").unwrap();
+    assert!(placement(&chain, 0).is_some());
     allow(&chain, OPERATOR_KEY, 20, vec![Capability::Process]).unwrap();
     assert_eq!(placements_on(&chain, 20, None, 10), (vec![], None));
 }
 
 #[test]
-fn a_computer_runs_only_the_grants_it_accepts_and_a_narrowing_takes_away_what_it_no_longer_does() {
+fn a_slot_whose_computer_drops_a_grant_it_needs_is_idle_until_the_computer_offers_it_again() {
     let chain = placed();
     hosted(&chain, 20);
     assert_eq!(machine(&chain, 20), None);
@@ -460,6 +460,16 @@ fn a_computer_runs_only_the_grants_it_accepts_and_a_narrowing_takes_away_what_it
     describe(&chain, 20, vec![Capability::Process]).unwrap();
     assert_eq!(machine(&chain, 20), Some(vec![Capability::Process]));
     assert_eq!(placement(&chain, 0), None);
+    assert_eq!(placements_on(&chain, 20, None, 10), (vec![], None));
+    assert_eq!(slots_of(&chain, "compute", None, 10), (vec![], None));
+    let shell = Grants {
+        grants: vec![Capability::Process, Capability::Shell],
+        targets: Vec::new(),
+    };
+    enacted(&chain, &granting("compute", Some(shell))).unwrap();
+    enacted(&chain, &granting("compute", Some(compute()))).unwrap();
+    describe(&chain, 20, founded_grants()).unwrap();
+    assert_eq!(placement(&chain, 0).unwrap().program, "compute");
     let unlisted = describe(&chain, 29, vec![]).unwrap_err();
     assert_eq!(unlisted.code, code::NOT_FOUND);
 }
@@ -1082,6 +1092,116 @@ fn a_rename_onto_rows_halo_keeps_is_refused_and_one_of_nothing_kept_is_a_no_op()
     renaming(&chain, "chat", "ducktape-industries/chat").unwrap();
     assert_eq!(grants_of(&chain, "ducktape-industries/chat"), None);
     assert!(grants_of(&chain, "compute").is_some());
+}
+
+const LOST: u8 = 13;
+
+fn compute() -> Grants {
+    Grants {
+        grants: founded_grants(),
+        targets: Vec::new(),
+    }
+}
+
+fn hears(chain: &MockChain, by: Origin, lost: u8) -> Result<(), Error> {
+    chain.submit(by, PROGRAM, &Op::Hears { lost }).map(drop)
+}
+
+type Told = (u64, String, u8, Vec<u8>, u64);
+
+fn told(chain: &MockChain) -> Vec<Told> {
+    let by_the_node = chain.host(PROGRAM).take_emissions().into_iter();
+    let by_the_node = by_the_node.map(|sent| abi::decode(&sent.payload).unwrap());
+    let booked = BOOKED.with_borrow_mut(std::mem::take);
+    let read = |op| {
+        let scheduler_contract::Op::Schedule {
+            height,
+            target,
+            payload,
+        } = op
+        else {
+            panic!("halo books, and asks the scheduler nothing else")
+        };
+        let (tag, fields) = payload.split_first().unwrap();
+        let (node, limit) = abi::decode(fields).unwrap();
+        (height, target.to_string(), *tag, node, limit)
+    };
+    booked.into_iter().chain(by_the_node).map(read).collect()
+}
+
+fn hosting_a_hearer() -> (MockChain, Told) {
+    let mut chain = placed();
+    chain.seat::<Scheduler>(scheduler_contract::PROGRAM);
+    hosted(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    place(&chain, DEPLOYER, 20, "egress").unwrap();
+    hears(&chain, Origin::Program("compute".into()), LOST).unwrap();
+    let limit = u64::from(crate::MAX_PAGE);
+    let next = chain.env(PROGRAM).height + 1;
+    let once = (next, "compute".to_owned(), LOST, key(20), limit);
+    assert!(told(&chain).is_empty());
+    (chain, once)
+}
+
+#[test]
+fn a_program_that_named_its_op_hears_each_node_that_stops_running_it_whichever_op_took_its_slot() {
+    let takes: [fn(&MockChain); 5] = [
+        |chain| {
+            let unplace = Op::Unplace { id: 0 };
+            chain
+                .submit(as_key(DEPLOYER), PROGRAM, &unplace)
+                .map(drop)
+                .unwrap();
+        },
+        |chain| as_node(chain, 20, halo::Act::Unplace { id: 0 }).unwrap(),
+        |chain| {
+            chain
+                .submit(as_key(20), PROGRAM, &Op::Leave)
+                .map(drop)
+                .unwrap()
+        },
+        |chain| {
+            let unlist = Op::Unlist { node: key(20) };
+            enacted(chain, &unlist).map(drop).unwrap();
+        },
+        |chain| allow(chain, OPERATOR_KEY, 20, vec![Capability::Http]).unwrap(),
+    ];
+    for taken in takes {
+        let (chain, once) = hosting_a_hearer();
+        taken(&chain);
+        assert_eq!(told(&chain), [once]);
+    }
+}
+
+#[test]
+fn a_slot_going_idle_is_told_once_however_often_its_computer_says_the_same() {
+    let (chain, once) = hosting_a_hearer();
+    let narrow = vec![Capability::Process];
+    describe(&chain, 20, narrow.clone()).unwrap();
+    assert_eq!(told(&chain), std::slice::from_ref(&once));
+    describe(&chain, 20, narrow.clone()).unwrap();
+    assert!(told(&chain).is_empty());
+    describe(&chain, 20, founded_grants()).unwrap();
+    assert!(told(&chain).is_empty());
+    describe(&chain, 20, narrow).unwrap();
+    assert_eq!(told(&chain), [once]);
+}
+
+#[test]
+fn only_a_program_names_the_op_it_hears_by_and_a_rename_keeps_it() {
+    let (chain, once) = hosting_a_hearer();
+    let by_a_key = hears(&chain, as_key(DEPLOYER), 1).unwrap_err();
+    assert_eq!(by_a_key.code, code::UNAUTHORIZED);
+    renaming(&chain, "compute", RENAMED).unwrap();
+    let unplace = Op::Unplace { id: 0 };
+    chain
+        .submit(as_key(OPERATOR_KEY), PROGRAM, &unplace)
+        .unwrap();
+    let (height, _, tag, node, limit) = once;
+    assert_eq!(
+        told(&chain),
+        [(height, RENAMED.to_owned(), tag, node, limit)]
+    );
 }
 
 type SlotsPage = (Vec<(Vec<u8>, PlacementId)>, Option<Vec<u8>>);

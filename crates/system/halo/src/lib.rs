@@ -120,6 +120,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 }),
             )],
         ),
+        Op::Hears { lost } => (
+            "Name the op that tells a program a node stopped running it".to_owned(),
+            vec![field("op", Value::count(u64::from(*lost)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -148,7 +152,8 @@ fn op_variants_only_append() {
             "Attach",
             "PlacersOf",
             "Unlist",
-            "Coordinators"
+            "Coordinators",
+            "Hears"
         ]
     );
 }

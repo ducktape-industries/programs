@@ -80,31 +80,38 @@ pub(crate) async fn runs_as(ctx: &Ctx, name: &str) -> Result<Option<String>, Err
     Ok(entry.map(|entry| entry.program))
 }
 
-async fn kept(ctx: &Ctx, row: &SealedOpener) -> Result<[u8; 32], Error> {
-    let value = hosted::opened(ctx, row.sealed.clone()).await?;
-    let seed: [u8; 32] = value.as_slice().try_into().map_err(|_| {
-        wrong_state(format!(
-            "the opener's secret is {} bytes, not 32",
-            value.len()
-        ))
-    })?;
-    if key_of(&seed) != row.key {
-        return Err(wrong_state(format!(
-            "the secret sealed to this node is not opener key {}'s",
-            abi::hex(&row.key)
-        )));
-    }
+pub(crate) fn seed_of(key: [u8; 32], opened: &[u8]) -> Option<[u8; 32]> {
+    let seed = opened.try_into().ok()?;
+    (key_of(&seed) == key).then_some(seed)
+}
+
+async fn kept(ctx: &Ctx, row: &SealedOpener) -> Result<Option<[u8; 32]>, Error> {
+    let Ok(opened) = hosted::opened(ctx, row.sealed.clone()).await else {
+        return Ok(None);
+    };
+    let Some(seed) = seed_of(row.key, &opened) else {
+        return Ok(None);
+    };
     hosted::keep(ctx, SECRET, seed.to_vec()).await?;
-    Ok(seed)
+    Ok(Some(seed))
+}
+
+async fn named(ctx: &Ctx) -> Result<Option<[u8; 32]>, Error> {
+    match hosted::asked(ctx, &ctx.env().program, &model::Query::Opener).await? {
+        model::Reply::Opener(named) => Ok(named),
+        _ => Err(wrong_state("model answered Opener with another reply")),
+    }
+}
+
+pub(crate) fn recipient(node: &[u8]) -> Option<[u8; 32]> {
+    let ed25519 = node.try_into().ok()?;
+    delivery::node_recipient(&ed25519).ok()
 }
 
 async fn passed(ctx: &Ctx, node: Vec<u8>, key: [u8; 32], plain: &[u8]) -> Result<(), Error> {
-    let ed25519: [u8; 32] = node
-        .as_slice()
-        .try_into()
-        .map_err(|_| wrong_state(format!("node {} is no ed25519 key", abi::hex(&node))))?;
-    let recipient = delivery::node_recipient(&ed25519)
-        .map_err(|refused| wrong_state(format!("node {}: {refused}", abi::hex(&node))))?;
+    let Some(recipient) = recipient(&node) else {
+        return Ok(());
+    };
     let sealed = hosted::sealed(ctx, recipient.to_vec(), plain.to_vec()).await?;
     let opener = Op::Opener { node, key, sealed };
     hosted::land(ctx, &opener).await.map(drop)
@@ -120,7 +127,7 @@ pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     match mine {
         Some((_, row)) if held.map(|seed| key_of(&seed)) != Some(row.key) => {
             match kept(ctx, row).await {
-                Ok(seed) => held = Some(seed),
+                Ok(seed) => held = seed.or(held),
                 Err(error) => ran.push(Err(error)),
             }
         }
@@ -141,6 +148,10 @@ pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
         .collect();
     let lacking = unopened(me, key, &on_node, &given);
     if lacking.is_empty() {
+        return ran.into_iter().collect();
+    }
+    let superseded = named(ctx).await? != Some(key);
+    if superseded {
         return ran.into_iter().collect();
     }
     let halo = halo_program(ctx).await?;

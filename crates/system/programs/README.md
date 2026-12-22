@@ -724,6 +724,16 @@ The serving end keeps the same rule for a peer whose code it does not control: c
 linked network's relay conversation under `served/<link>`, and a stream that finds it `Busy` is
 finished at once, so a peer that dials on every head holds one run here, not one per head.
 
+A placed run's `Err` says the work it was handed is still to be done. The halo hands that work
+again at each head until a run over it ends well: blocks as `Unfinished`, a follow's writes as
+`Unanswered`, with the last run's reason. Return `Err` for work a later run may finish. For work
+that can never be done, tell the chain so and return `Ok`; an `Err` there comes back at every head.
+A run whose `SUBMIT` frame no block came to hold has its work handed again too, though it returned
+`Ok`. A frame its program refused has not: a run that must know what the chain answered awaits
+`LAND`. A follow the node refuses arrives once as `Cut` and the halo opens it again, so a run handed
+`Cut` has nothing to do. Work the chain handed to a node that then stops running the program is told
+to the program by halo's `Hears` ([halo's README](../halo/README.md)).
+
 **An emit is a write** the target runs in this frame, as a message from
 this program, once your handler returns Ok; messages run in emit order,
 each before the next, depth first, at most 11 deep (the kernel's `MAX_DEPTH`; duckpond and sealpond nest 8 deep until a roll announces the height they switch at). `ctx.emit(target, &op,

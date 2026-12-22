@@ -6,7 +6,7 @@ use compute::{Call, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Output,
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
-use crate::{RESTARTED, inputs, land, process, requeue, steps, submit, taken};
+use crate::{RESTARTED, cut, inputs, land, process, requeue, steps, submit, taken};
 
 struct Said {
     id: u64,
@@ -139,6 +139,15 @@ pub(crate) async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<
     }
 }
 
+pub(crate) async fn refused(ctx: &Ctx, row: Call, why: String) -> Result<(), Error> {
+    let at = halo_queue::placed_stream_at(ctx, row.id)?;
+    let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
+    match left(held, at.moved > row.assigned) {
+        Left::Held(command) => resumed(ctx, row, command, at.next).await,
+        Left::Unstarted | Left::Lost(_) => cut(ctx, row, why).await,
+    }
+}
+
 async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Error> {
     let said = Said::resumed(ctx, row.id, seq).await?;
     match abi::decode::<Run>(&row.ask) {
@@ -223,7 +232,10 @@ async fn waited(
                 let kept = kept_of(kept, &keep);
                 let put = put_here(&kept);
                 let events = said.seq;
-                land(ctx, &Op::KeptFiles { id, events, kept }).await?;
+                let landed = land(ctx, &Op::KeptFiles { id, events, kept }).await;
+                if let Err(error) = landed {
+                    said.refused(ctx, error.message).await?;
+                }
                 return taken(ctx, put).await;
             }
             Ok(Waited::Kept(_)) => {

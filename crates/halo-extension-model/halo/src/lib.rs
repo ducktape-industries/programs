@@ -96,7 +96,12 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program, &placement.node)).await?;
-    halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await
+    halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await?;
+    let lost = contract::Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::placed_hears(ctx, &lost, &contract::Op::Hear).await
 }
 
 pub(crate) type Named = (Vec<(Call, String)>, Vec<Call>);
@@ -153,6 +158,10 @@ impl Awaiting for ModelHalo {
                 ..
             }
             | Event::Changed {
+                id: opening::FOLLOWED,
+                ..
+            }
+            | Event::Unanswered {
                 id: opening::FOLLOWED,
                 ..
             } => {

@@ -1400,6 +1400,11 @@
               29,
               "OpenLanes",
               "Op__OpenLanes"
+            ],
+            [
+              30,
+              "Hear",
+              "Op__Hear"
             ]
           ]
         }
@@ -1564,6 +1569,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Hear",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
