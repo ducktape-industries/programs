@@ -1,4 +1,4 @@
-//! What a query's reader sees (J-997): the account the key a node verified as the query's signer
+//! What a query's reader sees: the account the key a node verified as the query's signer
 //! reads as, and the sealed folders whose read or recover policy admits it. Every path under
 //! another sealed folder, and every commit made only there, is answered as if it were not there.
 use std::cell::{OnceCell, RefCell};

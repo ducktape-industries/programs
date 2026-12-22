@@ -1,5 +1,6 @@
 description = "Open a change (a proposal to merge one branch into another) in a forge repository, as your account, and answer its number. Its conversation is the change's own conversation, and the conversation that opens it is bound there."
 name = "forge_change_open"
+doing = "opening a change"
 
 [input.body]
 description = "what changes and why, in Markdown"
@@ -7,7 +8,7 @@ optional = true
 type = "string"
 
 [input.from]
-description = "what is to be merged: a branch (j-049/tools), a ref (refs/heads/j-049/tools) or a commit id"
+description = "what is to be merged: a branch (fix/login), a ref (refs/heads/fix/login) or a commit id"
 type = "string"
 
 [input.into]

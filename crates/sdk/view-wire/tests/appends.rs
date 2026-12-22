@@ -1,4 +1,4 @@
-//! What a later build appends reads on this one (J-085, `codec.rs`
+//! What a later build appends reads on this one (`codec.rs`
 //! "Appends"): trailing fields and sparse keys are stepped over, and an
 //! unknown variant blanks the node or the event it is in, nothing more.
 use gpui::StyleRefinement;

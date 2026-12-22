@@ -139,7 +139,7 @@ its inline text or files path. File-backed instructions display their resolved c
 Changes reach harness agents before the next eligible input from that room, not as an
 immediate broadcast to idle or off agents. Guidance is delivered, not enforced.
 
-## Sealed rooms (J-389, J-900, J-997)
+## Sealed rooms
 A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time the room is read, sealed or committed. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
 - **This device.** One MLS member per device, which the app host holds for chat in chat's own
   store and opens in a turn chat asks for (`key.mls`, `key.mls_turn`; `member.rs`, on
@@ -147,8 +147,8 @@ A direct room between two people, or a members-only channel of people, can be se
   `key.mls`, and nothing seals there.
 - **Device entry.** As the session opens the view only reads whether this device's chat entry is in identity (`Device`). It publishes the entry (identity `PublishDeviceEntry`, signed with `key.sign` over `identity::device_entry_message` for the network's name, the label of the session's `<label>#<salt>`, which is the chain id every frame carries) when the person opens a room or sends in a sealed room or a DM, since `key.sign` signs only at a click or a key (a mouse down grants none) and those presses ask the host for nothing else that needs one. Then it publishes 8 one-time KeyPackages and a last-resort one (`PublishKeyPackages`), and 8 more whenever conversations offers it only its last resort. The signature is the first thing asked, one at a time, and while the entry isn't there the next such press asks again. An app that does not host `key.sign` is refused there, and nothing seals.
 - **One leaf per account.** Once this device keeps its device group, it moves the account to one leaf in every room (`conversations_sealed::account`): every device of the account opens the account leaf's Welcome, reads and posts at once, with no other device of the account running. A room's commit and its owed state read the room's plan from `conversations_sealed::room_plan`, so a moved account counts as its account leaf: a device holding its own device leaf there adds the account leaf, joins it and then removes its old leaf, and a device that joined the account leaf by a Welcome commits once for it before it posts. A post from the account leaf goes as `PostAccountMls` and is confirmed once the chain applied it; refused because another device of the account took its generation, it stays unconfirmed, and the view reads the room on and sends again. When a device of the account is removed, the account key is retired and a device of the account rotates its leaf in each room it reads (`RoomPlan::rotate`). An account with a device on an older app keeps one leaf per device. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md#account-leaves).
-- **Seal, by default (J-842).** A direct room between two people seals itself: opening it once both people have chat entries sends `SealGroup` from this device, then a `Commit` adding every other device of both people that has a KeyPackage, with its Welcome. Until it is sealed the header says so. A DM with a program account is never sealed: its harness holds no device, and conversations refuses `SealGroup` there.
-- **Sealing a channel (J-900).** A members-only channel seals only by hand: its details (desktop pane and phone page) offer Seal this channel while every reader is a person, this account reads it and this device's entry is live; the others need no device yet. A sealed channel's details say its messages are sealed and its name, description and rules stay public. A reader seated later is added by whichever reader's device posts there next.
+- **Seal, by default.** A direct room between two people seals itself: opening it once both people have chat entries sends `SealGroup` from this device, then a `Commit` adding every other device of both people that has a KeyPackage, with its Welcome. Until it is sealed the header says so. A DM with a program account is never sealed: its harness holds no device, and conversations refuses `SealGroup` there.
+- **Sealing a channel.** A members-only channel seals only by hand: its details (desktop pane and phone page) offer Seal this channel while every reader is a person, this account reads it and this device's entry is live; the others need no device yet. A sealed channel's details say its messages are sealed and its name, description and rules stay public. A reader seated later is added by whichever reader's device posts there next.
 - **Opening.** conversations-view asks chat for a sealed room's rows (`SEALED_OPEN`) and chat
   opens them with the room's seal (`sealing::shown`): a device that is a leaf but holds no group
   yet joins by the Welcome of the commit that added it, then reads on past where it stopped,
@@ -200,9 +200,9 @@ message, and a reply's seq opens the thread it is in, on it.
 
 ## Tests
 `src/tests/` drives the view against the SDK's fake host. `src/tests/mod.rs` `configure` answers
-chat (`chat_reply`: three rooms, a roster of eddy 7, his agent reviewer 8, forge 9 and ada 10),
+chat (`chat_reply`: three rooms, a roster of one person, 7, their agent reviewer 8, forge 9 and ada 10),
 identity, ownership with no records, a host that signs no device statement and holds no member,
-and every frame answer; `opened()` seats eddy and opens #general. `src/tests/frame.rs` plays the
+and every frame answer; `opened()` seats 7 and opens #general. `src/tests/frame.rs` plays the
 frame's asks (`simulate_frame_ask`) and reads chat's answers and the `Given` it hands. Every
 unhandled ask panics, so a new query needs an arm there. `tests/seeded.rs` reads a room off the fake
 node and opens its frame. The conversation itself is tested in conversations-view.

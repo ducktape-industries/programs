@@ -1,11 +1,10 @@
-//! crosspond's founding params from founding.toml's epoch length and anchors.toml's links and
-//! offers: what a network founded from the bundle joins at once, and what it may join later.
+//! crosspond's founding params from founding.toml's epoch length and the links and offers of the
+//! anchors file its publisher names (`make wasm-founding ANCHORS=FILE`): what a network founded
+//! from the bundle joins at once, and what it may join later. With no file it is told of nobody.
 use crosspond::{Anchor, CertificateKind, Founding, Relay};
 use toml::{Table, Value};
 
 use crate::Result;
-
-pub const ANCHORS: &str = include_str!("../anchors.toml");
 
 pub fn founding(founding: &str, anchors: &str) -> Result<Founding> {
     let founding: Table = founding.parse()?;
@@ -107,32 +106,24 @@ mod tests {
 
     const ANCHORED: &str = r#"
 [[links]]
-network = "725bcad16a1005eef8efe8db1d84ec5d58d00a6b4fd38d6446e5a3d845f71fb5"
-name = "duckpond"
+network = "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d"
+name = "example"
 epoch_length = 64
 epoch = 3
-validators = ["75bf265d1e35103677d009f4fbba0401996c437f56e0481b3a9f9c1e53afe37d"]
+validators = ["0505050505050505050505050505050505050505050505050505050505050505"]
 ports = ["chat"]
 
 [[links.relays]]
 key = "0707070707070707070707070707070707070707070707070707070707070707"
-at = "halo.duckpond.example:9100"
+at = "halo.example.org:9100"
 "#;
 
     #[test]
-    fn the_bundles_own_anchors_and_epoch_length_make_crossponds_founding() {
-        let packed = founding(crate::FOUNDING, ANCHORS).unwrap();
+    fn a_pack_built_with_no_anchors_offers_nobody() {
+        let packed = founding(crate::FOUNDING, "").unwrap();
         assert_eq!(packed.epoch_length, Some(64));
         assert!(packed.links.is_empty());
-        let [duckpond] = packed.offered.as_slice() else {
-            panic!(
-                "the bundle offers duckpond alone, not {}",
-                packed.offered.len()
-            );
-        };
-        assert_eq!(duckpond.name, "duckpond");
-        assert_eq!(duckpond.ports, ["chat", "crosspond/messaging"]);
-        assert!(duckpond.relays.is_empty());
+        assert!(packed.offered.is_empty());
         let grants = crate::HALO_GRANTS
             .iter()
             .find(|(program, ..)| *program == crosspond::PROGRAM)
@@ -158,13 +149,13 @@ at = "halo.duckpond.example:9100"
         let [anchor] = packed.links.as_slice() else {
             panic!("one anchor, not {}", packed.links.len());
         };
-        assert_eq!(anchor.network[..4], [0x72, 0x5b, 0xca, 0xd1]);
+        assert_eq!(anchor.network[..4], [0x0a, 0x1b, 0x2c, 0x3d]);
         assert_eq!((anchor.epoch_length, anchor.epoch), (64, 3));
         assert_eq!(anchor.validators[0].len(), 32);
         assert_eq!(anchor.relays[0].key, vec![7; 32]);
-        assert_eq!(anchor.relays[0].at, "halo.duckpond.example:9100");
+        assert_eq!(anchor.relays[0].at, "halo.example.org:9100");
         assert_eq!(anchor.ports, ["chat"]);
-        let short = founding("", &ANCHORED.replace("725bcad1", ""));
+        let short = founding("", &ANCHORED.replacen("0a1b2c3d", "", 1));
         assert!(short.is_err());
     }
 }

@@ -1,4 +1,4 @@
-//! J-049's forge tools with forge seated: a branch started from another and the commit id read
+//! The forge tools with forge seated: a branch started from another and the commit id read
 //! back, span edits that change only their spans, a change opened, commented on and closed by its
 //! number, files read by path and lines, found and searched.
 use forge::Revision;

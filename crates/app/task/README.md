@@ -68,7 +68,7 @@ revision its step count: the owner as `Assignment` and the requester as the defi
 `requester` (`task::REQUESTER`) while the task is open, and neither once it is done or cancelled.
 Open, Assign and a Status change into or out of finished report it, so each reaches that
 account's notices (`Notices`, `LiveNotices`), the record every notifier reads, always `quiet`: a task is listed
-and dotted, and only an explicit tag raises a banner or a push (orthory QA 5889/5893). `Index { limit }` reports, from
+and dotted, and only an explicit tag raises a banner or a push. `Index { limit }` reports, from
 where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner
 or requester that attribution holds nothing for, as one `AttributeBatch` whose actor is the task
 program itself: a relation that already held before task reported it is no account's act, so the

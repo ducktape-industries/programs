@@ -719,19 +719,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     };
     assert_eq!(fake.chain.borrow().halos, [own]);
     let chain = fake.chain.borrow();
-    let intro = chain.introduction.as_ref().unwrap();
-    assert_eq!(intro.discovery, crosspond::Discovery::Offered);
-    assert_eq!(intro.invitation.signer, FOUNDER_ACCOUNT);
-    let chief = chain
-        .agents
-        .iter()
-        .find(|(name, ..)| name == "chief")
-        .unwrap();
-    assert_eq!(intro.invitation.asker, chief.1);
-    assert_eq!(
-        Some((intro.invitation.network, intro.invitation.origin.as_str())),
-        super::pack::INTRODUCTION
-    );
+    assert!(chain.introduction.is_none());
     drop(chain);
     assert!(fake.chain.borrow().attached);
     let agents = fake
@@ -762,6 +750,23 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     ] {
         assert!(founded.contains(&id), "a new network founds {id}");
     }
+}
+
+#[test]
+fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_approve() {
+    let fake = Fake {
+        running: Some(vec!["ducktape-industries/approvals"]),
+        ..Fake::default()
+    };
+    let to = ([10; 32], "https://node.example.org");
+    let introduced = super::network::introduce(&fake, to, 21, FOUNDER_ACCOUNT);
+    futures::executor::block_on(introduced).unwrap();
+    let chain = fake.chain.borrow();
+    let introduction = chain.introduction.as_ref().unwrap();
+    assert_eq!(introduction.discovery, crosspond::Discovery::Offered);
+    let invitation = &introduction.invitation;
+    assert_eq!((invitation.network, invitation.origin.as_str()), to);
+    assert_eq!((invitation.asker, invitation.signer), (21, FOUNDER_ACCOUNT));
 }
 
 fn new() -> Opened {

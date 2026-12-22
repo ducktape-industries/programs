@@ -1,4 +1,4 @@
-//! What an agent hears of each chat room is its choice there, in chat (J-084): its `listen` seeds
+//! What an agent hears of each chat room is its choice there, in chat: its `listen` seeds
 //! each room it names once with every message (`j-*` every open room whose id starts `j-`), and its
 //! message waits watch a room (`Op::Watch`) without moving that choice.
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};

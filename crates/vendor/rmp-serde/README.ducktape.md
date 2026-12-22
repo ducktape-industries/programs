@@ -1,7 +1,7 @@
 # Smaller MessagePack guest code
 
 Taken into programs from the gpui-pre fork (`vendor/rmp-serde` at
-2622bd8294b97a966f8febbd3b9dcb2cb5850aca) unchanged (J-094: it is not gpui, and
+2622bd8294b97a966f8febbd3b9dcb2cb5850aca) unchanged (it is not gpui, and
 the fork goes). view-wire takes it by path; no `[patch.crates-io]` names it.
 
 Source: https://static.crates.io/crates/rmp-serde/rmp-serde-1.3.1.crate

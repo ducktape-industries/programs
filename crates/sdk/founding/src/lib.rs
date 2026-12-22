@@ -202,6 +202,7 @@ pub fn bundle(
     out: &Path,
     source: Option<&Source>,
     outside: Option<&Path>,
+    anchors: Option<&Path>,
 ) -> Result<()> {
     fs::create_dir_all(out)?;
     let viewed = PROGRAMS.iter().map(|(program, _)| *program);
@@ -243,7 +244,8 @@ pub fn bundle(
         out.join("conversations.params"),
         abi::encode(&conversations_proxies()),
     )?;
-    let crosspond = anchors::founding(FOUNDING, anchors::ANCHORS)?;
+    let anchored = anchors.map(fs::read_to_string).transpose()?;
+    let crosspond = anchors::founding(FOUNDING, anchored.as_deref().unwrap_or_default())?;
     fs::write(out.join("crosspond.params"), abi::encode(&crosspond))?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
     fs::write(

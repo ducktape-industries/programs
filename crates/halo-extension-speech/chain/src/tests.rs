@@ -65,6 +65,10 @@ fn agent(chain: &MockChain, manager: &[u8], key: &[u8], name: &str) -> AccountNu
 }
 
 fn world() -> World {
+    world_with(SETUP)
+}
+
+fn world_with(setup: &str) -> World {
     let seat = attribution::PROGRAM;
     let roles = MockHost::roles_with(notifications_contract::ROLE, seat);
     let mut chain = MockChain::founded(roles);
@@ -101,7 +105,7 @@ fn world() -> World {
     let config = Config {
         service: SERVICE.into(),
         owner: eddy,
-        setup: SETUP.into(),
+        setup: setup.into(),
     };
     chain.init(PROGRAM, &config).unwrap();
     let serve = Op::Serve {
@@ -608,6 +612,50 @@ fn the_setup_is_a_json_object_its_owner_replaces() {
         panic!("Setup answers Setup");
     };
     assert_eq!(kept, replaced);
+}
+
+fn texts(value: &Value, into: &mut Vec<String>) {
+    match value {
+        Value::String(text) => into.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| texts(item, into)),
+        Value::Object(fields) => fields.values().for_each(|field| texts(field, into)),
+        _ => {}
+    }
+}
+
+#[test]
+fn a_network_that_sets_nothing_speaks_with_a_setup_that_is_nobodys_and_names_the_agent_called() {
+    let world = world_with("");
+    let Reply::Setup(first) = world.chain.query(PROGRAM, &Query::Setup).unwrap() else {
+        panic!("Setup answers Setup");
+    };
+    assert_eq!(first, FIRST_SETUP.trim_end());
+    let first: Value = serde_json::from_str(&first).unwrap();
+    assert!(
+        first.get("audio").is_none(),
+        "the voice is the service's own"
+    );
+    let mut written = Vec::new();
+    texts(&first, &mut written);
+    assert!(
+        !written.iter().any(|text| text.contains("hief")),
+        "{written:?}"
+    );
+    world.open(EDDY, "talk", None).unwrap();
+    let (_, asked) = world.sent();
+    let session: Value = serde_json::from_str(&asked.setup).unwrap();
+    let told = session["instructions"].as_str().unwrap();
+    assert!(told.starts_with("You are Chief, "), "{told}");
+    let mut sent = Vec::new();
+    texts(&session, &mut sent);
+    assert!(!sent.iter().any(|text| text.contains(AGENT)), "{sent:?}");
+    let functions: Vec<&str> = session["delegation"]["responses"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|function| function["name"].as_str())
+        .collect();
+    assert_eq!(functions, ["ask_agent", HANG_UP]);
 }
 
 #[test]

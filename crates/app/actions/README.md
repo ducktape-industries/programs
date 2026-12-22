@@ -78,8 +78,7 @@ it needs ended otherwise, and so on down what waits on it; each is its commit's 
 `Status` in `<workflow>#<job>`, waiting as pending and skipped as errored), offered to
 the program runners whose labels cover `runs-on` (a program runner that refuses its
 offer ends the check errored, saying why; an account registers as a runner too: it hears
-no offer, finds its checks in `Queued`, and claims and reports them with its own key, as
-eddy-claude does for `claude`); a runner claims it, and the account that claimed it
+no offer, finds its checks in `Queued`, and claims and reports them with its own key); a runner claims it, and the account that claimed it
 reports it and records its outputs while it runs (one whose claim was refused reports it
 errored), anyone reruns it (a rerun is numbered one past the newest attempt of its job in the run,
 so two reruns of one check never share an attempt; it waits again on the newest attempt of each job it

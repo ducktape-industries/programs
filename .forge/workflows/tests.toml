@@ -1,5 +1,5 @@
 # Every test of every workspace crate but harness (gates.toml#harness runs it on the merge line), and
-# the check that no test file names the live node (tests found their own local network), run on each
+# the check that no test file names a hosted network's node (tests found their own local network), run on each
 # push to main, so a red test anywhere fails the push. Neither is a merge-line status. A newer push
 # replaces the older push's run, started jobs included, so main's red or green is its newest commit's.
 name = "tests"
@@ -22,6 +22,6 @@ id = "live"
 runs-on = ["pods"]
 image = "rust-1.96.1"
 steps = ["""
-hits=$(git grep -nI -e 'duckpond[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
-if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names the live node: tests found a local network and never run on duckpond'; exit 1; fi
+hits=$(git grep -nIE -e 'https?://[a-z0-9-]+[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
+if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names a hosted node: tests found a local network and never run on a live one'; exit 1; fi
 """]

@@ -21,7 +21,7 @@ fn read_readme() -> Call {
 pub(crate) fn route() -> Op {
     Op::Route {
         want: Want {
-            labels: vec!["host=jess-air".into()],
+            labels: vec!["host=build-1".into()],
         },
         call: read_readme(),
         delivery: Delivery::Whole,
@@ -32,7 +32,7 @@ pub(crate) fn route() -> Op {
 pub(crate) fn route_carrying() -> Op {
     Op::RouteCarrying {
         want: Want {
-            labels: vec!["host=jess-air".into()],
+            labels: vec!["host=build-1".into()],
         },
         call: Call {
             tool: Tool::Bash {
@@ -107,7 +107,7 @@ pub(crate) fn reach() -> Op {
         agent: 66,
         reach: Some(Reach::Confined {
             opened: vec![Opened {
-                path: "/home/orthory/.kube".into(),
+                path: "/home/ada/projects".into(),
                 writable: false,
             }],
         }),

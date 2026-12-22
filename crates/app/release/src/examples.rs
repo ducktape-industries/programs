@@ -18,7 +18,7 @@ pub(crate) fn publish() -> Op {
             params: Params::Kept,
         },
         note: "Chat keeps a draft per thread.".into(),
-        source: Some("duck://upstream-0a1b2c3d/@ducktape-industries/forge/programs/commit/0123456789abcdef0123456789abcdef01234567".into()),
+        source: Some("duck://example-0a1b2c3d/@ducktape-industries/forge/programs/commit/0123456789abcdef0123456789abcdef01234567".into()),
         tag: None,
     }
 }

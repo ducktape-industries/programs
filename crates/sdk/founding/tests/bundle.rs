@@ -132,7 +132,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
-    founding::bundle(built.path(), out.path(), None, None).unwrap();
+    founding::bundle(built.path(), out.path(), None, None, None).unwrap();
 
     let procedure = fs::read(out.path().join(abi::founding::FILE)).unwrap();
     assert_eq!(procedure, module(founding::PROCEDURE));
@@ -215,10 +215,8 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     );
     let params = fs::read(out.path().join("crosspond.params")).unwrap();
     let crosspond: crosspond::Founding = abi::decode(&params).unwrap();
-    assert_eq!(
-        crosspond,
-        founding::anchors::founding(founding::FOUNDING, founding::anchors::ANCHORS).unwrap()
-    );
+    assert!(crosspond.links.is_empty());
+    assert!(crosspond.offered.is_empty());
 
     let text = fs::read_to_string(out.path().join("founding.toml")).unwrap();
     let file: toml::Table = toml::from_str(&text).unwrap();
@@ -266,12 +264,34 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
 }
 
 #[test]
+fn a_bundle_offers_the_networks_its_publisher_names() {
+    let built = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    release(built.path());
+    let anchors = built.path().join("anchors.toml");
+    let example = format!(
+        "[[offered]]\nnetwork = \"{}\"\nname = \"example\"\nepoch_length = 64\nepoch = 3\nports = [\"chat\"]\n",
+        "0a1b2c3d".repeat(8)
+    );
+    fs::write(&anchors, example).unwrap();
+    founding::bundle(built.path(), out.path(), None, None, Some(&anchors)).unwrap();
+    let params = fs::read(out.path().join("crosspond.params")).unwrap();
+    let crosspond: crosspond::Founding = abi::decode(&params).unwrap();
+    let offered: Vec<&str> = crosspond
+        .offered
+        .iter()
+        .map(|to| to.name.as_str())
+        .collect();
+    assert_eq!(offered, ["example"]);
+}
+
+#[test]
 fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
     let source = stamp(COMMIT);
-    founding::bundle(built.path(), out.path(), Some(&source), None).unwrap();
+    founding::bundle(built.path(), out.path(), Some(&source), None, None).unwrap();
     let offered: Vec<String> = founding::catalog::offers(founding::CATALOG)
         .unwrap()
         .iter()

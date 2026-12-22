@@ -300,7 +300,7 @@ Text is NFC and case folded, and a word is a run of letters and digits, or one c
 no letter, digit, whitespace or ASCII punctuation (an emoji, a symbol). Each word of a term is a
 whole word of the message, but the last word of the last term may be the start of one (`fer` finds
 `ferry`, as a search box reads what is typed so far), and the message holds each term as typed
-(`j-371` needs its hyphen). A letter of a script written without spaces is kept a pair of
+(`mp4-to-webm` needs its hyphens). A letter of a script written without spaces is kept a pair of
 characters at a time, so a word is found wherever it stands in the text (`北京` in `我们明天去北京`),
 and a single character as the start of a pair. Which letters those are is UAX #14's: the
 line-break classes ID, CJ, NS, SA, H2, H3, JL, JV, JT, AK, AS and AP (Chinese, Japanese, Korean,
@@ -529,7 +529,7 @@ founding seats it; `notifications_contract::seated`) whom each message and react
 how strongly: alert where an account's message addresses them (a mention, a direct message, a call
 to the room), present-only for a `here` call, quiet for every other relation (a thread, a listen, a
 watch, `@agents`, a notice's concerns), for whatever the chain posted and for a reaction, so only
-an explicit tag raises a banner or a push (orthory QA 5893). It relates only an account that may
+an explicit tag raises a banner or a push. It relates only an account that may
 read the place (`Readers::admit`): a mention of someone outside a direct or kept room relates no
 one. A network that seats no program there is told nothing.
 
@@ -562,7 +562,7 @@ never takes a chain from the path, so a path can't point at another network.
 
 ## Sealed rooms
 
-A direct room between two people, or a members-only room of people, can be sealed, so what its readers write is ciphertext on chain and in every block (J-377, J-389, J-900, J-997). Its posts are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device: chat is the Delivery Service and checks the framing and the leaf table with `mls-check` (`crates/lib/mls-check`); each device does the crypto. Participation still shows: who posts, when, how much, reactions and thread shape. The protocol, end to end: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
+A direct room between two people, or a members-only room of people, can be sealed, so what its readers write is ciphertext on chain and in every block. Its posts are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device: chat is the Delivery Service and checks the framing and the leaf table with `mls-check` (`crates/lib/mls-check`); each device does the crypto. Participation still shows: who posts, when, how much, reactions and thread shape. The protocol, end to end: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
 
 **Devices.** A device is a person's signing key in identity, and chat reads its chat entry there (identity `PublishDeviceEntry`, `Device`, `Devices`): the X25519 agreement key and the Ed25519 MLS signature key that device's chat view signed for, at a press, under `ducktape/view-sign/v1`. Removing the key in identity, or retiring the entry, ends the device in every room: identity raises the account's `Departed` count in the removing op, and a room where that account holds a leaf reads as Behind from that block until its next commit (Commits, below). An entry counts only on a person's device (identity `kind: Person`). `PublishKeyPackages { key_packages, last_resort }` publishes the device's KeyPackages (suite 1, its entry's MLS key, `credential(chain id, account)`), kept under that key; `KeyPackages { devices }` answers one under each device's current key an add may take. Nothing is swept: `Sweep` does nothing and `Swept` answers 0 of 0, both kept for earlier clients.
 

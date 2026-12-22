@@ -283,7 +283,7 @@ pub(crate) fn foreign() -> Op {
     Op::Foreign {
         link: 1,
         account: 18,
-        name: "eddy".into(),
+        name: "ada".into(),
     }
 }
 
@@ -297,7 +297,7 @@ pub(crate) fn of_foreign() -> Query {
 pub(crate) fn foreign_named() -> Query {
     Query::ForeignNamed {
         link: 1,
-        name: "eddy".into(),
+        name: "ada".into(),
         after: None,
         limit: 8,
     }
@@ -308,7 +308,7 @@ pub(crate) fn foreign_card() -> Op {
         link: 1,
         account: 18,
         card: HomeCard {
-            name: "eddy".into(),
+            name: "ada".into(),
             avatar: None,
             updated_at: 0,
             being: Being::Person,

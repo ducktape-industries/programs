@@ -1,5 +1,5 @@
 //! Writes what the founding offers and seeds, read from the pack: `FOUNDED` from founding.toml and
-//! catalog.toml, and `ONBOARDING` from onboarding.toml with its prompts and tools.
+//! catalog.toml, `INTRODUCTION` from the anchors file FOUNDING_ANCHORS names, and `ONBOARDING` from onboarding.toml with its prompts and tools.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -113,7 +113,11 @@ fn onboarding(out: &mut String) {
 }
 
 fn introduction(out: &mut String) {
-    let anchors = table("../founding/anchors.toml");
+    println!("cargo::rerun-if-env-changed=FOUNDING_ANCHORS");
+    let anchors = match std::env::var("FOUNDING_ANCHORS") {
+        Ok(file) if !file.is_empty() => table(&file),
+        _ => toml::Table::new(),
+    };
     let candidates = rows(&anchors, "offered");
     let mut marked = candidates
         .into_iter()

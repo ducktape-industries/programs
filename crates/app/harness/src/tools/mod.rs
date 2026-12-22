@@ -109,6 +109,7 @@ pub(crate) enum Undo {
 
 pub(crate) trait Tool {
     const NAME: &'static str;
+    const DOING: &'static str = Self::NAME;
     const DESCRIPTION: &'static str;
     const WRITES: bool = false;
     const READS_FORMING_INPUT: bool = false;
@@ -131,6 +132,7 @@ pub(crate) trait Tool {
 
 pub(crate) trait ReadTool {
     const NAME: &'static str;
+    const DOING: &'static str = Self::NAME;
     const DESCRIPTION: &'static str;
     type Args: DeserializeOwned;
     fn schema() -> Value;
@@ -149,6 +151,7 @@ pub(crate) enum Act {
 
 pub(crate) struct Entry {
     pub name: &'static str,
+    pub doing: &'static str,
     pub description: &'static str,
     pub writes: bool,
     pub reads_forming_input: bool,
@@ -188,6 +191,7 @@ fn read_as<T: ReadTool>(ctx: &QueryCtx, seat: &Seat, input: Value) -> Result<Val
 const fn entry<T: Tool>() -> Entry {
     Entry {
         name: T::NAME,
+        doing: T::DOING,
         description: T::DESCRIPTION,
         writes: T::WRITES,
         reads_forming_input: T::READS_FORMING_INPUT,
@@ -204,6 +208,7 @@ const fn entry<T: Tool>() -> Entry {
 const fn read_entry<T: ReadTool>() -> Entry {
     Entry {
         name: T::NAME,
+        doing: T::DOING,
         description: T::DESCRIPTION,
         writes: false,
         reads_forming_input: false,
@@ -345,6 +350,15 @@ pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::Ag
 pub(crate) enum Resolved {
     Native(&'static Entry),
     File(Box<file::FileTool>),
+}
+
+impl Resolved {
+    pub fn doing(&self) -> &str {
+        match self {
+            Resolved::Native(entry) => entry.doing,
+            Resolved::File(file) => &file.doing,
+        }
+    }
 }
 
 // the tool `name` is for `agent`: harness's own, else the agent's tool file, else the shared one;

@@ -1,4 +1,4 @@
-//! The screen, as the approved canvas draws it (`/shared/design/approvals-rework.grida`): the
+//! The screen: the
 //! lists with what is picked beside them, or one at a time where both do not fit, and the card of
 //! one request.
 use view::design::{Ladder, Nav, Page, space};

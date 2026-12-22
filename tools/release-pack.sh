@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `tools/release-pack.sh <out> <founding>`: packs <founding>, the founding bundle `make wasm-founding` built from this checkout's commit, as programs-<sha256>.tar.zst, programs.sha256 and release.json in <out>.
-# It builds nothing: its caller builds cold, in a target folder of its own (release-pack-development.toml, core ops/release-ducktape.sh).
+# It builds nothing: its caller builds cold, in a target folder of its own (core ops/release-ducktape.sh).
 set -euo pipefail
 out=${1:?the folder the pack is written to}
 founding=${2:?the founding bundle make wasm-founding built for this commit}

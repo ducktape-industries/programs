@@ -1,6 +1,6 @@
 //! Who can edit the open repository, its settings and the open change, as the ownership program
 //! says (through `policy_view::item`), and what the reader may do by it. An item with no record
-//! keeps the rule it had before policies (J-011 Q8); settings with none follow the repository's.
+//! keeps the rule it had before policies; settings with none follow the repository's.
 use ownership::{Ownership, Party};
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;

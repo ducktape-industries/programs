@@ -4,9 +4,9 @@ use crate::{Asked, Endpoint, Op, Query, SEALED};
 
 const SESSION: &str = "talk-1";
 const RING: &str = "callback-1";
-const ROOM: &str = "dm-17-18";
-const PERSON: u64 = 18;
-const AGENT: u64 = 17;
+const ROOM: &str = "dm-7-8";
+const PERSON: u64 = 8;
+const AGENT: u64 = 7;
 const NODE: [u8; 32] = [7; 32];
 
 fn sealed() -> Vec<u8> {

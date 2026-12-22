@@ -678,8 +678,8 @@ record guards any more (chat's history, through conversations' `Move`).
 
 Rows a program kept before the ownership role was seated have no record, and
 the guard leaves a key with no record alone. Each program that owns kinds has
-a one-time open op, `AdoptOwners { kind, after, limit }`, that records them
-(J-011 ⑥): anyone sends it, it answers where the next batch starts and sends
+a one-time open op, `AdoptOwners { kind, after, limit }`, that records them:
+anyone sends it, it answers where the next batch starts and sends
 the program the same op, and that run sends the ownership role `Adopt` with
 each row's owner (from the row's own stored fields) and the policy matching
 what the access program enforces for it today. In chat and forge that run
@@ -736,7 +736,7 @@ to the program by halo's `Hears` ([halo's README](../halo/README.md)).
 
 **An emit is a write** the target runs in this frame, as a message from
 this program, once your handler returns Ok; messages run in emit order,
-each before the next, depth first, at most 11 deep (the kernel's `MAX_DEPTH`; duckpond and sealpond nest 8 deep until a roll announces the height they switch at). `ctx.emit(target, &op,
+each before the next, depth first, at most 11 deep (the kernel's `MAX_DEPTH`; a network founded when it was 8 nests 8 deep until its nodes announce the height it switches at). `ctx.emit(target, &op,
 reply)` names the target's `Op` and answers a `MessageId` (this program and
 the message's number, which no other message on the network shares). What
 the target's refusal does is `reply`:
@@ -1121,15 +1121,12 @@ nothing built is committed.
 `crates/sdk/founding` packs each program with its view, describe module and schema,
 and `make wasm-founding` writes the result as `founding.tar.gz`, which
 `ducktape init` founds once its `founding.toml` is filled. The bundle's `founding.wasm`
-(`crates/sdk/founding-procedure`) is the procedure a node runs to found from it. `make dl-stage` and
-`tools/publish-dl.py upload`, run by hand, publish it with every module unpacked at
-`https://dl.ducktape.industries/programs/<channel>/<version>/`, where
-`dev` is the fast profile's build and `main` the release profile's, and
-`programs/<channel>/latest.json` names the newest version, its commit and each
-file's sha256 (the README's Building):
+(`crates/sdk/founding-procedure`) is the procedure a node runs to found from it. A ducktape
+release publishes it (core `ops/README.md`), and its channel's `release.json` names the pack, whose
+name is its sha256, and the commit it was built from:
 
 ```sh
-curl -fsS https://dl.ducktape.industries/programs/main/latest.json | jq '{display, commit, wire_id}'
+curl -fsS https://dl.ducktape.industries/ducktape/release.json | jq '{programs, programs_time, pack}'
 ```
 
 To add poll to it:

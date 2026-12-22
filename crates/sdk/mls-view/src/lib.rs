@@ -1,4 +1,4 @@
-//! The device side of a program's MLS groups (J-997): this device's member behind mls-keys' `Keys`,
+//! The device side of a program's MLS groups: this device's member behind mls-keys' `Keys`,
 //! its device entry and KeyPackages published, and each place's group founded, joined and followed
 //! commit by commit, the same for every program that keeps groups by mls-groups, in a view or a node.
 use std::collections::BTreeMap;

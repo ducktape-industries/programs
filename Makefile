@@ -46,9 +46,8 @@ VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 # Cargo uses this directory for both workspaces.
 BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 # The Cargo.toml profile every wasm build below comes out of: `release`, the
-# bytes a release ships (`make dl-stage CHANNEL=main`), or `fast`,
-# the edit loop's, the merge line's (gates.toml#wasm) and garage's, the network that runs dev (`make dev` builds
-# with it; garage's code is `make wasm-modules WASM_PROFILE=fast`), whose
+# bytes a release ships (`make wasm-founding`), or `fast`, the edit loop's
+# (`make dev` builds with it) and the merge line's (gates.toml#wasm), whose
 # views wasm-opt skips. Each profile has its own output dir,
 # so fast bytes are never where release bytes are read from. Only the command
 # line sets it, never the environment: a shell that exports it must not turn
@@ -192,7 +191,7 @@ wasm-schemas:
 	@mkdir -p $(WASM_OUT)
 	@$(CARGO) run --locked -p founding --bin schemas -- $(WASM_OUT) $(PROGRAMS)
 
-.PHONY: wasm-modules wasm-reproducible wasm-founding dl-stage dl-publish-check
+.PHONY: wasm-modules wasm-reproducible wasm-founding
 
 # The commit a founding stamps into each program it packs (its `ducktape.source` section, which
 # the programs role's `Sources` reads back): HEAD while git sees no change in the checkout, else
@@ -211,11 +210,13 @@ wasm-modules: wasm-programs wasm-schemas wasm-views
 ## wrote into its fresh directory. The
 ## archive is the same bytes each time the same modules are packed at the
 ## same commit (names sorted, owner 0, each file dated at the commit), so a
-## second publish of it finds it unchanged.
+## second publish of it finds it unchanged. ANCHORS=FILE names the networks whoever publishes
+## the pack recommends (docs/development.md); with none, a network founded from it is told of nobody.
+export FOUNDING_ANCHORS := $(if $(ANCHORS),$(abspath $(ANCHORS)))
 wasm-founding: wasm-modules
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz
 	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
-	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(if $(PACKED),--packed $(PACKED)) $(WASM_OUT) $(WASM_OUT)/founding
+	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(if $(PACKED),--packed $(PACKED)) $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/founding
 	@cd $(WASM_OUT)/founding && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 	@tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@$$(git show -s --format=%ct HEAD) \
 	  -cf $(WASM_OUT)/founding.tar -C $(WASM_OUT) founding && gzip -n $(WASM_OUT)/founding.tar
@@ -244,35 +245,6 @@ wasm-program:
 	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
 	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(WASM_OUT) $(WASM_OUT)/program $(P)
 	@cd $(WASM_OUT)/program && sha256sum $(addsuffix .wasm,$(P))
-
-# `make dl-stage` without a channel stops here, before its build
-ifneq ($(filter dl-stage,$(MAKECMDGOALS)),)
-ifeq ($(filter dev main,$(CHANNEL)),)
-$(error usage: make dl-stage CHANNEL=dev|main [WASM_PROFILE=fast] [DL_OUT=dir])
-endif
-endif
-
-# dl-stage takes what wasm-founding builds, its prerequisite. A caller that
-# has just built runs it with `-o wasm-founding` (make builds nothing then).
-
-# Where dl-stage writes the stage.
-DL_OUT = $(BUILD_TARGET)/dl/$(CHANNEL)
-
-## builds this commit's modules and founding and stages them for
-## https://dl.ducktape.industries/programs/$(CHANNEL)/ (tools/publish-dl.py
-## stage): `make dl-stage CHANNEL=dev WASM_PROFILE=fast`, or `CHANNEL=main` for
-## the release profile. $(DL_OUT) then holds each file and the manifest, and
-## the upload order is printed; this needs no credentials.
-## `tools/publish-dl.py upload` uploads the stage.
-dl-stage: wasm-founding
-	@tools/publish-dl.py stage $(CHANNEL) $(WASM_PROFILE) $(DL_OUT) \
-	  $(addprefix $(WASM_OUT)/,$(ARTIFACTS)) $(WASM_OUT)/founding.tar.gz
-
-## runs tools/publish-dl.py against a scratch repository and a stand-in for
-## `aws` (tools/publish-dl-check.py): the version, the manifest, the upload
-## order, and the refusal of a stage or a version's file with other bytes.
-dl-publish-check:
-	@tools/publish-dl-check.py
 
 ## builds every program and view twice, the second time from a fresh target
 ## directory, and requires the same sha256 for every artifact and no path of

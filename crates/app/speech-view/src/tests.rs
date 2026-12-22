@@ -81,11 +81,8 @@ fn open_row_billed(query: speech::Query, this_call_billed: u64) -> speech::Reply
             next: None,
         });
     }
-    if let speech::Query::Setup = query {
-        return speech::Reply::Setup(ASK_CHIEF_SETUP.trim_end().into());
-    }
     let speech::Query::Session { .. } = query else {
-        panic!("the view reads its serving node, session, spending and setup alone: {query:?}");
+        panic!("the view reads its serving node, session and spending alone: {query:?}");
     };
     speech::Reply::Session(Some(Row {
         by: ME,
@@ -137,7 +134,7 @@ fn said(start_ms: u64, delta: &str) -> String {
 
 fn delegated(call_id: &str, question: &str) -> String {
     let arguments = serde_json::json!({ "question": question }).to_string();
-    let item = serde_json::json!({ "type": "function_call", "call_id": call_id, "name": talk::ASK_CHIEF, "arguments": arguments });
+    let item = serde_json::json!({ "type": "function_call", "call_id": call_id, "name": "ask_agent", "arguments": arguments });
     serde_json::json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } }).to_string()
 }
 
@@ -849,65 +846,17 @@ fn a_speaker_the_host_refuses_to_switch_to_is_a_problem_on_the_call() {
 }
 
 #[test]
-fn the_shipped_setup_delegates_through_ask_chief_speaks_english_yields_to_the_person_and_names_its_voice()
- {
-    let setup: serde_json::Value = serde_json::from_str(ASK_CHIEF_SETUP).unwrap();
-    assert_eq!(setup["delegation"]["type"], "responses");
-    let tools = setup["delegation"]["responses"]["tools"]
-        .as_array()
-        .unwrap();
-    let named: Vec<&str> = tools
-        .iter()
-        .filter_map(|tool| tool["name"].as_str())
-        .collect();
-    assert_eq!(named, [talk::ASK_CHIEF, talk::HANG_UP]);
-    assert_eq!(
-        setup["audio"]["output"]["voice"]["id"],
-        "voice_6af85b8e68a081919a4e655868263c80"
-    );
-    let told = setup["instructions"].as_str().unwrap();
-    for said in [
-        "Only speech addressed to you counts",
-        "Speak English.",
-        "switch to it",
-        "Interruption policy",
-        "while you speak your answer",
-        "You are chief",
-        "word for word",
-    ] {
-        assert!(told.contains(said), "{said}: {told}");
-    }
-    assert!(
-        !told.contains("asking chief"),
-        "the voice never narrates a handoff: {told}"
-    );
-    let backend = setup["delegation"]["responses"]["instructions"]
-        .as_str()
-        .unwrap();
-    assert!(
-        backend.contains("never for speech that wasn't addressed to you"),
-        "{backend}"
-    );
-}
-
-#[test]
-fn the_owners_call_writes_the_shipped_setup_before_it_opens_when_speech_holds_another() {
+fn a_call_by_the_owner_leaves_the_setup_speech_holds_as_it_is() {
     let mut cx = rigged();
-    cx.host()
-        .handle::<Asked<SpeechProgram>>(|query| match query {
-            speech::Query::Setup => Ok(speech::Reply::Setup(r#"{"model":"gpt-live-1"}"#.into())),
-            query => Ok(open_row(query)),
-        });
     live(&mut cx);
     let ops = cx.host().requests::<Submit<SpeechProgram>>();
-    let set = ops.iter().position(
-        |op| matches!(op, speech::Op::SetSetup { setup } if setup == ASK_CHIEF_SETUP.trim_end()),
-    );
-    let open = ops
-        .iter()
-        .position(|op| matches!(op, speech::Op::Open { .. }));
     assert!(
-        matches!((set, open), (Some(set), Some(open)) if set < open),
+        ops.iter().any(|op| matches!(op, speech::Op::Open { .. })),
+        "{ops:?}"
+    );
+    assert!(
+        !ops.iter()
+            .any(|op| matches!(op, speech::Op::SetSetup { .. })),
         "{ops:?}"
     );
 }
@@ -984,7 +933,7 @@ fn a_speech_feed_that_ends_mid_call_is_followed_again_once_a_block_and_a_close_s
 fn the_voice_calling_hang_up_ends_the_call_as_the_hang_up_button_does() {
     let mut cx = rigged();
     live(&mut cx);
-    let item = serde_json::json!({ "type": "function_call", "call_id": "c9", "name": talk::HANG_UP, "arguments": "{}" });
+    let item = serde_json::json!({ "type": "function_call", "call_id": "c9", "name": speech::HANG_UP, "arguments": "{}" });
     let called = serde_json::json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } });
     cx.host()
         .stream::<VoiceConnect>()
@@ -1364,7 +1313,7 @@ fn a_live_call_that_loses_its_network_says_reconnecting_and_comes_back_live() {
 }
 
 #[test]
-fn an_ask_chief_call_posts_the_voices_ask_and_answers_its_call() {
+fn an_ask_posts_the_voices_ask_and_answers_its_call() {
     let mut cx = rigged();
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
@@ -1380,7 +1329,7 @@ fn an_ask_chief_call_posts_the_voices_ask_and_answers_its_call() {
     let item = serde_json::json!({
         "type": "function_call",
         "call_id": "c1",
-        "name": "ask_chief",
+        "name": "ask_agent",
         "arguments": arguments.to_string(),
     });
     let envelope = serde_json::json!({

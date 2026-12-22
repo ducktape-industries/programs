@@ -11,7 +11,7 @@ turn explicitly; its acknowledgement and successful result do not ask the model 
 A tool file is a TOML file in files that harness offers an agent as a tool. Nothing is compiled or
 deployed per tool: writing the file is the whole of it, and the agent has the tool on its next model
 call. A tool file only sends queries, ops and egress service calls its agent could send itself, as
-that agent, so it adds no power. What should become a tool at all: `/shared/agents/tool-rules.md`.
+that agent, so it adds no power.
 
 ## Where a tool file lives
 
@@ -27,6 +27,7 @@ call.
 ```toml
 name = "forge_merge"                  # the file's own name, 1 to 64 letters, digits, _ and -
 description = "Squash-merge a forge change into its target branch, refusing if either side moved since it was read."
+doing = "merging a change"            # optional: what an agent is doing while it runs, as people read it beside the agent; its name without it
 
 [input]                               # each field is a property of the tool's input, required unless `optional = true`
 repo = { type = "string", description = "repository, e.g. programs" }
@@ -162,7 +163,7 @@ no live node claims within its wait expires.
 
 ```toml
 [[step]]
-workspace = { labels = ["host=jess-air"] }   # optional: workspace = {}
+workspace = { labels = ["host=build-1"] }   # optional: workspace = {}
 tool = "read"                         # a tool the node's workspace placement answers
 body = { path = "$path", offset = "$offset" }   # the tool's arguments
 as = "read"
@@ -205,7 +206,7 @@ commits nothing outside it, and only where the agent itself may write.
 
 ```toml
 [[step]]
-compute = { labels = ["host=orthorymain"] }   # optional: compute = {}
+compute = { labels = ["host=build-1"] }   # optional: compute = {}
 body = { toolchain = "$toolchain", command = "$command", inputs = "$inputs", keep = { to = "$keep_to", outputs = "files" } }
 ```
 

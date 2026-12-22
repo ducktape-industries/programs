@@ -453,3 +453,31 @@ fn control_checks_scope_and_nonterminal_streams_before_offering_the_tool() {
         );
     }
 }
+
+fn latest_while_calling(tool: &str, file: &str) -> String {
+    let world = tooled();
+    let chain = &world.chain;
+    commit(chain, ADA, &format!("/shared/tools/{tool}.toml"), file);
+    let thread = world.opened("m1", "merge things", Some(WINDOW));
+    chain.at(3, 0);
+    let input = json!({ "repo": "notes", "number": 1, "expected_from": "a", "expected_into": "b" });
+    model_says(chain, json!([tool_use("f1", tool, input)]), "tool_use");
+    let asked = Query::WorkingTurns {
+        conversations: vec![thread],
+    };
+    let Reply::WorkingTurns(turns) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("WorkingTurns answers WorkingTurns")
+    };
+    turns[0].latest.clone()
+}
+
+#[test]
+fn a_tool_file_says_what_an_agent_does_while_it_runs_and_reads_as_its_name_without() {
+    let named = "name = \"forge_merge\"\n";
+    let worded = MERGE.replace(named, &format!("{named}doing = \"merging a change\"\n"));
+    assert_eq!(
+        latest_while_calling("forge_merge", &worded),
+        "merging a change"
+    );
+    assert_eq!(latest_while_calling("forge_merge", MERGE), "forge_merge");
+}

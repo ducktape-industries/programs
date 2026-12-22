@@ -244,7 +244,7 @@ linked first, whose first page arrived before the peer was linked and was refuse
 ### Pond rooms
 
 Each link crosspond holds open and confirmed has one room of its own, `pond@<link>`
-(`pond_channel_id`), linked to `pond@<their link>` there (eddy j-899:6/8/9: one room per linked
+(`pond_channel_id`), linked to `pond@<their link>` there (one room per linked
 network). One function opens it, `Op::OpenPond { link }`, as an ordinary room (CreateChannel's) plus its
 link (Link's `PEERS` row): owned by crosspond's holder of links (that account; Root when the holder
 is the validators' vote; the first account when several hold it), who is seated there, named `pond/<the link's name>-<the first 8

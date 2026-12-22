@@ -11,9 +11,9 @@ use serde_json::{Map as Object, Value, json};
 use store::{Item, Map, Set};
 
 use crate::{
-    Asked, CLIENT_EVENTS, Config, Created, Endpoint, Listed, Op, PROGRAM, PageRequest,
-    PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_BLOCKS, Ring, RingAnswer, SEALED, SERVER_EVENTS,
-    Served, Session, Spending, Standing, seconds,
+    AGENT, Asked, CLIENT_EVENTS, Config, Created, Endpoint, FIRST_SETUP, Listed, Op, PROGRAM,
+    PageRequest, PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_BLOCKS, Ring, RingAnswer, SEALED,
+    SERVER_EVENTS, Served, Session, Spending, Standing, seconds,
 };
 
 pub(crate) const CONFIG: Item<Config> = Item::new("config");
@@ -28,10 +28,18 @@ pub(crate) const OPENERS: Item<Vec<AccountNumber>> = Item::new("openers");
 pub(crate) const SERVING: Map<Vec<u8>, Endpoint> = Map::new("serving/");
 
 pub(crate) fn init(ctx: &ExecCtx, config: Config) -> Result<(), Error> {
-    setup_object(&config.setup)?;
-    SETUP.put(ctx, &config.setup);
+    let brings_a_setup = !config.setup.is_empty();
+    if brings_a_setup {
+        setup_object(&config.setup)?;
+        SETUP.put(ctx, &config.setup);
+    }
     CONFIG.put(ctx, &config);
     Ok(())
+}
+
+pub(crate) fn setup(ctx: &QueryCtx) -> Result<String, Error> {
+    let set = SETUP.get(ctx)?;
+    Ok(set.unwrap_or_else(|| FIRST_SETUP.trim_end().to_owned()))
 }
 
 fn setup_object(setup: &str) -> Result<Object<String, Value>, Error> {
@@ -45,8 +53,22 @@ fn setup_object(setup: &str) -> Result<Object<String, Value>, Error> {
     }
 }
 
-pub(crate) fn session_of(setup: &str) -> Result<String, Error> {
+fn name_the_agent(told: &mut Value, name: &str) {
+    match told {
+        Value::String(text) => *text = text.replace(AGENT, name),
+        Value::Array(items) => items.iter_mut().for_each(|item| name_the_agent(item, name)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| name_the_agent(field, name)),
+        _ => {}
+    }
+}
+
+pub(crate) fn session_of(setup: &str, agent: &str) -> Result<String, Error> {
     let mut session = setup_object(setup)?;
+    session
+        .values_mut()
+        .for_each(|field| name_the_agent(field, agent));
     let response_events = RESPONSE_EVENTS
         .iter()
         .map(|nested| json!({ "type": "response.event", "response_event": nested }));
@@ -75,18 +97,23 @@ fn config(ctx: &QueryCtx) -> Result<Config, Error> {
         .ok_or_else(|| wrong_state("speech was never initialised with its service and owner"))
 }
 
-fn agent(ctx: &QueryCtx, with: AccountNumber) -> Result<(), Error> {
-    use identity_contract::{Category, Kind, Query, Reply};
+fn agent(ctx: &QueryCtx, with: AccountNumber) -> Result<String, Error> {
+    use identity_contract::{Category, Kind, Profile, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let profile = match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: with })? {
         Reply::Profile(profile) => profile,
         other => return Err(unexpected_reply(&identity, "Profile", &other)),
     };
-    match profile.map(|profile| profile.kind) {
-        Some(Kind::Program {
-            category: Category::Agent,
+    match profile {
+        Some(Profile {
+            name,
+            kind:
+                Kind::Program {
+                    category: Category::Agent,
+                    ..
+                },
             ..
-        }) => Ok(()),
+        }) => Ok(name),
         _ => Err(invalid(format!(
             "account {with} is not an agent: a speech session talks with an agent"
         ))),
@@ -137,14 +164,14 @@ pub(crate) async fn open(ctx: Ctx, opening: Opening) -> Result<(), Error> {
             "session {session} exists already: open a session under an id of its own"
         )));
     }
-    agent(&ctx, with)?;
+    let agent = agent(&ctx, with)?;
     if let Some(ring) = &answers {
         answer(&ctx, ring, by, RingAnswer::Session(session.clone()))?;
     }
-    let setup = SETUP.get(&ctx)?.unwrap_or_default();
+    let setup = setup(&ctx)?;
     let asked = Asked {
         id: session.clone(),
-        setup: session_of(&setup)?,
+        setup: session_of(&setup, &agent)?,
         offer,
         to,
         endpoint,

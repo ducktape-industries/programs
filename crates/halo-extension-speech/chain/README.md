@@ -43,8 +43,8 @@ Every query is answered for anyone.
 
 `Open` calls speech's own `Relay`, which hands the node an `Asked`: the
 session's id, its setup, the sealed offer, `to`, and the node's `Endpoint`. The
-setup is the owner's JSON object (model, instructions, voice, delegation); the
-program replaces its `client` with its own `data_channel` lists
+setup is a JSON object (model, instructions, voice, delegation), the owner's or the
+first one (The setup, below); the program replaces its `client` with its own `data_channel` lists
 (`CLIENT_EVENTS`, `SERVER_EVENTS`, and `RESPONSE_EVENTS` as `response.event`
 selectors, each `{type: "response.event", response_event: <nested type>}` as
 OpenAI requires), so an app cannot widen what its side of a session may send or
@@ -58,6 +58,18 @@ the session `Answered`. A refusal, a failure or a lapse makes it `Refused` with
 why. The key and the plain sdp never reach the chain. `Config::service` is the
 service's name; nothing is sent to it since the node holds the endpoint.
 A session row from before the cut may read `Open` with a plain answer.
+
+## The setup
+
+`Query::Setup` is the one setup, and `SetSetup`, the owner's, its one writer. Until the owner
+sets one, or a network brings its own in `Config::setup`, it is `FIRST_SETUP`
+(`src/first_setup.json`), which names no agent, no voice and no language: a name, a voice id or a
+manner of speaking belongs to a network, never to this crate or to a view.
+
+A setup may write `{agent}` (`AGENT`) in any text. `Open` puts the name of the agent the session
+talks with there, as identity's `Profile` answers it, so one setup serves every agent. Of the
+functions a setup declares, `hang_up` (`HANG_UP`) ends the call; any other hands the agent an ask
+in the fields `question`, `intent` and `opinion`, whatever its name.
 
 ## Spending
 

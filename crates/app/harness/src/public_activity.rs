@@ -40,7 +40,7 @@ pub struct ActivityTool {
     pub state: CallState,
 }
 
-/// How far a conversation's current turn has got: the tools it has called and the last one's name.
+/// How far a conversation's current turn has got: the tools it has called and what the last one does, in its own words, or its name when it says none.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct TurnSoFar {
     pub tools: u64,
@@ -224,7 +224,7 @@ pub(crate) fn called(
     ctx: &ExecCtx,
     conversation: u64,
     call: &str,
-    tool: &str,
+    doing: &str,
 ) -> Result<(), Error> {
     let key = (conversation, call.to_owned());
     if ACTIVITY_CALLS.has(ctx, &key) {
@@ -236,7 +236,7 @@ pub(crate) fn called(
         .map_or(0, |turn| turn.tools);
     let turn = TurnSoFar {
         tools: before + 1,
-        latest: tool.to_owned(),
+        latest: doing.to_owned(),
     };
     ACTIVITY_TURNS.put(ctx, &conversation, &turn);
     Ok(())

@@ -85,7 +85,7 @@ fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "f2657a9d786
 state = { git = "duck://duckpond-725bcad1/forge/core", rev = "f2657a9d78661de763bd6c9191924fed8df5cf20" }
 node = { git = "duck://duckpond-725bcad1/forge/core", rev = "f2657a9d78661de763bd6c9191924fed8df5cf20" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "f2657a9d78661de763bd6c9191924fed8df5cf20" }
-# ---- age files and their ASCII armor: chat-view's armored data (J-840)
+# ---- age files and their ASCII armor: chat-view's armored data
 delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "f2657a9d78661de763bd6c9191924fed8df5cf20" }
 
 # ---- external

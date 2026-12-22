@@ -1,4 +1,4 @@
-//! Sealed folders in Files (J-997): what a folder's page knows of its seal (`Seal`), the reads and
+//! Sealed folders in Files: what a folder's page knows of its seal (`Seal`), the reads and
 //! writes below one, made through this device's member (`sealed`) under clear names that never
 //! leave it, and the presses that set the device up, add waiting devices and seal a folder.
 use std::sync::Arc;

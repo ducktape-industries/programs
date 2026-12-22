@@ -162,10 +162,12 @@ pub async fn linked(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
     configure_link(port, named).await
 }
 
-pub async fn introduce(port: &impl Port, asker: u64, signer: u64) -> Result<(), Refused> {
-    let Some((network, origin)) = super::pack::INTRODUCTION else {
-        return Ok(());
-    };
+pub async fn introduce(
+    port: &impl Port,
+    (network, origin): ([u8; 32], &str),
+    asker: u64,
+    signer: u64,
+) -> Result<(), Refused> {
     if !super::runs(port, "ducktape-industries/approvals").await? {
         return Ok(());
     }

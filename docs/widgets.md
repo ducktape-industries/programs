@@ -83,7 +83,7 @@ at again on every files block and read again only once its object moved.
 
 ## A list in parts
 
-A `list` that groups its rows, or names a part beside `item`, draws them in parts (J-088):
+A `list` that groups its rows, or names a part beside `item`, draws them in parts:
 
 ```toml
 [view]
@@ -144,10 +144,10 @@ Before it asks anything, a widget is held to its program's schema, and one that 
 
 ## Which programs a widget can read
 
-Any program. Since J-054 a view names no programs: the app host answers a view's
+Any program. A view names no programs: the app host answers a view's
 `program.query`, `program.watch` and `program.changes` for whatever program it names, and each program decides
-what it answers. An app host from before J-054 still refuses a program the view's manifest
-doesn't list, and refuses a chat-view built since J-054 outright (its manifest lists none).
+what it answers. An older app host, which read a list of programs from the view's manifest, refuses a
+program that list doesn't name, and refuses today's chat-view outright (its manifest lists none).
 
 The code: `crates/app/chat-view/src/widget.rs` (the file, templates, filters),
 `widget/live.rs` (the data path), `ui/widget.rs` (drawing; `ui/widget/sections.rs`

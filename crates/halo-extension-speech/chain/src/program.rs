@@ -1,10 +1,10 @@
-//! The program: init keeps the service, owner and setup; every op and query goes to `rules.rs`.
+//! The program: init keeps the service, owner and any setup it brings; every op and query goes to `rules.rs`.
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, decoded};
 
 use crate::rules::{
-    self, OPENERS, Opening, RINGS, SESSIONS, SETUP, answered, bill, close, decline, expire, open,
-    relay, ring, ringing, serve, serving, set_budget, set_openers, set_setup, spending,
+    self, OPENERS, Opening, RINGS, SESSIONS, answered, bill, close, decline, expire, open, relay,
+    ring, ringing, serve, serving, set_budget, set_openers, set_setup, spending,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -32,7 +32,7 @@ impl Program for Speech {
             Query::Session { id } => Reply::Session(SESSIONS.get(ctx, &id)?),
             Query::Ring { id } => Reply::Ring(RINGS.get(ctx, &id)?),
             Query::Ringing { account, page } => Reply::Rings(ringing(ctx, account, &page)?),
-            Query::Setup => Reply::Setup(SETUP.get(ctx)?.unwrap_or_default()),
+            Query::Setup => Reply::Setup(rules::setup(ctx)?),
             Query::Spending => Reply::Spending(spending(ctx)?),
             Query::Openers => Reply::Openers(OPENERS.get(ctx)?),
             Query::Serving { page } => Reply::Serving(serving(ctx, &page)?),

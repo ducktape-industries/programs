@@ -99,3 +99,27 @@ fn no_enum_of_any_program_has_two_variants_spelled_the_same() {
     }
     assert!(clashes.is_empty(), "{clashes:#?}");
 }
+
+const EXAMPLE_NETWORK: &str = "example-0a1b2c3d/";
+
+fn linked(text: &str) -> impl Iterator<Item = &str> {
+    text.split("duck://").skip(1)
+}
+
+#[test]
+fn no_link_a_program_publishes_names_a_network_that_exists() {
+    let mut named = Vec::new();
+    for program in every() {
+        let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
+        let interface = Interface::read(&schema).unwrap();
+        let written = section(&interface, &founding::tools(program).unwrap()).unwrap();
+        let told = String::from_utf8(written).unwrap();
+        let elsewhere = linked(&told).filter(|link| !link.starts_with(EXAMPLE_NETWORK));
+        named.extend(
+            elsewhere
+                .filter(|link| link.starts_with(|first: char| first.is_ascii_alphanumeric()))
+                .map(|link| format!("{program}: {}", link.chars().take(60).collect::<String>())),
+        );
+    }
+    assert!(named.is_empty(), "{named:#?}");
+}

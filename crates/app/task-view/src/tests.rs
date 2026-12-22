@@ -271,7 +271,7 @@ fn sessions_of_1111(cx: &TestAppContext) {
                     .then(|| harness::WorkingTurn {
                         conversation: 41,
                         tools: 3,
-                        latest: "forge_commit".into(),
+                        latest: "committing code".into(),
                     })
                     .into_iter()
                     .collect(),

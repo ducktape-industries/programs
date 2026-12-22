@@ -1,6 +1,6 @@
 # openmls for JS-free wasm32 views
 
-Taken whole from crates.io, openmls 0.9.2 (`cargo vendor`, J-997), with the delta below. chat-view,
+Taken whole from crates.io, openmls 0.9.2 (`cargo vendor`), with the delta below. chat-view,
 chat's and mls-check's tests take it by path; no `[patch.crates-io]` names it.
 
 Source: https://static.crates.io/crates/openmls/openmls-0.9.2.crate
@@ -22,6 +22,5 @@ reads the current time from the embedding:
 
 `Cargo.toml` is as published: `js` still names `web-time`, and nothing here turns `js` on.
 
-On a bump, reapply the delta (J-997 `vendor-openmls.sh` in /shared/jobs/J-997-company-privacy does
-it from the published crate), check that no `SystemTime::now()` or `web_time` is left in `src`, and
+On a bump, reapply the delta to the published crate, check that no `SystemTime::now()` or `web_time` is left in `src`, and
 run mls-check's and chat's tests and a chat-view wasm build.

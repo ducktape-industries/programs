@@ -50,14 +50,14 @@ abi.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 # an animated emoji shrunk frame by frame, each frame clearing the one before
 gif = "0.14"
-# sealed DMs: device keys, wraps and bodies (J-389)
+# sealed DMs: device keys, wraps and bodies
 seal = { path = "../../lib/seal" }
-# sealed rooms on MLS (J-997): this device's member, on openmls as vendored, its randomness from host.random
+# sealed rooms on MLS: this device's member, on openmls as vendored, its randomness from host.random
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # the account's device group and the archive its devices keep, so a new device opens earlier posts
 conversations-sealed = { path = "../../sdk/conversations-sealed" }
-# armored data: an age file to people's device keys, and its ASCII armor (J-840)
+# armored data: an age file to people's device keys, and its ASCII armor
 delivery = { workspace = true }
 # who can edit a room or a message: ownership's answers, in policy-view's words
 ownership = { path = "../../system/ownership" }

@@ -8,7 +8,7 @@ pub(crate) fn ask() -> Op {
             program: "files".into(),
             payload: vec![0],
         },
-        why: "Let tech write /home/orthory/notes".into(),
+        why: "Let tech write /home/ada/notes".into(),
         signers: vec![15],
     }
 }

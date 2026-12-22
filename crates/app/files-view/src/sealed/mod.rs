@@ -1,4 +1,4 @@
-//! Sealed folders on this device (J-997): the read side is files-sealed's, over this view's host;
+//! Sealed folders on this device: the read side is files-sealed's, over this view's host;
 //! here, each folder sealed and committed, and the names and bytes written below it sealed only
 //! here.
 mod access;

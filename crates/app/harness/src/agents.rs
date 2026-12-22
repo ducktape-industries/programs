@@ -1413,7 +1413,7 @@ fn dropped(
     let (program, kind, id, seq) = told.source();
     let from = from_whom(ctx, actor);
     let mut text = format!(
-        "dropped {what} from {from} ({program} {kind} {id}): this agent doesn't answer it (identity: Answers)"
+        "dropped {what} from {from} ({program} {kind} {id}): this agent doesn't answer it (identity: Hears)"
     );
     let addressed = match heard {
         Heard::Mention | Heard::Direct => told.addressed(ctx)?,
@@ -1427,7 +1427,7 @@ fn dropped(
     let mut reported = None;
     if let Some(row) = direct {
         let line = format!(
-            "agent {} (account {}) dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Answers):\n{}",
+            "agent {} (account {}) dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Hears):\n{}",
             agent.name,
             agent.number,
             crate::rooms::room(&row),
@@ -1494,7 +1494,7 @@ fn not_delivered(
         ),
         status: conversations::message::Status::Failed,
         detail: format!(
-            "{} (account {}) doesn't take messages from you (identity: Answers), so it never read this one",
+            "{} (account {}) doesn't take messages from you (identity: Hears), so it never read this one",
             agent.name, agent.number
         ),
         concerns: vec![author],

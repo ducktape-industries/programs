@@ -1,4 +1,4 @@
-//! A sealed folder's keys and envelopes (J-997 J32–J34): each epoch's folder key sealed under the
+//! A sealed folder's keys and envelopes: each epoch's folder key sealed under the
 //! next, names as HMAC ids with the clear name sealed beside them, each file under a key of its own
 //! wrapped under its epoch's folder key, its bytes in segments that fill a chunk each.
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};

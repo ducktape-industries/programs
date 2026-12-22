@@ -75,8 +75,8 @@ fn every_state_but_stopped_is_under_way_and_moves() {
 }
 
 #[test]
-fn a_running_tool_reads_in_words_with_how_many_tools_the_turn_called() {
-    let so_far = turn(9, "forge_grep");
+fn a_running_tool_reads_as_harness_says_it_with_how_many_tools_the_turn_called() {
+    let so_far = turn(9, "searching code");
     let doing = Doing::of(&ActivityState::Tools, Some(&so_far));
     assert_eq!(
         doing,
@@ -86,14 +86,6 @@ fn a_running_tool_reads_in_words_with_how_many_tools_the_turn_called() {
         }
     );
     assert_eq!(doing.words(), "searching code · tool 9");
-}
-
-#[test]
-fn a_tool_with_no_words_reads_as_its_name() {
-    let so_far = turn(1, "thread_topic");
-    let doing = Doing::of(&ActivityState::Tools, Some(&so_far));
-    assert_eq!(doing.words(), "thread_topic · tool 1");
-    assert_eq!(tool_words("compute_run_trusted"), tool_words("compute_run"));
 }
 
 #[test]
@@ -107,7 +99,7 @@ fn running_tools_before_harness_answers_the_turn_reads_as_running_a_tool() {
 #[test]
 fn a_mark_says_whose_it_is_and_what_it_does() {
     let working = work(4, Some(7), ActivityState::Tools);
-    let so_far = turn(1, "files_read");
+    let so_far = turn(1, "reading a file");
     let shown = Shown::of(&working, Some(&so_far), "tech".into());
     assert_eq!(shown.said(), "tech · reading a file · tool 1");
     assert_eq!((shown.conversation, shown.agent), (4, 21));

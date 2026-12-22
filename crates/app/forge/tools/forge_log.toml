@@ -1,5 +1,6 @@
 description = "A repository's commit history from a branch or commit, newest first: id, author, time and summary line."
 name = "forge_log"
+doing = "reading code history"
 
 [input.cursor]
 description = "the `next` of the previous page, to read the page after it"

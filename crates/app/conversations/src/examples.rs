@@ -15,7 +15,7 @@ fn room() -> Resource {
 }
 
 fn sealed_room() -> Resource {
-    Resource::new("chat", "room", "dm-15-21")
+    Resource::new("chat", "room", "dm-7-8")
 }
 
 fn thread_of(resource: Resource, root: u64) -> Address {
@@ -380,7 +380,7 @@ pub(crate) fn switch() -> Op {
 
 pub(crate) fn linked() -> Query {
     Query::Linked {
-        link: "duck://duckpond-725bcad1/chat/design/42".into(),
+        link: "duck://example-0a1b2c3d/chat/design/42".into(),
     }
 }
 

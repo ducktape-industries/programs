@@ -1,5 +1,5 @@
 //! What a call heard and owes: its transcript fragments, each step of person → voice model → agent
-//! → voice model, each ask the voice hands the agent through `ask_chief`, the agent's replies and
+//! → voice model, each ask the voice hands the agent through a function of its setup, the agent's replies and
 //! how much of the answer the voice has spoken, and the audio the service bills.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -46,11 +46,8 @@ pub struct Asked {
     pub here: Vec<String>,
 }
 
-pub const ASK_CHIEF: &str = "ask_chief";
-pub const HANG_UP: &str = "hang_up";
 const TAKEN: &str = "You are working it out. Never say that you are asking, checking with or passing anything to anyone. Until your answer comes, say at most a short filler such as \"hmm\" or \"one moment\" in the person's language, or nothing.";
 const SAY_EXACTLY: &str = "Say this aloud now, word for word, as your own words, and add nothing: ";
-const NO_QUESTION: &str = "The ask reached chief with no question. Call ask_chief again with the question in your own words.";
 
 /// One step of the call as its timeline shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,12 +273,13 @@ impl Talk {
         let item = &event["item"];
         let finished = event["type"] == "response.output_item.done";
         let called = finished && item["type"] == "function_call";
-        let function = item["name"].as_str().filter(|_| called);
-        if function == Some(HANG_UP) {
+        let Some(function) = item["name"].as_str().filter(|_| called) else {
+            return Heard::Nothing;
+        };
+        if function == speech::HANG_UP {
             return Heard::HangUp;
         }
-        let asks_chief = function == Some(ASK_CHIEF);
-        let Some(call_id) = item["call_id"].as_str().filter(|_| asks_chief) else {
+        let Some(call_id) = item["call_id"].as_str() else {
             return Heard::Nothing;
         };
         let arguments: Value = item["arguments"]
@@ -298,9 +296,12 @@ impl Talk {
         let Some(ask) = field("question") else {
             self.problem(
                 "Voice model",
-                "the voice model asked chief without a question",
+                "the voice model handed on an ask without a question",
             );
-            return Heard::Reply(called_back(call_id, NO_QUESTION));
+            let ask_again = format!(
+                "The ask came with no question. Call {function} again with the question in your own words."
+            );
+            return Heard::Reply(called_back(call_id, &ask_again));
         };
         let delegation = Delegation {
             id: call_id.to_owned(),
@@ -485,7 +486,7 @@ pub fn speakers_cue(speaking: &[String]) -> String {
 
 pub fn huddle_cue(here: &[String]) -> String {
     thinking(&format!(
-        "You are in a group huddle with {}. You hear everyone's microphones mixed, and you are told who is speaking whenever that changes. Speak only when someone calls you by name or plainly speaks to you; otherwise stay silent and keep listening. Each ask you hand chief names who asked.",
+        "You are in a group huddle with {}. You hear everyone's microphones mixed, and you are told who is speaking whenever that changes. Speak only when someone calls you by name or plainly speaks to you; otherwise stay silent and keep listening. Each ask you hand on names who asked.",
         here.join(", ")
     ))
 }
@@ -513,18 +514,19 @@ mod tests {
         json!({ "type": format!("session.{speaker}_transcript.delta"), "start_ms": start_ms, "end_ms": start_ms + 100, "delta": delta }).to_string()
     }
 
-    fn asked_chief(call_id: &str, arguments: Value) -> String {
-        let item = json!({ "type": "function_call", "call_id": call_id, "name": ASK_CHIEF, "arguments": arguments.to_string() });
+    fn asked_agent(call_id: &str, arguments: Value) -> String {
+        let item = json!({ "type": "function_call", "call_id": call_id, "name": "ask_agent", "arguments": arguments.to_string() });
         json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } }).to_string()
     }
 
     #[test]
-    fn an_ask_chief_call_is_the_voices_own_ask_answered_at_once_and_spoken_on_no_delegation() {
+    fn a_function_of_the_setup_is_the_voices_own_ask_answered_at_once_and_spoken_on_no_delegation()
+    {
         let mut talk = Talk::default();
         talk.heard(&said("input", 0, "Did it ship? I need it for the demo."));
         let arguments = json!({ "question": " Has the release shipped? ", "intent": "They want to demo it today.", "opinion": "Check the nightly tag." });
-        let Heard::Delegated(asked) = talk.heard(&asked_chief("c1", arguments)) else {
-            panic!("an ask_chief call");
+        let Heard::Delegated(asked) = talk.heard(&asked_agent("c1", arguments)) else {
+            panic!("an ask");
         };
         assert_eq!(asked.ask, "Has the release shipped?");
         assert_eq!(asked.intent.as_deref(), Some("They want to demo it today."));
@@ -551,7 +553,7 @@ mod tests {
                 .ends_with("It shipped.")
         );
         assert!(
-            !TAKEN.contains("chief"),
+            TAKEN.contains("Never say that you are asking"),
             "the voice never narrates a handoff"
         );
     }
@@ -559,8 +561,7 @@ mod tests {
     #[test]
     fn a_hang_up_call_is_the_call_ending_and_no_ask() {
         let mut talk = Talk::default();
-        let item =
-            json!({ "type": "function_call", "call_id": "c2", "name": HANG_UP, "arguments": "{}" });
+        let item = json!({ "type": "function_call", "call_id": "c2", "name": speech::HANG_UP, "arguments": "{}" });
         let done = json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } });
         assert_eq!(talk.heard(&done.to_string()), Heard::HangUp);
         let started = json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.added", "item": item } });
@@ -569,14 +570,16 @@ mod tests {
     }
 
     #[test]
-    fn an_ask_chief_call_without_a_question_is_sent_back_and_posts_nothing() {
+    fn an_ask_without_a_question_is_sent_back_and_posts_nothing() {
         let mut talk = Talk::default();
-        let Heard::Reply(events) = talk.heard(&asked_chief("c2", json!({ "intent": "unclear" })))
+        let Heard::Reply(events) = talk.heard(&asked_agent("c2", json!({ "intent": "unclear" })))
         else {
             panic!("a call sent back");
         };
         let output: Value = serde_json::from_str(&events[0]).unwrap();
         assert_eq!(output["item"]["call_id"], "c2");
+        let told = output["item"]["output"].as_str().unwrap();
+        assert!(told.contains("Call ask_agent again"), "{told}");
         assert!(talk.open.is_empty());
         let other = json!({ "type": "response.event", "event": { "type": "response.output_text.delta", "delta": "hi" } });
         assert_eq!(talk.heard(&other.to_string()), Heard::Nothing);
@@ -591,7 +594,7 @@ mod tests {
         });
         talk.heard(&said("input", 0, "Did it"));
         talk.heard(&said("input", 200, " ship?"));
-        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
+        talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
         talk.heard(&said("output", 500, "Asking."));
         talk.replied("It shipped.", "Details here.");
         talk.heard(r#"{"type":"error","error":{"message":"bad event"}}"#);
@@ -681,7 +684,7 @@ mod tests {
     #[test]
     fn a_draft_is_spoken_a_finished_sentence_at_a_time_and_the_post_adds_only_the_rest() {
         let mut talk = Talk::default();
-        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
+        talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
         assert!(
             drafted(&mut talk, "p1", "It ship").is_empty(),
             "no sentence finished yet"
@@ -718,7 +721,7 @@ mod tests {
             )
             .is_empty()
         );
-        talk.heard(&asked_chief("c2", json!({ "question": "When?" })));
+        talk.heard(&asked_agent("c2", json!({ "question": "When?" })));
         assert_eq!(
             drafted(&mut talk, "p2", "This morning. At "),
             vec!["This morning."]
@@ -732,19 +735,19 @@ mod tests {
     #[test]
     fn each_answer_is_spoken_whole_though_it_opens_as_the_one_before_did() {
         let mut talk = Talk::default();
-        talk.heard(&asked_chief("c1", json!({ "question": "Is it merged?" })));
+        talk.heard(&asked_agent("c1", json!({ "question": "Is it merged?" })));
         assert_eq!(drafted(&mut talk, "p1", "Yes. "), vec!["Yes."]);
         assert!(
             talk.replied("Yes.", "").is_empty(),
             "spoken as it was drafted"
         );
-        talk.heard(&asked_chief("c2", json!({ "question": "Is it on dev?" })));
+        talk.heard(&asked_agent("c2", json!({ "question": "Is it on dev?" })));
         assert_eq!(drafted(&mut talk, "p2", "Yes. It"), vec!["Yes."]);
         assert_eq!(
             spoken_words(talk.replied("Yes. It's on dev.", "")),
             vec!["It's on dev."]
         );
-        talk.heard(&asked_chief("c3", json!({ "question": "Is it live?" })));
+        talk.heard(&asked_agent("c3", json!({ "question": "Is it live?" })));
         assert_eq!(
             spoken_words(talk.replied("Yes.", "")),
             vec!["Yes."],
@@ -756,7 +759,7 @@ mod tests {
     fn a_spoken_draft_that_never_posts_leaves_a_problem_and_a_new_post_starts_over() {
         let mut talk = Talk::default();
         assert_eq!(talk.draft_left(), None, "nothing drafted");
-        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
+        talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
         let (events, left) = talk.drafted(post_of("p1"), "Yes. And");
         assert_eq!((events.len(), left), (1, None));
         let left = talk.draft_left().expect("the draft left");
@@ -786,8 +789,8 @@ mod tests {
     #[test]
     fn a_reply_speaks_its_first_paragraph_once_and_answers_every_open_ask() {
         let mut talk = Talk::default();
-        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
-        talk.heard(&asked_chief("c2", json!({ "question": "When?" })));
+        talk.heard(&asked_agent("c1", json!({ "question": "Did it ship?" })));
+        talk.heard(&asked_agent("c2", json!({ "question": "When?" })));
         let events = talk.replied("It shipped this morning.", "Change 821.");
         let events: Vec<Value> = events
             .iter()
@@ -867,21 +870,21 @@ mod tests {
             intent: None,
             opinion: None,
             huddle: Some(Asked {
-                by: vec!["eddy (18)".into()],
-                here: vec!["eddy (18)".into(), "orthory (15)".into()],
+                by: vec!["ada (7)".into()],
+                here: vec!["ada (7)".into(), "ben (8)".into()],
             }),
         };
         assert_eq!(
             post(&delegation, "18.ab12"),
-            "**Voice ask** (call `18.ab12`): Check the release.\n\n**Asked by:** eddy (18)\n\n**In the huddle:** eddy (18), orthory (15)"
+            "**Voice ask** (call `18.ab12`): Check the release.\n\n**Asked by:** ada (7)\n\n**In the huddle:** ada (7), ben (8)"
         );
-        let one: Value = serde_json::from_str(&speakers_cue(&["eddy (18)".into()])).unwrap();
+        let one: Value = serde_json::from_str(&speakers_cue(&["ada (7)".into()])).unwrap();
         assert_eq!(one["type"], "session.thinking.append");
-        assert_eq!(one["content"], "Speaking now: eddy (18).");
-        let two = speakers_cue(&["eddy (18)".into(), "orthory (15)".into()]);
+        assert_eq!(one["content"], "Speaking now: ada (7).");
+        let two = speakers_cue(&["ada (7)".into(), "ben (8)".into()]);
         let two: Value = serde_json::from_str(&two).unwrap();
-        assert_eq!(two["content"], "Speaking at once: eddy (18), orthory (15).");
-        let told: Value = serde_json::from_str(&huddle_cue(&["eddy (18)".into()])).unwrap();
+        assert_eq!(two["content"], "Speaking at once: ada (7), ben (8).");
+        let told: Value = serde_json::from_str(&huddle_cue(&["ada (7)".into()])).unwrap();
         assert!(
             told["content"]
                 .as_str()

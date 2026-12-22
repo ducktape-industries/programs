@@ -4,7 +4,7 @@ The view of `ducktape-industries/approvals`. Opened by itself it lists the reade
 answers many of them at once. Opened from a request's link
 (`duck://<network>/@ducktape-industries/approvals/<n>`) in a pane, unfolded in a page's embed, or
 drawn in place of the link in a chat message or chat's link preview, which all embed it, it shows
-that one request's card and nothing else. The canvas is `/shared/design/approvals-rework.grida`.
+that one request's card and nothing else.
 
 ## What the reader signs is on the screen
 

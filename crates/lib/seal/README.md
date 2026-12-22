@@ -1,6 +1,6 @@
 # seal
 
-The crypto behind sealed rooms in chat (J-377, J-389). chat itself never links it: chat stores opaque bytes and checks bookkeeping, and the reader's device does the crypto (chat-view, and later the CLI and bridges).
+The crypto behind sealed rooms in chat. chat itself never links it: chat stores opaque bytes and checks bookkeeping, and the reader's device does the crypto (chat-view, and later the CLI and bridges).
 
 ## What it does
 - **Wraps** a room's 32-byte epoch key to one device's X25519 public key with HPKE base mode, RFC 9180, suite DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 / ChaCha20-Poly1305, single shot. A wrap is `enc ‖ ct`, `WRAPPED` = 80 bytes. Its HPKE `info` is `WrapContext::info()`, the borsh of `("ducktape-seal/wrap/v1", channel_id, epoch)`. The device is bound by HPKE itself, since the recipient's key is in the KEM context.

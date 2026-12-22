@@ -43,6 +43,7 @@ pub(crate) struct Schema;
 
 impl Tool for Schema {
     const NAME: &'static str = discover::SCHEMA;
+    const DOING: &'static str = "reading a program's shape";
     const DESCRIPTION: &'static str = discover::SCHEMA_DESCRIPTION;
     type Args = SchemaArgs;
 
@@ -119,6 +120,7 @@ pub(crate) struct Query;
 
 impl ReadTool for Query {
     const NAME: &'static str = discover::QUERY;
+    const DOING: &'static str = "reading the network";
     const DESCRIPTION: &'static str = discover::QUERY_DESCRIPTION;
     type Args = QueryArgs;
 
@@ -186,6 +188,7 @@ pub(crate) struct Call;
 
 impl Tool for Call {
     const NAME: &'static str = discover::CALL;
+    const DOING: &'static str = "sending an op";
     const DESCRIPTION: &'static str = discover::CALL_DESCRIPTION;
     const WRITES: bool = true;
     type Args = CallArgs;

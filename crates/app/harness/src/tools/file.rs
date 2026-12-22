@@ -32,6 +32,7 @@ pub(crate) fn home(agent: &str) -> String {
 #[serde(deny_unknown_fields)]
 struct Written {
     name: String,
+    doing: Option<String>,
     description: String,
     #[serde(default)]
     input: BTreeMap<String, Field>,
@@ -178,6 +179,7 @@ impl Checked {
 
 pub(crate) struct FileTool {
     pub name: String,
+    pub doing: String,
     pub description: String,
     pub path: String,
     pub snapshot: BlobId,
@@ -551,6 +553,7 @@ fn checked(
             .map_err(|why| format!("returns: {why}"))?;
     }
     Ok(FileTool {
+        doing: written.doing.unwrap_or_else(|| written.name.clone()),
         name: written.name,
         description: written.description,
         path: path.to_owned(),

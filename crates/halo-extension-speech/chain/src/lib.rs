@@ -56,9 +56,15 @@ pub const SERVER_EVENTS: &[&str] = &[
     "error",
 ];
 
+pub const FIRST_SETUP: &str = include_str!("first_setup.json");
+
+pub const AGENT: &str = "{agent}";
+
+pub const HANG_UP: &str = "hang_up";
+
 pub const RESPONSE_EVENTS: &[&str] = &["response.output_item.done"];
 
-/// `init`'s params: the service's name, the keys' owner, the first setup.
+/// `init`'s params: the service's name, the keys' owner, and a setup of the network's own, or empty for `FIRST_SETUP`.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub service: String,
@@ -73,7 +79,7 @@ pub struct Config {
     "Lets a person talk with an agent by voice, live. Voice sessions with a full-duplex voice model whose backend is an agent: open hands the app's WebRTC offer, sealed to a node the owner names, to that node's placement, which opens the session and seals its answer to the app; ring calls a person back."
 )]
 pub enum Op {
-    #[tool_op(description = "Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the program's own setup and data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat place the session talks in, with the account it talks to there, who may close it too. answers names the ring this session answers, which must ring you. The owner, or an account SetOpeners names; anyone while the owner names no openers.", example = crate::examples::open)]
+    #[tool_op(description = "Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the setup the program holds, naming the agent it talks with, and the program's data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat place the session talks in, with the account it talks to there, who may close it too. answers names the ring this session answers, which must ring you. The owner, or an account SetOpeners names; anyone while the owner names no openers.", example = crate::examples::open)]
     Open {
         session: String,
         room: String,
@@ -94,7 +100,7 @@ pub enum Op {
     },
     #[tool_op(description = "Decline a ring that rings you. The person rung.", example = crate::examples::decline)]
     Decline { ring: String },
-    #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself. The owner alone.", example = crate::examples::set_setup)]
+    #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. The owner alone.", example = crate::examples::set_setup)]
     SetSetup { setup: String },
     #[tool_op(description = "Mark a ring still unanswered RING_BLOCKS after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
     Expire { ring: String },

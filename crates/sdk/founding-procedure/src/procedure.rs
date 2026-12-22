@@ -232,8 +232,8 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
             "The pack's onboarding names no team.".to_owned(),
         ));
     };
-    if crosspond {
-        let proposal = network::introduce(port, chief.account, number);
+    if let Some(to) = pack::INTRODUCTION.filter(|_| crosspond) {
+        let proposal = network::introduce(port, to, chief.account, number);
         stages
             .run(
                 "Preparing the owner's optional network introduction",

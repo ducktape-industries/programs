@@ -1,4 +1,4 @@
-//! A sealed folder's search index (J-997 L2.4): each entry's names and, for a text file, its text,
+//! A sealed folder's search index: each entry's names and, for a text file, its text,
 //! kept sealed under the member's state key in its device's store, brought up from the folder's
 //! listing so only files whose content moved are read again, on a person's device or the node.
 use std::collections::BTreeMap;

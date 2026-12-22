@@ -109,12 +109,12 @@ fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
     let turns = vec![WorkingTurn {
         conversation: 43,
         tools: 2,
-        latest: "thread_topic".into(),
+        latest: "naming the thread".into(),
     }];
     let (cx, _view, _) = opened_with(answering_with(vec![running.clone()], turns));
     assert!(cx.find(&at_end(&running)).is_some());
     assert!(
-        cx.has_text("thread_topic · tool 2"),
+        cx.has_text("naming the thread · tool 2"),
         "texts={:?}",
         cx.texts()
     );
@@ -155,7 +155,7 @@ fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
     let turns = std::rc::Rc::new(std::cell::RefCell::new(vec![WorkingTurn {
         conversation: 41,
         tools: 1,
-        latest: "forge_read".into(),
+        latest: "reading code".into(),
     }]));
     let answered = turns.clone();
     let works = vec![thinking.clone()];

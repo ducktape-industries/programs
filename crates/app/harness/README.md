@@ -139,7 +139,7 @@ Agent and conversation screens read independent metadata concurrently; dependent
 queries retain their ordering, and transcript history follows the visible range.
 
 Agent posts and edits go to chat as written: harness never refuses one over how
-it cites a message or how long a code block it holds (orthory, engineering 8891).
+it cites a message or how long a code block it holds.
 The post description and the agent manual say how to link a message,
 `duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq>`, and code,
 `duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`.
@@ -1070,7 +1070,9 @@ conversation order, each placed at `at` as `Working` shows it: a reader holding 
 these in place of the rows it holds of them and drops the ones asked that are not answered.
 
 `WorkingTurns { conversations }` answers, for each conversation asked that has called a tool
-this turn, in conversation order, how many tools it has called and the last one's name. harness
+this turn, in conversation order, how many tools it has called and what the last one does: the words the tool gives itself (a built-in
+tool's `DOING`, a tool file's `doing`), or its name when it gives none, so a network's own tools read
+as well as harness's and no reader holds a table of them. harness
 writes them where a call is first made (`activity-turn/`) and clears them with the turn's calls,
 so a reader shows the running tool and the count without reading the turn's tools. One
 conversation's link by its number is `<agent>/~<conversation>` (`conversation_path`,
@@ -1131,7 +1133,7 @@ beside it.
   result arrives later as an input of its own that wakes the conversation. Never call again to
   fetch it. `async` asks the model again as soon as a result or a message arrives, while other
   calls may still be outstanding. It is the intended way to work: it keeps a model free while
-  long calls run (orthory, relayed in pond@5 154). Start the long call (a build, a wait), stay
+  long calls run. Start the long call (a build, a wait), stay
   free for messages and other work, and take its answer when it arrives, or end the turn.
   `sync` waits until every outstanding tool call has a terminal result, except calls made with
   `detach: true` and nil tools, so the model sees no result until the slowest call ends, but a

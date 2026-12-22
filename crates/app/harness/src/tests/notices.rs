@@ -317,7 +317,7 @@ fn a_mention_it_does_not_answer_is_told_to_its_author_in_the_thread() {
         panic!("{noticed:?}")
     };
     assert!(
-        text.ends_with("this agent doesn't answer it (identity: Answers)"),
+        text.ends_with("this agent doesn't answer it (identity: Hears)"),
         "{text}"
     );
 }

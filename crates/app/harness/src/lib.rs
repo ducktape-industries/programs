@@ -2048,7 +2048,7 @@ pub enum Query {
     },
     #[ask(Reply::WorkingTurns(Vec<WorkingTurn>))]
     #[reads(state::ACTIVITY_TURNS)]
-    #[tool_query(description = "How far each conversation asked has got in its current turn, in conversation order: how many tools it has called and the name of the last one. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::working_turns)]
+    #[tool_query(description = "How far each conversation asked has got in its current turn, in conversation order: how many tools it has called and what the last one does, in the words its tool gives itself (a tool file's `doing`), or its name when it gives none. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::working_turns)]
     WorkingTurns { conversations: Vec<u64> },
     #[ask(Reply::Marks(PageResponse<Mark>))]
     #[reads(

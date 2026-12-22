@@ -33,14 +33,13 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
 ## Delivery
 
-- This repository lives on duckpond's forge as `programs`, and forge's `main`
-  is its one branch of record. Its CI (`.forge/workflows`) runs the
+- Forge's `main` is this repository's one branch of record. Its CI (`.forge/workflows`) runs the
   interfaces check, rustfmt and clippy (`lint.toml`), the harness tests and the wasm build,
   every program and view built and packed as the founding does but with the
   fast profile (`make WASM_PROFILE=fast wasm-founding`, `gates.toml`; release
   bytes are built once where they ship, by a deploy's `make wasm-program` and
-  by each pack), and
-  every crate's tests with the check that no test file names the live node,
+  by each release's pack), and
+  every crate's tests with the check that no test file names a hosted node,
   since tests found a local network (`tests.toml`). Every job that builds runs
   cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
   line keeps only the units its build used. A change opened or given a new
@@ -48,11 +47,8 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   before asking to merge; forge's merge line runs the required `lint.toml` and
   `gates.toml` jobs and `interfaces.toml#schema` once on the change's squash
   before it lands; and a push to `main` runs `tests.toml`, a newer push
-  replacing the older push's run, and `release-pack-development.toml`, the
-  development channel's programs pack. Its other checks run as compute runs, by whoever lands a change
+  replacing the older push's run. Its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
-  Nothing is mirrored to GitHub, and nobody opens a pull request or an issue
-  there.
 - Nobody pushes to forge's `main`. Every piece of work, from anyone,
   lands through a forge change: push the work as a branch, open a change from
   that branch into `main`, and merge the change. The merge's result is ONE
@@ -62,29 +58,22 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   branch. Forge cannot force-update a branch, so when `main` has moved and the
   branch no longer merges cleanly, rebase it onto `forge/main`, push it as a
   new branch and open a new change.
-- Duckpond's agents open changes with their harness tools. Operator
-  workers use `forge-change.sh` in the operator workspace
-  (`/mnt/data/code/qa/.local/duckpond/operator`), run from a worktree forked
-  from `forge/main`: `forge-change.sh open programs SLUG TITLE BODY_FILE` pushes
-  HEAD as `operator/SLUG` and opens its change into `main`, the title and body
-  being the squash commit's subject and body; `forge-change.sh merge programs N`
-  builds the squash commit on the current `main`, publishes it as
-  `operator/SLUG-merge`, merges change N and waits until forge confirms the
-  merge.
-- Who merges a change: a change from duckpond's agents is reviewed by
-  reviewer (account 56) and merged by the agent that built it, at the head
-  reviewer approved. Operator workers merge their own changes. eddy (account 18) merges his own
-  changes, and the changes brought over from his GitHub pull requests are his
-  to land; chief merges one of them only if eddy agrees.
-- A checkout reaches forge through a remote `forge`, with git-remote-duck
-  (ducktape release `git-remote-duck-7acf453`) on `PATH`:
-  `git remote add forge duck://duckpond-725bcad1/forge/programs` and
-  `git config duck.duckpond-725bcad1.node https://duckpond.ducktape.industries`.
-  `git fetch forge` needs nothing more. A push signs with a git key on a
-  duckpond account: operator workers set
-  `DUCKTAPE_HOME=/mnt/data/code/qa/.local/duckpond/operator DUCKTAPE_DEVICE_KEY_STORE=file`
-  (`forge-change.sh` sets both itself), the workspace holding account 22's
-  "operator git" key.
+- A change is reviewed by someone other than its author, and lands at the head
+  the reviewer approved.
+- A checkout reaches forge through a remote `forge`, with git-remote-duck (a
+  ducktape release carries it) on `PATH`:
+  `git remote add forge duck://<network>/forge/programs` and
+  `git config duck.<network>.node <the http address of a node of it>`.
+  `git fetch forge` needs nothing more; a push signs with a git key on an
+  account of that network.
+- This repository serves every network, so it names none: no network's
+  accounts, people, agents, machines, rooms, job numbers or addresses, in code, examples or
+  documents, and it cites no conversation held on one. An example that needs a link uses
+  `duck://example-0a1b2c3d/`. What
+  one network sets for itself (whom its packs recommend, its speech setup, its
+  release jobs, who reviews and merges) lives in a repository of its own. The
+  git sources in `Cargo.toml` are the exception: they are where the code is. Older test fixtures
+  and comments that name one go as their lines change.
 
 ## Vendored code
 
@@ -98,8 +87,7 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
 ## Docs move with the code
 
-A document that says what the code no longer does misleads the next reader and the next spec
-(orthory eng 14702/14704).
+A document that says what the code no longer does misleads the next reader and the next spec.
 
 - A change that alters what a document in this repository says (a path, crate, symbol, op, query,
   field, flag, route, thread, flow or rule) fixes that document in the same change. The statement
@@ -113,7 +101,7 @@ A document that says what the code no longer does misleads the next reader and t
 ## Code says it, not comments
 
 Code churns; a comment doesn't age with it, and an incident record in a comment traps the next
-reader. So the code alone must say what happens (orthory, dm-15-17 305/309, #duckpond 271). This
+reader. So the code alone must say what happens. This
 holds for new and changed lines; don't sweep untouched code for it.
 
 - A name says exactly what it holds or does, however long it gets: `blocks_behind_the_writer`,
@@ -138,4 +126,4 @@ line breaks.
   runs under whatever id a network gives it. Guarded: `crates/app/harness`.
 - `timers`: Nothing in the UI is timer-based, only event-driven: no timers, sleeps, intervals,
   timeouts, debounces or throttles in a crate that depends on gpui, gpui-kit or the view SDK. A
-  state changes because an event arrived, never because time passed (orthory, mobile QA 72).
+  state changes because an event arrived, never because time passed.

@@ -1,4 +1,4 @@
-//! A sealed folder read on any device (J-997): its group followed by mls-view, its epochs' keys
+//! A sealed folder read on any device: its group followed by mls-view, its epochs' keys
 //! walked back through the chain files keeps, its names and bytes opened and its search index, the
 //! same on a person's device (files-view) and on the company's node (halo-extension-files).
 pub mod asking;

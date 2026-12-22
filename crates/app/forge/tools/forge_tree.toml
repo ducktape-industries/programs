@@ -1,5 +1,6 @@
 description = "List a directory of a repository at a branch or commit: each entry's name, object id and kind. forge_read reads a file by its id."
 name = "forge_tree"
+doing = "browsing code"
 
 [input.cursor]
 description = "the `next` of the previous page, to read the page after it"

@@ -5,7 +5,7 @@ types: geometry, colour, style, text style, input events, keystrokes, element an
 entity ids, image sources and the list enums. It needs those types, not gpui's
 runtime. This crate holds them, taken from the published gpui-pre, under the lib
 name `gpui`, so the SDK's `use gpui::...` reads as before. The workspace's `gpui`
-dependency names it, in place of the fork of gpui-pre (J-857: no gpui core
+dependency names it, in place of the fork of gpui-pre (no gpui core
 patches). Views stop linking gpui's runtime, and the app links crates.io gpui-pre.
 
 Source: https://static.crates.io/crates/gpui-pre/gpui-pre-0.3.10.crate

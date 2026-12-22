@@ -13,9 +13,9 @@ What an agent is doing in a conversation, and beside which message: what every c
   it again (`read`) on each harness change it hears.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
-  while it runs tools; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
-  conversation busy elsewhere holds a message said here. `tool_words` holds the
-  words for the tools agents use most, and any other tool reads as its name.
+  while it runs tools, as harness's `WorkingTurns` says it; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
+  conversation busy elsewhere holds a message said here. The words are the
+  tool's own, so this crate names no tool.
 - `mark_key`: one mark's identity, its conversation and its place's key, since harness's
   `Marks` holds one row for each conversation and place: a conversation working in one place
   while it holds a message said in another has two marks. A view names each mark's element by it

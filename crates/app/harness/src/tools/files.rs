@@ -116,6 +116,7 @@ pub(crate) struct List;
 
 impl Tool for List {
     const NAME: &'static str = "files_list";
+    const DOING: &'static str = "browsing files";
     const DESCRIPTION: &'static str = "List a directory of the network's shared filesystem: each entry's path, kind and size. Paths are absolute: / holds /home and /shared. A page holds limit entries (20 if omitted), and `next` reads on.";
     type Args = ListArgs;
 
@@ -181,6 +182,7 @@ pub(crate) struct Read;
 
 impl ReadTool for Read {
     const NAME: &'static str = "files_read";
+    const DOING: &'static str = "reading a file";
     const DESCRIPTION: &'static str = "Read a file of the network's filesystem as text: from an offset, as much as files answers in one read; some of its lines; or the section under a markdown heading. Asked with none of these, a file longer than harness answers whole comes back as its size, line count and outline (a markdown file's headings or a Rust file's items, each with its lines), the answer naming the bound; whole: true reads it whole. `eof` says whether the file goes on, and a read by lines or heading names the lines it answered and how many the file has. The answer names the snapshot it read, which an edit can pass as its base.";
     type Args = ReadArgs;
 
@@ -283,6 +285,7 @@ pub(crate) struct Find;
 
 impl ReadTool for Find {
     const NAME: &'static str = "files_find";
+    const DOING: &'static str = "browsing files";
     const DESCRIPTION: &'static str = "Find every file and directory of the network's filesystem whose path starts with a prefix, in path order. A page holds limit entries (20 if omitted), and `next` reads on.";
     type Args = FindArgs;
 
@@ -327,6 +330,7 @@ pub(crate) struct Grep;
 
 impl ReadTool for Grep {
     const NAME: &'static str = "files_grep";
+    const DOING: &'static str = "searching files";
     const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings, in path order. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next: go on with cursor while next is there. A file a page ends inside is counted on each page that reads part of it. A narrow prefix reads less.";
     type Args = GrepArgs;
 
@@ -744,6 +748,7 @@ pub(crate) fn chunked(
 
 impl Tool for Write {
     const NAME: &'static str = "files_write";
+    const DOING: &'static str = "writing a file";
     const DESCRIPTION: &'static str = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts and programs it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does: the file is written first, then its guard and list are set, so a refusal there fails the call with the file already written.";
     const WRITES: bool = true;
     type Args = WriteArgs;

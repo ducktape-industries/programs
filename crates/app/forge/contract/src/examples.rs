@@ -457,7 +457,7 @@ pub fn ref_names() -> Query {
 pub fn refs_after() -> Query {
     Query::RefsAfter {
         repo: repo(),
-        after: Some("refs/heads/j-049/tools".into()),
+        after: Some("refs/heads/release/1.2".into()),
         limit: 20,
     }
 }

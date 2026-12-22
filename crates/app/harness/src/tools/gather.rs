@@ -20,6 +20,7 @@ pub(crate) struct Gather;
 
 impl Tool for Gather {
     const NAME: &'static str = "gather";
+    const DOING: &'static str = "running tools together";
     const DESCRIPTION: &'static str = "Run independent tool calls concurrently and receive all their success or failure outcomes together, in input order. Choose gather when every call's result should land in one model input rather than trigger intermediate replies. Each call uses the normal tool authorization and execution; writes are not atomic and successful effects remain if another call fails. Streaming tools return their registration result here; later events remain separate.";
     const WRITES: bool = true;
     type Args = Args;

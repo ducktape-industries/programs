@@ -1767,7 +1767,7 @@ fn marks_in_parts_written_names_each_part_placed_and_what_a_block_wrote_but_not_
 }
 
 #[test]
-fn a_turn_counts_its_tool_calls_and_names_the_last_until_it_closes() {
+fn a_turn_counts_its_tool_calls_and_says_what_the_last_does_until_it_closes() {
     let world = bound_world();
     let thread = world.opened("count", "read", Some(WINDOW));
     let turns = |chain: &MockChain| {
@@ -1794,7 +1794,7 @@ fn a_turn_counts_its_tool_calls_and_names_the_last_until_it_closes() {
         [WorkingTurn {
             conversation: thread,
             tools: 2,
-            latest: "chat_messages".into(),
+            latest: "reading chat".into(),
         }]
     );
     world

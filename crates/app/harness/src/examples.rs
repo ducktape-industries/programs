@@ -50,7 +50,7 @@ pub(crate) fn bind() -> Op {
     Op::Bind {
         thread: 144,
         place: Place::Channel {
-            channel: "j-111".into(),
+            channel: "release-notes".into(),
         },
     }
 }
@@ -78,7 +78,7 @@ pub(crate) fn open_thread() -> Op {
     Op::OpenThread {
         agent: 21,
         place: Place::Channel {
-            channel: "j-111".into(),
+            channel: "release-notes".into(),
         },
     }
 }
@@ -87,10 +87,11 @@ pub(crate) fn open_work() -> Op {
     Op::OpenWork {
         thread: 144,
         place: Place::Channel {
-            channel: "j-111".into(),
+            channel: "release-notes".into(),
         },
-        handoff: "Build what j-111's brief asks; the brief is at /shared/jobs/J-111/brief.md."
-            .into(),
+        handoff:
+            "Write the release notes; what they must say is at /shared/release-notes/brief.md."
+                .into(),
     }
 }
 
@@ -179,7 +180,7 @@ pub(crate) fn tools() -> Query {
 pub(crate) fn thread_at() -> Query {
     Query::ThreadAt {
         agent: 21,
-        place: "chat/j-111".into(),
+        place: "chat/release-notes".into(),
     }
 }
 
@@ -187,7 +188,7 @@ pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![
             vec!["21".into()],
-            vec!["21".into(), "chat".into(), "j-111".into()],
+            vec!["21".into(), "chat".into(), "release-notes".into()],
         ],
         page: page(),
     })
@@ -353,7 +354,7 @@ pub(crate) fn set_context() -> Op {
 
 pub(crate) fn channel_tallies() -> Query {
     Query::ChannelTallies {
-        channels: vec!["j-803".into()],
+        channels: vec!["release-notes".into()],
         page: page(),
     }
 }
@@ -580,7 +581,7 @@ pub(crate) fn look() -> Query {
 pub(crate) fn open_external() -> Op {
     Op::OpenExternal {
         agent: 24,
-        place: "chat/j-111".into(),
+        place: "chat/release-notes".into(),
         topic: "Fixing the flaky test".into(),
     }
 }
@@ -659,7 +660,7 @@ pub(crate) fn owed() -> Query {
 
 pub(crate) fn bound_here() -> Query {
     Query::BoundHere {
-        at: ::conversations::Address::of(chat::room("j-803")),
+        at: ::conversations::Address::of(chat::room("release-notes")),
         page: page(),
     }
 }
@@ -673,7 +674,7 @@ pub(crate) fn standing_of() -> Query {
 
 pub(crate) fn standing_at() -> Query {
     Query::StandingAt {
-        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/task/1777".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/task/1777".into()],
         page: page(),
     }
 }

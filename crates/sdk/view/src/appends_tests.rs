@@ -1,4 +1,4 @@
-//! A view of this build beside a host of a later one (J-085): an event it
+//! A view of this build beside a host of a later one: an event it
 //! cannot read is dropped and the rest of the tick runs, and `host.methods`
 //! says what the host answers, or nothing on a host before it.
 use super::*;

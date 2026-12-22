@@ -154,8 +154,8 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
 ## Building
 
 `make test` (`cargo test --workspace`), clippy, `make program-wasm-check`,
-`make view-wasm-check`, `make wasm-views`, `make scaffold-check`,
-`make wasm-reproducible` and `make dl-publish-check` are the checks; no CI
+`make view-wasm-check`, `make wasm-views`, `make scaffold-check` and
+`make wasm-reproducible` are the checks; no CI
 workflow runs them, so they run as compute runs before a change lands. The toolchain is pinned in `rust-toolchain.toml`.
 
 Every wasm artifact is a build output: `make wasm-modules` builds every
@@ -163,10 +163,9 @@ program and every view, and writes every program's schema, under `$CARGO_TARGET_
 nothing built is committed. `make dev` and a view's `--example live` build
 with the `fast` profile instead (`Cargo.toml`): no fat LTO, sixteen codegen
 units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
-loop and for garage, the network that runs dev; a founding, and every
-program a hosted network (duckpond) runs, is always the release profile's
-bytes. A hosted network's compute machines, or eddy-claude (account 24), build
-a commit on the network's forge `main`, and the builder puts it as a blob.
+loop; a founding, and every program a hosted network runs, is always the
+release profile's bytes. A hosted network's compute machines build a commit on
+its forge's `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the
 environment of an `--example live` it picks the rig's profile.
@@ -217,7 +216,14 @@ Only a failed model step (a sign-in the node refused, or no provider that answer
 greeting requests `Recover` after genesis, so the person can try again or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository that builds one; the shipped catalog offers none) from their packed bodies in
-that dir; without `PACKED` they are left out of the bundle's catalog. A founding's
+that dir; without `PACKED` they are left out of the bundle's catalog.
+`make wasm-founding ANCHORS=<file>` names the networks whoever publishes the pack recommends: this
+repository names none, so a pack built without it offers nobody. The file is toml: each
+`[[offered]]` is a network the founded one may link to later, each `[[links]]` one it is linked to
+from its first block, both with `network` (its id), `name`, `epoch_length`, `epoch`, `validators`,
+the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer that also names
+`bootstrap`, the origin of a public node there, is the introduction the founding prepares for its
+founder to approve. A founding's
 `namespaces` are held by the founder's key from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network (qa's kit) builds its founding with `make wasm-founding`

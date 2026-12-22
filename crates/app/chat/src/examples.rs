@@ -42,7 +42,7 @@ pub(crate) fn dm() -> Op {
 pub(crate) fn foreign_dm() -> Op {
     Op::CreateForeignDm {
         counterpart: FOREIGN | 1,
-        name: "chief@sealpond".into(),
+        name: "ada@example".into(),
     }
 }
 
@@ -253,7 +253,7 @@ pub(crate) fn seats_delivered() -> Op {
 
 pub(crate) fn pond() -> Op {
     Op::Pond {
-        greeting: conversations::parse_message("Hello from duckpond."),
+        greeting: conversations::parse_message("Hello from our network."),
         link: 3,
     }
 }

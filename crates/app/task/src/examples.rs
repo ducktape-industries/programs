@@ -16,7 +16,7 @@ pub(crate) fn create() -> Op {
         owner: Some(21),
         requester: Some(18),
         now: "reading files-view's player".into(),
-        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1795920001".into()],
     }
 }
 
@@ -59,14 +59,14 @@ pub(crate) fn retitle() -> Op {
 pub(crate) fn link() -> Op {
     Op::Link {
         task: 1104,
-        link: "duck://duckpond-725bcad1/forge/programs/change/1500".into(),
+        link: "duck://example-0a1b2c3d/forge/programs/change/1500".into(),
     }
 }
 
 pub(crate) fn unlink() -> Op {
     Op::Unlink {
         task: 1104,
-        link: "duck://duckpond-725bcad1/forge/programs/change/1500".into(),
+        link: "duck://example-0a1b2c3d/forge/programs/change/1500".into(),
     }
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn open() -> Op {
         owner: Some(21),
         requester: Some(18),
         now: "reading files-view's player".into(),
-        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1795920001".into()],
         brief: "Videos in chat play in place, without opening a file window.".into(),
     }
 }
@@ -124,7 +124,7 @@ pub(crate) fn index() -> Op {
 pub(crate) fn note() -> Op {
     Op::Note {
         task: 1104,
-        text: "eddy picked mp4 over webm".into(),
+        text: "ada picked mp4 over webm".into(),
     }
 }
 
@@ -245,7 +245,7 @@ pub(crate) fn participants() -> Query {
 pub(crate) fn set_link_kind() -> Op {
     Op::SetLinkKind {
         task: 1104,
-        link: "duck://duckpond-725bcad1/@ducktape-industries/pages/1796200001".into(),
+        link: "duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001".into(),
         kind: "Specification".into(),
     }
 }
@@ -293,7 +293,7 @@ pub(crate) fn kinded_links() -> Query {
 pub(crate) fn kinded_links_of() -> Query {
     Query::KindedLinksOf {
         task: 1104,
-        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/pages/1799050801".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1799050801".into()],
         page: first_page(),
     }
 }
@@ -308,9 +308,7 @@ pub(crate) fn open_under() -> Op {
         owner: Some(21),
         requester: Some(15),
         now: "reading task's Open and the workspace's File".into(),
-        links: vec![
-            "duck://duckpond-725bcad1/chat/channel-18df9127f1a3eef4-1792310773949584/17683".into(),
-        ],
+        links: vec!["duck://example-0a1b2c3d/chat/general/42".into()],
         brief: "A task made in a work room sits under that room in Workspace.".into(),
         parent: "chat/channel-18df9127f1a3eef4-1792310773949584".into(),
     }

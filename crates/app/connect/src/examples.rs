@@ -28,7 +28,7 @@ pub(crate) fn request() -> Op {
         user: USER,
         agent: Agent::New {
             name: "Duet".into(),
-            bio: Some("Eddy's assistant from Claude".into()),
+            bio: Some("Ada's assistant from Claude".into()),
         },
         challenge: CHALLENGE.into(),
         code: hash(1),

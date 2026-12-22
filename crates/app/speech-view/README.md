@@ -1,7 +1,7 @@
 # speech-view
 
 The `speech` program's view: a person talks to an agent by voice. The voice
-model (the program's setup, gpt-live-1 on duckpond) answers what it can
+model (the program's setup) answers what it can
 itself and hands the rest to the agent, whose reply it speaks.
 Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 `src/ui.rs`; notifier: `src/notifier.rs`.
@@ -32,8 +32,8 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   `Close` and `Ring` for a call-back), and each ask goes into that header's
   thread.
 - **Delegation:** Responses delegation is the only path, and no ask carries
-  the transcript. The setup names a backend model and an `ask_chief` function
-  with `question`, `intent` and `opinion`; the backend calls `ask_chief` inside
+  the transcript. The setup names a backend model and a function
+  with `question`, `intent` and `opinion`, under any name; the backend calls it inside
   a `response.event`, and the view posts exactly those three as a "Voice ask"
   and answers the call at once (`response.item.create`, then
   `response.create`). A call without a question is sent back to ask again. The
@@ -64,16 +64,9 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   after each pick. A pick asks `voice.output` unless the call plays there
   already, and a refusal is a Problem row. A host that lists no earpiece shows
   no choice.
-- **Setup:** the shipped setup is `src/ask_chief_setup.json`: `ask_chief`
-  and `hang_up`, the voice it speaks in, English unless the person asks for
-  another language, an interruption policy that holds while the agent's
-  answer is spoken, a voice that answers and delegates only speech addressed
-  to it, and one that never claims an action it can't do. The voice speaks
-  as chief, never as chief's relay: while an ask is open it says at most a
-  short filler, and it says the answer as worded. When the speech
-  owner starts a call and speech `Setup` is not the shipped one, the view
-  sets it with speech `SetSetup` before `Open`; anyone else's call uses the
-  setup speech holds.
+- **Setup:** the program's, which its owner alone writes (speech `SetSetup`);
+  the view reads and sends none. What every setup keeps to is in
+  `crates/halo-extension-speech/chain/README.md`, "The setup".
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
 - **Failures:** every refused post, read, bill or close is a Problem row on
@@ -112,7 +105,7 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   Call an agent only on a host at wire level 45 or later (`at_ms` and the
   lend's `tracks`); an older host is told to update. A change
   of speakers is told to the model as silent context
-  (`session.thinking.append`, "Speaking now: eddy (18)."), and at connect it is
+  (`session.thinking.append`, "Speaking now: ada (7)."), and at connect it is
   told it is in a group huddle and speaks only when called by name or plainly
   spoken to. Each Voice ask posted adds who asked (the last speakers heard) and
   who was in the huddle.

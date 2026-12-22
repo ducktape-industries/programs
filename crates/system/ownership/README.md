@@ -5,7 +5,7 @@ once per run that wrote owned keys (the kernel's `ownership::Ask::Guard`, which 
 `Program::kernel`, never an `Op`); it records each new
 key's owner and the policy its owner's defaults choose, and admits a change or delete
 only where the key's policy admits the actor. Its owners' ops: `Create`, `CreateFor`, `Edit`,
-`Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time (J-011 ⑤),
+`Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time,
 `Adopt`, which a program sends to record owners for the owned rows it kept before the
 guard (its `AdoptOwners`), each on the policy matching what the access program enforces
 for it today; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its

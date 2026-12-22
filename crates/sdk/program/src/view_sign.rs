@@ -1,4 +1,4 @@
-//! What a view's `key.sign` signs (J-389): the seated key signs under the one namespace `VIEW_SIGN`
+//! What a view's `key.sign` signs: the seated key signs under the one namespace `VIEW_SIGN`
 //! over borsh(view id, purpose, message), so no view picks the namespace or another view's bytes, and
 //! a program checks the signature with `verify` over the same bytes.
 pub use abi::view_sign::{VIEW_SIGN, statement};

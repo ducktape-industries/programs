@@ -128,8 +128,8 @@ pub(crate) fn register() -> Op {
                 under: None,
             },
             Registration {
-                address: "chat/dm-15-18".into(),
-                members: vec![15, 18],
+                address: "chat/dm-7-8".into(),
+                members: vec![7, 8],
                 under: None,
             },
         ],

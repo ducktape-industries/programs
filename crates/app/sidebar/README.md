@@ -28,7 +28,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   notice is filed only where its strength tells the person (`model::tells`, the rule Desk's rows
   follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
   over when caught up on or read for another account; `quiet` never, so no notification row,
-  banner or push shows a quiet notice (orthory QA 5893). Caught up on after the last change it
+  banner or push shows a quiet notice. Caught up on after the last change it
   read, a filed notice is new, a banner, only while it still stands
   (attribution's `Standing` over each page's numbers) and is past the change through which the
   account's devices received their notices (`Received`), so a notice taken back meanwhile, or
@@ -145,8 +145,8 @@ change, and lets the ask go when the program leaves
 
 A notice raises a row only where the person was told of it (one filed under the quickchat Tidy
 holds aside, below), as the notifications role
-(attribution) says, never where Desk judges some activity worth a row (orthory QA 6031/6032,
-task 1631). Only the copy that files notices (`slot.windows`, below) reads them: attribution's
+(attribution) says, never where Desk judges some activity worth a row.
+Only the copy that files notices (`slot.windows`, below) reads them: attribution's
 `Notices` to the session's account after Desk's point, a page at a time, as a standing question
 that the next block with a new notice answers again. A notice raises a row when it adds a
 relation at `ring` or `alert`, or at `present` while Desk follows as it happens, not on the pages

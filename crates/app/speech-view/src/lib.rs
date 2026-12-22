@@ -37,7 +37,6 @@ pub const REPLIES_PAGE: u64 = 50;
 pub const ROOMS_PAGE: u64 = 100;
 pub const WORK_PAGE: u64 = 4;
 pub const CENTS_PER_MINUTE: u64 = 5;
-pub const ASK_CHIEF_SETUP: &str = include_str!("ask_chief_setup.json");
 pub const HUDDLE: &str = "huddle";
 
 /// Where the call stands, as the person sees it.
@@ -832,14 +831,6 @@ impl Voice {
                 program: speech::PROGRAM.to_owned(),
             };
             let VoiceSealed { offer, to } = host.ask::<VoiceSealOffer>(sealing).await?;
-            let shipped = ASK_CHIEF_SETUP.trim_end();
-            let owner = host.query(speech::ask::Spending).await?.owner;
-            if owner == me && host.query(speech::ask::Setup).await? != shipped {
-                let setup = speech::Op::SetSetup {
-                    setup: shipped.to_owned(),
-                };
-                applied(host.ask::<Submit<SpeechProgram>>(setup).await)?;
-            }
             let random = host.ask::<HostRandom>(8).await?;
             let session = format!("{me}.{}", hex(&random));
             let open = speech::Op::Open {

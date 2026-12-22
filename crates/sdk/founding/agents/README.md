@@ -22,7 +22,7 @@ Select the defaults after founding, from the extracted `founding/` directory:
 python3 default-agents/setup.py --workspace YOUR_WORKSPACE --node YOUR_NODE --config model.toml
 ```
 
-Python 3.11+ and the ducktape CLI are required. Omit this command to install no default agents. The three Markdown bodies supply behavior; your TOML supplies model settings. Each bundled role body begins with the Claude Agent SDK identity line. Nothing assumes Duckpond's services or skills.
+Python 3.11+ and the ducktape CLI are required. Omit this command to install no default agents. The three Markdown bodies supply behavior; your TOML supplies model settings. Each bundled role body begins with the Claude Agent SDK identity line. Nothing assumes one network's services or skills.
 
 The installer uploads all configuration chunks together, waits for landed operations, refuses existing file paths and never retries a failed mutation. After guarding the files, it confirms them against the original snapshot before creating chief; a concurrent change stops setup before account creation. Chief's returned account number is printed immediately. If interrupted, inspect that account and the landed operations before recovering; do not blindly rerun account creation. A completed setup can be inspected with identity Get, harness Card and ownership Record. Setup does not change the live network's programs or chat permissions; agent-ready runtime trust is a founding choice.
 

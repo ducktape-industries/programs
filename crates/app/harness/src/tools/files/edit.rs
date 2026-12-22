@@ -22,6 +22,7 @@ pub(crate) struct Edit;
 
 impl Tool for Edit {
     const NAME: &'static str = "files_edit";
+    const DOING: &'static str = "writing a file";
     const DESCRIPTION: &'static str = "Change part of a text file of the network's filesystem without re-sending the rest, in one commit. Each edit replaces a span, inserts text before or after one, or appends text at the end; a span must occur exactly once in the file, or the call is refused with where it occurs. Edits apply in order, each to the text the one before it left, and commit together or not at all. The file keeps its mode and meta. The same write lists as files_write decide. The answer names the new snapshot.";
     const WRITES: bool = true;
     type Args = EditArgs;

@@ -4,7 +4,7 @@ edition.workspace = true
 version.workspace = true
 publish = false
 
-# A sealed folder read on any device (J-997): its group, keys, names, bytes and search index, for
+# A sealed folder read on any device: its group, keys, names, bytes and search index, for
 # files-view on a person's device and the files node device a company's halo places, and the
 # settings a program's view shares across its account's devices (`view` and `personal`).
 [features]

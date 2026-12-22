@@ -37,7 +37,7 @@ impl Doing {
         match state {
             ActivityState::Preparing => Doing::Thinking,
             ActivityState::Tools => Doing::Tool {
-                words: turn.map_or_else(|| "running a tool".into(), |turn| words_of(&turn.latest)),
+                words: turn.map_or_else(|| "running a tool".into(), |turn| turn.latest.clone()),
                 nth: turn.map_or(0, |turn| turn.tools),
             },
             ActivityState::Answering => Doing::Writing,
@@ -64,42 +64,6 @@ impl Doing {
     pub fn under_way(&self) -> bool {
         !matches!(self, Doing::Stopped)
     }
-}
-
-fn words_of(tool: &str) -> String {
-    tool_words(tool).map_or_else(|| tool.to_owned(), str::to_owned)
-}
-
-/// The words a person reads for the tools agents use most; any other tool reads as its name.
-pub fn tool_words(name: &str) -> Option<&'static str> {
-    let words = match name {
-        "forge_grep" => "searching code",
-        "forge_read" => "reading code",
-        "forge_tree" | "forge_find" => "browsing code",
-        "forge_log" => "reading code history",
-        "forge_commit" => "committing code",
-        "forge_change" | "forge_changes" => "reading a change",
-        "forge_change_open" => "opening a change",
-        "forge_change_comment" => "commenting on a change",
-        "forge_merge" => "merging a change",
-        "files_read" => "reading a file",
-        "files_grep" => "searching files",
-        "files_list" | "files_find" => "browsing files",
-        "files_write" | "files_edit" => "writing a file",
-        "chat_messages" | "chat_thread" | "chat_search" | "chat_channels" => "reading chat",
-        "post" => "posting",
-        "network_query" => "reading the network",
-        "network_call" => "sending an op",
-        "network_schema" => "reading a program's shape",
-        "web_search" => "searching the web",
-        "web_fetch" => "reading a web page",
-        "wait_for" => "setting a wait",
-        "gather" => "running tools together",
-        "find_related_tasks" => "finding related tasks",
-        build if build.starts_with("compute_run") => "running a build",
-        _ => return None,
-    };
-    Some(words)
 }
 
 /// How far the turn of each conversation a pane's Marks hold has got: one question for them

@@ -50,6 +50,19 @@ fn planned(
     call: &str,
     tool: &str,
     input: &str,
+) -> (String, Result<(), String>) {
+    let resolved = tools::resolve(ctx, thread.agent, tool)
+        .and_then(|found| found.ok_or_else(|| format!("there is no tool named {tool}")));
+    let doing = resolved.as_ref().map_or(tool, Resolved::doing).to_owned();
+    (doing, fits(ctx, thread, call, input, resolved))
+}
+
+fn fits(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    call: &str,
+    input: &str,
+    resolved: Result<Resolved, String>,
 ) -> Result<(), String> {
     if !call_id_fits(call) {
         return Err("a call id is letters, digits, _ and -".to_owned());
@@ -61,14 +74,12 @@ fn planned(
     if made_before {
         return Err(format!("call {call} was made before"));
     }
-    let resolved = tools::resolve(ctx, thread.agent, tool)?
-        .ok_or_else(|| format!("there is no tool named {tool}"))?;
+    let resolved = resolved?;
     let input: Value = serde_json::from_str(input).map_err(|_| invalid_json(input))?;
     match &resolved {
-        Resolved::Native(entry) => (entry.check)(&input)?,
-        Resolved::File(file) => file.check(&input)?,
+        Resolved::Native(entry) => (entry.check)(&input),
+        Resolved::File(file) => file.check(&input),
     }
-    Ok(())
 }
 
 fn invalid_json(input: &str) -> String {
@@ -96,7 +107,9 @@ pub(crate) fn place(
         CALL_POSITIONS.put(ctx, &key, &position);
     }
     let showing = existing.filter(|row| row.state == CallState::Showing);
-    if let Err(problem) = planned(ctx, thread, call, tool, input) {
+    let (doing, fits) = planned(ctx, thread, call, tool, input);
+    crate::public_activity::called(ctx, thread.id, call, &doing)?;
+    if let Err(problem) = fits {
         let refused = Body::Refused {
             call: call.to_owned(),
             tool: tool.to_owned(),
@@ -119,7 +132,6 @@ pub(crate) fn place(
                 },
             );
         }
-        crate::public_activity::called(ctx, thread.id, call, tool)?;
         return Ok(Placed::Refused(refused));
     }
     crate::usage::tools::started(ctx, thread, call, tool)?;
@@ -142,7 +154,6 @@ pub(crate) fn place(
         }
     };
     CALLS.put(ctx, &key, &row);
-    crate::public_activity::called(ctx, thread.id, call, tool)?;
     Ok(Placed::Relaying)
 }
 
@@ -565,7 +576,7 @@ pub(crate) async fn show(
         return Ok(Settled::default());
     }
     if let Showable::Fresh = showable {
-        opened_showing(ctx, id, index, &call, &tool, &input)?;
+        opened_showing(ctx, id, index, &call, entry, &input)?;
     }
     SHOWN.put(ctx, &(id, call.clone()), &shown.to_string());
     match written(ctx, owner.agent, id, &call, writes).await {
@@ -579,24 +590,24 @@ fn opened_showing(
     id: u64,
     index: u64,
     call: &str,
-    tool: &str,
+    tool: &tools::Entry,
     input: &str,
 ) -> Result<(), Error> {
     let mut owner = thread(ctx, id)?;
-    crate::usage::tools::started(ctx, &owner, call, tool)?;
+    crate::usage::tools::started(ctx, &owner, call, tool.name)?;
     one_more_open(ctx, &mut owner);
     THREADS.put(ctx, &id, &owner);
     let row = CallRow {
         thread: id,
         id: call.to_owned(),
-        tool: tool.to_owned(),
+        tool: tool.name.to_owned(),
         input: input.to_owned(),
         made: ctx.env().height,
         state: CallState::Showing,
     };
     CALLS.put(ctx, &(id, call.to_owned()), &row);
     CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
-    crate::public_activity::called(ctx, id, call, tool)?;
+    crate::public_activity::called(ctx, id, call, tool.doing)?;
     let live = Live {
         call: call.to_owned(),
         outcome: None,
