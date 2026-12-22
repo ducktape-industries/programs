@@ -10,6 +10,7 @@ use notifications_contract::{Actor, Change, Kind as Changed, Reason, Source};
 
 use crate::config::Pin;
 use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
+use crate::gate::Act;
 use crate::heard_text::heard_text;
 use crate::hearing::Heard;
 use crate::pictures::{self, Picture};
@@ -325,9 +326,9 @@ pub(crate) async fn close_bound(
 }
 
 pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    let agent = thread(ctx, id)?.agent;
-    if !crate::gate::sent_by_agent(ctx, agent) {
-        crate::gate::stewarded(ctx, agent)?;
+    let row = thread(ctx, id)?;
+    if !crate::gate::sent_by_agent(ctx, row.agent) {
+        crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
     }
     shut(ctx, id).await
 }
@@ -372,7 +373,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         )));
     }
     if !crate::gate::sent_by_agent(ctx, old.agent) {
-        crate::gate::stewarded(ctx, old.agent)?;
+        crate::gate::stewarded(ctx, old.agent, Some(old.manager), Act::Run)?;
     }
     let one = match running(ctx, old.agent)? {
         Some(agent) => keeps_one(ctx, &agent.path),

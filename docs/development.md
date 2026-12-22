@@ -15,8 +15,8 @@ The kernel calls the boot programs by role, never by id. Each founding
 program names the roles it fills (`roles = [...]` on its `[[programs]]`
 entry in `founding.toml`): `programs`, `validators`, `identity`, `blobs`,
 `awaits` and `halo` always (`abi::role::REQUIRED`), and optionally
-`access`, `egress`, `scheduler` and `ownership` (on a network that fills
-neither access nor ownership, no op is checked and no write is guarded). The programs role keeps that table from genesis
+`access`, `egress`, `scheduler` and `ownership` (the template fills all but
+`access`; on a network that fills no ownership role, no write is guarded). The programs role keeps that table from genesis
 on, and only the validators' vote changes it, by publishing a program with
 the roles it fills. Every `Env` carries the table (`env.roles`, a map from
 role name to program; the names are constants in `abi::role`, and a new

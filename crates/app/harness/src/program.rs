@@ -323,6 +323,9 @@ impl Program for Harness {
             Query::StandingAt { links, page } => Ok(Reply::StandingAt(
                 crate::channels::standing_at(ctx, links, &page)?,
             )),
+            Query::MayStart { agent, account } => Ok(Reply::MayStart(crate::gate::may_start(
+                ctx, account, agent,
+            )?)),
             Query::Tool { .. } | Query::Replied { .. } | Query::Look { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
                 "harness answers Tool, Replied and Look with bytes of their own, not with a Reply",

@@ -542,17 +542,6 @@ pub(crate) fn thread_words(thread: &harness::ThreadRow) -> Option<String> {
     }
 }
 
-pub(crate) fn starts(view: &Agents, detail: &Detail) -> bool {
-    let before = match (&detail.conversation_writers, view.me) {
-        (Some(writers), Some(me)) => writers.allows(&[Party::Account(me)]),
-        _ => false,
-    };
-    match &detail.setup {
-        Some(setup) => view.may_start(setup.agent, before),
-        None => before,
-    }
-}
-
 pub(crate) struct Status {
     pub state: Option<State>,
     pub words: String,

@@ -3225,6 +3225,7 @@ dependencies = [
  "hierarchy",
  "huddle",
  "identity",
+ "identity-contract",
  "model",
  "ownership",
  "pages",
@@ -3260,7 +3261,6 @@ name = "founding-procedure"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
- "access-contract",
  "borsh",
  "borsh-json",
  "chat",

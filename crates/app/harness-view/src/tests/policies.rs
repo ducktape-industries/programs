@@ -1,6 +1,6 @@
 //! Who can start an agent's conversations (`policies.rs`): the rows say
-//! what ownership records, the manager claims an agent's conversations nobody holds, and what the
-//! reader may do follows the item's policy once read, the rule from before policies without one.
+//! what ownership records, or harness's own rule while nobody claimed them, the manager claims an
+//! agent's conversations nobody holds, and what the reader may start is harness's answer.
 use super::*;
 use ownership::Writers;
 
@@ -86,7 +86,7 @@ fn an_agents_page_says_who_starts_its_conversations_and_its_manager_claims_them(
         cx.texts()
     );
     assert!(
-        cx.has_text("Open (from before policies)"),
+        cx.has_text("Its manager and the network's owners"),
         "{:?}",
         cx.texts()
     );
@@ -115,7 +115,11 @@ fn a_reader_the_conversations_policy_lists_starts_them_and_a_claimed_agent_offer
         "Team",
         Writers::Listed(vec![ownership::Party::Account(ADA)]),
     );
-    let (mut cx, _) = seated(Net::default(), ADA);
+    let net = Net {
+        starters: vec![ADA],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, ADA);
     owned(
         &cx,
         vec![(scouts(), EDDY, team.clone())],
@@ -127,7 +131,7 @@ fn a_reader_the_conversations_policy_lists_starts_them_and_a_claimed_agent_offer
     assert!(cx.has_text("Eddy and Ada"), "{:?}", cx.texts());
     assert!(
         cx.find("agent-new-thread").is_some(),
-        "the policy lets Ada start one, though access lists only Eddy"
+        "harness admits Ada, whom the policy lists"
     );
     let (mut cx, _) = seated(Net::default(), EDDY);
     owned(&cx, vec![(scouts(), EDDY, team.clone())], vec![team]);

@@ -248,8 +248,74 @@ fn a_list_leaves_opening_and_writing_it_to_the_agent_or_its_manager() {
 }
 
 #[test]
+fn where_no_program_fills_the_access_role_only_the_agent_its_manager_and_its_policy_record_for_it()
+{
+    let mut world = world_without_access();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let agent = world.agent;
+    let thread = opened_outside(&world, ADA, agent);
+    let forged = |from| record(&world, BO, thread, from, vec![notice("forged")], None);
+    assert_eq!(forged(0).unwrap_err().code, code::UNAUTHORIZED);
+    let forming = record(&world, BO, thread, 0, Vec::new(), Some(running_bash()));
+    assert_eq!(forming.unwrap_err().code, code::UNAUTHORIZED);
+    assert!(frames(&world, thread).is_empty());
+    assert_eq!(forming_now(&world, thread), None);
+    record(&world, ADA, thread, 0, vec![notice("mine")], None).unwrap();
+
+    let claim = Op::ClaimConversations { agent };
+    chain.submit(signed(ADA), PROGRAM, &claim).unwrap();
+    assert_eq!(forged(1).unwrap_err().code, code::UNAUTHORIZED);
+    let listed = ownership::Op::Create {
+        name: "bo too".into(),
+        write: ownership::Writers::Listed(vec![ownership::Party::Account(world.bo)]),
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &listed)
+        .unwrap();
+    let relink = ownership::Op::Relink {
+        program: PROGRAM.into(),
+        key: crate::state::CONVERSATIONS.key(&agent),
+        policy: abi::decode(&made).unwrap(),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &relink)
+        .unwrap();
+    record(&world, BO, thread, 1, vec![notice("for it")], None).unwrap();
+    assert_eq!(frames(&world, thread).len(), 2);
+}
+
+#[test]
+fn the_owners_group_speaks_for_no_agent() {
+    let mut world = world_without_access();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let thread = opened_outside(&world, ADA, keeper(&world));
+    let owners = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership::Party::Account(world.ada),
+        members: vec![world.bo],
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &owners)
+        .unwrap();
+    let named = Op::SetOwners {
+        group: abi::decode(&made).unwrap(),
+    };
+    let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
+    chain.submit(vote, PROGRAM, &named).unwrap();
+    let forged = record(&world, BO, thread, 0, vec![notice("forged")], None).unwrap_err();
+    assert_eq!(forged.code, code::UNAUTHORIZED, "{}", forged.message);
+}
+
+#[test]
 fn a_stranger_opens_none_a_user_keeps() {
-    let world = world();
+    for world in [world(), world_without_access()] {
+        a_stranger_is_refused_one_a_user_keeps(&world);
+    }
+}
+
+fn a_stranger_is_refused_one_a_user_keeps(world: &World) {
     let open = Op::OpenExternal {
         agent: world.ada,
         place: String::new(),
@@ -257,8 +323,8 @@ fn a_stranger_opens_none_a_user_keeps() {
     };
     let refused = world.chain.submit(signed(BO), PROGRAM, &open).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
-    let thread = opened_outside(&world, ADA, world.ada);
-    assert_eq!(row(&world, thread).agent, world.ada);
+    let thread = opened_outside(world, ADA, world.ada);
+    assert_eq!(row(world, thread).agent, world.ada);
 }
 
 #[test]

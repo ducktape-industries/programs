@@ -53,6 +53,21 @@ fn the_space_decides_who_creates_and_not_who_writes_a_repository() {
 }
 
 #[test]
+fn where_no_program_fills_the_access_role_a_space_is_its_accounts_alone() {
+    let unbound: program::Roles = MockHost::roles()
+        .iter()
+        .filter(|(role, _)| *role != "access")
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let sandbox = MemorySandbox::with_roles(unbound);
+    sandbox.chain.init(forge::PROGRAM, &bounds()).unwrap();
+    act(&sandbox, OWNER, &create_op("~11/notes")).unwrap();
+    let refusal = refused(&sandbox, WRITER, &create_op("~11/theirs"));
+    assert_eq!(refusal.code, code::UNAUTHORIZED);
+    act(&sandbox, WRITER, &create_op("theirs")).unwrap();
+}
+
+#[test]
 fn an_account_the_identity_role_does_not_hold_has_no_space() {
     let sandbox = founded();
     let nobodys = create_op("~99/notes");

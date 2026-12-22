@@ -103,6 +103,17 @@ fn each_sealed_answer_names_its_turn_replaces_the_one_before_and_tallies_its_usa
 }
 
 #[test]
+fn where_no_program_fills_the_access_role_a_stranger_asks_no_model_as_the_agent() {
+    let world = world_without_access();
+    let chain = &world.chain;
+    set_gateway(chain, vote()).unwrap();
+    let thread = kept_outside(chain, world.ada, ADA);
+    let refused = ask(chain, thread, BO, 1).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    assert!(assigned(chain, SERVICE).is_empty(), "no gateway is asked");
+}
+
+#[test]
 fn an_ask_the_gateway_never_answers_is_kept_as_a_failed_answer_to_its_turn() {
     let world = world();
     let chain = &world.chain;

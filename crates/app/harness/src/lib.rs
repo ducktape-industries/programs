@@ -147,7 +147,7 @@ mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise the thread's manager, or whom the thread's write list names, or for a program agent a member of the owners group SetOwners names, whatever the list says; and once its manager claims the agent's conversations (ClaimConversations), only as that row's policy admits too. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
+        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise its manager, for a program agent a member of the owners group SetOwners names, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
         Close { thread: u64 },
         #[tool_op(
             description = "From attribution only (and harness itself for one it held back): a change about an agent, such as a mention, a direct message or a reply in its thread, which reaches its conversation when the agent's list allows the author."
@@ -157,9 +157,9 @@ mod op {
             description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
         )]
         Streamed { thread: u64, event: Event } = 4,
-        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, or whom the agent's conversation list names, or for a program agent a member of the owners group SetOwners names, whatever the list says; and only as its claimed row's policy admits too. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, for a program agent a member of the owners group SetOwners names, or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
         NewThread { agent: AccountNumber },
-        #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Who may is as for NewThread. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
+        #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Who may is as for NewThread, but that once its manager claims the agent's conversations (ClaimConversations) that row's policy decides the agent's own fork too. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
         ForkThread { agent: AccountNumber },
         #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there. An agent whose configuration says single_conversation already hears every place in its one conversation, so it binds nothing and answers that one, opening it if the agent has none. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
         OpenThread { agent: AccountNumber, place: Place },
@@ -194,7 +194,7 @@ mod op {
         Wait { thread: u64, event: WaitFor } = 18,
         #[tool_op(description = "Cancel an open wait. The agent that made it.", example = examples::unwait)]
         Unwait { wait: u64 },
-        #[tool_op(description = "Claim who may start an agent's conversations: the ownership role records the row as yours, and its policy decides each later ForkThread, and each NewThread but the agent's own. The agent's manager only.", example = examples::claim)]
+        #[tool_op(description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
         ClaimConversations { agent: AccountNumber } = 24,
         // one-time (J-011 ⑥): records owners for harness's owned rows from before the guard
         #[tool_op(description = "One-time backfill of owners for harness's rows from before ownership was recorded, a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
@@ -256,7 +256,7 @@ mod op {
             place: String,
             topic: String,
         },
-        #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, the thread's manager, or whom a write list at its kept key (threads/<n>/kept) or above lists. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
+        #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, its manager, or, where a program fills the access role, whom a write list there at its kept key (threads/<n>/kept) or above names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
         Record {
             thread: u64,
             from: u64,
@@ -366,7 +366,7 @@ mod op {
             description = "Refused: no counter that once sent a revised prompt whole is left."
         )]
         RetirePromptRevisions { limit: u64 } = 76,
-        #[tool_op(description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; anyone else needs the write Bind needs (threads/<n>), judged by access's Judge with account as the actor, and once the agent's manager claims its conversations, that row's policy must admit account. Otherwise as Bind.", example = examples::bind_for)]
+        #[tool_op(description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its Judge admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind.", example = examples::bind_for)]
         BindFor {
             account: AccountNumber,
             thread: u64,
@@ -434,7 +434,7 @@ mod op {
             description = "From harness itself only, as a turn ends in a conversation carrying given work: once the posts and calls that turn made are heard, tells that conversation it rests when nothing is left to wake it, once until it hears something new."
         )]
         Rested { thread: u64 } = 92,
-        #[tool_op(description = "Close agent's quiet conversations: each open one opened bound to a place (a task's, a change's, a page's or a room's conversation; never its canonical one, nor one kept outside harness) whose turn is idle, with no tool call out and no input unseen, and that has not moved since block before (its newest frame, or its opening when it has none, is below before). Each one the sender may close as Close judges it (the agent, its manager or whom the conversation's write list names, a member of the owners group, and once claimed only as the claimed row's policy admits) closes as Close would; the rest stay open. It reads at most limit of the agent's open conversations a block, newest first, closes at most one of them a block (a close lets go of that conversation's whole sealed request), and books itself for the next block until it has read them all. Refused with a zero limit, and while a close of the same agent's quiet conversations has a booked run still to come; once its booked run has passed without going on, anyone may start afresh.", example = examples::close_quiet)]
+        #[tool_op(description = "Close agent's quiet conversations: each open one opened bound to a place (a task's, a change's, a page's or a room's conversation; never its canonical one, nor one kept outside harness) whose turn is idle, with no tool call out and no input unseen, and that has not moved since block before (its newest frame, or its opening when it has none, is below before). Each one the sender may close as Close judges it (the agent, its manager, a member of the owners group or, where a program fills the access role, whom the conversation's write list there names, and once claimed only whom the claimed row's policy admits) closes as Close would; the rest stay open. It reads at most limit of the agent's open conversations a block, newest first, closes at most one of them a block (a close lets go of that conversation's whole sealed request), and books itself for the next block until it has read them all. Refused with a zero limit, and while a close of the same agent's quiet conversations has a booked run still to come; once its booked run has passed without going on, anyone may start afresh.", example = examples::close_quiet)]
         CloseQuiet {
             agent: AccountNumber,
             before: u64,
@@ -2194,6 +2194,13 @@ pub enum Query {
         links: Vec<String>,
         page: PageRequest,
     },
+    #[ask(Reply::MayStart(bool))]
+    #[reads(state::CONVERSATIONS, state::OWNERS)]
+    #[tool_query(description = "Whether account may start a fresh conversation for agent (NewThread), as harness judges that op: the agent itself always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the conversations, only whom that row's policy admits. For anyone but the agent itself the same answer holds for ForkThread; an agent's own fork, once its conversations are claimed, is that policy's to decide, which this does not say. It says who may, not whether the agent has one to start from. Anyone may.", example = examples::may_start)]
+    MayStart {
+        agent: AccountNumber,
+        account: AccountNumber,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2267,6 +2274,7 @@ pub enum Reply {
     Settings(Option<Settings>),
     BoundHere(PageResponse<BoundConversation>),
     StandingAt(PageResponse<(String, BoundConversation)>),
+    MayStart(bool),
 }
 
 pub use owed::Owed;
@@ -2944,6 +2952,7 @@ fn query_variants_only_append() {
             "BoundHere",
             "StandingOf",
             "StandingAt",
+            "MayStart",
         ]
     );
 }

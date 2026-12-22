@@ -120,7 +120,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | Query example | Reply data besides `height` |
 | --- | --- |
 | `Repos { cursor: None, limit: 20 }` | `page<RepoInfo>`: name, hash, owner, settings, ref count, last activity |
-| `Repo { repo: r }` | repo record (its owner among it) and founded bounds; who else writes is the repository's list in the access program |
+| `Repo { repo: r }` | repo record (its owner among it) and founded bounds; who else writes is the policy its custody row links to (ownership `Record`) |
 | `Refs { repo: r, cursor: None, limit: 20 }` | `page<RefInfo>`: full ref name and target OID |
 | `RefNames { repo: r, prefix: "refs/heads/release/".into(), page }` | `page<RefName>`: the refs whose name starts with `prefix` (`""`: every ref), in byte-name order, each name as a `String` (a byte that is not UTF-8 reads as U+FFFD; `Refs` keeps the bytes) and its target OID; one key range, not a filter |
 | `RefsAfter { repo: r, after: None, limit: 20 }` | `refs: Vec<RefName>`: the refs after the name `after` (`None`: from the first) in byte-name order, at most `limit` (up to `Bounds.page_size`), and `more`, whether refs follow. Its cursor is a ref name, not a listing: forge's writes do not restart it, so a walk that spans blocks (forge-sync comparing a mirror) resumes after the last name it read |
@@ -266,7 +266,10 @@ requested changes never block that CAS.
 Authors are always the account the frame acts as (`ctx.sender_account()`), never
 the payload: a signed frame's key's account, a program's own, or the agent a
 program sends the op for (harness, for the agents it runs); the chain itself and a key
-that holds no account are refused. Any account may open/review. The author edits title/body/review requests,
+that holds no account are refused. Who writes a repository or a change is the ownership
+policy of the owned row the op writes, and an item handed over (ownership `Transfer`) is
+its new owner's. The lists in the access program named below count only on a network where
+a program fills the access role, beside that policy; a founding fills none. Any account may open/review. The author edits title/body/review requests,
 or whoever the change's list at `forge::change_key(repo, n)` in the access
 program allows, and so re-points it (`ChangeRepoint`); a `Rebase` needs the
 change's key and the repository's; the author, or a repository writer, closes; repository writers merge.
@@ -292,9 +295,10 @@ to it. The `owner` a repository's row keeps stays the account that created it.
 A repository may sit in a space: its name is ~account/name, where account is the number of an
 account the identity role holds (a person, an agent, a program's own account, an account of a
 linked network), so forge knows no kind of identity, only what the role's `Profile` answers.
-`Create` of such a name needs `forge::space_key(account)` (~account), which is that account's
-alone unless it sets a list there (`access::Op::Set`), and is refused for an account the identity
-role does not hold. The space decides only who creates there: the repository is its creator's,
+`Create` of such a name is that account's alone, which forge checks itself, and is refused for an
+account the identity role does not hold; where a program fills the access role, the need of
+`forge::space_key(account)` (~account) decides it, so the account may list others there
+(`access::Op::Set`). The space decides only who creates there: the repository is its creator's,
 with its own key and owner default like any other. Plain names are unchanged and hold no ~.
 `forge::key_of` reads back every key forge names (a space, a repository, its settings, a
 change), and `forge::repo_in` takes the repository off a link's tail, where a name in a space is

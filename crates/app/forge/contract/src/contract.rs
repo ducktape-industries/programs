@@ -71,7 +71,7 @@ pub struct Repo {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Create a repository you own, with sha1 or sha256 objects. Its name is unique and every op names it: a plain name, or ~<account>/<name> in the space of an account the identity role holds, which needs write on the space's key ~<account> (that account alone unless it lists others there).", example = crate::examples::create)]
+    #[tool_op(description = "Create a repository you own, with sha1 or sha256 objects. Its name is unique and every op names it: a plain name, or ~<account>/<name> in the space of an account the identity role holds, where that account alone creates (and, where a program fills the access role, whom it lists there on the space's key ~<account>).", example = crate::examples::create)]
     Create { repo: String, hash: HashKind },
     #[tool_op(description = "Set a repository's settings: its head branch and whether pushes may force or delete refs. Whoever its policy admits (its owner by default).", example = crate::examples::configure)]
     Configure { repo: String, settings: Settings },

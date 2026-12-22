@@ -492,19 +492,7 @@ pub fn row_titled<V: 'static>(
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     editing.item.as_ref()?;
-    let row = design::row(id.to_owned(), ladder, theme)
-        .min_h(ladder.row_tall)
-        .flex_none()
-        .child(design::lead(
-            design::icon("shield", ladder.icon_row).text_color(theme.muted),
-        ))
-        .child(
-            design::row_words(design::row_title(title, ladder, theme)).child(caption(
-                said(editing),
-                ladder,
-                theme,
-            )),
-        );
+    let row = row_saying(id, title, said(editing), ladder, theme);
     let opens = editing.owns() || governed(editing);
     if !opens {
         return Some(row);
@@ -518,6 +506,27 @@ pub fn row_titled<V: 'static>(
             .on_click(press)
             .child(design::chevron(ladder, theme)),
     )
+}
+
+// The row saying `words`, with nothing to press: for an item with no record whose program keeps a
+// rule of its own until there is one.
+pub fn row_saying(
+    id: &str,
+    title: &'static str,
+    words: String,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    design::row(id.to_owned(), ladder, theme)
+        .min_h(ladder.row_tall)
+        .flex_none()
+        .child(design::lead(
+            design::icon("shield", ladder.icon_row).text_color(theme.muted),
+        ))
+        .child(
+            design::row_words(design::row_title(title, ladder, theme))
+                .child(caption(words, ladder, theme)),
+        )
 }
 
 fn governed<V>(editing: &Editing<V>) -> bool {

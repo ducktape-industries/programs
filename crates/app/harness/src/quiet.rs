@@ -1,7 +1,7 @@
 //! An agent's quiet conversations closed for the account that asks (`CloseQuiet`): each one opened
 //! bound to a place, idle and unmoved since a block, closed as `Close` would: a block reads a page
 //! and closes at most one, since a close lets go of its conversation's whole sealed request.
-use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx, code, invalid, wrong_state};
+use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
@@ -98,7 +98,8 @@ async fn close_page(
     for key in keys {
         let read_up_to = OPEN_BY_AGENT.key(&key);
         let row = crate::agents::thread(ctx, u64::MAX - key.1)?;
-        let closes_here = quiet(ctx, &row, before) && may_close(ctx, quieting.by, &row)?;
+        let closes_here =
+            quiet(ctx, &row, before) && crate::gate::may_close(ctx, quieting.by, &row)?;
         if closes_here {
             crate::agents::shut(ctx, row.id).await?;
             return Ok(Some(read_up_to));
@@ -117,12 +118,4 @@ fn quiet(ctx: &QueryCtx, row: &ThreadRow, before: u64) -> bool {
     let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
     let unmoved_since_before = row.last_height.max(row.opened) < before;
     !row.closed && opened_bound && kept_by_harness && idle && unmoved_since_before
-}
-
-fn may_close(ctx: &QueryCtx, by: AccountNumber, row: &ThreadRow) -> Result<bool, Error> {
-    match crate::gate::admits(ctx, by, row.id, row.agent) {
-        Ok(()) => Ok(true),
-        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(false),
-        Err(failed) => Err(failed),
-    }
 }

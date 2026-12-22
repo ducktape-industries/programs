@@ -45,7 +45,7 @@ summary = "ops run at a later block"
 [[programs]]
 id = "access"
 title = "Access"
-summary = "who may write each key"
+summary = "read and write lists, in force once the validators' vote gives it the access role"
 
 [[programs]]
 id = "ownership"
@@ -84,7 +84,7 @@ summary = "each account's frames"
 id = "ducktape-industries/files"
 title = "Files"
 summary = "shared folders"
-needs = ["scheduler", "access", "ownership"]
+needs = ["scheduler", "ownership"]
 
 [[programs]]
 id = "ducktape-industries/egress"
@@ -156,7 +156,6 @@ needs = [
     "ducktape-industries/model",
     "scheduler",
     "ducktape-industries/egress",
-    "access",
     "ownership",
 ]
 

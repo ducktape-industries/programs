@@ -1068,13 +1068,8 @@ fn a_list_on_its_threads_leaves_closing_them_to_the_agent_or_its_manager() {
 }
 
 #[test]
-fn where_no_program_fills_the_access_role_a_claimed_row_alone_narrows_conversations() {
-    let unbound: ::program::Roles = ::program::MockHost::roles()
-        .iter()
-        .filter(|(role, _)| *role != abi::role::ACCESS)
-        .map(|(role, program)| (role.to_owned(), program.clone()))
-        .collect();
-    let mut world = world_founded(PROGRAM, unbound);
+fn where_no_program_fills_the_access_role_a_claimed_rows_policy_decides_and_admits_whom_it_lists() {
+    let mut world = world_without_access();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
     let agent = world.agent;
@@ -1082,9 +1077,9 @@ fn where_no_program_fills_the_access_role_a_claimed_row_alone_narrows_conversati
     room(&world, "j-a");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
     chain
-        .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
         .unwrap();
-    assert!(thread_row(chain, a).closed, "nothing narrows it unclaimed");
+    assert!(thread_row(chain, a).closed);
 
     let claim = Op::ClaimConversations { agent };
     chain.submit(signed(ADA), PROGRAM, &claim).unwrap();
@@ -1136,14 +1131,125 @@ fn where_no_program_fills_the_access_role_a_claimed_row_alone_narrows_conversati
     );
 }
 
+fn may_start(world: &World, account: AccountNumber) -> bool {
+    let asked = Query::MayStart {
+        agent: world.agent,
+        account,
+    };
+    let Reply::MayStart(may) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("MayStart answers whether")
+    };
+    may
+}
+
+#[test]
+fn where_a_program_fills_the_access_role_its_list_says_who_may_start_one() {
+    let world = world();
+    assert!(may_start(&world, world.agent));
+    assert!(may_start(&world, world.ada));
+    assert!(!may_start(&world, world.bo));
+    let bo = vec![::program::Party::Account(world.bo)];
+    let key = crate::conversation_key(world.agent);
+    let list = ::program::Ownership::Listed(bo);
+    set_list(&world.chain, ADA, PROGRAM, key, list);
+    assert!(may_start(&world, world.bo));
+}
+
+fn on_its_conversations(agent: AccountNumber, thread: u64) -> [Op; 5] {
+    let place = in_room("j-b");
+    [
+        Op::Bind { thread, place },
+        Op::Renew { thread },
+        Op::Close { thread },
+        Op::NewThread { agent },
+        Op::ForkThread { agent },
+    ]
+}
+
+#[test]
+fn where_no_program_fills_the_access_role_a_stranger_acts_on_no_agents_conversation() {
+    let mut world = world_without_access();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let agent = world.agent;
+    let canonical = answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    for op in on_its_conversations(agent, a) {
+        let refused = chain.submit(signed(BO), PROGRAM, &op).unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "{op:?}: {}",
+            refused.message
+        );
+    }
+    let for_bo = Op::BindFor {
+        account: world.bo,
+        thread: a,
+        place: in_room("j-b"),
+    };
+    let its_program = Origin::Program(chat::PROGRAM.into());
+    let refused = chain.submit(its_program, PROGRAM, &for_bo).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    assert!(!thread_row(chain, a).closed);
+    assert_eq!(current(chain, agent), Some(canonical));
+    assert!(may_start(&world, world.ada));
+    assert!(!may_start(&world, world.bo));
+
+    let owners = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership::Party::Account(world.ada),
+        members: vec![world.bo],
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &owners)
+        .unwrap();
+    let group = abi::decode(&made).unwrap();
+    chain
+        .submit(vote(), PROGRAM, &Op::SetOwners { group })
+        .unwrap();
+    chain
+        .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
+        .unwrap();
+    assert!(thread_row(chain, a).closed, "the owners group closes it");
+    assert!(may_start(&world, world.bo));
+}
+
+#[test]
+fn an_agent_handed_to_another_manager_takes_its_open_conversations_along() {
+    let world = world_without_access();
+    let chain = &world.chain;
+    let agent = world.agent;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let hand_over = identity::Op::SetManager {
+        account: agent,
+        manager: world.bo,
+    };
+    identity_op(chain, ADA, hand_over).unwrap();
+    assert!(!may_start(&world, world.ada));
+    assert!(may_start(&world, world.bo));
+    for op in on_its_conversations(agent, a) {
+        let refused = chain.submit(signed(ADA), PROGRAM, &op).unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "{op:?}: {}",
+            refused.message
+        );
+    }
+    chain
+        .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
+        .unwrap();
+    assert!(thread_row(chain, a).closed);
+}
+
 #[test]
 fn a_system_frame_renews_and_closes_an_unclaimed_agents_conversation() {
-    let unbound: ::program::Roles = ::program::MockHost::roles()
-        .iter()
-        .filter(|(role, _)| *role != abi::role::ACCESS)
-        .map(|(role, program)| (role.to_owned(), program.clone()))
-        .collect();
-    let world = world_founded(PROGRAM, unbound);
+    let world = world_without_access();
     let chain = &world.chain;
     room(&world, "j-a");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
@@ -2149,12 +2255,7 @@ fn an_agents_own_close_quiet_from_a_tool_call_starts_a_sweep_and_closes_its_quie
 
 #[test]
 fn where_no_program_fills_the_access_role_close_quiet_closes_for_the_manager() {
-    let unbound: ::program::Roles = ::program::MockHost::roles()
-        .iter()
-        .filter(|(role, _)| *role != abi::role::ACCESS)
-        .map(|(role, program)| (role.to_owned(), program.clone()))
-        .collect();
-    let mut world = world_founded(PROGRAM, unbound);
+    let mut world = world_without_access();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
     room(&world, "j-a");

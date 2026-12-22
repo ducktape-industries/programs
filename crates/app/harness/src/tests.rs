@@ -426,6 +426,15 @@ fn world_as(id: &str) -> World {
     world_founded(id, ::program::MockHost::roles())
 }
 
+fn world_without_access() -> World {
+    let unbound: ::program::Roles = ::program::MockHost::roles()
+        .iter()
+        .filter(|(role, _)| *role != abi::role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    world_founded(PROGRAM, unbound)
+}
+
 fn world_founded(id: &str, roles: ::program::Roles) -> World {
     let notices = attribution::PROGRAM;
     let roles = ::program::MockHost::roles_and(roles, notifications_contract::ROLE, notices);
@@ -2044,12 +2053,7 @@ fn an_agent_writes_a_file_and_lists_who_else_writes_it() {
 
 #[test]
 fn an_agent_guards_a_file_in_one_write_where_no_program_fills_the_access_role() {
-    let unbound: ::program::Roles = ::program::MockHost::roles()
-        .iter()
-        .filter(|(role, _)| *role != abi::role::ACCESS)
-        .map(|(role, program)| (role.to_owned(), program.clone()))
-        .collect();
-    let mut world = world_founded(PROGRAM, unbound);
+    let mut world = world_without_access();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
     let thread = world.opened("m1", "write", Some(WINDOW));

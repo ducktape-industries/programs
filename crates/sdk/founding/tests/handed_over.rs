@@ -1,0 +1,141 @@
+//! What a network founded from the template does with a room and a repository their owner hands
+//! over: the new owner changes them, the old one no longer does.
+use borsh::BorshSerialize;
+use identity_contract::mock::answer_identity;
+use ownership::Party;
+use program::{MockChain, Origin, Roles, code};
+
+const ADA: &[u8] = b"ada-key";
+const BO: &[u8] = b"bo-key";
+const BO_ACCOUNT: u64 = 2;
+
+fn signed(key: &[u8]) -> Origin {
+    Origin::Signed(key.to_vec())
+}
+
+fn founded() -> MockChain {
+    let template: toml::Table = toml::from_str(founding::FOUNDING).unwrap();
+    let programs: Vec<(&str, Vec<&str>)> = template["programs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            let roles = entry.get("roles").and_then(|roles| roles.as_array());
+            let roles = roles.into_iter().flatten().filter_map(|role| role.as_str());
+            (entry["id"].as_str().unwrap(), roles.collect())
+        })
+        .collect();
+    let bound = programs
+        .iter()
+        .flat_map(|(program, roles)| roles.iter().map(|role| (*role, *program)));
+    let mut chain = MockChain::founded(Roles::from_iter(bound));
+    answer_identity(&chain);
+    chain.seat::<access::Access>("access");
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat::<hierarchy::Hierarchy>(hierarchy::PROGRAM);
+    chain.seat::<attribution::Attribution>(attribution::PROGRAM);
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.seat::<chat::Chat>(chat::PROGRAM);
+    chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
+    for (number, (program, _)) in (900..).zip(&programs) {
+        chain.register(program, number);
+    }
+    chain.hold(ADA, 1);
+    chain.hold(BO, BO_ACCOUNT);
+    chain
+        .init(forge::PROGRAM, &founding::forge_bounds())
+        .unwrap();
+    chain
+}
+
+fn hand_to_bo(chain: &MockChain, program: &str, key: Vec<u8>) {
+    let transfer = ownership::Op::Transfer {
+        program: program.into(),
+        key,
+        to: Party::Account(BO_ACCOUNT),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &transfer)
+        .unwrap();
+}
+
+fn is_bos_alone<O: BorshSerialize>(chain: &MockChain, program: &str, op: &O) {
+    let refused = chain.submit(signed(ADA), program, op).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    chain.submit(signed(BO), program, op).unwrap();
+}
+
+#[test]
+fn a_room_handed_over_is_its_new_owners_to_change() {
+    let chain = founded();
+    let run = |key, op: &chat::Op| chain.submit(signed(key), chat::PROGRAM, op).unwrap();
+    run(ADA, &chat::Op::Discuss);
+    let general = || "general".to_owned();
+    run(
+        ADA,
+        &chat::Op::CreateChannel {
+            channel_id: general(),
+            name: general(),
+            post_policy: chat::PostPolicy::Open,
+        },
+    );
+    hand_to_bo(
+        &chain,
+        chat::PROGRAM,
+        chat::tables::CHANNELS.key(&general()),
+    );
+    let changes = [
+        chat::Op::RenameChannel {
+            channel_id: general(),
+            name: "Bo's".into(),
+        },
+        chat::Op::SetPostPolicy {
+            channel_id: general(),
+            post_policy: chat::PostPolicy::MembersOnly,
+        },
+        chat::Op::SetChannelArchived {
+            channel_id: general(),
+            archived: true,
+        },
+    ];
+    for op in &changes {
+        is_bos_alone(&chain, chat::PROGRAM, op);
+    }
+}
+
+#[test]
+fn a_repository_handed_over_is_its_new_owners_to_change() {
+    let chain = founded();
+    let notes = || "notes".to_owned();
+    let create = forge::Op::Create {
+        repo: notes(),
+        hash: program::HashKind::Sha1,
+    };
+    chain.submit(signed(ADA), forge::PROGRAM, &create).unwrap();
+    for key in [
+        forge::tables::CUSTODY.key(&notes()),
+        forge::tables::SETTINGS_CUSTODY.key(&notes()),
+    ] {
+        hand_to_bo(&chain, forge::PROGRAM, key);
+    }
+    let changes = [
+        forge::Op::Prune {
+            repo: notes(),
+            prefix: b"refs/heads/".to_vec(),
+            after: None,
+            limit: 8,
+        },
+        forge::Op::Configure {
+            repo: notes(),
+            settings: forge::Settings::default(),
+        },
+        forge::Op::Archive {
+            repo: notes(),
+            archived: true,
+        },
+    ];
+    for op in &changes {
+        is_bos_alone(&chain, forge::PROGRAM, op);
+    }
+}

@@ -22,7 +22,7 @@ use crate::usage::Tab;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, ago, answers, compacts_words, context_short,
     conversation_label, file_link, full, may_change, model_more, no_sessions, prompt, prompt_words,
-    quoted, reach, read_at, removes, renames, revokes, starts, thinking_words, thread_words,
+    quoted, reach, read_at, removes, renames, revokes, thinking_words, thread_words,
     threshold_source, tools_words, upper_first, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words};
@@ -746,7 +746,7 @@ fn threads(
             .child(design::chevron(ladder, &theme))
     });
     let agent = detail.setup.as_ref().map(|setup| setup.agent);
-    let actions = agent.filter(|_| starts(view, detail)).map(|agent| {
+    let actions = agent.filter(|_| detail.may_start).map(|agent| {
         let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.converse(harness::Op::NewThread { agent }, cx)
         });

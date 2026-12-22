@@ -198,7 +198,9 @@ fn plan(ctx: &QueryCtx, changes: Vec<Change>) -> Result<Vec<Step>, Error> {
 }
 
 pub(crate) fn retired() -> Error {
-    ::program::unauthorized("a path's write list is set in the access program, by the path's owner")
+    ::program::unauthorized(
+        "who writes a path is its guard's policy to say: its owner guards it (Guard)",
+    )
 }
 
 fn check_meta(meta: &BTreeMap<String, String>) -> Result<(), Error> {

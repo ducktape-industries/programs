@@ -4,12 +4,7 @@ const CONTEXT: &str = "/home/Ada/network";
 const RULE_TEXT: &str = "Rewrite whole; keep it short.";
 
 fn networked() -> World {
-    let unbound: ::program::Roles = ::program::MockHost::roles()
-        .iter()
-        .filter(|(role, _)| *role != abi::role::ACCESS)
-        .map(|(role, program)| (role.to_owned(), program.clone()))
-        .collect();
-    let mut world = world_founded(PROGRAM, unbound);
+    let mut world = world_without_access();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
     commit(

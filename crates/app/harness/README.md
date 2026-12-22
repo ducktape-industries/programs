@@ -552,8 +552,8 @@ the task to a conversation), for the account that sent it that op: harness judge
 as `Bind` judges its sender. The agent itself passes, and so does a member of the owners group
 on a program agent's conversation, as for `Bind`; anyone else needs the write of
 `harness::thread_key(thread)`, which harness asks the access role's `Judge` with `account` as
-the actor where a program fills that role (with none, no list narrows it, as for `Close`), and once the agent's conversations are claimed, that row's policy must admit
-`account` (ownership's `Record`, then `Admits`). Sent by anyone but the place's program it is
+the actor where a program fills that role, and once the agent's conversations are claimed, that row's policy must admit
+`account` (ownership's `Record`, then `Admits`); with neither, `account` must be the agent's manager. Sent by anyone but the place's program it is
 refused. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
 conversation once for each place it is bound to. `BoundPlaces { conversation, page }` names
@@ -617,20 +617,29 @@ no conversation of the agent is bound goes to the current thread. The agent, its
 or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
 current thread's frames (its summary included) and leaves out a last turn whose tool
 calls are not all back; either becomes current. The agent, its manager or a member of the owners
-group closes, renews or binds a conversation, canonical or bound to a place, too. The owner of an
-agent's and its conversations' keys is its manager (a thread's is the manager it opened under), and
+group closes, renews or binds a conversation, canonical or bound to a place, too. harness checks
+this itself in each of these ops (`gate::stewarded`), so it holds where no program fills the access
+role. An agent handed to another manager takes its open conversations along while they are
+unclaimed; a claimed row and its policy (below) stay with the account that claimed it until that
+account transfers the row (ownership `Transfer`), and the new manager's own claim changes nothing.
+Where a program fills the access role, the kernel asks it first. The owner there of an
+agent's and its conversations' keys is its manager, and
 a user's is the user. Every key harness names defaults to its owner alone. A list at
-`harness::conversation_key(agent)` or `harness::thread_key(thread)` in the access program takes the
-default's place, naming whom besides the owner these admit. The agent's own ops always pass, and so
-do a member's of the owners group on a program agent's keys other than a kept one
+`harness::conversation_key(agent)` or `harness::thread_key(thread)` in that program takes the
+default's place, naming whom besides the owner these admit. The agent's own ops always pass there,
+and so do a member's of the owners group on a program agent's keys other than a kept one
 (`threads/<n>/kept`), whatever a list says. The validators' vote, or an account holding the name
 harness runs under (programs `Owner`), names that group with `SetOwners { group }`, an ownership
 group ownership holds; `Owners` reads it for anyone. harness keeps only the group's id and asks
 ownership's `InGroup` whether the sender (for `BindFor`, its `account`) is in it at each op. Until a group is named, none passes. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
-as theirs (kind `harness.agent-conversation`), and its policy too decides each later
-`ForkThread`, and each `NewThread`, `Close`, `Renew` and `Bind` but the agent's own and a
-system frame's, whether or not a program fills the access role. A thread that `NewThread` or
+as theirs (kind `harness.agent-conversation`), and its policy decides each later
+`ForkThread`, and each `NewThread`, `OpenExternal`, `Close`, `CloseBound`, `CloseQuiet`, `Renew`,
+`Bind`, `BindFor`, `Record` and `Ask` but the agent's own and a
+system frame's, whether or not a program fills the access role. The last two write and ask as the
+agent, so whoever that policy lists speaks for it in the conversations it keeps outside harness.
+`Query::MayStart { agent, account }` answers whether all this admits `account` to `NewThread`, and,
+for anyone but the agent itself, to `ForkThread`, which a view asks before it offers either. A thread that `NewThread` or
 `ForkThread` replaced closes once its loop is idle and its calls are back, and stays
 readable. `Query::Threads` lists an agent's threads newest first, and `Query::ThreadAt`
 names the thread an input
@@ -765,14 +774,15 @@ read so answers `unread`, why, with its `len` and `sha256`, never the bytes them
 the same way and answers its bytes as hex without sending it, for an op that carries
 another program's op as bytes (an approvals ask's payload, a validators' vote's role op). Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program
-allows where it allows the agent's account or harness (in `files`, any path no write
-list in the access program covers, and a listed path whose list names the agent or
+allows where it allows the agent's account or harness (in `files`, any path no guard
+covers, and a guarded path whose policy admits the agent or
 harness; not its configuration file, which harness-view proposes at
-`/shared/agents/<name>/agent.md`, makes, and then gives the list `Owner`, its manager's account number alone).
-`files_set_list { path, write }` sets a path's list in the access program
-(`access::Op::Set`, which the access program takes only from the path's owner; `write`:
+`/shared/agents/<name>/agent.md`, makes, and then guards for its manager's account alone).
+`files_set_list { path, write }` guards a path (files `Guard`, its owner's alone to send) and links
+the guard to a policy of theirs with those writers (`write`:
 its owner alone, its owner and the accounts and programs listed, or anyone, and none
-clears it). A call whose thread closed, or whose agent no longer runs here (its script
+clears it); where a program fills the access role it sets the path's list there too
+(`access::Op::Set`), since that program judges the write as well. A call whose thread closed, or whose agent no longer runs here (its script
 was taken back, or it is not active), does not run. `files_history`, `files_list` and
 `files_find` each answer one page: `limit` (at least 1) chooses its number of snapshots
 or entries, 20 when omitted or null, and `cursor` takes the previous answer's `next` to
@@ -1286,8 +1296,8 @@ shows harness's own streaming, marking it running, or with `null` nothing, marki
 conversation holding other than `from` frames refuses the op and says how many it holds, so a
 record sent again after it landed is never counted twice. A recorded post's author is the agent's word, and so is a recorded turn's
 `config`: one asked with no configuration harness keeps names the zero sha256. `Record` takes the agent itself, its manager,
-or whom that row's policy lists, as for `Close`, and is refused for a conversation harness runs or
-one closed. `Close` closes one as any other and ends what it was forming. harness runs no model turn
+or whom that row's policy lists, and no one else (the owners group speaks for no agent), and is
+refused for a conversation harness runs or one closed. `Close` closes one as any other and ends what it was forming. harness runs no model turn
 for one: `Resume` does nothing there, `Retry` is refused, and new harness code wakes none.
 `Agent` and `Cards` answer an account that keeps one with `Configured::External` and no current
 conversation.

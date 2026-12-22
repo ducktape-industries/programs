@@ -7,6 +7,7 @@ use store::Set;
 
 use crate::agents::{Agent, profile, thread};
 use crate::conversations::{Opening, open};
+use crate::gate::Act;
 use crate::state::{TALLIES, THREADS, TOPICS};
 use crate::{AgentSetup, Asking, Body, Configured, Partial, Tally, ThreadRow};
 
@@ -66,7 +67,7 @@ pub(crate) fn open_external(
     };
     let (agent, _) = keeper(profile);
     if !crate::gate::sent_by_agent(ctx, number) {
-        crate::gate::stewarded(ctx, number)?;
+        crate::gate::stewarded(ctx, number, None, Act::Run)?;
     }
     let mut row = open(ctx, &agent, place, &Opening::External)?;
     row.last_height = ctx.env().height;
@@ -83,7 +84,7 @@ pub(crate) fn open_external(
     Ok(())
 }
 
-pub(crate) fn kept_outside(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
+pub(crate) fn kept_outside(ctx: &ExecCtx, id: u64) -> Result<ThreadRow, Error> {
     let row = thread(ctx, id)?;
     if !is_external(ctx, id) {
         return Err(wrong_state(format!(
@@ -92,6 +93,9 @@ pub(crate) fn kept_outside(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> 
     }
     if row.closed {
         return Err(wrong_state(format!("conversation {id} is closed")));
+    }
+    if !crate::gate::sent_by_agent(ctx, row.agent) {
+        crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::SpeakAsTheAgent)?;
     }
     Ok(row)
 }

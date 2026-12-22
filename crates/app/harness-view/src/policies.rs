@@ -1,6 +1,6 @@
-//! Who can start an agent's conversations, as ownership says (through `policy_view::item`), and
-//! what the reader may do by it. An item with no record keeps the rule it had before policies
-//! (J-011 Q8).
+//! Who can start an agent's conversations: the policy of the row its manager claimed (through
+//! `policy_view::item`), or, until then, harness's own rule. Whether the reader may is harness's
+//! to answer (`MayStart`).
 use ownership::Party;
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;
@@ -12,6 +12,7 @@ use crate::Agents;
 
 const CONVERSATIONS: &str = "agent-conversations-policy";
 const STARTS: &str = "Who can start its conversations";
+const UNCLAIMED: &str = "Its manager and the network's owners";
 pub(crate) const CLAIM: &str = "Claim who starts them";
 pub(crate) const CLAIM_HINT: &str = "Your policies decide it from then on.";
 
@@ -43,25 +44,18 @@ impl Agents {
         }
     }
 
-    pub(crate) fn may_start(&self, agent: u64, before: bool) -> bool {
-        let read = self
-            .conversations_policy
-            .admits(&self.conversations_item(agent));
-        match read {
-            Some(admits) => self.me.is_some() && admits,
-            None => before,
-        }
+    fn unclaimed(&self) -> bool {
+        self.conversations_policy
+            .standing
+            .ready()
+            .is_some_and(|standing| standing.record.is_none())
     }
 
     pub(crate) fn claims(&self, agent: u64, manager: u64) -> bool {
         let editing = &self.conversations_policy;
         let key = self.conversations_item(agent).key;
         let held = editing.item.as_ref().is_some_and(|held| held.key == key);
-        let none = editing
-            .standing
-            .ready()
-            .is_some_and(|standing| standing.record.is_none());
-        self.me == Some(manager) && held && none
+        self.me == Some(manager) && held && self.unclaimed()
     }
 
     pub(crate) fn policy_sheet_open(&self) -> bool {
@@ -109,9 +103,13 @@ pub(crate) fn conversations_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let editing = &view.conversations_policy;
+    if view.unclaimed() {
+        let words = UNCLAIMED.to_owned();
+        let row = item::row_saying(CONVERSATIONS, STARTS, words, ladder, theme);
+        return Some(row);
+    }
     item::row_titled(
-        editing,
+        &view.conversations_policy,
         CONVERSATIONS,
         STARTS,
         conversations_policy,

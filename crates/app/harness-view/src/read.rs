@@ -462,15 +462,18 @@ async fn tally(host: &Host, thread: u64) -> Result<Tally, Error> {
     host.query(harness::ask::Tally { thread }).await
 }
 
-async fn owned_writers(
-    host: &Host,
-    program: &str,
-    key: Vec<u8>,
-    at: String,
-) -> Result<Writers, Error> {
+async fn file_writers(host: &Host, path: &str) -> Result<Writers, Error> {
+    let guarded = host
+        .query(files::ask::Guarded {
+            path: path.to_owned(),
+        })
+        .await?;
+    let Some(at) = guarded else {
+        return Ok(Writers::Anyone);
+    };
     let asked = ownership::ask::Effective {
-        program: program.to_owned(),
-        key,
+        program: files::PROGRAM.to_owned(),
+        key: files::guard_key(&at),
     };
     Ok(match host.query(asked).await? {
         Some(policy) => Writers::Listed {
@@ -482,25 +485,14 @@ async fn owned_writers(
     })
 }
 
-async fn file_writers(host: &Host, path: &str) -> Result<Writers, Error> {
-    let guarded = host
-        .query(files::ask::Guarded {
-            path: path.to_owned(),
-        })
-        .await?;
-    match guarded {
-        Some(at) => owned_writers(host, files::PROGRAM, files::guard_key(&at), at).await,
-        None => Ok(Writers::Anyone),
-    }
-}
-
 #[derive(PartialEq)]
 pub(crate) struct Detail {
     /// `None` once no script hands the account to harness
     pub setup: Option<AgentSetup>,
     pub ownership: Ownership,
     pub config_writers: Option<Writers>,
-    pub conversation_writers: Option<Writers>,
+    /// whether the reader may start its conversations, as harness answers
+    pub may_start: bool,
     /// newest first, each with what its turns used
     pub threads: Vec<(ThreadRow, Usage)>,
     /// each conversation's topic, by its id, for those whose agent set one
@@ -567,6 +559,7 @@ fn status_of(closed: bool) -> SessionStatus {
 pub(crate) async fn detail(
     host: Host,
     agent: u64,
+    reader: Option<u64>,
     rooms: Rooms,
     shown: Shown,
 ) -> Result<Detail, Error> {
@@ -613,15 +606,11 @@ pub(crate) async fn detail(
             _ => None,
         })
     };
-    let conversation_writers = async {
-        Ok::<_, Error>(match &setup {
-            Some(_) => {
-                let key = harness::tables::CONVERSATIONS.key(&agent);
-                let at = harness::conversation_key(agent);
-                Some(owned_writers(&host, harness::PROGRAM, key, at).await?)
-            }
-            None => None,
-        })
+    let may_start = async {
+        match reader.filter(|_| setup.is_some()) {
+            Some(account) => host.query(harness::ask::MayStart { agent, account }).await,
+            None => Ok(false),
+        }
     };
     let current = async {
         Ok::<_, Error>(match setup.as_ref().and_then(|setup| setup.current) {
@@ -637,13 +626,13 @@ pub(crate) async fn detail(
         .filter_map(|session| room_of(&session.row.place));
     let channels = places.chain(listen.iter().map(String::as_str));
     let names = name_rooms(&host, &rooms, channels.collect());
-    let (config_writers, conversation_writers, current, _) =
-        futures::try_join!(config_writers, conversation_writers, current, names)?;
+    let (config_writers, may_start, current, _) =
+        futures::try_join!(config_writers, may_start, current, names)?;
     let mut detail = Detail {
         setup,
         ownership,
         config_writers,
-        conversation_writers,
+        may_start,
         threads: Vec::new(),
         topics: HashMap::new(),
         bound,

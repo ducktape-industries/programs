@@ -3,7 +3,7 @@
 identity holds every account that acts, `Account { number, card, control }`: a user's (a
 person holding their own keys), a program account's (managed by the account that created
 it, which suspends, resumes and revokes it and sets the script that runs its actions;
-whom it answers is its list in the access program, which harness reads) and each
+whom it answers is its `SetOwnership`, which harness asks with `Hears`) and each
 program's own system account (registered by the kernel as it admits the program).
 The kernel alone registers and renames these accounts. A direct system request carrying the
 identity role’s inner ask and a dedicated kernel request use the same rules. Registering an

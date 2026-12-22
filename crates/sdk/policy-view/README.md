@@ -44,7 +44,9 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   by name or `#number`, then a plain confirm that names it). An item with no
   record reads "Open (from before policies)". `item::find` is that lookup.
   `item::row_titled` is the row under another title (harness-view's "Who can
-  start its conversations"), and `item::about(standing, reader)` what a
+  start its conversations"), `item::row_saying` the same row with words of the
+  view's own and nothing to press, for an item with no record whose program
+  keeps a rule until there is one, and `item::about(standing, reader)` what a
   `Standing` read with `item::standing` says, for a list that reads one per row.
 - `page` (`PolicyPage`): one policy read for a page of its own, in Members and
   in every item's sheet. `page::open(view, lens, shows, cx)` reads the policy

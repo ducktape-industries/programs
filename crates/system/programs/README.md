@@ -554,9 +554,12 @@ moved away from answers the entry of the program it names now, under the id
 it runs as, so a caller keys by the `entry.program` it gets back and never
 by the name it asked with.
 
-Who may write something an account owns is the access program's to decide
-([roles.md](../../../docs/roles.md), "Who may write a key"); a program answers it two
-questions. `Program::access(ctx, op)` names what an op needs: a
+Who may write something an account owns is the ownership role's to decide
+([roles.md](../../../docs/roles.md), "Who may write a key"), from the owned rows the op
+rewrites. A rule no owned row carries, the program checks itself in the op, never in `access`
+alone: a founding fills no access role, and with none nobody asks it. On a network whose
+validators' vote binds the access role, the access program judges each op as well, and a
+program answers it two questions. `Program::access(ctx, op)` names what an op needs: a
 `Need::write(key)` or a `Need::delete(key)` for each key the op changes,
 where a key is a `/`-separated string the program chooses (files uses the
 path, chat `chat::message_key(channel, seq)`). `Program::resource(ctx, key)`

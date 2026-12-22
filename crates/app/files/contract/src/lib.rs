@@ -36,7 +36,7 @@ pub const CHUNK_SIZE: u64 = 1 << 20;
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where its write list admits you. SetOwnership is retired: a write list is set in the access program. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
+    #[tool_op(description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
     Commit {
         base: Option<BlobId>,
         message: String,

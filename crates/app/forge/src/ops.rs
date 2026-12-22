@@ -5,7 +5,8 @@
 use crate::PROGRAM;
 use ::program::{AccountNumber, BlobId, Error, HashKind, Need, Party, Resource};
 use ::program::{
-    ExecCtx, QueryCtx, already_exists, capacity, decoded, invalid, not_found, stale, wrong_state,
+    ExecCtx, QueryCtx, already_exists, capacity, decoded, invalid, not_found, stale, unauthorized,
+    wrong_state,
 };
 use identity_contract::RequireAccount as _;
 use std::collections::BTreeMap;
@@ -64,6 +65,7 @@ pub(crate) fn create(
     }
     if let Some(account) = crate::space_of(name) {
         ctx.require_account(account)?;
+        in_its_space(ctx, actor, account)?;
     }
     if repo_exists(ctx, name) {
         return Err(already_exists(format!(
@@ -89,6 +91,17 @@ pub(crate) fn create(
     crate::state::SETTINGS_CUSTODY.put(ctx, &name.to_owned(), &settings);
     REPOS_DEFAULTING_TO_OWNER.insert(ctx, &name.to_owned());
     save_repo(ctx, name, &repo)
+}
+
+fn in_its_space(ctx: &QueryCtx, actor: &Principal, account: AccountNumber) -> Result<(), Error> {
+    let the_kernel_asked_access = ctx.env().roles.get(abi::role::ACCESS).is_some();
+    let its_own = *actor == Principal::Account(account);
+    match its_own || the_kernel_asked_access || ctx.env().kernel().is_ok() {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "~{account}/ is account {account}'s space: it alone creates a repository there"
+        ))),
+    }
 }
 
 pub(crate) fn configure(ctx: &ExecCtx, name: &str, settings: Settings) -> Result<(), Error> {

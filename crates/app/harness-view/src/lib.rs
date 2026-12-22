@@ -351,6 +351,9 @@ impl View for Agents {
                         // another reader's roster: the one being read is the last one's
                         *view.roster = Loadable::Idle;
                         view.read_roster(cx);
+                        if let Some(agent) = view.screen.agent() {
+                            view.read_detail(agent, cx);
+                        }
                     }
                     cx.notify();
                 }
@@ -661,7 +664,8 @@ impl Agents {
             self,
             |view| &mut view.detail,
             move |view, cx| {
-                read::detail(cx.host(), agent, view.rooms.clone(), view.shown_of(agent))
+                let shown = view.shown_of(agent);
+                read::detail(cx.host(), agent, view.me, view.rooms.clone(), shown)
             },
             Self::read_screen,
         );

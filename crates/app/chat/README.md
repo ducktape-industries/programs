@@ -26,8 +26,8 @@ it still holds, so no new post takes one before it moves. While chat holds older
 each message id's and custom emoji's record as it takes the row, so its owner and policy go
 with it (the emoji in the first pages, since conversations adds none until the stream ends); `Handed` with an empty `through` withdraws the offer.
 
-`DeleteMessage { channel_id, seq }` is a moderator's delete of another's message: chat judges the
-room's write list (its owner, or whom the owner lists) and has conversations delete it. An author
+`DeleteMessage { channel_id, seq }` is a moderator's delete of another's message: the
+room's ownership policy judges it (its owner, or whom the owner lists) and chat has conversations delete it. An author
 deletes their own message with conversations' `Delete`.
 
 `LinkPreviews` and `LinkPreview` answer chat's own links for the reader: `[room]` as the room's

@@ -1,15 +1,15 @@
-//! What each harness op needs of the access program, and who owns each key: an agent's, its
-//! conversation's and its threads' by its manager, a user's by itself, each its owner's alone unless
-//! a list names more. The agent's own ops pass, and on a program agent's unkept keys the owners group's.
+//! Who acts on an agent's conversations: the agent, its manager (a user itself), the owners group on
+//! what harness runs, or, once claimed, whom the row's policy admits. What each op needs of the
+//! access program where one fills that role, and who owns each key there.
 use ::program::{
-    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, not_found, unauthorized,
-    unexpected_reply,
+    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, code, not_found,
+    unauthorized, unexpected_reply,
 };
 use identity_contract::{AccountNumber, Kind};
 
-use crate::Op;
 use crate::agents::harnessed_agent;
 use crate::state::{CONVERSATIONS, OWNERS, THREADS};
+use crate::{Op, ThreadRow};
 
 pub fn agent_key(agent: AccountNumber) -> String {
     format!("agents/{agent}")
@@ -38,15 +38,48 @@ pub(crate) fn from_its_program(
     ctx.sent_by_program(&resource.program)
 }
 
-pub(crate) fn stewarded(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Act {
+    Run,
+    SpeakAsTheAgent,
+}
+
+pub(crate) fn stewarded(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    opened_under: Option<AccountNumber>,
+    act: Act,
+) -> Result<(), Error> {
     if ctx.env().kernel().is_ok() {
         return Ok(());
     }
     if let Some(mut row) = CONVERSATIONS.get(ctx, &agent)? {
         row.rev += 1;
         CONVERSATIONS.put(ctx, &agent, &row);
+        return Ok(());
     }
-    Ok(())
+    let the_kernel_asked_access = ctx.env().roles.get(abi::role::ACCESS).is_some();
+    if the_kernel_asked_access {
+        return Ok(());
+    }
+    unclaimed(ctx, ctx.sender_account()?, agent, opened_under, act)
+}
+
+fn unclaimed(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    agent: AccountNumber,
+    opened_under: Option<AccountNumber>,
+    act: Act,
+) -> Result<(), Error> {
+    let its_own = account == agent || manager(ctx, agent, opened_under)? == Some(account);
+    let admitted = its_own || (act == Act::Run && of_the_owners(ctx, account, agent)?);
+    match admitted {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "account {account} may not act on agent {agent}'s conversations: the agent, its manager or whom the manager's policy lists once it claims them (ClaimConversations) may"
+        ))),
+    }
 }
 
 pub(crate) fn set_owners(ctx: &ExecCtx, group: ownership::GroupId) -> Result<(), Error> {
@@ -68,31 +101,75 @@ pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<ownership::GroupId>, Error
     OWNERS.get(ctx)
 }
 
-pub(crate) fn admits(
+pub(crate) fn admits(ctx: &QueryCtx, account: AccountNumber, row: &ThreadRow) -> Result<(), Error> {
+    admits_to(
+        ctx,
+        account,
+        row.agent,
+        thread_key(row.id),
+        Some(row.manager),
+    )
+}
+
+pub(crate) fn may_start(
     ctx: &QueryCtx,
     account: AccountNumber,
-    thread: u64,
     agent: AccountNumber,
+) -> Result<bool, Error> {
+    answered(admits_to(
+        ctx,
+        account,
+        agent,
+        conversation_key(agent),
+        None,
+    ))
+}
+
+pub(crate) fn may_close(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    row: &ThreadRow,
+) -> Result<bool, Error> {
+    answered(admits(ctx, account, row))
+}
+
+fn answered(admitted: Result<(), Error>) -> Result<bool, Error> {
+    match admitted {
+        Ok(()) => Ok(true),
+        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(false),
+        Err(failed) => Err(failed),
+    }
+}
+
+fn admits_to(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    agent: AccountNumber,
+    key: String,
+    opened_under: Option<AccountNumber>,
 ) -> Result<(), Error> {
     if account == agent {
         return Ok(());
     }
-    if !of_the_owners(ctx, account, agent)? {
-        judged(ctx, account, thread)?;
+    let access = ctx.env().roles.get(abi::role::ACCESS).cloned();
+    let owners = of_the_owners(ctx, account, agent)?;
+    if let Some(access) = access.as_ref().filter(|_| !owners) {
+        judged(ctx, access, account, key)?;
     }
-    if !CONVERSATIONS.has(ctx, &agent) {
-        return Ok(());
+    match claimed_under(ctx, agent)? {
+        Some(policy) => policy_admits(ctx, policy, account, agent),
+        None if access.is_some() => Ok(()),
+        None => unclaimed(ctx, account, agent, opened_under, Act::Run),
     }
+}
+
+fn policy_admits(
+    ctx: &QueryCtx,
+    policy: ::ownership::PolicyId,
+    account: AccountNumber,
+    agent: AccountNumber,
+) -> Result<(), Error> {
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ::ownership::Query::Record {
-        program: ctx.env().program.clone(),
-        key: CONVERSATIONS.key(&agent),
-    };
-    let policy = match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
-        ::ownership::Reply::Record(Some(record)) => record.policy,
-        ::ownership::Reply::Record(None) => return Ok(()),
-        other => return Err(unexpected_reply(&ownership, "Record", &other)),
-    };
     let asked = ::ownership::Query::Admits { policy, account };
     match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
         ::ownership::Reply::Admits(true) => Ok(()),
@@ -103,19 +180,39 @@ pub(crate) fn admits(
     }
 }
 
-fn judged(ctx: &QueryCtx, account: AccountNumber, thread: u64) -> Result<(), Error> {
-    let Some(access) = ctx.env().roles.get(abi::role::ACCESS).cloned() else {
-        return Ok(());
+fn claimed_under(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+) -> Result<Option<::ownership::PolicyId>, Error> {
+    if !CONVERSATIONS.has(ctx, &agent) {
+        return Ok(None);
+    }
+    let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ::ownership::Query::Record {
+        program: ctx.env().program.clone(),
+        key: CONVERSATIONS.key(&agent),
     };
+    match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
+        ::ownership::Reply::Record(record) => Ok(record.map(|record| record.policy)),
+        other => Err(unexpected_reply(&ownership, "Record", &other)),
+    }
+}
+
+fn judged(
+    ctx: &QueryCtx,
+    access: &::program::ProgramId,
+    account: AccountNumber,
+    key: String,
+) -> Result<(), Error> {
     let asked = access::Query::Judge {
         program: ctx.env().program.clone(),
         actor: vec![Party::Account(account)],
-        needs: vec![Need::write(thread_key(thread))],
+        needs: vec![Need::write(key)],
     };
-    match ctx.query::<access::Query, access::Reply>(&access, &asked)? {
+    match ctx.query::<access::Query, access::Reply>(access, &asked)? {
         access::Reply::Judged(None) => Ok(()),
         access::Reply::Judged(Some(refusal)) => Err(unauthorized(refusal)),
-        other => Err(unexpected_reply(&access, "Judged", &other)),
+        other => Err(unexpected_reply(access, "Judged", &other)),
     }
 }
 
@@ -259,7 +356,7 @@ fn of_the_owners(
 }
 
 pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
-    let (agent, thread_manager) = match key.split_once('/') {
+    let (agent, opened_under) = match key.split_once('/') {
         Some(("agents", agent)) => {
             let agent = agent.trim_end_matches("/conversation").parse().ok();
             (agent, None)
@@ -274,18 +371,25 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
         }
         _ => (None, None),
     };
-    let kind = match agent {
-        Some(agent) => kind(ctx, agent)?,
+    let owner = match agent {
+        Some(agent) => manager(ctx, agent, opened_under)?,
         None => None,
-    };
-    let owner = match kind {
-        Some(Kind::Program { manager, .. }) => thread_manager.or(Some(manager)),
-        Some(Kind::User | Kind::Foreign { .. }) => thread_manager.or(agent),
-        Some(Kind::System(_)) | None => thread_manager,
     };
     Ok(Resource {
         owner: owner.map(Party::Account),
         default: Some(Ownership::Owner),
+    })
+}
+
+fn manager(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    opened_under: Option<AccountNumber>,
+) -> Result<Option<AccountNumber>, Error> {
+    Ok(match kind(ctx, agent)? {
+        Some(Kind::Program { manager, .. }) => Some(manager),
+        Some(Kind::User | Kind::Foreign { .. }) => Some(agent),
+        Some(Kind::System(_)) | None => opened_under,
     })
 }
 

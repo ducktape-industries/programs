@@ -149,7 +149,7 @@ Each one is an assumption from somewhere else, why it's wrong here, and what it 
 
 **A refusal undoes the whole frame.** Every write of every program the frame reached is undone, unless a caller asked for the reply (`Reply::Wanted`) and absorbed it. Check first, then write ([the programs guide](../crates/system/programs/README.md) §4).
 
-**Who may act is not your program's `if`.** The access and ownership roles decide who may write a key, from lists and policies the key's owner sets. A program names what an op needs (`access`), who owns a key (`resource`), and which rows are owned (`Owned`). It never hard-codes an owner check of its own ([the programs guide](../crates/system/programs/README.md) §5, [roles.md](roles.md)).
+**Who may act is not your program's `if`.** The ownership role decides who may write an owned row, from the policy its owner links it to. A program names which rows are owned (`Owned`) and rewrites the row an op is about; it never hard-codes an owner check of its own for one. A rule no owned row carries it does check itself, in the op. It also answers what an op needs (`access`) and who owns a key (`resource`), which only a network that fills the access role asks ([the programs guide](../crates/system/programs/README.md) §5, [roles.md](roles.md)).
 
 **A view is not a web page.** It has no fetch, no timers and no direct line to a node. It has host methods, and a state changes because an event arrived, never because time passed ([view README](../crates/sdk/view/README.md)).
 
@@ -450,7 +450,7 @@ This is the same check a founding makes (core's `docs/found-a-network.md` §1). 
 2. A program is wasm under an id. It has `execute` for an op, `query` for a read, and its own key space of state.
 3. The kernel calls a few programs by role (`programs`, `identity`, `blobs`, `access`, `ownership`, `egress`, `scheduler`, …). Any program that speaks a role's interface may fill it.
 4. `ctx.sender()` is the account a frame acts as, which the identity role resolves from the key that signed it.
-5. Before an op runs, the access role checks what it needs. After it runs, the ownership role checks the owned keys it wrote. A program decides neither itself.
+5. After an op runs, the ownership role checks the owned keys it wrote; the program does not decide that itself. On a network that fills the access role, which a founding does not, that role also checks what the op needs before it runs.
 6. A refusal undoes the frame. Messages a program emits run in the same frame, depth first, and a call that has to wait parks the frame across blocks.
 7. Code, files' bytes and git objects are blobs. A blob's id is the sha256 of its framed bytes, and code runs only once the blobs role holds it.
 8. The programs role holds the schedule: `Set`, `SetView`, `Remove` and `Publish` land at a height, each scheduled over the code it expects to replace (`ScheduleOver`). An id has one holder, and a role program changes only by the validators' vote.

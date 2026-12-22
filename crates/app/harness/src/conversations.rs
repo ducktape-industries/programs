@@ -10,6 +10,7 @@ use programs_contract::renames::ReadRenames as _;
 use store::PageRequest;
 
 use crate::agents::{Agent, agent_named, managed, thread};
+use crate::gate::Act;
 use crate::state::{
     ALSO, BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
     PLACES, THREADS, TOPICS, VACATED, WITHHELD, WORK, newest_first,
@@ -332,7 +333,7 @@ pub(crate) fn claim(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
 pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let agent = managed(ctx, number)?;
     if !crate::gate::sent_by_agent(ctx, number) {
-        crate::gate::stewarded(ctx, number)?;
+        crate::gate::stewarded(ctx, number, None, Act::Run)?;
     }
     let previous = current(ctx, number)?;
     if previous.is_some() {
@@ -349,7 +350,7 @@ pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Err
 
 pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let agent = managed(ctx, number)?;
-    crate::gate::stewarded(ctx, number)?;
+    crate::gate::stewarded(ctx, number, None, Act::Run)?;
     single(ctx, &agent, "fork")?;
     let Some(from) = current(ctx, number)? else {
         return Err(not_found(format!(
@@ -622,7 +623,7 @@ pub(crate) fn renewed(ctx: &ExecCtx, old: &ThreadRow) -> Result<ThreadRow, Error
 pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
     let row = unclosed(ctx, id, &place)?;
     if !crate::gate::sent_by_agent(ctx, row.agent) {
-        crate::gate::stewarded(ctx, row.agent)?;
+        crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
     }
     attach(ctx, id, &row, place)
 }
@@ -642,7 +643,7 @@ pub(crate) fn bind_for(
         )));
     }
     let row = unclosed(ctx, id, &place)?;
-    crate::gate::admits(ctx, account, id, row.agent)?;
+    crate::gate::admits(ctx, account, &row)?;
     attach(ctx, id, &row, place)
 }
 

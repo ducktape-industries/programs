@@ -49,7 +49,6 @@ roles = ["scheduler"]
 [[programs]]
 id = "access"
 code = "access.wasm"
-roles = ["access"]
 
 [[programs]]
 id = "ownership"

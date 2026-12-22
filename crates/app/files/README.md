@@ -4,26 +4,30 @@ a replicated filesystem as a program: a commit edits one tree of directories, fi
 symlinks and names the result by a snapshot; each tree records, beside every entry, the
 account number that first made it with `Put`, `Mkdir` or `Symlink` (and the directories
 that write made); a move carries it with the entry and a remove drops it. Who writes a
-path is the access program's to decide, with the path as the key: files answers a path's
+path is its guard's ownership policy to say (`Guard`, below), and on a network where a
+program fills the access role that program's too, with the path as the key: files answers a path's
 owner, its creator in the head tree, and for a home folder `/home/<name>` the one
 account the identity role names `<name>` (`Profiles`). `Put`, `Mkdir` and `Symlink`
 write their path, `Remove` deletes it, and `Move` writes both ends and moves the lists at
 and below the old path to the new one (`access::Op::Move`). A program
 that sends `Watch { deliver }` hears every commit, each as `deliver ++
 borsh(SnapshotRow)` (an empty `deliver` stops it); its refusal never fails the commit. A
-write is allowed by the nearest list at or above the path, which its owner sets with
+write is allowed by the ownership policy of the nearest guard at or above the path (a
+`files.path` row, which the path's owner makes with `Guard` and which starts on their default
+policy, "Only me" where they set none), and with none by anyone. A file beneath a chat message
+(`/chat/<channel>/<message>/…`) is guarded for its creator as it is written, as the
+message reads it where it stands. Where a program fills the access role, the nearest list there
+must admit the writer too: the path's owner sets one with
 `access::Op::Set` (`program::Ownership`: `Owner`, its creator alone; `Listed`, its
 creator and the parties listed, each a `Party::Account` by number or a `Party::Program`
-by id; `Anyone`), and with none by anyone, but for a file beneath a chat message
-(`/chat/<channel>/<message>/…`), which with no list is its creator's alone, as the
-message reads it where it stands; the owner of a folder above a path may also remove it.
-A path its owner guards (a `files.path` row) needs the guard's ownership policy as well
-as the access list while both are bound, and with no default of its owner's that policy
-is their "Only me": harness's `files_set_list` sets both. An account matches a list by
+by id; `Anyone`), none admits anyone but beneath a chat message, its creator's alone, and the
+owner of a folder above a path may also remove it. With no program in that role those lists
+decide nothing. harness's `files_set_list` guards the path and, where the role is filled, sets
+its list. An account matches a policy or a list by
 its number; a program matches when the write is its message (`Origin::Program`),
-whatever account it acts as, so a list naming harness allows every agent's write through
+whatever account it acts as, so one naming harness allows every agent's write through
 harness. A commit by an account at the namespace roots themselves, `/home`, `/shared`
-and each `/home/<name>`, is refused; the chain's own writes are never checked. A list
+and each `/home/<name>`, is refused; the chain's own writes are never checked. Either
 only controls writing: every member holds every file. `Change::SetOwnership` is always
 refused. A file's bytes are `chunk` blobs of at most `CHUNK_SIZE` (1 MiB), put through
 the node's blob upload (a view's `op.put`) and held by the network before one commit
@@ -108,10 +112,10 @@ a field's type opening beneath it when pressed, and a `.spec.json` file drawn by
 `json-render` as the screen it describes,
 its state kept per path and any op it asks sent as the reader once they approve it (the ops
 settled kept on this device per reader), each with Preview and Code to show what it
-is written as), the history, who writes a path (the access program's
-`Writers`), and the writes the reader may make there (a new folder or a new text file,
+is written as), the history, who writes a path (the policy of its nearest guard,
+`Guarded`), and the writes the reader may make there (a new folder or a new text file,
 an edit, a rename or move, a removal), each one commit with a message; a new folder or
-file may carry a write list of its own, which files-view sets in the access program once
+file may be narrowed to the writers its maker names, which files-view does by guarding it once
 the commit lands. Its notifier names the places Files starts from to the sidebar
 (`notify.lists`), and titles each path the sidebar asks about (`notify.titles`): a place as it
 lists it, an `.html` or `.htm` page by its `<title>` as the first 64 KiB the view reads of a file

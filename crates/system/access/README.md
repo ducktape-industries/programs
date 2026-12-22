@@ -1,6 +1,10 @@
 # access
 
-the program that fills the access role: who may write each key another program names.
+the program that fills the access role where the validators' vote binds one: who may write each
+key another program names. A founding binds none, so on a new network ownership's policies alone
+say who may write (an item handed over there answers to its new owner), and each rule a program
+has beyond them it checks itself; the lists here are in force only while this program fills the
+role.
 Before every op it executes, the kernel asks the target program what the op needs
 (`Program::access`: a `Need::write(key)` or `Need::delete(key)` per key) and, with any
 need, asks this program `access::Ask::Check { program, actor, needs }` (the kernel's alone,

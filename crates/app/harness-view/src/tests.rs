@@ -335,6 +335,8 @@ struct Net {
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
+    // who starts any agent's conversations beside its manager
+    starters: Vec<u64>,
 }
 
 // The one node model's accounts are held on.
@@ -490,6 +492,7 @@ impl Default for Net {
             files: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
+            starters: Vec::new(),
             runs_no_model: false,
             model_runs_as: model::PROGRAM,
             harness_runs_as: harness::PROGRAM,
@@ -866,6 +869,11 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
             harness::Query::Route { .. } => harness::Reply::Route(None),
             harness::Query::Routes { .. } => harness::Reply::Routes(page(Vec::new())),
             harness::Query::Answerers { .. } => harness::Reply::Answerers(page(Vec::new())),
+            harness::Query::MayStart { agent, account } => harness::Reply::MayStart(
+                net.starters.contains(&account)
+                    || (net.setups.iter())
+                        .any(|setup| (setup.agent, setup.manager) == (agent, account)),
+            ),
             harness::Query::AgentTools { .. } => harness::Reply::AgentTools(Default::default()),
             harness::Query::Cards { .. } => harness::Reply::Cards(page(cards_of(&net))),
             harness::Query::AgentCard { agent } => harness::Reply::AgentCard(
@@ -1001,11 +1009,7 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                 ownership::Query::Record { .. } => ownership::Reply::Record(None),
                 ownership::Query::Effective { program, key } => {
                     let managed = net.setups.iter().find(|setup| {
-                        let file =
-                            program == files::PROGRAM && key == files::guard_key(&setup.path);
-                        let starts = program == harness::PROGRAM
-                            && key == harness::tables::CONVERSATIONS.key(&setup.agent);
-                        file || starts
+                        program == files::PROGRAM && key == files::guard_key(&setup.path)
                     });
                     ownership::Reply::Policy(managed.map(|setup| managers_alone(setup.manager)))
                 }

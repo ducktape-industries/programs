@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 
 use abi::founding::{Action, Blob};
-use access_contract::{Ownership, Party};
 use conversations::message::Status;
 use conversations::{Address, Notice, Resource};
 use harness::config::{Config, Pin};
@@ -18,7 +17,6 @@ use super::pack::{ONBOARDING, Seeded};
 use crate::port::{Port, Refused};
 
 const OWNERSHIP: &str = ownership::PROGRAM;
-const ACCESS: &str = access_contract::PROGRAM;
 const FILES: &str = files::PROGRAM;
 const CHAT: &str = chat::PROGRAM;
 const ROOM: &str = "room";
@@ -234,12 +232,6 @@ pub async fn configure(
         }
     }
     for path in guarded {
-        let list = access_contract::Op::Set {
-            program: FILES.to_owned(),
-            key: path.clone(),
-            list: Some(Ownership::Listed(vec![Party::Account(root)])),
-        };
-        call::send(port, ACCESS, &list).await?;
         let asked = files::ask::Guarded { path: path.clone() };
         if call::asked(port, FILES, asked).await?.as_deref() != Some(path.as_str()) {
             let guard = files::Op::Guard { path: path.clone() };

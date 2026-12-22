@@ -678,3 +678,10 @@ pub(crate) fn standing_at() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn may_start() -> Query {
+    Query::MayStart {
+        agent: 21,
+        account: 15,
+    }
+}

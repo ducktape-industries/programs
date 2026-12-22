@@ -9583,6 +9583,11 @@
               96,
               "StandingAt",
               "Query__StandingAt"
+            ],
+            [
+              97,
+              "MayStart",
+              "Query__MayStart"
             ]
           ]
         }
@@ -10262,6 +10267,25 @@
               [
                 "conversations",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MayStart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -11701,6 +11725,11 @@
               81,
               "StandingAt",
               "Reply__StandingAt"
+            ],
+            [
+              82,
+              "MayStart",
+              "Reply__MayStart"
             ]
           ]
         }
@@ -12061,6 +12090,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Mark>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MayStart",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }

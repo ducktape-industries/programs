@@ -187,9 +187,20 @@ agent asks `Answers`.
 
 ## Who may write a key
 
-The `access` program (`crates/system/access`) fills the access role. It
+Who may write an owned row is the ownership role's to say ("The roles",
+above): the row's recorded owner, or whom the policy it links to admits. A
+founding binds the ownership role and leaves the access role empty, so one
+program judges each write, and an item its owner transfers is its new
+owner's. A rule that is about more than an owned row its program checks
+itself, in the op, whether or not a program fills the access role: forge,
+that only an account creates in its own space, and harness, who acts on an
+agent's conversations. No rule may live in `Program::access` alone: on a
+network that fills no access role nothing would check it.
+
+A network may still bind the access role by the validators' vote. The
+`access` program (`crates/system/access`) fills it: it
 keeps who may write each key another program names, and the kernel asks it
-before an op runs ("The roles", above). A program keeps its owners itself:
+before an op runs, beside the guard after it, so there a write needs both. A program keeps its owners itself:
 the access program asks the program `ProgramCall::Resource(key)` (through
 the host op `HostOp::Resource { program, key }`, `ctx.resource(program,
 key)` in `program`), and the program answers `Resource { owner, default }`
@@ -239,7 +250,7 @@ What each program asks:
 | `identity` | `identity::account_key(n)` | `SetName`, `SetProfile`, `SetStatus`, `Suspend`, `Resume`, `Revoke`, `RevokeMany`, `SetScript` write it | a user or a system account itself, a program account's manager (the validators role's program for one that manages itself); default `Owner`, for a program account `Listed` with the account itself, and the validators role's program listed too on a user's or a program account's key, since its vote revokes either. identity checks the owner and default itself on each of these ops, the vote only for `Revoke` and `RevokeMany`, so a list set here only narrows them |
 | `chat` | the channel id; `chat::message_key(channel, seq)` | `RenameChannel`, `SetChannelArchived`, `SetMembership` write the channel; `EditMessage` writes the message, `DeleteMessage` deletes it | the channel's owner, the message's author; default `Owner` |
 | `egress` | `egress::service_key(name)`, `services/<name>` | `Assign` and `Unregister` write it | the service's owner as ownership records its row, default `Owner` |
-| `harness` | `harness::agent_key(agent)`, `harness::conversation_key(agent)`, `harness::thread_key(thread)`, `harness::kept_key(thread)` | `NewThread` and `ForkThread` write the agent's conversation key, but the agent's own `NewThread` of itself needs nothing; `Close` of an open conversation, canonical or bound to a place (`OpenThread`), `Renew` and `Bind` write the thread unless the agent sends them; `Record` and `Ask` write its kept key (`threads/<n>/kept`) unless the agent sends them; once the agent's manager claims its conversations, another's `Close`, `Renew`, `Bind`, `NewThread` or `ForkThread` also answers to that row's policy (`harness.agent-conversation`), whether or not a program fills the access role. `BindFor`, which only the place's own program sends, needs nothing of its frame: harness judges the account it names by the same rules, asking access's `Judge` for the thread's key and ownership's `Admits` for the claimed row. No op needs the agent's key itself; whom the agent answers is identity's (`SetOwnership`, asked with `Hears`) | the agent's manager (agent, conversation, thread, kept), a user its own; default `Anyone` for a program agent's agent, conversation and thread keys, `Owner` for a kept key and for a user's keys |
+| `harness` | `harness::agent_key(agent)`, `harness::conversation_key(agent)`, `harness::thread_key(thread)`, `harness::kept_key(thread)` | `NewThread` and `ForkThread` write the agent's conversation key, but the agent's own `NewThread` of itself needs nothing; `Close` of an open conversation, canonical or bound to a place (`OpenThread`), `Renew` and `Bind` write the thread unless the agent sends them; `Record` and `Ask` write its kept key (`threads/<n>/kept`) unless the agent sends them; once the agent's manager claims its conversations, another's `Close`, `Renew`, `Bind`, `NewThread`, `ForkThread`, `OpenExternal`, `Record` or `Ask` also answers to that row's policy (`harness.agent-conversation`), whether or not a program fills the access role. `BindFor`, which only the place's own program sends, needs nothing of its frame: harness judges the account it names by the same rules, asking access's `Judge` for the thread's key where a program fills that role, and ownership's `Admits` for the claimed row. No op needs the agent's key itself; whom the agent answers is identity's (`SetOwnership`, asked with `Hears`) | the agent's manager (agent, conversation, thread, kept), a user its own; default `Owner`. harness holds these ops to the same people itself where no program fills the role |
 
 A program that acts for an account it vouches for asks the access role's
 `Judge { program, actor, needs }` with that account as the actor: it answers
