@@ -1390,6 +1390,46 @@
       }
     ],
     [
+      "LinksIndexing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "LinksIndexing__Through"
+            ],
+            [
+              1,
+              "Done",
+              "LinksIndexing__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "LinksIndexing__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "LinksIndexing__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Mark",
       {
         "enum": {
@@ -7910,6 +7950,10 @@
               [
                 "account-seats-indexing",
                 "Indexing"
+              ],
+              [
+                "thread-links-indexing",
+                "LinksIndexing"
               ]
             ]
           }

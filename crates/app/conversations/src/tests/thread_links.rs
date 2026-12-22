@@ -4,7 +4,7 @@ use ::program::Program as _;
 
 use super::search::{ADA_KEY, chain, send};
 use super::{BO, GENERAL, Talk, at, delete, edit, post, room};
-use crate::thread_links::{INDEXING, Indexing, THREAD_LINKS};
+use crate::thread_links::{INDEXING, LinksIndexing, THREAD_LINKS};
 use crate::{Address, Op, PageRequest, Posting, Query, Reply};
 
 const TASK: &str = "duck://net-725bcad1/@ducktape-industries/task/7";
@@ -84,5 +84,5 @@ fn index_thread_links_notes_the_messages_kept_before_a_page_a_block() {
     }
     assert_eq!(noted(), whole);
     let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
-    assert_eq!(INDEXING.get(&ctx).unwrap(), Some(Indexing::Done));
+    assert_eq!(INDEXING.get(&ctx).unwrap(), Some(LinksIndexing::Done));
 }

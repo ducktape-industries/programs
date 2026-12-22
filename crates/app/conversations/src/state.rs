@@ -135,6 +135,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     DOORS.table(),
     SEATS.table(),
     INDEXING.table(),
+    crate::thread_links::INDEXING.table(),
 ];
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

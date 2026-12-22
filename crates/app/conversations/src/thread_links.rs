@@ -14,11 +14,11 @@ type RootKey = String;
 type Thread = (RootKey, u64);
 
 pub const THREAD_LINKS: Set<(RootKey, u64, u64, String)> = Set::new("thread-link/");
-pub const INDEXING: Item<Indexing> = Item::new("thread-links-indexing");
+pub const INDEXING: Item<LinksIndexing> = Item::new("thread-links-indexing");
 
 /// How far `IndexThreadLinks` has read the messages.
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, PartialEq, Eq)]
-pub enum Indexing {
+pub enum LinksIndexing {
     /// Through the message at this key.
     Through(Vec<u8>),
     /// Every one.
@@ -74,8 +74,8 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         return Err(invalid("noting threads' links needs a nonzero page limit"));
     }
     let through = match INDEXING.get(ctx)? {
-        Some(Indexing::Done) => return Ok(()),
-        Some(Indexing::Through(key)) => Some(key),
+        Some(LinksIndexing::Done) => return Ok(()),
+        Some(LinksIndexing::Through(key)) => Some(key),
         None => None,
     };
     let batch = MESSAGES.batch(ctx, through.as_deref(), limit)?;
@@ -84,11 +84,11 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     }
     match batch.next {
         Some(key) => {
-            INDEXING.put(ctx, &Indexing::Through(key));
+            INDEXING.put(ctx, &LinksIndexing::Through(key));
             crate::retired::next_block(ctx, &crate::Op::IndexThreadLinks { limit })
         }
         None => {
-            INDEXING.put(ctx, &Indexing::Done);
+            INDEXING.put(ctx, &LinksIndexing::Done);
             Ok(())
         }
     }
