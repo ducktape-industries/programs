@@ -333,6 +333,11 @@
               15,
               "Keep",
               "Op__Keep"
+            ],
+            [
+              16,
+              "RegisterMade",
+              "Op__RegisterMade"
             ]
           ]
         }
@@ -541,6 +546,29 @@
               [
                 "resources",
                 "Vec<Registration>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterMade",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "parent",
+                "Parent"
               ]
             ]
           }

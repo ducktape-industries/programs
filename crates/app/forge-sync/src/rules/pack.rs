@@ -59,7 +59,7 @@ pub(crate) fn pack(
         )));
     }
     repo_of(ctx, &repo)?;
-    let (placed, _) = halo_queue::slots(ctx, None)?;
+    let (placed, _) = halo_queue::slots(ctx, None, 1)?;
     if placed.is_empty() {
         return Err(wrong_state(
             "this network builds no packs: forge-sync is placed on none of its nodes",

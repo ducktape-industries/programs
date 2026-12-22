@@ -2540,16 +2540,6 @@
               "Op__IndexHistory"
             ],
             [
-              9,
-              "MovePage",
-              "Op__MovePage"
-            ],
-            [
-              10,
-              "IndexTree",
-              "Op__IndexTree"
-            ],
-            [
               13,
               "Discuss",
               "Op__Discuss"
@@ -2705,21 +2695,6 @@
       }
     ],
     [
-      "Op__IndexTree",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__IndexWords",
       {
         "struct": {
@@ -2758,29 +2733,6 @@
               [
                 "rest",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__MovePage",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "u64"
-              ],
-              [
-                "parent",
-                "Option<u64>"
-              ],
-              [
-                "after",
-                "Option<u64>"
               ]
             ]
           }
@@ -3513,29 +3465,6 @@
       }
     ],
     [
-      "PageResponse<Spot>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Spot>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<Unread>",
       {
         "struct": {
@@ -3806,11 +3735,6 @@
               "Query__Cursor"
             ],
             [
-              16,
-              "Tree",
-              "Query__Tree"
-            ],
-            [
               18,
               "LinkPreviews",
               "Query__LinkPreviews"
@@ -3864,16 +3788,6 @@
               28,
               "PlaceOf",
               "Query__PlaceOf"
-            ],
-            [
-              29,
-              "Spots",
-              "Query__Spots"
-            ],
-            [
-              30,
-              "SpotsOf",
-              "Query__SpotsOf"
             ],
             [
               31,
@@ -4402,67 +4316,6 @@
       }
     ],
     [
-      "Query__Spots",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "place",
-                "Place"
-              ],
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__SpotsOf",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "place",
-                "Place"
-              ],
-              [
-                "pages",
-                "Vec<u64>"
-              ],
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Tree",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "place",
-                "Place"
-              ],
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Unseen",
       {
         "struct": {
@@ -4711,11 +4564,6 @@
               26,
               "Place",
               "Reply__Place"
-            ],
-            [
-              27,
-              "Spots",
-              "Reply__Spots"
             ],
             [
               28,
@@ -4991,18 +4839,6 @@
       }
     ],
     [
-      "Reply__Spots",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Spot>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Unread",
       {
         "struct": {
@@ -5077,10 +4913,6 @@
               ],
               [
                 "IndexHistory",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "IndexTree",
                 "Option<Vec<u8>>"
               ],
               [
@@ -5457,25 +5289,6 @@
       }
     ],
     [
-      "Spot",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "listed",
-                "Listed"
-              ],
-              [
-                "pos",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/pages>>",
       {
         "struct": {
@@ -5770,14 +5583,6 @@
               [
                 "author/",
                 "Authored"
-              ],
-              [
-                "tree/",
-                "u64"
-              ],
-              [
-                "spot/",
-                "Vec<u8>"
               ],
               [
                 "follower/",
@@ -6178,19 +5983,6 @@
       {
         "sequence": {
           "elements": "Splice",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Spot>",
-      {
-        "sequence": {
-          "elements": "Spot",
           "length_range": {
             "end": 4294967295,
             "start": 0

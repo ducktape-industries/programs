@@ -45,7 +45,7 @@ fn injects(chain: &MockChain, id: u64) -> Vec<Inject> {
 #[test]
 fn an_injecting_request_is_refused_and_assigns_nothing() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     let agent = agent(&chain);
     let request = http_request(HTTP, MESSAGES, Vec::new());
     let asked = Ask::CallInjectingAs(agent, request, github());

@@ -801,3 +801,36 @@ fn a_key_jev_refuses_fails_its_ranker_and_its_ask_goes_to_the_next_ready_one() {
         "no ranker is ready on a node whose rank slot's terms take this ask"
     );
 }
+
+fn unplaced_by_its_owner(chain: &MockChain, node: [u8; 32]) {
+    let asked = halo::Query::Placements {
+        node: node.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Placements answers a page");
+    };
+    let unplace = halo::Op::Unplace {
+        id: placements[0].id,
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &unplace)
+        .unwrap();
+}
+
+#[test]
+fn the_pool_says_a_ranker_failed_while_its_node_does_not_run_rank_and_ready_once_it_does_again() {
+    let chain = world();
+    ready(&chain, OTHER_KEY, NODE, "one");
+    assert_eq!(pool(&chain)[0].state, State::Ready);
+
+    unplaced_by_its_owner(&chain, NODE);
+    let left = State::Failed(NODE_LEFT.to_owned());
+    assert_eq!(pool(&chain)[0].state, left);
+    assert!(refusal(&chain, ask(None, vec![item(1, "open")])).contains("no ranker is ready"));
+
+    placed_by_the_vote(&chain, &NODE);
+    assert_eq!(pool(&chain)[0].state, State::Ready);
+}

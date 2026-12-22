@@ -357,8 +357,12 @@ pub(crate) fn chat_params() -> Vec<u8> {
     abi::encode(&proxies)
 }
 
-pub(crate) const HALO_PLACED: [&str; 3] =
-    [::model::PROGRAM, ::compute::PROGRAM, ::workspace::PROGRAM];
+pub(crate) const HALO_PLACED: [&str; 4] = [
+    ::model::PROGRAM,
+    ::compute::PROGRAM,
+    ::workspace::PROGRAM,
+    egress::PROGRAM,
+];
 
 struct Roster;
 
@@ -496,12 +500,6 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     };
     chain.init("valset", &genesis).unwrap();
     chain.init(id, &()).unwrap();
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into()],
-    };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
     let person = |key, name: &str| {
         let create = identity::Op::Create {
             name: name.into(),
@@ -521,16 +519,8 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     attached_by(&chain, ADA, &NODE);
     placed_by_the_vote(&chain, &NODE, model::PROGRAM);
     holds_account(&chain, SERVICE, ACCOUNT, false);
-    let register = egress::Op::Register {
-        service: SERVICE.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: SERVICE.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
+    placed_by_the_vote(&chain, &NODE, egress::PROGRAM);
+    answered_by_the_node(&chain, SERVICE);
     let bo = person(BO, "Bo");
     let create = identity::Op::CreateAgent {
         name: "Scout".into(),
@@ -931,14 +921,6 @@ fn lost_after_an_event(chain: &MockChain, call: &Called, why: &str) {
         end: model::End::Lost(why.into()),
     };
     by_node(chain, &end).unwrap();
-}
-
-fn serves_again(chain: &MockChain, services: &[&str]) {
-    let services = services.iter().map(|&service| service.into()).collect();
-    let serve = egress::Op::Serve { services };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
 }
 
 fn model_says(chain: &MockChain, content: Value, stop: &str) {
@@ -2916,6 +2898,27 @@ fn a_mention_reaches_the_agent_under_any_id_harness_is_seated_at() {
     assert_eq!(world.threads().len(), 1, "the agent hears its mention");
     world.chain.at(2, 0);
     learn(&world.chain, Some(WINDOW));
+}
+
+pub(crate) fn answered_by_the_node(chain: &MockChain, service: &str) {
+    let register = egress::Op::Register {
+        service: service.into(),
+    };
+    let assign = egress::Op::Assign {
+        service: service.into(),
+        nodes: vec![NODE.to_vec()],
+    };
+    let endpoint = egress::Op::Endpoint {
+        service: service.into(),
+        endpoint: Some(egress::Endpoint {
+            code: chain.put_blob("program", b"\0asm".to_vec()).unwrap(),
+            needs: Vec::new(),
+            base: Some("https://service.example".into()),
+        }),
+    };
+    for op in [register, assign, endpoint] {
+        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
+    }
 }
 
 pub(crate) fn attached_by(chain: &MockChain, owner: &[u8], node: &[u8]) {

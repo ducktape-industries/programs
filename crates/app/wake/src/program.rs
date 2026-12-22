@@ -4,10 +4,10 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    cancel, due, fanned, filed, forged, overdue, placed, pod_event, pod_wait, replied, wake_on,
-    wake_row, wakes,
+    cancel, due, fanned, filed, forged, marked, overdue, placed, pod_event, pod_wait, replied,
+    wake_on, wake_row, wakes,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Marked, Op, PROGRAM, Query, Reply};
 
 pub struct Wake;
 
@@ -30,14 +30,16 @@ impl Program for Wake {
             Query::Wake { id } => Reply::Wake(wake_row(ctx, id)?),
             Query::Wakes { account, page } => Reply::Wakes(wakes(ctx, account, &page)?),
             Query::Overdue { blocks, page } => Reply::Overdue(overdue(ctx, blocks, &page)?),
+            Query::Marked { id } => Reply::Marked(marked(ctx, id)?),
         })
     }
 }
 
 impl Awaiting for Wake {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        let armed_for = |listener, mark| Marked { listener, mark };
         match op {
-            Op::WakeOn { event } => wake_on(&ctx, event, None, None).await,
+            Op::WakeOn { event } => wake_on(&ctx, event, armed_for(None, None), None).await,
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Due => due(&ctx).await,
             Op::PodWait { id } => pod_wait(&ctx, id),
@@ -47,13 +49,19 @@ impl Awaiting for Wake {
             Op::Fan { firing } => fanned(&ctx, firing),
             Op::Placed(event) => placed(&ctx, event),
             Op::WakeListener { listener, event } => {
-                wake_on(&ctx, event, Some(listener), None).await
+                wake_on(&ctx, event, armed_for(Some(listener), None), None).await
             }
             Op::WakeSince {
                 listener,
                 event,
                 seen,
-            } => wake_on(&ctx, event, listener, Some(seen)).await,
+            } => wake_on(&ctx, event, armed_for(listener, None), Some(seen)).await,
+            Op::WakeMarked {
+                listener,
+                mark,
+                event,
+                seen,
+            } => wake_on(&ctx, event, armed_for(listener, mark), seen).await,
         }
     }
 }

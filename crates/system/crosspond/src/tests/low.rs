@@ -7,7 +7,6 @@ fn linked() -> MockChain {
     open(&chain, &[1, 2, 3, 4]);
     open_port(&chain, PORT, vec![LINK]);
     open_port(&chain, PARK, vec![LINK]);
-    serve(&chain, ADA);
     chain
 }
 
@@ -108,7 +107,7 @@ fn the_pruned_mark_only_rises_and_an_older_proof_prunes_nothing_new() {
     deliver_low(&chain, 1, Some(low_of(&built, 4)), Vec::new()).unwrap();
     assert_eq!(kept(&chain), [2, 4]);
     assert_eq!(mark(&chain), Some(4));
-    answer_next(&chain, Answer::Output(Vec::new())).unwrap();
+    answer_next(&chain);
     assert!(settled_row(&chain, LINK, 2).is_some());
     deliver_low(&chain, 1, Some(low_of(&built, 2)), Vec::new()).unwrap();
     deliver_low(&chain, 1, Some(low_of(&built, 4)), Vec::new()).unwrap();
@@ -137,7 +136,7 @@ fn a_parked_receipt_is_never_pruned_before_its_result_is_written() {
     deliver_low(&chain, 1, Some(low_of(&built, 4)), Vec::new()).unwrap();
     assert_eq!(kept(&chain), [2]);
     assert_eq!(settled_seqs(&chain), Vec::<u64>::new());
-    answer_next(&chain, Answer::Output(Vec::new())).unwrap();
+    answer_next(&chain);
     assert_eq!(receipts(&chain, LINK, 1)[0].result, Some(Ok(Vec::new())));
     let settled = settled_row(&chain, LINK, 2).expect("the result settles");
     assert_eq!(settled, settled_of(&parked(2), Ok(Vec::new())));

@@ -108,14 +108,14 @@ pub(crate) mod kept_left {
 }
 
 impl Pages {
-    fn held(&mut self, key: Key) -> Option<&mut Doc> {
+    pub(crate) fn held(&mut self, key: Key) -> Option<&mut Doc> {
         match self.doc.as_mut().filter(|doc| doc.key() == key) {
             Some(open) => Some(open),
             None => self.left.get_mut(&key),
         }
     }
 
-    fn is_open(&self, key: Key) -> bool {
+    pub(crate) fn is_open(&self, key: Key) -> bool {
         self.doc.as_ref().is_some_and(|doc| doc.key() == key)
     }
 
@@ -124,7 +124,7 @@ impl Pages {
         open.into_iter().chain(self.left.keys().copied()).collect()
     }
 
-    fn open_key(&self) -> Option<Key> {
+    pub(crate) fn open_key(&self) -> Option<Key> {
         self.doc.as_ref().map(Doc::key)
     }
 
@@ -141,7 +141,7 @@ impl Pages {
         }
     }
 
-    fn save_page(&mut self, key: Key, cx: &mut Context<Self>) {
+    pub(crate) fn save_page(&mut self, key: Key, cx: &mut Context<Self>) {
         let seated = key.0 == self.me;
         let Some(doc) = self.held(key) else { return };
         let unheard = doc.sync.is_unheard();
@@ -154,7 +154,8 @@ impl Pages {
             }
             return;
         };
-        let send = store::edit(cx.host(), key.1, tag, edits);
+        let makes = self.makes(key);
+        let send = store::edit(cx.host(), key.1, tag, edits, makes);
         cx.land(send, move |view, answer, cx| {
             view.answered(key, tag, answer, cx)
         })
@@ -387,6 +388,7 @@ impl Pages {
         if gap {
             return self.read_again(key, cx);
         }
+        self.made(key, cx);
         if more {
             self.catch_up(key, cx);
         }
@@ -463,6 +465,7 @@ impl Pages {
         if open {
             self.pending.extend(commands);
         }
+        self.made(key, cx);
         self.save_page(key, cx);
     }
 
@@ -576,8 +579,16 @@ impl Pages {
 }
 
 fn edit_of(call: &Call) -> Option<(PageId, u64)> {
-    let ours = call.target == pages::PROGRAM;
-    let op = ours.then(|| borsh::from_slice::<pages::Op>(&call.body).ok());
+    if call.target == abi::bulk::PROGRAM {
+        let bulk: abi::bulk::Bulk = borsh::from_slice(&call.body).ok()?;
+        return (bulk.steps.iter()).find_map(|step| edit_in(&step.target, &step.payload));
+    }
+    edit_in(&call.target, &call.body)
+}
+
+fn edit_in(target: &str, body: &[u8]) -> Option<(PageId, u64)> {
+    let ours = target == pages::PROGRAM;
+    let op = ours.then(|| borsh::from_slice::<pages::Op>(body).ok());
     match op.flatten() {
         Some(pages::Op::Edit { page, tag, .. }) => Some((page, tag)),
         _ => None,

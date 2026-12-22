@@ -139,6 +139,15 @@ impl Now {
                     resources: resources.collect::<Result<_, _>>()?,
                 }
             }
+            Op::RegisterMade {
+                address,
+                by,
+                parent,
+            } => Op::RegisterMade {
+                address: self.address(address)?,
+                by,
+                parent: self.parent(parent)?,
+            },
             Op::End { addresses } => Op::End {
                 addresses: self.addresses(addresses)?,
             },

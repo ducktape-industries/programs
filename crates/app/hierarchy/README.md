@@ -68,6 +68,14 @@ Every op but `keep` is for any account of this network, and within a kept folder
   registration covers, an account of a linked network) it stays Ungrouped and the registration
   still stands, so the program's own op never fails on where the workspace places it. An `under`
   entry not in its one spelling refuses the op.
+- `register_made {address, by, parent}`: sent by the program the address names and no one else, as
+  the account `by` makes the resource under `parent`: registered for everyone and filed last there
+  as `file` files it for `by`, in the same act. **Where a resource sits is this program's fact
+  alone, from the moment it is made:** the program that makes it keeps no parent of its own, and
+  where `file` would refuse `by`, this op refuses and the making goes with it, so a page made under
+  a private one is private at once or is not made. An account of a linked network changes nothing
+  here, so what it makes under a parent everyone reads is registered and left Ungrouped. The program vouches for `by`, as it does for
+  `members`.
 - `end {addresses}`: sent by the program each address names as it removes the resource. The
   address and every address under its path stop being registered and are taken out, and the
   entries filed right under them are Ungrouped, keeping what sits under those.
@@ -108,7 +116,8 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   into or out of one, and an entry does only while it holds no entries. A folder within one, the
   kept folder included, is deleted only once it holds nothing, so deleting never shows anything to
   others. `file_by_path` passes over another account's kept folders, and a registration's `under`
-  never files into one, since the registering program is not its owner.
+  never files into one, since the registering program is not its owner; `register_made` files into
+  its maker's own.
 - **Going in.** An entry goes in only when its program says the owner alone holds it. The program
   names, as itself, with `keep {hooks}`, a query of its own the workspace asks as
   `[alone.query] ++ borsh((rest, account))`, answered `[alone.reply] ++ borsh(bool)`, where `rest`

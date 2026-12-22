@@ -3,22 +3,7 @@ use super::*;
 const NODED: &str = "node";
 
 fn noded(chain: &MockChain) {
-    let register = egress::Op::Register {
-        service: NODED.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: NODED.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), NODED.into()],
-    };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
+    answered_by_the_node(chain, NODED);
 }
 
 fn sent(chain: &MockChain, row: &RequestRow) -> Vec<u8> {

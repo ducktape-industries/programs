@@ -16,7 +16,6 @@ mod crosspond;
 mod election;
 mod failover;
 mod injecting;
-mod keyed;
 mod order;
 mod owned;
 mod servers;
@@ -187,8 +186,38 @@ fn chain_with(roles: Roles) -> MockChain {
             servers: Servers::Anyone,
         };
         chain.submit(vote.clone(), PROGRAM, &open).unwrap();
+        let endpoint = endpoint_needing(&chain, service, Vec::new());
+        chain.submit(vote.clone(), PROGRAM, &endpoint).unwrap();
     }
     chain
+}
+
+fn endpoint_needing(chain: &MockChain, service: &str, needs: Vec<Capability>) -> Op {
+    let wasm = [b"\0asm", service.as_bytes()].concat();
+    let code = chain.put_blob("program", wasm).unwrap();
+    let base = (!RESERVED.contains(&service)).then(|| "https://ccs.example".to_owned());
+    Op::Endpoint {
+        service: service.into(),
+        endpoint: Some(Endpoint { code, needs, base }),
+    }
+}
+
+fn only(chain: &MockChain, service: &str, node: [u8; 32]) {
+    let assign = Op::Assign {
+        service: service.into(),
+        nodes: vec![node.to_vec()],
+    };
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain.submit(vote, PROGRAM, &assign).unwrap();
+}
+
+fn registered(chain: &MockChain) {
+    let register = Op::Register {
+        service: SERVICE.into(),
+    };
+    submit(chain, OWNER, &register).unwrap();
+    let endpoint = endpoint_needing(chain, SERVICE, Vec::new());
+    submit(chain, OWNER, &endpoint).unwrap();
 }
 
 fn founded(roles: Roles) -> MockChain {
@@ -285,7 +314,7 @@ fn register_node(chain: &MockChain, node: [u8; 32]) {
         .unwrap();
 }
 
-fn place(chain: &MockChain, node: [u8; 32], grants: Vec<crate::Capability>) {
+fn place(chain: &MockChain, node: [u8; 32], grants: Vec<Capability>) {
     let by_the_vote = Origin::Program("valset".into());
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: "valset".into(),
@@ -333,9 +362,20 @@ fn submit(chain: &MockChain, key: &[u8], op: &Op) -> Result<Vec<u8>, Error> {
     chain.submit(Origin::Signed(key.to_vec()), PROGRAM, op)
 }
 
-fn serve(chain: &MockChain, key: [u8; 32], services: &[&str]) -> Result<Vec<u8>, Error> {
-    let services = services.iter().map(|service| service.to_string()).collect();
-    submit(chain, &key, &Op::Serve { services })
+fn runs_egress(chain: &MockChain, key: [u8; 32]) {
+    let asked = halo::Query::Placements {
+        node: key.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("halo answers Placements")
+    };
+    if placements.is_empty() {
+        register_node(chain, key);
+        place(chain, key, vec![Capability::Submit]);
+    }
 }
 
 fn relay(note: &[u8]) -> Request {
@@ -438,8 +478,9 @@ fn serving(chain: &MockChain, service: &str) -> Vec<Vec<u8>> {
 #[test]
 fn the_election_takes_turns_and_only_the_elected_node_answers() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP, RELAY]).unwrap();
-    serve(&chain, BO, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
+    runs_egress(&chain, BO);
+    only(&chain, HTTP, ADA);
     for _ in 0..3 {
         ask(&chain, relay(b"ping"));
     }
@@ -481,7 +522,7 @@ fn a_registered_service_takes_no_key_until_its_owner_assigns_some() {
     let register = Op::Register {
         service: SERVICE.into(),
     };
-    submit(&chain, OWNER, &register).unwrap();
+    registered(&chain);
     let again = submit(&chain, OTHER, &register).unwrap_err();
     assert_eq!(again.code, code::WRONG_STATE);
     for reserved in RESERVED {
@@ -497,8 +538,8 @@ fn a_registered_service_takes_no_key_until_its_owner_assigns_some() {
     let by_node = submit(&chain, &ADA, &register).unwrap_err();
     assert_eq!(by_node.code, code::UNAUTHORIZED);
 
-    serve(&chain, ADA, &[SERVICE]).unwrap();
-    serve(&chain, BO, &[SERVICE]).unwrap();
+    runs_egress(&chain, ADA);
+    runs_egress(&chain, BO);
     assert!(
         serving(&chain, SERVICE).is_empty(),
         "nobody is assigned yet, so no key serves"
@@ -549,15 +590,17 @@ fn a_registered_service_takes_no_key_until_its_owner_assigns_some() {
 }
 
 #[test]
-fn any_key_serves_and_only_a_program_calling_requests() {
+fn a_node_answers_while_it_runs_egress_and_only_a_program_calls() {
     let chain = chain();
     ask(&chain, relay(b""));
     let [unserved] = answers(&chain).try_into().unwrap();
     assert_eq!(unserved.unwrap_err().code, code::NOT_FOUND);
-    serve(&chain, STRANGER, &[RELAY]).unwrap();
+    runs_egress(&chain, STRANGER);
     assert_eq!(serving(&chain, RELAY), [STRANGER.to_vec()]);
-    serve(&chain, STRANGER, &[]).unwrap();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    unplace(&chain, 0);
+    assert!(serving(&chain, RELAY).is_empty());
+    runs_egress(&chain, ADA);
+    assert_eq!(serving(&chain, RELAY), [ADA.to_vec()]);
     let direct = Op::Request {
         request: relay(b""),
         delivery: Delivery::Whole,
@@ -574,27 +617,18 @@ fn any_key_serves_and_only_a_program_calling_requests() {
         .unwrap_err();
     assert_eq!(emitted.code, code::WRONG_STATE);
     assert!(assigned(&chain, ADA).is_empty());
-    assert_eq!(
-        serve(&chain, ADA, &["Bad Name"]).unwrap_err().code,
-        code::INVALID_INPUT
-    );
-    serve(&chain, ADA, &[]).unwrap();
-    assert!(serving(&chain, RELAY).is_empty());
 }
 
 #[test]
 fn an_assign_list_admits_only_the_keys_it_names() {
     let chain = chain();
-    let register = Op::Register {
-        service: SERVICE.into(),
-    };
-    submit(&chain, OWNER, &register).unwrap();
+    registered(&chain);
     let assign = Op::Assign {
         service: SERVICE.into(),
         nodes: vec![STRANGER.to_vec()],
     };
     submit(&chain, OWNER, &assign).unwrap();
-    serve(&chain, STRANGER, &[SERVICE]).unwrap();
+    runs_egress(&chain, STRANGER);
     assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);
     ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     let [row] = assigned(&chain, STRANGER).try_into().unwrap();
@@ -604,7 +638,7 @@ fn an_assign_list_admits_only_the_keys_it_names() {
     assert_eq!(pong.unwrap(), b"pong");
 
     let unassigned = [8u8; 32];
-    serve(&chain, unassigned, &[SERVICE]).unwrap();
+    runs_egress(&chain, unassigned);
     assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);
     let cost = |chain: &MockChain| {
         let before = chain.host(PROGRAM).borrow().work;
@@ -614,23 +648,17 @@ fn an_assign_list_admits_only_the_keys_it_names() {
     };
     let few = cost(&chain);
     for spam in 10u8..40 {
-        serve(&chain, [spam; 32], &[SERVICE]).unwrap();
+        runs_egress(&chain, [spam; 32]);
     }
     assert_eq!(
         cost(&chain),
         few,
         "keys nobody assigned add no work to an election"
     );
-    for own in RESERVED.iter().copied() {
-        serve(&chain, STRANGER, &[SERVICE, own]).unwrap();
-        assert_eq!(serving(&chain, own), [STRANGER.to_vec()], "{own}");
-    }
-    assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);
 }
 
 #[test]
-fn an_open_service_takes_any_key_placed_with_its_endpoint_and_grants() {
-    use crate::{Capability, Endpoint};
+fn an_open_service_is_answered_wherever_egress_runs_with_its_endpoints_grants() {
     let chain = chain();
     let register = Op::Register {
         service: SERVICE.into(),
@@ -641,62 +669,58 @@ fn an_open_service_takes_any_key_placed_with_its_endpoint_and_grants() {
         servers: Servers::Anyone,
     };
     submit(&chain, OWNER, &open).unwrap();
-    serve(&chain, STRANGER, &[SERVICE]).unwrap();
-    serve(&chain, ADA, &[SERVICE]).unwrap();
-    let mut both = vec![ADA.to_vec(), STRANGER.to_vec()];
-    both.sort();
-    assert_eq!(serving(&chain, SERVICE), both);
-    let wasm = b"\0asm".to_vec();
-    let wasm_id = blob_id(HashKind::Sha256, "program", &wasm).unwrap();
-    let endpoint = Op::Endpoint {
+    runs_egress(&chain, STRANGER);
+    runs_egress(&chain, ADA);
+    assert!(
+        serving(&chain, SERVICE).is_empty(),
+        "no node can answer a service that names no endpoint"
+    );
+    let needs = vec![Capability::Process, Capability::Http];
+    let unheld = Op::Endpoint {
         service: SERVICE.into(),
         endpoint: Some(Endpoint {
-            code: wasm_id,
-            needs: vec![Capability::Process, Capability::Http],
+            code: BlobId::Sha256([5; 32]),
+            needs: needs.clone(),
             base: None,
         }),
     };
     assert_eq!(
-        submit(&chain, OWNER, &endpoint).unwrap_err().code,
+        submit(&chain, OWNER, &unheld).unwrap_err().code,
         code::NOT_FOUND
     );
-    chain.host(PROGRAM).borrow_mut().blobs.insert(
-        wasm_id,
-        Blob {
-            kind: "program".into(),
-            body: wasm,
-        },
-    );
+    let endpoint = endpoint_needing(&chain, SERVICE, needs.clone());
     submit(&chain, OWNER, &endpoint).unwrap();
-    assert!(serving(&chain, SERVICE).is_empty());
-    assert_eq!(coded(&chain, wasm_id), [SERVICE]);
-    register_node(&chain, STRANGER);
-    place(&chain, STRANGER, vec![Capability::Http]);
-    assert!(serving(&chain, SERVICE).is_empty());
-    unplace(&chain, 0);
-    place(
-        &chain,
-        STRANGER,
-        vec![Capability::Http, Capability::Process],
-    );
-    assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);
-    let forward = Op::Endpoint {
+    let Op::Endpoint {
+        endpoint: Some(Endpoint { code: wasm, .. }),
+        ..
+    } = endpoint
+    else {
+        unreachable!()
+    };
+    assert_eq!(coded(&chain, wasm), [SERVICE]);
+    for lacking in [vec![Capability::Submit], vec![Capability::Http]] {
+        place(&chain, STRANGER, lacking);
+        assert!(serving(&chain, SERVICE).is_empty());
+    }
+    place(&chain, STRANGER, needs);
+    assert_eq!(serving(&chain, SERVICE), [ADA.to_vec(), STRANGER.to_vec()]);
+    let cleared = Op::Endpoint {
         service: SERVICE.into(),
         endpoint: None,
     };
     assert_eq!(
-        submit(&chain, &STRANGER, &forward).unwrap_err().code,
+        submit(&chain, &STRANGER, &cleared).unwrap_err().code,
         code::UNAUTHORIZED
     );
-    submit(&chain, OWNER, &forward).unwrap();
-    assert_eq!(serving(&chain, SERVICE), both);
-    assert!(coded(&chain, wasm_id).is_empty());
+    submit(&chain, OWNER, &cleared).unwrap();
+    assert!(serving(&chain, SERVICE).is_empty());
+    assert!(coded(&chain, wasm).is_empty());
 }
 
 #[test]
 fn a_request_schedules_its_own_expiry_and_an_answer_cancels_it() {
     let chain = chain();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     ask(&chain, relay(b""));
     let row = request_row(&chain, 1).expect("the request is open");
     let expiry = entry(&chain, row.expiry).expect("the request scheduled its expiry");
@@ -721,7 +745,7 @@ fn a_request_schedules_its_own_expiry_and_an_answer_cancels_it() {
 #[test]
 fn an_unanswered_request_expires_by_its_own_run_and_a_late_answer_is_refused() {
     let chain = chain();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     ask_waiting(&chain, relay(b""), Some(3));
     let row = request_row(&chain, 1).expect("the request is open");
     assert_eq!(entry(&chain, row.expiry).unwrap().height, 4);
@@ -747,7 +771,7 @@ fn an_unanswered_request_expires_by_its_own_run_and_a_late_answer_is_refused() {
 #[test]
 fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
     let chain = chain();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     ask(&chain, relay(b""));
     let expire = Op::Expire { id: 1 };
     let signed = submit(&chain, &STRANGER, &expire).unwrap_err();
@@ -788,14 +812,14 @@ fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
 #[test]
 fn a_request_waits_at_least_one_block_and_needs_the_scheduler_role() {
     let chain = chain();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     ask_waiting(&chain, relay(b""), Some(0));
     let unscheduled: Roles = MockHost::roles()
         .iter()
         .filter(|(role, _)| *role != abi::role::SCHEDULER)
         .collect();
     let bare = chain_with(unscheduled);
-    serve(&bare, ADA, &[RELAY]).unwrap();
+    runs_egress(&bare, ADA);
     ask(&bare, relay(b""));
     let [no_wait] = answers(&chain).try_into().unwrap();
     assert_eq!(no_wait.unwrap_err().code, code::INVALID_INPUT);
@@ -808,7 +832,7 @@ fn a_request_waits_at_least_one_block_and_needs_the_scheduler_role() {
 #[test]
 fn an_answer_the_caller_refuses_still_closes_the_request() {
     let chain = chain();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     ask(&chain, relay(b""));
     chain.at(2, 0);
     answer(&chain, ADA, 1, Answer::Output(b"refuse me".to_vec())).unwrap();
@@ -820,7 +844,7 @@ fn an_answer_the_caller_refuses_still_closes_the_request() {
 #[test]
 fn a_request_names_parts_already_on_the_network() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     let body = b"{\"model\":\"m\"}".to_vec();
     let part = blob_id(HashKind::Sha256, "part", &body).unwrap();
     let with_part = |part| http_request(HTTP, MESSAGES, vec![part]);
@@ -903,7 +927,7 @@ fn a_head_names_a_url_or_a_path_and_leaves_framing_and_identity_to_the_node() {
 #[test]
 fn an_events_request_hears_each_event_and_its_call_answers_the_streams_end() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), Some(5));
     let row = request_row(&chain, 1).expect("the request is open");
     assert_eq!(
@@ -964,7 +988,7 @@ fn an_events_request_hears_each_event_and_its_call_answers_the_streams_end() {
 #[test]
 fn events_in_one_frame_are_heard_in_its_order_and_move_the_expiry_once() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), Some(5));
     let before = request_row(&chain, 1).unwrap().expiry;
     chain.at(3, 0);
@@ -986,7 +1010,7 @@ fn events_in_one_frame_are_heard_in_its_order_and_move_the_expiry_once() {
 #[test]
 fn a_cut_stream_fails_its_call_and_a_whole_request_takes_no_event_or_end() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP, RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     ask(&chain, relay(b""));
     stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), None);
     chain.at(2, 0);
@@ -1027,7 +1051,7 @@ fn a_cut_stream_fails_its_call_and_a_whole_request_takes_no_event_or_end() {
 #[test]
 fn an_http_call_answers_a_response_whether_its_reply_came_whole_or_as_events() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     for _ in 0..2 {
         stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), None);
     }
@@ -1063,7 +1087,7 @@ fn an_http_call_answers_a_response_whether_its_reply_came_whole_or_as_events() {
 #[test]
 fn an_event_the_requester_refuses_is_passed_over_and_the_next_one_is_heard() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), Some(5));
     let before = request_row(&chain, 1).unwrap().expiry;
     chain.at(2, 0);
@@ -1088,7 +1112,7 @@ fn an_event_the_requester_refuses_is_passed_over_and_the_next_one_is_heard() {
 #[test]
 fn a_relay_asked_as_events_is_refused() {
     let chain = chain();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     stream(&chain, relay(b""), None);
     let [refused] = answers(&chain).try_into().unwrap();
     let refused = refused.unwrap_err();
@@ -1130,7 +1154,7 @@ fn sender(chain: &MockChain, id: u64) -> Option<AccountNumber> {
 #[test]
 fn a_request_names_the_account_it_was_sent_as_until_it_closes() {
     let chain = chain();
-    serve(&chain, ADA, &[RELAY]).unwrap();
+    runs_egress(&chain, ADA);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: ASKER.into(),
     };
@@ -1177,11 +1201,11 @@ fn heard_by(chain: &MockChain, program: &str) -> Vec<Event> {
 fn migrate_moves_an_open_requests_requester_and_its_events_reach_the_new_id() {
     let mut chain = chain();
     chain.seat_awaiting::<Asker>("o/asker");
-    chain.seat::<programs_contract::mock::Renamer>("programs");
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     for _ in 0..2 {
         stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), None);
     }
+    chain.seat::<programs_contract::mock::Renamer>("programs");
     let renames = vec![(ASKER.to_owned(), "o/asker".to_owned())];
     chain
         .submit(Origin::Signed(STRANGER.to_vec()), "programs", &renames)

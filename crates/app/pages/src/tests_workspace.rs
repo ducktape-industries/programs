@@ -1,5 +1,5 @@
-//! What pages tells the program filling the hierarchy role: a made page registered for everyone, a
-//! removed page ended, and the pages made before registered a page at a time, then registers_all.
+//! What pages tells the program filling the hierarchy role: a made page registered for everyone, or
+//! filed under its parent for its maker in the same act, a removed page ended, and the pages made before registered a page at a time, then registers_all.
 use ::program::{Env, Error, MockHost, Program};
 use store::PageRequest;
 
@@ -43,10 +43,14 @@ fn send(host: &MockHost, op: Op) -> Result<(), Error> {
 }
 
 fn make(page: PageId) -> Op {
+    make_under(page, None)
+}
+
+fn make_under(page: PageId, parent: Option<PageId>) -> Op {
     Op::CreatePage {
         page,
         place: Place::Shared,
-        parent: None,
+        parent,
         title: format!("page {page}"),
     }
 }
@@ -94,6 +98,23 @@ fn a_made_page_is_registered_for_everyone_and_a_removed_page_ended() {
         addresses: vec!["@ducktape-industries/pages/7".into()],
     };
     assert_eq!(told(&host), [ended]);
+}
+
+#[test]
+fn a_page_made_under_another_is_filed_there_for_its_maker_and_pages_keeps_no_parent() {
+    let host = host();
+    send(&host, make(7)).unwrap();
+    told(&host);
+    send(&host, make_under(9, Some(7))).unwrap();
+    let filed = hierarchy::Op::RegisterMade {
+        address: "@ducktape-industries/pages/9".into(),
+        by: ORTHORY,
+        parent: hierarchy::Parent::Entry("@ducktape-industries/pages/7".into()),
+    };
+    assert_eq!(told(&host), [filed]);
+    let row = crate::state::PAGES.get(&host.exec(env()), &9).unwrap();
+    assert_eq!(row.unwrap().parent, None);
+    assert!(send(&host, make_under(10, Some(8))).is_err(), "no page 8");
 }
 
 #[test]

@@ -119,7 +119,7 @@ fn send_for_comes_only_from_the_program_bound_to_the_ports_role() {
     let unbound = chain.submit(board.clone(), PROGRAM, &send_for("forge", ALICE));
     assert_eq!(code_of(unbound), code::UNAUTHORIZED);
     let other = chain.submit(
-        Origin::Program(egress::PROGRAM.into()),
+        Origin::Program(PARKER.into()),
         PROGRAM,
         &send_for(PORT, ALICE),
     );

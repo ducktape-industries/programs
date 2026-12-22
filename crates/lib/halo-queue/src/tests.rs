@@ -353,7 +353,7 @@ fn an_expiry_while_events_wait_clears_the_stream_and_what_came_early() {
         let early = state::EARLY
             .scan(&ctx, state::EARLY.prefix_of(&1u64))
             .unwrap();
-        (heard(&ctx, 1).unwrap(), early.len())
+        (state::STREAMS.has(&ctx, &1), early.len())
     };
     assert_eq!(kept(&chain), (true, 2));
     chain.at(2 + 3 + 1, 0);

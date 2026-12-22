@@ -14372,14 +14372,6 @@
                 "Booking"
               ],
               [
-                "wake-thread/",
-                "u64"
-              ],
-              [
-                "unclaimed/",
-                "Change"
-              ],
-              [
                 "wait-wake/",
                 "u64"
               ],

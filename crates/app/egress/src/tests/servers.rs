@@ -5,10 +5,7 @@ use super::*;
 fn policed_chain() -> MockChain {
     let mut chain = chain();
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let register = Op::Register {
-        service: SERVICE.into(),
-    };
-    submit(&chain, OWNER, &register).unwrap();
+    registered(&chain);
     chain
 }
 
@@ -74,7 +71,7 @@ fn refusals(chain: &MockChain) -> Vec<String> {
 fn a_registered_service_is_served_by_nobody_until_its_owner_chooses() {
     let chain = policed_chain();
     assert_eq!(chosen(&chain), Some(Servers::Nobody));
-    serve(&chain, ADA, &[SERVICE]).unwrap();
+    runs_egress(&chain, ADA);
     assert!(serving(&chain, SERVICE).is_empty());
     asked(&chain);
     assert_eq!(refusals(&chain), [code::NOT_FOUND]);
@@ -95,8 +92,8 @@ fn a_registered_service_is_served_by_nobody_until_its_owner_chooses() {
 fn an_empty_assign_closes_a_service_and_a_list_serves_its_keys() {
     let chain = policed_chain();
     choose(&chain, Servers::Anyone).unwrap();
-    serve(&chain, ADA, &[SERVICE]).unwrap();
-    serve(&chain, BO, &[SERVICE]).unwrap();
+    runs_egress(&chain, ADA);
+    runs_egress(&chain, BO);
     let assign = |nodes: Vec<Vec<u8>>| Op::Assign {
         service: SERVICE.into(),
         nodes,
@@ -133,7 +130,7 @@ fn a_policy_serves_the_keys_of_the_accounts_it_admits_at_each_election() {
     choose(&chain, Servers::Policy(admitting)).unwrap();
     assert_eq!(chosen(&chain), Some(Servers::Policy(admitting)));
     for key in [ADA, BO, STRANGER] {
-        serve(&chain, key, &[SERVICE]).unwrap();
+        runs_egress(&chain, key);
     }
     assert_eq!(
         serving(&chain, SERVICE),
@@ -178,8 +175,8 @@ fn a_policy_serves_the_keys_of_the_accounts_it_admits_at_each_election() {
     }
     assert_eq!(
         (assigned(&chain, ADA).len(), assigned(&chain, BO).len()),
-        (3, 1),
-        "keys admitted after they served serve with no new Serve"
+        (2, 2),
+        "a node admitted later answers with nothing sent of its own"
     );
     let mut both = vec![ADA.to_vec(), BO.to_vec()];
     both.sort();
@@ -198,8 +195,8 @@ fn a_policy_open_to_anyone_serves_each_key_that_has_an_account() {
         .submit(Origin::Signed(OWNER.to_vec()), ownership::PROGRAM, &open)
         .unwrap();
     choose(&chain, Servers::Policy(abi::decode(&made).unwrap())).unwrap();
-    serve(&chain, STRANGER, &[SERVICE]).unwrap();
-    serve(&chain, BO, &[SERVICE]).unwrap();
+    runs_egress(&chain, STRANGER);
+    runs_egress(&chain, BO);
     assert_eq!(serving(&chain, SERVICE), [BO.to_vec()]);
     for _ in 0..2 {
         asked(&chain);
@@ -213,19 +210,27 @@ fn a_service_from_before_servers_with_no_endpoint_is_served_by_no_one() {
     let chain = policed_chain();
     let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
     crate::state::SERVERS.remove(&ctx, &SERVICE.to_owned());
+    let cleared = Op::Endpoint {
+        service: SERVICE.into(),
+        endpoint: None,
+    };
+    submit(&chain, OWNER, &cleared).unwrap();
     assert_eq!(chosen(&chain), Some(Servers::Nobody));
-    serve(&chain, ADA, &[SERVICE]).unwrap();
+    runs_egress(&chain, ADA);
     assert!(serving(&chain, SERVICE).is_empty());
     asked(&chain);
     assert!(assigned(&chain, ADA).is_empty());
     assert_eq!(refusals(&chain), [code::NOT_FOUND]);
 }
 
-#[test]
-fn a_service_no_one_chose_servers_for_is_served_only_by_keys_placed_with_its_endpoint() {
-    use crate::{Capability, Endpoint};
-    let chain = founded(MockHost::roles());
+fn by_the_vote(chain: &MockChain, op: &Op) {
     let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain.submit(vote, PROGRAM, op).unwrap();
+}
+
+#[test]
+fn a_service_no_one_chose_servers_for_is_answered_by_any_node_with_its_endpoints_grants() {
+    let chain = founded(MockHost::roles());
     let unchosen = |service: &str| {
         let asked = Query::Servers {
             service: service.into(),
@@ -235,44 +240,42 @@ fn a_service_no_one_chose_servers_for_is_served_only_by_keys_placed_with_its_end
         };
         servers
     };
-    serve(&chain, ADA, &[HTTP, RELAY, CROSSPOND]).unwrap();
-    for service in [HTTP, RELAY, CROSSPOND] {
+    runs_egress(&chain, ADA);
+    for service in RESERVED {
         assert_eq!(unchosen(service), Some(Servers::Nobody), "{service}");
         assert!(serving(&chain, service).is_empty(), "{service}");
     }
     ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
     assert_eq!(refusals(&chain), [code::NOT_FOUND]);
-    let wasm = b"\0asm".to_vec();
-    let code = blob_id(HashKind::Sha256, "program", &wasm).unwrap();
-    chain.host(PROGRAM).borrow_mut().blobs.insert(
-        code,
-        Blob {
-            kind: "program".into(),
-            body: wasm,
-        },
-    );
-    let endpoint = Op::Endpoint {
-        service: HTTP.into(),
-        endpoint: Some(Endpoint {
-            code,
-            needs: vec![Capability::Http],
-            base: None,
-        }),
-    };
+    let endpoint = endpoint_needing(&chain, HTTP, vec![Capability::Http]);
     let refused = submit(&chain, OWNER, &endpoint).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    chain.submit(vote, PROGRAM, &endpoint).unwrap();
-    assert_eq!(coded(&chain, code), [HTTP.to_owned()]);
+    by_the_vote(&chain, &endpoint);
     assert_eq!(unchosen(HTTP), Some(Servers::Anyone));
     assert!(
         serving(&chain, HTTP).is_empty(),
-        "a key not placed with the endpoint does not serve it"
+        "a node whose egress lacks the grant does not answer"
     );
-    let placed = [200u8; 32];
-    register_node(&chain, placed);
-    place(&chain, placed, vec![Capability::Http]);
-    serve(&chain, placed, &[HTTP]).unwrap();
-    assert_eq!(serving(&chain, HTTP), [placed.to_vec()]);
+    place(&chain, ADA, vec![Capability::Http]);
+    assert_eq!(serving(&chain, HTTP), [ADA.to_vec()]);
     ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
-    assert_eq!(assigned(&chain, placed).len(), 1);
+    assert_eq!(assigned(&chain, ADA).len(), 1);
+}
+
+#[test]
+fn http_alone_is_answered_without_an_endpoint_and_only_with_the_http_grant() {
+    let chain = founded(MockHost::roles());
+    for service in RESERVED {
+        let open = Op::Servers {
+            service: service.into(),
+            servers: Servers::Anyone,
+        };
+        by_the_vote(&chain, &open);
+    }
+    runs_egress(&chain, ADA);
+    assert!(serving(&chain, HTTP).is_empty());
+    place(&chain, ADA, vec![Capability::Http]);
+    assert_eq!(serving(&chain, HTTP), [ADA.to_vec()]);
+    assert!(serving(&chain, RELAY).is_empty());
+    assert!(serving(&chain, CROSSPOND).is_empty());
 }

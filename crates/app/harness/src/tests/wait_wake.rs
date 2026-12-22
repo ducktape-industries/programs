@@ -142,6 +142,41 @@ fn wake_kept(chain: &MockChain, id: u64, row: Option<Vec<u8>>) {
     }
 }
 
+fn armed_before_marks(chain: &MockChain, id: u64, wait: u64) {
+    let host = chain.host(wake::PROGRAM);
+    let ctx = host.exec(chain.env(wake::PROGRAM));
+    let mut key = b"mark/".to_vec();
+    key.extend(id.to_be_bytes());
+    ctx.delete(key);
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    crate::state::WAKE_WAITS.put(&ctx, &id, &wait);
+}
+
+#[test]
+fn a_wait_armed_before_wakes_took_marks_still_ends_and_still_drops_with_its_wake() {
+    for cancelled in [false, true] {
+        let world = waking();
+        let chain = &world.chain;
+        let thread = world.opened("m1", "wake me at block 20", Some(WINDOW));
+        turn(&world, 3, &[("w1", "wait_for", height(20))]);
+        let wait = waited(chain, thread, "w1");
+        let id = only_wake(chain, world.agent).id;
+        armed_before_marks(chain, id, wait);
+        if cancelled {
+            chain.at(5, 0);
+            world.mention("m2", "cancel the wake itself");
+            let cancel = json!({ "program": wake::PROGRAM, "op": { "cancel": { "id": id } } });
+            turn(&world, 6, &[("c1", "network_call", cancel)]);
+            assert_eq!(wait_row(chain, wait), None, "the wait it backed is gone");
+        }
+        chain.at(21, 0);
+        let over = format!("harness wait-over wait={wait}\nblock 20 has come");
+        let told = wakes(chain, thread);
+        assert_eq!(told.contains(&over), !cancelled, "{told:?}");
+    }
+}
+
 fn cancelled_with(world: &World, kept: impl Fn(&wake::WakeRow) -> Option<Vec<u8>>) -> (u64, u64) {
     let chain = &world.chain;
     let thread = world.opened("m1", "wait, then cancel", Some(WINDOW));

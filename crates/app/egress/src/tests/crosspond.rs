@@ -21,11 +21,12 @@ fn crosspond_is_reserved_and_registered_by_no_one() {
 }
 
 #[test]
-fn a_crosspond_request_is_elected_only_among_the_nodes_serving_crosspond() {
+fn a_crosspond_request_is_elected_only_among_the_nodes_its_list_names() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP, RELAY]).unwrap();
+    only(&chain, CROSSPOND, BO);
+    runs_egress(&chain, ADA);
     ask(&chain, crosspond());
-    serve(&chain, BO, &[CROSSPOND]).unwrap();
+    runs_egress(&chain, BO);
     assert_eq!(serving(&chain, CROSSPOND), [BO.to_vec()]);
     for _ in 0..2 {
         ask(&chain, crosspond());

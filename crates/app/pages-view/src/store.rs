@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages::{BlockEdit, Listed, PageId, Place};
-use view::methods::{Submit, Submitted};
+use view::methods::{BulkStep, Bulked, OpBulk, Submit, Submitted, encode};
 use view::pictures::{picture_in_chunks, read_blob};
 use view::prelude::*;
 
@@ -123,9 +123,19 @@ pub(crate) async fn edit(
     page: PageId,
     tag: u64,
     edits: Vec<BlockEdit>,
+    makes: Vec<pages::Op>,
 ) -> Result<Submitted, Error> {
-    let op = pages::Op::Edit { page, tag, edits };
-    host.ask::<Submit<pages::Pages>>(op).await
+    let edit = pages::Op::Edit { page, tag, edits };
+    if makes.is_empty() {
+        return host.ask::<Submit<pages::Pages>>(edit).await;
+    }
+    let steps = makes.iter().chain([&edit]).map(|op| BulkStep {
+        target: pages::PROGRAM.to_owned(),
+        body: encode(op),
+        fills: Vec::new(),
+    });
+    let steps = steps.collect();
+    host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
 }
 
 pub(crate) async fn random(host: Host) -> Result<u64, Error> {

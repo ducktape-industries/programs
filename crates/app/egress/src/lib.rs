@@ -11,10 +11,7 @@ pub use abi::role::halo::Capability;
 pub use egress_contract::*;
 pub use identity_contract::AccountNumber;
 pub use program::Egress;
-pub use rules::{
-    Placed, placed_assigned, placed_endpoint, placed_endpoints, placed_follow, placed_served,
-    service_key,
-};
+pub use rules::{Placed, placed_assigned, placed_endpoint, placed_follow, service_key};
 pub use store::{PageRequest, PageResponse};
 
 // The table of the services egress claims, for what reads its owned kinds.
@@ -22,30 +19,6 @@ pub mod tables {
     pub use crate::state::SERVICES;
 }
 
-pub const BOX: &str = "box-";
-
-pub fn box_service(key: &[u8]) -> String {
-    format!("{BOX}{}", abi::hex(key))
-}
-
-pub fn box_key(service: &str) -> Option<Vec<u8>> {
-    let hex = service.strip_prefix(BOX)?.as_bytes();
-    if hex.len() != 64 {
-        return None;
-    }
-    let nibble = |byte: u8| match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        _ => None,
-    };
-    hex.chunks(2)
-        .map(|pair| Some(nibble(pair[0])? << 4 | nibble(pair[1])?))
-        .collect()
-}
-
-pub fn names_a_key(service: &str) -> bool {
-    box_key(service).is_some()
-}
 pub const EXPIRED: &str = halo_queue::EXPIRED;
 pub const STREAM_CUT: &str = halo_queue::CUT;
 
@@ -59,7 +32,6 @@ fn served_by(servers: &Servers) -> String {
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
-    let names = |names: &[String]| Value::List(names.iter().map(Value::text).collect());
     let (title, fields) = match op {
         Op::Register { service } => (format!("Register service {service}"), Vec::new()),
         Op::Assign { service, nodes } => (
@@ -70,12 +42,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Choose who serves service {service}"),
             vec![field("servers", Value::text(served_by(servers)))],
         ),
-        Op::Serve { services } if services.is_empty() => ("Stop serving".to_owned(), Vec::new()),
-        Op::Serve { services } => ("Serve".to_owned(), vec![field("services", names(services))]),
         Op::Endpoint {
             service,
             endpoint: None,
-        } => (format!("Forward service {service}"), Vec::new()),
+        } => (format!("Clear service {service}'s endpoint"), Vec::new()),
         Op::Endpoint {
             service,
             endpoint: Some(endpoint),
@@ -133,7 +103,6 @@ pub fn describe(op: &Op) -> describe::Description {
             let field = match answer {
                 Answer::Output(output) => field("output", Value::count(output.len() as u64)),
                 Answer::Failed(reason) => field("failed", Value::text(reason)),
-                Answer::Declined(reason) => field("declined", Value::text(reason)),
             };
             (format!("Answer request {id}"), vec![field])
         }
@@ -201,7 +170,7 @@ fn op_variants_follow_the_roles_order() {
         [
             "Register",
             "Assign",
-            "Serve",
+            "-",
             "Request",
             "Answer",
             "Events",
@@ -214,4 +183,16 @@ fn op_variants_follow_the_roles_order() {
             "RequestInjecting"
         ]
     );
+}
+
+#[test]
+fn a_retired_ops_or_answers_tag_is_refused() {
+    let serve = (2u8, vec!["pods".to_owned()]);
+    assert!(abi::decode::<Op>(&abi::encode(&serve)).is_err());
+    let declined = (2u8, "not mine".to_owned());
+    assert!(abi::decode::<Answer>(&abi::encode(&declined)).is_err());
+    let node = (1u8, vec![7u8; 32]);
+    let nodes = (3u8, PageRequest::first(1));
+    assert!(abi::decode::<Query>(&abi::encode(&node)).is_err());
+    assert!(abi::decode::<Query>(&abi::encode(&nodes)).is_err());
 }

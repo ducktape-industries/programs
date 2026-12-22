@@ -6,18 +6,26 @@ use view::methods::{ChainHeads, Head, Held, HeldEnd, OpHeld};
 
 use super::*;
 
-const PLANS: PageId = 3;
-const NOTES: PageId = 4;
+pub(super) const PLANS: PageId = 3;
+pub(super) const NOTES: PageId = 4;
 const TITLE_FIELD: &str = "pages-block-0";
-type Send = Submit<pages::Pages>;
+pub(super) const CHAIN: &str = "dognet#b5b6ea90";
+pub(super) type Send = Submit<pages::Pages>;
 
 /// A page as the chain holds it: its blocks, the title first, and what landed on it.
-struct Written {
-    blocks: Vec<PageBlock>,
+pub(super) struct Written {
+    pub(super) blocks: Vec<PageBlock>,
     feed: Vec<Event>,
 }
 
 impl Written {
+    fn blank() -> Self {
+        Written {
+            blocks: vec![title()],
+            feed: Vec::new(),
+        }
+    }
+
     fn take(&mut self, by: u64, edit: BlockEdit) -> Change {
         match edit {
             BlockEdit::EditText { block, edits, .. } => {
@@ -58,17 +66,13 @@ impl Written {
 
 /// Two pages the pages program would keep, each edit it applies told on its page's feed.
 #[derive(Clone)]
-struct Chain(Rc<RefCell<BTreeMap<PageId, Written>>>);
+pub(super) struct Chain(pub(super) Rc<RefCell<BTreeMap<PageId, Written>>>);
 
 impl Chain {
     fn new(host: &view::testing::FakeHost) -> Self {
-        let blank = || Written {
-            blocks: vec![title()],
-            feed: Vec::new(),
-        };
         let chain = Chain(Rc::new(RefCell::new(BTreeMap::from([
-            (PLANS, blank()),
-            (NOTES, blank()),
+            (PLANS, Written::blank()),
+            (NOTES, Written::blank()),
         ]))));
         chain.answers(host);
         chain
@@ -91,8 +95,8 @@ impl Chain {
         let pages = self.0.borrow();
         let written = |page| pages.get(&page).expect("a page of this test");
         Ok(match query {
-            Query::Page { page } => Reply::Page(Some(pages::Page {
-                seq: written(page).feed.len() as u64,
+            Query::Page { page } => Reply::Page(pages.get(&page).map(|held| pages::Page {
+                seq: held.feed.len() as u64,
                 ..made_page(page)
             })),
             Query::Blocks { page, .. } => Reply::Blocks(answered(written(page).blocks.clone())),
@@ -108,8 +112,11 @@ impl Chain {
         })
     }
 
-    fn carry(&self, by: u64, op: pages::Op) -> Submitted {
-        if let pages::Op::Edit { page, tag, edits } = op {
+    pub(super) fn carry(&self, by: u64, op: pages::Op) -> Submitted {
+        if let pages::Op::CreatePage { page, .. } = op {
+            let made = self.0.borrow_mut().insert(page, Written::blank());
+            assert!(made.is_none(), "page {page} is made once");
+        } else if let pages::Op::Edit { page, tag, edits } = op {
             let mut pages = self.0.borrow_mut();
             let written = pages.get_mut(&page).expect("a page of this test");
             let changes = edits.into_iter().map(|edit| written.take(by, edit));
@@ -130,7 +137,7 @@ impl Chain {
         }
     }
 
-    fn takes_edits_of(&self, host: &view::testing::FakeHost, by: u64) {
+    pub(super) fn takes_edits_of(&self, host: &view::testing::FakeHost, by: u64) {
         let chain = self.clone();
         host.handle::<Send>(move |op| Ok(chain.carry(by, op)));
     }
@@ -149,16 +156,17 @@ fn quiet(host: &view::testing::FakeHost) {
     host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
 }
 
-fn seated(account: u64) -> Session {
+pub(super) fn seated(account: u64) -> Session {
     Session {
         connected: true,
+        chain_id: CHAIN.to_owned(),
         account: Some(account),
         ..Session::default()
     }
 }
 
 /// Plans open for account 15, with no edit of it answered yet.
-fn at_plans() -> (TestAppContext, Entity<Pages>, Chain) {
+pub(super) fn at_plans() -> (TestAppContext, Entity<Pages>, Chain) {
     let mut cx = TestAppContext::new();
     let host = cx.host();
     quiet(&host);
@@ -172,13 +180,13 @@ fn at_plans() -> (TestAppContext, Entity<Pages>, Chain) {
     (cx, pages, chain)
 }
 
-fn goes_to(cx: &mut TestAppContext, pages: &Entity<Pages>, page: PageId) {
+pub(super) fn goes_to(cx: &mut TestAppContext, pages: &Entity<Pages>, page: PageId) {
     cx.update(pages, |view, _, cx| view.open(page, cx));
     cx.run_until_parked();
     assert_eq!(shown(cx, pages).1, Some(page));
 }
 
-fn types(cx: &mut TestAppContext, words: &str) {
+pub(super) fn types(cx: &mut TestAppContext, words: &str) {
     cx.simulate_input(TITLE_FIELD, words);
     cx.run_until_parked();
 }

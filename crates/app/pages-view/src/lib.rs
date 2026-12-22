@@ -23,6 +23,7 @@ mod pointer;
 mod search;
 mod sections;
 mod store;
+mod sub_page;
 mod sync;
 mod tree;
 mod ui;
@@ -125,6 +126,8 @@ pub struct Pages {
     pub(crate) doc: Option<Doc>,
     #[serde(default, with = "unsent::kept_left")]
     pub(crate) left: unsent::Left,
+    #[serde(default)]
+    pub(crate) unmade: sub_page::Unmade,
     #[serde(skip)]
     pub(crate) outbox: Option<Task<()>>,
     #[serde(skip)]
@@ -236,6 +239,7 @@ impl Default for Pages {
             hits: Default::default(),
             doc: None,
             left: BTreeMap::new(),
+            unmade: BTreeSet::new(),
             outbox: None,
             heads: None,
             reading: None,

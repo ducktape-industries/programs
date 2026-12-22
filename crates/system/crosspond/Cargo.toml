@@ -10,7 +10,6 @@ light = ["dep:approvals", "dep:commonware-codec", "dep:halo-contract", "dep:stat
 [dependencies]
 approvals = { path = "../../app/approvals", optional = true }
 halo-contract = { path = "../halo/contract", optional = true }
-egress-contract = { path = "../../app/egress/contract" }
 crosspond-contract = { path = "contract" }
 valset-contract = { path = "../valset/contract" }
 identity-contract = { path = "../identity/contract" }
@@ -34,7 +33,6 @@ commonware-runtime = { workspace = true }
 commonware-storage = { workspace = true, features = ["std"] }
 commonware-utils = { workspace = true, features = ["std"] }
 consensus = { workspace = true }
-egress = { path = "../../app/egress" }
 identity = { path = "../identity" }
 keyscheme = { workspace = true }
 light = { workspace = true }

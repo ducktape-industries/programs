@@ -130,7 +130,7 @@ pub enum Query {
     Pending { node: Vec<u8>, page: PageRequest },
     #[tool_query(description = "An ask still open, or null.", example = crate::examples::request)]
     Request { id: u64 },
-    #[tool_query(description = "Every ranker of the pool, by name: its node, url, model, the account that added it and whether it waits for its node, is ready or failed; a page at a time.", example = crate::examples::pool)]
+    #[tool_query(description = "Every ranker of the pool, by name: its node, url, model, the account that added it and whether it waits for its node, is ready or failed; one whose node rank is placed on no longer reads failed, and as its node last said it once rank is placed there again; a page at a time.", example = crate::examples::pool)]
     Pool { page: PageRequest } = 4,
     #[tool_query(description = "The rankers one node holds, as Pool says them, a page at a time.", example = crate::examples::node)]
     Node { node: Vec<u8>, page: PageRequest },

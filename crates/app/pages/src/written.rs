@@ -1,8 +1,8 @@
 //! What a block of pages wrote of what a reader holds, each read again alone: the pages whose row,
-//! title, removal or spot it wrote (SpotsOf), and the blocks of a page whose editor it wrote.
+//! title or removal it wrote (PagesOf), and the blocks of a page whose editor it wrote.
 use std::collections::BTreeSet;
 
-use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED, SPOT};
+use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED};
 use crate::{BlockId, PageId, TITLE};
 
 pub fn pages(keys: &[Vec<u8>]) -> BTreeSet<PageId> {
@@ -10,7 +10,6 @@ pub fn pages(keys: &[Vec<u8>]) -> BTreeSet<PageId> {
     for key in keys {
         written.extend(PAGES.key_of(key).ok());
         written.extend(REMOVED.key_of(key).ok());
-        written.extend(SPOT.key_of(key).ok());
         let title = BLOCKS.key_of(key).ok().filter(|(_, block)| *block == TITLE);
         written.extend(title.map(|(page, _)| page));
     }

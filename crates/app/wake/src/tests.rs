@@ -406,12 +406,6 @@ fn world() -> World {
     for op in [register, assign] {
         chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
     }
-    let serve = Egress::Serve {
-        services: vec!["pods".into()],
-    };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
     chain
         .submit(signed(ADA), chat::PROGRAM, &chat::Op::Discuss)
         .unwrap();
@@ -715,7 +709,11 @@ fn only_its_account_cancels_a_wake_and_a_cancelled_height_ends_nothing() {
     world.act(ADA, &Op::Cancel { id }).unwrap();
     assert_eq!(world.row(id), None, "a cancelled wake is gone");
     world.to(9);
-    assert!(world.told(world.ada).is_empty());
+    assert_eq!(
+        world.told(world.ada),
+        [format!("Wake {id} was cancelled.")],
+        "told it is gone, never that it ended"
+    );
     let gone = world.act(ADA, &Op::Cancel { id }).unwrap_err();
     assert_eq!(gone.code, code::NOT_FOUND);
     let asked = Query::Wakes {
@@ -1731,6 +1729,7 @@ fn a_path_changed_since_it_was_read_ends_its_wake_at_once() {
     };
     let told = [
         says(ended, "/shared/log changed", made, "configure"),
+        format!("Wake {waiting} was cancelled."),
         says(gone, "/shared/tree/leaf was removed", removed, "tidy"),
     ];
     assert_eq!(world.told(world.ada), told);
@@ -1849,4 +1848,172 @@ fn a_check_that_has_ended_is_refused_and_one_still_running_is_armed() {
         context: None,
     };
     assert!(world.wake_on(ADA, elsewhere).is_err());
+}
+
+fn marked(world: &World, id: u64) -> Option<Marked> {
+    let Reply::Marked(marked) = world.chain.query(PROGRAM, &Query::Marked { id }).unwrap() else {
+        panic!("Marked answers Marked")
+    };
+    marked
+}
+
+const EAR: &str = "ear";
+
+type Heard = Vec<(String, Option<Marked>)>;
+
+const HEARD: Item<Heard> = Item::new("heard");
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Hear {
+    Register,
+    Told(Box<notifications_contract::Change>),
+    Send(AccountNumber, Box<Op>),
+}
+
+struct Ear;
+
+impl Program for Ear {
+    const NAME: &'static str = EAR;
+    type Op = Hear;
+    type Query = ();
+    type Reply = Heard;
+
+    fn execute(ctx: &ExecCtx, op: Hear) -> Result<(), Error> {
+        match op {
+            Hear::Register => {
+                let register = attribution::Op::Register { deliver: vec![1] };
+                ctx.emit(attribution::PROGRAM, &register, ::program::Reply::None);
+            }
+            Hear::Told(change) => {
+                let id = change.source.object.id().parse().unwrap();
+                let Reply::Marked(marked) = ctx.query(PROGRAM, &Query::Marked { id })? else {
+                    panic!("Marked answers Marked")
+                };
+                let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+                heard.push((String::from_utf8(change.detail).unwrap(), marked));
+                HEARD.put(ctx, &heard);
+            }
+            Hear::Send(agent, op) => {
+                ctx.emit_as(agent, PROGRAM, &op, ::program::Reply::None);
+            }
+        }
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Heard, Error> {
+        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+#[test]
+fn whoever_hears_an_end_or_a_cancel_can_ask_whom_the_wake_was_for() {
+    let mut world = world();
+    world.chain.seat::<Ear>(EAR);
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: EAR.into(),
+    };
+    let register = abi::kernel::Ask::Identity(register);
+    world.chain.kernel(identity::PROGRAM, register).unwrap();
+    let create = identity::Op::CreateAgent {
+        name: "Scout".into(),
+    };
+    let made = world.chain.submit(signed(ADA), identity::PROGRAM, &create);
+    let agent: AccountNumber = abi::decode(&made.unwrap()).unwrap();
+    let script = identity::Op::SetScript {
+        account: agent,
+        script: Some(identity::Script {
+            calls: EAR.into(),
+            config: "/scout.md".into(),
+        }),
+    };
+    let scripted = world.chain.submit(signed(ADA), identity::PROGRAM, &script);
+    scripted.unwrap();
+    let ear = |world: &World, op: Hear| world.chain.submit(signed(ADA), EAR, &op).unwrap();
+    ear(&world, Hear::Register);
+    let armed_for = Marked {
+        listener: Some(3),
+        mark: Some(b"the release".to_vec()),
+    };
+    for height in [3, 9] {
+        let arm = Op::WakeMarked {
+            listener: armed_for.listener,
+            mark: armed_for.mark.clone(),
+            event: WaitFor::Height { height },
+            seen: None,
+        };
+        ear(&world, Hear::Send(agent, Box::new(arm)));
+    }
+    world.notes();
+    let commit = "a1".repeat(20);
+    world.push("main", &commit);
+    let moved = Op::WakeMarked {
+        listener: armed_for.listener,
+        mark: armed_for.mark.clone(),
+        event: WaitFor::Ref {
+            repo: "notes".into(),
+            reference: "main".into(),
+        },
+        seen: Some(Seen::Ref { commit: None }),
+    };
+    ear(&world, Hear::Send(agent, Box::new(moved)));
+    world.to(4);
+    let cancel = Box::new(Op::Cancel { id: 2 });
+    ear(&world, Hear::Send(agent, cancel));
+    let heard: Heard = world.chain.query(EAR, &()).unwrap();
+    let at_once = format!(
+        "Wake 3 is over: refs/heads/main in notes was made at {commit} before it was armed."
+    );
+    let over = "Wake 1 is over: block 3 has come.".to_owned();
+    let cancelled = "Wake 2 was cancelled.".to_owned();
+    let expected = [
+        (at_once, Some(armed_for.clone())),
+        (over, Some(armed_for.clone())),
+        (cancelled, Some(armed_for)),
+    ];
+    assert_eq!(heard, expected);
+    assert_eq!(
+        marked(&world, 2),
+        None,
+        "once told, a cancelled wake is gone"
+    );
+}
+
+#[test]
+fn a_wake_answers_whom_it_was_armed_for_before_and_after_it_ends_and_a_cancelled_one_is_told_gone()
+{
+    let mut world = world();
+    let armed_for = Marked {
+        listener: Some(3),
+        mark: Some(b"chat/room/5".to_vec()),
+    };
+    let arm = |height| Op::WakeMarked {
+        listener: armed_for.listener,
+        mark: armed_for.mark.clone(),
+        event: WaitFor::Height { height },
+        seen: None,
+    };
+    let ended: u64 = abi::decode(&world.act(ADA, &arm(3)).unwrap()).unwrap();
+    let cancelled: u64 = abi::decode(&world.act(ADA, &arm(9)).unwrap()).unwrap();
+    assert_eq!(marked(&world, ended), Some(armed_for.clone()));
+    world.to(4);
+    assert!(world.row(ended).unwrap().ended.is_some());
+    assert_eq!(marked(&world, ended), Some(armed_for.clone()));
+
+    world.act(ADA, &Op::Cancel { id: cancelled }).unwrap();
+    assert_eq!(marked(&world, cancelled), None);
+    let ada = world.ada;
+    let told = world.told(ada);
+    assert_eq!(
+        told,
+        [
+            format!("Wake {ended} is over: block 3 has come."),
+            format!("Wake {cancelled} was cancelled."),
+        ]
+    );
+    let unnamed = world.wake_on(ADA, WaitFor::Height { height: 12 }).unwrap();
+    let nobody = Marked {
+        listener: None,
+        mark: None,
+    };
+    assert_eq!(marked(&world, unnamed), Some(nobody));
 }

@@ -912,9 +912,8 @@ stream ended. Request expiry uses the exported `egress::EXPIRED`
 (`queue_expired`) error code, and `EndStream::Cut` uses
 `egress::STREAM_CUT` (`queue_stream_cut`). `Answer::Failed` keeps
 `wrong_state`, so callers can distinguish a service failure from expiry or a
-cut without parsing prose. A node that does not serve the service answers
-`Answer::Declined`, and egress hands the request to the next node serving it;
-the caller hears only the final answer. HTTP error statuses remain HTTP responses.
+cut without parsing prose. A service no node can answer is refused at once.
+HTTP error statuses remain HTTP responses.
 
 **A read off the block path.** A query whose cost grows with what it reads
 (a grep over a tree, a whole file) is asked of the kernel instead of run in

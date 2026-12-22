@@ -5,22 +5,7 @@ fn the_shared_catalog_tool_reads_offers_before_any_workspace_is_running() {
     let world = world();
     let chain = &world.chain;
     let name = "app-catalog";
-    let register = egress::Op::Register {
-        service: name.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: name.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), name.into()],
-    };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
+    answered_by_the_node(chain, name);
     let tool = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../sdk/founding-procedure/src/procedure/app_catalog.toml"

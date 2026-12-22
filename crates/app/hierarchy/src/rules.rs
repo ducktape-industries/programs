@@ -19,7 +19,10 @@ use crate::{
 };
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
-    let account = ctx.sender_account()?;
+    of_this_network(ctx.sender_account()?)
+}
+
+fn of_this_network(account: AccountNumber) -> Result<AccountNumber, Error> {
     let of_a_linked_network = account & abi::FOREIGN != 0;
     if of_a_linked_network {
         return Err(unauthorized(
@@ -350,9 +353,17 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
 }
 
 fn refusal(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Result<Option<Error>, Error> {
-    if let Some(refused) = unplaceable(ctx, &filing.address)? {
-        return Ok(Some(refused));
+    match unplaceable(ctx, &filing.address)? {
+        Some(refused) => Ok(Some(refused)),
+        None => refusal_there(ctx, by, filing),
     }
+}
+
+fn refusal_there(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    filing: &Filing,
+) -> Result<Option<Error>, Error> {
     if let Err(refused) = keep::filing(ctx, by, filing) {
         return Ok(Some(refused));
     }
@@ -380,6 +391,22 @@ fn file_one(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Err
         return Err(refused);
     }
     put_in_place(ctx, by, filing)
+}
+
+pub(crate) fn file_as_it_is_made(
+    ctx: &ExecCtx,
+    by: AccountNumber,
+    filing: &Filing,
+    register: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    if let Some(refused) = refusal_there(ctx, by, filing)? {
+        return Err(refused);
+    }
+    register()?;
+    match of_this_network(by) {
+        Ok(by) => put_in_place(ctx, by, filing),
+        Err(_) => Ok(()),
+    }
 }
 
 pub(crate) fn file_where_it_may(ctx: &ExecCtx, filing: &Filing) -> Result<(), Error> {

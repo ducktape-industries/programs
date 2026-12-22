@@ -24,7 +24,7 @@ and the word index by place first).
   (`order::between`), so placing a block writes its own row, never a list in its parent.
 - `log/` — the splices that made each block revision, for carrying an older edit over them.
 - `feed/` — each op's changes as they landed, by seq, with the op's `tag`: what a follower applies.
-- `placed/` — each place's pages, listed in one paged read (each page names its parent).
+- `placed/` — each place's pages, listed in one paged read.
 - `shape/` — block shapes by hash, each written once and shared by every run and version.
 - `run/` — each run by number: its author, the seq and height it opened at, whether it is open,
   and each block's shape before and after it.
@@ -45,10 +45,6 @@ and the word index by place first).
   (with the blocks under it) adds and drops only the words that changed. Words are cut by
   `crates/lib/words`, as chat's search cuts them. A removed page keeps its rows and search leaves
   it out.
-- `tree/`, `spot/` — each place's pages by the page they are under and their position among its
-  pages (a byte key between their neighbours', as in `order/`), and each page's position.
-  `CreatePage` puts a page last among its siblings and `MovePage` rewrites the moved page's rows
-  alone: the pages under it keep theirs.
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
   shapes' hashes.
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
@@ -126,11 +122,15 @@ this one.
 ## Ops: who may call each
 
 - `CreatePage { page, place, parent, title }` — any account into `Shared`; into `Home(a)`, only
-  account `a`. The id is the caller's; a taken one is refused. A `parent` is kept in pages' own
-  rows for the readers of `Tree` alone: which page sits under which is the workspace's
-  (`ducktape-industries/hierarchy`), which files a sub-page under the page it belongs to. The new
-  page is registered for everyone with the program filling the hierarchy role
-  (`crates/app/hierarchy/README.md`), so it is Ungrouped until someone files it.
+  account `a`. The id is the caller's; a taken one is refused. With a `parent`, a live
+  page of the same place, the page is filed last under that page's entry in the workspace for its
+  maker, in the same act (hierarchy's `register_made`, `crates/app/hierarchy/README.md`), so one
+  made under a page of its maker's Personal Workspace is the maker's alone from its first moment,
+  and where the workspace refuses that filing nothing is made. With none, or made by an account of a
+  linked network, which files nothing here, it is registered for
+  everyone and is Ungrouped until someone files it. **Which page sits under which is the
+  workspace's alone:** pages keeps no copy, so the two can't come apart; a `Page`'s `parent` field
+  is retired and null, `where` and `trails` there say where a page sits, and `file` moves it.
 - `Edit { page, tag, edits }` — any account on a `Shared` page; on a `Home(a)` page, only `a`. The
   edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
   `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). An `Embed { link, show }` block
@@ -159,9 +159,8 @@ this one.
   page's seq is refused.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
   `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else. A
-  `removed` row with no `alone/` row (every removal before removals took their page alone, and any
-  a build from before makes) still hides each page under it in pages' parent rows, read as it was
-  when it was written, so such a page reads as removed and is neither edited nor moved; the page alone leaves `Placed` and `Behind` (the pages the
+  removal from before removals took their page alone also hid each page under it, and still does by the
+  `parent` those pages' rows were left with, which no answer names. The page alone leaves `Placed` and `Behind` (the pages the
   workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
   refused, conversations is told to read the page's access again,
   which closes its conversation to posts, and the program filling the hierarchy role is told it
@@ -173,15 +172,6 @@ this one.
   its blocks with the seq of the run's latest edit and its author's `author/` row unless that one
   is later; a block's row an edit wrote is left as it is. Answers the cursor for `list.after`,
   null once the walk is done.
-- `MovePage { page, parent, after }` — whoever may edit the page. Puts it under `parent` (null:
-  its place's top), right after `after` (null: first), and writes its new parent in `page/`; the
-  pages under it go with it. Refused when the parent lives in another place or is the page or a
-  page under it, and when `after` is not another page under that parent. The parent is read by
-  `Tree` alone: which page sits under which is the workspace's. Links to the page in
-  other pages' blocks stay as they are.
-- `IndexTree { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and puts each
-  page with no `spot/` row last among its siblings, so the pages made before the tree keep their
-  id order. Answers the cursor for `list.after`, null once the walk is done.
 - `IndexWords { list }` — anyone. Walks `block/` in page and block order, `list.limit` a call,
   and writes each block's words into `title-word/` or `word/` as its text stands now, so an edit
   between calls or a second walk leaves the index as the edits would have. It indexes the pages
@@ -241,11 +231,11 @@ changed by that workspace's owner alone. pages asks the program filling the hier
 for the page's address each time, keeps no copy of the answer, and decides at its one boundary,
 `crates/app/pages/src/kept.rs`, which every op and query passes:
 
-- every op that writes a page (`Edit`, `Freeze`, `Seen`, `RemovePage`, `MovePage` and the page it
-  moves under, `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else;
+- every op that writes a page (`Edit`, `Freeze`, `Seen`, `RemovePage`,
+  `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else;
 - every query naming a page is refused to any reader but its owner and the chain, read for the
-  account its key acts or reads as (identity-contract `Reading`); every listing (`Placed`, `Tree`,
-  `PagesOf`, `Spots`, `SpotsOf`, `Search`, `Behind`) leaves it out, and `LinkPreviews`, `Label` and
+  account its key acts or reads as (identity-contract `Reading`); every listing (`Placed`,
+  `PagesOf`, `Search`, `Behind`) leaves it out, and `LinkPreviews`, `Label` and
   `PartLabel` answer no title for it;
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
   owner alone, so its conversation is the owner's alone; the workspace's `Kept` has pages retell
@@ -266,19 +256,10 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 
 - `Page { page }`, `Blocks { page, list }` (a page of block rows), `Since { page, after, limit }`
   (feed events after a seq, or `Behind`), `Placed { place, list }` (a place's pages, each with
-  its parent and title; a removed page is left out, so a page of answers may hold
-  fewer than its limit and still go on). `Tree { place, list }` (the same pages in tree order: grouped by the page they are under, and
-  under each in the order they stand). `Page` answers null for a removed page.
-- `Spots { place, list }` (the same pages in tree order, each with its spot among its siblings,
-  `Spot { listed, pos }`) and `SpotsOf { place, pages, list }` (the pages given that stand in the
-  place's tree, in the order asked; one removed, in another place, not yet
-  placed or missing is left out). A reader holds a place's spots once and then reads only the
-  pages a block wrote, which `written::pages(keys)` names: a page whose row, removal, spot or
-  title the block wrote. A page comes into a place's tree only by being made or by `IndexTree`,
-  and both write its spot, so those pages are all a reader reads. `tables` names the rows these
-  read.
+  its title; a removed page is left out, so a page of answers may hold fewer than its limit and
+  still go on). `Page` answers null for a removed page.
 - `PagesOf { place, pages, list }` (the live pages given that stand in a place, in the order
-  asked, each with its parent and title; one removed, in another place or missing is left out):
+  asked, each with its title; one removed, in another place or missing is left out):
   what a reader holding `Placed` reads for the pages a block wrote.
 - `Search { place, text, list }` (the pages of a place holding every whitespace-separated term of
   `text`: first those whose title holds them, `in_title`, then those with a block that holds them
@@ -347,6 +328,10 @@ left. One edit is out at a time and what was typed after it goes next. An edit's
 the feed, so one the view never heard the end of is looked for there before it is sent again.
 Refused, the words stay in the page with the reason, and a reader who has left is told on whatever
 is open. A page that is only read sends nothing.
+
+A sub-page picked in a page is linked there at once and made by the edit that first saves the link:
+the `CreatePage` and the `Edit` go as one `op.bulk` (`src/sub_page.rs`). Both are kept or neither,
+a refusal is the edit's, and a link taken out before it was saved makes no page.
 
 ## What its view reads again
 

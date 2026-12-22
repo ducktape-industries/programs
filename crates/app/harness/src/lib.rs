@@ -150,7 +150,7 @@ mod op {
         #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise its manager, for a program agent a member of the owners group SetOwners names, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
         Close { thread: u64 },
         #[tool_op(
-            description = "From attribution only (and harness itself for one it held back): a change about an agent, such as a mention, a direct message or a reply in its thread, which reaches its conversation when the agent's list allows the author."
+            description = "From attribution only: a change about an agent, such as a mention, a direct message or a reply in its thread, which reaches its conversation when the agent's list allows the author."
         )]
         Attributed(Box<Change>),
         #[tool_op(
@@ -1611,14 +1611,14 @@ pub enum Query {
     #[tool_query(description = "One booked run by entry, and what it did once it ran, or null.", example = examples::booking)]
     Booking { entry: u64 },
     #[ask(Reply::Waits(PageResponse<WaitRow>))]
-    #[reads(state::WAITING, state::WAITS)]
+    #[reads(state::WAITING, state::WAITS, state::ARMED)]
     #[tool_query(description = "An agent's waits, open and ended.", example = examples::waits)]
     Waits {
         agent: AccountNumber,
         page: PageRequest,
     } = 22,
     #[ask(Reply::Wait(Option<WaitRow>))]
-    #[reads(state::WAITS)]
+    #[reads(state::WAITS, state::ARMED)]
     #[tool_query(description = "One wait by id and how it ended, or null.", example = examples::wait)]
     Wait { wait: u64 } = 23,
     #[ask(Reply::Waits(PageResponse<WaitRow>))]

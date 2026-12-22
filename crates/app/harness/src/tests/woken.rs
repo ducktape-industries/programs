@@ -1,6 +1,6 @@
-//! A wake's end, heard: the conversation whose turn armed a wake hears it is over and turns at
-//! once; one closed since is told it was not delivered, and a wake harness never saw armed (a
-//! booked run's) reaches the canonical conversation.
+//! A wake's end, heard: the conversation its listener names hears it is over and turns at once; one
+//! closed since is told it was not delivered, and a wake that names none of the agent's own
+//! conversations reaches the canonical one.
 use ::program::schema::interface;
 use programs::Programs;
 
@@ -76,6 +76,10 @@ fn wake_on(height: u64) -> Value {
     json!({ "wake_on": { "event": { "height": { "height": height } } } })
 }
 
+fn wake_for(listener: u64, event: Value) -> Value {
+    json!({ "wake_listener": { "listener": listener, "event": event } })
+}
+
 fn told(chain: &MockChain, thread: u64) -> Vec<Body> {
     frames(chain, thread)
         .into_iter()
@@ -87,7 +91,8 @@ fn told(chain: &MockChain, thread: u64) -> Vec<Body> {
 fn armed_in_bound(world: &World) -> (u64, u64) {
     let first = canonical(world);
     let thread = bound(world);
-    let call = json!({ "program": wake::PROGRAM, "op": wake_on(10) });
+    let at_ten = wake_for(thread, json!({ "height": { "height": 10 } }));
+    let call = json!({ "program": wake::PROGRAM, "op": at_ten });
     super::schedule::turn(world, 4, &[("w1", "network_call", call)]);
     let armed = super::schedule::answered(&world.chain, thread, "w1");
     assert_eq!(armed, json!({ "ok": true, "returned": 1 }));
@@ -101,7 +106,7 @@ fn armed_in_bound(world: &World) -> (u64, u64) {
 }
 
 #[test]
-fn the_conversation_whose_turn_armed_a_wake_hears_it_end_and_turns_at_once() {
+fn the_conversation_a_wakes_listener_names_hears_it_end_and_turns_at_once() {
     let world = waking();
     let chain = &world.chain;
     let (first, thread) = armed_in_bound(&world);
@@ -155,7 +160,7 @@ fn a_wake_that_ends_after_its_conversation_closed_is_left_there_as_not_delivered
 }
 
 #[test]
-fn a_wake_harness_never_saw_armed_reaches_the_canonical_conversation() {
+fn a_wake_that_names_no_listener_reaches_the_canonical_conversation() {
     let world = waking();
     let chain = &world.chain;
     let first = canonical(&world);
@@ -195,14 +200,13 @@ fn a_wake_harness_never_saw_armed_reaches_the_canonical_conversation() {
 }
 
 #[test]
-fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_conversation_that_armed_it()
- {
+fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_its_listener() {
     let world = waking();
     let chain = &world.chain;
     let first = canonical(&world);
     let thread = bound(&world);
-    let clear =
-        json!({ "wake_on": { "event": { "clear": { "channel_id": "ops", "thread": null } } } });
+    let clear = json!({ "clear": { "channel_id": "ops", "thread": null } });
+    let clear = wake_for(thread, clear);
     let call = json!({ "program": wake::PROGRAM, "op": clear });
     super::schedule::turn(&world, 4, &[("w1", "network_call", call)]);
     let armed = super::schedule::answered(chain, thread, "w1");
@@ -229,68 +233,32 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
     assert_eq!(request.delivery, deliver);
     let asked = provider_body(chain, &request)["messages"].to_string();
     let reads_it = asked.contains("harness wake-over wake=1\\n#ops is clear");
-    assert!(
-        reads_it && !asked.contains(Body::RECEIPT),
-        "the bound conversation reads it with its call's result: {asked}"
-    );
-    model_says(chain, says("Armed."), "end_turn");
-    assert!(called(chain).is_empty());
+    assert!(reads_it, "the bound conversation reads it at once: {asked}");
 }
 
 #[test]
-fn a_wake_end_held_while_a_wake_on_was_in_flight_reaches_the_canonical_conversation_when_that_one_is_refused()
- {
+fn a_wake_whose_listener_is_another_agents_conversation_reaches_its_own_agents_canonical_one() {
     let world = waking();
     let chain = &world.chain;
     let first = canonical(&world);
     let thread = bound(&world);
-    let run = json!({ "height": 7, "program": wake::PROGRAM, "op": wake_on(10) });
-    super::schedule::turn(&world, 4, &[("b1", "schedule_run", run)]);
-    chain.at(6, 0);
-    model_says(chain, says("Booked."), "end_turn");
-    chain.at(8, 0);
-    chain.at(9, 0);
-    model_says(chain, says("Done."), "end_turn");
     {
         let host = chain.host(PROGRAM);
         let ctx = host.exec(chain.env(PROGRAM));
-        crate::state::ARMING.insert(&ctx, &(world.agent, thread, "w1".to_owned()));
+        let mut anothers = crate::state::THREADS.get(&ctx, &first).unwrap().unwrap();
+        anothers.id = 900;
+        anothers.agent = world.agent + 1;
+        crate::state::THREADS.put(&ctx, &900, &anothers);
     }
+    let at_ten = wake_for(900, json!({ "height": { "height": 10 } }));
+    let call = json!({ "program": wake::PROGRAM, "op": at_ten });
+    super::schedule::turn(&world, 4, &[("w1", "network_call", call)]);
+    super::schedule::answered(chain, thread, "w1");
+    chain.at(6, 0);
+    model_says(chain, says("Armed."), "end_turn");
     chain.at(11, 0);
-    assert!(
-        told(chain, first).is_empty(),
-        "held while a WakeOn is in flight"
-    );
+    assert_eq!(told(chain, first).len(), 1);
     assert!(told(chain, thread).is_empty());
-    assert!(called(chain).is_empty());
-    world.post(
-        ADA,
-        "ops",
-        "o2",
-        &format!("<@{}> arm one more", world.agent),
-    );
-    let refused = json!({ "wake_on": { "event": { "message": {
-        "channel": "ops", "from": null, "mentions_me": false,
-    } } } });
-    let call = json!({ "program": wake::PROGRAM, "op": refused });
-    super::schedule::turn(&world, 12, &[("w1", "network_call", call)]);
-    super::schedule::refused(chain, thread, "w1");
-    let heard = told(chain, first);
-    let [
-        Body::Harness {
-            notice: WakeOver { what, .. },
-        },
-    ] = &heard[..]
-    else {
-        panic!("{heard:?}")
-    };
-    assert_eq!(what, "block 10 has come");
-    assert!(told(chain, thread).is_empty());
-    let deliver = model::Delivery::Batches {
-        deliver: crate::streamed_batch_as(first),
-    };
-    let asked = called(chain).into_iter().any(|row| row.delivery == deliver);
-    assert!(asked, "the canonical conversation asks at once");
 }
 
 fn held_for_the_reset(chain: &MockChain, thread: u64) -> bool {
@@ -329,7 +297,7 @@ fn a_wake_end_given_to_a_conversation_held_for_its_reset_asks_at_once_unpinned()
     let world = waking();
     let chain = &world.chain;
     let first = canonical(&world);
-    let thread = bound(&world);
+    bound(&world);
     let run = json!({ "height": 7, "program": wake::PROGRAM, "op": wake_on(11) });
     super::schedule::turn(&world, 4, &[("b1", "schedule_run", run)]);
     chain.at(6, 0);
@@ -342,24 +310,8 @@ fn a_wake_end_given_to_a_conversation_held_for_its_reset_asks_at_once_unpinned()
     limited(chain);
     assert!(held_for_the_reset(chain, first), "held for its reset");
     assert!(called(chain).is_empty());
-    {
-        let host = chain.host(PROGRAM);
-        let ctx = host.exec(chain.env(PROGRAM));
-        crate::state::ARMING.insert(&ctx, &(world.agent, thread, "w1".to_owned()));
-    }
     chain.at(12, 0);
-    assert!(
-        told(chain, first).is_empty(),
-        "held while a WakeOn is in flight"
-    );
-    assert!(
-        held_for_the_reset(chain, first),
-        "nothing answered on its service since"
-    );
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
-        .unwrap();
-    assert_eq!(told(chain, first).len(), 1, "the flushed end reached it");
+    assert_eq!(told(chain, first).len(), 1, "the end reached it");
     assert!(
         !held_for_the_reset(chain, first),
         "a new input ends the hold"
@@ -375,106 +327,4 @@ fn a_wake_end_given_to_a_conversation_held_for_its_reset_asks_at_once_unpinned()
         panic!("{} asks open for the canonical conversation", asked.len())
     };
     assert_eq!(named_account(row), None, "its service picks an account");
-}
-
-#[test]
-fn a_wake_end_held_for_a_conversation_that_closes_mid_arming_reaches_the_canonical_one() {
-    let world = waking();
-    let chain = &world.chain;
-    let first = canonical(&world);
-    let thread = bound(&world);
-    let run = json!({ "height": 7, "program": wake::PROGRAM, "op": wake_on(10) });
-    super::schedule::turn(&world, 4, &[("b1", "schedule_run", run)]);
-    chain.at(6, 0);
-    model_says(chain, says("Booked."), "end_turn");
-    chain.at(8, 0);
-    chain.at(9, 0);
-    model_says(chain, says("Done."), "end_turn");
-    {
-        let host = chain.host(PROGRAM);
-        let ctx = host.exec(chain.env(PROGRAM));
-        crate::state::ARMING.insert(&ctx, &(world.agent, thread, "w1".to_owned()));
-    }
-    chain.at(11, 0);
-    assert!(
-        told(chain, first).is_empty(),
-        "held while a WakeOn is in flight"
-    );
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
-        .unwrap();
-    let heard = told(chain, first);
-    let [
-        Body::Harness {
-            notice: WakeOver { what, .. },
-        },
-    ] = &heard[..]
-    else {
-        panic!("{heard:?}")
-    };
-    assert_eq!(what, "block 10 has come");
-    let (request, _) = open_request(chain);
-    let deliver = model::Delivery::Batches {
-        deliver: crate::streamed_batch_as(first),
-    };
-    assert_eq!(
-        request.delivery, deliver,
-        "the canonical conversation asks at once"
-    );
-}
-
-#[test]
-fn a_wake_end_held_behind_an_arming_an_update_cut_off_reaches_the_canonical_conversation() {
-    let world = waking();
-    let chain = &world.chain;
-    super::network::served(chain);
-    let first = canonical(&world);
-    let thread = bound(&world);
-    let run = json!({ "height": 7, "program": wake::PROGRAM, "op": wake_on(20) });
-    super::schedule::turn(&world, 4, &[("b1", "schedule_run", run)]);
-    chain.at(6, 0);
-    model_says(chain, says("Booked."), "end_turn");
-    chain.at(8, 0);
-    chain.at(9, 0);
-    model_says(chain, says("Done."), "end_turn");
-    world.post(
-        ADA,
-        "ops",
-        "o2",
-        &format!("<@{}> list the pods", world.agent),
-    );
-    let pods = super::network::pods_get("/v1/pods");
-    super::schedule::turn(&world, 10, &[("n1", "network_call", pods)]);
-    {
-        let host = chain.host(PROGRAM);
-        let ctx = host.exec(chain.env(PROGRAM));
-        crate::state::ARMING.insert(&ctx, &(world.agent, thread, "n1".to_owned()));
-    }
-    chain.at(21, 0);
-    assert!(
-        told(chain, first).is_empty(),
-        "held while the arming is open"
-    );
-    listed(chain, &codes(module(&[("ducktape.build", b"2")])));
-    chain.cancel_parked(PROGRAM);
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
-        .unwrap();
-    let (text, failed) = result_of(chain, thread, "n1");
-    assert!(failed && text.starts_with("harness was updated"), "{text}");
-    let heard = told(chain, first);
-    let [
-        Body::Harness {
-            notice: WakeOver { what, .. },
-        },
-    ] = &heard[..]
-    else {
-        panic!("{heard:?}")
-    };
-    assert_eq!(what, "block 20 has come");
-    let deliver = model::Delivery::Batches {
-        deliver: crate::streamed_batch_as(first),
-    };
-    let asked = called(chain).into_iter().any(|row| row.delivery == deliver);
-    assert!(asked, "the canonical conversation asks at once");
 }

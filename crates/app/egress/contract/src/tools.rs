@@ -31,20 +31,20 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "The network's one door to the world outside the chain. Nothing on chain reaches the internet by itself: through egress a program, or an agent through harness's network_call, sends an HTTP request to any public http(s) URL or to a service a node registered, and a node serving it brings the answer back on chain. Reach for it whenever work needs something only the outside world has: a web page, a feed, a public API, a provider to call, a webhook to post; keep what comes back in files and book a later op to fetch it again. Each request is answered by a node elected among those serving it, whole or as streamed events, or expires once its wait runs out.";
+    const ABOUT: &'static str = "The network's one door to the world outside the chain. Nothing on chain reaches the internet by itself: through egress a program, or an agent through harness's network_call, sends an HTTP request to any public http(s) URL or to a registered service, and a node running egress brings the answer back on chain. Reach for it whenever work needs something only the outside world has: a web page, a feed, a public API, a provider to call, a webhook to post; keep what comes back in files and book a later op to fetch it again. Each request is answered by a node elected among those that run egress with what the service needs, whole or as streamed events, or expires once its wait runs out.";
 
     fn tools() -> Vec<Tool> {
         vec![
             op(
                 "Register",
-                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http, relay and crosspond are egress's own and never registered, nor is box-<key> (64 lowercase hex), which the key it names serves; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
+                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http, relay and crosspond are egress's own and never registered; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
                 Op::Register {
                     service: "pods".into(),
                 },
             ),
             op(
                 "Assign",
-                "Set the keys admitted to serve a service, replacing its list and its Servers: a non-empty list admits only the keys it names, and an empty one admits nobody. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
+                "Set the nodes, by key, that may answer a service, replacing its list and its Servers: a non-empty list admits only the nodes it names, each while it runs egress, and an empty one admits nobody. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
                 Op::Assign {
                     service: "pods".into(),
                     nodes: vec![key()],
@@ -52,22 +52,15 @@ impl Described for Ops {
             ),
             op(
                 "Servers",
-                "Choose who serves a service, replacing its Assign list: nobody (where Register starts it), anyone, or the keys whose identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. The same write as Assign.",
+                "Choose who answers a service, replacing its Assign list: nobody (where Register starts it), any node that runs egress, or the nodes whose key's identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. The same write as Assign.",
                 Op::Servers {
                     service: "pods".into(),
                     servers: Servers::Policy(150),
                 },
             ),
             op(
-                "Serve",
-                "Signed by the serving key, as its egress placement's code signs it on load: the services it serves, replacing its list; an empty list stops it serving. A service with an endpoint is served only by a key whose egress placement on halo runs that endpoint's code with every grant it needs; a registered service is elected only to the keys its Servers or Assign admits, and box-<key> only to that key, with nothing registered or assigned.",
-                Op::Serve {
-                    services: vec!["pods".into()],
-                },
-            ),
-            op(
                 "Endpoint",
-                "Name a service's endpoint: a code id (a blob already put, which Coded lists services by; a node runs egress's live code, so it chooses no server) and the grants a serving key's egress placement needs, with the base url a forwarding endpoint sends the service's requests under (none for http; catalog: on a registered service reads only the serving node's release offers with a whole POST to / and JSON {after?, limit?}), or endpoint null to clear it. The service's owner, or whom the service's policy admits; for http, relay and crosspond, the validators' vote. A service no one chose Servers or an Assign list for is served only by keys whose egress placement holds those grants, and by nobody while it has none.",
+                "Name a service's endpoint: a code id (a blob already put, which Coded lists services by; a node runs egress's live code, so it chooses no server) and the grants a node's egress placement needs to answer it, with the base url a forwarding endpoint sends the service's requests under (none for http; catalog: on a registered service reads only the serving node's release offers with a whole POST to / and JSON {after?, limit?}), or endpoint null to clear it. The service's owner, or whom the service's policy admits; for http, relay and crosspond, the validators' vote. It is what a node answers a service by: one without an endpoint is answered by no node, save http, whose requests name their own url and need the http grant. A service no one chose Servers or an Assign list for is answered by any node whose egress placement holds those grants.",
                 Op::Endpoint {
                     service: "pods".into(),
                     endpoint: Some(Endpoint {
@@ -117,7 +110,7 @@ impl Described for Ops {
             ),
             op(
                 "Answer",
-                "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed, or that it declined: it does not serve the request's service and sent nothing, so egress hands the request to the next node serving it.",
+                "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed.",
                 Op::Answer {
                     id: 1,
                     answer: Answer::Output(b"{}".to_vec()),
@@ -176,10 +169,6 @@ pub(crate) fn assigned() -> Query {
     }
 }
 
-pub(crate) fn node() -> Query {
-    Query::Node { key: key() }
-}
-
 pub(crate) fn serving_page() -> Query {
     Query::ServingPage {
         service: "pods".into(),
@@ -189,10 +178,6 @@ pub(crate) fn serving_page() -> Query {
 
 pub(crate) fn request() -> Query {
     Query::Request { id: 1 }
-}
-
-pub(crate) fn nodes() -> Query {
-    Query::Nodes { page: page() }
 }
 
 pub(crate) fn service() -> Query {

@@ -2184,8 +2184,6 @@ dependencies = [
  "crosspond",
  "crosspond-contract",
  "describe",
- "egress",
- "egress-contract",
  "halo-contract",
  "identity",
  "identity-contract",

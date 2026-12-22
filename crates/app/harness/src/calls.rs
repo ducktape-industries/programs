@@ -1159,13 +1159,6 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         };
         mark(ctx, id, call, CallState::Writing)?;
         crate::resume::awaiting(ctx, id, call, &writes).await;
-        let arming = crate::woken::arming(ctx, &writes)?;
-        let arm = crate::woken::Call {
-            agent: owner.agent,
-            thread: id,
-            call,
-        };
-        crate::woken::sending(ctx, &arm, &arming);
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(ctx, &writes)?;
         let handed = crate::owed::handed_in(ctx, &writes);
@@ -1179,8 +1172,6 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             }
         }
         ctx.blob_release_lines(tools::held_for(id, call));
-        let output = wrote.as_ref().ok().map(Vec::as_slice);
-        crate::woken::sent(ctx, &arm, arming, output)?;
         let output = match (wrote, step) {
             (Ok(output), _) => output,
             (Err(error), None) => return Ok(Performed::Result((refusal(&error), true))),

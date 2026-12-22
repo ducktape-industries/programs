@@ -313,9 +313,8 @@ impl Pages {
     pub(crate) fn pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let choice = self.menu_choices().into_iter().nth(index);
         let Some(menu) = self.menu.take() else { return };
-        let Some(choice) = choice else {
-            return cx.notify();
-        };
+        cx.notify();
+        let Some(choice) = choice else { return };
         let chain = self.chain.clone();
         let Some(doc) = &mut self.doc else { return };
         let Some(row) = doc.row(menu.row) else { return };
@@ -403,7 +402,6 @@ impl Pages {
             }
         }
         self.edited(cx);
-        cx.notify();
     }
 
     fn reseed(&mut self, id: u64, inline: Inline, at: usize, window: &mut Window) {

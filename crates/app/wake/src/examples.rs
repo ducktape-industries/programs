@@ -34,6 +34,19 @@ pub(crate) fn wake_since() -> Op {
     }
 }
 
+pub(crate) fn wake_marked() -> Op {
+    Op::WakeMarked {
+        listener: Some(3),
+        mark: Some(b"the release".to_vec()),
+        event: WaitFor::Height { height: 500 },
+        seen: None,
+    }
+}
+
+pub(crate) fn marked() -> Query {
+    Query::Marked { id: 7 }
+}
+
 pub(crate) fn cancel() -> Op {
     Op::Cancel { id: 7 }
 }

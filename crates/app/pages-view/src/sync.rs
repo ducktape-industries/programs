@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use pages::text::{self, transform};
 use pages::{
-    BlockEdit, BlockId, Change, Event, Kind, Marked, PageBlock, PageId, Splice, TITLE, order,
+    BlockEdit, BlockId, Change, Event, Kind, Marked, PageBlock, PageId, Splice, Style, TITLE, order,
 };
 
 #[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -83,6 +83,11 @@ impl Tree {
             .collect();
         children.sort();
         children.into_iter().map(|(_, id)| id).collect()
+    }
+
+    pub(crate) fn links_to(&self, url: &str) -> bool {
+        let mut marks = self.nodes.values().flat_map(|node| &node.marks);
+        marks.any(|mark| matches!(&mark.style, Style::Link(to) if to == url))
     }
 
     fn place(

@@ -4,7 +4,9 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 
 use crate::address::{self, Address};
-use crate::rules::{file_where_it_may, filed_under, holder, move_entries, take_out};
+use crate::rules::{
+    file_as_it_is_made, file_where_it_may, filed_under, holder, move_entries, take_out,
+};
 use crate::state::{
     ENTRIES, LAST_REGISTERED, ORDER, PERSONAL, REGISTERED, REGISTERS, UNGROUPED, beneath,
 };
@@ -68,6 +70,25 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
         }
     }
     Ok(())
+}
+
+pub(crate) fn register_made(
+    ctx: &ExecCtx,
+    address: String,
+    by: AccountNumber,
+    parent: Parent,
+) -> Result<(), Error> {
+    let made = Registration {
+        address: address.clone(),
+        members: Vec::new(),
+        under: None,
+    };
+    let filing = Filing {
+        address,
+        parent,
+        spot: Spot::Last,
+    };
+    file_as_it_is_made(ctx, by, &filing, || register(ctx, &[made]))
 }
 
 fn release_what_it_holds(ctx: &ExecCtx, address: &str) -> Result<(), Error> {

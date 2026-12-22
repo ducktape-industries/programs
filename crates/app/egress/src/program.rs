@@ -3,9 +3,9 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 
 use crate::rules::{
-    answer, assign, assigned, coded, end_stream, endpoint, events, expire, migrate, node, nodes,
-    register, request, request_row, sender, serve, servers, service, services, serving,
-    set_endpoint, set_servers, unregister,
+    answer, assign, assigned, coded, end_stream, endpoint, events, expire, migrate, register,
+    request, request_row, sender, servers, service, services, serving, set_endpoint, set_servers,
+    unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -40,9 +40,7 @@ impl Program for Egress {
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::Assigned { key, page } => Ok(Reply::Assigned(assigned(ctx, &key, &page)?)),
-            Query::Node { key } => Ok(Reply::Node(node(ctx, &key)?)),
             Query::Request { id } => Ok(Reply::Request(request_row(ctx, id)?)),
-            Query::Nodes { page } => Ok(Reply::Nodes(nodes(ctx, &page)?)),
             Query::Service { name } => Ok(Reply::Service(service(ctx, &name)?)),
             Query::Services { page } => Ok(Reply::Services(services(ctx, &page)?)),
             Query::ServingPage {
@@ -66,7 +64,6 @@ impl Awaiting for Egress {
                 service: name,
                 nodes: keys,
             } => assign(&ctx, name, keys),
-            Op::Serve { services: names } => serve(&ctx, names),
             Op::Request {
                 request: asked,
                 delivery,

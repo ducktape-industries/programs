@@ -38,6 +38,7 @@ pub const REF_WAKES: Set<((String, String), u64)> = Set::new("ref/");
 pub const WAKE_REFS: Map<u64, (String, String)> = Map::new("wake-ref/");
 pub const CHANGE_WAKES: Set<((String, u64), u64)> = Set::new("change/");
 pub const LISTENERS: Map<u64, u64> = Map::new("listener/");
+pub const MARKS: Map<u64, Vec<u8>> = Map::new("mark/");
 pub type LeftKey = (AccountNumber, Option<u64>, String, u64);
 pub const LEFT_TOLD: Map<LeftKey, LeftTold> = Map::new("left-told/");
 pub const FORGE_COUNT: Item<u64> = Item::new("forge-count");

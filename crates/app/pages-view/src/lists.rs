@@ -237,7 +237,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use pages::{Listed, PageResponse, Place, Query, Reply, Spot};
+    use pages::{Listed, PageResponse, Place, Query, Reply};
     use view::methods::{
         AnswerList, AnswerTitles, Change, Changes, HostSession, ListAsked, ListRow, Listing,
         Session, TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks,
@@ -247,8 +247,8 @@ mod tests {
     use super::PagesLists;
     use crate::words;
 
-    fn spot(page: u64, title: &str) -> Spot {
-        let listed = Listed {
+    fn listed(page: u64, title: &str) -> Listed {
+        Listed {
             page: pages::Page {
                 id: page,
                 place: Place::Shared,
@@ -258,10 +258,6 @@ mod tests {
                 seq: 0,
             },
             title: title.to_owned(),
-        };
-        Spot {
-            listed,
-            pos: vec![page as u8],
         }
     }
 
@@ -298,7 +294,7 @@ mod tests {
 
     #[test]
     fn a_title_ask_is_told_each_page_as_its_window_titles_it_then_only_the_titles_a_block_wrote() {
-        let shared = Rc::new(RefCell::new(vec![spot(7, "Spec"), spot(8, "")]));
+        let shared = Rc::new(RefCell::new(vec![listed(7, "Spec"), listed(8, "")]));
         let mut notifier = TestNotifier::<PagesLists>::new();
         let host = notifier.host();
         let read = shared.clone();
@@ -315,7 +311,7 @@ mod tests {
                 Query::Placed {
                     place: Place::Shared,
                     ..
-                } => Reply::Pages(page(held.into_iter().map(|spot| spot.listed).collect())),
+                } => Reply::Pages(page(held)),
                 Query::Placed { .. } => Reply::Pages(page(Vec::new())),
                 Query::PagesOf {
                     place: Place::Shared,
@@ -323,8 +319,7 @@ mod tests {
                     ..
                 } => Reply::Pages(page(
                     (held.into_iter())
-                        .filter(|spot| pages.contains(&spot.listed.page.id))
-                        .map(|spot| spot.listed)
+                        .filter(|listed| pages.contains(&listed.page.id))
                         .collect(),
                 )),
                 Query::PagesOf { .. } => Reply::Pages(page(Vec::new())),
@@ -364,7 +359,7 @@ mod tests {
         };
         assert_eq!(page.rows, both, "the list rows carry the same titles");
 
-        shared.borrow_mut()[0] = spot(7, "Spec, shipped");
+        shared.borrow_mut()[0] = listed(7, "Spec, shipped");
         node.send(Some(Change {
             height: 4,
             keys: vec![pages::tables::PAGES.key(&7u64)],

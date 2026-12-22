@@ -4,7 +4,7 @@
 use ::program::{BlobId, EntryId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use notifications_contract::{Change, Source};
+use notifications_contract::Source;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
@@ -92,9 +92,6 @@ pub const LAST_TURNS: Map<u64, u64> = Map::new("last-turn/");
 pub const TALLIES: Map<u64, Tally> = Map::new("tally/");
 pub const BOOKINGS: Map<u64, Booking> = Map::new("booking/");
 pub const BOOKED: Set<(AccountNumber, u64)> = Set::new("booked/");
-pub const WAKE_THREADS: Map<u64, u64> = Map::new("wake-thread/");
-pub const ARMING: Set<(AccountNumber, u64, String)> = Set::new("arming/");
-pub const UNCLAIMED: Map<(AccountNumber, u64), Change> = Map::new("unclaimed/");
 pub const WAIT_WAKES: Map<u64, u64> = Map::new("wait-wake/");
 pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
 pub const FLIGHTS: Map<u64, Flight> = Map::new("flight/");
@@ -507,8 +504,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LAST_TURNS.table(),
     TALLIES.table(),
     BOOKINGS.table(),
-    WAKE_THREADS.table(),
-    UNCLAIMED.table(),
     WAIT_WAKES.table(),
     WAKE_WAITS.table(),
     FLIGHTS.table(),

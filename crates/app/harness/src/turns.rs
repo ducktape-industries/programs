@@ -837,7 +837,6 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::idle_compaction::ended(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
-    crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(ctx, thread)?;
     ctx.blob_release_lines(held_on(thread.id, b""));

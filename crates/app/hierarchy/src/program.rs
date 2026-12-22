@@ -6,7 +6,9 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::keep::{keep, kept_for};
 use crate::now::Now;
-use crate::registered::{end, moved, personal, register, registers_all, sweep, ungrouped};
+use crate::registered::{
+    end, moved, personal, register, register_made, registers_all, sweep, ungrouped,
+};
 use crate::rules::{
     arrivals, create_folder, create_kept, delete_folder, describe_folder, file, file_by_path,
     folder, holding, level, migrate_order, move_folder, rename_folder, renamed, trails, unfile,
@@ -64,6 +66,11 @@ impl Program for Hierarchy {
             Op::FileByPath { address, folders } => file_by_path(ctx, &address, &folders),
             Op::MigrateOrder => migrate_order(),
             Op::Register { resources } => register(ctx, &resources),
+            Op::RegisterMade {
+                address,
+                by,
+                parent,
+            } => register_made(ctx, address, by, parent),
             Op::End { addresses } => end(ctx, &addresses),
             Op::RegistersAll => registers_all(ctx),
             Op::Sweep { program, page } => sweep(ctx, &program, &page),

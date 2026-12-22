@@ -39,22 +39,7 @@ stream = true
 
 fn local(world: World) -> World {
     let chain = &world.chain;
-    let register = egress::Op::Register {
-        service: LOCAL.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: LOCAL.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), LOCAL.into()],
-    };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
+    answered_by_the_node(chain, LOCAL);
     for (name, text) in [("read", READ), ("bash", BASH)] {
         commit(chain, ADA, &format!("/home/Scout/tools/{name}.toml"), text);
     }
@@ -466,7 +451,6 @@ fn second_stream(world: &World, measured_at: u64) -> Vec<(String, String)> {
         "end_turn",
     );
     chain.at(75, 71_000);
-    serves_again(chain, &[SERVICE, RELAY, LOCAL]);
     world.mention("m2", "again");
     chain.at(76, 72_000);
     let uses = json!([tool_use("b2", "bash", json!({ "command": "cargo build" }))]);

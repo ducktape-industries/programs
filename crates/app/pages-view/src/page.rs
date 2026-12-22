@@ -3,12 +3,9 @@
 use pages::{PageId, Place};
 use view::methods::Submitted;
 use view::prelude::*;
-use view::wire::{Mark, TextMark, TextRange};
 
-use crate::block::Kind;
 use crate::doc::Doc;
 use crate::edit::{Landing, Target};
-use crate::inline::Inline;
 use crate::store::{self, Found};
 use crate::{Pages, words};
 
@@ -453,7 +450,7 @@ impl Pages {
     }
 
     pub(crate) fn new_page(&mut self, place: Place, cx: &mut Context<Self>) {
-        self.make(place, None, None, None, cx);
+        self.make(place, None, cx);
     }
 
     pub(crate) fn create_asked(&mut self, ask: view::methods::CreateAsk, cx: &mut Context<Self>) {
@@ -462,23 +459,10 @@ impl Pages {
             return;
         }
         let place = self.home().unwrap_or(Place::Shared);
-        self.make(place, None, None, Some(asked), cx);
+        self.make(place, Some(asked), cx);
     }
 
-    pub(crate) fn sub_page_from(&mut self, after: u64, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let (place, parent) = (doc.page.place.clone(), doc.page.id);
-        self.make(place, Some(parent), Some(after), None, cx);
-    }
-
-    fn make(
-        &mut self,
-        place: Place,
-        parent: Option<PageId>,
-        after: Option<u64>,
-        asked: Option<view::create::Asked>,
-        cx: &mut Context<Self>,
-    ) {
+    fn make(&mut self, place: Place, asked: Option<view::create::Asked>, cx: &mut Context<Self>) {
         let host = cx.host();
         let made = async move {
             let page = store::random(host.clone()).await? >> 1;
@@ -488,9 +472,7 @@ impl Pages {
         };
         cx.land(made, move |view, made, cx| {
             match made {
-                Ok((page, answer)) => {
-                    view.make_answered(page, parent.zip(after), answer, asked, cx)
-                }
+                Ok((page, answer)) => view.make_answered(page, answer, asked, cx),
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
@@ -501,7 +483,6 @@ impl Pages {
     fn make_answered(
         &mut self,
         page: PageId,
-        link: Option<(PageId, u64)>,
         answer: Submitted,
         asked: Option<view::create::Asked>,
         cx: &mut Context<Self>,
@@ -520,35 +501,7 @@ impl Pages {
         if let Some(asked) = asked {
             asked.made(page.to_string());
         }
-        let Some((parent, after)) = link else {
-            return self.open(page, cx);
-        };
-        self.file_under(page, parent, cx);
-        self.link_page(parent, after, page, cx);
-        self.go(Target::Page(page), cx);
-    }
-
-    fn link_page(&mut self, parent: PageId, after: u64, page: PageId, cx: &mut Context<Self>) {
-        let Some(url) = self.link(page) else { return };
-        let Some(doc) = self.doc.as_mut().filter(|doc| doc.page.id == parent) else {
-            return;
-        };
-        let Some(row) = doc.add_after(after, Kind::Paragraph) else {
-            return;
-        };
-        let mut link = Inline::plain(words::UNTITLED);
-        link.marks.push(TextMark {
-            range: TextRange::from(0..words::UNTITLED.len()),
-            mark: Mark::Link(url),
-        });
-        if let Some(row) = doc.row_mut(row) {
-            row.block.inline = link.clone();
-            let mut field = view::TextField::default();
-            field.reset_with(link.text, link.tokens, link.marks);
-            row.field = field;
-            row.asked = None;
-        }
-        self.edited(cx);
+        self.open(page, cx);
     }
 }
 
@@ -599,6 +552,7 @@ mod tests {
 
     mod left;
     mod message_links;
+    mod sub_page;
 
     const FRAME: [u8; 32] = [9; 32];
     const UNTIL: u64 = 50;

@@ -16,7 +16,6 @@ use crate::state::{
     Removed,
 };
 use crate::text::{self, Misfit};
-use crate::tree;
 use crate::{
     BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed, Marked,
     Page, PageBlock, PageId, Place, Since, Splice, Style, TITLE, notes, order,
@@ -51,19 +50,16 @@ fn expired(landed_at: u64, height: u64) -> bool {
 }
 
 pub(crate) fn removed(ctx: &QueryCtx, page: &Page) -> Result<bool, Error> {
-    if REMOVED.has(ctx, &page.id) {
-        return Ok(true);
-    }
-    hidden_by_a_removal_above(ctx, page)
+    Ok(REMOVED.has(ctx, &page.id) || removal_above(ctx, page)?.is_some())
 }
 
-fn hidden_by_a_removal_above(ctx: &QueryCtx, page: &Page) -> Result<bool, Error> {
+fn removal_above(ctx: &QueryCtx, page: &Page) -> Result<Option<Removed>, Error> {
     let mut above = page.parent;
     while let Some(parent) = above {
-        let parent_is_removed = REMOVED.has(ctx, &parent);
-        let its_removal_took_the_pages_under_it = parent_is_removed && !ALONE.has(ctx, &parent);
+        let removal = REMOVED.get(ctx, &parent)?;
+        let its_removal_took_the_pages_under_it = removal.is_some() && !ALONE.has(ctx, &parent);
         if its_removal_took_the_pages_under_it {
-            return Ok(true);
+            return Ok(removal);
         }
         let row = PAGES.get(ctx, &parent)?.ok_or_else(|| {
             corrupt(
@@ -74,14 +70,22 @@ fn hidden_by_a_removal_above(ctx: &QueryCtx, page: &Page) -> Result<bool, Error>
         })?;
         above = row.parent;
     }
-    Ok(false)
+    Ok(None)
 }
 
 pub(crate) fn live(ctx: &QueryCtx, page: PageId) -> Result<Option<Page>, Error> {
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(None);
     };
-    Ok((!removed(ctx, &row)?).then_some(row))
+    standing(ctx, row)
+}
+
+pub(crate) fn standing(ctx: &QueryCtx, row: Page) -> Result<Option<Page>, Error> {
+    let stands = !removed(ctx, &row)?;
+    Ok(stands.then_some(Page {
+        parent: None,
+        ..row
+    }))
 }
 
 pub(crate) fn create_page(
@@ -110,7 +114,7 @@ pub(crate) fn create_page(
     let row = Page {
         id: page,
         place: place.clone(),
-        parent,
+        parent: None,
         by: sender,
         made: height,
         seq: 0,
@@ -130,7 +134,6 @@ pub(crate) fn create_page(
     BLOCKS.put(ctx, &(page, TITLE), &title);
     Indexed::of(&row).rewrite(ctx, TITLE, "", &title.text);
     PLACED.insert(ctx, &(place.key(), page));
-    tree::place_last(ctx, &place, parent, page)?;
     Ok(())
 }
 
@@ -741,9 +744,9 @@ pub(crate) fn listed_page(ctx: &QueryCtx, id: PageId) -> Result<Option<Listed>, 
             "a listed page with no row",
         )
     })?;
-    if removed(ctx, &page)? {
+    let Some(page) = standing(ctx, page)? else {
         return Ok(None);
-    }
+    };
     let title = BLOCKS
         .get(ctx, &(id, TITLE))?
         .map(|title| title.text)

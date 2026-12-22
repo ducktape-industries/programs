@@ -1,11 +1,13 @@
 //! Waits: one event an agent names wakes the conversation that waits for it once, and the turn that
-//! armed it ends. Each but a chat message's is a wake armed as the agent (`arm`), its end heard back
-//! through attribution (`woken`); a chat message's is kept by its channel and ends from a post.
+//! armed it ends. Each but a chat message's is a wake armed as the agent (`arm`), whose row alone
+//! says how it ended, heard back through attribution (`woken`) under the wait's mark; a chat message's
+//! is kept by its channel and ends from a post.
 use ::program::{
     Ctx, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
 use identity_contract::AccountNumber;
+use notifications_contract::Change;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
 
@@ -17,11 +19,12 @@ use crate::state::{
     WAIT_COUNT, WAIT_WAKES, WAITING, WAITS, WAKE_WAITS, WATCHED,
 };
 use crate::turns::converse;
-use crate::woken::{self, Arming, Call};
 use crate::{
     Body, Ended, Envelope, HarnessNotice, HeardInput, Seen, ThreadRow, Until, Via, WaitFor,
     WaitRow, WaitsNotOver, listening,
 };
+
+const MARK: &str = "wait ";
 
 pub(crate) fn what(event: &WaitFor) -> String {
     match event {
@@ -71,7 +74,52 @@ fn kept(ctx: &QueryCtx, wait: u64) -> Result<WaitRow, Error> {
 }
 
 fn open(ctx: &QueryCtx, wait: u64) -> Result<Option<WaitRow>, Error> {
-    Ok(WAITS.get(ctx, &wait)?.filter(|row| row.ended.is_none()))
+    let row = WAITS.get(ctx, &wait)?;
+    Ok(row.filter(|row| ARMED.has(ctx, &(row.thread, row.id))))
+}
+
+fn with_its_end(ctx: &QueryCtx, mut row: WaitRow) -> Result<WaitRow, Error> {
+    let still_open = ARMED.has(ctx, &(row.thread, row.id));
+    if still_open || row.ended.is_some() {
+        return Ok(row);
+    }
+    let Some(woke) = WAIT_WAKES.get(ctx, &row.id)? else {
+        return Ok(row);
+    };
+    row.ended = wake_row(ctx, woke)?
+        .and_then(|woke| woke.ended)
+        .map(|ended| Ended {
+            height: ended.height,
+            text: ended.text,
+        });
+    Ok(row)
+}
+
+fn mark(wait: u64) -> Vec<u8> {
+    format!("{MARK}{wait}").into_bytes()
+}
+
+fn backed_by(ctx: &QueryCtx, change: &Change, woke: u64) -> Result<Option<WaitRow>, Error> {
+    let marked = marked(ctx, woke)?.and_then(|marked| marked.mark);
+    let named = marked
+        .and_then(|mark| String::from_utf8(mark).ok())
+        .and_then(|mark| mark.strip_prefix(MARK)?.parse::<u64>().ok());
+    let wait = match named {
+        Some(wait) => Some(wait),
+        None => WAKE_WAITS.get(ctx, &woke)?,
+    };
+    let Some(wait) = wait else {
+        return Ok(None);
+    };
+    let row = open(ctx, wait)?;
+    Ok(row.filter(|row| row.agent == change.recipient))
+}
+
+pub(crate) fn marked(ctx: &QueryCtx, woke: u64) -> Result<Option<wake::Marked>, Error> {
+    match ctx.query(wake::PROGRAM, &wake::Query::Marked { id: woke })? {
+        wake::Reply::Marked(marked) => Ok(marked),
+        other => Err(unexpected_reply(wake::PROGRAM, "Marked", &other)),
+    }
 }
 
 fn normalized(event: WaitFor) -> WaitFor {
@@ -144,37 +192,19 @@ async fn arm(
     event: wake::WaitFor,
     seen: Option<wake::Seen>,
 ) -> Result<(), Error> {
-    let call = format!("wait {}", row.id);
-    let arming = Call {
-        agent: row.agent,
-        thread: row.thread,
-        call: &call,
-    };
-    woken::sending(ctx, &arming, &Some(Arming::On));
-    let on = match seen {
-        Some(seen) => wake::Op::WakeSince {
-            listener: Some(row.thread),
-            event,
-            seen,
-        },
-        None => wake::Op::WakeListener {
-            listener: row.thread,
-            event,
-        },
+    let on = wake::Op::WakeMarked {
+        listener: Some(row.thread),
+        mark: Some(mark(row.id)),
+        event,
+        seen,
     };
     let armed = ctx
         .call_raw_as(row.agent, wake::PROGRAM, abi::encode(&on))
-        .await;
-    let woke = armed.and_then(|output| {
-        abi::decode::<u64>(&output)
-            .map_err(|fault| unexpected_reply(wake::PROGRAM, "a wake's id", &fault.sentence))
-    });
-    if let Ok(woke) = &woke {
-        WAIT_WAKES.put(ctx, &row.id, woke);
-        WAKE_WAITS.put(ctx, woke, &row.id);
-    }
-    woken::ended(ctx, &arming)?;
-    woke.map(|_| ())
+        .await?;
+    let woke = abi::decode::<u64>(&armed)
+        .map_err(|fault| unexpected_reply(wake::PROGRAM, "WakeMarked", &fault.sentence))?;
+    WAIT_WAKES.put(ctx, &row.id, &woke);
+    Ok(())
 }
 
 fn listen_for(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
@@ -261,7 +291,8 @@ pub(crate) async fn unwait(ctx: &Ctx, wait: u64) -> Result<(), Error> {
             row.agent
         )));
     }
-    if let Some(ended) = &row.ended {
+    let over = !ARMED.has(ctx, &(row.thread, row.id));
+    if let (true, Some(ended)) = (over, with_its_end(ctx, row.clone())?.ended) {
         return Err(wrong_state(format!(
             "wait {wait} ended at block {}: create a new wait instead of cancelling the ended one",
             ended.height
@@ -280,13 +311,18 @@ pub(crate) async fn unwait(ctx: &Ctx, wait: u64) -> Result<(), Error> {
             None => {}
         }
     }
-    disarm(ctx, &row)?;
-    WAITS.remove(ctx, &wait);
-    WAITING.remove(ctx, &(row.agent, wait));
+    gone(ctx, &row)
+}
+
+fn gone(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
+    disarm(ctx, row)?;
+    WAITS.remove(ctx, &row.id);
+    WAITING.remove(ctx, &(row.agent, row.id));
+    WAIT_WAKES.remove(ctx, &row.id);
     Ok(())
 }
 
-fn wake_row(ctx: &QueryCtx, woke: u64) -> Result<Option<wake::WakeRow>, Error> {
+pub(crate) fn wake_row(ctx: &QueryCtx, woke: u64) -> Result<Option<wake::WakeRow>, Error> {
     let asked = wake::Query::Wake { id: woke };
     match ctx.query(wake::PROGRAM, &asked)? {
         wake::Reply::Wake(row) => Ok(row),
@@ -298,9 +334,7 @@ fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
     ARMED.remove(ctx, &(row.thread, row.id));
     NOT_OVER.remove(ctx, &(row.agent, row.id));
     if let Some(woke) = WAIT_WAKES.get(ctx, &row.id)? {
-        WAIT_WAKES.remove(ctx, &row.id);
         WAKE_WAITS.remove(ctx, &woke);
-        return Ok(());
     }
     let WaitFor::Message { channel, .. } = &row.event else {
         return Ok(());
@@ -357,11 +391,13 @@ fn ended(
     let Some(mut row) = open(ctx, wait)? else {
         return Ok(None);
     };
-    row.ended = Some(Ended {
-        height: ctx.env().height,
-        text: what,
-    });
-    WAITS.put(ctx, &wait, &row);
+    if waking(&row.event).is_none() {
+        row.ended = Some(Ended {
+            height: ctx.env().height,
+            text: what,
+        });
+        WAITS.put(ctx, &wait, &row);
+    }
     disarm(ctx, &row)?;
     if let Some(mut closed) = THREADS.get(ctx, &row.thread)?.filter(|told| told.closed) {
         crate::bookings::undelivered(ctx, &mut closed, body.text())?;
@@ -382,30 +418,26 @@ fn ended(
     Ok(Some(told.id))
 }
 
-pub(crate) fn woken(
-    ctx: &ExecCtx,
-    woke: u64,
-    wait: u64,
-    change: &notifications_contract::Change,
-) -> Result<Option<u64>, Error> {
-    if change.kind != notifications_contract::Kind::Added {
-        return Ok(None);
-    }
-    let what = woken::said(ctx, woke, change)?;
-    end(ctx, wait, what)
+pub(crate) enum Backed {
+    Wait(Option<u64>),
+    NoWait,
 }
 
-pub(crate) fn cancelled(ctx: &ExecCtx, woke: u64) -> Result<(), Error> {
-    let Some(wait) = WAKE_WAITS.get(ctx, &woke)? else {
-        return Ok(());
+pub(crate) fn woken(ctx: &ExecCtx, woke: u64, change: &Change) -> Result<Backed, Error> {
+    let Some(row) = backed_by(ctx, change, woke)? else {
+        return Ok(Backed::NoWait);
     };
-    let Some(row) = open(ctx, wait)? else {
-        return Ok(());
+    let told = match wake_row(ctx, woke)? {
+        Some(wake::WakeRow {
+            ended: Some(ended), ..
+        }) => end(ctx, row.id, ended.text)?,
+        Some(wake::WakeRow { ended: None, .. }) => None,
+        None => {
+            gone(ctx, &row)?;
+            None
+        }
     };
-    disarm(ctx, &row)?;
-    WAITS.remove(ctx, &wait);
-    WAITING.remove(ctx, &(row.agent, wait));
-    Ok(())
+    Ok(Backed::Wait(told))
 }
 
 async fn fire(ctx: &Ctx, wait: u64, what: String) -> Result<(), Error> {
@@ -489,8 +521,7 @@ pub(crate) fn waits(
     page: &PageRequest,
 ) -> Result<PageResponse<WaitRow>, Error> {
     WAITING.range_of(ctx, &agent, page)?.try_map(|(_, id)| {
-        WAITS
-            .get(ctx, &id)?
+        wait_row(ctx, id)?
             .ok_or_else(|| corrupt("waiting", &id.to_be_bytes(), "names a wait that is gone"))
     })
 }
@@ -501,8 +532,7 @@ pub(crate) fn armed(
     page: &PageRequest,
 ) -> Result<PageResponse<WaitRow>, Error> {
     ARMED.range_of(ctx, &thread, page)?.try_map(|(_, id)| {
-        WAITS
-            .get(ctx, &id)?
+        wait_row(ctx, id)?
             .ok_or_else(|| corrupt("armed", &id.to_be_bytes(), "names a wait that is gone"))
     })
 }
@@ -510,7 +540,7 @@ pub(crate) fn armed(
 pub(crate) fn not_over(ctx: &QueryCtx, agent: AccountNumber) -> Result<WaitsNotOver, Error> {
     let ids = NOT_OVER.scan(ctx, NOT_OVER.prefix_of(&agent))?;
     let newest = match ids.last() {
-        Some((_, id)) => WAITS.get(ctx, id)?,
+        Some((_, id)) => wait_row(ctx, *id)?,
         None => None,
     };
     Ok(WaitsNotOver {
@@ -564,7 +594,8 @@ fn fill_not_over_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
 }
 
 pub(crate) fn wait_row(ctx: &QueryCtx, wait: u64) -> Result<Option<WaitRow>, Error> {
-    WAITS.get(ctx, &wait)
+    let row = WAITS.get(ctx, &wait)?;
+    row.map(|row| with_its_end(ctx, row)).transpose()
 }
 
 pub(crate) fn retire_unreadable(ctx: &ExecCtx, ids: Vec<u64>) -> Result<(), Error> {
@@ -583,10 +614,7 @@ pub(crate) fn retire_unreadable(ctx: &ExecCtx, ids: Vec<u64>) -> Result<(), Erro
             ARMED.remove(ctx, &(thread, id));
             NOT_OVER.remove(ctx, &(agent, id));
         }
-        if let Some(woke) = WAIT_WAKES.get(ctx, &id)? {
-            WAIT_WAKES.remove(ctx, &id);
-            WAKE_WAITS.remove(ctx, &woke);
-        }
+        WAIT_WAKES.remove(ctx, &id);
         retired.push(id);
     }
     ctx.set_return_data(abi::encode(&retired));

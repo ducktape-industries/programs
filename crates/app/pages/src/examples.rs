@@ -174,42 +174,6 @@ pub(crate) fn cursor() -> Query {
     }
 }
 
-pub(crate) fn move_page() -> Op {
-    Op::MovePage {
-        page: 7,
-        parent: Some(3),
-        after: None,
-    }
-}
-
-pub(crate) fn index_tree() -> Op {
-    Op::IndexTree {
-        list: PageRequest::first(50),
-    }
-}
-
-pub(crate) fn tree() -> Query {
-    Query::Tree {
-        place: Place::Shared,
-        list: PageRequest::first(50),
-    }
-}
-
-pub(crate) fn spots() -> Query {
-    Query::Spots {
-        place: Place::Shared,
-        list: PageRequest::first(50),
-    }
-}
-
-pub(crate) fn spots_of() -> Query {
-    Query::SpotsOf {
-        place: Place::Shared,
-        pages: vec![7, 3],
-        list: PageRequest::first(20),
-    }
-}
-
 pub(crate) fn editing_of() -> Query {
     Query::EditingOf {
         page: 7,

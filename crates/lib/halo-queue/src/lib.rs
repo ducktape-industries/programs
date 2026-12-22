@@ -286,12 +286,13 @@ pub async fn request<O: BorshSerialize>(
 pub fn slots(
     ctx: &QueryCtx,
     after: Option<Vec<u8>>,
+    limit: u32,
 ) -> Result<(Vec<Placement>, Option<Vec<u8>>), Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
     let asked = HaloQuery::SlotsOf {
         program: ctx.env().program.clone(),
         after,
-        limit: Some(MAX_PAGE),
+        limit: Some(limit),
     };
     let answer = ctx.query_raw(halo, abi::encode(&asked))?;
     let HaloReply::SlotsOf {
@@ -1091,10 +1092,6 @@ fn moved(ctx: &ExecCtx, id: u64, requester: &mut ProgramId, delivery: &Delivery,
     if let Some(key) = delivering_key(requester, delivery) {
         DELIVERING.insert(ctx, &(key, id));
     }
-}
-
-pub fn heard(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    Ok(STREAMS.get(ctx, &id)?.is_some())
 }
 
 pub fn recode_asks(

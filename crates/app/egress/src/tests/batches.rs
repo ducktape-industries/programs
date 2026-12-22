@@ -14,7 +14,7 @@ fn batches(chain: &MockChain) -> Vec<Vec<Event>> {
 #[test]
 fn a_batch_drains_early_events_once_and_preserves_restart_order() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     chain
         .submit(
             Origin::Signed(STRANGER.to_vec()),

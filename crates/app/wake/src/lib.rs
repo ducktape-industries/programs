@@ -15,7 +15,7 @@ pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::state::{BY_ACCOUNT, SCHEDULED, WAKES};
+use crate::state::{BY_ACCOUNT, LISTENERS, MARKS, SCHEDULED, WAKES};
 
 pub const PROGRAM: &str = "ducktape-industries/wake";
 pub const KIND: &str = "wake";
@@ -158,6 +158,12 @@ pub struct WakeRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Marked {
+    pub listener: Option<u64>,
+    pub mark: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Ended {
     pub height: u64,
     pub text: String,
@@ -170,9 +176,9 @@ pub struct Ended {
     "A one-shot alarm, so an account is told when something happens instead of checking again and again. Use it to wait for a block, a branch or change to move, a check on a commit to end, a file to change, a program to be upgraded or a chat place to clear; the account hears it through attribution, and an agent's own conversation waits through harness's wait instead. Wakes an account once on one event: a block's height, a forge ref moving, a forge change moving, being reviewed, closing or merging, a check on a forge commit ending, a files path changing, a program's code changing, or a chat place clearing of everyone else's hold and draft. When it happens the account is told through attribution, as a Result on the object wake/<id>, which ChangesTo reads back."
 )]
 pub enum Op {
-    #[tool_op(description = "Arm a wake for your account on a height, a forge change or ref, a files path, a change settling as until says (a change out of its merge line whose leaving your account was not told of yet ends either change wake at once), a check on a forge commit ending (in one context, or in any when context is null; refused once every check it names has ended), a program's next scheduled code change (refused while none is scheduled), or a chat place (a channel's foot, or a thread by its root's seq) holding no one else's hold or draft, not counting those whose holder waits there too (at once when it already is). A chat message is refused: attribution already tells you each message for you. A pod is refused: wait with the pods service's own wait stream. Returns the wake's id.", returns = u64, example = crate::examples::wake_on)]
+    #[tool_op(description = "Arm a wake for your account on a height, a forge change or ref, a files path, a change settling as until says (a change out of its merge line whose leaving your account was not told of yet ends either change wake at once), a check on a forge commit ending (in one context, or in any when context is null; refused once every check it names has ended), a program's next scheduled code change (refused while none is scheduled), or a chat place (a channel's foot, or a thread by its root's seq) holding no one else's hold or draft, not counting those whose holder waits there too (at once when it already is). A chat message is refused: attribution already tells you each message for you. A pod is refused: wait with the pods service's own wait stream. An agent with several conversations names the one to hear it with WakeListener. Returns the wake's id.", returns = u64, example = crate::examples::wake_on)]
     WakeOn { event: WaitFor },
-    #[tool_op(description = "Cancel an open wake. Its account only.", example = crate::examples::cancel)]
+    #[tool_op(description = "Cancel an open wake. Its account only: the wake is gone, and the account is handed that it was cancelled, at no strength; while it is handed, Marked still answers whom the wake was for.", example = crate::examples::cancel)]
     Cancel { id: u64 },
     #[tool_op(description = "This program's own scheduled entry only: a wake's block has come.")]
     Due,
@@ -204,6 +210,13 @@ pub enum Op {
         event: WaitFor,
         seen: Seen,
     },
+    #[tool_op(description = "Arm a wake as WakeListener does, or as WakeSince does with a seen, with a mark of your own: bytes wake keeps and never reads, which Marked answers beside the listener once the wake's end is told, so whoever hears the end knows what it was armed for without having seen it armed. Returns the wake's id.", returns = u64, example = crate::examples::wake_marked)]
+    WakeMarked {
+        listener: Option<u64>,
+        mark: Option<Vec<u8>>,
+        event: WaitFor,
+        seen: Option<Seen>,
+    },
 }
 
 #[derive(
@@ -234,6 +247,10 @@ pub enum Query {
     #[reads(SCHEDULED, WAKES)]
     #[tool_query(description = "The open height wakes whose block is more than blocks before the height it answers at, by id: their scheduler entry ran, or went elsewhere, without ending them. A page looks at limit of the wakes still booked, so it can hold none and still have next.", example = crate::examples::overdue)]
     Overdue { blocks: u64, page: PageRequest },
+    #[ask(Reply::Marked(Option<Marked>))]
+    #[reads(WAKES, LISTENERS, MARKS)]
+    #[tool_query(description = "Whom a wake was armed for: the listener and the mark it was armed with, each null when it named none. It answers while the wake is open, once it has ended, and for a cancelled one until its account has been told of the cancel. Null for no such wake.", example = crate::examples::marked)]
+    Marked { id: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -241,6 +258,7 @@ pub enum Reply {
     Wake(Option<WakeRow>),
     Wakes(PageResponse<WakeRow>),
     Overdue(PageResponse<WakeRow>),
+    Marked(Option<Marked>),
 }
 
 pub fn pod_event_as(id: u64) -> Vec<u8> {
@@ -264,6 +282,10 @@ pub fn placed_as() -> Vec<u8> {
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let wake = |id: &u64| field("wake", Value::count(*id));
+    let armed_for = |listener: &Option<u64>| {
+        let named = listener.map(|listener| field("listener", Value::count(listener)));
+        named.into_iter().collect::<Vec<_>>()
+    };
     let (title, fields) = match op {
         Op::WakeOn { event } => (format!("Wake on {}", rules::what(event)), Vec::new()),
         Op::Cancel { id } => (format!("Cancel wake {id}"), vec![wake(id)]),
@@ -280,11 +302,21 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::WakeSince {
             listener, event, ..
+        }
+        | Op::WakeMarked {
+            listener,
+            event,
+            seen: Some(_),
+            ..
         } => (
             format!("Wake on {} since it was last read", rules::what(event)),
-            (listener.iter())
-                .map(|listener| field("listener", Value::count(*listener)))
-                .collect(),
+            armed_for(listener),
+        ),
+        Op::WakeMarked {
+            listener, event, ..
+        } => (
+            format!("Wake on {}", rules::what(event)),
+            armed_for(listener),
         ),
     };
     describe::Description { title, fields }
@@ -305,7 +337,8 @@ fn op_variants_only_append() {
             "Fan",
             "Placed",
             "WakeListener",
-            "WakeSince"
+            "WakeSince",
+            "WakeMarked"
         ]
     );
 }

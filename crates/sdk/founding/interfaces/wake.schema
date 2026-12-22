@@ -610,6 +610,25 @@
       }
     ],
     [
+      "Marked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listener",
+                "Option<u64>"
+              ],
+              [
+                "mark",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -669,6 +688,11 @@
               10,
               "WakeSince",
               "Op__WakeSince"
+            ],
+            [
+              11,
+              "WakeMarked",
+              "Op__WakeMarked"
             ]
           ]
         }
@@ -802,6 +826,33 @@
       }
     ],
     [
+      "Op__WakeMarked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listener",
+                "Option<u64>"
+              ],
+              [
+                "mark",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "event",
+                "WaitFor"
+              ],
+              [
+                "seen",
+                "Option<Seen>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__WakeOn",
       {
         "struct": {
@@ -880,6 +931,26 @@
       }
     ],
     [
+      "Option<Marked>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Marked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Principal>",
       {
         "enum": {
@@ -894,6 +965,26 @@
               1,
               "Some",
               "Principal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Seen>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Seen"
             ]
           ]
         }
@@ -1115,8 +1206,28 @@
               2,
               "Overdue",
               "Query__Overdue"
+            ],
+            [
+              3,
+              "Marked",
+              "Query__Marked"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Marked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1193,8 +1304,25 @@
               2,
               "Overdue",
               "Reply__Overdue"
+            ],
+            [
+              3,
+              "Marked",
+              "Reply__Marked"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Marked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Marked>"
+            ]
+          }
         }
       }
     ],
@@ -1250,6 +1378,10 @@
               ],
               [
                 "WakeSince",
+                "u64"
+              ],
+              [
+                "WakeMarked",
                 "u64"
               ]
             ]

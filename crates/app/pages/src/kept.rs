@@ -36,11 +36,8 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Cursor { page, .. }
         | Query::EditingOf { page, .. } => *page,
         Query::Placed { .. }
-        | Query::Tree { .. }
         | Query::Behind { .. }
         | Query::Search { .. }
-        | Query::Spots { .. }
-        | Query::SpotsOf { .. }
         | Query::PagesOf { .. } => return Ok(()),
         Query::LinkPreviews(_) | Query::Label { .. } | Query::PartLabel { .. } => return Ok(()),
         Query::Discussable { .. }
@@ -66,9 +63,6 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
             Reply::Unread(keeping::only_shown(ctx, unread, |row| at(row.page.id))?)
         }
         Reply::Hits(hits) => Reply::Hits(keeping::only_shown(ctx, hits, |hit| at(hit.page.id))?),
-        Reply::Spots(spots) => Reply::Spots(keeping::only_shown(ctx, spots, |spot| {
-            at(spot.listed.page.id)
-        })?),
         other => other,
     })
 }
@@ -91,10 +85,8 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Seen { page, .. }
         | Op::RemovePage { page }
         | Op::WriteMarkdown { page, .. } => vec![*page],
-        Op::MovePage { page, parent, .. } => [Some(*page), *parent].into_iter().flatten().collect(),
         Op::CreatePage { parent, .. } => parent.iter().copied().collect(),
         Op::IndexHistory { .. }
-        | Op::IndexTree { .. }
         | Op::Discuss
         | Op::Handed { .. }
         | Op::IndexWords { .. }

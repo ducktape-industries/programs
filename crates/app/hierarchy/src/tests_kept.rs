@@ -102,6 +102,16 @@ fn file(host: &MockHost, account: u64, address: &str, parent: Parent) -> Result<
     send(host, account, Op::File { filings })
 }
 
+fn pages_made(host: &MockHost, address: &str, by: u64, parent: Parent) -> Result<(), Error> {
+    let env = MockHost::env(PROGRAM).from_program(PAGES, None);
+    let op = Op::RegisterMade {
+        address: address.into(),
+        by,
+        parent,
+    };
+    host.attempt(|| Hierarchy::execute(&host.exec(env), op))
+}
+
 fn unfile(host: &MockHost, account: u64, address: &str) -> Result<(), Error> {
     let addresses = vec![address.into()];
     send(host, account, Op::Unfile { addresses })
@@ -211,6 +221,39 @@ fn only_what_its_program_says_is_the_owners_alone_goes_in() {
 
     file(&host, ORTHORY, MINE, Parent::Folder(folder)).unwrap();
     assert_eq!(told(&host), ["7"]);
+}
+
+#[test]
+fn what_a_program_registers_as_an_account_makes_it_is_kept_from_the_first_or_not_made() {
+    let host = host();
+    pages_keeps(&host);
+    let folder = kept_folder(&host, ORTHORY);
+    host.take_emitted();
+    let within = || Parent::Folder(folder);
+    assert!(pages_made(&host, MINE, TECH, within()).is_err());
+    assert!(
+        pages_made(&host, SHARED, ORTHORY, within()).is_err(),
+        "a page others write is no one's alone"
+    );
+    let from_another_program = Op::RegisterMade {
+        address: MINE.into(),
+        by: ORTHORY,
+        parent: within(),
+    };
+    assert!(send(&host, ORTHORY, from_another_program).is_err());
+    assert_eq!(filed(&host, ORTHORY, MINE), None);
+    assert!(told(&host).is_empty());
+
+    pages_made(&host, MINE, ORTHORY, within()).unwrap();
+    assert_eq!(filed(&host, ORTHORY, MINE), Some(within()));
+    assert_eq!(filed(&host, TECH, MINE), None, "never read by anyone else");
+    assert_eq!(told(&host), ["7"]);
+
+    let from_a_linked_network = abi::FOREIGN | TECH;
+    let under_mine = Parent::Entry(MINE.into());
+    assert!(pages_made(&host, SHARED, from_a_linked_network, under_mine).is_err());
+    pages_made(&host, SHARED, from_a_linked_network, Parent::Top).unwrap();
+    assert_eq!(filed(&host, TECH, SHARED), None, "made, and left Ungrouped");
 }
 
 #[test]

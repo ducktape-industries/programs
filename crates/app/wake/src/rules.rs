@@ -14,12 +14,13 @@ use programs_contract::Entry;
 
 use crate::state::{
     BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FILE_COUNT, FILE_WAKES,
-    FIRED, FORGE_COUNT, FileWatch, LAST, LEFT_TOLD, LISTENERS, LeftKey, LeftTold, PATH_WAKES, PODS,
-    PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES, TELLING, WAKE_REFS, WAKES,
+    FIRED, FORGE_COUNT, FileWatch, LAST, LEFT_TOLD, LISTENERS, LeftKey, LeftTold, MARKS,
+    PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES, TELLING,
+    WAKE_REFS, WAKES,
 };
 use crate::{
-    AccountNumber, Ended, Fired, Firing, KIND, Key, Op, PROGRAM, PageRequest, PageResponse, Seen,
-    Until, WaitFor, WakeRow, filed_as, forged_as, placed_as,
+    AccountNumber, Ended, Fired, Firing, KIND, Key, Marked, Op, PROGRAM, PageRequest, PageResponse,
+    Seen, Until, WaitFor, WakeRow, filed_as, forged_as, placed_as,
 };
 
 const INSTEAD: &str = "wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one";
@@ -105,7 +106,7 @@ fn normalized(event: WaitFor) -> Result<WaitFor, Error> {
 pub(crate) async fn wake_on(
     ctx: &Ctx,
     event: WaitFor,
-    listener: Option<u64>,
+    armed_for: Marked,
     seen: Option<Seen>,
 ) -> Result<(), Error> {
     let account = ctx.sender_account()?;
@@ -194,8 +195,11 @@ pub(crate) async fn wake_on(
     };
     WAKES.put(ctx, &id, &row);
     BY_ACCOUNT.insert(ctx, &(account, id));
-    if let Some(listener) = listener {
+    if let Some(listener) = armed_for.listener {
         LISTENERS.put(ctx, &id, &listener);
+    }
+    if let Some(mark) = armed_for.mark {
+        MARKS.put(ctx, &id, &mark);
     }
     ctx.set_return_data(abi::encode(&id));
     match &row.event {
@@ -424,7 +428,19 @@ pub(crate) async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
     disarm(ctx, &row)?;
     WAKES.remove(ctx, &id);
     BY_ACCOUNT.remove(ctx, &(row.account, id));
+    let Some(seat) = notifications_contract::seated(ctx.env()) else {
+        unmark(ctx, id);
+        return Ok(());
+    };
+    let told = told(&row, format!("Wake {id} was cancelled."), None)?;
+    let sent = ctx.emit(&seat, &told, Wanted::Wanted);
+    TELLING.put(ctx, &sent.seq, &id);
     Ok(())
+}
+
+fn unmark(ctx: &ExecCtx, id: u64) {
+    LISTENERS.remove(ctx, &id);
+    MARKS.remove(ctx, &id);
 }
 
 fn pending(ctx: &QueryCtx, entry: u64) -> Result<bool, Error> {
@@ -444,7 +460,6 @@ fn disarm(ctx: &ExecCtx, row: &WakeRow) -> Result<(), Error> {
         SCHEDULED.remove(ctx, &row.id);
     }
     PODS.remove(ctx, &row.id);
-    LISTENERS.remove(ctx, &row.id);
     PROGRAM_WAKES.remove(ctx, &row.id);
     if let Some(key) = WAKE_REFS.get(ctx, &row.id)? {
         REF_WAKES.remove(ctx, &(key, row.id));
@@ -503,24 +518,33 @@ fn end(ctx: &ExecCtx, id: u64, what: String) -> Result<(), Error> {
     let Some(seat) = seat else {
         return Ok(());
     };
-    let actor = Actor::Program(PROGRAM.into());
-    let made = Strength::of_act_by(&actor, true);
-    let report = Report {
-        object: Object::new(KIND, id.to_string())?,
+    let told = told(&row, detail, Some(Strength::of_act_by(&itself(), true)))?;
+    let sent = ctx.emit(&seat, &told, Wanted::Wanted);
+    TELLING.put(ctx, &sent.seq, &id);
+    Ok(())
+}
+
+fn itself() -> Actor {
+    Actor::Program(PROGRAM.into())
+}
+
+fn told(
+    row: &WakeRow,
+    detail: String,
+    strength: Option<Strength>,
+) -> Result<notifications_contract::Op, Error> {
+    Ok(notifications_contract::Op::Report(Report {
+        object: Object::new(KIND, row.id.to_string())?,
         revision: 1,
-        actor,
+        actor: itself(),
         relations: vec![Noted {
             recipient: row.account,
             reason: Reason::Result,
             detail: detail.into_bytes(),
-            strength: Some(made),
+            strength,
         }],
         transfers: Vec::new(),
-    };
-    let told = notifications_contract::Op::Report(report);
-    let sent = ctx.emit(&seat, &told, Wanted::Wanted);
-    TELLING.put(ctx, &sent.seq, &id);
-    Ok(())
+    }))
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, message: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -528,10 +552,11 @@ pub(crate) fn replied(ctx: &ExecCtx, message: &MessageId, outcome: &Outcome) -> 
         return Ok(());
     };
     TELLING.remove(ctx, &message.seq);
-    let Outcome::Rejected(refused) = outcome else {
+    let Some(mut row) = WAKES.get(ctx, &id)? else {
+        unmark(ctx, id);
         return Ok(());
     };
-    let Some(mut row) = WAKES.get(ctx, &id)? else {
+    let Outcome::Rejected(refused) = outcome else {
         return Ok(());
     };
     if let Some(ended) = &mut row.ended {
@@ -1399,4 +1424,14 @@ pub(crate) fn overdue(
 
 pub(crate) fn wake_row(ctx: &QueryCtx, id: u64) -> Result<Option<WakeRow>, Error> {
     WAKES.get(ctx, &id)
+}
+
+pub(crate) fn marked(ctx: &QueryCtx, id: u64) -> Result<Option<Marked>, Error> {
+    let armed_for = Marked {
+        listener: LISTENERS.get(ctx, &id)?,
+        mark: MARKS.get(ctx, &id)?,
+    };
+    let names_someone = armed_for.listener.is_some() || armed_for.mark.is_some();
+    let answers = names_someone || WAKES.has(ctx, &id);
+    Ok(answers.then_some(armed_for))
 }

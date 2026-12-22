@@ -16,6 +16,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_filed;
+#[cfg(test)]
 mod tests_held;
 #[cfg(test)]
 mod tests_history;
@@ -26,9 +28,9 @@ mod tests_labels;
 #[cfg(test)]
 mod tests_markdown;
 #[cfg(test)]
-mod tests_search;
+mod tests_removed;
 #[cfg(test)]
-mod tests_tree;
+mod tests_search;
 #[cfg(test)]
 mod tests_workspace;
 pub mod text;
@@ -36,9 +38,8 @@ mod workspace;
 pub mod written;
 
 pub mod tables {
-    pub use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED, SPOT};
+    pub use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED};
 }
-mod tree;
 
 pub use ::program::AccountNumber;
 pub use notes::mentioned_in_order;
@@ -131,7 +132,8 @@ pub enum Show {
     Live,
 }
 
-/// A page: where it lives, the page it is under, who made it, and how many edits it has had.
+/// A page: where it lives, who made it, and how many edits it has had. Which page it sits under is
+/// the workspace's fact (ducktape-industries/hierarchy, where): parent once named one, and is null.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Page {
     pub id: PageId,
@@ -264,14 +266,6 @@ pub enum Since {
 pub struct Listed {
     pub page: Page,
     pub title: String,
-}
-
-/// A page standing in its place's tree, with its spot among its siblings: where a page read alone
-/// goes among the pages a reader holds.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Spot {
-    pub listed: Listed,
-    pub pos: Vec<u8>,
 }
 
 /// A page a search found: its title, whether the title holds every word, and else its first block
@@ -457,7 +451,7 @@ pub struct Unread {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make a page with a client-chosen id, in a place (shared: any account edits it; home: only that account), under a page of the same place or at its top, titled by its block 0. A parent is kept in pages' own rows for the readers of tree alone: which page sits under which is the workspace's (ducktape-industries/hierarchy), where a sub-page is filed under the entry @ducktape-industries/pages/<page>. A home page is made only by its account.", example = crate::examples::create_page)]
+    #[tool_op(description = "Make a page with a client-chosen id, in a place (shared: any account edits it; home: only that account), titled by its block 0. With a parent, a page of the same place, it is filed last under that page's entry (@ducktape-industries/pages/<parent>) in the workspace (ducktape-industries/hierarchy) in the same act, as its maker's filing: under a page in the maker's own Personal Workspace it is the maker's alone from its first moment, and where the workspace would refuse that filing nothing is made. Which page sits under which is the workspace's alone, read with its where and trails and moved with its file. A home page is made only by its account.", example = crate::examples::create_page)]
     CreatePage {
         page: PageId,
         place: Place,
@@ -482,14 +476,6 @@ pub enum Op {
     RemovePage { page: PageId } = 7,
     #[tool_op(description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { list: PageRequest } = 8,
-    #[tool_op(description = "Move a page under parent (null: the top of its place), right after page after among parent's pages (null: first), with every page under it. The parent is a page of the same place, never the page itself or a page under it; after is another page under that parent. The parent is kept in pages' own rows for the readers of tree alone: which page sits under which is the workspace's (ducktape-industries/hierarchy). Links to the page in other pages stay as they are. Anyone who may edit the page.", example = crate::examples::move_page)]
-    MovePage {
-        page: PageId,
-        parent: Option<PageId>,
-        after: Option<PageId>,
-    } = 9,
-    #[tool_op(description = "Place the pages made before pages kept an order among siblings: a walk over every page in id order, list.limit pages a call (20 when null), each one with no place put last among its siblings. Answers the cursor to pass as list.after for the next call, null once every page is placed. Anyone: it places only pages that have no place.", returns = Option<Vec<u8>>, example = crate::examples::index_tree)]
-    IndexTree { list: PageRequest } = 10,
     #[tool_op(description = "Tell conversations, as pages, the hooks it asks pages by about its pages, and the program filling the hierarchy role its keep hooks (alone, kept), and, while pages still holds comment notes from before conversations, offer conversations the records of the keys it takes with them (ownership Offer). Anyone may.", example = crate::examples::discuss)]
     Discuss = 13,
     #[tool_op(description = "From conversations: it took over the page of pages' comment notes that through names, so pages lets that page go, has conversations follow each page for whom its discussions told, and retells each page whose notes all moved; an empty through says it took everything, and pages withdraws its offer of records.", example = crate::examples::handed)]
@@ -617,10 +603,6 @@ pub enum Query {
         account: AccountNumber,
         page: PageId,
     } = 15,
-    #[ask(Reply::Pages(PageResponse<Listed>))]
-    #[reads(state::TREE, state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "A page of the pages of a place in tree order: grouped by the page they are under, and under each in the order they stand (a page made goes last, a moved one where it was put), each with its parent and title. A removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::tree)]
-    Tree { place: Place, list: PageRequest } = 16,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "Labels of pages links, sorted and deduplicated, a page at a time: a page link [page], a block link [page, block], a block's comments link [page, block, comments] and a version link [page, v, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
@@ -680,18 +662,6 @@ pub enum Query {
     #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
     #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
-    #[ask(Reply::Spots(PageResponse<crate::Spot>))]
-    #[reads(state::TREE, state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "A page of the pages of a place in tree order, as Tree reads them, each with its spot among its siblings: what a reader holds to put a page read alone in its place.", example = crate::examples::spots)]
-    Spots { place: Place, list: PageRequest } = 29,
-    #[ask(Reply::Spots(PageResponse<crate::Spot>))]
-    #[reads(state::SPOT, state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "The pages of the numbers given that stand in a place's tree, in the order asked, each with its spot among its siblings, a page at a time; one removed, in another place, not yet placed or missing is left out. What a reader asks for the pages a block wrote.", example = crate::examples::spots_of)]
-    SpotsOf {
-        place: Place,
-        pages: Vec<PageId>,
-        list: PageRequest,
-    } = 30,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
     #[reads(state::OPEN_BLOCK)]
     #[tool_query(description = "Of the blocks of a page given, the ones someone is editing now, in the order asked, each with the author whose open run of edits holds it, a page at a time. What a reader asks for the blocks a block wrote.", example = crate::examples::editing_of)]
@@ -702,7 +672,7 @@ pub enum Query {
     } = 31,
     #[ask(Reply::Pages(PageResponse<Listed>))]
     #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
-    #[tool_query(description = "The live pages of the numbers given that stand in a place, in the order asked, each with its parent and title, a page at a time; one removed, in another place or missing is left out. What a reader holding placed asks for the pages a block wrote.", example = crate::examples::pages_of)]
+    #[tool_query(description = "The live pages of the numbers given that stand in a place, in the order asked, each with its title, a page at a time; one removed, in another place or missing is left out. What a reader holding placed asks for the pages a block wrote.", example = crate::examples::pages_of)]
     PagesOf {
         place: Place,
         pages: Vec<PageId>,
@@ -745,7 +715,6 @@ pub enum Reply {
     Link(Option<conversations::Linked>) = 24,
     Hits(PageResponse<Hit>) = 25,
     Place(Option<conversations::Address>) = 26,
-    Spots(PageResponse<Spot>) = 27,
     Alone(bool) = 28,
 }
 
@@ -776,8 +745,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Seen { page, seq } => (format!("Read through edit {seq}"), vec![page_field(page)]),
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
         Op::IndexHistory { .. } => ("Index each block's history".to_owned(), Vec::new()),
-        Op::MovePage { page, .. } => ("Move a page".to_owned(), vec![page_field(page)]),
-        Op::IndexTree { .. } => ("Place each page in its tree".to_owned(), Vec::new()),
         Op::Discuss => (
             "Hand pages' discussions to conversations".to_owned(),
             Vec::new(),
@@ -819,8 +786,8 @@ fn op_variants_only_append() {
             "-",
             "RemovePage",
             "IndexHistory",
-            "MovePage",
-            "IndexTree",
+            "-",
+            "-",
             "-",
             "-",
             "Discuss",
@@ -837,9 +804,21 @@ fn op_variants_only_append() {
 }
 
 #[test]
-fn the_retired_index_removed_tag_is_refused() {
-    let retired = [&[17u8][..], abi::encode(&PageRequest::first(1)).as_slice()].concat();
-    assert!(abi::decode::<Op>(&retired).is_err());
+fn the_retired_tags_are_refused() {
+    let list = abi::encode(&PageRequest::first(1));
+    let with = |tag: u8, fields: &[u8]| [&[tag][..], fields].concat();
+    let moved = abi::encode(&(7 as PageId, Some(3 as PageId), None::<PageId>));
+    let placed = abi::encode(&(Place::Shared, PageRequest::first(1)));
+    let spots = abi::encode(&(Place::Shared, vec![7 as PageId], PageRequest::first(1)));
+    for (tag, fields) in [(9, &moved), (10, &list), (17, &list)] {
+        assert!(abi::decode::<Op>(&with(tag, fields)).is_err(), "op {tag}");
+    }
+    for (tag, fields) in [(16, &placed), (29, &placed), (30, &spots)] {
+        assert!(
+            abi::decode::<Query>(&with(tag, fields)).is_err(),
+            "query {tag}"
+        );
+    }
 }
 
 #[test]
@@ -863,7 +842,7 @@ fn query_variants_only_append() {
             "BlockRuns",
             "Authors",
             "Cursor",
-            "Tree",
+            "-",
             "-",
             "LinkPreviews",
             "Discussable",
@@ -876,8 +855,8 @@ fn query_variants_only_append() {
             "PartLabel",
             "Search",
             "PlaceOf",
-            "Spots",
-            "SpotsOf",
+            "-",
+            "-",
             "EditingOf",
             "PagesOf",
             "Alone"
@@ -917,7 +896,7 @@ fn reply_variants_only_append() {
             "Link",
             "Hits",
             "Place",
-            "Spots",
+            "-",
             "Alone"
         ]
     );

@@ -45,14 +45,12 @@ fn the_egress_role_asks_on_fixed_tags_a_program_extends_after() {
         },
     };
     assert_eq!(encode(&assigned)[0], 0);
-    assert_eq!(encode(&Query::Node { key: vec![7] })[0], 1);
     let none = Reply::Assigned(egress::PageResponse {
         height: 0,
         items: Vec::new(),
         next: None,
     });
     assert_eq!(encode(&none)[0], 0);
-    assert_eq!(encode(&Reply::Node(None)), [1, 0]);
     let paged = Query::ServingPage {
         service: "s".into(),
         page: egress::PageRequest {

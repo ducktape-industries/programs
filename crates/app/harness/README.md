@@ -887,16 +887,20 @@ the turn to an agent whose answer comes back to this conversation). `wait_list` 
 this conversation's open waits, or with `all` the agent's waits across conversations,
 ended ones included. Both views are oldest first, take `limit` (20 if omitted), and
 answer `next` to pass as `cursor` for the following page. For every event
-but a chat message harness arms it as a wake for the conversation (wake's `WakeListener`, sent as
-the agent with the conversation as its listener, and `Unwait` sends `Cancel`): a height, a pod's end, a forge change (its source
+but a chat message harness arms it as a wake for the conversation (wake's `WakeMarked`, sent as
+the agent with the conversation as its listener and the wait's number as its mark, and `Unwait`
+sends `Cancel`): a height, a pod's end, a forge change (its source
 moving, a review filed on it, its close, its merge or its leaving a merge queue; `until`
 waits only for its close, merge or leaving a merge queue, never a push or a review; a leaving
 before the wait that the conversation was not told of ends it at once) or
 ref, a check on a forge commit ending (`status`: the next status forge records on that commit that
 is not `Pending`, in one context or any; refused once every check it names has ended), or a files
-path. The wake's end, heard through attribution, ends the wait as a
+path. **Whom a wake is for and how it ended are wake's rows, asked for as its end is heard and as a wait is
+read; harness keeps which wake backs a wait, and never watches its agents' ops for one.** The wake's
+end, heard through attribution, ends the wait as a
 `WaitOver` notice (`harness wait-over wait=N`) in the conversation that armed it, even when it ends inside its own
-arming; a wake the agent cancels itself drops the wait it backed. What a wait is for can move
+arming; a wake cancelled by any path, which wake tells its account, drops the wait it backed. A wait armed
+before wakes took marks is found by its `wake-wait/` row, which nothing writes any more. What a wait is for can move
 between the agent's last read of it and the arming, so `Op::WaitSince` names that read as `seen`
 (a ref's commit, a change's source commit and newest review read, a path's files snapshot,
 a channel's newest seq read) and ends at once if it moved since: wake judges all but the

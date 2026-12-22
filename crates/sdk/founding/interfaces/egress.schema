@@ -33,25 +33,8 @@
               1,
               "Failed",
               "Answer__Failed"
-            ],
-            [
-              2,
-              "Declined",
-              "Answer__Declined"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Answer__Declined",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
         }
       }
     ],
@@ -504,29 +487,6 @@
       }
     ],
     [
-      "NodeRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "key",
-                "Vec<u8>"
-              ],
-              [
-                "services",
-                "Vec<String>"
-              ],
-              [
-                "since",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op",
       {
         "enum": {
@@ -541,11 +501,6 @@
               1,
               "Assign",
               "Op__Assign"
-            ],
-            [
-              2,
-              "Serve",
-              "Op__Serve"
             ],
             [
               3,
@@ -797,21 +752,6 @@
       }
     ],
     [
-      "Op__Serve",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "services",
-                "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Servers",
       {
         "struct": {
@@ -860,26 +800,6 @@
               1,
               "Some",
               "Endpoint"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<NodeRow>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "NodeRow"
             ]
           ]
         }
@@ -1018,29 +938,6 @@
               [
                 "limit",
                 "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<NodeRow>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<NodeRow>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1225,19 +1122,9 @@
               "Query__Assigned"
             ],
             [
-              1,
-              "Node",
-              "Query__Node"
-            ],
-            [
               2,
               "Request",
               "Query__Request"
-            ],
-            [
-              3,
-              "Nodes",
-              "Query__Nodes"
             ],
             [
               4,
@@ -1345,36 +1232,6 @@
               [
                 "id",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Node",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "key",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Nodes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -1514,19 +1371,9 @@
               "Reply__Assigned"
             ],
             [
-              1,
-              "Node",
-              "Reply__Node"
-            ],
-            [
               2,
               "Request",
               "Reply__Request"
-            ],
-            [
-              3,
-              "Nodes",
-              "Reply__Nodes"
             ],
             [
               4,
@@ -1615,30 +1462,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Inject>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Node",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<NodeRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Nodes",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<NodeRow>"
             ]
           }
         }
@@ -2020,19 +1843,6 @@
       {
         "sequence": {
           "elements": "Inject",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<NodeRow>",
-      {
-        "sequence": {
-          "elements": "NodeRow",
           "length_range": {
             "end": 4294967295,
             "start": 0

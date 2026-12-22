@@ -110,9 +110,9 @@ fn the_vote_can_restore_a_retired_name_to_its_last_owner() {
 #[test]
 fn unregister_does_not_cancel_or_prevent_answering_an_open_request() {
     let chain = chain();
-    submit(&chain, OWNER, &register()).unwrap();
+    registered(&chain);
     submit(&chain, OWNER, &assign(vec![ADA.to_vec()])).unwrap();
-    serve(&chain, ADA, &[SERVICE]).unwrap();
+    runs_egress(&chain, ADA);
     ask(&chain, http_request(SERVICE, "/", Vec::new()));
     let pending = request_row(&chain, 1).unwrap();
     submit(&chain, OWNER, &assign(Vec::new())).unwrap();

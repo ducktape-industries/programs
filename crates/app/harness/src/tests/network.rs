@@ -610,22 +610,7 @@ fn a_forge_merge_reads_back_as_the_reply_forges_schema_names_for_it() {
 const PODS: &str = "pods";
 
 pub(super) fn served(chain: &MockChain) {
-    let register = egress::Op::Register {
-        service: PODS.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: PODS.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), PODS.into()],
-    };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
+    answered_by_the_node(chain, PODS);
 }
 
 pub(super) fn pods_get(target: &str) -> Value {

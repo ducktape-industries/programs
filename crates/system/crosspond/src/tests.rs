@@ -1,15 +1,16 @@
-//! crosspond on a MockChain beside identity, valset, the awaits, scheduler and egress roles, a board
-//! that fills the `chat` role and a parker that waits on an egress relay, and another network from
+//! crosspond on a MockChain beside identity, valset, the awaits and scheduler roles, a board that
+//! fills the `chat` role and a parker that waits on a program answered by hand, and another network from
 //! core's state, block and certificate code: the headers, packet, ack, low-water and opened proofs.
 use std::collections::BTreeMap;
 
 use ::program::{
     AccountNumber, Awaiting, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Principal, Program,
-    QueryCtx, Roles, Scheme, code,
+    QueryCtx, Roles, Scheme, Ticket, code,
 };
 use ::state::{Commitment, Slot};
 use abi::role;
 use abi::{ProgramRoot, Root};
+use awaits::Resolve as _;
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_codec::Encode as _;
 use commonware_consensus::simplex::scheme::ed25519::Scheme as Simplex;
@@ -22,7 +23,6 @@ use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
 use commonware_storage::merkle::Location;
 use commonware_utils::NZU64;
 use commonware_utils::ordered::Set;
-use egress_contract::Answer;
 use node::{Block, Settled as Sealed};
 use store::Item;
 use valset::{Genesis, Member, Valset};
@@ -58,6 +58,7 @@ pub(super) const PUSH: &str = "push";
 pub(super) const BOARD: &str = "board";
 pub(super) const PARK: &str = "park";
 pub(super) const PARKER: &str = "parker";
+const SILENT: &str = "silent";
 pub(super) const VALIDATORS: &str = "valset";
 pub(super) const ADA: [u8; 32] = [1; 32];
 pub(super) const BO: [u8; 32] = [2; 32];
@@ -167,15 +168,54 @@ impl Program for Parker {
 
 impl Awaiting for Parker {
     async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
-        let request = egress::Op::Request {
-            request: egress::Request::Relay { note: Vec::new() },
-            delivery: egress::Delivery::Whole,
-            wait: None,
-        };
-        let egress = ctx.env().role(role::EGRESS)?.clone();
-        ctx.call_raw(egress, abi::encode(&request)).await?;
+        let hold = abi::encode(&Held::Wait);
+        ctx.call_raw(SILENT, hold).await.map(drop)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+enum Held {
+    Wait,
+    Answer,
+}
+
+const HELD: Item<Ticket> = Item::new("held");
+
+struct Silent;
+
+impl Program for Silent {
+    const NAME: &'static str = SILENT;
+    type Op = Held;
+    type Query = ();
+    type Reply = ();
+
+    fn query(_ctx: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
+}
+
+impl Awaiting for Silent {
+    async fn execute(ctx: Ctx, held: Held) -> Result<(), Error> {
+        match held {
+            Held::Wait => {
+                let ticket = ctx.defer()?;
+                HELD.put(&ctx, &ticket);
+            }
+            Held::Answer => {
+                let ticket = HELD.get(&ctx)?.expect("a call waits");
+                ctx.resolve(ticket, Ok(Vec::new())).map(drop)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn answer_next(chain: &MockChain) {
+    let height = chain.env(PROGRAM).height;
+    chain.at(height + 1, 0);
+    chain
+        .submit(Origin::Signed(ADA.to_vec()), SILENT, &Held::Answer)
+        .unwrap();
 }
 
 fn verify(scheme: Scheme, key: &[u8], namespace: &[u8], message: &[u8], signature: &[u8]) -> bool {
@@ -207,11 +247,11 @@ pub(super) fn seated(roles: Roles) -> MockChain {
     chain.seat::<Valset>(VALIDATORS);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
-    chain.seat_awaiting::<egress::Egress>(egress::PROGRAM);
     let crosspond = chain.seat_awaiting::<Crosspond>(PROGRAM);
     crosspond.borrow_mut().verifier = Some(Box::new(verify));
     chain.seat::<Board>(BOARD);
     chain.seat_awaiting::<Parker>(PARKER);
+    chain.seat_awaiting::<Silent>(SILENT);
     let members = [ADA, BO].map(|key| Member {
         key: key.to_vec(),
         address: None,
@@ -223,13 +263,6 @@ pub(super) fn seated(roles: Roles) -> MockChain {
         queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init(VALIDATORS, &genesis).unwrap();
-    let relay = egress::Op::Servers {
-        service: egress::RELAY.into(),
-        servers: egress::Servers::Anyone,
-    };
-    chain
-        .submit(Origin::Program(VALIDATORS.into()), egress::PROGRAM, &relay)
-        .unwrap();
     for (program, number) in [(PROGRAM, CROSSPOND_ACCOUNT), (BOARD, BOARD_ACCOUNT)] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
@@ -773,44 +806,4 @@ pub(super) fn raw(chain: &MockChain, key: &[u8]) -> Option<Vec<u8>> {
 
 pub(super) fn settled_row(chain: &MockChain, link: LinkId, seq: u64) -> Option<Settled> {
     raw(chain, &settled_key(link, seq)).map(|bytes| abi::decode(&bytes).unwrap())
-}
-
-pub(super) fn serve(chain: &MockChain, node: [u8; 32]) {
-    let serve = egress::Op::Serve {
-        services: vec![egress::RELAY.into()],
-    };
-    chain
-        .submit(Origin::Signed(node.to_vec()), egress::PROGRAM, &serve)
-        .unwrap();
-}
-
-pub(super) fn assigned(chain: &MockChain, node: [u8; 32]) -> Vec<egress::RequestRow> {
-    let asked = egress::Query::Assigned {
-        key: node.to_vec(),
-        page: store::PageRequest::every(),
-    };
-    match chain.query(egress::PROGRAM, &asked).unwrap() {
-        egress::Reply::Assigned(rows) => rows.items,
-        _ => panic!("egress answered another reply"),
-    }
-}
-
-pub(super) fn answer(
-    chain: &MockChain,
-    node: [u8; 32],
-    id: u64,
-    answer: Answer,
-) -> Result<Vec<u8>, Error> {
-    let op = egress::Op::Answer { id, answer };
-    chain.submit(Origin::Signed(node.to_vec()), egress::PROGRAM, &op)
-}
-
-pub(super) fn answer_next(chain: &MockChain, answer_of: Answer) -> Result<Vec<u8>, Error> {
-    let rows = assigned(chain, ADA);
-    let [row] = &rows[..] else {
-        panic!("one request waits on egress: {rows:?}");
-    };
-    let height = chain.env(PROGRAM).height;
-    chain.at(height + 1, 0);
-    answer(chain, ADA, row.id, answer_of)
 }

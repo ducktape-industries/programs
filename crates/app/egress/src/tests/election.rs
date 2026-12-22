@@ -1,4 +1,4 @@
-//! Election walks a bounded slice of the keys serving a service, from the last key it elected.
+//! Election walks a bounded slice of the nodes that run egress, from the last one it elected.
 use super::*;
 
 fn vote() -> Origin {
@@ -6,20 +6,24 @@ fn vote() -> Origin {
 }
 
 fn scanned_by_a_request(chain: &MockChain) -> u64 {
-    let before = chain.host(PROGRAM).borrow().work.scanned;
+    let scanned = || {
+        let scanned = [PROGRAM, halo::PROGRAM].map(|of| chain.host(of).borrow().work.scanned);
+        scanned.iter().sum::<u64>()
+    };
+    let before = scanned();
     ask(chain, relay(b""));
-    chain.host(PROGRAM).borrow().work.scanned - before
+    scanned() - before
 }
 
 #[test]
-fn an_open_election_reads_as_much_however_many_keys_serve() {
+fn an_open_election_reads_as_much_however_many_nodes_run_egress() {
     let chain = chain();
     for key in 10u8..10 + store::LISTED as u8 {
-        serve(&chain, [key; 32], &[RELAY]).unwrap();
+        runs_egress(&chain, [key; 32]);
     }
     let few = scanned_by_a_request(&chain);
     for key in 100u8..220 {
-        serve(&chain, [key; 32], &[RELAY]).unwrap();
+        runs_egress(&chain, [key; 32]);
     }
     assert_eq!(scanned_by_a_request(&chain), few);
     let elected: Vec<Vec<u8>> = (1..=2)
@@ -32,7 +36,7 @@ fn an_open_election_reads_as_much_however_many_keys_serve() {
 fn the_election_goes_round_from_the_last_key_it_elected() {
     let chain = chain();
     for key in [ADA, BO, STRANGER] {
-        serve(&chain, key, &[RELAY]).unwrap();
+        runs_egress(&chain, key);
     }
     for _ in 0..4 {
         ask(&chain, relay(b""));
@@ -49,8 +53,8 @@ fn the_election_goes_round_from_the_last_key_it_elected() {
 #[test]
 fn only_the_vote_narrows_an_egress_own_service() {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
-    serve(&chain, STRANGER, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
+    runs_egress(&chain, STRANGER);
     let narrow = Op::Assign {
         service: HTTP.into(),
         nodes: vec![ADA.to_vec()],
@@ -92,7 +96,7 @@ fn only_the_vote_narrows_an_egress_own_service() {
 fn serving_answers_a_page_and_its_next_resumes_it() {
     let chain = chain();
     for key in [ADA, BO, STRANGER] {
-        serve(&chain, key, &[RELAY]).unwrap();
+        runs_egress(&chain, key);
     }
     let page = |page: PageRequest| {
         let asked = Query::ServingPage {
@@ -111,9 +115,7 @@ fn serving_answers_a_page_and_its_next_resumes_it() {
 }
 
 #[test]
-fn an_endpoint_service_is_served_and_elected_where_egress_is_placed_with_its_grants_whatever_its_code()
- {
-    use crate::{Capability, Endpoint};
+fn an_endpoint_service_is_elected_where_egress_is_placed_with_its_grants_whatever_its_code() {
     let chain = chain();
     let register = Op::Register {
         service: SERVICE.into(),
@@ -150,16 +152,13 @@ fn an_endpoint_service_is_served_and_elected_where_egress_is_placed_with_its_gra
         assert_eq!(refused.code, code::INVALID_INPUT, "{unfit}");
     }
     submit(&chain, OWNER, &endpoint("https://pods.example/api")).unwrap();
-    let unplaced = serve(&chain, [10u8; 32], &[SERVICE]).unwrap_err();
-    assert_eq!(unplaced.code, code::UNAUTHORIZED);
+    assert!(serving(&chain, SERVICE).is_empty(), "no node runs egress");
     let placed = [200u8; 32];
     register_node(&chain, placed);
     place(&chain, placed, vec![Capability::Process]);
-    let ungranted = serve(&chain, placed, &[SERVICE]).unwrap_err();
-    assert_eq!(ungranted.code, code::UNAUTHORIZED);
-    unplace(&chain, 0);
+    assert!(serving(&chain, SERVICE).is_empty(), "it has no http grant");
     place(&chain, placed, vec![Capability::Http]);
-    serve(&chain, placed, &[SERVICE]).unwrap();
+    assert_eq!(serving(&chain, SERVICE), [placed.to_vec()]);
     let asked = halo::Query::Placements {
         node: placed.to_vec(),
         after: None,
@@ -177,7 +176,7 @@ fn an_endpoint_service_is_served_and_elected_where_egress_is_placed_with_its_gra
         ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     }
     assert_eq!(assigned(&chain, placed).len(), 4);
-    unplace(&chain, 1);
+    unplace(&chain, 0);
     ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     let [unserved] = answers(&chain).try_into().unwrap();
     assert_eq!(unserved.unwrap_err().code, code::NOT_FOUND);

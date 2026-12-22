@@ -1,6 +1,6 @@
 //! Which page sits under which, as the workspace files them: one standing `Where` over the listed
 //! pages' addresses names each one's parent, and a standing `Level` under each unfolded page with
-//! pages under it gives their order. A sub-page is made and moved by filing it there.
+//! pages under it gives their order. A sub-page is moved by filing it there.
 use std::collections::BTreeSet;
 
 use hierarchy::{Child, Filing, Parent, Placed, Spot};
@@ -126,25 +126,6 @@ impl Pages {
             },
             move |view, cx| view.read_order(page, cx),
             |view, cx| view.tree_moved(cx),
-        );
-    }
-
-    /// A page made under `parent` is filed last under it.
-    pub(crate) fn file_under(&mut self, page: PageId, parent: PageId, cx: Cx) {
-        let (Some(address), Some(above)) = (address(page), address(parent)) else {
-            return;
-        };
-        let filing = Filing {
-            address,
-            parent: Parent::Entry(above),
-            spot: Spot::Last,
-        };
-        self.unfolded.insert(parent);
-        self.send_filing(
-            hierarchy::Op::File {
-                filings: vec![filing],
-            },
-            cx,
         );
     }
 

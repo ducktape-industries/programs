@@ -1,7 +1,8 @@
-//! What pages tells the program filling the hierarchy role: each page made is registered for
-//! everyone, a removed page is ended, and the pages made before are registered a page at a time.
-use ::program::{Error, ExecCtx};
-use hierarchy::{Op, Registration};
+//! What pages tells the program filling the hierarchy role, which alone keeps where a page sits: a
+//! page made is registered, filed under its parent for its maker in the same act, a removed page is
+//! ended, and the pages made before are registered a page at a time.
+use ::program::{AccountNumber, Error, ExecCtx};
+use hierarchy::{Op, Parent, Registration};
 use store::PageRequest;
 
 use crate::PageId;
@@ -26,6 +27,24 @@ pub(crate) fn register(ctx: &ExecCtx, pages: &[PageId]) {
         return;
     }
     hierarchy::tell_the_workspace(ctx, &Op::Register { resources });
+}
+
+pub(crate) fn register_made(
+    ctx: &ExecCtx,
+    page: PageId,
+    by: AccountNumber,
+    parent: Option<PageId>,
+) {
+    let above = parent.and_then(|parent| address(ctx, parent));
+    let (Some(address), Some(above)) = (address(ctx, page), above) else {
+        return register(ctx, &[page]);
+    };
+    let made = Op::RegisterMade {
+        address,
+        by,
+        parent: Parent::Entry(above),
+    };
+    hierarchy::tell_the_workspace(ctx, &made);
 }
 
 pub(crate) fn end(ctx: &ExecCtx, page: PageId) {

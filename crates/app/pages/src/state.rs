@@ -92,8 +92,6 @@ pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
 pub const ALONE: Set<PageId> = Set::new("alone/");
 pub const BLOCK_RUNS: Map<(PageId, BlockId, u64), u64> = Map::new("blockrun/");
 pub const AUTHORS: Map<(PageId, BlockId, AccountNumber), Authored> = Map::new("author/");
-pub const TREE: Map<(Place, Option<PageId>, Vec<u8>), PageId> = Map::new("tree/");
-pub const SPOT: Map<PageId, Vec<u8>> = Map::new("spot/");
 pub const FOLLOWERS: Set<(PageId, AccountNumber)> = Set::new("follower/");
 pub const ANSWERED: Map<(PageId, u64), Vec<AccountNumber>> = Map::new("answered/");
 pub const HIGHEST_BLOCK: Map<PageId, BlockId> = Map::new("highest/");
@@ -126,8 +124,6 @@ pub const TABLES: &[::program::schema::Table] = &[
     ALONE.table(),
     BLOCK_RUNS.table(),
     AUTHORS.table(),
-    TREE.table(),
-    SPOT.table(),
     FOLLOWERS.table(),
     ANSWERED.table(),
     HIGHEST_BLOCK.table(),

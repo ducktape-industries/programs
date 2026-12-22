@@ -12,7 +12,7 @@ use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use abi::role::halo::Capability;
+use abi::role::halo::{Capability, MAX_PAGE};
 use identity_contract::AccountNumber;
 use store::Map;
 
@@ -238,7 +238,7 @@ fn takers(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<Vec<Vec<u8>>
     let mut nodes = Vec::new();
     let mut after = None;
     loop {
-        let (slots, next) = halo_queue::slots(ctx, after)?;
+        let (slots, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
         for slot in slots {
             let terms = halo_queue::terms_of(ctx, slot.id)?;
             if takes(&terms, &slot.grants, want, calling) {

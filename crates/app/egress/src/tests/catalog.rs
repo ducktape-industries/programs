@@ -34,7 +34,6 @@ fn a_catalog_endpoint_elects_the_assigned_placement_without_http() {
     submit(&chain, OWNER, &endpoint(CATALOG_BASE)).unwrap();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit]);
-    serve(&chain, ADA, &[SERVICE]).unwrap();
     ask(&chain, http_request(SERVICE, "/", Vec::new()));
     assert_eq!(request_row(&chain, 1).unwrap().node, ADA);
 }

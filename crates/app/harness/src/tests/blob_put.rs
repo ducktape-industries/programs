@@ -18,22 +18,7 @@ pub(super) fn pods() -> World {
         &[(egress::PROGRAM, code_with(&interface::<Egress>()))],
     );
     let chain = &world.chain;
-    let register = egress::Op::Register {
-        service: PODS.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: PODS.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), PODS.into()],
-    };
-    chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
-        .unwrap();
+    answered_by_the_node(chain, PODS);
     world
 }
 

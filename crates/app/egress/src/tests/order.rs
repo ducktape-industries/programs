@@ -27,7 +27,7 @@ fn seqs(chain: &MockChain) -> Vec<u64> {
 
 fn streaming(wait: Option<u64>) -> MockChain {
     let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
+    runs_egress(&chain, ADA);
     stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), wait);
     chain.at(2, 0);
     chain

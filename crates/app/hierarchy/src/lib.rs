@@ -219,6 +219,12 @@ pub enum Op {
     },
     #[tool_op(description = "From a program, as itself: name the query the workspace asks before one of its resources goes into a kept folder, [alone.query] ++ borsh((rest of its address, account)) answered [alone.reply] ++ borsh(bool), whether that account alone holds it; and the op it is sent when one goes in or comes out, [kept] ++ borsh(rest of its address). A program that names none keeps its resources out of kept folders.", example = crate::examples::keep)]
     Keep { hooks: Hooks },
+    #[tool_op(description = "Register a resource of the sending program's own as the account by makes it under a parent, and file it there last, in the one act: for everyone, or, within by's own kept folder, for by alone from its first moment, as its program's keep hooks say. The program names who made it; where File would refuse by that filing, the whole is refused, and the making with it, so what is made under a kept parent is never read by anyone else. An account of a linked network changes nothing here: what it makes under a parent everyone reads is registered and left Ungrouped. Only the program address names.", example = crate::examples::register_made)]
+    RegisterMade {
+        address: String,
+        by: AccountNumber,
+        parent: Parent,
+    },
 }
 
 #[derive(
@@ -362,6 +368,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Let its resources go into Personal Workspaces".to_owned(),
             vec![],
         ),
+        Op::RegisterMade { address, by, .. } => (
+            "File a resource in the workspace as it is made".to_owned(),
+            vec![
+                field("resource", Value::text(address.clone())),
+                field("made by", Value::text(format!("account {by}"))),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -386,7 +399,8 @@ fn op_variants_only_append() {
             "Sweep",
             "Moved",
             "CreateKept",
-            "Keep"
+            "Keep",
+            "RegisterMade"
         ]
     );
 }

@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
@@ -44,6 +44,8 @@ const READY: Set<(Vec<u8>, String)> = Set::new("ready/");
 const STALLED: Set<Vec<u8>> = Set::new("stalled/");
 const READY_ON: Set<Vec<u8>> = Set::new("ready_on/");
 
+const NODE_LEFT: &str = "its node no longer runs rank";
+
 pub struct Rank;
 
 impl Program for Rank {
@@ -74,18 +76,16 @@ impl Program for Rank {
             Query::Request { id } => Ok(Reply::Request(halo_queue::row(ctx, id)?)),
             Query::Pool { page } => {
                 let page = page.bounded(u64::from(MAX_PAGE));
-                let found = POOL.range(ctx, &page)?;
-                Ok(Reply::Pool(
-                    found.try_map(|(name, kept)| Ok(pooled(name, kept)))?,
-                ))
+                Ok(Reply::Pool(pooled(ctx, POOL.range(ctx, &page)?)?))
             }
             Query::Node { node, page } => {
                 let page = page.bounded(u64::from(MAX_PAGE));
                 let found = ON_NODE.range_of(ctx, &node, &page)?;
-                Ok(Reply::Node(found.try_map(|(_, name)| {
+                let found = found.try_map(|(_, name)| {
                     let kept = kept(ctx, &name)?;
-                    Ok(pooled(name, kept))
-                })?))
+                    Ok::<_, Error>((name, kept))
+                })?;
+                Ok(Reply::Node(pooled(ctx, found)?))
             }
         }
     }
@@ -163,15 +163,33 @@ fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     }
 }
 
-fn pooled(name: String, kept: Kept) -> Pooled {
-    Pooled {
-        name,
-        node: kept.node,
-        url: kept.url,
-        model: kept.model,
-        owner: kept.owner,
-        state: kept.state,
-    }
+fn pooled(
+    ctx: &QueryCtx,
+    found: PageResponse<(String, Kept)>,
+) -> Result<PageResponse<Pooled>, Error> {
+    let mut runs_rank = BTreeMap::new();
+    found.try_map(|(name, kept)| {
+        let runs = match runs_rank.get(&kept.node) {
+            Some(runs) => *runs,
+            None => {
+                let runs = halo_queue::placed_on(ctx, &kept.node)?.is_some();
+                runs_rank.insert(kept.node.clone(), runs);
+                runs
+            }
+        };
+        let state = match runs {
+            true => kept.state,
+            false => State::Failed(NODE_LEFT.to_owned()),
+        };
+        Ok(Pooled {
+            name,
+            node: kept.node,
+            url: kept.url,
+            model: kept.model,
+            owner: kept.owner,
+            state,
+        })
+    })
 }
 
 fn kept(ctx: &QueryCtx, name: &String) -> Result<Kept, Error> {

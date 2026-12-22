@@ -16,7 +16,6 @@ use crate::rules::{
 };
 use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
-use crate::tree::{index_tree, move_page, spots, spots_of, tree};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Pages;
@@ -47,8 +46,9 @@ impl Program for Pages {
                 title,
             } => {
                 create_page(ctx, page, place, parent, title)?;
-                follow(ctx, page, ctx.sender_account()?);
-                crate::workspace::register(ctx, &[page]);
+                let by = ctx.sender_account()?;
+                follow(ctx, page, by);
+                crate::workspace::register_made(ctx, page, by, parent);
                 Ok(())
             }
             Op::Edit { page, tag, edits } => {
@@ -64,12 +64,6 @@ impl Program for Pages {
                 Ok(())
             }
             Op::IndexHistory { list } => index_history(ctx, list),
-            Op::MovePage {
-                page,
-                parent,
-                after,
-            } => move_page(ctx, page, parent, after),
-            Op::IndexTree { list } => index_tree(ctx, list),
             Op::Discuss => {
                 crate::kept::keep(ctx);
                 discuss(ctx)
@@ -120,7 +114,6 @@ impl Program for Pages {
             }
             Query::Authors { page, list } => Reply::Authors(authors(ctx, page, &list)?),
             Query::Cursor { account, page } => Reply::Cursor(cursor(ctx, account, page)?),
-            Query::Tree { place, list } => Reply::Pages(tree(ctx, &place, &list)?),
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
                     crate::kept::link_label(ctx, path)
@@ -141,10 +134,6 @@ impl Program for Pages {
             Query::Search { place, text, list } => Reply::Hits(search(ctx, &place, &text, &list)?),
             Query::PlaceOf { kind, id } => {
                 Reply::Place(crate::discussed::place_of(ctx, &kind, &id)?)
-            }
-            Query::Spots { place, list } => Reply::Spots(spots(ctx, &place, &list)?),
-            Query::SpotsOf { place, pages, list } => {
-                Reply::Spots(spots_of(ctx, &place, &pages, &list)?)
             }
             Query::EditingOf { page, blocks, list } => {
                 Reply::Editing(editing_of(ctx, page, &blocks, &list)?)

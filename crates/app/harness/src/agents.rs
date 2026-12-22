@@ -955,13 +955,6 @@ pub(crate) async fn settle(ctx: &Ctx, hearing: Hearing) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn hear_again(ctx: &ExecCtx, changes: Vec<Change>) {
-    for change in changes {
-        let resent = Op::Attributed(Box::new(change));
-        ctx.emit(&ctx.env().program, &resent, ::program::Reply::None);
-    }
-}
-
 pub(crate) fn posts_in(
     ctx: &QueryCtx,
     writes: &[crate::tools::Write],
@@ -1006,11 +999,9 @@ pub(crate) fn own_posts(
 fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let seat = notifications_contract::seated(ctx.env());
     let from_the_role = seat.is_some_and(|seat| ctx.sent_by(&seat).is_ok());
-    let held_back_by_harness = ctx.sent_by(&ctx.env().program).is_ok();
-    let delivered = from_the_role || held_back_by_harness;
-    if !delivered {
+    if !from_the_role {
         return Err(unauthorized(
-            "only the program at the notifications role delivers a change, and harness one it held back",
+            "only the program at the notifications role delivers a change",
         ));
     }
     if crate::woken::from_wake(ctx, &change)? {

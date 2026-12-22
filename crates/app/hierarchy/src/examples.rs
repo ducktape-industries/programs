@@ -119,6 +119,14 @@ pub(crate) fn migrate_order() -> Op {
     Op::MigrateOrder
 }
 
+pub(crate) fn register_made() -> Op {
+    Op::RegisterMade {
+        address: "@ducktape-industries/pages/9".into(),
+        by: 18,
+        parent: Parent::Entry("@ducktape-industries/pages/7".into()),
+    }
+}
+
 pub(crate) fn register() -> Op {
     Op::Register {
         resources: vec![
