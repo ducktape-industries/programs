@@ -4,7 +4,7 @@
 //! crosspond root a header gave, the height a header proves, and a network's genesis id.
 use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
 use abi::ProgramRoot;
-use commonware_codec::{Encode, ReadExt, varint::UInt};
+use commonware_codec::{Copying, Encode, ReadExt, varint::UInt};
 
 use crate::state::{Accepted, LinkRow, Trusted};
 use crate::{
@@ -82,7 +82,7 @@ fn ed25519_simplex_finalize(
             block.height, settled.height
         )));
     }
-    if !state_proof::roots_hold(&settled.root, &header.roots, &header.roots_proof) {
+    if !state_proof::roots::holds(&settled.root, &header.roots, &header.roots_proof) {
         return Err(invalid("the roots are not the ones the block settles"));
     }
     let network = root_of(&header.roots, NETWORK)?;
@@ -545,9 +545,12 @@ impl<'a> Block<'a> {
 }
 
 fn uint(rest: &mut &[u8]) -> Result<u64, Error> {
-    UInt::<u64>::read(rest)
-        .map(u64::from)
-        .map_err(|error| invalid(format!("the header does not decode: {error}")))
+    let whole = *rest;
+    let mut left = Copying(whole);
+    let value = UInt::<u64>::read(&mut left)
+        .map_err(|error| invalid(format!("the header does not decode: {error}")))?;
+    *rest = left.0;
+    Ok(value.into())
 }
 
 fn take<'a>(rest: &mut &'a [u8], length: usize) -> Result<&'a [u8], Error> {

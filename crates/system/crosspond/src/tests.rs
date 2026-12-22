@@ -20,8 +20,6 @@ use commonware_cryptography::certificate::Signers;
 use commonware_cryptography::ed25519::certificate::Certificate;
 use commonware_cryptography::{Digestible as _, Hasher as _, Sha256, Signer as _, ed25519};
 use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
-use commonware_storage::merkle::Location;
-use commonware_utils::NZU64;
 use commonware_utils::ordered::Set;
 use node::{Block, Settled as Sealed};
 use store::Item;
@@ -499,34 +497,19 @@ fn sha256(bytes: &[u8]) -> [u8; 32] {
     Sha256::hash(&[bytes]).0
 }
 
-async fn location_of(
-    commitment: &Commitment<deterministic::Context>,
-    key: &[u8],
-    value: &[u8],
-) -> u64 {
-    let db = commitment.db().unwrap();
-    let wanted = state_proof::update(key, value).unwrap();
-    let bounds = db.bounds();
-    for location in *bounds.start..*bounds.end {
-        let (_, operations) = db.proof(Location::new(location), NZU64!(1)).await.unwrap();
-        if operations[0].encode().as_ref() == wanted.as_slice() {
-            return location;
-        }
-    }
-    panic!("the state crate committed no such write")
-}
-
 async fn proof_of(
     commitment: &Commitment<deterministic::Context>,
     key: &[u8],
     value: &[u8],
 ) -> StateProof {
-    let location = location_of(commitment, key, value).await;
-    let db = commitment.db().unwrap();
-    let (proof, _) = db.proof(Location::new(location), NZU64!(1)).await.unwrap();
+    let size = commitment.size().unwrap();
+    let proven = commitment.serving().op_proof(size, key, value).await;
+    let proven = proven
+        .unwrap()
+        .expect("the state crate committed the write");
     StateProof {
-        location,
-        proof: proof.encode().to_vec(),
+        location: proven.location,
+        proof: proven.proof,
     }
 }
 

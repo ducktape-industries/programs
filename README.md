@@ -66,7 +66,6 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/app/settings-view](crates/app/settings-view/README.md)
 - [crates/lib/gitcore](crates/lib/gitcore/README.md)
 - [crates/lib/borsh-json](crates/lib/borsh-json/README.md)
-- [crates/lib/state-proof](crates/lib/state-proof/README.md)
 
 ## License
 

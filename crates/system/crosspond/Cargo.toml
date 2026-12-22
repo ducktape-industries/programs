@@ -19,7 +19,7 @@ borsh = { workspace = true }
 commonware-codec = { workspace = true, optional = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
-state-proof = { path = "../../lib/state-proof", optional = true }
+state-proof = { workspace = true, optional = true }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
@@ -30,7 +30,6 @@ commonware-consensus = { workspace = true }
 commonware-cryptography = { workspace = true, features = ["std"] }
 commonware-parallel = { workspace = true }
 commonware-runtime = { workspace = true }
-commonware-storage = { workspace = true, features = ["std"] }
 commonware-utils = { workspace = true, features = ["std"] }
 consensus = { workspace = true }
 identity = { path = "../identity" }
