@@ -179,9 +179,9 @@ Each network's crosspond writes the row `reads` (`reads_key`) once it sends or t
 highest packet shape it reads, `READS_CARDS` (1) for packets with cards. `PeerReads` takes the
 other end's row, proven under its crosspond root by the header the link holds or the one the op
 carries, into `peer-reads/<link>` (a lower level than the one kept changes nothing);
-`Query::PeerReads { link }` answers it. The relay asks the other end's relay for that proof over
-a stream opened with `Meta::Reads(<their link>)`, which a relay of a build that reads no cards
-ends at once, while the link is non-idle and nothing is kept yet.
+`Query::PeerReads { link }` answers it. Each letter a relay writes carries its network's `reads` row,
+proven, for the other end to land as `PeerReads`, as it carries the `Meeting` row for `Meets`;
+`landable` in the relay is the one list of the ops a linked network may land here.
 
 `Send`, `SendFor` and `SendAbout` commit beside every packet the row `cards/<link><seq>`
 (`cards_key`): the sender's card, then the card of each account of `about` in order, accounts of

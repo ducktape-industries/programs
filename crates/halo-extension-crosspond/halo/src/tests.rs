@@ -244,6 +244,27 @@ fn a_relay_lands_only_its_own_links_headers_deliveries_and_acks() {
 }
 
 #[test]
+fn the_reads_and_meeting_a_letter_carries_are_landed_at_its_own_link_alone() {
+    use crate::letters::riding;
+    use crosspond_contract::{Coordinators, READS_CARDS};
+    let ridden = |value: Vec<u8>| riding(FAR, 9, None, &value, proof(1)).unwrap();
+    let reads = ridden(abi::encode(&READS_CARDS));
+    let meets = ridden(abi::encode(&Coordinators::default()));
+    assert!(matches!(
+        reads,
+        Op::PeerReads {
+            level: READS_CARDS,
+            ..
+        }
+    ));
+    assert!(matches!(meets, Op::Meets { .. }));
+    for op in [reads, meets] {
+        assert!(landable(&op, FAR));
+        assert!(!landable(&op, HOME));
+    }
+}
+
+#[test]
 fn only_the_packets_proven_in_order_are_carried() {
     let packets = (1..5).map(|seq| packet(seq, Vec::new())).collect();
     let found = vec![written(10), written(11), Found::Absent, written(13)];

@@ -6,8 +6,8 @@ use abi::prove::{Asked, Found};
 use abi::role::halo::{Lock, StreamId};
 use crosspond::placed;
 use crosspond_contract::{
-    Asking, Carriage, Letters as Formats, Link, LinkId, Op, READS_CARDS, Relay, Taken, Version,
-    carriage_key, meeting_key, reads_key, taken_key,
+    Asking, Carriage, Header, Letters as Formats, Link, LinkId, Op, READS_CARDS, Relay, StateProof,
+    Taken, Version, carriage_key, meeting_key, reads_key, taken_key,
 };
 use program::{Ctx, Error};
 
@@ -15,7 +15,7 @@ use crate::relay::{
     Trusting, acks, answered, carried, catch_up, delivery, our_link, pictures, prove, reach,
     relays_of, rotated, undialable, unsent,
 };
-use crate::served::{landable, names};
+use crate::served::{UNLANDABLE, landable, names};
 use crate::versions::{RECORDS, VERSIONS};
 use crate::wire::{Letter, Meta, Stream, Wants};
 use crate::{carried as speech, hosted};
@@ -309,22 +309,7 @@ impl Letters {
             else {
                 continue;
             };
-            let op = match abi::decode::<u8>(&value) {
-                Ok(level) if value.len() == 1 => Op::PeerReads {
-                    link: peer,
-                    height: proof.height,
-                    header: header.clone(),
-                    level,
-                    proof: written,
-                },
-                _ => Op::Meets {
-                    link: peer,
-                    height: proof.height,
-                    header: header.clone(),
-                    meeting: abi::decode(&value).map_err(program::kernel::error_from)?,
-                    proof: written,
-                },
-            };
+            let op = riding(peer, proof.height, header.clone(), &value, written)?;
             self.told.push(Letter::Land(Box::new(op)));
         }
         Ok(())
@@ -347,6 +332,32 @@ impl Letters {
         }
         Ok(())
     }
+}
+
+pub fn riding(
+    peer: LinkId,
+    height: u64,
+    header: Option<Header>,
+    value: &[u8],
+    proof: StateProof,
+) -> Result<Op, Error> {
+    let level = value.len() == 1;
+    if level {
+        return Ok(Op::PeerReads {
+            link: peer,
+            height,
+            header,
+            level: abi::decode(value).map_err(program::kernel::error_from)?,
+            proof,
+        });
+    }
+    Ok(Op::Meets {
+        link: peer,
+        height,
+        header,
+        meeting: abi::decode(value).map_err(program::kernel::error_from)?,
+        proof,
+    })
 }
 
 async fn owed(
@@ -710,9 +721,7 @@ impl Bringing {
 
 async fn land_new(ctx: &Ctx, link: LinkId, op: Op) -> Result<(), Error> {
     if !landable(&op, link) {
-        return Err(program::unauthorized(
-            "a linked network's letter lands its own headers, deliveries, pictures, acks, reads, meetings, standing, what it speaks and the records asked of it, and nothing else",
-        ));
+        return Err(program::unauthorized(UNLANDABLE));
     }
     if fresh(ctx, link, &op)? {
         hosted::submit(ctx, &op).await?;

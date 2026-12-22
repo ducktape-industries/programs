@@ -310,6 +310,8 @@ async fn opened(ctx: &Ctx, link: LinkId) -> Result<Option<Paired>, Error> {
     }
 }
 
+pub(crate) const UNLANDABLE: &str = "a linked network lands only its own headers, deliveries, pictures, acks, standing, reads and meetings, what it speaks and the records asked of it, and nothing else";
+
 pub fn landable(op: &Op, link: LinkId) -> bool {
     match op {
         Op::Header { link: to, .. }
@@ -318,6 +320,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::DeliverPictures { link: to, .. }
         | Op::Acked { link: to, .. }
         | Op::Heard { link: to, .. }
+        | Op::PeerReads { link: to, .. }
+        | Op::Meets { link: to, .. }
         | Op::Recorded { link: to, .. }
         | Op::Reported { link: to, .. } => *to == link,
         Op::Open { .. }
@@ -339,7 +343,6 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::DiscoveryFailed { .. }
         | Op::Discovered { .. }
         | Op::SendAbout { .. }
-        | Op::PeerReads { .. }
         | Op::Spoken { .. }
         | Op::Offer { .. }
         | Op::Withdraw { .. }
@@ -353,7 +356,6 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Unspoken { .. }
         | Op::Period { .. }
         | Op::Meet
-        | Op::Meets { .. }
         | Op::Letters { .. }
         | Op::Written { .. }
         | Op::Learn { .. }
@@ -363,10 +365,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
 
 async fn landed(ctx: &Ctx, link: LinkId, op: Op) -> Result<(), Refusal> {
     if !landable(&op, link) {
-        return Err(Refusal::new(
-            reason::UNAUTHORIZED,
-            "a linked network's relay lands its own headers, deliveries, pictures, acks and what it speaks, and nothing else",
-        ));
+        return Err(Refusal::new(reason::UNAUTHORIZED, UNLANDABLE));
     }
     hosted::submit(ctx, &op)
         .await
