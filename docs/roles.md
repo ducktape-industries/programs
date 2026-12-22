@@ -190,12 +190,14 @@ agent asks `Answers`.
 Who may write an owned row is the ownership role's to say ("The roles",
 above): the row's recorded owner, or whom the policy it links to admits. A
 founding binds the ownership role and leaves the access role empty, so one
-program judges each write, and an item its owner transfers is its new
-owner's. A rule that is about more than an owned row its program checks
-itself, in the op, whether or not a program fills the access role: forge,
-that only an account creates in its own space, and harness, who acts on an
-agent's conversations. No rule may live in `Program::access` alone: on a
-network that fills no access role nothing would check it.
+program judges each write. An item its owner transfers is its new owner's,
+on a policy of theirs: the former owner's policy no longer lets anyone write
+it, whatever they make of that policy later. A rule that is about more than
+an owned row its program checks itself, in the op, whether or not a program
+fills the access role: forge, that only an account creates in its own space,
+and harness, who acts on an agent's conversations. No rule may live in
+`Program::access` alone: on a network that fills no access role nothing would
+check it.
 
 A network may still bind the access role by the validators' vote. The
 `access` program (`crates/system/access`) fills it: it

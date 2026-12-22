@@ -559,17 +559,18 @@ pub(crate) fn relink(
     if policy.retired {
         return Err(wrong_state(format!("#{id} is retired")));
     }
-    LINKED.remove(ctx, &(record.policy, program.clone(), key.clone()));
-    LINKED.insert(ctx, &(id, program.clone(), key.clone()));
-    RECORDS.put(
-        ctx,
-        &(program, key),
-        &Record {
-            policy: id,
-            ..record
-        },
-    );
+    let relinked = Record {
+        policy: id,
+        ..record.clone()
+    };
+    record_replaced(ctx, (program, key), &record, &relinked);
     Ok(())
+}
+
+fn record_replaced(ctx: &ExecCtx, at: At, was: &Record, now: &Record) {
+    LINKED.remove(ctx, &(was.policy, at.0.clone(), at.1.clone()));
+    LINKED.insert(ctx, &(now.policy, at.0.clone(), at.1.clone()));
+    RECORDS.put(ctx, &at, now);
 }
 
 pub(crate) fn transfer(
@@ -582,14 +583,12 @@ pub(crate) fn transfer(
     if !exists(ctx, &to)? {
         return Err(not_found(format!("there is no {to}")));
     }
-    RECORDS.put(
-        ctx,
-        &(program, key),
-        &Record {
-            owner: to,
-            ..record
-        },
-    );
+    let handed = Record {
+        policy: default_for(ctx, &to, record.kind.as_deref(), &program)?,
+        owner: to,
+        kind: record.kind.clone(),
+    };
+    record_replaced(ctx, (program, key), &record, &handed);
     Ok(())
 }
 

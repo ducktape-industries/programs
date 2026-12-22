@@ -1167,6 +1167,46 @@ fn on_its_conversations(agent: AccountNumber, thread: u64) -> [Op; 5] {
 }
 
 #[test]
+fn an_agents_conversations_handed_over_are_run_by_their_new_owner_and_no_longer_by_the_former() {
+    let mut world = world_without_access();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let agent = world.agent;
+    answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let claim = Op::ClaimConversations { agent };
+    chain.submit(signed(ADA), PROGRAM, &claim).unwrap();
+    let may = |account| may_start(&world, account);
+    assert_eq!((may(world.ada), may(world.bo)), (true, false));
+    let hand_over = ownership::Op::Transfer {
+        program: PROGRAM.into(),
+        key: crate::state::CONVERSATIONS.key(&agent),
+        to: ownership::Party::Account(world.bo),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &hand_over)
+        .unwrap();
+    assert_eq!((may(world.ada), may(world.bo)), (false, true));
+    for op in on_its_conversations(agent, a) {
+        let refused = chain.submit(signed(ADA), PROGRAM, &op).unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "{op:?}: {}",
+            refused.message
+        );
+    }
+    let [moved_to_j_b, ..] = on_its_conversations(agent, a);
+    chain.submit(signed(BO), PROGRAM, &moved_to_j_b).unwrap();
+    chain
+        .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
+        .unwrap();
+    assert!(thread_row(chain, a).closed);
+}
+
+#[test]
 fn where_no_program_fills_the_access_role_a_stranger_acts_on_no_agents_conversation() {
     let mut world = world_without_access();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);

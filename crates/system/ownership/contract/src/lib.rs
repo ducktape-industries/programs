@@ -135,7 +135,7 @@ pub enum Op {
         key: Vec<u8>,
         policy: PolicyId,
     },
-    #[tool_op(description = "Hand an item the sender owns (program's owned key) to another account or program that exists; it keeps its policy.", example = crate::examples::transfer)]
+    #[tool_op(description = "Hand an item the sender owns (program's owned key) to another party that exists (an account, a program, a group or the validators' vote). It leaves its former owner's policy, which no longer lets anyone write it whatever they make of that policy later, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me.", example = crate::examples::transfer)]
     Transfer {
         program: ProgramId,
         key: Vec<u8>,

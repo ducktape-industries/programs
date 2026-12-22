@@ -933,6 +933,16 @@ fn record_of_the_pond_room(chain: &MockChain) -> ownership::Record {
     }
 }
 
+fn only_me_of_the_holder(chain: &MockChain) -> Option<ownership::PolicyId> {
+    let asked = ownership::Query::OnlyMe {
+        owner: ownership::Party::Account(1),
+    };
+    match chain.query(ownership::PROGRAM, &asked).unwrap() {
+        ownership::Reply::OnlyMe(policy) => policy,
+        other => panic!("ownership answers the holder's Only me: {other:?}"),
+    }
+}
+
 type Opening<'a> = &'a dyn Fn(&MockChain) -> Result<(), Error>;
 
 #[test]
@@ -1037,7 +1047,6 @@ fn open_pond_moves_a_pond_room_another_account_opened_once_its_record_is_chats()
     };
     let chat = Origin::Program(crate::PROGRAM.into());
     chain.submit(chat, ownership::PROGRAM, &crossponds).unwrap();
-    let crossponds_policy = record_of_the_pond_room(&chain).policy;
     let open = Op::OpenPond { link: LINK };
     let refused = chain.submit(signed(BO), crate::PROGRAM, &open);
     assert_eq!(code_of(refused), code::UNAUTHORIZED);
@@ -1061,8 +1070,8 @@ fn open_pond_moves_a_pond_room_another_account_opened_once_its_record_is_chats()
     );
     let record = record_of_the_pond_room(&chain);
     assert_eq!(
-        (record.owner, record.policy),
-        (ownership::Party::Account(1), crossponds_policy)
+        (record.owner, Some(record.policy)),
+        (ownership::Party::Account(1), only_me_of_the_holder(&chain))
     );
 }
 

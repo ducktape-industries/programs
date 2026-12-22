@@ -11,6 +11,15 @@ guard (its `AdoptOwners`), each on the policy matching what the access program e
 for it today; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
 keys to another as it hands their rows
 
+## Handing an item over
+
+An item links to a policy of its owner's. `Transfer { program, key, to }` changes the owner, so it
+moves the item to the new owner's policy in the same op: the one a new item of theirs gets, by
+their most specific default (`SetDefault`), else their Only me. The former owner's policy no longer
+lets anyone write it, and no `Edit` or `Switch` of that policy reaches it: they, and whoever they
+had let in, write it only where the new owner's policy lists them. The new owner links it to
+another policy of theirs with `Relink`.
+
 ## Handing records over
 
 A program that hands owned rows to another program moves their records with them, owner, policy

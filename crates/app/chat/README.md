@@ -250,8 +250,8 @@ link (Link's `PEERS` row): owned by crosspond's holder of links (that account; R
 is the validators' vote; the first account when several hold it), who is seated there, named `pond/<the link's name>-<the first 8
 hex digits of its network id>` and open to every poster. Anyone may send it; chat sends itself the
 op, opens the room as its own account and then hands the room's ownership record to the holder
-(ownership `Transfer`, which keeps the record's policy: chat's Only me admits only the record's
-owner). A pond room open already is brought to that shape, a name changed by hand included;
+(ownership `Transfer`, which links it to the holder's default policy for a room, else their
+Only me). A pond room open already is brought to that shape, a name changed by hand included;
 ownership allows that write only while the room's record is chat's or the room has none. CreateChannel refuses a `pond@<link>` id.
 
 The two ways a pond room comes to be both go through it. crosspond's door welcome, `Op::Pond {

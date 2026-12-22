@@ -12,6 +12,7 @@ mod describes;
 mod groups;
 mod handing;
 mod revisions;
+mod transferred;
 
 type Writes = Vec<(String, Option<String>)>;
 
@@ -690,7 +691,7 @@ fn a_record_left_on_its_owners_open_policy_moves_to_todays_rule_and_no_other_rec
         panic!("Linked answers its items");
     };
     let left: Vec<Vec<u8>> = linked.items.into_iter().map(|item| item.key).collect();
-    let expected = ["n/claimed", "n/given", "n/kept", "n/seed"].map(|key| key.as_bytes().to_vec());
+    let expected = ["n/claimed", "n/kept", "n/seed"].map(|key| key.as_bytes().to_vec());
     assert_eq!(left, expected);
     let settled = keys.map(|key| adopted(&chain, key).0);
     send(&chain, &Adopting::Adopt(items)).unwrap();
