@@ -67,11 +67,11 @@ impl Conversation {
         let mut labelled = Vec::new();
         let mut shown_links = BTreeSet::new();
         let mut embedded = BTreeSet::new();
-        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
+        let unsealed = self.room_unsealed();
         for row in self
             .panes()
             .into_iter()
-            .filter(|_| !sealed)
+            .filter(|_| unsealed)
             .flat_map(|pane| self.shown(pane))
         {
             let carded = !crate::markup::embeds_links(Some(&row.author), self.host_draws_embeds);

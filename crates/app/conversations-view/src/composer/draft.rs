@@ -58,6 +58,11 @@ pub struct HeldSend {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Draft {
     #[serde(default)]
+    pub open_to_all: bool,
+    // the place it was last drawn in; its key alone says one for a draft no place has drawn since
+    #[serde(default)]
+    pub place: Option<String>,
+    #[serde(default)]
     pub quote: Option<String>,
     #[serde(skip)]
     pub quote_preview: Option<String>,
@@ -193,6 +198,11 @@ pub(crate) fn matching_choices<'a>(
 }
 
 impl Draft {
+    pub fn place_under(&self, key: &str) -> String {
+        let named = || Target::channel_in(key).to_owned();
+        self.place.clone().unwrap_or_else(named)
+    }
+
     #[cfg(test)]
     pub fn from_body(body: &str, roster: &[MentionChoice]) -> Self {
         let mut draft = Self::default();

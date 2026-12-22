@@ -627,7 +627,7 @@ pub enum Query {
     Heads { resources: Vec<Resource> } = 43,
     #[ask(Reply::Label(Option<Label>))]
     #[reads(state::HOOKS)]
-    #[tool_query(description = "What a resource is called and the path of its link, as its program names it (its label hook); null where it names none.", example = examples::label)]
+    #[tool_query(description = "What a resource is called and the path of its link, as its program names it (its label hook), answered to whoever may read its conversation; null where the program names none, and to anyone else.", example = examples::label)]
     #[reads(state::NAMES)]
     #[reads_every_block_of(resource.program)]
     Label { resource: Resource } = 44,
@@ -666,7 +666,7 @@ pub enum Query {
     Linked { link: String } = 49,
     #[ask(Reply::Label(Option<Label>))]
     #[reads(state::HOOKS, state::PART_LABELS)]
-    #[tool_query(description = "What a place is called and the path of the resource program's own link to it: the resource's label hook for its own timeline (anchor []), its program's part label hook for a part; null where it names none.", example = examples::place_label)]
+    #[tool_query(description = "What a place is called and the path of the resource program's own link to it: the resource's label hook for its own timeline (anchor []), its program's part label hook for a part, answered to whoever may read the conversation there; null where the program names none, and to anyone else.", example = examples::place_label)]
     #[reads(state::NAMES)]
     #[reads_every_block_of(at.resource.program)]
     PlaceLabel { at: Address } = 50,
@@ -762,7 +762,7 @@ pub enum Query {
     } = 59,
     #[ask(Reply::Place(Option<Address>))]
     #[reads(state::PLACES_OF)]
-    #[tool_query(description = "Which conversation place an object of a program sits at, as its program states it through its place hook: an address of one of that program's own resources; null where the program registered no hook, states none, or names another program's resource.", example = examples::place_of)]
+    #[tool_query(description = "Which conversation place an object of a program sits at, as its program states it through its place hook: an address of one of that program's own resources, answered to whoever may read the conversation there; null where the program registered no hook, states none, or names another program's resource, and to anyone else.", example = examples::place_of)]
     #[reads(state::NAMES)]
     PlaceOf { object: Resource } = 60,
     #[ask(Reply::Renamed(PageResponse<(String, Name)>))]

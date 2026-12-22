@@ -37,8 +37,8 @@ that program's: a view holding a title follows that program's changes and reads 
 A program may also say which conversation place one of its objects sits at with
 `RegisterPlaceOf { place_of }`, sent as itself: the tags of its query asked with an object's kind
 and id, the names it tells attribution about it, answering an optional `Address` of one of its own
-resources. `Query::PlaceOf { object }` brokers it, and answers null where the program registered
-none, states none, or names another program's resource. harness asks it so an agent's working
+resources. `Query::PlaceOf { object }` brokers it to the readers of the conversation there, and
+answers null where the program registered none, states none, or names another program's resource. harness asks it so an agent's working
 mark stands where the object that woke it is discussed (pages answers a block `<page>.<block>`
 with its page's `[block:<id>]` part).
 
@@ -221,14 +221,23 @@ a sealed room's posts (Sealed rooms, below) are ciphertext on chain.
 it only from a program its params list: a borsh `Vec` of program ids, set with chat's Set by
 whoever holds the name. From any other program
 it reads as that program's own account, and from a signed key as that key's account. An `As`
-inside an `As` is refused `invalid_input`. Harness asks every chat read it makes for an agent so,
-its `network_query` and tool files' queries to chat included, so an agent's own `As` reaches chat
-inside harness's and is refused.
+inside an `As` is refused `invalid_input`. A program that asks for an account whose script calls it
+needs no such list: the SDK's `reads_for` envelope carries the account and identity judges it
+(`docs/roles.md`, A query for an account), which is how harness asks for an agent.
 
-Channel rows (`Channels`, `Channel`, `Names`, `Seated`) and each account's own lists (`Listening`,
+`Label` and `PlaceLabel` answer a conversation's title, and `PlaceOf` the place of an object in one,
+to its readers alone: a direct room's, a quickchat's or a kept page's title says as much as its
+messages do. The readers are those `Discussable` tells of the resource asked, and a resource it
+tells nothing of is open to all. So a program's label hook answers conversations about a private
+resource only where its `Discussable` answers for that same resource; for any other object it names
+(pages' blocks and versions) it checks the reader itself.
+
+Channel rows (`Channels`, `Channel`, `Names`, `Seated`), who is in a conversation (`Access`,
+`Sealing`, `Hearing`, `Hears`, `Hearers`, `Members`, `Nameable`) and each account's own lists (`Listening`,
 `Notices`, `Watching`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `HasPosted`, `Unread`, `Busy`, `Holders`)
-still answer anyone.
-
+still answer anyone. So who takes part in a private conversation is visible to everyone on the
+network: a stranger can learn which two accounts a direct room or a quickchat is between, and which
+account keeps a page or a task, though not its title or what is said there.
 
 ## The links a thread writes
 

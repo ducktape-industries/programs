@@ -13,6 +13,7 @@ use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
 use crate::composer::{Attaching, Target, Upload, attachments, editor_id};
+use crate::seals::Seal;
 use crate::{Conversation, Pane, words};
 
 #[derive(Clone, Default)]
@@ -126,7 +127,7 @@ pub(crate) enum Enlarged {
     Face { account: u64, name: String },
 }
 
-fn release(file: Option<u64>, cx: &mut Context<Conversation>) {
+pub(crate) fn release(file: Option<u64>, cx: &mut Context<Conversation>) {
     if let Some(file) = file {
         cx.host().notify::<FileRelease>(vec![file]);
     }
@@ -261,14 +262,19 @@ impl Conversation {
     }
 
     pub(crate) fn attach(&mut self, target: &Target, files: Vec<Picked>, cx: &mut Context<Self>) {
-        if let Target::Post { channel, .. } = target
-            && self.sealed(channel)
-        {
-            release_all(&files, cx);
-            return self.say(target, words::SEALED_NO_FILES.to_owned(), cx);
-        }
         let posts = matches!(target, Target::Post { .. });
-        let Some(draft) = self.drafts.get_mut(&target.key()).filter(|_| posts) else {
+        let drafted = posts && self.drafts.contains_key(&target.key());
+        if !drafted {
+            return release_all(&files, cx);
+        }
+        match self.seal_wanted(target.channel(), cx) {
+            Seal::Unknown => return self.picked_before_the_seal(target, files),
+            Seal::Sealed => {
+                return self.refuse_files(target, &files, words::SEALED_NO_FILES, cx);
+            }
+            Seal::Open => {}
+        }
+        let Some(draft) = self.drafts.get_mut(&target.key()) else {
             return release_all(&files, cx);
         };
         let attached: Vec<_> = files.into_iter().map(|file| draft.attach(file)).collect();
@@ -277,6 +283,17 @@ impl Conversation {
         }
         self.advance(target, cx);
         cx.notify();
+    }
+
+    pub(crate) fn refuse_files(
+        &mut self,
+        target: &Target,
+        files: &[Picked],
+        why: &str,
+        cx: &mut Context<Self>,
+    ) {
+        release_all(files, cx);
+        self.say(target, why.to_owned(), cx);
     }
 
     fn put(&mut self, target: &Target, id: u64, file: u64, size: u64, cx: &mut Context<Self>) {
@@ -332,6 +349,14 @@ impl Conversation {
     pub(crate) fn advance(&mut self, target: &Target, cx: &mut Context<Self>) {
         let uploader = self.my_account();
         let key = target.key();
+        let files_leave = (self.drafts.get(&key)).is_some_and(crate::composer::Draft::files_leave);
+        if files_leave {
+            match self.seal_wanted(target.channel(), cx) {
+                Seal::Unknown => return self.project(cx),
+                Seal::Sealed => self.drop_files_of_a_sealed_place(target, cx),
+                Seal::Open => {}
+            }
+        }
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };

@@ -1,86 +1,63 @@
-//! Whom a notices query answers: the chain reads every account's; a key reads the account
-//! identity says it acts as or reads as; a program reads its own account's notices and the
-//! notices about its own objects.
-use ::program::{Error, Origin, ProgramId, QueryCtx, code, unauthorized, unexpected_reply};
-use identity_contract::{Query, Reply};
+//! Whom a query about relations is answered: the chain reads all; any other reader reads what
+//! concerns the account identity says the query is read for, and a program asking for itself also
+//! reads what its own objects tell.
+use ::program::{Error, Origin, ProgramId, QueryCtx, unauthorized};
+use identity_contract::{Reading, ReadingAccount as _};
 
 use crate::{AccountNumber, Change};
 
-pub(crate) enum Reader {
-    Chain,
-    Account(Option<AccountNumber>),
-    Program {
-        program: ProgramId,
-        account: Option<AccountNumber>,
-    },
+pub(crate) struct Reader {
+    reading: Reading,
+    program: Option<ProgramId>,
 }
 
 impl Reader {
     pub(crate) fn asking(ctx: &QueryCtx) -> Result<Reader, Error> {
-        match &ctx.env().origin {
-            Origin::Root => Ok(Reader::Chain),
-            Origin::Signed(key) => Ok(Reader::Account(signed_by(ctx, key)?)),
-            Origin::Program(program) => Ok(Reader::Program {
-                program: program.clone(),
-                account: account_of(
-                    ctx,
-                    Query::OfProgram {
-                        program: program.clone(),
-                    },
-                )?,
-            }),
-        }
+        let program = match (&ctx.env().origin, ctx.reads_for()) {
+            (Origin::Program(program), None) => Some(program.clone()),
+            _ => None,
+        };
+        Ok(Reader {
+            reading: ctx.reading()?,
+            program,
+        })
     }
 
-    fn is(&self, recipient: AccountNumber) -> bool {
-        match self {
-            Reader::Chain => true,
-            Reader::Account(account) => *account == Some(recipient),
-            Reader::Program { account, .. } => *account == Some(recipient),
-        }
+    pub(crate) fn is(&self, recipient: AccountNumber) -> bool {
+        self.reading.sees(Some(recipient))
     }
 
     pub(crate) fn reads(&self, recipient: AccountNumber) -> Result<(), Error> {
         match self.is(recipient) {
             true => Ok(()),
             false => Err(unauthorized(format!(
-                "account {recipient}'s notices are read by its own keys and its own program: you are neither"
+                "what account {recipient} is told is read by its own keys and its own program: you are neither"
             ))),
         }
     }
 
-    pub(crate) fn reads_notice(&self, ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
-        if self.is(change.recipient) {
-            return Ok(());
+    pub(crate) fn holds(&self, ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
+        match (&self.program, self.reading) {
+            (_, Reading::Chain) => Ok(true),
+            (Some(asking), _) => ctx.same_program(asking, program),
+            (None, _) => Ok(false),
         }
-        let about_its_own_object = match self {
-            Reader::Program { program, .. } => ctx.same_program(program, &change.source.program)?,
-            Reader::Chain | Reader::Account(_) => false,
-        };
-        match about_its_own_object {
+    }
+
+    pub(crate) fn sees(&self, ctx: &QueryCtx, change: &Change) -> Result<bool, Error> {
+        match self.is(change.recipient) {
+            true => Ok(true),
+            false => self.holds(ctx, &change.source.program),
+        }
+    }
+
+    pub(crate) fn reads_change(&self, ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
+        match self.sees(ctx, change)? {
             true => Ok(()),
             false => Err(unauthorized(format!(
-                "notice {} is read by its recipient and by the program whose object it is about: you are neither",
+                "change {} is read by its recipient and by the program whose object it is about: you are neither",
                 change.seq
             ))),
         }
-    }
-}
-
-fn account_of(ctx: &QueryCtx, asked: Query) -> Result<Option<AccountNumber>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &asked) {
-        Ok(Reply::Number(number)) => Ok(number),
-        Ok(other) => Err(unexpected_reply(&identity, "Number", &other)),
-        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
-        Err(fault) => Err(fault),
-    }
-}
-
-fn signed_by(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    let acting = account_of(ctx, Query::OfKey { key: key.to_vec() })?;
-    match acting {
-        Some(number) => Ok(Some(number)),
-        None => account_of(ctx, Query::ReadsAs { key: key.to_vec() }),
     }
 }

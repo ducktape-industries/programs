@@ -16,6 +16,8 @@ pub struct Interface {
     pub query: Declaration,
     pub reply: Declaration,
     pub returns: Option<Vec<(String, Declaration)>>,
+    // a query another program asks here may name the account it is for
+    pub reads_for: bool,
 }
 
 // Why a section is no interface, worded to follow "the section".
@@ -54,6 +56,7 @@ impl Interface {
             }
             None => None,
         };
+        let reads_for = named.reads_for;
         let (op, query, reply) = (
             named.op.to_owned(),
             named.query.to_owned(),
@@ -65,6 +68,7 @@ impl Interface {
             query,
             reply,
             returns,
+            reads_for,
         })
     }
 

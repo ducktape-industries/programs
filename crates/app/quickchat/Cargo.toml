@@ -11,6 +11,8 @@ borsh = { workspace = true }
 conversations-contract = { path = "../conversations/contract" }
 harness-contract = { path = "../harness/contract" }
 describe = { path = "../../sdk/describe" }
+# whom a query is read for: a quickchat is its two peers' alone
+identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 

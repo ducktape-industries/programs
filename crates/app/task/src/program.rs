@@ -34,6 +34,7 @@ impl Program for Task {
         number_from(ctx, first_number(params)?)?;
         register(ctx);
         subscribe(ctx);
+        crate::state::KEEPERS.founded(ctx);
         crate::kept::keep(ctx);
         Ok(())
     }
@@ -44,88 +45,8 @@ impl Program for Task {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         crate::kept::op_writes(ctx, &op)?;
-        match op {
-            Op::Create {
-                title,
-                owner,
-                requester,
-                now,
-                links,
-            } => {
-                let opening = Opening {
-                    title,
-                    owner,
-                    requester,
-                    now,
-                    links,
-                    brief: String::new(),
-                    parent: None,
-                };
-                open(ctx, opening).map(|_| ())
-            }
-            Op::Open {
-                title,
-                owner,
-                requester,
-                now,
-                links,
-                brief,
-            } => {
-                let opening = Opening {
-                    title,
-                    owner,
-                    requester,
-                    now,
-                    links,
-                    brief,
-                    parent: None,
-                };
-                open(ctx, opening).map(|_| ())
-            }
-            Op::OpenUnder {
-                title,
-                owner,
-                requester,
-                now,
-                links,
-                brief,
-                parent,
-            } => {
-                let opening = Opening {
-                    title,
-                    owner,
-                    requester,
-                    now,
-                    links,
-                    brief,
-                    parent: Some(parent),
-                };
-                open(ctx, opening).map(|_| ())
-            }
-            Op::SetNow { task, now } => set_now(ctx, task, now),
-            Op::SetStatus { task, status } => set_status(ctx, task, status),
-            Op::Assign { task, owner } => assign(ctx, task, owner),
-            Op::Retitle { task, title } => retitle(ctx, task, title),
-            Op::Link { task, link: to } => link(ctx, task, to),
-            Op::Unlink { task, link } => unlink(ctx, task, link),
-            Op::Note { task, text } => note(ctx, task, text),
-            Op::SetBrief { task, brief } => set_brief(ctx, task, brief),
-            Op::Forged(event) => forged(ctx, event),
-            Op::Posted(event) => posted(ctx, event),
-            Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
-            Op::Index { limit } => index(ctx, limit).map(|_| ()),
-            Op::RegisterExisting { list } => crate::filed::register_existing(ctx, list),
-            Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
-            Op::FileByStatus { limit } => file_by_status(ctx, limit).map(|_| ()),
-            Op::SetThreads { on } => set_threads(ctx, on),
-            Op::Hand {
-                task,
-                owner,
-                conversation,
-            } => hand(ctx, task, owner, conversation),
-            Op::WithdrawPostNotices { limit } => withdraw_post_notices(ctx, limit).map(|_| ()),
-            Op::Kept { rest } => crate::kept::kept(ctx, &rest),
-        }
+        run(ctx, op)?;
+        crate::state::KEEPERS.learn(ctx, &crate::state::TASKS)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -176,5 +97,90 @@ impl Program for Task {
             }
         };
         crate::kept::reply_shown(ctx, reply)
+    }
+}
+
+fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    match op {
+        Op::Create {
+            title,
+            owner,
+            requester,
+            now,
+            links,
+        } => {
+            let opening = Opening {
+                title,
+                owner,
+                requester,
+                now,
+                links,
+                brief: String::new(),
+                parent: None,
+            };
+            open(ctx, opening).map(|_| ())
+        }
+        Op::Open {
+            title,
+            owner,
+            requester,
+            now,
+            links,
+            brief,
+        } => {
+            let opening = Opening {
+                title,
+                owner,
+                requester,
+                now,
+                links,
+                brief,
+                parent: None,
+            };
+            open(ctx, opening).map(|_| ())
+        }
+        Op::OpenUnder {
+            title,
+            owner,
+            requester,
+            now,
+            links,
+            brief,
+            parent,
+        } => {
+            let opening = Opening {
+                title,
+                owner,
+                requester,
+                now,
+                links,
+                brief,
+                parent: Some(parent),
+            };
+            open(ctx, opening).map(|_| ())
+        }
+        Op::SetNow { task, now } => set_now(ctx, task, now),
+        Op::SetStatus { task, status } => set_status(ctx, task, status),
+        Op::Assign { task, owner } => assign(ctx, task, owner),
+        Op::Retitle { task, title } => retitle(ctx, task, title),
+        Op::Link { task, link: to } => link(ctx, task, to),
+        Op::Unlink { task, link } => unlink(ctx, task, link),
+        Op::Note { task, text } => note(ctx, task, text),
+        Op::SetBrief { task, brief } => set_brief(ctx, task, brief),
+        Op::Forged(event) => forged(ctx, event),
+        Op::Posted(event) => posted(ctx, event),
+        Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
+        Op::Index { limit } => index(ctx, limit).map(|_| ()),
+        Op::RegisterExisting { list } => crate::filed::register_existing(ctx, list),
+        Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
+        Op::FileByStatus { limit } => file_by_status(ctx, limit).map(|_| ()),
+        Op::SetThreads { on } => set_threads(ctx, on),
+        Op::Hand {
+            task,
+            owner,
+            conversation,
+        } => hand(ctx, task, owner, conversation),
+        Op::WithdrawPostNotices { limit } => withdraw_post_notices(ctx, limit).map(|_| ()),
+        Op::Kept { rest } => crate::kept::kept(ctx, &rest),
     }
 }

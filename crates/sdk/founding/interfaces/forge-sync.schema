@@ -1072,6 +1072,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/forge-sync>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

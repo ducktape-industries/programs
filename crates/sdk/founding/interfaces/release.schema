@@ -1844,6 +1844,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/release>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

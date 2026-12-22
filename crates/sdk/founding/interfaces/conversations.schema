@@ -7750,6 +7750,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/conversations>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

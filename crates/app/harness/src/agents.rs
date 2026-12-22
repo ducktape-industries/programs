@@ -684,7 +684,7 @@ fn designation(
     heard: Heard,
 ) -> Result<Designation, Error> {
     if let Some((row, emoji)) = reacted_on(ctx, change)? {
-        return reacted(ctx, row, actor, &emoji);
+        return reacted(ctx, row, actor, change.recipient, &emoji);
     }
     let from_chat = ctx.same_program(&change.source.program, conversations_contract::PROGRAM)?
         && change.source.object.kind() == conversations_contract::attributed::MESSAGE;
@@ -713,7 +713,7 @@ fn designation(
         let asked = conversations_contract::Query::PlaceOf {
             object: resource.clone(),
         };
-        let post = match crate::place_names::ask(ctx, &asked) {
+        let post = match crate::reading::said_for(ctx, change.recipient, &asked) {
             Ok(conversations_contract::Reply::Place(at)) => at,
             _ => None,
         };
@@ -727,7 +727,7 @@ fn designation(
             name: bare_name(ctx, actor),
             client: None,
             why: why_of(heard),
-            place: spot(ctx, resource, post),
+            place: spot(ctx, change.recipient, resource, post),
             seq: None,
             thread: None,
             threads,
@@ -774,6 +774,7 @@ fn reacted(
     ctx: &QueryCtx,
     row: conversations_contract::MsgRow,
     actor: &Principal,
+    reader: AccountNumber,
     emoji: &str,
 ) -> Result<Designation, Error> {
     let heard = heard_text(&row.blocks);
@@ -783,7 +784,7 @@ fn reacted(
     };
     let envelope = Envelope {
         text: quoted,
-        ..envelope_at(ctx, &row, actor, why)?
+        ..envelope_at(ctx, &row, actor, reader, why)?
     };
     let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
@@ -799,6 +800,7 @@ fn envelope_at(
     ctx: &QueryCtx,
     row: &conversations_contract::MsgRow,
     actor: &Principal,
+    reader: AccountNumber,
     why: HeardWhy,
 ) -> Result<Envelope, Error> {
     let address = crate::rooms::address(row)?;
@@ -808,7 +810,7 @@ fn envelope_at(
         client: None,
         why,
         threads: takes_threads(ctx, &address.resource.program)?,
-        place: spot(ctx, address.resource.clone(), Some(address)),
+        place: spot(ctx, reader, address.resource.clone(), Some(address)),
         seq: Some(row.seq),
         thread: row.thread,
         text: heard_text(&row.blocks),
@@ -840,13 +842,14 @@ fn client_of(
 
 fn spot(
     ctx: &QueryCtx,
+    reader: AccountNumber,
     resource: conversations_contract::Resource,
     post: Option<conversations_contract::Address>,
 ) -> Spot {
     let asked = conversations_contract::Query::Label {
         resource: resource.clone(),
     };
-    let label = match crate::place_names::ask(ctx, &asked) {
+    let label = match crate::reading::said_for(ctx, reader, &asked) {
         Ok(conversations_contract::Reply::Label(label)) => label,
         _ => None,
     };
@@ -898,7 +901,7 @@ fn said_in(
     let envelope = Envelope {
         client: client_of(ctx, &row, reader)?,
         names: named_by_notice(ctx, &row, reader)?,
-        ..envelope_at(ctx, &row, actor, why_of(heard))?
+        ..envelope_at(ctx, &row, actor, reader, why_of(heard))?
     };
     let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
@@ -929,7 +932,7 @@ fn named_by_notice(
     Ok(Some(Named {
         name: bare_name(ctx, &named.author),
         author: named.author.clone(),
-        place: spot(ctx, address.resource.clone(), Some(address)),
+        place: spot(ctx, reader, address.resource.clone(), Some(address)),
         seq: named.seq,
         text: heard_text(&named.blocks),
     }))
@@ -1244,7 +1247,7 @@ pub(crate) fn start_given(
         name: bare_name(ctx, by),
         client: None,
         why: HeardWhy::Notice,
-        place: spot(ctx, resource, Some(post)),
+        place: spot(ctx, thread.agent, resource, Some(post)),
         seq: None,
         thread: None,
         threads,

@@ -23,6 +23,8 @@ use mls_view::{Device, Group, Program};
 
 use crypt::Folder;
 pub use crypt::{NONCE, SEGMENT, Secret};
+#[cfg(feature = "view")]
+pub use in_view::{keep_sealed, kept_sealed};
 
 pub const PAGE: u32 = 200;
 pub const NAME: &str = "sealed-name";
@@ -143,6 +145,31 @@ pub fn nonce() -> Result<[u8; NONCE], Error> {
 
 pub async fn state<H: FilesHost>(host: &H, path: &str) -> Result<Option<SealedState>, Error> {
     host.query(ask::Sealed { path: path.into() }).await
+}
+
+pub fn inside(folder: &str, path: &str) -> bool {
+    let root = folder.trim_end_matches('/');
+    path.strip_prefix(root)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+pub async fn over<H: FilesHost>(
+    host: &H,
+    path: &str,
+    clear: &str,
+) -> Result<Option<SealedState>, Error> {
+    let known = inside(clear, path).then_some(clear.len());
+    let ends = path.match_indices('/').map(|(at, _)| at).skip(1);
+    for end in ends.chain([path.len()]) {
+        let is_known_open = known.is_some_and(|known| end < known);
+        if is_known_open {
+            continue;
+        }
+        if let Some(sealed) = state(host, &path[..end]).await? {
+            return Ok(Some(sealed));
+        }
+    }
+    Ok(None)
 }
 
 pub async fn readers<H: FilesHost>(host: &H, folder: &str) -> Result<Vec<u64>, Error> {

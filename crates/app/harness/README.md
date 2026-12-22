@@ -777,7 +777,10 @@ before: a tool file or a call naming that id reads the code its new id runs): `n
 `network_query` writes a query from JSON, asks it and reads the reply back to JSON (a
 program other than harness is asked through `$reads` itself, so harness is not on that
 query's stack and the program may ask harness in turn; harness's `Replied` then reads the
-held reply back off the block path), and
+held reply back off the block path; every query harness asks for an agent names that agent, so the
+program answers what it may read: harness's own reads of chat and conversations, whose params list
+it, by their `As`, and a query of any program, a tool's or a named tool's, in the SDK's `reads_for`
+envelope where the program's schema declares it, else bare), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
 back to JSON where the schema names its type (an output, or a query's answer, that does not
 read so answers `unread`, why, with its `len` and `sha256`, never the bytes themselves), and
@@ -1113,8 +1116,8 @@ conversation's link by its number is `<agent>/~<conversation>` (`conversation_pa
 labels a conversation at a place.
 
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
-object's program places it: harness asks conversations `PlaceOf` for the object, and with no
-answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every
+object's program places it: harness asks conversations `PlaceOf` for the object, read as the
+agent, and with no answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every
 part of one resource at once (a page's blocks), the same rows Working answers at each part, so
 a view of the resource asks once rather than once a part; `activity-part/` keeps each part's
 working conversations under their resource as `activity-place/` keeps them under a part.

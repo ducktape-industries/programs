@@ -62,6 +62,31 @@ impl Target {
     pub fn edits(key: &str) -> bool {
         key.starts_with("edit-")
     }
+
+    /// The channel a key alone says it is for: its number is a thread's or a message's.
+    pub fn channel_in(key: &str) -> &str {
+        let (rest, mark) = match key.strip_prefix("edit-") {
+            Some(rest) => (rest, '-'),
+            None => (key.strip_prefix("draft-").unwrap_or(key), '/'),
+        };
+        match rest.rsplit_once(mark) {
+            Some((channel, number)) if number.parse::<u64>().is_ok() => channel,
+            _ => rest,
+        }
+    }
+
+    pub fn is_under(key: &str, channel: &str) -> bool {
+        let post = key.strip_prefix("draft-").map(|rest| (rest, '/'));
+        let edit = key.strip_prefix("edit-").map(|rest| (rest, '-'));
+        let Some((rest, mark)) = post.or(edit) else {
+            return false;
+        };
+        let Some(under) = rest.strip_prefix(channel) else {
+            return false;
+        };
+        let number = under.strip_prefix(mark).map(str::parse::<u64>);
+        under.is_empty() || matches!(number, Some(Ok(_)))
+    }
 }
 
 /// The op a committed draft becomes, `id` naming a new message.

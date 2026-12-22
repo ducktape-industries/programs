@@ -4,7 +4,8 @@
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 pub(crate) use quickchat_contract::newest_first;
 
-use crate::discussed::{bind, follow, post_as};
+use crate::discussed::{bind, follow, post_as, shown};
+use identity_contract::ReadingAccount as _;
 
 use crate::state::{MINE, NEXT, QUICKCHATS};
 
@@ -113,7 +114,10 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: QuickchatId, title: String) -> Result<(
 }
 
 pub(crate) fn quickchat(ctx: &QueryCtx, id: QuickchatId) -> Result<Option<QuickchatRow>, Error> {
-    QUICKCHATS.get(ctx, &id)
+    match QUICKCHATS.get(ctx, &id)? {
+        Some(row) => shown(ctx, row),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn mine(
@@ -121,6 +125,13 @@ pub(crate) fn mine(
     account: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<QuickchatRow>, Error> {
+    if !ctx.reading()?.sees(Some(account)) {
+        return Ok(PageResponse {
+            height: ctx.env().height,
+            items: Vec::new(),
+            next: None,
+        });
+    }
     MINE.range_of(ctx, &account, page)?
         .try_map(|(_, inverted)| stored(ctx, newest_first(inverted)))
 }
@@ -131,7 +142,7 @@ pub(crate) fn titles(
 ) -> Result<Vec<(QuickchatId, Option<String>)>, Error> {
     let mut titled = Vec::new();
     for id in quickchats {
-        if let Some(row) = QUICKCHATS.get(ctx, id)? {
+        if let Some(row) = quickchat(ctx, *id)? {
             titled.push((*id, row.title.map(|title| title.text)));
         }
     }

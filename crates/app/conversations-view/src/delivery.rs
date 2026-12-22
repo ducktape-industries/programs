@@ -2,7 +2,8 @@
 //! only a known non-delivery gives the author another attempt.
 use crate::Conversation;
 use crate::compose::Sent;
-use crate::composer::{Draft, Send, Target, Waiting, pending_row};
+use crate::composer::{Draft, Send, Target, Upload, Waiting, pending_row};
+use crate::seals::Seal;
 use conversations_contract::{MsgRow, Op};
 use serde::{Deserialize, Serialize};
 use view::methods::{self, Call, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
@@ -72,6 +73,10 @@ impl Waiting {
         self.owner.chain_id == session.chain_id
             && self.owner.signer == session.signer
             && self.owner.account == session.account
+    }
+
+    pub fn waits_for_its_seal(&self) -> bool {
+        self.stage == Stage::Minting && self.message_id.is_some()
     }
 
     fn op(&self, id: String) -> Result<Op, Error> {
@@ -247,6 +252,16 @@ impl Waiting {
 }
 
 impl Draft {
+    pub fn files_leave(&self) -> bool {
+        let waiting = self.waiting.iter().filter(|post| post.here);
+        let files = self
+            .attachments
+            .iter()
+            .chain(waiting.flat_map(|post| &post.files));
+        let mut unsent = files.map(|file| &file.upload);
+        unsent.any(|upload| matches!(upload, Upload::Putting { .. } | Upload::Held(_)))
+    }
+
     pub fn delivery(&mut self, attempt: &Attempt) -> Option<&mut Waiting> {
         self.waiting
             .iter_mut()
@@ -316,20 +331,50 @@ impl Conversation {
             post.stage = Stage::Failed(crate::words::ACCOUNT_CHANGED.into());
             return self.project(cx);
         }
-        let op = match id.and_then(|id| {
-            post.message_id = Some(id.clone());
-            post.op(id)
-        }) {
-            Ok(op) => op,
+        match id {
+            Ok(id) => post.message_id = Some(id),
             Err(error) => {
                 post.stage = Stage::Failed(design::sentence(&error));
                 return self.project(cx);
             }
+        }
+        self.post_minted(attempt, cx);
+    }
+
+    pub(crate) fn post_minted(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
+        let minted = self
+            .delivery_mut(&attempt)
+            .filter(|post| post.waits_for_its_seal());
+        let Some(post) = minted else {
+            return;
         };
         let channel = post.target.channel().to_owned();
-        let embedded = self.reads.hears && self.posts_by_embedder(&channel);
+        let seal = self.seal_wanted(&channel, cx);
+        if seal == Seal::Unknown {
+            return self.project(cx);
+        }
+        let hears = self.reads.hears;
+        let embedded = hears && self.posts_by_embedder(&channel);
         let Some(post) = self.delivery_mut(&attempt) else {
             return;
+        };
+        let refused = match (seal, hears) {
+            (Seal::Sealed, false) => Some(crate::words::SEALED_UNHEARD),
+            (Seal::Sealed, true) if !post.files.is_empty() => Some(crate::words::SEALED_NO_FILES),
+            _ => None,
+        };
+        let op = match (refused, post.message_id.clone()) {
+            (Some(why), _) => Err(why.to_owned()),
+            (None, id) => post
+                .op(id.unwrap_or_default())
+                .map_err(|error| design::sentence(&error)),
+        };
+        let op = match op {
+            Ok(op) => op,
+            Err(why) => {
+                post.stage = Stage::Failed(why);
+                return self.project(cx);
+            }
         };
         if embedded {
             post.stage = Stage::Embedded;
@@ -488,14 +533,13 @@ impl Conversation {
         }
         match control {
             Control::Retry => {
-                if post.files.iter().any(|file| file.landed().is_none()) {
+                if post.files.iter().any(|file| file.failed().is_some()) {
                     return;
                 }
                 post.number += 1;
-                post.stage = Stage::Minting;
-                let next = post.attempt();
-                self.project(cx);
-                self.dispatch_post(next, cx);
+                post.stage = Stage::Uploading;
+                let target = post.target.clone();
+                self.advance(&target, cx);
             }
             Control::Discard => {
                 draft.waiting.retain(|post| post.row != attempt.row);

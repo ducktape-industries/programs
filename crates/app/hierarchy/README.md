@@ -124,13 +124,18 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   is the address after the program's id. A program that names none keeps its resources out.
 - **Told.** When an entry goes in or comes out (`file`, `unfile`, or a program's `end` or
   members-only `register` taking it out), the workspace sends its program the op
-  `[kept] ++ borsh(rest)`, so the program reads `kept` again for who reads it and tells
-  conversations. An entry taken out is read by everyone again. A kept page its program ends while
+  `[kept] ++ borsh(rest)`, so the program reads `kept` for who reads it now, keeps that as a row of
+  its own and tells conversations. An entry taken out is read by everyone again. A kept page its program ends while
   pages sit under it leaves those pages Ungrouped, read by everyone: `end` never refuses.
-- **One boundary.** `hierarchy::keeping` (`contract/src/keeping.rs`) is the boundary every program whose
-  resources go in uses: it asks `kept`, decides whether a reader sees a resource
-  (identity-contract `Reading::sees`), filters a listing and sends `keep`. Each program keeps only
-  its address, its `Alone` answer and which of its ops and queries name which resource.
+- **One boundary.** `hierarchy::keeping` (`contract/src/keeping.rs`) is the boundary every program
+  whose resources go in uses: it keeps each kept resource's one reader in that program's own table
+  (`keeper/`, a `Keepers` the program names in its state and declares in `TABLES`), decides whether
+  a reader sees a resource (identity-contract `Reading::sees`), filters a listing and sends `keep`.
+  A program decides who reads its rows from its own state, so a new or an absent program in the
+  hierarchy role opens nothing. Rows filed before a program kept them are learned a page an op
+  (`learn`, `keepers-learned`); until then the workspace is asked, and where no program fills the
+  role a row not learned is read by the chain alone. Each program keeps its address, its `Alone`
+  answer and which of its ops and queries name which resource.
 
 ## Its role
 

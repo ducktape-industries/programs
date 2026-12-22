@@ -84,6 +84,10 @@
               [
                 "returns",
                 "Returns<Op>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }
@@ -171,6 +175,12 @@
             "named_fields": []
           }
         }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
       }
     ]
   ]

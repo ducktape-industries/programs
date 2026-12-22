@@ -14069,6 +14069,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/harness>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

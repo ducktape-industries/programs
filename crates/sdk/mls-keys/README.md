@@ -8,6 +8,9 @@ A device's MLS member (`mls-member`) behind one interface, `Keys`, whoever holds
   reloads what another instance kept, and the state is sealed back once, as the outermost turn
   ends. A change asked outside a turn is refused `wrong_state`; a turn dropped without `end` leaves
   its change unsaved until the next turn ends, or drops it if another instance kept a newer state.
+- `keep_sealed` and `kept_sealed` keep any bytes in a `Store` under a label, sealed by the state key
+  the member's own state is, with no member opened. Bytes open only under the label they were
+  sealed for.
 - `Asked` asks a member someone else holds, over a `Transport`. Each member operation is one
   `Call` (borsh, append-only: a variant is never changed or removed), and `answer` serves a call's
   bytes from any `Keys`, so the holder answers every call the same way the asker would run it.

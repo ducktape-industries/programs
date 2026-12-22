@@ -5,20 +5,22 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use hierarchy_contract::keeping;
 use store::standings::Standing;
 
-use crate::state::{PARTICIPANTS, TASKS};
+use crate::state::{KEEPERS, PARTICIPANTS, TASKS};
 use crate::{Op, Query, Reply, TaskId, TaskRow, rules};
 
-fn address(ctx: &QueryCtx, task: TaskId) -> String {
-    let number = task.to_string();
-    ducklink::path(&ctx.env().program, &[number.as_str()]).unwrap_or_default()
-}
-
-pub(crate) fn keeper(ctx: &QueryCtx, task: TaskId) -> Result<Option<AccountNumber>, Error> {
-    keeping::keeper(ctx, &address(ctx, task))
+pub(crate) fn readers(ctx: &QueryCtx, task: TaskId) -> Result<Option<Vec<AccountNumber>>, Error> {
+    Ok(KEEPERS.of(ctx, task.into())?.readers())
 }
 
 pub(crate) fn shown(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
-    keeping::is_shown(ctx, &address(ctx, task))
+    KEEPERS.is_shown(ctx, task.into())
+}
+
+pub(crate) fn asked_by_its_conversation(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
+    match ctx.sent_by_program(conversations_contract::PROGRAM)? {
+        true => Ok(true),
+        false => shown(ctx, task),
+    }
 }
 
 pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
@@ -49,14 +51,13 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Hearing { .. }
         | Query::Alone { .. } => return Ok(()),
     };
-    keeping::reads(ctx, &address(ctx, task))
+    KEEPERS.reads(ctx, task.into())
 }
 
 pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {
-    let at = |task: TaskId| address(ctx, task);
     Ok(match reply {
-        Reply::Tasks(listed) => Reply::Tasks(keeping::only_shown(ctx, listed, |row| at(row.id))?),
-        Reply::Lines(lines) => Reply::Lines(keeping::only_shown(ctx, lines, |line| at(line.id))?),
+        Reply::Tasks(listed) => Reply::Tasks(KEEPERS.only_shown(ctx, listed, |row| row.id.into())?),
+        Reply::Lines(lines) => Reply::Lines(KEEPERS.only_shown(ctx, lines, |line| line.id.into())?),
         other => other,
     })
 }
@@ -109,7 +110,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::RegisterExisting { .. }
         | Op::Kept { .. } => return Ok(()),
     };
-    keeping::changes(ctx, &address(ctx, task))
+    KEEPERS.changes(ctx, task.into())
 }
 
 pub(crate) fn keep(ctx: &ExecCtx) {
@@ -124,8 +125,8 @@ pub(crate) fn keep(ctx: &ExecCtx) {
 }
 
 pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
-    keeping::told_by_the_workspace(ctx)?;
-    if let Ok(task) = rest.parse::<TaskId>() {
+    let told = KEEPERS.told(ctx, rest)?;
+    if let Some(task) = told.and_then(|task| TaskId::try_from(task).ok()) {
         crate::discussed::retell(ctx, task);
     }
     Ok(())
@@ -138,6 +139,10 @@ pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Resul
     let Some(row) = TASKS.get(ctx, &task)? else {
         return Ok(false);
     };
+    let is_answered = keeping::asked_by_the_workspace(ctx)? || shown(ctx, task)?;
+    if !is_answered {
+        return Ok(false);
+    }
     let owns_it = row.owner == Some(account);
     let asked_for_it = row.requester == Some(account);
     if !(owns_it & asked_for_it) {

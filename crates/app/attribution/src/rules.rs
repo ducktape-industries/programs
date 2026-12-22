@@ -527,15 +527,37 @@ fn registered_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<
 
 pub(crate) fn relations(ctx: &QueryCtx, source: &Source) -> Result<Option<Relations>, Error> {
     let asked = object_key(source);
-    let row = OBJECTS.get(ctx, &placed(ctx, &asked)?)?;
-    Ok(row.map(|row| Relations {
+    let Some(mut row) = OBJECTS.get(ctx, &placed(ctx, &asked)?)? else {
+        return Ok(None);
+    };
+    let reader = Reader::asking(ctx)?;
+    if !reader.holds(ctx, &source.program)? {
+        row.relations.retain(|held| reader.is(held.recipient));
+        if row.relations.is_empty() {
+            return Ok(None);
+        }
+    }
+    Ok(Some(Relations {
         source: source.clone(),
         ..row
     }))
 }
 
 pub(crate) fn changes(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Change>, Error> {
-    Ok(CHANGES.range(ctx, page)?.map(|(_, change)| change))
+    let changes = CHANGES.range(ctx, page)?.map(|(_, change)| change);
+    seen(ctx, changes)
+}
+
+fn seen(ctx: &QueryCtx, mut page: PageResponse<Change>) -> Result<PageResponse<Change>, Error> {
+    let reader = Reader::asking(ctx)?;
+    let mut items = Vec::new();
+    for change in page.items {
+        if reader.sees(ctx, &change)? {
+            items.push(change);
+        }
+    }
+    page.items = items;
+    Ok(page)
 }
 
 fn change(ctx: &QueryCtx, seq: u64) -> Result<Change, Error> {
@@ -545,7 +567,11 @@ fn change(ctx: &QueryCtx, seq: u64) -> Result<Change, Error> {
 }
 
 pub(crate) fn change_at(ctx: &QueryCtx, seq: u64) -> Result<Option<Change>, Error> {
-    CHANGES.get(ctx, &seq)
+    let change = CHANGES.get(ctx, &seq)?;
+    if let Some(change) = &change {
+        Reader::asking(ctx)?.reads_change(ctx, change)?;
+    }
+    Ok(change)
 }
 
 pub(crate) fn live_to(
@@ -553,6 +579,7 @@ pub(crate) fn live_to(
     recipient: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Change>, Error> {
+    Reader::asking(ctx)?.reads(recipient)?;
     LIVE.range_of(ctx, &recipient, page)?
         .try_map(|(_, since)| change(ctx, newest_first(since)))
 }
@@ -562,6 +589,7 @@ pub(crate) fn changes_to(
     recipient: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Change>, Error> {
+    Reader::asking(ctx)?.reads(recipient)?;
     TO.range_of(ctx, &recipient, page)?
         .try_map(|(_, seq)| change(ctx, seq))
 }
@@ -591,8 +619,10 @@ pub(crate) fn changes_of(
     source: &Source,
     page: &PageRequest,
 ) -> Result<PageResponse<Change>, Error> {
-    OF.range_of(ctx, &placed(ctx, &object_key(source))?, page)?
-        .try_map(|(_, _, _, seq)| change(ctx, seq))
+    let changes = OF
+        .range_of(ctx, &placed(ctx, &object_key(source))?, page)?
+        .try_map(|(_, _, _, seq)| change(ctx, seq))?;
+    seen(ctx, changes)
 }
 
 pub(crate) fn registered(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
@@ -661,7 +691,7 @@ pub(crate) fn notice(ctx: &QueryCtx, seq: u64) -> Result<Option<Notice>, Error> 
     let Some(strength) = NOTICES.get(ctx, &(change.recipient, seq))? else {
         return Ok(None);
     };
-    Reader::asking(ctx)?.reads_notice(ctx, &change)?;
+    Reader::asking(ctx)?.reads_change(ctx, &change)?;
     Ok(Some(Notice { change, strength }))
 }
 

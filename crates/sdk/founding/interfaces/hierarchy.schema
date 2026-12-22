@@ -1450,6 +1450,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/hierarchy>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

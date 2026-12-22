@@ -287,22 +287,22 @@ pub enum Rows {
 pub enum Query {
     #[ask(Reply::Relations(Option<Relations>))]
     #[reads(state::OBJECTS)]
-    #[tool_query(description = "The accounts a program's object relates to at its latest revision, each with its reason and detail; null for an object never reported.", example = crate::examples::relations)]
+    #[tool_query(description = "The accounts a program's object relates to at its latest revision, each with its reason and detail. Answered whole to the program whose object it is and to the chain; anyone else reads the relations to the account they read as alone (Notices says which key or program that is), and null where there is none, as for an object never reported.", example = crate::examples::relations)]
     Relations { source: Source },
     #[ask(Reply::Changes(PageResponse<Change>))]
     #[reads(tables::CHANGES)]
-    #[tool_query(description = "A page of every change to relations, oldest first: each with its object, revision, recipient, reason, kind (added, withdrawn, transferred in or out), actor, cause and height.", example = crate::examples::changes)]
+    #[tool_query(description = "A page of every change to relations, oldest first: each with its object, revision, recipient, reason, kind (added, withdrawn, transferred in or out), actor, cause and height. A reader is shown the changes about the account they read as, a program also those about its own objects, the chain every one; the others are left out, so a page may hold few or none and still have next.", example = crate::examples::changes)]
     Changes { page: PageRequest },
     #[ask(Reply::Changes(PageResponse<Change>))]
     #[reads(tables::TO, tables::CHANGES)]
-    #[tool_query(description = "A page of the changes about one account, oldest first: what an account's inbox reads.", example = crate::examples::changes_to)]
+    #[tool_query(description = "A page of the changes about one account, oldest first: what an account's inbox reads. Answered as Notices is.", example = crate::examples::changes_to)]
     ChangesTo {
         recipient: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Changes(PageResponse<Change>))]
     #[reads(state::OF, tables::CHANGES)]
-    #[tool_query(description = "A page of the changes to one program's object, oldest first.", example = crate::examples::changes_of)]
+    #[tool_query(description = "A page of the changes to one program's object, oldest first: every one to that program and to the chain, and to anyone else those about the account they read as, the others left out as in Changes.", example = crate::examples::changes_of)]
     ChangesOf { source: Source, page: PageRequest },
     #[ask(Reply::Registered(Vec<ProgramId>))]
     #[reads(state::REGISTERED)]
@@ -310,18 +310,18 @@ pub enum Query {
     Registered,
     #[ask(Reply::Change(Option<Change>))]
     #[reads(tables::CHANGES)]
-    #[tool_query(description = "One change by its number; null for none.", example = crate::examples::change)]
+    #[tool_query(description = "One change by its number; null for none. Answered to the account it is about, as Notices is, to the program whose object it is about and to the chain; refused to anyone else.", example = crate::examples::change)]
     Change { seq: u64 },
     #[ask(Reply::Changes(PageResponse<Change>))]
     #[reads(state::LIVE, tables::CHANGES)]
-    #[tool_query(description = "A page of the relations one account holds now, newest first, each as the change that added it: one withdrawn or transferred out since is gone. Where a device that never read ChangesTo starts.", example = crate::examples::live_to)]
+    #[tool_query(description = "A page of the relations one account holds now, newest first, each as the change that added it: one withdrawn or transferred out since is gone. Where a device that never read ChangesTo starts. Answered as Notices is.", example = crate::examples::live_to)]
     LiveTo {
         recipient: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Changes(PageResponse<Change>))]
     #[reads(tables::TO, tables::CHANGES)]
-    #[tool_query(description = "A page of the changes about one account after change `after`, oldest first, withdrawals included: where a device that read them up to `after` catches up. A page's cursor resumes it.", example = crate::examples::changes_to_after)]
+    #[tool_query(description = "A page of the changes about one account after change `after`, oldest first, withdrawals included: where a device that read them up to `after` catches up. A page's cursor resumes it. Answered as Notices is.", example = crate::examples::changes_to_after)]
     ChangesToAfter {
         recipient: AccountNumber,
         after: u64,

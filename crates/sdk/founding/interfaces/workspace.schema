@@ -1126,6 +1126,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/workspace>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

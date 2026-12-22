@@ -1,5 +1,5 @@
 //! The labels of the bare duck:// links an open markdown file draws, asked of their programs
-//! (`view::labels`) for the file on screen.
+//! (`view::labels`) for the file on screen, never for a sealed one, whose words stay here.
 use view::prelude::*;
 
 use crate::Files;
@@ -9,6 +9,7 @@ impl Files {
         let links = self
             .file
             .ready()
+            .filter(|file| file.sealed.is_none())
             .and_then(|file| file.doc.as_ref())
             .map(|doc| markdown::labels::bare_links(doc))
             .unwrap_or_default();

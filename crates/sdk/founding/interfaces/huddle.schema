@@ -1721,6 +1721,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/huddle>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

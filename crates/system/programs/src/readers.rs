@@ -1,7 +1,11 @@
-//! What a signed query is shown of the roster: no name the access program's read lists keep from
-//! the signer. The kernel and other programs ask unsigned by key, and see every name.
+//! What a reader is shown of the roster: no name the access program's read lists keep from the
+//! account a key signs as, or from the account a program names in its query. The kernel, and a
+//! program asking for itself, see every name.
 
 use ::program::{Error, Origin, ProgramId, QueryCtx, unexpected_reply};
+use identity_contract::ReadingAccount as _;
+
+use crate::{Change, Entry, Reply};
 
 pub(crate) struct Shown {
     unread: Vec<ProgramId>,
@@ -10,15 +14,20 @@ pub(crate) struct Shown {
 impl Shown {
     pub(crate) fn to(ctx: &QueryCtx) -> Result<Shown, Error> {
         let env = ctx.env();
-        let Origin::Signed(key) = &env.origin else {
-            return Ok(Shown { unread: Vec::new() });
+        let reader = match (&env.origin, ctx.reads_for()) {
+            (Origin::Signed(key), _) => access_contract::Reader::Key(key.clone()),
+            (Origin::Program(_), Some(_)) => match ctx.reading()?.account() {
+                Some(account) => access_contract::Reader::Account(account),
+                None => access_contract::Reader::Key(Vec::new()),
+            },
+            (Origin::Root, _) | (Origin::Program(_), None) => {
+                return Ok(Shown { unread: Vec::new() });
+            }
         };
         let Some(bound) = env.roles.get(abi::role::ACCESS).cloned() else {
             return Ok(Shown { unread: Vec::new() });
         };
-        let asked = access_contract::Query::Readable {
-            reader: access_contract::Reader::Key(key.clone()),
-        };
+        let asked = access_contract::Query::Readable { reader };
         match ctx.query::<access_contract::Query, access_contract::Reply>(&bound, &asked)? {
             access_contract::Reply::Readable(readable) => Ok(Shown {
                 unread: readable.unread,
@@ -27,10 +36,88 @@ impl Shown {
         }
     }
 
-    pub(crate) fn only<T>(&self, items: Vec<T>, name: impl Fn(&T) -> &str) -> Vec<T> {
-        items
-            .into_iter()
-            .filter(|item| !self.unread.iter().any(|unread| unread == name(item)))
-            .collect()
+    pub(crate) fn reads(&self, name: &str) -> bool {
+        !self.unread.iter().any(|unread| unread == name)
+    }
+
+    fn reads_change(&self, change: &Change) -> bool {
+        match change {
+            Change::Set(entry) | Change::Publish { entry, .. } => self.reads(&entry.program),
+            Change::SetView(view) => self.reads(&view.name),
+            Change::Remove(name)
+            | Change::RemoveView(name)
+            | Change::SetHook(name)
+            | Change::RemoveHook(name) => self.reads(name),
+            Change::Rename { from, to } => self.reads(from) & self.reads(to),
+        }
+    }
+
+    pub(crate) fn programs(&self, mut programs: Vec<Entry>) -> Vec<Entry> {
+        programs.retain(|entry| self.reads(&entry.program));
+        programs
+    }
+
+    pub(crate) fn only(&self, reply: Reply) -> Reply {
+        match reply {
+            Reply::Programs(programs) => Reply::Programs(self.programs(programs)),
+            Reply::Scheduled(mut page) => {
+                page.items
+                    .retain(|pending| self.reads_change(&pending.change));
+                Reply::Scheduled(page)
+            }
+            Reply::Program { height, entry } => Reply::Program {
+                height,
+                entry: entry.filter(|entry| self.reads(&entry.program)),
+            },
+            Reply::Views(mut views) => {
+                views.retain(|view| self.reads(&view.name));
+                Reply::Views(views)
+            }
+            Reply::Roles(roles) => Reply::Roles(
+                (roles.iter())
+                    .filter(|(_, program)| self.reads(program))
+                    .map(|(role, program)| (role.to_owned(), program.clone()))
+                    .collect(),
+            ),
+            Reply::Hooks(mut hooks) => {
+                hooks.retain(|hook| self.reads(hook));
+                Reply::Hooks(hooks)
+            }
+            Reply::Roster {
+                height,
+                programs,
+                mut views,
+            } => {
+                views.retain(|view| self.reads(&view.name));
+                Reply::Roster {
+                    height,
+                    programs: self.programs(programs),
+                    views,
+                }
+            }
+            Reply::Sources {
+                height,
+                mut programs,
+            } => {
+                programs.retain(|built| self.reads(&built.program));
+                Reply::Sources { height, programs }
+            }
+            Reply::Renames(mut renames) => {
+                renames.retain(|(from, to)| self.reads(from) & self.reads(to));
+                Reply::Renames(renames)
+            }
+            Reply::Sections(mut page) => {
+                page.items
+                    .retain(|sectioned| self.reads(&sectioned.program));
+                Reply::Sections(page)
+            }
+            Reply::Landed(mut page) => {
+                page.items.retain(|landed| {
+                    self.reads(&landed.program) & self.reads_change(&landed.change)
+                });
+                Reply::Landed(page)
+            }
+            Reply::Owner { .. } | Reply::Namespace { .. } | Reply::Lands(_) => reply,
+        }
     }
 }

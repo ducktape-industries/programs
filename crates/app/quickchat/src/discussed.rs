@@ -11,6 +11,7 @@ use conversations_contract::{
 
 use crate::state::QUICKCHATS;
 use crate::{Query, QuickchatId, QuickchatRow, Reply};
+use identity_contract::ReadingAccount as _;
 
 const CONVERSATIONS: &str = conversations_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
@@ -130,7 +131,19 @@ fn quickchat_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Quickchat
     let Ok(quickchat) = id.parse::<QuickchatId>() else {
         return Ok(None);
     };
-    QUICKCHATS.get(ctx, &quickchat)
+    let Some(row) = QUICKCHATS.get(ctx, &quickchat)? else {
+        return Ok(None);
+    };
+    match ctx.sent_by_program(CONVERSATIONS)? {
+        true => Ok(Some(row)),
+        false => shown(ctx, row),
+    }
+}
+
+pub(crate) fn shown(ctx: &QueryCtx, row: QuickchatRow) -> Result<Option<QuickchatRow>, Error> {
+    let reading = ctx.reading()?;
+    let is_a_peer = peers(&row).into_iter().any(|peer| reading.sees(Some(peer)));
+    Ok(is_a_peer.then_some(row))
 }
 
 pub(crate) fn peers(row: &QuickchatRow) -> Vec<AccountNumber> {

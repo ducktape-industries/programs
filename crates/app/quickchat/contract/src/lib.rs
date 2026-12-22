@@ -100,22 +100,22 @@ pub enum Op {
 pub enum Query {
     #[ask(Reply::Quickchat(Option<QuickchatRow>))]
     #[reads(state::QUICKCHATS)]
-    #[tool_query(description = "One quickchat by number; null for none.", example = crate::examples::quickchat)]
+    #[tool_query(description = "One quickchat by number, answered to its opener, its agent and the chain; null for none, and to anyone else.", example = crate::examples::quickchat)]
     Quickchat { quickchat: QuickchatId },
     #[ask(Reply::Quickchats(PageResponse<QuickchatRow>))]
     #[reads(state::QUICKCHATS, state::MINE)]
-    #[tool_query(description = "A page of the quickchats an account opened or is the agent of, newest first.", example = crate::examples::mine)]
+    #[tool_query(description = "A page of the quickchats an account opened or is the agent of, newest first, answered to that account and the chain; an empty page to anyone else.", example = crate::examples::mine)]
     Mine {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Titles(Vec<(QuickchatId, Option<String>)>))]
     #[reads(state::QUICKCHATS)]
-    #[tool_query(description = "The titles of the quickchats asked, in the order asked: null for one not named yet; one that does not exist is left out.", example = crate::examples::titles)]
+    #[tool_query(description = "The titles of the quickchats asked, in the order asked: null for one not named yet; one that does not exist, or that the asker neither opened nor is the agent of, is left out.", example = crate::examples::titles)]
     Titles { quickchats: Vec<QuickchatId> },
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[reads(state::QUICKCHATS)]
-    #[tool_query(description = "For conversations: a quickchat's access, read by its opener and its agent and posted in by them alone; none where there is no such quickchat.", example = crate::examples::discussable)]
+    #[tool_query(description = "For conversations: a quickchat's access, read by its opener and its agent and posted in by them alone; none where there is no such quickchat, and to an asker that is neither of them nor conversations.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::MayPost(bool))]
     #[reads(state::QUICKCHATS)]
@@ -127,11 +127,11 @@ pub enum Query {
     },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[reads(state::QUICKCHATS)]
-    #[tool_query(description = "For conversations: a quickchat's title, New quickchat until it has one, and its link path, [n].", example = crate::examples::label)]
+    #[tool_query(description = "For conversations, its opener and its agent: a quickchat's title, New quickchat until it has one, and its link path, [n]; null to anyone else.", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
     #[reads(state::QUICKCHATS)]
-    #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so every message its opener writes there gives the agent the turn without a tag; none where there is no such quickchat.", example = crate::examples::hearing)]
+    #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so every message its opener writes there gives the agent the turn without a tag; none where there is no such quickchat, and to an asker that is neither of its peers nor conversations.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
 }
 

@@ -1,6 +1,7 @@
 //! Every table task keeps: tasks by number, the next number, each task's links with who linked each,
 //! when and its kind, steps, brief and participants, the indexes its listings page over, how many
 //! tasks each status holds, and the open tasks linking each change, merged commit, place and thread.
+use hierarchy_contract::keeping::Keepers;
 use store::{Item, Map};
 pub(crate) use task_contract::{
     BRIEFS, BY_STATUS, COUNTS, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST, NEWEST_BY_STATUS,
@@ -18,6 +19,11 @@ pub const HEARD: Item<Option<Vec<u8>>> = Item::new("heard");
 pub const REPORTING: Item<Option<(u8, Option<Vec<u8>>)>> = Item::new("reporting");
 pub const FILING: Item<Option<Vec<u8>>> = Item::new("filing");
 pub const WITHDRAWING: Item<Option<Vec<u8>>> = Item::new("withdrawing");
+
+pub(crate) const KEEPERS: Keepers = Keepers {
+    kept: Map::new("keeper/"),
+    learned: Item::new("keepers-learned"),
+};
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     TASKS.table(),
@@ -41,4 +47,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     COUNTS.table(),
     FILING.table(),
     WITHDRAWING.table(),
+    KEEPERS.kept.table(),
+    KEEPERS.learned.table(),
 ];

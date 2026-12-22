@@ -196,6 +196,10 @@
               [
                 "returns",
                 "Returns<Op>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

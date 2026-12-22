@@ -237,7 +237,14 @@ pub fn hooks<M: Program>(ctx: &ExecCtx, records: Vec<Record>) -> Result<(), Erro
 }
 
 pub fn query<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<(), Error> {
-    let query = decoded::<M::Query>(&ctx.env().program, "Query", request)?;
+    let env = ctx.env();
+    let query = match crate::reading::opened(&env, request)? {
+        Some((account, asked)) => {
+            ctx.frame().read_for(account);
+            decoded::<M::Query>(&env.program, "Query", &asked)?
+        }
+        None => decoded::<M::Query>(&env.program, "Query", request)?,
+    };
     let bytes = match M::ANSWERS {
         Some(answers) => abi::encode(&(answers.dispatch)(ctx, query)?),
         None => M::answer(ctx, query)?,

@@ -2,7 +2,7 @@
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, invalid};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
 pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
 
@@ -329,9 +329,17 @@ pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<
 }
 
 fn still_said(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
-    let reader = ::program::Principal::Account(record.agent);
-    let said = crate::posted::said(ctx, reader, &record.message_id)?;
-    Ok(said.is_some_and(|row| !row.deleted))
+    let asked = conversations_contract::Query::MessageById {
+        message_id: record.message_id.clone(),
+    };
+    match crate::reading::said_for(ctx, record.agent, &asked)? {
+        conversations_contract::Reply::Message(row) => Ok(row.is_some_and(|row| !row.deleted)),
+        other => Err(unexpected_reply(
+            conversations_contract::PROGRAM,
+            "MessageById",
+            &other,
+        )),
+    }
 }
 
 pub(crate) fn closing(ctx: &ExecCtx, closed: u64) -> Result<(), Error> {

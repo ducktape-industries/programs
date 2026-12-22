@@ -215,18 +215,18 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(None);
     };
-    let keeper = crate::kept::keeper(ctx, page)?;
-    let posting = match (rules::removed(ctx, &row)?, &row.place, keeper) {
+    if !crate::kept::asked_by_its_conversation(ctx, page)? {
+        return Ok(None);
+    }
+    let kept_to = crate::kept::readers(ctx, page)?;
+    let posting = match (rules::removed(ctx, &row)?, &row.place, &kept_to) {
         (true, _, _) => Posting::Closed,
         (false, _, Some(_)) => Posting::Asked,
         (false, Place::Shared, None) => Posting::Anyone,
         (false, Place::Home(_), None) => Posting::Asked,
     };
     Ok(Some(Access {
-        readers: match keeper {
-            Some(owner) => Readers::Peers(vec![owner]),
-            None => Readers::Anyone,
-        },
+        readers: kept_to.map_or(Readers::Anyone, Readers::Peers),
         group: None,
         posting,
         hears_posts: false,
@@ -242,6 +242,9 @@ pub(crate) fn hearing(
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
+    if !crate::kept::asked_by_its_conversation(ctx, page)? {
+        return Ok(None);
+    }
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(None);
     };
@@ -263,8 +266,11 @@ pub(crate) fn may_post(
     let Some(row) = rules::live(ctx, page)? else {
         return Ok(false);
     };
-    if let Some(owner) = crate::kept::keeper(ctx, page)? {
-        return Ok(owner == *account);
+    if !crate::kept::asked_by_its_conversation(ctx, page)? {
+        return Ok(false);
+    }
+    if let Some(readers) = crate::kept::readers(ctx, page)? {
+        return Ok(readers.contains(account));
     }
     Ok(rules::may_edit(*account, &row.place).is_ok())
 }
@@ -277,10 +283,15 @@ pub(crate) fn label(
     let Some(path) = link_path(kind, id) else {
         return Ok(None);
     };
-    let Some(title) = crate::kept::link_label(ctx, &path)? else {
-        return Ok(None);
+    let its_conversation_asks = match page_of(kind, id) {
+        Some(page) => crate::kept::asked_by_its_conversation(ctx, page)?,
+        None => false,
     };
-    Ok(Some(conversations_contract::Label { title, path }))
+    let title = match its_conversation_asks {
+        true => rules::link_label(ctx, &path)?,
+        false => crate::kept::link_label(ctx, &path)?,
+    };
+    Ok(title.map(|title| conversations_contract::Label { title, path }))
 }
 
 fn link_path(kind: &str, id: &str) -> Option<Vec<String>> {
@@ -313,6 +324,9 @@ pub(crate) fn place_of(
     if rules::live(ctx, page)?.is_none() {
         return Ok(None);
     }
+    if !crate::kept::asked_by_its_conversation(ctx, page)? {
+        return Ok(None);
+    }
     if kind != BLOCK {
         return Ok(Some(conversations_contract::Address::of(resource(page))));
     }
@@ -332,8 +346,7 @@ pub(crate) fn part_label(
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
-    let shown = crate::kept::shown(ctx, page)?;
-    if !shown {
+    if !crate::kept::asked_by_its_conversation(ctx, page)? {
         return Ok(None);
     }
     let [part] = anchor else {

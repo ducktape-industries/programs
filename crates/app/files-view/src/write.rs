@@ -216,7 +216,6 @@ struct Sent {
     form: u64,
     changes: Vec<Change>,
     message: String,
-    list: Option<(String, Ownership)>,
     read: Vec<u64>,
 }
 
@@ -465,11 +464,20 @@ impl Files {
             form: form.id,
             changes,
             message,
-            list,
             read: Vec::new(),
         };
-        let ask = cx.host().ask::<Submit<files_contract::Contract>>(op);
-        cx.land(ask, move |view, answer, cx| view.landed(sent, answer, cx))
+        let host = cx.host();
+        let account = self.reader.account;
+        let work = async move {
+            match list {
+                None => host.ask::<Submit<files_contract::Contract>>(op).await,
+                Some((path, list)) => {
+                    let write = link::writers(&list);
+                    crate::policies::with_its_list(host, account, op, path, write).await
+                }
+            }
+        };
+        cx.land(work, move |view, answer, cx| view.landed(sent, answer, cx))
             .detach();
         cx.notify();
     }
@@ -499,7 +507,6 @@ impl Files {
             form: form.id,
             changes: changes.clone(),
             message: message.clone(),
-            list: None,
             read: upload::handles(&form.upload),
         };
         let changes = changes
@@ -574,9 +581,6 @@ impl Files {
                 sent.changes.iter().for_each(|change| self.follow(change));
                 self.note = Some(Note::Committed(sent.message));
                 self.read_all(cx);
-                if let Some((path, list)) = sent.list {
-                    self.narrow(path, link::writers(&list), cx);
-                }
             }
             (Some(problem), Some(form)) => {
                 form.refused = Some(problem);

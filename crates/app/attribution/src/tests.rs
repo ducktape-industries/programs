@@ -987,6 +987,87 @@ fn a_reader_asks_which_of_its_notices_still_stand_and_is_answered_alone() {
 }
 
 #[test]
+fn what_an_account_is_told_is_refused_to_every_other_reader_by_whatever_query_it_is_asked() {
+    let chain = chain();
+    let relations = vec![
+        noted(1, Some(Strength::Alert)),
+        noted(903, Some(Strength::Alert)),
+    ];
+    tell(&chain, telling("t", 1, Actor::System, relations));
+    let page = PageRequest::default;
+    let stranger = || signed(b"a key of no account");
+    let by_recipient = |recipient| {
+        [
+            Query::ChangesTo {
+                recipient,
+                page: page(),
+            },
+            Query::LiveTo {
+                recipient,
+                page: page(),
+            },
+            Query::ChangesToAfter {
+                recipient,
+                after: 0,
+                page: page(),
+            },
+        ]
+    };
+    for query in by_recipient(1) {
+        assert!(asked_by(&chain, signed(ADA), query.clone()).is_ok());
+        let refused = asked_by(&chain, stranger(), query);
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
+    for query in by_recipient(903) {
+        let refused = asked_by(&chain, signed(ADA), query);
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
+    let to_ada = notices_after(&chain, 1, 0)[0].change.seq;
+    let refused = asked_by(&chain, stranger(), Query::Change { seq: to_ada });
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    assert!(asked_by(&chain, signed(ADA), Query::Change { seq: to_ada }).is_ok());
+
+    let recipients = |origin: Origin, query: Query| -> Vec<AccountNumber> {
+        let Reply::Changes(page) = asked_by(&chain, origin, query).unwrap() else {
+            panic!("a listing answers changes");
+        };
+        page.items
+            .into_iter()
+            .map(|change| change.recipient)
+            .collect()
+    };
+    let every = Query::Changes { page: page() };
+    let of_the_task = Query::ChangesOf {
+        source: source("t"),
+        page: page(),
+    };
+    for query in [every, of_the_task] {
+        assert_eq!(recipients(stranger(), query.clone()), [0; 0]);
+        assert_eq!(recipients(signed(ADA), query.clone()), [1]);
+        assert_eq!(
+            recipients(Origin::Program(REPORTER.into()), query),
+            [1, 903],
+            "the program whose object it is"
+        );
+    }
+    let related = |origin: Origin| -> Vec<AccountNumber> {
+        let asked = Query::Relations {
+            source: source("t"),
+        };
+        let Reply::Relations(relations) = asked_by(&chain, origin, asked).unwrap() else {
+            panic!("Relations answers relations");
+        };
+        (relations.into_iter())
+            .flat_map(|held| held.relations)
+            .map(|relation| relation.recipient)
+            .collect()
+    };
+    assert_eq!(related(stranger()), [0; 0]);
+    assert_eq!(related(signed(ADA)), [1]);
+    assert_eq!(related(Origin::Program(REPORTER.into())), [1, 903]);
+}
+
+#[test]
 fn an_object_named_with_a_slash_or_not_at_all_is_made_by_no_one_and_refused_off_the_wire() {
     let chain = chain();
     for (kind, id) in [("task", "a/b"), ("a/b", "t"), ("task", ""), ("", "t")] {

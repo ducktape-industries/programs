@@ -95,11 +95,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
     crate::agents::posted(ctx, &row, &posted.author, turn.takers())
 }
 
-pub(crate) fn said(
-    ctx: &QueryCtx,
-    reader: Principal,
-    message_id: &str,
-) -> Result<Option<MsgRow>, Error> {
+fn said(ctx: &QueryCtx, reader: Principal, message_id: &str) -> Result<Option<MsgRow>, Error> {
     let by_id = ::conversations_contract::Query::MessageById {
         message_id: message_id.to_owned(),
     };

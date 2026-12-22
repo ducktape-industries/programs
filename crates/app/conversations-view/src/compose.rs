@@ -2,6 +2,7 @@
 //! sends it makes, and which drafts are kept.
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
 use crate::names::mention_token;
+use crate::seals::Seal;
 use crate::{Conversation, Mode};
 use conversations_contract::MsgRow;
 use futures::StreamExt;
@@ -153,12 +154,14 @@ impl Conversation {
                 self.typing.began = Some((channel.clone(), *thread));
             }
         }
+        self.settle_kept_drafts(cx);
         let Outcome::Action(tag) = outcome else {
             return;
         };
         match tag.as_str() {
             "send" => {
-                if let Some(send) = draft.submitted.take() {
+                let submitted = self.drafts.get_mut(&key);
+                if let Some(send) = submitted.and_then(|draft| draft.submitted.take()) {
                     self.post_now(target, send, cx);
                 }
             }
@@ -240,7 +243,11 @@ impl Conversation {
             return;
         }
         let key = target.key();
-        let sealed = self.sealed(target.channel());
+        let unwritten = match self.seal_wanted(target.channel(), cx) {
+            Seal::Open => None,
+            Seal::Sealed => Some(crate::words::SEALED_NO_EDIT),
+            Seal::Unknown => Some(crate::words::SEAL_UNREAD),
+        };
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };
@@ -248,15 +255,20 @@ impl Conversation {
         draft.in_flight.push(send.clone());
         let host = cx.host();
         let edit = crate::composer::op(String::new(), &send, &files, &target);
-        if let Some(call) = edit.as_ref().ok().filter(|_| !sealed).and_then(handed) {
+        if let Some(call) = edit
+            .as_ref()
+            .ok()
+            .filter(|_| unwritten.is_none())
+            .and_then(handed)
+        {
             draft.sent_call(call, &send);
         }
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let sent = match edit {
-                Ok(_) if sealed => Sent::Refused(crate::words::SEALED_NO_EDIT.to_owned()),
-                Ok(op) => submit(&host, op).await,
-                Err(error) => Sent::Refused(design::sentence(&error)),
+            let sent = match (unwritten, edit) {
+                (Some(why), _) => Sent::Refused(why.to_owned()),
+                (None, Ok(op)) => submit(&host, op).await,
+                (None, Err(error)) => Sent::Refused(design::sentence(&error)),
             };
             let _ = this.update(cx, |chat, cx| {
                 cx.notify();
@@ -408,7 +420,7 @@ impl Sent {
 /// Nothing a reader would miss in the draft kept under `key`: it holds no
 /// send, and shows what a new one would. For an edit that is whatever it
 /// holds: opening the edit seeds it with the message again.
-fn spent(key: &str, draft: &Draft) -> bool {
+pub(crate) fn spent(key: &str, draft: &Draft) -> bool {
     let unwritten = draft.field.text().is_empty()
         && draft.quote.is_none()
         && draft.note.is_empty()

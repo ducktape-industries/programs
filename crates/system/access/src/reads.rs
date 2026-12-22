@@ -2,6 +2,7 @@
 //! validators' vote sets them; a node judges every read it answers by `Readable`.
 
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx};
+use identity_contract::ReadingAccount as _;
 use store::{Map, PageRequest, PageResponse};
 
 use crate::{PolicyId, ReadList, Readable, Reader};
@@ -62,20 +63,9 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
 }
 
 fn account_of(ctx: &QueryCtx, reader: &Reader) -> Result<Option<AccountNumber>, Error> {
-    use identity_contract::{Query, Reply};
-    let key = match reader {
-        Reader::Account(account) => return Ok(Some(*account)),
-        Reader::Key(key) => key,
-    };
-    if key.is_empty() {
-        return Ok(None);
-    }
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let acting = ctx.query::<Query, Reply>(&identity, &Query::OfKey { key: key.clone() });
-    match acting {
-        Ok(Reply::Number(account)) => Ok(account),
-        Ok(other) => Err(::program::unexpected_reply(&identity, "Account", &other)),
-        Err(_) => Ok(None),
+    match reader {
+        Reader::Account(account) => Ok(Some(*account)),
+        Reader::Key(key) => ctx.key_reads_as(key),
     }
 }
 

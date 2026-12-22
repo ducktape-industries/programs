@@ -190,3 +190,49 @@ fn a_node_asks_readable_in_these_bytes() {
     let bytes = [4, 1, 5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, b'x'];
     assert_eq!(abi::encode(&answered), bytes);
 }
+
+struct Keys;
+
+const ADAS_READER_KEY: u8 = 77;
+
+impl Program for Keys {
+    const NAME: &'static str = "keys";
+    type Op = ();
+    type Query = identity_contract::Query;
+    type Reply = identity_contract::Reply;
+
+    fn execute(_: &ExecCtx, _: ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(
+        _: &QueryCtx,
+        query: identity_contract::Query,
+    ) -> Result<identity_contract::Reply, Error> {
+        match query {
+            identity_contract::Query::ReadsAs { key } if key == [ADAS_READER_KEY] => {
+                Ok(identity_contract::Reply::Number(Some(ADA)))
+            }
+            identity_contract::Query::OfKey { key } if key == [ADAS_READER_KEY] => Err(Error::new(
+                code::UNAUTHORIZED,
+                "a reader key acts as no one",
+            )),
+            other => Err(Error::new(code::CORRUPT, format!("{other:?}"))),
+        }
+    }
+}
+
+#[test]
+fn a_reader_key_reads_what_its_account_reads_and_a_fault_is_no_answer() {
+    let mut chain = reading_chain();
+    set_readers(&chain, by_the_vote(), "compute", Some(ADA_ALONE)).unwrap();
+    let identity = MockHost::role(abi::role::IDENTITY);
+    chain.seat::<Keys>(&identity);
+    let read = readable(&chain, Reader::Key(vec![ADAS_READER_KEY]));
+    assert_eq!((read.account, read.unread), (Some(ADA), Vec::new()));
+    let faulted = Query::Readable {
+        reader: Reader::Key(vec![1]),
+    };
+    let refused = chain.query::<_, Reply>(PROGRAM, &faulted);
+    assert_eq!(refused.unwrap_err().code, code::CORRUPT);
+}

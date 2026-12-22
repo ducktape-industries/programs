@@ -166,7 +166,7 @@ pub(crate) const OPEN_A_CONVERSATION: &str = "Open a conversation's link to read
 pub(crate) fn gate(gate: Gate, failure: &str) -> String {
     let said = match gate {
         Gate::Closed => "This conversation takes no new messages. It keeps its history.",
-        Gate::Sealed => "This conversation is sealed, and this view writes no sealed message.",
+        Gate::Sealed => SEALED_UNHEARD,
         Gate::NoAccount => {
             "To send messages, create or join an account in Account. You can read this channel without an account."
         }
@@ -435,6 +435,10 @@ pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conver
 pub(crate) const HANDED_UNSENT: &str =
     "This message wasn't sent: what sends this conversation's posts didn't answer. Try again.";
 
+pub(crate) const SEALED_UNHEARD: &str =
+    "This conversation is sealed, and this view writes no sealed message.";
+pub(crate) const SEAL_UNREAD: &str =
+    "Couldn't check whether this conversation is sealed, so nothing was sent. Try again.";
 pub(crate) const SEALED_NO_EDIT: &str = "Sealed messages can't be edited";
 
 pub(crate) fn joined(by: Option<&str>) -> String {

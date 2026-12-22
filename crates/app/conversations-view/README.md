@@ -299,6 +299,23 @@ runs under a staged file's card.
 
 ## Gates
 
+**Nothing leaves before the seal is known.** Whether a place is sealed is one of three states
+(`src/seals.rs`, `Seal`): unknown, open or sealed. A post, an edit, a put of a picked file and a
+read that sends part of a message (a quote, a link, a card) go out only where the place is known
+open; unknown is never read as open. The composer stays while it is unknown, and a send waits with
+the row it drew. If the read is refused, what waited says the seal could not be checked and offers
+Send again, which reads it once more; a refused read never takes back an answer in hand. A place
+known sealed still counts as sealed when the reader comes back to it, until it is read again; one
+known open is unknown again once it is left. A file picked before the answer is put once the place
+is known open and given back otherwise, since a put blob is already readable.
+
+**A draft of a place not known open is in no snapshot.** The app writes a leaving pane's snapshot to
+disk as it is, so only a draft written where the place was known open goes in it. The others lie
+sealed in the device's store, one record for each place that has one, on screen or not
+(`src/kept_drafts.rs`, files-sealed `keep_sealed`), written as they change and read when the place
+opens. A record counts as written only once the store says so; a refused read is asked again when the
+place next opens, and a refused write then or with the next words.
+
 The composer is drawn only where the reader may write (`Access`). A sealed conversation, one
 conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing`), shows "This
 conversation is sealed, and this view writes no sealed message."; a closed one "This conversation

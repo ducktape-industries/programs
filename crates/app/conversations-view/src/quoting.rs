@@ -219,24 +219,20 @@ impl Conversation {
         let embedded = self.embedded_messages();
         let chain = &self.session.chain_id;
         let stored = &self.stored;
-        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
-        let unsealed = |key: &String| {
-            let channel = key.strip_prefix("draft-").unwrap_or(key);
-            let channel = channel.split('/').next().unwrap_or(channel);
-            !self.sealed(channel)
-        };
+        let unsealed = self.room_unsealed();
+        let composing = self.composing();
         let mut wanted: Vec<_> = (self.panes().into_iter())
-            .filter(|_| !sealed)
+            .filter(|_| unsealed)
             .flat_map(|pane| self.shown(pane))
             .flat_map(|row| &row.blocks)
             .filter_map(|block| links::quoted_reference(chain, stored, block))
             .map(|(_, source)| source)
             .chain(embedded)
             .chain(
-                self.drafts
-                    .iter()
-                    .filter(|(key, _)| unsealed(key))
-                    .filter_map(|(_, draft)| draft.quote.as_deref())
+                (composing.iter())
+                    .filter(|_| unsealed)
+                    .filter_map(|target| self.drafts.get(&target.key()))
+                    .filter_map(|draft| draft.quote.as_deref())
                     .filter_map(|link| links::link_target(chain, stored, link)),
             )
             .collect();

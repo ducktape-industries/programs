@@ -28,6 +28,7 @@ mod menus;
 mod phone;
 mod post_debug;
 mod role_vote;
+mod seals;
 mod send;
 mod threads;
 mod titles;
@@ -83,6 +84,7 @@ struct Talk {
     access: Rc<RefCell<Option<Access>>>,
     replies: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
+    seal_unread: Rc<std::cell::Cell<bool>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
     busy: Option<conversations::Holder>,
     switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
@@ -109,6 +111,7 @@ impl Talk {
             access: Rc::new(RefCell::new(Some(Access::OPEN))),
             replies: Rc::default(),
             sealing: Rc::default(),
+            seal_unread: Rc::default(),
             posted: Rc::default(),
             busy: None,
             switches: Rc::default(),
@@ -363,7 +366,13 @@ fn configure(cx: &mut TestAppContext, talk: &Talk) {
     quiet_methods(cx);
     let answering = talk.clone();
     cx.host()
-        .handle::<Ask<::conversations::Conversations>>(move |query| Ok(answering.answer(query)));
+        .handle::<Ask<::conversations::Conversations>>(move |query| {
+            let asks_the_seal = matches!(query, conversations::Query::Sealing { .. });
+            match asks_the_seal & answering.seal_unread.get() {
+                true => Err(view::host::Error::new("unavailable", "no node answered")),
+                false => Ok(answering.answer(query)),
+            }
+        });
     let posting = talk.clone();
     cx.host()
         .handle::<Submit<::conversations::Conversations>>(move |op| {

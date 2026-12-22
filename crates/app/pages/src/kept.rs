@@ -5,20 +5,22 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, not_f
 use hierarchy_contract::keeping;
 use store::PageRequest;
 
-use crate::state::{PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
+use crate::state::{KEEPERS, PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
 use crate::{Op, PageId, Place, Query, Reply, rules};
 
-fn address(ctx: &QueryCtx, page: PageId) -> String {
-    let number = page.to_string();
-    ducklink::path(&ctx.env().program, &[number.as_str()]).unwrap_or_default()
-}
-
-pub(crate) fn keeper(ctx: &QueryCtx, page: PageId) -> Result<Option<AccountNumber>, Error> {
-    keeping::keeper(ctx, &address(ctx, page))
+pub(crate) fn readers(ctx: &QueryCtx, page: PageId) -> Result<Option<Vec<AccountNumber>>, Error> {
+    Ok(KEEPERS.of(ctx, page)?.readers())
 }
 
 pub(crate) fn shown(ctx: &QueryCtx, page: PageId) -> Result<bool, Error> {
-    keeping::is_shown(ctx, &address(ctx, page))
+    KEEPERS.is_shown(ctx, page)
+}
+
+pub(crate) fn asked_by_its_conversation(ctx: &QueryCtx, page: PageId) -> Result<bool, Error> {
+    match ctx.sent_by_program(conversations_contract::PROGRAM)? {
+        true => Ok(true),
+        false => shown(ctx, page),
+    }
 }
 
 pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
@@ -50,19 +52,14 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Alone { .. }
         | Query::Shapes { .. } => return Ok(()),
     };
-    keeping::reads(ctx, &address(ctx, page))
+    KEEPERS.reads(ctx, page)
 }
 
 pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {
-    let at = |page: PageId| address(ctx, page);
     Ok(match reply {
-        Reply::Pages(listed) => {
-            Reply::Pages(keeping::only_shown(ctx, listed, |row| at(row.page.id))?)
-        }
-        Reply::Unread(unread) => {
-            Reply::Unread(keeping::only_shown(ctx, unread, |row| at(row.page.id))?)
-        }
-        Reply::Hits(hits) => Reply::Hits(keeping::only_shown(ctx, hits, |hit| at(hit.page.id))?),
+        Reply::Pages(listed) => Reply::Pages(KEEPERS.only_shown(ctx, listed, |row| row.page.id)?),
+        Reply::Unread(unread) => Reply::Unread(KEEPERS.only_shown(ctx, unread, |row| row.page.id)?),
+        Reply::Hits(hits) => Reply::Hits(KEEPERS.only_shown(ctx, hits, |hit| hit.page.id)?),
         other => other,
     })
 }
@@ -96,7 +93,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::RetellKept { .. } => return Ok(()),
     };
     for page in pages {
-        keeping::changes(ctx, &address(ctx, page))?;
+        KEEPERS.changes(ctx, page)?;
     }
     Ok(())
 }
@@ -113,8 +110,7 @@ pub(crate) fn keep(ctx: &ExecCtx) {
 }
 
 pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
-    keeping::told_by_the_workspace(ctx)?;
-    if let Ok(page) = rest.parse::<PageId>() {
+    if let Some(page) = KEEPERS.told(ctx, rest)? {
         crate::discussed::retell(ctx, page);
     }
     Ok(())
@@ -123,10 +119,9 @@ pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
 pub(crate) fn retell_kept(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
     let walked = PAGES.range(ctx, &list)?;
     let pages: Vec<PageId> = walked.items.iter().map(|(page, _)| *page).collect();
-    let addresses: Vec<String> = pages.iter().map(|page| address(ctx, *page)).collect();
-    let keepers = keeping::keepers(ctx, &addresses)?;
+    let keepers = KEEPERS.of_each(ctx, &pages)?;
     for (page, keeper) in pages.into_iter().zip(keepers) {
-        if keeper.is_some() {
+        if keeper != keeping::Keeper::Shared {
             crate::discussed::retell(ctx, page);
         }
     }
@@ -141,6 +136,10 @@ pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Resul
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(false);
     };
+    let is_answered = keeping::asked_by_the_workspace(ctx)? || shown(ctx, page)?;
+    if !is_answered {
+        return Ok(false);
+    }
     if row.by != account {
         return Ok(false);
     }

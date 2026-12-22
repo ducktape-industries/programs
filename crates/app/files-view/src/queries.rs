@@ -7,7 +7,7 @@ use view::prelude::*;
 
 use crate::policies::guard_item;
 use crate::sealed::Protection;
-use crate::sealing::Device;
+use crate::sealing::{At, Device};
 use crate::state::{
     Drawn, Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot,
 };
@@ -16,10 +16,11 @@ use view::file_preview::Shows;
 pub(crate) async fn folder(
     host: Host,
     path: String,
+    clear: String,
     reader: Option<u64>,
     device: Option<Device>,
 ) -> Result<Folder, Error> {
-    if let Some(sealed) = Protection::at(&host, reader, &path).await? {
+    if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
         let listed = crate::sealing::folder(&host, device.as_ref(), &sealed, &path).await?;
         let guard = guard(&host, sealed.folder(), reader).await?;
         return Ok(Folder {
@@ -111,22 +112,28 @@ async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Gu
 pub(crate) async fn entry(
     host: Host,
     path: String,
-) -> Result<Option<files_contract::EntryInfo>, Error> {
+    clear: String,
+    reader: Option<u64>,
+    device: Option<Device>,
+) -> Result<At, Error> {
+    if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
+        return crate::sealing::entry(&host, device.as_ref(), &sealed, &path).await;
+    }
     let (_, entry) = host
         .query(files_contract::ask::Stat { path, at: None })
         .await?;
-    Ok(entry)
+    Ok(entry.map_or(At::Nothing, At::Entry))
 }
 
 pub(crate) async fn file(
     host: Host,
-    path: String,
+    (path, clear): (String, String),
     reader: Option<u64>,
     kept: Option<(BlobId, Drawn)>,
     device: Option<Device>,
     shows: Shows,
 ) -> Result<Opened, Error> {
-    if let Some(sealed) = Protection::at(&host, reader, &path).await? {
+    if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
         return sealed_file(&host, path, reader, kept, device, &sealed, shows).await;
     }
     open_file(&host, &path, reader, kept, shows).await
@@ -162,6 +169,11 @@ async fn sealed_file(
         guard,
         doc: None,
         chunks: None,
+        sealed: Some(crate::sealing::Seal {
+            folder: sealed.folder().to_owned(),
+            stands: crate::sealing::Stands::Open,
+            company: sealed.company(),
+        }),
     };
     opened.read_doc();
     Ok(opened)
@@ -207,6 +219,7 @@ async fn open_file(
         guard,
         doc: None,
         chunks,
+        sealed: None,
     };
     opened.read_doc();
     Ok(opened)

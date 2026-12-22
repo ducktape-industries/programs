@@ -1,6 +1,7 @@
 //! Files' notifier: it posts no notices, answers `notify.lists` with the places Files starts from
 //! (the reader's home, then `/shared`), and `notify.titles` with each asked path's title: a page
-//! by its `<title>`, anything else by its name, read again whenever `files` writes.
+//! by its `<title>`, anything else by its name, read again whenever `files` writes; what lies in a
+//! sealed folder by the name asked, with nothing below the seal sent.
 use std::collections::{BTreeMap, BTreeSet};
 
 use files_contract::{BlobId, Node};
@@ -12,7 +13,8 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::state::{Place, home_of, name_of};
+use crate::sealing::At;
+use crate::state::{Place, ROOT, home_of, name_of};
 use crate::{queries, words};
 
 #[derive(Default)]
@@ -145,8 +147,9 @@ impl FilesLists {
         self.reading_titles = true;
         let host = cx.host();
         let known = self.titles.clone();
+        let reader = self.account.flatten();
         cx.spawn(async move |this, cx| {
-            let told = titles(&host, asked, known).await;
+            let told = titles(&host, reader, asked, known).await;
             let _ = this.update(cx, |lists, cx| {
                 lists.reading_titles = false;
                 lists.titles = told;
@@ -208,13 +211,14 @@ async fn rows(host: &Host, account: Option<u64>) -> Result<Vec<ListRow>, Error> 
 
 async fn titles(
     host: &Host,
+    reader: Option<u64>,
     asked: BTreeSet<String>,
     known: BTreeMap<String, Titled>,
 ) -> BTreeMap<String, Titled> {
     let mut titles = BTreeMap::new();
     for item in asked {
         let path = format!("/{item}");
-        let titled = match title_of(host, &path, known.get(&item)).await {
+        let titled = match title_of(host, reader, &path, known.get(&item)).await {
             Ok(Some(titled)) => titled,
             Ok(None) => continue,
             Err(refused) => {
@@ -232,13 +236,23 @@ async fn titles(
 
 async fn title_of(
     host: &Host,
+    reader: Option<u64>,
     path: &str,
     known: Option<&Titled>,
 ) -> Result<Option<Titled>, Error> {
-    let Some(entry) = queries::entry(host.clone(), path.to_owned()).await? else {
-        return Ok(None);
-    };
     let name = name_of(path).to_owned();
+    let clear = ROOT.to_owned();
+    let found = queries::entry(host.clone(), path.to_owned(), clear, reader, None).await?;
+    let entry = match found {
+        At::Entry(entry) => entry,
+        At::Nothing => return Ok(None),
+        At::Shut(_) => {
+            return Ok(Some(Titled {
+                content: None,
+                title: name,
+            }));
+        }
+    };
     let content = match entry.node {
         Node::File { file, .. } => Some(file),
         Node::Dir { .. } | Node::Symlink { .. } => None,

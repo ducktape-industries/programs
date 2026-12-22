@@ -32,59 +32,15 @@ impl Program for Pages {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        crate::state::KEEPERS.founded(ctx);
         crate::kept::keep(ctx);
         crate::discussed::register(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         crate::kept::op_writes(ctx, &op)?;
-        match op {
-            Op::CreatePage {
-                page,
-                place,
-                parent,
-                title,
-            } => {
-                create_page(ctx, page, place, parent, title)?;
-                let by = ctx.sender_account()?;
-                follow(ctx, page, by);
-                crate::workspace::register_made(ctx, page, by, parent);
-                Ok(())
-            }
-            Op::Edit { page, tag, edits } => {
-                edit(ctx, page, tag, edits)?;
-                crate::kept::wrote(ctx, page)
-            }
-            Op::Freeze { page, note, marks } => freeze(ctx, page, note, marks),
-            Op::Seen { page, seq } => seen(ctx, page, seq),
-            Op::RemovePage { page } => {
-                remove_page(ctx, page)?;
-                retell(ctx, page);
-                crate::workspace::end(ctx, page);
-                Ok(())
-            }
-            Op::IndexHistory { list } => index_history(ctx, list),
-            Op::Discuss => {
-                crate::kept::keep(ctx);
-                discuss(ctx)
-            }
-            Op::Handed { through } => handed(ctx, through),
-            Op::WriteMarkdown {
-                page,
-                parent,
-                after,
-                tag,
-                text,
-            } => {
-                write_markdown(ctx, page, (parent, after), tag, &text)?;
-                crate::kept::wrote(ctx, page)
-            }
-            Op::IndexWords { list } => index_words(ctx, list),
-            Op::Kept { rest } => crate::kept::kept(ctx, &rest),
-            Op::IndexWriters { limit } => crate::kept::index_writers(ctx, limit),
-            Op::RetellKept { list } => crate::kept::retell_kept(ctx, list),
-            Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
-        }
+        run(ctx, op)?;
+        crate::state::KEEPERS.learn(ctx, &crate::state::PAGES)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -146,5 +102,55 @@ impl Program for Pages {
             }
         };
         crate::kept::reply_shown(ctx, reply)
+    }
+}
+
+fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    match op {
+        Op::CreatePage {
+            page,
+            place,
+            parent,
+            title,
+        } => {
+            create_page(ctx, page, place, parent, title)?;
+            let by = ctx.sender_account()?;
+            follow(ctx, page, by);
+            crate::workspace::register_made(ctx, page, by, parent);
+            Ok(())
+        }
+        Op::Edit { page, tag, edits } => {
+            edit(ctx, page, tag, edits)?;
+            crate::kept::wrote(ctx, page)
+        }
+        Op::Freeze { page, note, marks } => freeze(ctx, page, note, marks),
+        Op::Seen { page, seq } => seen(ctx, page, seq),
+        Op::RemovePage { page } => {
+            remove_page(ctx, page)?;
+            retell(ctx, page);
+            crate::workspace::end(ctx, page);
+            Ok(())
+        }
+        Op::IndexHistory { list } => index_history(ctx, list),
+        Op::Discuss => {
+            crate::kept::keep(ctx);
+            discuss(ctx)
+        }
+        Op::Handed { through } => handed(ctx, through),
+        Op::WriteMarkdown {
+            page,
+            parent,
+            after,
+            tag,
+            text,
+        } => {
+            write_markdown(ctx, page, (parent, after), tag, &text)?;
+            crate::kept::wrote(ctx, page)
+        }
+        Op::IndexWords { list } => index_words(ctx, list),
+        Op::Kept { rest } => crate::kept::kept(ctx, &rest),
+        Op::IndexWriters { limit } => crate::kept::index_writers(ctx, limit),
+        Op::RetellKept { list } => crate::kept::retell_kept(ctx, list),
+        Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
     }
 }

@@ -5,7 +5,7 @@
 //! adds the writes, so anything that reads takes `&QueryCtx` and accepts
 //! either.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -19,6 +19,7 @@ use crate::{AccountNumber, Env, Error, FrameId, MessageId, Principal, ProgramId,
 
 pub(crate) struct Frame {
     env: RefCell<Rc<Env>>,
+    reads_for: Cell<Option<AccountNumber>>,
     #[cfg(not(target_arch = "wasm32"))]
     host: crate::MockHost,
     #[cfg(not(target_arch = "wasm32"))]
@@ -32,6 +33,10 @@ impl Frame {
 
     pub(crate) fn move_to(&self, env: Env) {
         *self.env.borrow_mut() = Rc::new(env);
+    }
+
+    pub(crate) fn read_for(&self, account: AccountNumber) {
+        self.reads_for.set(Some(account));
     }
 
     pub(crate) fn host(&self, op: HostOp) -> HostReply {
@@ -102,7 +107,10 @@ impl QueryCtx {
     pub(crate) fn new(env: Env) -> QueryCtx {
         let env = RefCell::new(Rc::new(env));
         QueryCtx {
-            frame: Rc::new(Frame { env }),
+            frame: Rc::new(Frame {
+                env,
+                reads_for: Cell::new(None),
+            }),
         }
     }
 }
@@ -125,7 +133,12 @@ impl QueryCtx {
     fn framed(host: crate::MockHost, env: Env, in_op: bool) -> QueryCtx {
         let env = RefCell::new(Rc::new(env));
         QueryCtx {
-            frame: Rc::new(Frame { env, host, in_op }),
+            frame: Rc::new(Frame {
+                env,
+                reads_for: Cell::new(None),
+                host,
+                in_op,
+            }),
         }
     }
 }
@@ -143,6 +156,12 @@ impl QueryCtx {
     /// Who called, at what height and time, on which chain.
     pub fn env(&self) -> Rc<Env> {
         self.frame.env()
+    }
+
+    /// The account the asking program says this query is for
+    /// ([`reads_for`](crate::reads_for)): a claim, which identity judges.
+    pub fn reads_for(&self) -> Option<AccountNumber> {
+        self.frame.reads_for.get()
     }
 
     pub(crate) fn frame(&self) -> &Rc<Frame> {

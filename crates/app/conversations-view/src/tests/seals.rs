@@ -1,0 +1,293 @@
+//! What a person writes leaves the device only once the place is known to be open to all, and what
+//! is written where it is not lies in no snapshot.
+use super::*;
+use view::methods::{
+    Changes, FileRelease, FrameLayout, Framing, FramingGiven, OpPut, Picked, StoreGet, StoreSet,
+};
+
+const SAID: &str = "the offer is 40";
+
+fn editor() -> String {
+    format!("draft-{}/editor", place())
+}
+
+fn send() -> String {
+    format!("draft-{}/send", place())
+}
+
+fn posts(talk: &Talk) -> usize {
+    let posted = talk.posted.borrow();
+    let is_post = |op: &&conversations::Op| matches!(op, conversations::Op::Post { .. });
+    posted.iter().filter(is_post).count()
+}
+
+fn reread(cx: &mut TestAppContext) {
+    cx.host()
+        .stream::<Changes<conversations::Conversations>>()
+        .send(None);
+    cx.run_until_parked();
+}
+
+fn a_draft() -> crate::composer::Target {
+    crate::composer::Target::Post {
+        channel: place(),
+        thread: None,
+    }
+}
+
+fn a_file() -> Picked {
+    Picked {
+        file: 3,
+        name: "will.pdf".into(),
+        size: 4,
+    }
+}
+
+#[test]
+fn a_post_whose_seal_was_not_read_stays_on_the_device_until_it_is() {
+    let talk = Talk::new();
+    talk.seal_unread.set(true);
+    let (mut cx, view, talk) = open_on(talk, |_| {});
+    cx.simulate_input(&editor(), "the offer is 40");
+    cx.simulate_click(&send());
+    cx.run_until_parked();
+    assert_eq!(posts(&talk), 0, "nothing leaves before the seal is known");
+    let attempt = view.read(|chat| {
+        let post = &chat.drafts[&a_draft().key()].waiting[0];
+        let failed = crate::delivery::Stage::Failed(words::SEAL_UNREAD.to_owned());
+        assert_eq!(post.stage, failed);
+        post.attempt()
+    });
+    talk.seal_unread.set(false);
+    cx.update(&view, |chat, _, cx| {
+        chat.control_send(&attempt, crate::delivery::Control::Retry, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(posts(&talk), 1, "the person's second try sends it once");
+}
+
+#[test]
+fn a_post_to_a_place_that_turns_out_sealed_is_not_sent_open() {
+    let talk = Talk::new();
+    talk.seal_unread.set(true);
+    let (mut cx, _view, talk) = open_on(talk, |_| {});
+    talk.sealing.borrow_mut().push(at().resource);
+    talk.seal_unread.set(false);
+    cx.simulate_input(&editor(), "the offer is 40");
+    cx.simulate_click(&send());
+    cx.run_until_parked();
+    assert_eq!(posts(&talk), 0);
+}
+
+#[test]
+fn a_refused_read_does_not_take_back_a_seal_in_hand() {
+    let talk = Talk::new();
+    talk.sealing.borrow_mut().push(at().resource);
+    let (mut cx, view, talk) = open_on(talk, |_| {});
+    view.read(|chat| assert!(chat.sealed(&place())));
+    talk.seal_unread.set(true);
+    reread(&mut cx);
+    view.read(|chat| assert!(chat.sealed(&place())));
+}
+
+#[test]
+fn a_sealed_place_come_back_to_is_sealed_before_it_is_read_again_and_an_open_one_is_not_known() {
+    let another_page = Address::of_root_key("ducktape-industries/pages page 8\0block:5").unwrap();
+    for (is_sealed, talk) in [(true, sealed_here()), (false, Talk::new())] {
+        let (mut cx, view, talk) = open_on(talk, |_| {});
+        view.read(|chat| assert_eq!(chat.unsealed(&place()), !is_sealed));
+        lands(&mut cx, &another_page);
+        talk.seal_unread.set(true);
+        lands(&mut cx, &at());
+        view.read(|chat| {
+            assert_eq!(chat.sealed(&place()), is_sealed);
+            assert!(!chat.unsealed(&place()));
+        });
+    }
+}
+
+#[test]
+fn a_file_picked_before_the_seal_is_known_is_not_put() {
+    let talk = Talk::new();
+    talk.seal_unread.set(true);
+    let (mut cx, view, _talk) = open_on(talk, |_| {});
+    cx.update(&view, |chat, _, cx| {
+        chat.attach(&a_draft(), vec![a_file()], cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.host().requests::<OpPut>().is_empty());
+    assert_eq!(cx.host().requests::<FileRelease>(), [vec![3]]);
+    view.read(|chat| {
+        let draft = &chat.drafts[&a_draft().key()];
+        assert_eq!(draft.note, words::SEAL_UNREAD);
+        assert!(draft.attachments.is_empty());
+    });
+}
+
+fn hears(cx: &mut TestAppContext) {
+    cx.host().stream::<FramingGiven>().send(Framing {
+        layout: FrameLayout::Fit,
+        given: borsh::to_vec(&conversations::frame::Given::default()).unwrap(),
+        hears: true,
+    });
+    cx.run_until_parked();
+}
+
+fn lands(cx: &mut TestAppContext, at: &Address) {
+    let route = conversations::link::path(at, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+}
+
+fn left_and_reopened(cx: &mut TestAppContext) {
+    lands(cx, &elsewhere());
+    lands(cx, &at());
+}
+
+fn restarted(cx: &mut TestAppContext) {
+    let bytes = cx.snapshot().expect("a snapshot");
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(!text.contains(SAID), "the snapshot is written as it is");
+    cx.restore::<Conversation>(&bytes).expect("a restored view");
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    hears(cx);
+}
+
+fn elsewhere() -> Address {
+    Address::of_root_key("ducktape-industries/pages page 7\0block:6").expect("a block's address")
+}
+
+fn sealed_here() -> Talk {
+    let talk = Talk::new();
+    talk.sealing.borrow_mut().push(at().resource);
+    talk
+}
+
+fn on_a_store_that_refuses(cx: &mut TestAppContext, refuses: &Rc<std::cell::Cell<bool>>) {
+    let kept: Rc<RefCell<std::collections::BTreeMap<String, Vec<u8>>>> = Rc::default();
+    let refused = |refuses: &Rc<std::cell::Cell<bool>>, key: &str| {
+        let is_a_draft = key.starts_with("sealed-drafts/");
+        match refuses.get() & is_a_draft {
+            true => Err(view::host::Error::new("host_fault", "the disk is full")),
+            false => Ok(()),
+        }
+    };
+    let (read, refuses_reads) = (kept.clone(), refuses.clone());
+    cx.host().handle::<StoreGet>(move |key| {
+        refused(&refuses_reads, &key)?;
+        Ok(read.borrow().get(&key).cloned())
+    });
+    let refuses_writes = refuses.clone();
+    cx.host().handle::<StoreSet>(move |(key, value)| {
+        refused(&refuses_writes, &key)?;
+        match value {
+            Some(value) => kept.borrow_mut().insert(key, value),
+            None => kept.borrow_mut().remove(&key),
+        };
+        Ok(())
+    });
+}
+
+#[test]
+fn words_typed_in_a_sealed_place_are_in_no_snapshot_and_come_back() {
+    let (mut cx, _view, _talk) = open_on(sealed_here(), |_| {});
+    hears(&mut cx);
+    cx.simulate_input(&editor(), SAID);
+    cx.run_until_parked();
+    restarted(&mut cx);
+    assert_eq!(cx.field_text(&editor()).as_deref(), Some(SAID));
+}
+
+#[test]
+fn an_older_builds_draft_of_a_place_not_on_screen_comes_back_when_it_opens() {
+    let (mut cx, view, _talk) = opened();
+    cx.simulate_input(&editor(), SAID);
+    cx.run_until_parked();
+    let key = crate::composer::Target::Post {
+        channel: elsewhere().place_key(),
+        thread: None,
+    }
+    .key();
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.remove(&a_draft().key()).expect("a draft");
+        let mut fields = serde_json::to_value(&draft).unwrap();
+        for newer in ["open_to_all", "place"] {
+            fields.as_object_mut().unwrap().remove(newer);
+        }
+        let older = serde_json::from_value(fields).unwrap();
+        chat.drafts.insert(key.clone(), older);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    restarted(&mut cx);
+    lands(&mut cx, &elsewhere());
+    let words = cx.field_text(&format!("{key}/editor"));
+    assert_eq!(words.as_deref(), Some(SAID));
+}
+
+#[test]
+fn words_the_store_refused_to_write_are_written_when_their_place_next_opens() {
+    let refuses = Rc::new(std::cell::Cell::new(true));
+    let store = refuses.clone();
+    let (mut cx, _view, _talk) = open_on(sealed_here(), |cx| on_a_store_that_refuses(cx, &store));
+    refuses.set(false);
+    left_and_reopened(&mut cx);
+    hears(&mut cx);
+    refuses.set(true);
+    cx.simulate_input(&editor(), SAID);
+    cx.run_until_parked();
+    refuses.set(false);
+    left_and_reopened(&mut cx);
+    restarted(&mut cx);
+    assert_eq!(cx.field_text(&editor()).as_deref(), Some(SAID));
+}
+
+#[test]
+fn words_the_store_refused_to_read_are_read_when_their_place_next_opens() {
+    let refuses = Rc::new(std::cell::Cell::new(false));
+    let store = refuses.clone();
+    let (mut cx, _view, _talk) = open_on(sealed_here(), |cx| on_a_store_that_refuses(cx, &store));
+    hears(&mut cx);
+    cx.simulate_input(&editor(), SAID);
+    cx.run_until_parked();
+    refuses.set(true);
+    restarted(&mut cx);
+    assert_ne!(cx.field_text(&editor()).as_deref(), Some(SAID));
+    refuses.set(false);
+    left_and_reopened(&mut cx);
+    assert_eq!(cx.field_text(&editor()).as_deref(), Some(SAID));
+}
+
+#[test]
+fn words_typed_in_an_open_place_ride_the_snapshot() {
+    let (mut cx, _view, _talk) = opened();
+    cx.simulate_input(&editor(), "a question");
+    cx.run_until_parked();
+    let bytes = cx.snapshot().expect("a snapshot");
+    assert!(String::from_utf8_lossy(&bytes).contains("a question"));
+}
+
+#[test]
+fn a_draft_key_is_under_its_own_place_alone() {
+    let under = crate::composer::Target::is_under;
+    let here = place();
+    let post = |thread| crate::composer::Target::Post {
+        channel: here.clone(),
+        thread,
+    };
+    let edit = crate::composer::Target::Edit {
+        channel: here.clone(),
+        seq: 4,
+        base_rev: 0,
+    };
+    assert!(under(&post(None).key(), &here));
+    assert!(under(&post(Some(9)).key(), &here));
+    assert!(under(&edit.key(), &here));
+    let channel = crate::composer::Target::channel_in;
+    for key in [post(None).key(), post(Some(9)).key(), edit.key()] {
+        assert_eq!(channel(&key), here);
+    }
+    let longer = format!("{here}1");
+    assert!(!under(&format!("draft-{longer}"), &here));
+}

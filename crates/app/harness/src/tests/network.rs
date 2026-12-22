@@ -161,18 +161,45 @@ fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read
         files::PROGRAM,
         "files is asked, not harness"
     );
+    let its_own_query = ::program::asked_within(&asked[0].query);
     assert!(
         matches!(
-            abi::decode::<files::Query>(&asked[0].query),
+            abi::decode::<files::Query>(&its_own_query),
             Ok(files::Query::Stat { .. })
         ),
         "files is asked its own query"
+    );
+    assert_eq!(
+        asked[0].query,
+        ::program::reads_for(world.agent, its_own_query),
+        "the query names the agent it is read for"
     );
     let_call_run(chain, "q_files");
     let stat = json_result(chain, thread, "q_files");
     assert_eq!(
         stat["reply"]["stat"]["snapshot"],
         json!({ "sha256": abi::hex(head(chain).digest()) })
+    );
+}
+
+#[test]
+fn a_program_whose_schema_declares_no_envelope_is_asked_the_bare_query() {
+    let world = schemed_with(code_with(&before_returns(interface::<files::Files>())));
+    let chain = &world.chain;
+    world.opened("m1", "stat the config", Some(WINDOW));
+    chain.at(3, 0);
+    let input = json!({ "program": files::PROGRAM, "query": { "stat": { "path": CONFIG } } });
+    let stat = tool_use("q_files", "network_query", input);
+    model_says(chain, json!([stat]), "tool_use");
+    chain.at(4, 0);
+    let asked: Vec<_> = chain.reads().into_iter().map(|(_, open)| open).collect();
+    assert_eq!(asked.len(), 1, "one read is asked: {asked:?}");
+    assert!(
+        matches!(
+            abi::decode::<files::Query>(&asked[0].query),
+            Ok(files::Query::Stat { .. })
+        ),
+        "a build from before the envelope could not read one"
     );
 }
 
@@ -975,7 +1002,7 @@ fn an_agent_reads_its_direct_room_through_its_tools() {
 }
 
 #[test]
-fn an_agents_own_as_reaches_conversations_inside_harnesss_and_is_refused() {
+fn an_agents_own_as_naming_another_reader_is_refused() {
     let world = schemed();
     let room = a_dm_with_the_agent(&world);
     let roots = ::conversations::Query::Roots {
@@ -992,7 +1019,7 @@ fn an_agents_own_as_reaches_conversations_inside_harnesss_and_is_refused() {
     )];
     let thread = called(&world, &calls);
     let refused = refusal(&world.chain, thread, "q_as");
-    assert!(refused.contains("an As inside an As"), "{refused}");
+    assert!(refused.contains("no As naming another"), "{refused}");
 }
 
 #[test]
@@ -1112,4 +1139,30 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
     let said = super::adapted::provider_body(chain, &request)["messages"].to_string();
     let fresh = format!("- fresh: {}", told.about);
     assert!(said.contains(&fresh), "{said}");
+}
+
+#[test]
+fn an_agent_reads_its_own_notices_and_no_one_elses() {
+    let notices = code_with(&interface::<attribution::Attribution>());
+    let world = schemed_listing(
+        code_with(&interface::<files::Files>()),
+        vec![(attribution::PROGRAM, notices)],
+    );
+    let changes_to = |recipient: u64| {
+        json!({
+            "program": attribution::PROGRAM,
+            "query": { "changes_to": { "recipient": recipient, "page": { "limit": 5 } } }
+        })
+    };
+    let thread = called(
+        &world,
+        &[
+            ("q_mine", "network_query", changes_to(world.agent)),
+            ("q_adas", "network_query", changes_to(world.ada)),
+        ],
+    );
+    let mine = json_result(&world.chain, thread, "q_mine");
+    assert!(mine["reply"]["changes"]["items"].is_array(), "{mine}");
+    let adas = refusal(&world.chain, thread, "q_adas");
+    assert!(adas.contains("unauthorized"), "{adas}");
 }

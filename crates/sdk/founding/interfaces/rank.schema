@@ -1047,6 +1047,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/rank>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

@@ -12,6 +12,7 @@ mod mock;
 mod origin;
 pub mod preview;
 mod program;
+mod reading;
 pub mod refuse;
 pub mod schema;
 pub mod section;
@@ -46,6 +47,9 @@ pub use program::{
     hook, hooks, is_id, is_name, kernel_answered, kernel_unasked, query, resource, slug,
 };
 pub use program_derive::{Ask, Described};
+#[cfg(not(target_arch = "wasm32"))]
+pub use reading::asked_within;
+pub use reading::reads_for;
 pub use refuse::{
     already_exists, capacity, corrupt, decoded, invalid, not_found, stale, unauthorized,
     unexpected_reply, wrong_state,

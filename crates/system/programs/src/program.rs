@@ -55,10 +55,7 @@ impl Program for Programs {
         };
         let reply = match read {
             kernel::programs::Read::At(height) => {
-                let shown = Shown::to(ctx)?;
-                kernel::programs::Reply::Programs(
-                    shown.only(at(ctx, height)?, |entry| &entry.program),
-                )
+                kernel::programs::Reply::Programs(Shown::to(ctx)?.programs(at(ctx, height)?))
             }
             kernel::programs::Read::Roles => {
                 kernel::programs::Reply::Roles(roles_at(ctx, ctx.env().height)?)
@@ -79,15 +76,12 @@ impl Program for Programs {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         let height = ctx.env().height;
-        Ok(match query {
+        let shown = Shown::to(ctx)?;
+        let reply = match query {
             Query::At(height) | Query::ProgramsAt { at_height: height } => {
-                let shown = Shown::to(ctx)?;
-                Reply::Programs(shown.only(at(ctx, height)?, |entry| &entry.program))
+                Reply::Programs(at(ctx, height)?)
             }
-            Query::ViewsAt { at_height: height } => {
-                let shown = Shown::to(ctx)?;
-                Reply::Views(shown.only(views_at(ctx, height)?, |view| &view.name))
-            }
+            Query::ViewsAt { at_height: height } => Reply::Views(views_at(ctx, height)?),
             Query::Scheduled { page } => {
                 let PageResponse {
                     height,
@@ -111,40 +105,32 @@ impl Program for Programs {
                     next,
                 })
             }
-            Query::Program(asked) => {
-                let running = program_at(ctx, height, asked)?;
-                let shown = Shown::to(ctx)?;
-                let entry = shown.only(running.into_iter().collect(), |entry| &entry.program);
-                Reply::Program {
-                    height,
-                    entry: entry.into_iter().next(),
-                }
-            }
+            Query::Program(asked) => Reply::Program {
+                height,
+                entry: program_at(ctx, height, asked)?,
+            },
             Query::Roles => Reply::Roles(roles_at(ctx, height)?),
             Query::Hooks(height) | Query::HooksAt { at_height: height } => {
                 Reply::Hooks(hooks_at(ctx, height)?)
             }
             Query::Roster => {
                 let listed = Listed::at(ctx, height)?;
-                let programs = listed.programs(ctx)?;
-                let views = listed.views(ctx)?;
-                let shown = Shown::to(ctx)?;
                 Reply::Roster {
                     height,
-                    programs: shown.only(programs, |entry| &entry.program),
-                    views: shown.only(views, |view| &view.name),
+                    programs: listed.programs(ctx)?,
+                    views: listed.views(ctx)?,
                 }
             }
-            Query::Sources => {
-                let shown = Shown::to(ctx)?;
-                Reply::Sources {
-                    height,
-                    programs: shown.only(sources(ctx, height)?, |built| &built.program),
-                }
-            }
+            Query::Sources => Reply::Sources {
+                height,
+                programs: sources(ctx, height)?,
+            },
             Query::Owner(program) => Reply::Owner {
                 height,
-                holder: holder_of(ctx, &program)?,
+                holder: match shown.reads(&program) {
+                    true => holder_of(ctx, &program)?,
+                    false => None,
+                },
             },
             Query::Renames(height) => Reply::Renames(renames_at(ctx, height)?),
             Query::Sections { page } => Reply::Sections(sections(ctx, height, &page)?),
@@ -154,6 +140,7 @@ impl Program for Programs {
                 holder: NAMESPACES.get(ctx, &namespace)?,
             },
             Query::Lands(height) => Reply::Lands(lands(ctx, height)?),
-        })
+        };
+        Ok(shown.only(reply))
     }
 }

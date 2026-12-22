@@ -65,6 +65,14 @@ fn ask(host: &MockHost, account: u64, query: Query) -> Result<Reply, Error> {
     Task::query(&host.query(env), query)
 }
 
+fn told(host: &MockHost, task: TaskId) -> Result<(), Error> {
+    let from_the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
+    let kept = Op::Kept {
+        rest: task.to_string(),
+    };
+    host.attempt(|| Task::execute(&host.exec(from_the_workspace), kept))
+}
+
 fn open(owner: u64, requester: u64) -> Op {
     Op::Open {
         title: format!("asked by {requester}"),
@@ -103,10 +111,16 @@ fn alone(host: &MockHost, task: TaskId, account: u64) -> bool {
         rest: task.to_string(),
         account,
     };
-    match ask(host, TECH, query).unwrap() {
+    let the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
+    match Task::query(&host.query(the_workspace), query).unwrap() {
         Reply::Alone(alone) => alone,
         other => panic!("{other:?}"),
     }
+}
+
+fn hook(host: &MockHost, query: Query) -> Reply {
+    let env = MockHost::env(PROGRAM).from_program(conversations::PROGRAM, None);
+    Task::query(&host.query(with_workspace(env)), query).unwrap()
 }
 
 fn readers(host: &MockHost, task: TaskId) -> conversations::Readers {
@@ -114,7 +128,7 @@ fn readers(host: &MockHost, task: TaskId) -> conversations::Readers {
         kind: "task".into(),
         id: task.to_string(),
     };
-    match ask(host, TECH, query).unwrap() {
+    match hook(host, query) {
         Reply::Discussable(Some(access)) => access.readers,
         other => panic!("{other:?}"),
     }
@@ -132,6 +146,7 @@ fn a_kept_task_is_read_and_changed_by_its_owner_alone() {
     let host = host();
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
     send(&host, TECH, open(TECH, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
 
     assert!(ask(&host, ORTHORY, Query::Task { task: 1 }).is_ok());
     assert!(ask(&host, TECH, Query::Task { task: 1 }).is_err());
@@ -159,10 +174,7 @@ fn the_workspace_alone_tells_task_a_task_went_in_or_came_out() {
     assert!(send(&host, TECH, Op::Kept { rest: "1".into() }).is_err());
     host.take_emitted();
 
-    let from_the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
-    let kept = Op::Kept { rest: "1".into() };
-    host.attempt(|| Task::execute(&host.exec(from_the_workspace), kept))
-        .unwrap();
+    told(&host, 1).unwrap();
     let retold: Vec<conversations::Op> = (host.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == conversations::PROGRAM)
         .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
@@ -183,18 +195,19 @@ fn a_task_is_ones_alone_when_it_asked_for_it_owns_it_and_alone_changed_it() {
 
     assert!(alone(&host, 1, ORTHORY));
     assert!(!alone(&host, 1, TECH));
+    let to_a_stranger = Query::Alone {
+        rest: "1".into(),
+        account: ORTHORY,
+    };
+    let told = ask(&host, TECH, to_a_stranger).unwrap();
+    assert_eq!(told, Reply::Alone(false), "a stranger learns nothing of it");
     assert!(!alone(&host, 2, ORTHORY), "owned by another");
     assert!(!alone(&host, 3, ORTHORY));
     assert!(!alone(&host, 9, ORTHORY), "no such task");
 
-    let tech_changed_it = with_workspace(MockHost::env(PROGRAM).signed(key(TECH), Some(TECH)));
-    let roles_without_the_workspace = MockHost::env(PROGRAM).roles;
-    let before_it_was_kept = Env {
-        roles: roles_without_the_workspace,
-        ..tech_changed_it
-    };
-    host.attempt(|| Task::execute(&host.exec(before_it_was_kept), set_now(1)))
-        .unwrap();
+    let before_it_was_kept = host.exec(MockHost::env(PROGRAM));
+    crate::state::KEEPERS.kept.remove(&before_it_was_kept, &1);
+    send(&host, TECH, set_now(1)).unwrap();
     assert!(!alone(&host, 1, ORTHORY), "another changed it before");
 }
 
@@ -204,7 +217,7 @@ fn may_post(host: &MockHost, task: TaskId, account: u64) -> bool {
         id: task.to_string(),
         sender: ::program::Principal::Account(account),
     };
-    match ask(host, TECH, query).unwrap() {
+    match hook(host, query) {
         Reply::MayPost(may) => may,
         other => panic!("{other:?}"),
     }
@@ -226,11 +239,12 @@ fn a_kept_tasks_conversation_and_title_are_its_owners_alone() {
     let host = host();
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
     send(&host, TECH, open(TECH, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
     let query = Query::Discussable {
         kind: "task".into(),
         id: "1".into(),
     };
-    let Reply::Discussable(Some(access)) = ask(&host, TECH, query).unwrap() else {
+    let Reply::Discussable(Some(access)) = hook(&host, query) else {
         panic!("a task is discussable");
     };
     assert_eq!(access.posting, conversations::Posting::Asked);
@@ -245,4 +259,68 @@ fn a_kept_tasks_conversation_and_title_are_its_owners_alone() {
     assert!(label(&host, TECH, 1).is_none());
     assert!(label(&host, ORTHORY, 1).is_some());
     assert!(label(&host, TECH, 2).is_some());
+    let title = Query::Label {
+        kind: "task".into(),
+        id: "1".into(),
+    };
+    let told = matches!(hook(&host, title), Reply::Label(Some(_)));
+    assert!(told, "conversations shows it to the owner");
+}
+
+#[test]
+fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
+    let host = host();
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
+    let page = || PageRequest {
+        after: None,
+        limit: Some(20),
+    };
+    let named = || {
+        let (kind, id) = ("task".to_owned(), "1".to_owned());
+        [
+            Query::Task { task: 1 },
+            Query::Brief { task: 1 },
+            Query::Steps {
+                task: 1,
+                page: page(),
+            },
+            Query::Participants {
+                task: 1,
+                page: page(),
+            },
+            Query::River { page: page() },
+            Query::Lines { page: page() },
+            Query::Label {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            Query::Discussable {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            Query::Hearing { kind, id },
+        ]
+    };
+    let shows = |reply: Result<Reply, Error>| match reply {
+        Err(_) => false,
+        Ok(Reply::Tasks(tasks)) => !tasks.items.is_empty(),
+        Ok(Reply::Lines(lines)) => !lines.items.is_empty(),
+        Ok(Reply::Label(label)) => label.is_some(),
+        Ok(Reply::Discussable(access)) => access.is_some(),
+        Ok(Reply::Hearing(hearing)) => hearing.is_some(),
+        Ok(_) => true,
+    };
+    let with_no_workspace = |account: u64, query: Query| {
+        let env = MockHost::env(PROGRAM).signed(key(account), None);
+        Task::query(&host.query(env), query)
+    };
+    for query in named() {
+        assert!(!shows(ask(&host, TECH, query.clone())), "{query:?}");
+        assert!(!shows(with_no_workspace(TECH, query.clone())), "{query:?}");
+        assert!(
+            shows(with_no_workspace(ORTHORY, query.clone())),
+            "{query:?}"
+        );
+    }
 }

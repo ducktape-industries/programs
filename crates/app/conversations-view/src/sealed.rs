@@ -66,12 +66,6 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op) -> Sent {
 }
 
 impl Conversation {
-    pub(crate) fn sealed(&self, place: &str) -> bool {
-        let room = self.room.as_ref().filter(|room| room.id == place);
-        let sealed = room.and_then(|room| room.sealed.ready());
-        sealed.is_some_and(|sealed| *sealed)
-    }
-
     pub(crate) fn seals_here(&self, place: &str) -> bool {
         self.reads.hears && self.sealed(place)
     }

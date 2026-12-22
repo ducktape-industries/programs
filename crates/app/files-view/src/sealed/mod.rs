@@ -16,7 +16,7 @@ use mls_view::{Plan, Target, mine_live, plan, targets_of};
 use view::methods::{BlobBody, BlobGet, FileRead, HostRandom, NewBlob, PutBlobs, ReadFile};
 use view::prelude::*;
 
-pub(crate) use files_sealed::{NAME, Named, crypt, index, state};
+pub(crate) use files_sealed::{NAME, Named, crypt, index, inside, over, state};
 pub(crate) use mls_view::{is_live, publish, ready};
 
 pub(crate) type Folders = files_sealed::Folders<Host>;

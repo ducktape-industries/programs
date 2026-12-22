@@ -504,6 +504,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/profile>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

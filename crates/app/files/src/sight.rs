@@ -1,10 +1,11 @@
-//! What a query's reader sees: the account the key a node verified as the query's signer
-//! reads as, and the sealed folders whose read or recover policy admits it. Every path under
+//! What a query's reader sees: the account identity says the query is read for
+//! (`ReadingAccount`), and the sealed folders whose read or recover policy admits it. Every path under
 //! another sealed folder, and every commit made only there, is answered as if it were not there.
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
-use ::program::{AccountNumber, Error, Origin, Principal, QueryCtx, unexpected_reply};
+use ::program::{AccountNumber, Error, Principal, QueryCtx, unexpected_reply};
+use identity_contract::ReadingAccount as _;
 
 use crate::paths::{join, segments};
 use crate::sealed::Seal;
@@ -30,7 +31,7 @@ impl<'a> Sight<'a> {
         if let Some(reader) = self.reader.get() {
             return Ok(*reader);
         }
-        let reader = reads_as(self.ctx)?;
+        let reader = self.ctx.reading()?.account();
         Ok(*self.reader.get_or_init(|| reader))
     }
 
@@ -103,22 +104,6 @@ pub(crate) fn hidden(ctx: &QueryCtx, path: &str) -> Result<bool, Error> {
     match segments(path) {
         Ok(path) => Sight::of(ctx).hides(&path),
         Err(_) => Ok(false),
-    }
-}
-
-fn reads_as(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
-    use identity_contract::{Query, Reply};
-    let Origin::Signed(key) = &ctx.env().origin else {
-        return Ok(None);
-    };
-    if key.is_empty() {
-        return Ok(None);
-    }
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = Query::ReadsAs { key: key.clone() };
-    match ctx.query::<Query, Reply>(&identity, &asked)? {
-        Reply::Number(account) => Ok(account),
-        other => Err(unexpected_reply(&identity, "Number", &other)),
     }
 }
 

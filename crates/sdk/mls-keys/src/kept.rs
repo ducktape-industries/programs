@@ -213,6 +213,35 @@ impl Kept {
     }
 }
 
+pub async fn keep_sealed<S: Store>(
+    store: &S,
+    state_key: &str,
+    label: &str,
+    plain: &[u8],
+) -> Result<(), Error> {
+    if !mls_member::random::seeded() {
+        mls_member::random::seed(store.random32().await?);
+    }
+    let key = store.secret(state_key).await?;
+    let nonce =
+        mls_member::random::bytes::<NONCE>().ok_or_else(|| fault("no randomness seeded"))?;
+    let sealed =
+        mls_member::kept::seal(&key, nonce, label, plain).ok_or_else(|| fault("could not seal"))?;
+    store.keep(label, sealed).await
+}
+
+pub async fn kept_sealed<S: Store>(
+    store: &S,
+    state_key: &str,
+    label: &str,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(sealed) = store.kept(label).await? else {
+        return Ok(None);
+    };
+    let key = store.secret(state_key).await?;
+    Ok(mls_member::kept::open(&key, label, &sealed))
+}
+
 impl<S: Store> Keys for KeptAt<'_, S> {
     type Turn<'b>
         = Turn<'b, S>

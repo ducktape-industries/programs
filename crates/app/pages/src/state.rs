@@ -1,6 +1,7 @@
 //! Everything pages keeps, keyed by page first: pages, blocks and order, the log and feed, a place's
 //! pages and tree, runs and versions over shared shapes, each block's runs and authors, each page's
 //! writers, cursors, comment threads, followers, removed pages and the words search reads.
+use hierarchy_contract::keeping::Keepers;
 pub(crate) use pages_contract::{
     AUTHORS, Authored, BLOCK_RUNS, BLOCKS, FEED, FROZEN, FROZEN_BLOCKS, LATEST, NOTES, OPEN_BLOCK,
     PAGES, PLACED, REMOVED, RUNS, Removed, RunRow, SEEN, SHAPES, TITLE_WORDS, WORDS, WRITERS,
@@ -51,6 +52,11 @@ pub const ANSWERED: Map<(PageId, u64), Vec<AccountNumber>> = Map::new("answered/
 pub const HIGHEST_BLOCK: Map<PageId, BlockId> = Map::new("highest/");
 pub const WRITERS_PASS: Item<WritersPass> = Item::new("writers-pass");
 
+pub(crate) const KEEPERS: Keepers = Keepers {
+    kept: Map::new("keeper/"),
+    learned: Item::new("keepers-learned"),
+};
+
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
     BLOCKS.table(),
@@ -83,4 +89,6 @@ pub const TABLES: &[::program::schema::Table] = &[
     WRITTEN_THROUGH.table(),
     WRITERS_PASS.table(),
     crate::held::HANDED_THROUGH.table(),
+    KEEPERS.kept.table(),
+    KEEPERS.learned.table(),
 ];

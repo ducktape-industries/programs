@@ -1020,7 +1020,8 @@ impl RequireAccount for program::QueryCtx {
 }
 
 /// Whom a query is read for: the chain itself, or the account its signing key acts or reads as,
-/// or its asking program's own account (`None` for one that holds none).
+/// or its asking program's own account, or the account the asking program runs and names in its
+/// query (`program::reads_for`); `None` for no account, and for one that program does not run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reading {
     /// The chain itself, which reads everything.
@@ -1036,29 +1037,43 @@ impl Reading {
             (Reading::Account(reader), Some(owner)) => reader == Some(owner),
         }
     }
+
+    pub fn account(self) -> Option<AccountNumber> {
+        match self {
+            Reading::Chain => None,
+            Reading::Account(account) => account,
+        }
+    }
 }
 
-/// Whom the identity role says a query is read for.
+/// Whom the identity role says a query is read for, or a key reads as.
 pub trait ReadingAccount {
     fn reading(&self) -> Result<Reading, program::Error>;
+    fn key_reads_as(&self, key: &[u8]) -> Result<Option<AccountNumber>, program::Error>;
 }
 
 impl ReadingAccount for program::QueryCtx {
     fn reading(&self) -> Result<Reading, program::Error> {
-        let asked = match &self.env().origin {
-            program::Origin::Root => return Ok(Reading::Chain),
-            program::Origin::Program(asking) => Query::OfProgram {
-                program: asking.clone(),
-            },
-            program::Origin::Signed(key) => {
-                let acting = account_asked(self, Query::OfKey { key: key.to_vec() })?;
-                if acting.is_some() {
-                    return Ok(Reading::Account(acting));
-                }
-                Query::ReadsAs { key: key.to_vec() }
+        let account = match (&self.env().origin, self.reads_for()) {
+            (program::Origin::Root, _) => return Ok(Reading::Chain),
+            (program::Origin::Signed(key), _) => self.key_reads_as(key)?,
+            (program::Origin::Program(asking), Some(account)) => {
+                let program = asking.clone();
+                account_asked(self, Query::Runs { program, account })?
+            }
+            (program::Origin::Program(asking), None) => {
+                let program = asking.clone();
+                account_asked(self, Query::OfProgram { program })?
             }
         };
-        Ok(Reading::Account(account_asked(self, asked)?))
+        Ok(Reading::Account(account))
+    }
+
+    fn key_reads_as(&self, key: &[u8]) -> Result<Option<AccountNumber>, program::Error> {
+        if key.is_empty() {
+            return Ok(None);
+        }
+        account_asked(self, Query::ReadsAs { key: key.to_vec() })
     }
 }
 

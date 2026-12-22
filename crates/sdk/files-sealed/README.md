@@ -5,6 +5,15 @@ mls-view, a personal folder's key and its chain of earlier keys, names, bytes an
 index. files-view uses it on a person's device; the files node device uses it on a company's
 halo.
 
+`over(host, path, clear)` answers the group folder whose seal covers a path. It asks files from the
+top of the path down and stops at the seal, so no name below one is sent; `clear` is the part of the
+path the caller already knows to lie in the open. `state` asks about one path as it is written: give
+it a sealed folder's own path, never one below it.
+
+`keep_sealed` and `kept_sealed` (feature `view`) keep one text of a view in its device store under
+a label, sealed by the same key as the member's state. A view uses them for what its snapshot must
+not hold.
+
 ## Settings a program shares across an account's devices
 
 `settings` keeps one program's chosen settings in that program's personal Files folder, so each

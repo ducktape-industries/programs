@@ -37,6 +37,7 @@ pub const ENTRIES: &str = "Entries";
 pub const SHARED_CAPTION: &str = "Any account writes here";
 pub const EVERYTHING_CAPTION: &str = "The whole tree";
 pub const NO_NAME: &str = "No home: your account has no name in identity";
+pub const LIST_SIGNED_OUT: &str = "Sign in to say who may write it";
 pub const SIGNED_OUT: &str = "Sign in to have a home";
 pub const FINDING_HOME: &str = "Finding your home";
 

@@ -1,0 +1,227 @@
+//! Whether a place is sealed, as conversations last answered: nothing written in a place leaves the
+//! device before it answers, a refused read never takes back an answer in hand, and a place that was
+//! open to all is read again once it is left, for each thing about to leave the device.
+use std::collections::BTreeMap;
+
+use view::prelude::*;
+
+use crate::Conversation;
+use crate::composer::{Target, Upload};
+use crate::delivery::{Attempt, Stage};
+use crate::heard::Heard;
+use crate::words;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Seal {
+    Unknown,
+    Open,
+    Sealed,
+}
+
+#[derive(Default)]
+pub(crate) struct Seals {
+    known: BTreeMap<String, Seal>,
+    out: BTreeMap<String, u64>,
+    asked: u64,
+    picked: Vec<(Target, Vec<view::methods::Picked>)>,
+}
+
+impl Conversation {
+    pub(crate) fn seal(&self, place: &str) -> Seal {
+        let resource = crate::place::resource(place).key();
+        (self.seals.known.get(&resource).copied()).unwrap_or(Seal::Unknown)
+    }
+
+    pub(crate) fn sealed(&self, place: &str) -> bool {
+        self.seal(place) == Seal::Sealed
+    }
+
+    pub(crate) fn unsealed(&self, place: &str) -> bool {
+        self.seal(place) == Seal::Open
+    }
+
+    pub(crate) fn room_unsealed(&self) -> bool {
+        (self.room.as_ref()).is_some_and(|room| self.unsealed(&room.id))
+    }
+
+    pub(crate) fn reread_seal(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
+        let place = self.room_id();
+        let (group, sealing) = asks(&place);
+        let moved = heard.touches(&group) || heard.touches(&sealing);
+        if moved & self.room.is_some() {
+            self.read_seal(&place, cx);
+        }
+    }
+
+    pub(crate) fn read_seal(&mut self, place: &str, cx: &mut Context<Self>) {
+        let resource = crate::place::resource(place);
+        let key = resource.key();
+        self.seals.asked += 1;
+        let number = self.seals.asked;
+        self.seals.out.insert(key.clone(), number);
+        let (group, sealing) = asks(place);
+        let host = cx.host();
+        let read = async move {
+            let grouped = host.query(group).await?.is_some();
+            let sealed_rooms = host.query(sealing).await?;
+            let sealed_to_peers = (sealed_rooms.iter()).any(|(room, _)| *room == resource);
+            Ok::<Seal, Error>(match grouped || sealed_to_peers {
+                true => Seal::Sealed,
+                false => Seal::Open,
+            })
+        };
+        cx.land(read, move |chat, read, cx| {
+            let is_the_newest = chat.seals.out.get(&key) == Some(&number);
+            if !is_the_newest {
+                return;
+            }
+            chat.seals.out.remove(&key);
+            let held = chat.seals.known.get(&key).copied();
+            match read {
+                Ok(seal) => {
+                    chat.seals.known.insert(key.clone(), seal);
+                }
+                Err(refusal) => cx.log_refused("whether the conversation is sealed", &refusal),
+            }
+            let still_held = held.is_some() & (chat.seals.known.get(&key).copied() == held);
+            if still_held {
+                return;
+            }
+            chat.seal_read(&key, cx);
+            chat.forget_seals();
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn forget_seals(&mut self) {
+        let open = crate::place::resource(&self.room_id()).key();
+        let stands = |place: &String, seal: &mut Seal| (*place == open) | (*seal == Seal::Sealed);
+        self.seals.known.retain(stands);
+    }
+
+    pub(crate) fn seal_wanted(&mut self, place: &str, cx: &mut Context<Self>) -> Seal {
+        let seal = self.seal(place);
+        let resource = crate::place::resource(place).key();
+        let is_asked = self.seals.out.contains_key(&resource);
+        if (seal == Seal::Unknown) & !is_asked {
+            self.read_seal(place, cx);
+        }
+        seal
+    }
+
+    pub(crate) fn picked_before_the_seal(
+        &mut self,
+        target: &Target,
+        files: Vec<view::methods::Picked>,
+    ) {
+        self.seals.picked.push((target.clone(), files));
+    }
+
+    fn seal_read(&mut self, resource: &str, cx: &mut Context<Self>) {
+        let here = |target: &Target| crate::place::resource(target.channel()).key() == resource;
+        let mut targets: Vec<Target> = Vec::new();
+        let mut minted: Vec<Attempt> = Vec::new();
+        for draft in self.drafts.values() {
+            for post in draft.waiting.iter().filter(|post| here(&post.target)) {
+                match post.waits_for_its_seal() {
+                    true => minted.push(post.attempt()),
+                    false => targets.push(post.target.clone()),
+                }
+            }
+        }
+        let picked = std::mem::take(&mut self.seals.picked);
+        let (landed, others) = picked.into_iter().partition(|(target, _)| here(target));
+        self.seals.picked = others;
+        let landed: Vec<(Target, Vec<view::methods::Picked>)> = landed;
+        let is_unread = !self.seals.known.contains_key(resource);
+        if is_unread {
+            for (target, files) in landed {
+                self.refuse_files(&target, &files, words::SEAL_UNREAD, cx);
+            }
+            return self.fail_unsent(resource, cx);
+        }
+        let mut composing = self.composing();
+        composing.retain(here);
+        for (target, files) in landed {
+            self.attach(&target, files, cx);
+        }
+        for target in composing.into_iter().chain(targets) {
+            self.advance(&target, cx);
+        }
+        for attempt in minted {
+            self.post_minted(attempt, cx);
+        }
+    }
+
+    pub(crate) fn composing(&self) -> Vec<Target> {
+        let Some(room) = &self.room else {
+            return Vec::new();
+        };
+        let threads = room.threads.keys().copied().map(Some);
+        let posts = std::iter::once(None).chain(threads);
+        posts
+            .map(|thread| Target::Post {
+                channel: room.id.clone(),
+                thread,
+            })
+            .chain(self.editing())
+            .collect()
+    }
+
+    fn fail_unsent(&mut self, resource: &str, cx: &mut Context<Self>) {
+        for draft in self.drafts.values_mut() {
+            for post in &mut draft.waiting {
+                let here = crate::place::resource(post.target.channel()).key() == resource;
+                let unsent = matches!(
+                    post.stage,
+                    Stage::Uploading | Stage::Replacing | Stage::Minting
+                );
+                if here & unsent {
+                    post.stage = Stage::Failed(words::SEAL_UNREAD.to_owned());
+                }
+            }
+        }
+        self.project(cx);
+    }
+
+    pub(crate) fn drop_files_of_a_sealed_place(&mut self, target: &Target, cx: &mut Context<Self>) {
+        let key = target.key();
+        let Some(draft) = self.drafts.get_mut(&key) else {
+            return;
+        };
+        let composing = !draft.attachments.is_empty();
+        let waiting = draft.waiting.iter_mut().filter(|post| post.here);
+        let files = draft
+            .attachments
+            .iter_mut()
+            .chain(waiting.flat_map(|post| &mut post.files));
+        for file in files {
+            let still_here = matches!(file.upload, Upload::Putting { .. } | Upload::Held(_));
+            if still_here {
+                file.fail(words::SEALED_NO_FILES.to_owned());
+                crate::attach::release(file.file.take(), cx);
+                self.uploads.remove(&(key.clone(), file.id));
+            }
+        }
+        if composing {
+            draft.note = words::SEALED_NO_FILES.to_owned();
+        }
+    }
+}
+
+fn asks(
+    place: &str,
+) -> (
+    conversations_contract::ask::Group,
+    conversations_contract::ask::Sealing,
+) {
+    let resource = crate::place::resource(place);
+    let group = conversations_contract::ask::Group {
+        resource: resource.clone(),
+    };
+    let sealing = conversations_contract::ask::Sealing {
+        resources: vec![resource],
+    };
+    (group, sealing)
+}

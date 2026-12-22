@@ -310,7 +310,7 @@ impl Program for Conversations {
                 let asked = abi::decode::<Query>(&query).map_err(|_| {
                     invalid("As carries the borsh bytes of one conversations query")
                 })?;
-                (Reader::naming(ctx, reader), asked)
+                (Reader::naming(ctx, reader)?, asked)
             }
             query => (Reader::of(ctx), query),
         };
@@ -577,7 +577,11 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             }
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
-        Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
+        Query::Label { resource } => {
+            let label = crate::opened::label(ctx, &resource)?;
+            let label = crate::opened::shown(ctx, reader, &resource, label)?;
+            (Reply::Label(label), vec![])
+        }
         Query::Hearing { resource } => (
             Reply::Hearing(crate::hearing::stated(ctx, &key(&resource)?)?),
             vec![],
@@ -602,8 +606,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Hearers(crate::hearing::hearers(ctx, &key(&resource)?, &page)?),
             vec![],
         ),
-        Query::PlaceLabel { at } => (Reply::Label(crate::opened::place_label(ctx, &at)?), vec![]),
-        Query::PlaceOf { object } => (Reply::Place(crate::opened::place_of(ctx, &object)?), vec![]),
+        Query::PlaceLabel { at } => {
+            let label = crate::opened::place_label(ctx, &at)?;
+            let label = crate::opened::shown(ctx, reader, &at.resource, label)?;
+            (Reply::Label(label), vec![])
+        }
+        Query::PlaceOf { object } => {
+            let place = crate::opened::place_shown(ctx, reader, &object)?;
+            (Reply::Place(place), vec![])
+        }
         Query::Linked { link } => (Reply::Linked(crate::opened::named(ctx, &link)?), vec![]),
         Query::Switches { program } => (
             Reply::Switches(crate::opened::switches(ctx, &program)?),

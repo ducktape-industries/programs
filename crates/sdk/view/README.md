@@ -960,10 +960,13 @@ view's until the chain has it (What a person wrote, below). Derive `Default`/`Se
 and keep `Task`s out of the state (`Loadable` does). A program's type that
 derives only borsh goes in the state as its bytes:
 `#[serde(with = "view::borsh_bytes")]` on the field
-(`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app and nothing else: an app
-launch or another network starts the view from `new`, so what must outlive the instance (a fold, a
-way picked, a size set) goes in the store, read in `attach` and written as it changes (Keeping
-things on the device).
+(`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app, and
+the app writes the one of a pane that leaves to its own disk, as plain bytes, to open the pane
+where it was. So nothing sealed or private goes in it (a decrypted name, a sealed file's text,
+the words of a draft in a sealed place): keep it `#[serde(skip)]` and read it again, or keep it
+sealed in the store (files-sealed `keep_sealed`). An app's first launch and another network start
+the view from `new`, so what must outlive the instance (a fold, a way picked, a size set) goes in
+the store, read in `attach` and written as it changes (Keeping things on the device).
 
 ### What a person wrote
 
@@ -978,8 +981,10 @@ them may drop the words or the reason they were refused.
 - An op in doubt ends too. At the first block past its `until` none can carry it any more: read
   whether it landed, and if it did not, say so as a refusal, with the words kept. A read that would
   tell how an op ended and fails is said the same way. The next save reads again, then sends.
-- The snapshot carries the unsent edits. An op whose answer the last instance never heard goes
-  again under the same request id or tag, whole and unchanged, so the program answers it once.
+- The snapshot carries the unsent edits, but not the words of a sealed place, or of one not known
+  open: those lie sealed in the store (above), under the same key. An op whose answer the last
+  instance never heard goes again under the same request id or tag, whole and unchanged, so the
+  program answers it once.
 - An edit is sent only while the account that wrote it is seated.
 
 `pages-view` (`src/unsent.rs`), `sketch-view` (`src/keep.rs`) and `quickchat-ask` do this for pages,

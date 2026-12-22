@@ -877,6 +877,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/push>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

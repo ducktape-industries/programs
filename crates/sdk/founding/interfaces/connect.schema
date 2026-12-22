@@ -822,6 +822,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/connect>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

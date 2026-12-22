@@ -8,6 +8,7 @@ use files_contract::Node;
 use view::design::Pages;
 use view::prelude::*;
 
+use crate::sealing::At;
 use crate::state::{Note, Route, Sheet, name_of, parent_of};
 use crate::{Files, queries};
 
@@ -120,12 +121,15 @@ impl Files {
         open: fn(&mut Self, Route, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) {
-        let read = queries::entry(cx.host(), path.clone());
-        cx.land(read, move |view, entry, cx| match entry {
-            Ok(entry) => {
-                let route = match entry {
-                    Some(entry) => Route::of(&entry),
-                    None => Route::File(path),
+        let clear = self.clear_to(&path);
+        let (reader, device) = (self.reader.account, self.device());
+        let read = queries::entry(cx.host(), path.clone(), clear, reader, device);
+        cx.land(read, move |view, found, cx| match found {
+            Ok(found) => {
+                let route = match found {
+                    At::Entry(entry) => Route::of(&entry),
+                    At::Shut(folder) => Route::Folder(folder),
+                    At::Nothing => Route::File(path),
                 };
                 open(view, route, cx);
             }
@@ -186,17 +190,19 @@ impl Files {
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        let path = match self.page() {
-            Route::Folder(path) | Route::File(path) => path.clone(),
-            Route::Places | Route::History | Route::Snapshot(_) => String::new(),
-        };
-        let showing = path.trim_start_matches('/').to_owned();
+        let path = self.page().path();
+        let named = path.trim_start_matches('/').to_owned();
         let depth = self.pages.depth();
-        self.visits.settle(depth, showing.clone().into_bytes(), cx);
+        self.visits.settle(depth, named.into_bytes(), cx);
+        let open = self.page().in_the_open(self).path();
+        let showing = open.trim_start_matches('/').to_owned();
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
-            cx.host().notify::<view::methods::HostTitle>(path);
             self.showing = Some(showing);
+        }
+        if self.titled.as_ref() != Some(&path) {
+            cx.host().notify::<view::methods::HostTitle>(path.clone());
+            self.titled = Some(path);
         }
     }
 }

@@ -992,6 +992,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/sessions>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

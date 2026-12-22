@@ -67,6 +67,14 @@ fn ask(host: &MockHost, account: u64, query: Query) -> Result<Reply, Error> {
     Pages::query(&host.query(env), query)
 }
 
+fn told(host: &MockHost, page: PageId) -> Result<(), Error> {
+    let from_the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
+    let kept = Op::Kept {
+        rest: page.to_string(),
+    };
+    host.attempt(|| Pages::execute(&host.exec(from_the_workspace), kept))
+}
+
 fn make(page: PageId, place: Place) -> Op {
     Op::CreatePage {
         page,
@@ -108,10 +116,16 @@ fn alone(host: &MockHost, page: PageId, account: u64) -> bool {
         rest: page.to_string(),
         account,
     };
-    match ask(host, TECH, query).unwrap() {
+    let the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
+    match Pages::query(&host.query(the_workspace), query).unwrap() {
         Reply::Alone(alone) => alone,
         other => panic!("{other:?}"),
     }
+}
+
+fn hook(host: &MockHost, query: Query) -> Reply {
+    let env = MockHost::env(PROGRAM).from_program(conversations::PROGRAM, None);
+    Pages::query(&host.query(with_workspace(env)), query).unwrap()
 }
 
 fn readers(host: &MockHost, page: PageId) -> conversations::Readers {
@@ -119,7 +133,7 @@ fn readers(host: &MockHost, page: PageId) -> conversations::Readers {
         kind: "page".into(),
         id: page.to_string(),
     };
-    match ask(host, TECH, query).unwrap() {
+    match hook(host, query) {
         Reply::Discussable(Some(access)) => access.readers,
         other => panic!("{other:?}"),
     }
@@ -181,6 +195,7 @@ fn a_kept_page_is_read_and_changed_by_its_owner_alone() {
     let host = host();
     send(&host, ORTHORY, make(7, Place::Shared)).unwrap();
     send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
+    told(&host, 7).unwrap();
 
     assert!(ask(&host, ORTHORY, Query::Page { page: 7 }).is_ok());
     assert!(ask(&host, TECH, Query::Page { page: 7 }).is_err());
@@ -206,10 +221,7 @@ fn the_workspace_alone_tells_pages_a_page_went_in_or_came_out() {
     assert!(send(&host, TECH, Op::Kept { rest: "7".into() }).is_err());
     host.take_emitted();
 
-    let from_the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
-    let kept = Op::Kept { rest: "7".into() };
-    host.attempt(|| Pages::execute(&host.exec(from_the_workspace), kept))
-        .unwrap();
+    told(&host, 7).unwrap();
     let retold: Vec<conversations::Op> = (host.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == conversations::PROGRAM)
         .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
@@ -384,7 +396,7 @@ fn may_post(host: &MockHost, page: PageId, account: u64) -> bool {
         id: page.to_string(),
         sender: ::program::Principal::Account(account),
     };
-    match ask(host, TECH, query).unwrap() {
+    match hook(host, query) {
         Reply::MayPost(may) => may,
         other => panic!("{other:?}"),
     }
@@ -396,6 +408,7 @@ fn retell_kept_has_conversations_read_each_kept_page_again_and_no_other() {
     for page in [6, 7, 8] {
         send(&host, ORTHORY, make(page, Place::Shared)).unwrap();
     }
+    told(&host, 7).unwrap();
     host.take_emitted();
     let mut after = None;
     loop {
@@ -425,11 +438,12 @@ fn a_kept_pages_conversation_and_title_are_its_owners_alone() {
     let host = host();
     send(&host, ORTHORY, make(7, Place::Shared)).unwrap();
     send(&host, ORTHORY, make(8, Place::Shared)).unwrap();
+    told(&host, 7).unwrap();
     let query = Query::Discussable {
         kind: "page".into(),
         id: "7".into(),
     };
-    let Reply::Discussable(Some(access)) = ask(&host, TECH, query).unwrap() else {
+    let Reply::Discussable(Some(access)) = hook(&host, query) else {
         panic!("a page is discussable");
     };
     assert_eq!(access.posting, conversations::Posting::Asked);
@@ -440,4 +454,211 @@ fn a_kept_pages_conversation_and_title_are_its_owners_alone() {
     assert!(label(&host, TECH, 7).is_none());
     assert!(label(&host, ORTHORY, 7).is_some());
     assert!(label(&host, TECH, 8).is_some());
+}
+
+#[test]
+fn conversations_is_told_a_kept_pages_names_to_show_its_owner_and_a_stranger_is_not() {
+    let host = host();
+    send(&host, ORTHORY, make(7, Place::Shared)).unwrap();
+    send(&host, ORTHORY, write(7)).unwrap();
+    told(&host, 7).unwrap();
+    let list = PageRequest::every();
+    let Reply::Blocks(blocks) = ask(&host, ORTHORY, Query::Blocks { page: 7, list }).unwrap()
+    else {
+        panic!("a page has blocks");
+    };
+    let written = blocks.items[0].id.to_string();
+    let (kind, id) = ("page".to_owned(), "7".to_owned());
+    let title = Query::Label {
+        kind: kind.clone(),
+        id: id.clone(),
+    };
+    let block = Query::PartLabel {
+        kind,
+        id,
+        anchor: vec![conversations::Part::new("block", &written)],
+    };
+    for asked in [title, block] {
+        let named = |reply| match reply {
+            Reply::Label(label) => label.is_some(),
+            other => panic!("{other:?}"),
+        };
+        assert!(named(hook(&host, asked.clone())), "{asked:?}");
+        assert!(named(ask(&host, ORTHORY, asked.clone()).unwrap()));
+        assert!(!named(ask(&host, TECH, asked).unwrap()));
+    }
+}
+
+#[test]
+fn a_kept_pages_title_is_told_conversations_only_for_what_it_knows_the_readers_of() {
+    let host = host();
+    for page in [7, 8] {
+        send(&host, ORTHORY, make(page, Place::Shared)).unwrap();
+        send(&host, ORTHORY, write(page)).unwrap();
+    }
+    told(&host, 7).unwrap();
+    let named = |reply| match reply {
+        Reply::Label(label) => label.is_some(),
+        other => panic!("{other:?}"),
+    };
+    let objects = |page: PageId| {
+        [
+            (crate::discussed::PAGE, page.to_string()),
+            (crate::discussed::BLOCK, format!("{page}.1")),
+            (crate::notes::VERSION, format!("{page}.v1")),
+        ]
+        .map(|(kind, id)| (kind.to_owned(), id))
+    };
+    for (kind, id) in objects(7) {
+        let title = Query::Label {
+            kind: kind.clone(),
+            id: id.clone(),
+        };
+        let discussable = Query::Discussable { kind, id };
+        let is_told = named(hook(&host, title.clone()));
+        let has_readers = matches!(
+            hook(&host, discussable),
+            Reply::Discussable(Some(access)) if access.readers == conversations::Readers::Peers(vec![ORTHORY])
+        );
+        assert_eq!(is_told, has_readers, "{title:?}");
+        assert!(named(ask(&host, ORTHORY, title.clone()).unwrap()));
+        assert!(!named(ask(&host, TECH, title).unwrap()));
+    }
+    for (kind, id) in objects(8) {
+        let title = Query::Label { kind, id };
+        assert!(named(hook(&host, title.clone())), "{title:?}");
+    }
+}
+
+fn as_an_older_build_left_it(host: &MockHost) {
+    let state = state(host);
+    crate::state::KEEPERS.learned.remove(&state);
+    for page in 1..=25 {
+        crate::state::KEEPERS.kept.remove(&state, &page);
+    }
+}
+
+#[test]
+fn a_network_upgraded_to_kept_rows_learns_them_a_page_of_pages_an_op_and_shows_none_unasked() {
+    let host = host();
+    for page in 1..=25 {
+        send(&host, ORTHORY, make(page, Place::Shared)).unwrap();
+    }
+    as_an_older_build_left_it(&host);
+    let reads = |role: Option<&str>, account: u64, page: PageId| {
+        with_the_role(&host, role, account, Query::Page { page }).is_some()
+    };
+    assert!(!reads(Some(WORKSPACE), TECH, 7), "asked while not learned");
+    assert!(reads(Some(WORKSPACE), TECH, 25));
+
+    send(&host, ORTHORY, write(8)).unwrap();
+    assert!(!reads(None, TECH, 7), "learned before the role emptied");
+    assert!(reads(None, ORTHORY, 7));
+    assert!(reads(None, TECH, 8));
+    assert!(!reads(None, TECH, 25), "whom it is kept for is not known");
+
+    send(&host, ORTHORY, write(9)).unwrap();
+    assert!(reads(None, TECH, 25));
+    assert!(!reads(None, TECH, 7));
+}
+
+#[test]
+fn a_network_that_never_filled_the_hierarchy_role_reads_every_page() {
+    let host = MockHost::default();
+    host.identity(Roster {
+        keys: BTreeMap::from([(key(ORTHORY), ORTHORY), (key(TECH), TECH)]),
+        profiles: BTreeMap::new(),
+    });
+    let made = MockHost::env(PROGRAM).signed(key(ORTHORY), Some(ORTHORY));
+    let make = make(7, Place::Shared);
+    host.attempt(|| Pages::execute(&host.exec(made), make))
+        .unwrap();
+    assert!(with_the_role(&host, None, TECH, Query::Page { page: 7 }).is_some());
+}
+
+fn with_the_role(host: &MockHost, role: Option<&str>, account: u64, query: Query) -> Option<Reply> {
+    let env = MockHost::env(PROGRAM).signed(key(account), None);
+    let roles = (env.roles.iter())
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain(role.map(|program| (hierarchy::ROLE.to_owned(), program.to_owned())))
+        .collect();
+    Pages::query(&host.query(Env { roles, ..env }), query).ok()
+}
+
+#[test]
+fn a_page_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty_or_another_program_fills_it()
+{
+    let host = host();
+    let another: Sibling = Box::new(|_, request| {
+        let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
+            panic!("pages asks only whom a page is kept for");
+        };
+        let kept = children.into_iter().map(|child| (child, None)).collect();
+        Ok(abi::encode(&hierarchy::Reply::Kept(kept)))
+    });
+    host.borrow_mut().siblings.insert("another".into(), another);
+    send(&host, ORTHORY, make(7, Place::Shared)).unwrap();
+    send(&host, ORTHORY, write(7)).unwrap();
+    told(&host, 7).unwrap();
+    let list = || PageRequest {
+        after: None,
+        limit: Some(20),
+    };
+    let named = || {
+        let (kind, id) = ("page".to_owned(), "7".to_owned());
+        [
+            Query::Page { page: 7 },
+            Query::Blocks {
+                page: 7,
+                list: list(),
+            },
+            Query::Runs {
+                page: 7,
+                list: list(),
+            },
+            Query::Authors {
+                page: 7,
+                list: list(),
+            },
+            Query::Placed {
+                place: Place::Shared,
+                list: list(),
+            },
+            Query::PagesOf {
+                place: Place::Shared,
+                pages: vec![7],
+                list: list(),
+            },
+            Query::Label {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            Query::Discussable {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            Query::Hearing {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            Query::PlaceOf { kind, id },
+        ]
+    };
+    let shows = |reply: Option<Reply>| match reply {
+        None => false,
+        Some(Reply::Pages(pages)) => !pages.items.is_empty(),
+        Some(Reply::Label(label)) => label.is_some(),
+        Some(Reply::Discussable(access)) => access.is_some(),
+        Some(Reply::Hearing(hearing)) => hearing.is_some(),
+        Some(Reply::Place(place)) => place.is_some(),
+        Some(_) => true,
+    };
+    for role in [Some(WORKSPACE), None, Some("another")] {
+        for query in named() {
+            let to_a_stranger = with_the_role(&host, role, TECH, query.clone());
+            assert!(!shows(to_a_stranger), "{role:?} {query:?}");
+            let to_its_owner = with_the_role(&host, role, ORTHORY, query.clone());
+            assert!(shows(to_its_owner), "{role:?} {query:?}");
+        }
+    }
 }

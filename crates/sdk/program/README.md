@@ -32,6 +32,13 @@ and the scheduler role's due entries at the end of each block `at` moves past.
 byte; `kernel::error_from`/`refusal_from` convert an error. `examples/counter.rs` is a
 program written with it alone
 
+`reads_for(account, query)` puts a query in an envelope that names the account it is read for.
+`program::query` opens it before the program's own `Query` decodes, and `ctx.reads_for()` answers
+that account: a claim, which `identity_contract`'s `ctx.reading()` judges by asking identity
+whether the sending program runs the account. A signed key's envelope and one inside another are
+refused. A program's `schema` declares it, so an asker reads there whether to use one
+(`docs/roles.md`, A query for an account). `asked_within` opens one for a test's stand-in program.
+
 The host sends kernel asks either as `Kernel` or, before that envelope is active, as a direct system `Execute` holding the role's inner ask. Both reach `Program::kernel`. An ordinary `Op` always goes to `execute`, even from the system. For reserved requests the SDK uses the host-provided origin, sender, cause and role binding. A signed submission or message still decodes as the program’s own `Op`, not a kernel ask.
 
 `MockChain` keeps preparation tickets separately from ordinary reads. `preparations`,

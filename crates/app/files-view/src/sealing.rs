@@ -6,7 +6,6 @@ use std::sync::Arc;
 use files_contract::{BlobId, Change, EntryInfo, Layout, Node, SealedState};
 use ownership_contract::{Party, PolicyId};
 use policy_view::Holdings;
-use serde::{Deserialize, Serialize};
 use view::design::{Ladder, space};
 use view::file_preview::Shows;
 use view::methods::Submitted;
@@ -15,10 +14,10 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::sealed::{self, Named, Protection, Slot, Source, Writing};
-use crate::state::{Drawn, Note, PREVIEW, parent_of, segments_of};
+use crate::state::{Drawn, Note, PREVIEW, ROOT, parent_of, segments_of};
 use crate::{Cx, Files, words};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stands {
     Open,
     Unpublished,
@@ -28,7 +27,7 @@ pub enum Stands {
     FolderKey,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seal {
     pub folder: String,
     pub stands: Stands,
@@ -181,6 +180,34 @@ pub(crate) async fn folder(
     })
 }
 
+pub(crate) enum At {
+    Nothing,
+    Entry(EntryInfo),
+    Shut(String),
+}
+
+pub(crate) async fn entry(
+    host: &Host,
+    device: Option<&Device>,
+    sealed: &Protection,
+    path: &str,
+) -> Result<At, Error> {
+    let shut = || At::Shut(sealed.folder().to_owned());
+    let Some((below, name)) = split(sealed.folder(), path) else {
+        return Ok(shut());
+    };
+    let ready = sealed.prepare(host, device).await?;
+    let Ok(writing) = ready.open(host).await? else {
+        return Ok(shut());
+    };
+    let (_, named) = writing.list(host, &below).await?;
+    let found = named.iter().find(|named| named.name == name);
+    Ok(match found {
+        Some(found) => At::Entry(shown(parent_of(path), found)),
+        None => At::Nothing,
+    })
+}
+
 pub(crate) type Found = (Option<BlobId>, EntryInfo, Vec<u8>, bool, Option<Drawn>);
 
 pub(crate) async fn file(
@@ -247,7 +274,7 @@ pub(crate) async fn write(
     changes: Vec<(Change, Option<Source>)>,
 ) -> Result<Submitted, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
-    let sealed = Protection::at(&host, Some(device.me), &folder)
+    let sealed = Protection::at(&host, Some(device.me), &folder, &folder)
         .await?
         .filter(|seal| seal.folder() == folder)
         .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
@@ -303,10 +330,34 @@ impl Files {
     }
 
     pub(crate) fn seal_of(&self, path: &str) -> Option<&Seal> {
-        let folder = self
+        let listed = self
             .folder_at(path)
-            .or_else(|| self.folder_at(parent_of(path)))?;
-        folder.sealed.as_ref()
+            .or_else(|| self.folder_at(parent_of(path)));
+        match listed {
+            Some(folder) => folder.sealed.as_ref(),
+            None => self.file_at(path)?.sealed.as_ref(),
+        }
+    }
+
+    pub(crate) fn clear_to(&self, path: &str) -> String {
+        let folder = self.folder.ready();
+        let file = self.file.ready();
+        let seals = [
+            folder.and_then(|folder| folder.sealed.as_ref()),
+            file.and_then(|file| file.sealed.as_ref()),
+        ];
+        let over = seals.into_iter().flatten().map(|seal| &seal.folder);
+        if let Some(seal) = over.into_iter().find(|seal| sealed::inside(seal, path)) {
+            return seal.clone();
+        }
+        let open = folder.filter(|folder| folder.sealed.is_none());
+        let is_listed_open = open.is_some_and(|folder| {
+            sealed::inside(path, &folder.path) | (parent_of(path) == folder.path)
+        });
+        match is_listed_open {
+            true => path.to_owned(),
+            false => ROOT.to_owned(),
+        }
     }
 
     pub(crate) fn sealed_shut(&self, path: &str) -> bool {

@@ -86,3 +86,56 @@ fn a_signed_roster_leaves_out_the_names_a_read_list_keeps_from_its_signer() {
     };
     assert_eq!(entry, None);
 }
+
+fn named_to(store: &MockHost, origin: Origin, query: Query) -> Vec<String> {
+    let of_a_change = |change: Change| match change {
+        Change::Set(entry) => entry.program,
+        Change::SetHook(name) => name,
+        other => panic!("{other:?}"),
+    };
+    match Programs::query(&store.query(env(7, origin)), query).unwrap() {
+        Reply::Scheduled(page) => (page.items.into_iter())
+            .map(|pending| of_a_change(pending.change))
+            .collect(),
+        Reply::Landed(page) => (page.items.into_iter())
+            .map(|landed| of_a_change(landed.change))
+            .collect(),
+        Reply::Sections(page) => page.items.into_iter().map(|one| one.program).collect(),
+        Reply::Hooks(hooks) => hooks,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn no_query_names_what_a_read_list_keeps_from_its_signer() {
+    let (store, code) = founded();
+    store.sibling::<Lists>(MockHost::role(abi::role::ACCESS), &MockHost::default());
+    schedule(&store, 5, Change::Set(entry("o/compute", code))).unwrap();
+    schedule(&store, 6, Change::SetHook("o/compute".into())).unwrap();
+    fold_to(&store, 7);
+    schedule(&store, 9, Change::Set(entry("o/compute", code))).unwrap();
+    let page = PageRequest::default;
+    let queries = || {
+        [
+            Query::Scheduled { page: page() },
+            Query::Landed { page: page() },
+            Query::Sections { page: page() },
+            Query::HooksAt { at_height: 7 },
+        ]
+    };
+    let names_it = |origin: Origin, query: Query| {
+        named_to(&store, origin, query)
+            .iter()
+            .any(|name| name == "o/compute")
+    };
+    for query in queries() {
+        assert!(
+            names_it(Origin::Signed(vec![17]), query.clone()),
+            "{query:?}"
+        );
+        assert!(
+            !names_it(Origin::Signed(vec![DESIGNER]), query.clone()),
+            "{query:?}"
+        );
+    }
+}

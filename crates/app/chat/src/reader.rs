@@ -1,12 +1,12 @@
-//! Who reads a direct room: a query's signer as the account identity says it reads as (a reader key
-//! included), an asking program as its own account or, from a program chat's params list, the
-//! reader its `As` names; the kernel reads all.
+//! Who reads a direct room: the account identity says a query is read for
+//! (`ReadingAccount`) or, from a program chat's params list, the reader its `As` names; the kernel
+//! reads all.
 use std::cell::OnceCell;
 
 use ::program::{
-    Error, Origin, Principal, ProgramId, QueryCtx, code, invalid, unauthorized, unexpected_reply,
+    Error, Origin, Principal, ProgramId, QueryCtx, invalid, unauthorized, unexpected_reply,
 };
-use identity_contract as role;
+use identity_contract::ReadingAccount as _;
 
 use crate::state::{CHANNELS, MEMBERS};
 use crate::{ChannelRow, is_direct};
@@ -18,8 +18,7 @@ pub(crate) struct Reader {
 
 enum Asking {
     Kernel,
-    Key(Vec<u8>),
-    Program(ProgramId),
+    Reader,
     Proxied {
         program: ProgramId,
         reader: Principal,
@@ -30,8 +29,7 @@ impl Reader {
     pub(crate) fn of(ctx: &QueryCtx) -> Reader {
         let asking = match &ctx.env().origin {
             Origin::Root => Asking::Kernel,
-            Origin::Signed(key) => Asking::Key(key.clone()),
-            Origin::Program(program) => Asking::Program(program.clone()),
+            Origin::Signed(_) | Origin::Program(_) => Asking::Reader,
         };
         Reader {
             asking,
@@ -39,18 +37,23 @@ impl Reader {
         }
     }
 
-    pub(crate) fn naming(ctx: &QueryCtx, reader: Principal) -> Reader {
+    pub(crate) fn naming(ctx: &QueryCtx, reader: Principal) -> Result<Reader, Error> {
+        if ctx.reads_for().is_some() {
+            return Err(invalid(
+                "a query for an account reads as that account: it holds no As naming another",
+            ));
+        }
         let asking = match &ctx.env().origin {
             Origin::Program(program) => Asking::Proxied {
                 program: program.clone(),
                 reader,
             },
-            Origin::Root | Origin::Signed(_) => return Reader::of(ctx),
+            Origin::Root | Origin::Signed(_) => return Ok(Reader::of(ctx)),
         };
-        Reader {
+        Ok(Reader {
             asking,
             account: OnceCell::new(),
-        }
+        })
     }
 
     pub(crate) fn room(&self, ctx: &QueryCtx, channel_id: &str) -> Result<(), Error> {
@@ -92,58 +95,17 @@ impl Reader {
         if let Some(account) = self.account.get() {
             return Ok(account.clone());
         }
-        let account = match &self.asking {
-            Asking::Kernel => None,
-            Asking::Key(key) => signed_by(ctx, key)?,
-            Asking::Program(program) => acting(
-                ctx,
-                role::Query::OfProgram {
-                    program: program.clone(),
-                },
-            )?,
-            Asking::Proxied { program, reader } => match proxied_by(ctx, program)? {
-                true => Some(reader.clone()),
-                false => acting(
-                    ctx,
-                    role::Query::OfProgram {
-                        program: program.clone(),
-                    },
-                )?,
-            },
+        let named = match &self.asking {
+            Asking::Proxied { program, reader } => {
+                proxied_by(ctx, program)?.then(|| reader.clone())
+            }
+            Asking::Kernel | Asking::Reader => None,
+        };
+        let account = match named {
+            Some(reader) => Some(reader),
+            None => ctx.reading()?.account().map(Principal::Account),
         };
         Ok(self.account.get_or_init(|| account).clone())
-    }
-}
-
-fn acting(ctx: &QueryCtx, asked: role::Query) -> Result<Option<Principal>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<role::Query, role::Reply>(&identity, &asked) {
-        Ok(role::Reply::Number(number)) => Ok(number.map(Principal::Account)),
-        Ok(other) => Err(unexpected_reply(&identity, "Account", &other)),
-        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
-        Err(fault) => Err(fault),
-    }
-}
-
-fn signed_by(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Principal>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = role::Query::OfKey { key: key.to_vec() };
-    match ctx.query::<role::Query, role::Reply>(&identity, &asked) {
-        Ok(role::Reply::Number(number)) => Ok(number.map(Principal::Account)),
-        Ok(other) => Err(unexpected_reply(&identity, "Account", &other)),
-        Err(refused) if refused.code == code::UNAUTHORIZED => reads_as(ctx, key),
-        Err(fault) => Err(fault),
-    }
-}
-
-fn reads_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Principal>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = ::identity_contract::Query::ReadsAs { key: key.to_vec() };
-    match ctx.query::<::identity_contract::Query, ::identity_contract::Reply>(&identity, &asked) {
-        Ok(::identity_contract::Reply::Number(number)) => Ok(number.map(Principal::Account)),
-        Ok(other) => Err(unexpected_reply(&identity, "Number", &other)),
-        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
-        Err(fault) => Err(fault),
     }
 }
 

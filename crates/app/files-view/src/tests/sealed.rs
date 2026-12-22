@@ -485,3 +485,68 @@ fn a_readers_device_stamped_a_day_after_founding_is_added_by_the_seal() {
     let added = (state.group.leaves.iter().flatten()).any(|leaf| leaf.mls_signature_key == key);
     assert!(added && state.behind.is_none(), "{state:?}");
 }
+
+fn asked_of_files(cx: &TestAppContext) -> String {
+    format!("{:?}", cx.host().requests::<Ask<files::Files>>())
+}
+
+fn written_in(cx: &mut TestAppContext, name: &str, text: &str) {
+    press(cx, "files/begin/new-file");
+    cx.simulate_input("files/write/name", name);
+    cx.simulate_input("files/write/text", text);
+    press(cx, "files/write/submit");
+}
+
+#[test]
+fn what_a_sealed_folder_holds_is_in_no_snapshot() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    written_in(&mut cx, "salaries.md", "Mina earns 40");
+    press(&mut cx, "files/entry/salaries.md");
+    assert!(cx.has_text("Mina earns 40"), "{:?}", cx.texts());
+    let bytes = cx.snapshot().unwrap();
+    let kept = String::from_utf8_lossy(&bytes);
+    assert!(!kept.contains("salaries"), "{kept}");
+    assert!(!kept.contains("Mina earns"), "{kept}");
+    assert!(kept.contains(FOLDER), "the folder's own name is no secret");
+    let shown = format!("{:?}", cx.host().requests::<view::methods::HostShowing>());
+    assert!(
+        !shown.contains("salaries"),
+        "the app keeps it with its windows: {shown}"
+    );
+    cx.restore::<Files>(&bytes).unwrap();
+    cx.host().stream::<HostSession>().send(net.session());
+    cx.run_until_parked();
+    assert!(cx.has_text("salaries.md"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_to_a_folder_below_a_seal_opens_it_and_tells_the_node_no_name() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    press(&mut cx, "files/begin/new-folder");
+    cx.simulate_input("files/write/name", "layoffs");
+    press(&mut cx, "files/write/submit");
+    press(&mut cx, "files/entry/layoffs");
+    written_in(&mut cx, "list.txt", "three names");
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("shared".into());
+    cx.run_until_parked();
+    assert!(!cx.has_text("list.txt"), "{:?}", cx.texts());
+    let asked_before = asked_of_files(&cx).len();
+    routes.send(format!("{}/layoffs", FOLDER.trim_start_matches('/')));
+    cx.run_until_parked();
+    assert!(cx.has_text("list.txt"), "{:?}", cx.texts());
+    let asked = asked_of_files(&cx);
+    assert!(!asked[asked_before..].contains("layoffs"), "{asked}");
+}
+
+#[test]
+fn a_sealed_page_is_never_handed_to_the_host_by_its_path() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    written_in(&mut cx, "memo.html", "<html><body>quiet</body></html>");
+    press(&mut cx, "files/entry/memo.html");
+    assert!(cx.find("files-html").is_none());
+    assert!(shows(&cx, "quiet"), "{:?}", cx.texts());
+}

@@ -1,5 +1,6 @@
-//! Identify the account's own seal before sending a path to Files. Only a group uses a
-//! published MLS member. A personal folder waits for the scoped secret from the account store.
+//! What protects a path, found before any name below a seal is sent: the account's own folder by
+//! its row, a group's folder asked from the top down, from `clear`, the part of the path already
+//! known to lie in the open. Only a group uses a published MLS member.
 use std::rc::Rc;
 
 use files_contract::delivery::State;
@@ -36,27 +37,23 @@ fn personal_of(account: u64) -> files_contract::ask::PersonalOf {
     files_contract::ask::PersonalOf { account }
 }
 
-fn inside(folder: &str, path: &str) -> bool {
-    path.strip_prefix(folder)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}
-
 impl Protection {
     pub(crate) async fn at(
         host: &Host,
         reader: Option<u64>,
         path: &str,
+        clear: &str,
     ) -> Result<Option<Self>, Error> {
         if path == ROOT {
             return Ok(None);
         }
         if let Some(account) = reader
             && let Some(state) = host.query(personal_of(account)).await?
-            && inside(&state.folder, path)
+            && super::inside(&state.folder, path)
         {
             return Ok(Some(Self::Personal(state)));
         }
-        Ok(super::state(host, path)
+        Ok(super::over(host, path, clear)
             .await?
             .map(|state| Self::Group(Box::new(state))))
     }

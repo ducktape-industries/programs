@@ -25,8 +25,7 @@ pub(crate) struct Remark<'a> {
 impl Conversation {
     pub(crate) fn embedded_messages(&self) -> Vec<(String, u64)> {
         let chain = &self.session.chain_id;
-        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
-        if sealed {
+        if !self.room_unsealed() {
             return Vec::new();
         }
         let mut found: Vec<(String, u64)> = (self.panes().into_iter())

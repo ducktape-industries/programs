@@ -26,6 +26,25 @@ pub(crate) fn guard_item(path: &str) -> Item {
     }
 }
 
+pub(crate) async fn with_its_list(
+    host: Host,
+    account: Option<u64>,
+    commit: files_contract::Op,
+    path: String,
+    write: Writers,
+) -> Result<Submitted, Error> {
+    let account =
+        account.ok_or_else(|| Error::new("wrong_state", crate::words::LIST_SIGNED_OUT))?;
+    let mut steps = vec![link::step::<files_contract::Contract>(&commit)];
+    steps.extend(link::access_step(&host, files_contract::PROGRAM, &path, &write).await?);
+    let guard = files_contract::Op::Guard { path: path.clone() };
+    steps.push(link::step::<files_contract::Contract>(&guard));
+    let owner = ownership_contract::Party::Account(account);
+    let first = steps.len() as u32;
+    steps.extend(link::link(&host, guard_item(&path), owner, write, first).await?);
+    host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
+}
+
 impl Files {
     fn shown_guard(&self) -> Option<(&str, &Guard)> {
         match self.page() {
@@ -65,28 +84,6 @@ impl Files {
             .host()
             .ask::<Submit<files_contract::Contract>>(files_contract::Op::Guard { path });
         cx.land(ask, |view, answer, cx| view.written(answer, cx))
-            .detach();
-    }
-
-    pub(crate) fn narrow(&mut self, path: String, write: Writers, cx: &mut Context<Self>) {
-        let Some(account) = self.reader.account else {
-            return;
-        };
-        let host = cx.host();
-        let work = async move {
-            let mut steps: Vec<_> =
-                link::access_step(&host, files_contract::PROGRAM, &path, &write)
-                    .await?
-                    .into_iter()
-                    .collect();
-            let guard = files_contract::Op::Guard { path: path.clone() };
-            steps.push(link::step::<files_contract::Contract>(&guard));
-            let owner = ownership_contract::Party::Account(account);
-            let first = steps.len() as u32;
-            steps.extend(link::link(&host, guard_item(&path), owner, write, first).await?);
-            host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
-        };
-        cx.land(work, |view, answer, cx| view.written(answer, cx))
             .detach();
     }
 

@@ -1556,6 +1556,46 @@
       }
     ],
     [
+      "Learned",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Learned__Through"
+            ],
+            [
+              1,
+              "All",
+              "Learned__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Learned__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Learned__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Level",
       {
         "enum": {
@@ -5313,6 +5353,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/pages>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }
@@ -5619,6 +5663,14 @@
               [
                 "handed-through",
                 "HandedThrough"
+              ],
+              [
+                "keeper/",
+                "u64"
+              ],
+              [
+                "keepers-learned",
+                "Learned"
               ]
             ]
           }

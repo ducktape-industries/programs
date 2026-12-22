@@ -1,6 +1,6 @@
-//! What harness reads for an agent: chat inside chat's `As` naming the agent, and a read
-//! tool's call run off the block path, whose result the member the epoch assigns puts as a
-//! blob that the recording frame names and each request sends as one of its parts.
+//! What harness reads for an agent, each query naming the agent: chat and conversations by the `As`
+//! they take from harness, any program in an envelope where its schema declares it reads one. A read
+//! tool's call runs off the block path, its result a blob each request sends as one of its parts.
 use ::program::{AccountNumber, BlobId, Error, QueryCtx, invalid, not_found};
 pub(crate) use harness_contract::{quoted, unescaped};
 
@@ -104,8 +104,13 @@ pub(crate) fn chat_for(
     agent: AccountNumber,
     query: &chat_contract::Query,
 ) -> Result<chat_contract::Reply, Error> {
-    let asked = as_agent(agent, abi::encode(query));
-    crate::readers::query(ctx, agent, chat_contract::PROGRAM, &asked)
+    let asked = chat_contract::Query::As {
+        reader: chat_contract::Principal::Account(agent),
+        query: abi::encode(query),
+    };
+    crate::readers::read(ctx, agent, chat_contract::PROGRAM, |ctx| {
+        ctx.query(chat_contract::PROGRAM, &asked)
+    })
 }
 
 pub(crate) fn said_for(
@@ -117,7 +122,9 @@ pub(crate) fn said_for(
         reader: conversations_contract::Principal::Account(agent),
         query: abi::encode(query),
     };
-    let reply = crate::readers::query(ctx, agent, conversations_contract::PROGRAM, &asked)?;
+    let reply = crate::readers::read(ctx, agent, conversations_contract::PROGRAM, |ctx| {
+        ctx.query(conversations_contract::PROGRAM, &asked)
+    })?;
     crate::place_names::reply(ctx, reply)
 }
 
@@ -160,16 +167,10 @@ pub(crate) fn asked_as(
     program: &str,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    if ctx.same_program(program, conversations_contract::PROGRAM)? {
-        let reader = conversations_contract::Principal::Account(agent);
-        return Ok(abi::encode(&conversations_contract::Query::As {
-            reader,
-            query: payload,
-        }));
-    }
-    let asks_chat = ctx.same_program(program, chat_contract::PROGRAM)?;
-    Ok(match asks_chat {
-        true => abi::encode(&as_agent(agent, payload)),
+    let schema = crate::schema::schema_of(ctx, program);
+    let named = schema.is_ok_and(|schema| schema.reads_for);
+    Ok(match named {
+        true => ::program::reads_for(agent, payload),
         false => payload,
     })
 }
@@ -204,12 +205,5 @@ fn answered_here(ctx: &QueryCtx, payload: &[u8]) -> Result<Vec<u8>, Error> {
             "a picture is read for the request that shows it, not from inside a tool call",
         )),
         query => <crate::Harness as ::program::Program>::answer(ctx, query),
-    }
-}
-
-fn as_agent(agent: AccountNumber, query: Vec<u8>) -> chat_contract::Query {
-    chat_contract::Query::As {
-        reader: chat_contract::Principal::Account(agent),
-        query,
     }
 }

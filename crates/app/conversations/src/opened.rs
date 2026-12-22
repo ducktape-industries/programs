@@ -71,7 +71,7 @@ pub(crate) fn register_place_of(ctx: &ExecCtx, place_of: Tags) -> Result<(), Err
     Ok(())
 }
 
-pub(crate) fn place_of(ctx: &QueryCtx, object: &Resource) -> Result<Option<Address>, Error> {
+fn place_of(ctx: &QueryCtx, object: &Resource) -> Result<Option<Address>, Error> {
     let Some(tags) = PLACES_OF.get(ctx, &object.program)? else {
         return Ok(None);
     };
@@ -407,6 +407,38 @@ pub(crate) fn peers(ctx: &QueryCtx, root_key: &str) -> Result<Option<Vec<Account
 
 pub(crate) fn follows(ctx: &QueryCtx, root_key: &str, account: AccountNumber) -> bool {
     FOLLOWING.has(ctx, &(access_key(root_key), account))
+}
+
+fn told_of(ctx: &QueryCtx, resource: &Resource) -> Result<Option<String>, Error> {
+    if resource.program != ctx.env().program {
+        return Ok(Some(resource.key()));
+    }
+    let said = MESSAGE_IDS.get(ctx, &resource.id)?;
+    Ok(said.map(|(root_key, _)| root_key))
+}
+
+pub(crate) fn shown<T>(
+    ctx: &QueryCtx,
+    reader: &crate::reader::Reader,
+    resource: &Resource,
+    told: Option<T>,
+) -> Result<Option<T>, Error> {
+    let (Some(told), Some(root_key)) = (told, told_of(ctx, resource)?) else {
+        return Ok(None);
+    };
+    Ok(reader.may_read(ctx, &root_key)?.then_some(told))
+}
+
+pub(crate) fn place_shown(
+    ctx: &QueryCtx,
+    reader: &crate::reader::Reader,
+    object: &Resource,
+) -> Result<Option<Address>, Error> {
+    let Some(at) = place_of(ctx, object)? else {
+        return Ok(None);
+    };
+    let resource = at.resource.clone();
+    shown(ctx, reader, &resource, Some(at))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, resource: &Resource) -> Result<Option<crate::Label>, Error> {

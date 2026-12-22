@@ -265,6 +265,17 @@ not, and drops nothing.
 Keys, governance and signatures stay in their own programs: identity's
 keys and valset's votes.
 
+## A query for an account
+
+A query carries a signing key, a program or neither, never an account. A program that asks for
+an account it runs (harness for an agent) wraps the query with the SDK's `program::reads_for`: the
+bytes name the account, the SDK opens them before the target decodes its query, and the target's
+one reader check (`Reading`, `crates/system/identity/contract/src/lib.rs`) has identity judge the
+claim by `Runs`, as it judges an op sent as that account. A key cannot wrap a query, and an
+envelope inside an envelope is refused. A program whose schema says `reads_for` reads the envelope;
+one built before it is asked bare. Every program that answers a row to some readers only checks
+them through `Reading`, so a new one works with every asker without being named anywhere.
+
 ## Who may read a program
 
 A network with no read list reads as it always has. The validators' vote
@@ -275,6 +286,9 @@ read that program. `Readable { reader }` answers, for a signing key
 every listed program it may not read (`unread`); with no list it answers at
 once, asking nothing. `Readers { page }` lists the lists. Its state is one
 map, `READERS` (prefix `r/`), from program to policy; a rename moves it.
+The programs program answers by the same list: a program its reader may not
+read is left out of every reply that would name it (`Shown`,
+`crates/system/programs/src`), and `Owner` answers null for one.
 
 Who asks it:
 

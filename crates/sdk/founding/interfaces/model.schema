@@ -3829,6 +3829,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/model>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

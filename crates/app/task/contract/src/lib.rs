@@ -276,11 +276,11 @@ pub enum Query {
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[reads(state::TASKS)]
-    #[tool_query(description = "For conversations: a task's access, open to anyone and closed to posts once it is finished; none where there is no such task.", example = crate::examples::discussable)]
+    #[tool_query(description = "For conversations: a task's access, open to anyone and closed to posts once it is finished; none where there is no such task. A task kept in a Personal Workspace is open to its keeper alone, and answers none to any reader but its keeper, conversations and the chain.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[reads(state::TASKS)]
-    #[tool_query(description = "For conversations: a task's title and its link path, [n].", example = crate::examples::label)]
+    #[tool_query(description = "For conversations: a task's title and its link path, [n]; none where there is no such task, and for a task kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[reads(state::TASKS, state::INVOLVED)]
@@ -311,7 +311,7 @@ pub enum Query {
     LinkKinds { task: TaskId, page: PageRequest },
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
     #[reads(state::TASKS)]
-    #[tool_query(description = "For conversations: who hears a task's conversation by default, its owner hearing all of it; none where there is no such task.", example = crate::examples::hearing)]
+    #[tool_query(description = "For conversations: who hears a task's conversation by default, its owner hearing all of it; none where there is no such task, and for a task kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[reads(state::TASKS, state::NEWEST_BY_STATUS)]
@@ -342,7 +342,7 @@ pub enum Query {
     },
     #[ask(Reply::Alone(bool))]
     #[reads(state::TASKS, state::PARTICIPANTS)]
-    #[tool_query(description = "For the program filling the hierarchy role: whether a task, by the rest of its address, is this account's alone, so it may go into the account's Personal Workspace: the account asked for it, owns it and is the only account that changed it. False where there is no such task.", example = crate::examples::alone)]
+    #[tool_query(description = "For the program filling the hierarchy role: whether a task, by the rest of its address, is this account's alone, so it may go into the account's Personal Workspace: the account asked for it, owns it and is the only account that changed it. False where there is no such task, and for a task kept there already to any reader but its keeper, that program and the chain.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,

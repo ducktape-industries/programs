@@ -85,10 +85,17 @@ withdrawal joins as `quiet`.
 - `Register`: a program, for itself.
 - `Received` (the op): an account, for itself.
 - `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
-- `Notices`, `LiveNotices`, `Standing` and `Received` are not answered to anyone: only to a key identity says acts as
-  the recipient or reads as it, to the program whose own account the recipient is, and to the
-  chain. `Notice` is answered to those and to the program whose object the notice is about.
-- Every other query is answered to anyone.
+- What one account was told is that account's alone, on every query that can say it. Its reader is
+  a key identity says acts as the recipient or reads as it, the program whose own account the
+  recipient is, a program asking for an account whose script calls it (`Query::Runs`, how harness
+  asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
+  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `ChangesTo`, `LiveTo` and
+    `ChangesToAfter` refuse anyone else;
+  - `Notice` and `Change` answer the recipient and the program whose object it is about, and
+    refuse anyone else;
+  - `Changes` and `ChangesOf` leave out every row the reader may not read;
+  - `Relations` answers the object's program whole, and anyone else their own relations alone.
+- `Head` and `Registered` are answered to anyone: neither names a recipient.
 
 That gate is over what a node answers a query. A node's own state and its blocks still show
 which account was told of which object and when, as they show who posted where; only sealing

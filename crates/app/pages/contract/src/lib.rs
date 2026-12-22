@@ -562,7 +562,7 @@ pub enum Query {
     LinkPreviews(::store::labels::LinkPreviews) = 18,
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[reads(state::PAGES, state::REMOVED, state::NOTES)]
-    #[tool_query(description = "For conversations: a page's access, or none where pages has no such page.", example = crate::examples::discussable)]
+    #[tool_query(description = "For conversations: a page's access, or none where pages has no such page. For a page kept in a Personal Workspace only its keeper, conversations and the chain are answered; any other reader gets none.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String } = 19,
     #[ask(Reply::MayPost(bool))]
     #[reads(state::PAGES, state::REMOVED)]
@@ -574,7 +574,7 @@ pub enum Query {
     } = 20,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
-    #[tool_query(description = "What a page, or a block or version pages tells attribution about, is called and where it opens: a page <page> reads as its title and [page], a block <page>.<block> as its page's title and [page, block], a version <page>.v<n> as its page's title and [page, v, n]; null for a removed or missing page.", example = crate::examples::label)]
+    #[tool_query(description = "What a page, or a block or version pages tells attribution about, is called and where it opens: a page <page> reads as its title and [page], a block <page>.<block> as its page's title and [page, block], a version <page>.v<n> as its page's title and [page, v, n]; null for a removed or missing page, and for a page kept in a Personal Workspace to any reader but its keeper and the chain; conversations is answered for the page itself, whose readers it checks, and not for a block or a version, which have no conversation.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
     #[ask(Reply::Held(conversations_contract::Held))]
     #[tool_query(description = "For conversations alone: the next limit rows of the comment notes pages kept before conversations, every note as a message under its block, then whom each page told, then the thread rows they leave.", example = crate::examples::held)]
@@ -584,14 +584,14 @@ pub enum Query {
     Holds { message_id: String } = 23,
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
     #[reads(state::PAGES)]
-    #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page.", example = crate::examples::hearing)]
+    #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 24,
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
     #[tool_query(description = "For conversations: the page a page link's tail, <page>, names.", example = crate::examples::link)]
     Link { tail: Vec<String> } = 25,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
-    #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block, comments]; none for a removed page or block, or another part.", example = crate::examples::part_label)]
+    #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block, comments]; none for a removed page or block, or another part, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::part_label)]
     PartLabel {
         kind: String,
         id: String,
@@ -613,7 +613,7 @@ pub enum Query {
     } = 27,
     #[ask(Reply::Place(Option<conversations_contract::Address>))]
     #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
-    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block.", example = crate::examples::place_of)]
+    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
     #[reads(state::OPEN_BLOCK)]
@@ -633,7 +633,7 @@ pub enum Query {
     } = 32,
     #[ask(Reply::Alone(bool))]
     #[reads(state::PAGES, state::WRITERS, state::WRITTEN_THROUGH)]
-    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false while it has an edit a build keeping no writers made that IndexWriters has not read). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace.", example = crate::examples::alone)]
+    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false while it has an edit a build keeping no writers made that IndexWriters has not read). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace; false for a page kept there already to any reader but its keeper, that program and the chain.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,

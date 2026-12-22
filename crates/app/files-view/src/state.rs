@@ -104,6 +104,25 @@ impl Route {
             Node::File { .. } | Node::Symlink { .. } => Route::File(entry.path.clone()),
         }
     }
+
+    pub(crate) fn path(&self) -> String {
+        match self {
+            Route::Folder(path) | Route::File(path) => path.clone(),
+            Route::Places | Route::History | Route::Snapshot(_) => String::new(),
+        }
+    }
+
+    pub(crate) fn in_the_open(&self, view: &Files) -> Route {
+        let (Route::Folder(path) | Route::File(path)) = self else {
+            return self.clone();
+        };
+        let clear = view.clear_to(path);
+        match (clear == *path, clear == ROOT) {
+            (true, _) => self.clone(),
+            (false, true) => Route::Places,
+            (false, false) => Route::Folder(clear),
+        }
+    }
 }
 
 /// The home folder of the account named `name`.
@@ -151,25 +170,22 @@ impl Reader {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Guard {
     pub at: Option<String>,
     pub admits: Option<bool>,
-    #[serde(with = "borsh_bytes")]
     pub owner: Option<Party>,
 }
 
 /// A folder as `files` listed it at one snapshot.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq)]
 pub struct Folder {
     pub path: String,
     /// the snapshot it was read at; `None` before the first commit. A
     /// write made from this folder is based on it, so `files` refuses it
     /// as stale if what it touches moved since.
-    #[serde(with = "borsh_bytes")]
     pub snapshot: Option<BlobId>,
     /// folders first, then files and links, each by name
-    #[serde(with = "borsh_bytes")]
     pub entries: Vec<EntryInfo>,
     /// who writes the folder itself; `None` for `/`, which no change names
     pub guard: Option<Guard>,
@@ -187,29 +203,25 @@ impl Folder {
 pub const PREVIEW: u64 = 64 * 1024;
 
 /// One file as `files` answered it at one snapshot.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq)]
 pub struct Opened {
     pub path: String,
-    #[serde(with = "borsh_bytes")]
     pub snapshot: Option<BlobId>,
     /// what is at the path (`Stat`); `None`: nothing any more. A folder
     /// made at the path since is not this page's: see [`Opened::file`].
-    #[serde(with = "borsh_bytes")]
     pub entry: Option<EntryInfo>,
     /// its first [`PREVIEW`] bytes (its object's chunks); a link's are its target
     pub bytes: Vec<u8>,
     /// `bytes` is the whole file
     pub whole: bool,
-    #[serde(skip)]
     pub drawn: Option<Drawn>,
     /// who writes it
     pub guard: Option<Guard>,
     // a markdown file's text as its blocks, read once as it lands. Never
     // kept: a restored view reads the file again
-    #[serde(skip)]
     pub doc: Option<Arc<Vec<markdown::Block>>>,
-    #[serde(skip)]
     pub chunks: Option<Vec<[u8; 32]>>,
+    pub sealed: Option<crate::sealing::Seal>,
 }
 
 /// What a file is drawn as from all its bytes, read once for each content it holds.
@@ -390,6 +402,55 @@ pub enum Sheet {
 }
 
 #[derive(Serialize, Deserialize)]
+struct Kept {
+    pages: Pages<Route>,
+    reader: Reader,
+    history: Reread<History>,
+    snapshot: Loadable<Snapshot>,
+    names: Reread<Names>,
+    chain: String,
+}
+
+#[derive(Serialize)]
+struct Keeps<'a> {
+    pages: Pages<Route>,
+    reader: &'a Reader,
+    history: &'a Reread<History>,
+    snapshot: &'a Loadable<Snapshot>,
+    names: &'a Reread<Names>,
+    chain: &'a String,
+}
+
+impl Serialize for Files {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let keeps = Keeps {
+            pages: self.pages_in_the_open(),
+            reader: &self.reader,
+            history: &self.history,
+            snapshot: &self.snapshot,
+            names: &self.names,
+            chain: &self.chain,
+        };
+        keeps.serialize(serializer)
+    }
+}
+
+impl From<Kept> for Files {
+    fn from(kept: Kept) -> Self {
+        Self {
+            pages: kept.pages,
+            reader: kept.reader,
+            history: kept.history,
+            snapshot: kept.snapshot,
+            names: kept.names,
+            chain: kept.chain,
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(from = "Kept")]
 pub struct Files {
     pub(crate) pages: Pages<Route>,
     pub(crate) reader: Reader,
@@ -398,55 +459,32 @@ pub struct Files {
     pub(crate) history: Reread<History>,
     pub(crate) snapshot: Loadable<Snapshot>,
     pub(crate) names: Reread<Names>,
-    #[serde(skip)]
     pub(crate) roots: Loadable<Roots>,
     pub(crate) chain: String,
     pub(crate) note: Option<Note>,
-    #[serde(skip)]
     pub(crate) sheet: Option<Sheet>,
-    #[serde(skip)]
     pub(crate) forms: u64,
-    #[serde(skip)]
     pub(crate) list_width: Option<f32>,
-    #[serde(skip)]
     pub(crate) picture_width: f32,
-    #[serde(skip, default = "picture_zoom")]
     pub(crate) picture_zoom: f32,
-    #[serde(skip)]
     pub(crate) picking: bool,
-    #[serde(skip)]
     pub(crate) path_policy: policy_view::Editing<Self>,
-    #[serde(skip)]
     pub(crate) source: Option<String>,
-    #[serde(skip)]
     pub(crate) showing: Option<String>,
-    #[serde(skip)]
+    pub(crate) titled: Option<String>,
     pub(crate) visits: view::Visits,
-    #[serde(skip)]
     pub(crate) sealing: crate::sealing::Sealing,
-    #[serde(skip)]
     pub(crate) searching: crate::searching::Searching,
-    #[serde(skip)]
     pub(crate) host_draws_videos: bool,
-    #[serde(skip)]
     pub(crate) shows: Shows,
-    #[serde(skip)]
     pub(crate) watching: Option<crate::video::Watching>,
-    #[serde(skip)]
     pub(crate) edits_in: view::Running,
-    #[serde(skip)]
     pub(crate) watch_refused: Option<(BlobId, String)>,
-    #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
-    #[serde(skip)]
     pub(crate) shared: files_sealed::settings::Shared,
-    #[serde(skip)]
     pub(crate) folder_held: bool,
-    #[serde(skip)]
     pub(crate) screens: json_render::Surfaces,
-    #[serde(skip)]
     pub(crate) screens_kept: Option<String>,
-    #[serde(skip)]
     pub(crate) schema_folds: schema_view::Folds,
 }
 
@@ -476,6 +514,7 @@ impl Default for Files {
             path_policy: policy_view::Editing::default(),
             source: None,
             showing: None,
+            titled: None,
             visits: Default::default(),
             sealing: Default::default(),
             searching: Default::default(),
@@ -495,6 +534,17 @@ impl Default for Files {
 }
 
 impl Files {
+    fn pages_in_the_open(&self) -> Pages<Route> {
+        let mut kept = Pages::root(self.pages.first().in_the_open(self));
+        for page in self.pages.iter().skip(1) {
+            let page = page.in_the_open(self);
+            if *kept.top() != page {
+                kept.push(page);
+            }
+        }
+        kept
+    }
+
     pub(crate) fn page(&self) -> &Route {
         self.pages.top()
     }
@@ -508,7 +558,9 @@ impl Files {
     }
 
     pub(crate) fn page_link(&self, file: &Opened) -> Option<String> {
-        let drawn = file.holds(self.shows) == Preview::Page && !self.shows_source(&file.path);
+        let drawn = file.sealed.is_none()
+            && file.holds(self.shows) == Preview::Page
+            && !self.shows_source(&file.path);
         drawn
             .then(|| crate::actions::link(&self.chain, &file.path))
             .flatten()
@@ -526,7 +578,8 @@ impl Files {
 
     pub(crate) fn drawn_beside_its_source(&self, file: &Opened) -> bool {
         let drawn = match file.holds(self.shows) {
-            Preview::Page | Preview::Picture | Preview::Spec => true,
+            Preview::Page => file.sealed.is_none(),
+            Preview::Picture | Preview::Spec => true,
             Preview::Schema => file.schema().is_some(),
             _ => false,
         };

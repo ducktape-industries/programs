@@ -168,7 +168,7 @@ impl Program for Chat {
             Query::As { reader, query } => {
                 let asked = abi::decode::<Query>(&query)
                     .map_err(|_| invalid("As carries the borsh bytes of one chat query"))?;
-                answer(ctx, &Reader::naming(ctx, reader), asked)
+                answer(ctx, &Reader::naming(ctx, reader)?, asked)
             }
             query => answer(ctx, &Reader::of(ctx), query),
         }

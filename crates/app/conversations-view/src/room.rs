@@ -1760,7 +1760,9 @@ impl Conversation {
         self.read_access(cx);
         self.read_afar(cx);
         self.read_switches(cx);
-        self.read_seal(cx);
+        let place = self.room_id();
+        self.forget_seals();
+        self.read_seal(&place, cx);
     }
 
     fn read_access(&mut self, cx: &mut Context<Self>) {
@@ -1885,54 +1887,6 @@ impl Conversation {
             }
             Loadable::Failed(_) => conversations_contract::Switch::Threads.default_on(),
             Loadable::Idle | Loadable::Loading(_) => false,
-        }
-    }
-
-    fn seal_asked(
-        &self,
-    ) -> Option<(
-        conversations_contract::ask::Group,
-        conversations_contract::ask::Sealing,
-    )> {
-        let room = self.room.as_ref()?;
-        let resource = crate::place::resource(&room.id);
-        let group = conversations_contract::ask::Group {
-            resource: resource.clone(),
-        };
-        let sealing = conversations_contract::ask::Sealing {
-            resources: vec![resource],
-        };
-        Some((group, sealing))
-    }
-
-    fn read_seal(&mut self, cx: &mut Context<Self>) {
-        let Some((group, sealing)) = self.seal_asked() else {
-            return;
-        };
-        let id = self.room_id();
-        let resource = crate::place::resource(&id);
-        let host = cx.host();
-        let read = async move {
-            let grouped = host.query(group).await?.is_some();
-            let sealed_rooms = host.query(sealing).await?;
-            let sealed_to_peers = (sealed_rooms.iter()).any(|(room, _)| *room == resource);
-            Ok::<bool, Error>(grouped || sealed_to_peers)
-        };
-        cx.land(read, move |chat, read, cx| {
-            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                return;
-            };
-            keep(&mut room.sealed, read, "whether the room is sealed", cx);
-        })
-        .detach();
-    }
-
-    fn reread_seal(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let moved = self
-            .seal_asked()
-            .is_some_and(|(group, sealing)| heard.touches(&group) || heard.touches(&sealing));
-        if moved {
-            self.read_seal(cx);
         }
     }
 
@@ -2087,7 +2041,6 @@ impl Room {
             access: self.access,
             afar: self.afar,
             switches: self.switches,
-            sealed: self.sealed,
             messages,
             has_older: self.has_older,
             in_channel: self.in_channel,

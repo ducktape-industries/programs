@@ -1239,6 +1239,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/approvals>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

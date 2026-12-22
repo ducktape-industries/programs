@@ -23,11 +23,15 @@ An agent learns when to name a quickchat from the program's `about`, which every
 
 ## Queries
 
+A quickchat's row, title included, is its two peers' alone: a query is read for the account its key acts or reads as (identity-contract `Reading`), for the account a program that is its script asks for, or for the chain. Anyone else is answered as if it did not exist. Who the two are is not hidden: conversations answers anyone who is in a conversation (`crates/app/conversations/README.md`).
+
 - `Quickchat { quickchat }`: its row, or null.
-- `Mine { account, page }`: a page of the quickchats the account opened or is the agent of, newest first.
-- `Titles { quickchats }`: each asked quickchat's title in the order asked, null for one not named yet; one that does not exist is left out.
+- `Mine { account, page }`: a page of the quickchats the account opened or is the agent of, newest first; empty for anyone but that account.
+- `Titles { quickchats }`: each asked quickchat's title in the order asked, null for one not named yet; one that does not exist, or whose reader is no peer, is left out.
 
 ## Its conversation
+
+The hooks below answer conversations and the two peers; anyone else gets nothing from them. conversations in turn shows a label only to who reads the conversation.
 
 At init quickchat sends conversations `Register` with three hooks for kind `quickchat` and id `<n>`, `RegisterHearing` with its hearing hook, and `Switch { Threads, on: false }`, so its conversations take no thread replies:
 

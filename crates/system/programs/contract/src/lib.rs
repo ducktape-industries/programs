@@ -240,7 +240,7 @@ pub enum Query {
     // Who holds a name at the query's own height: its record, else the vote for a name that runs,
     // is listed or has a change waiting, else none (free: an account's first set claims it).
     #[ask(Reply::Owner { height: u64, holder: Option<Holder> })]
-    #[tool_query(description = "Who holds a name: an account, several accounts, an ownership group, the account a key acts as or the validators' vote; null while it is free, and then the first account to set it holds it, or under a held namespace (Namespace) only that namespace's holder sets it and holds it.", example = crate::examples::owner)]
+    #[tool_query(description = "Who holds a name: an account, several accounts, an ownership group, the account a key acts as or the validators' vote; null while it is free, and then the first account to set it holds it, or under a held namespace (Namespace) only that namespace's holder sets it and holds it. A name kept from the reader by a read list also answers null, as a free one does.", example = crate::examples::owner)]
     Owner(ProgramId),
     // The programs that run at block `at_height`, as the kernel's `At` answers: 0 is genesis, not
     // now. `Roster` answers at the query's own height.

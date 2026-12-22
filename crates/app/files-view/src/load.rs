@@ -33,17 +33,19 @@ impl Files {
             Route::Places | Route::History => {}
             Route::Folder(path) => self.read_folder(path, !all, cx),
             Route::File(path) => {
+                let clear = self.clear_to(&path);
                 let folder = parent_of(&path);
                 if all || self.folder_at(folder).is_none() {
                     self.read_folder(folder.to_owned(), !all, cx);
                 }
-                self.read_file(path, !all, cx);
+                self.read_file(path, clear, !all, cx);
             }
             Route::Snapshot(id) => self.read_snapshot(id, cx),
         }
     }
 
     fn read_folder(&mut self, path: String, moved: bool, cx: &mut Context<Self>) {
+        let clear = self.clear_to(&path);
         let another = match self.folder.ready() {
             Some(shown) => shown.path != path,
             None => moved,
@@ -54,7 +56,7 @@ impl Files {
         cx.reread(
             self,
             |view| &mut view.folder,
-            |view, cx| queries::folder(cx.host(), path, view.reader.account, view.device()),
+            |view, cx| queries::folder(cx.host(), path, clear, view.reader.account, view.device()),
             Self::reread_folder,
         );
     }
@@ -67,7 +69,7 @@ impl Files {
         }
     }
 
-    fn read_file(&mut self, path: String, moved: bool, cx: &mut Context<Self>) {
+    fn read_file(&mut self, path: String, clear: String, moved: bool, cx: &mut Context<Self>) {
         let shown = self.file_at(&path);
         let kept = shown.and_then(Opened::kept_drawn);
         let another = match self.file.ready() {
@@ -84,7 +86,7 @@ impl Files {
                 let device = view.device();
                 queries::file(
                     cx.host(),
-                    path,
+                    (path, clear),
                     view.reader.account,
                     kept,
                     device,
@@ -97,7 +99,8 @@ impl Files {
 
     pub(crate) fn reread_file(&mut self, cx: &mut Context<Self>) {
         if let Route::File(path) = self.page().clone() {
-            self.read_file(path, false, cx);
+            let clear = self.clear_to(&path);
+            self.read_file(path, clear, false, cx);
         }
     }
 

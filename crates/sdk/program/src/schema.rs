@@ -8,7 +8,7 @@ use std::marker::PhantomData;
 use borsh::BorshSchema;
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields, add_definition};
 
-use crate::Program;
+use crate::{AccountNumber, Program};
 
 pub mod diff;
 pub mod judge;
@@ -30,6 +30,7 @@ pub struct Interface<O, Q, R, T> {
     pub query: Q,
     pub reply: R,
     pub returns: T,
+    pub reads_for: AccountNumber,
 }
 
 #[derive(BorshSchema)]
@@ -39,6 +40,7 @@ pub struct Stateful<O, Q, R, T, S> {
     pub reply: R,
     pub returns: T,
     pub tables: S,
+    pub reads_for: AccountNumber,
 }
 
 // One op variant and the type its output is the borsh of, as `Tools::returns` lists them.
@@ -200,6 +202,8 @@ pub struct Roots<'s> {
     // none in a schema packed before its interface named what ops return
     pub returns: Option<&'s str>,
     pub tables: Option<&'s str>,
+    // whether the program reads a query one program asks for an account it runs
+    pub reads_for: bool,
 }
 
 pub fn roots(schema: &BorshSchemaContainer) -> Option<Roots<'_>> {
@@ -221,6 +225,7 @@ pub fn roots(schema: &BorshSchemaContainer) -> Option<Roots<'_>> {
         reply: field("reply")?,
         returns: field("returns"),
         tables: field("tables"),
+        reads_for: field("reads_for").is_some(),
     })
 }
 

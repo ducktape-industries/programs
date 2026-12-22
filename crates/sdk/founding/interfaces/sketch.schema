@@ -2304,6 +2304,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/sketch>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

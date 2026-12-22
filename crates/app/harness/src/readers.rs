@@ -20,7 +20,11 @@ pub(crate) fn query<Q: BorshSerialize, R: BorshDeserialize>(
     program: &str,
     query: &Q,
 ) -> Result<R, Error> {
-    read(ctx, agent, program, |ctx| ctx.query(program, query))
+    let answer = read(ctx, agent, program, |ctx| {
+        let asked = crate::reading::asked_as(ctx, agent, program, abi::encode(query))?;
+        ctx.query_raw(program.to_owned(), asked)
+    })?;
+    abi::decode(&answer).map_err(::program::kernel::error_from)
 }
 
 fn admitted(ctx: &QueryCtx, agent: AccountNumber, program: &str) -> Result<(), Error> {

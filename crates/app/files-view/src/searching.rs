@@ -126,7 +126,7 @@ async fn search(
     asked: String,
 ) -> Result<Searched, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
-    let sealed = Protection::at(&host, Some(device.me), &folder)
+    let sealed = Protection::at(&host, Some(device.me), &folder, &folder)
         .await?
         .filter(|seal| seal.folder() == folder)
         .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;

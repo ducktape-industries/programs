@@ -5321,6 +5321,10 @@
               [
                 "tables",
                 "Tables<ducktape-industries/chat>"
+              ],
+              [
+                "reads_for",
+                "u64"
               ]
             ]
           }

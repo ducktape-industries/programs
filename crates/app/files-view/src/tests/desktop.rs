@@ -242,6 +242,9 @@ fn a_new_text_file_picked_only_mine_is_committed_with_its_list() {
     assert!(!cx.has_text(words::AS_ITS_FOLDER_NOTE));
     commit_form(&mut cx);
     assert!(cx.find("files/write").is_none(), "the form closes");
+    let bulks = cx.host().requests::<methods::OpBulk>();
+    assert_eq!(bulks.len(), 1, "one act is one frame");
+    assert_eq!(bulks[0][0].target, files::PROGRAM);
     let (list, owner) = list_at(&net, "/shared/mine.txt");
     assert_eq!(list, Some(files::Ownership::Owner));
     assert_eq!(owner, Some(files::Party::Account(net.me())));

@@ -1,6 +1,7 @@
 //! quickchat over a MockHost: numbering, both peers' lists newest first, what open sends
 //! conversations and harness, the hooks' answers, and who may name a quickchat and when.
-use ::program::{Env, Error, MockHost, Program, ProgramId};
+use ::program::{Env, Error, MockHost, Origin, Program, ProgramId};
+use identity_contract::mock::{HostIdentity as _, Roster};
 
 use crate::*;
 
@@ -23,7 +24,11 @@ fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
 }
 
 fn ask(host: &MockHost, query: Query) -> Reply {
-    Quickchat::query(&host.query(env()), query).unwrap()
+    let the_chain = Env {
+        origin: Origin::Root,
+        ..env()
+    };
+    Quickchat::query(&host.query(the_chain), query).unwrap()
 }
 
 fn open(host: &MockHost, opener: u64, agent: u64) -> QuickchatId {
@@ -464,4 +469,71 @@ fn titles_answer_the_quickchats_asked_in_order_and_leave_out_unknown_ones() {
         ask(&host, asked),
         Reply::Titles(vec![(untitled, None), (named, Some("Spec review".into()))])
     );
+}
+
+#[test]
+fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
+    let host = MockHost::default();
+    let key = |account: u64| format!("key-{account}").into_bytes();
+    host.identity(Roster {
+        keys: [ORTHORY, TECH, EDDY].map(|one| (key(one), one)).into(),
+        profiles: std::collections::BTreeMap::new(),
+    });
+    let quickchat = open(&host, ORTHORY, TECH);
+    retitle(&host, ORTHORY, quickchat, "the words it opened with").unwrap();
+    let asked = |origin: Origin, query: Query| {
+        let env = Env { origin, ..env() };
+        Quickchat::query(&host.query(env), query).unwrap()
+    };
+    let (kind, id) = (QUICKCHAT.to_owned(), quickchat.to_string());
+    let hooks = || {
+        let (kind, id) = (kind.clone(), id.clone());
+        [
+            Query::Label {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            Query::Hearing {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            Query::Discussable { kind, id },
+        ]
+    };
+    let shows = |reply: Reply| match reply {
+        Reply::Quickchat(row) => row.is_some(),
+        Reply::Titles(titles) => !titles.is_empty(),
+        Reply::Quickchats(page) => !page.items.is_empty(),
+        Reply::Label(label) => label.is_some(),
+        Reply::Hearing(hearing) => hearing.is_some(),
+        Reply::Discussable(access) => access.is_some(),
+        Reply::MayPost(may) => may,
+    };
+    let queries = || {
+        let mut queries = vec![
+            Query::Quickchat { quickchat },
+            Query::Titles {
+                quickchats: vec![quickchat],
+            },
+            Query::Mine {
+                account: ORTHORY,
+                page: first(10),
+            },
+        ];
+        queries.extend(hooks());
+        queries
+    };
+    for query in queries() {
+        assert!(shows(asked(Origin::Signed(key(ORTHORY)), query)));
+    }
+    for stranger in [key(EDDY), b"a key of no account".to_vec(), Vec::new()] {
+        for query in queries() {
+            let shown = shows(asked(Origin::Signed(stranger.clone()), query.clone()));
+            assert!(!shown, "{query:?}");
+        }
+    }
+    for query in hooks() {
+        let conversations = Origin::Program(conversations::PROGRAM.into());
+        assert!(shows(asked(conversations, query)));
+    }
 }

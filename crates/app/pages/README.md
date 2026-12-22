@@ -227,24 +227,32 @@ through later edits, moves or rebases is told once. Other edits wake no one: an 
 ## Pages kept in a Personal Workspace
 
 A page filed in a Personal Workspace (`crates/app/hierarchy/README.md`, Kept folders) is read and
-changed by that workspace's owner alone. pages asks the program filling the hierarchy role `kept`
-for the page's address each time, keeps no copy of the answer, and decides at its one boundary,
-`crates/app/pages/src/kept.rs`, which every op and query passes:
+changed by that workspace's owner alone. pages keeps a row of its own for each such page
+(`hierarchy_contract::keeping`, `keeper/`): when the workspace sends `Kept` for one that went in or came
+out, pages asks it who keeps the page and writes the answer. So who fills the hierarchy role later,
+or that none does, opens no page. `keepers-learned` says how far pages has read what was filed
+before it kept rows: each op learns the next twenty, and a page not learned yet is asked of the
+workspace, or, with no program in the role to ask, read by the chain alone. pages decides at its
+one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
 
 - every op that writes a page (`Edit`, `Freeze`, `Seen`, `RemovePage`,
   `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else;
 - every query naming a page is refused to any reader but its owner and the chain, read for the
   account its key acts or reads as (identity-contract `Reading`); every listing (`Placed`,
-  `PagesOf`, `Search`, `Behind`) leaves it out, and `LinkPreviews`, `Label` and
-  `PartLabel` answer no title for it;
+  `PagesOf`, `Search`, `Behind`) leaves it out, and `LinkPreviews` answers no title for it;
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
   owner alone, so its conversation is the owner's alone; the workspace's `Kept` has pages retell
   conversations as it goes in or comes out.
 
 `Alone { rest, account }` is the workspace's question before a page goes in: the account made the
 page and is its one writer, as its `Home` page or by `writer/` for a shared page (false while its
-`written-through/` row is short of its seq, until `IndexWriters` reads the edits in between). The other hooks conversations asks (`Hearing`,
-`PlaceOf`, `Link`, `Held`, `Holds`) and `Shapes`, by hash, answer as before. The boundary itself
+`written-through/` row is short of its seq, until `IndexWriters` reads the edits in between). Of the hooks
+conversations asks, `Discussable`, `MayPost`, `Hearing`, `PartLabel`, `PlaceOf` and, for the page
+itself, `Label` answer conversations and the page's readers: conversations shows a title or a place
+to those readers alone, and answers anyone who may read, post and hear. A block or a version has no
+conversation, so no one but pages knows its readers, and `Label` of one checks the reader itself.
+Which account keeps a page is therefore visible to anyone; its title and text are not.
+`Link`, `Held`, `Holds` and `Shapes`, by hash, name no page's content and answer anyone. The boundary itself
 (whom the workspace keeps an address for, whether a reader sees it, which ops tell) is
 `hierarchy_contract::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
 addresses, `Alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads

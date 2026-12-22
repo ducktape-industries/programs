@@ -11,7 +11,7 @@ use error::Error;
 
 #[cfg(feature = "view")]
 pub use in_view::{Hosted, HostedTurn};
-pub use kept::{Kept, KeptAt, Names, Store, Turn};
+pub use kept::{Kept, KeptAt, Names, Store, Turn, keep_sealed, kept_sealed};
 pub use mls_member;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

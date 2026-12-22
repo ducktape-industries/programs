@@ -357,17 +357,17 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
     let Some(row) = TASKS.get(ctx, &task)? else {
         return Ok(None);
     };
-    let keeper = crate::kept::keeper(ctx, task)?;
-    let posting = match (row.status.is_finished(), keeper) {
+    if !crate::kept::asked_by_its_conversation(ctx, task)? {
+        return Ok(None);
+    }
+    let kept_to = crate::kept::readers(ctx, task)?;
+    let posting = match (row.status.is_finished(), &kept_to) {
         (true, _) => Posting::Closed,
         (false, Some(_)) => Posting::Asked,
         (false, None) => Posting::Anyone,
     };
     Ok(Some(Access {
-        readers: match keeper {
-            Some(owner) => Readers::Peers(vec![owner]),
-            None => Readers::Anyone,
-        },
+        readers: kept_to.map_or(Readers::Anyone, Readers::Peers),
         group: None,
         posting,
         hears_posts: false,
@@ -379,6 +379,9 @@ pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hea
     let Some(task) = task_of(kind, id) else {
         return Ok(None);
     };
+    if !crate::kept::asked_by_its_conversation(ctx, task)? {
+        return Ok(None);
+    }
     let Some(row) = TASKS.get(ctx, &task)? else {
         return Ok(None);
     };
@@ -397,18 +400,17 @@ pub(crate) fn may_post(
     let (Some(task), Principal::Account(account)) = (task_of(kind, id), sender) else {
         return Ok(false);
     };
-    let Some(owner) = crate::kept::keeper(ctx, task)? else {
+    if !crate::kept::asked_by_its_conversation(ctx, task)? {
         return Ok(false);
-    };
-    Ok(owner == *account)
+    }
+    Ok(crate::kept::readers(ctx, task)?.is_some_and(|readers| readers.contains(account)))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
     let Some(task) = task_of(kind, id) else {
         return Ok(None);
     };
-    let shown = crate::kept::shown(ctx, task)?;
-    if !shown {
+    if !crate::kept::asked_by_its_conversation(ctx, task)? {
         return Ok(None);
     }
     let Some(row) = TASKS.get(ctx, &task)? else {

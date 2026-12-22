@@ -104,7 +104,10 @@ pub struct Conversation {
     pub(crate) threads_open: crate::threads_open::ThreadsOpening,
     #[serde(skip)]
     pub(crate) titles: crate::titles::Titles,
+    #[serde(serialize_with = "crate::kept_drafts::in_the_snapshot")]
     pub(crate) drafts: BTreeMap<String, Draft>,
+    #[serde(skip)]
+    pub(crate) records: crate::kept_drafts::Records,
     #[serde(default)]
     pub(crate) delivery_number: u64,
     #[serde(skip)]
@@ -120,6 +123,8 @@ pub struct Conversation {
     pub(crate) hosted: crate::hosted::Hosted,
     #[serde(skip)]
     pub(crate) opened: crate::sealed::Opened,
+    #[serde(skip)]
+    pub(crate) seals: crate::seals::Seals,
     #[serde(skip)]
     pub(crate) tag: Option<String>,
     #[serde(skip)]
@@ -361,8 +366,6 @@ pub struct Room {
     pub(crate) afar: Loadable<Vec<chat_contract::Principal>>,
     #[serde(skip)]
     pub(crate) switches: Loadable<Vec<(conversations_contract::Switch, bool)>>,
-    #[serde(skip)]
-    pub(crate) sealed: Loadable<bool>,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     #[serde(default)]
     pub(crate) threads: BTreeMap<u64, Thread>,

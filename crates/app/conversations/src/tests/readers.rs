@@ -203,6 +203,27 @@ fn a_rooms_members_read_it_by_their_own_keys() {
 }
 
 #[test]
+fn where_an_object_sits_is_told_to_the_readers_of_the_conversation_there_alone() {
+    let mut chat = rooms(&[]);
+    let hook = crate::Op::RegisterPlaceOf {
+        place_of: super::rooms::place_of_tags(),
+    };
+    chat.ok(&ROOM_PROGRAM, hook);
+    let is_placed = |room: &str, reader: u64| {
+        let id = format!("{room}.3");
+        let object = crate::Resource::new(super::rooms::ROOMS, super::rooms::LINE, &id);
+        let me = Origin::Signed(key_of(reader));
+        match chat.read_as(me, Query::PlaceOf { object }).unwrap() {
+            Reply::Place(place) => place.is_some(),
+            other => panic!("answered {other:?}"),
+        }
+    };
+    assert!(is_placed(DM, 1));
+    assert!(!is_placed(DM, 3));
+    assert!(is_placed("general", 3));
+}
+
+#[test]
 fn an_account_outside_the_room_is_refused_whatever_viewer_it_names() {
     let chat = rooms(&[]);
     let named = Query::Roots {
@@ -398,4 +419,42 @@ fn a_direct_rooms_thread_links_are_read_by_its_peers_alone() {
     };
     assert_eq!(page.items, [(2, TASK.to_owned())]);
     assert!(chat.read_as(signed(3), asked).is_err());
+}
+
+#[test]
+fn a_direct_rooms_title_is_answered_to_its_readers_alone() {
+    let chat = rooms(&[]);
+    let named = |number: u64, query: Query| match chat
+        .read_as(Origin::Signed(key_of(number)), query)
+        .unwrap()
+    {
+        Reply::Label(label) => label.is_some(),
+        _ => panic!("a label is asked"),
+    };
+    let asked = |id: &str| {
+        [
+            Query::Label { resource: room(id) },
+            Query::PlaceLabel {
+                at: Address::of(room(id)),
+            },
+        ]
+    };
+    for query in asked(DM) {
+        assert!(named(1, query.clone()), "one of its two peers");
+        assert!(!named(3, query.clone()), "no one else");
+        assert!(!named(90, query), "nor a key on no account");
+    }
+    for query in asked("general") {
+        assert!(named(3, query));
+    }
+}
+
+#[test]
+fn a_query_for_an_account_holds_no_as_naming_another() {
+    let chat = rooms(&["harness"]);
+    let harness = chat.env(Origin::Program("harness".into()), None);
+    let for_bo = as_reader(BO, roots(DM));
+    let asked = ::program::reads_for(3, abi::encode(&for_bo));
+    let refused = ::program::query::<crate::Conversations>(&chat.store.query(harness), &asked);
+    assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
 }
