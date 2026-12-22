@@ -51,27 +51,88 @@ pub fn is_ancestor<S: Objects + ?Sized>(
     descendant: &Oid,
     cap: usize,
 ) -> Result<Verdict> {
-    let mut queue = VecDeque::new();
-    let mut visited = BTreeSet::new();
-    queue.push_back(*descendant);
-    visited.insert(*descendant);
-    while let Some(id) = queue.pop_front() {
-        let found = id == *ancestor;
-        if found {
-            return Ok(Verdict::Yes);
+    let trivial = ancestor == descendant;
+    if trivial {
+        return Ok(Verdict::Yes);
+    }
+    let is_a_commit = store
+        .get(ancestor)?
+        .is_some_and(|object| object.kind == Kind::Commit);
+    if !is_a_commit {
+        return Ok(Verdict::No);
+    }
+    let mut lineage = Lineage {
+        visited: BTreeSet::from([*descendant]),
+        walked: BTreeMap::new(),
+        apart: 1,
+        above: BTreeSet::from([*ancestor]),
+        climbing: VecDeque::from([*ancestor]),
+    };
+    let mut queue = VecDeque::from([*descendant]);
+    while lineage.apart > 0 {
+        let Some(id) = queue.pop_front() else {
+            break;
+        };
+        let shared = lineage.above.contains(&id);
+        if shared {
+            continue;
         }
-        let over_cap = visited.len() > cap;
+        let over_cap = lineage.visited.len() > cap;
         if over_cap {
             return Ok(Verdict::CapReached);
         }
-        for parent in commit_of(store, &id)?.parents {
-            let first_visit = visited.insert(parent);
-            if first_visit {
-                queue.push_back(parent);
+        let parents = commit_of(store, &id)?.parents;
+        let found = parents.contains(ancestor);
+        if found {
+            return Ok(Verdict::Yes);
+        }
+        for parent in &parents {
+            let apart = !lineage.above.contains(parent) && lineage.visited.insert(*parent);
+            if apart {
+                lineage.apart += 1;
+                queue.push_back(*parent);
             }
         }
+        lineage.apart -= 1;
+        lineage.walked.insert(id, parents);
+        lineage.climb(store)?;
     }
     Ok(Verdict::No)
+}
+
+// Ancestry walked from both commits in turn: the descendant's side breadth first, whose commits the
+// cap counts, and beside it, a commit a turn, what lies above the ancestor. Nothing above the
+// ancestor descends from it, so the answer is no once no queued commit is `apart` from that.
+struct Lineage {
+    visited: BTreeSet<Oid>,
+    walked: BTreeMap<Oid, Vec<Oid>>,
+    apart: usize,
+    above: BTreeSet<Oid>,
+    climbing: VecDeque<Oid>,
+}
+
+impl Lineage {
+    fn climb<S: Objects + ?Sized>(&mut self, store: &S) -> Result<()> {
+        let Some(id) = self.climbing.pop_front() else {
+            return Ok(());
+        };
+        let mut reached = commit_of(store, &id)?.parents;
+        while let Some(id) = reached.pop() {
+            let known = !self.above.insert(id);
+            if known {
+                continue;
+            }
+            if let Some(parents) = self.walked.get(&id) {
+                reached.extend(parents);
+                continue;
+            }
+            if self.visited.contains(&id) {
+                self.apart -= 1;
+            }
+            self.climbing.push_back(id);
+        }
+        Ok(())
+    }
 }
 
 struct Mark {

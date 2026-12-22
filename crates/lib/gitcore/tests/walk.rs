@@ -85,6 +85,108 @@ fn ancestor_verdicts() {
         is_ancestor(&d.store, &d.root, &missing, 10),
         Err(Error::MissingObject(missing))
     );
+    for no_commit in [missing, d.trees[0]] {
+        assert_eq!(
+            is_ancestor(&d.store, &no_commit, &d.merge, 100),
+            Ok(Verdict::No)
+        );
+    }
+}
+
+#[test]
+fn a_commit_a_long_history_lacks_is_told_from_where_the_two_part() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let t = file_tree(&mut store, &[("f", "x\n")]);
+    let mut line = vec![commit(&mut store, t, &[], 100, "root")];
+    for n in 1..=LINE_DEPTH {
+        let parent = line[n - 1];
+        line.push(commit(&mut store, t, &[parent], 100 + n as i64, "line"));
+    }
+    let tip = line[LINE_DEPTH];
+    for apart in [3, 50] {
+        let branch = commit(&mut store, t, &[line[LINE_DEPTH - apart]], 1000, "branch");
+        for (ancestor, descendant) in [(branch, tip), (tip, branch)] {
+            let (verdict, reads) = told(&store, &ancestor, &descendant, usize::MAX);
+            assert_eq!(verdict, Ok(Verdict::No));
+            let both_sides_as_far_as_the_longer = 2 * apart + 1;
+            assert!(
+                reads <= both_sides_as_far_as_the_longer,
+                "{reads} reads, {apart} apart on a line of {LINE_DEPTH}"
+            );
+        }
+    }
+}
+
+#[test]
+fn ancestry_reads_only_as_far_as_the_descendant_needs_whatever_the_dates() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let t = file_tree(&mut store, &[("f", "x\n")]);
+    let mut tip = commit(&mut store, t, &[], 1000, "root");
+    for n in 1..=LINE_DEPTH {
+        tip = commit(&mut store, t, &[tip], 1000 + n as i64, "line");
+    }
+    let dated_before_its_history = commit(&mut store, t, &[tip], 1, "next");
+    let the_tip_and_the_next = 2;
+    assert_eq!(
+        told(&store, &tip, &dated_before_its_history, 1),
+        (Ok(Verdict::Yes), the_tip_and_the_next)
+    );
+    let unrelated = commit(&mut store, t, &[], 1, "another root");
+    let (verdict, reads) = told(&store, &tip, &unrelated, 1);
+    assert_eq!(verdict, Ok(Verdict::No));
+    let the_root_and_the_tip_twice = 3;
+    assert!(reads <= the_root_and_the_tip_twice, "{reads} reads");
+}
+
+fn told(
+    store: &MemoryObjects,
+    ancestor: &Oid,
+    descendant: &Oid,
+    cap: usize,
+) -> (gitcore::Result<Verdict>, usize) {
+    let counted = CountedReads {
+        store,
+        reads: Cell::new(0),
+    };
+    let verdict = is_ancestor(&counted, ancestor, descendant, cap);
+    (verdict, counted.reads.get())
+}
+
+#[test]
+fn ancestry_holds_whatever_the_commits_say_of_their_time() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let t = file_tree(&mut store, &[("f", "x\n")]);
+    let count = 31usize;
+    let mut made: Vec<Oid> = Vec::new();
+    let mut above: Vec<BTreeSet<usize>> = Vec::new();
+    for n in 0..count {
+        let parents: BTreeSet<usize> = match n {
+            0 | 11 => BTreeSet::new(),
+            _ => BTreeSet::from([n - 1 - n % 3 % n, n * 7 % n.min(13)]),
+        };
+        let reached = parents
+            .iter()
+            .flat_map(|parent| above[*parent].iter().copied().chain([*parent]))
+            .collect();
+        let ids: Vec<Oid> = parents.iter().map(|parent| made[*parent]).collect();
+        let scrambled = (n * 17 % count) as i64;
+        made.push(commit(&mut store, t, &ids, scrambled, &format!("{n}")));
+        above.push(reached);
+    }
+    for descendant in 0..count {
+        for ancestor in 0..count {
+            let reached = ancestor == descendant || above[descendant].contains(&ancestor);
+            let expected = match reached {
+                true => Verdict::Yes,
+                false => Verdict::No,
+            };
+            assert_eq!(
+                is_ancestor(&store, &made[ancestor], &made[descendant], usize::MAX),
+                Ok(expected),
+                "{ancestor} above {descendant}"
+            );
+        }
+    }
 }
 
 #[test]

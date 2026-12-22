@@ -882,7 +882,11 @@ walk's own order. A log with `exclude` walks to where the two histories meet.
 Either refuses past `log_walk` commits rather than inventing partial ancestry,
 and each page repeats its walk. A push reads the objects its pack brings and
 only the refs its commands name; moving an existing branch walks from the new
-tip until it meets the old one, within `push_walk`. `tree_walk` bounds object reads in tree/blob/diff queries; log and compare
+tip until it meets the old one, within `push_walk`. Whether one commit is an
+ancestor of another (here, in a review's cover and in a squash's base) is walked from
+the later one, breadth first, whatever dates the commits carry; the bound counts that
+side. Beside each commit read there, one of the other's history is read, and the
+answer is no once all that is left to walk lies in both. `tree_walk` bounds object reads in tree/blob/diff queries; log and compare
 have derived read budgets (`2 * log_walk + 1` and `8 * log_walk + tree_walk`).
 `diff_bytes` bounds aggregate object bytes read, including metadata; existing
 `merge_cost` bounds the Myers edit distance searched per file: the common head and
