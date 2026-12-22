@@ -184,7 +184,15 @@ fn readme_body(
     }
     let blocks = forge.blob_cache.doc(oid, &blob.bytes);
     let links = crate::markdown::links(Vec::new(), cx);
-    document::markdown("forge-readme-body", &blocks, &links, ladder, theme)
+    let mut fence = forge.fences_of_the_blob(oid, "forge-readme-body", ladder, theme, cx);
+    document::markdown(
+        "forge-readme-body",
+        &blocks,
+        &links,
+        &mut fence,
+        ladder,
+        theme,
+    )
 }
 
 fn code(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {

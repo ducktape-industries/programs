@@ -200,6 +200,16 @@ fn a_repository_names_its_owner_its_ref_and_six_tabs() {
 }
 
 #[test]
+fn a_readme_and_a_change_draw_their_fences_as_their_pictures() {
+    let mut cx = repository("pictured");
+    let oid = readme_oid(&cx);
+    let readme = format!("forge-blob-{oid}-forge-readme-body");
+    shows_the_documents_pictures(&mut cx, &readme);
+    let mut cx = change("pictured");
+    shows_the_documents_pictures(&mut cx, "project#1-body-forge-change-body");
+}
+
+#[test]
 fn about_opens_as_a_sheet_and_back_closes_it_first() {
     let mut cx = repository("default");
     press(&mut cx, "forge-dock-about");

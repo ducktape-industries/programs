@@ -12,7 +12,7 @@ use view::{
 
 use view::wire::{Mark, TextMark};
 
-use crate::{Block, OnLink, Text, id};
+use crate::{Block, DrawFence, OnLink, Text, id};
 
 // A list item's marker column and how far its marker sits down to meet
 // the body's first line (`Document.tsx` `item`).
@@ -26,10 +26,12 @@ pub fn markdown(
     name: &str,
     blocks: &[Block],
     on_link: &OnLink,
+    fence: &mut DrawFence<'_>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    column(name, blocks, Voice::Plain, on_link, ladder, theme)
+    let look = Look::plain(ladder, theme);
+    column(name, blocks, look, on_link, fence)
         .text_color(theme.foreground)
         .text_type(ladder.body)
         .into_any_element()
@@ -41,10 +43,11 @@ pub fn block(
     key: &str,
     block: &Block,
     on_link: &OnLink,
+    fence: &mut DrawFence<'_>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    block_element(key, block, Voice::Plain, on_link, ladder, theme)
+    block_element(key, block, Look::plain(ladder, theme), on_link, fence)
 }
 
 // How a column's prose reads: as it is, or muted inside a quote.
@@ -54,17 +57,40 @@ enum Voice {
     Quoted,
 }
 
+#[derive(Clone, Copy)]
+struct Look<'a> {
+    voice: Voice,
+    ladder: &'a Ladder,
+    theme: &'a Theme,
+}
+
+impl<'a> Look<'a> {
+    fn plain(ladder: &'a Ladder, theme: &'a Theme) -> Self {
+        Self {
+            voice: Voice::Plain,
+            ladder,
+            theme,
+        }
+    }
+
+    fn quoted(self) -> Self {
+        Self {
+            voice: Voice::Quoted,
+            ..self
+        }
+    }
+}
+
 fn column(
     name: &str,
     blocks: &[Block],
-    voice: Voice,
+    look: Look<'_>,
     on_link: &OnLink,
-    ladder: &Ladder,
-    theme: &Theme,
+    fence: &mut DrawFence<'_>,
 ) -> Stateful<Div> {
     let elements = blocks.iter().enumerate().map(|(at, block)| {
         let key = format!("{name}-{at}");
-        block_element(&key, block, voice, on_link, ladder, theme)
+        block_element(&key, block, look, on_link, fence)
     });
     div()
         .id(id(name.to_owned()))
@@ -77,11 +103,15 @@ fn column(
 fn block_element(
     key: &str,
     block: &Block,
-    voice: Voice,
+    look: Look<'_>,
     on_link: &OnLink,
-    ladder: &Ladder,
-    theme: &Theme,
+    fence: &mut DrawFence<'_>,
 ) -> AnyElement {
+    let Look {
+        voice,
+        ladder,
+        theme,
+    } = look;
     match block {
         Block::Heading(level, text) => heading(key, *level, text, on_link, ladder, theme),
         Block::Paragraph(text) => {
@@ -94,14 +124,16 @@ fn block_element(
                 .child(runs(key, text, on_link, theme))
                 .into_any_element()
         }
-        Block::Item(marker, body) => item(key, marker, body, voice, on_link, ladder, theme),
-        Block::Code(lang, text) => code_box(key, lang, text, ladder, theme),
+        Block::Item(marker, body) => item(key, marker, body, look, on_link, fence),
+        Block::Code(lang, text) => {
+            fence(key, lang, text).unwrap_or_else(|| code_box(key, lang, text, ladder, theme))
+        }
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
             .pl(design::space::LG)
             .border_l_1()
             .border_color(theme.border_strong)
-            .child(column(key, body, Voice::Quoted, on_link, ladder, theme))
+            .child(column(key, body, look.quoted(), on_link, fence))
             .into_any_element(),
         Block::Rule => div().h(px(1.)).bg(theme.border).into_any_element(),
         Block::Table(rows) => table(key, rows, on_link, ladder, theme),
@@ -147,11 +179,11 @@ fn item(
     key: &str,
     marker: &str,
     body: &[Block],
-    voice: Voice,
+    look: Look<'_>,
     on_link: &OnLink,
-    ladder: &Ladder,
-    theme: &Theme,
+    fence: &mut DrawFence<'_>,
 ) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
     let is_item = |block: &Block| matches!(block, Block::Item(..));
     let said_until = body.iter().position(is_item).unwrap_or(body.len());
     let (said, under) = body.split_at(said_until);
@@ -171,7 +203,7 @@ fn item(
                 .child(marker.to_owned()),
         )
         .child(
-            column(key, said, voice, on_link, ladder, theme)
+            column(key, said, look, on_link, fence)
                 .flex_1()
                 .min_w(px(0.)),
         );
@@ -180,14 +212,7 @@ fn item(
     }
     let under = under.iter().enumerate().map(|(at, each)| {
         let under_key = format!("{key}-under-{at}");
-        let drawn = block_element(
-            &format!("{under_key}-block"),
-            each,
-            voice,
-            on_link,
-            ladder,
-            theme,
-        );
+        let drawn = block_element(&format!("{under_key}-block"), each, look, on_link, fence);
         match is_item(each) {
             true => div()
                 .id(id(under_key))

@@ -110,7 +110,8 @@ answers pruned), a file read as its object's blobs (the object `Stat` names, the
 chunks by blob id, which never change; its first 64 KiB, or all of it where it draws as a
 picture or a `.schema` record, read once while its content stays the same), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
-files they name; an `.html` or `.htm` file drawn as its page, an artifact the host opens
+files they name and its `mermaid` and `spec` blocks drawn by `fence-view` as the diagram and the
+screen they write; an `.html` or `.htm` file drawn as its page, an artifact the host opens
 at once, a `.schema` record drawn by the SDK's `schema-view` as its parts, variants and fields,
 a field's type opening beneath it when pressed, and a `.spec.json` file drawn by the SDK's
 `json-render` as the screen it describes,

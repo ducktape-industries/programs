@@ -299,9 +299,9 @@ pub(crate) fn body(
         } => (widget, reply, rows, text),
     };
     if widget.view.kind == Kind::Text {
-        return match text.as_ref().map(|text| &text.text) {
-            Some(Ok(said)) => markdown_view(chat, slot, said, cx, theme, ladder),
-            Some(Err(why)) => quiet("empty", why.clone(), theme.muted),
+        return match text.as_ref().map(|text| (&text.path, &text.text)) {
+            Some((path, Ok(said))) => markdown_view(chat, slot, (path, said), cx, theme, ladder),
+            Some((_, Err(why))) => quiet("empty", why.clone(), theme.muted),
             None => quiet("empty", widget.view.nothing(), theme.muted),
         };
     }
@@ -333,7 +333,7 @@ pub(crate) fn body(
 fn markdown_view(
     chat: &Chat,
     slot: Slot,
-    said: &str,
+    (path, said): (&str, &str),
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -347,12 +347,14 @@ fn markdown_view(
         chat.open_link(link.clone(), cx);
     }));
     let name = key(slot, "text");
+    let widget = format!("chat-widget-{path}");
+    let mut fence = (chat.fences).in_document(widget, &name, ladder, theme, cx);
     let drawn = match ladder.touch {
-        true => markdown::phone::markdown(&name, &document, &on_link, ladder, theme),
-        false => markdown::desktop::render_blocks(&name, &document, theme, &on_link),
+        true => markdown::phone::markdown(&name, &document, &on_link, &mut fence, ladder, theme),
+        false => markdown::desktop::render_blocks(&name, &document, theme, &on_link, &mut fence),
     };
     div()
-        .id(name)
+        .id(name.clone())
         .text_type(ladder.body)
         .child(drawn)
         .into_any_element()

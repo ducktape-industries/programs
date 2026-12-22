@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use fence_view::{Fence, Key, Source};
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::{Edge, Mark, TextRange};
@@ -386,7 +387,7 @@ struct RowSeen {
     widths: Vec<f32>,
     slid: f32,
     embed: Option<(bool, Option<String>)>,
-    diagram: Option<crate::diagrams::Diagram>,
+    fence: u64,
 }
 
 fn subtree<'a>(row: &'a Row, into: &mut Vec<&'a Row>) {
@@ -442,7 +443,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &Ap
         widths: drawn_widths(view, row, ladder, cx),
         slid: slid_of(view, row.id),
         embed: embed_seen(view, row),
-        diagram: diagram_seen(view, row),
+        fence: fence_seen(view, row),
     }
 }
 
@@ -809,7 +810,7 @@ struct WordsLook {
     widths: Vec<f32>,
     slid: f32,
     embed: Option<(bool, Option<String>)>,
-    diagram: Option<crate::diagrams::Diagram>,
+    fence: u64,
 }
 
 fn embed_seen(view: &Pages, row: &Row) -> Option<(bool, Option<String>)> {
@@ -820,11 +821,32 @@ fn embed_seen(view: &Pages, row: &Row) -> Option<(bool, Option<String>)> {
     Some((view.embed_open(row.id, link), label))
 }
 
-fn diagram_seen(view: &Pages, row: &Row) -> Option<crate::diagrams::Diagram> {
-    let Kind::Code { lang } = &row.block.kind else {
-        return None;
+fn fence_key(view: &Pages, row: u64) -> String {
+    let page = view.doc.as_ref().map_or(0, |doc| doc.page.id);
+    format!("pages-{page}-row-{row}-fence")
+}
+
+fn fence_seen(view: &Pages, row: &Row) -> u64 {
+    match &row.block.kind {
+        Kind::Code { .. } => view.fences.revision_under(&fence_key(view, row.id)),
+        _ => 0,
+    }
+}
+
+fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
+    let source = match view.focus == Some(row.id) {
+        true => Source::Edited,
+        false => Source::Editable,
     };
-    crate::diagrams::draws(lang).then(|| view.diagram(row.id, &row.field.text()))
+    let key = fence_key(view, row.id);
+    let fence = Fence {
+        key: Key::of_one_place(&key),
+        lang,
+        text: &row.field.text(),
+        source,
+        code,
+    };
+    view.fences.draw(fence, &k.ladder, &k.theme, cx)
 }
 
 fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
@@ -846,7 +868,7 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         widths: drawn_widths(view, row, &k.ladder, cx),
         slid: slid_of(view, id),
         embed: embed_seen(view, row),
-        diagram: diagram_seen(view, row),
+        fence: fence_seen(view, row),
     };
     let k = *k;
     let words_id = ElementId::Name(format!("pages-row-{id}-words").into());
@@ -936,8 +958,8 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     .border_color(theme.border_strong)
                     .pl(space::MD),
                 Kind::Callout(_) => boxed.bg(theme.surface).p(space::MD).rounded_md(),
-                Kind::Code { lang } if crate::diagrams::draws(lang) => {
-                    super::diagram::block(view, row, lang, boxed, cx, k)
+                Kind::Code { lang } if fence_view::draws(lang) => {
+                    return fence(view, row, lang, boxed.into_any_element(), cx, k);
                 }
                 Kind::Code { lang } => boxed.bg(theme.surface).p(space::MD).rounded_md().when(
                     !lang.is_empty(),

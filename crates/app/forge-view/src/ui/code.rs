@@ -405,6 +405,7 @@ fn blob_content(
                 &forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes)),
                 theme,
                 &crate::markdown::links(dir, cx),
+                &mut forge.fences_of_the_blob(oid, "forge-blob-markdown", ladder, theme, cx),
             ))
             .into_any_element(),
         Content::Text => source(forge, path, oid, &name, &blob.bytes, cx, theme, ladder),

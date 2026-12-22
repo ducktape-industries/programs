@@ -18,6 +18,7 @@ mod back;
 mod cards;
 mod debug;
 mod faces;
+mod fences;
 mod frame;
 mod gates;
 mod hearing;
@@ -159,6 +160,19 @@ impl Talk {
         written
     }
 
+    fn quoted(&self, (resource, seq): &(conversations::Resource, u64)) -> Option<MsgRow> {
+        if *resource != a_page() {
+            return None;
+        }
+        match seq {
+            2 => Some(row(2, 8, "looks right")),
+            _ => (self.rows.borrow().iter())
+                .chain(self.replies.borrow().iter())
+                .find(|row| row.seq == *seq)
+                .cloned(),
+        }
+    }
+
     fn answer(&self, query: conversations::Query) -> conversations::Reply {
         use conversations::{Query, Reply};
         match query {
@@ -205,7 +219,7 @@ impl Talk {
             Query::Quotes { sources, .. } => Reply::Quoted(page(
                 (sources.into_iter())
                     .map(|source| {
-                        let quoted = quoted(&source);
+                        let quoted = self.quoted(&source);
                         (source, quoted)
                     })
                     .collect(),
@@ -255,11 +269,6 @@ fn place_label(at: &Address) -> Option<conversations::Label> {
         title: "Ship the comment row".into(),
         path: vec!["7".into(), "9".into()],
     })
-}
-
-fn quoted(source: &(conversations::Resource, u64)) -> Option<MsgRow> {
-    let the_comment = *source == (a_page(), 2);
-    the_comment.then(|| row(2, 8, "looks right"))
 }
 
 fn quiet_methods(cx: &mut TestAppContext) {

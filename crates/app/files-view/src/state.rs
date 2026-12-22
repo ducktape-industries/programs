@@ -483,8 +483,7 @@ pub struct Files {
     pub(crate) labels: view::labels::Labels,
     pub(crate) shared: files_sealed::settings::Shared,
     pub(crate) folder_held: bool,
-    pub(crate) screens: json_render::Surfaces,
-    pub(crate) screens_kept: Option<String>,
+    pub(crate) fences: fence_view::Fences,
     pub(crate) schema_folds: schema_view::Folds,
 }
 
@@ -526,8 +525,7 @@ impl Default for Files {
             labels: Default::default(),
             shared: Default::default(),
             folder_held: false,
-            screens: Default::default(),
-            screens_kept: None,
+            fences: Default::default(),
             schema_folds: Default::default(),
         }
     }

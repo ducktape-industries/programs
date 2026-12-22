@@ -65,7 +65,7 @@ impl Conversation {
         if network_changed {
             self.begun.network = None;
             self.roster = Reread::default();
-            self.specs = Default::default();
+            self.fences = Default::default();
         }
         if reader_changed {
             self.begun.reader = None;
@@ -94,6 +94,7 @@ impl Conversation {
             room.closed.clear();
         }
         self.typing = Default::default();
+        self.keep_settled(cx);
         self.reader_changed(cx);
     }
 

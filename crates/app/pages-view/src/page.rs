@@ -92,6 +92,8 @@ impl Pages {
             return cx.notify();
         }
         self.me = session.account;
+        let kept = self.me.map(|me| format!("reader/{me}/fences-settled"));
+        self.fences.screens().keep_at(kept, cx);
         self.my_name = None;
         if let Some(me) = self.me {
             let read = store::name(cx.host(), me);

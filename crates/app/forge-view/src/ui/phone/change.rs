@@ -283,6 +283,7 @@ fn timeline(
             "forge-change-body",
             &blocks,
             &links,
+            &mut forge.fences_of_the_change("body", "forge-change-body", ladder, theme, cx),
             ladder,
             theme,
         ))
@@ -481,10 +482,13 @@ fn review_line(
         ))
         .children(outdated);
     let body = (!review.draft.body.trim().is_empty()).then(|| {
+        let part = format!("review-{}", review.id);
+        let drawn_as = format!("forge-review-body-{}", review.id);
         document::markdown(
-            &format!("forge-review-body-{}", review.id),
+            &drawn_as,
             &forge.labelled(&::markdown::parse(&review.draft.body)),
             &markdown::links(Vec::new(), cx),
+            &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
             ladder,
             theme,
         )
@@ -589,10 +593,13 @@ fn reply_line(
         agent: forge.is_agent(&row.author),
         meta,
     };
+    let part = format!("message-{}", row.message_id);
+    let drawn_as = format!("forge-message-body-{}", row.message_id);
     let body = document::markdown(
-        &format!("forge-message-body-{}", row.message_id),
+        &drawn_as,
         &said,
         &markdown::links(Vec::new(), cx),
+        &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
         ladder,
         theme,
     );

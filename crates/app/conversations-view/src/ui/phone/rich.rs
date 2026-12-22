@@ -13,12 +13,13 @@ use super::parts::HAIRLINE;
 use crate::Conversation;
 use crate::Pane;
 use crate::custom::Custom;
-use crate::markup::{Piece, nested, opens, pieces};
+use crate::fences::message_key;
+use crate::markup::{Piece, folded_key, nested, opens, pieces};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
 use crate::ui::message::Whose;
-use chat_contract::Principal;
 use conversations_contract::view::Names;
-use conversations_contract::{Block, Span};
+use conversations_contract::{Block, MsgRow, Span};
+use fence_view::{Fence, Key, Source};
 use view::design::Ladder;
 
 const QUOTE_INSET: Pixels = px(10.);
@@ -39,30 +40,22 @@ pub(super) fn blocks(
             .child(message.body.clone());
         return vec![(true, text.into_any_element())];
     }
-    let key = format!("chat-message-{}", message.id);
-    let whose = Whose {
-        author: Some(&message.from),
-        holder: crate::copy_picture::holder(pane, message),
-        carded: chat.drawn_by_card(message),
-    };
+    let key = message_key(&message.id);
+    let whose = Whose::of(chat, message, pane, &key);
     whose_drawn(chat, &key, &message.blocks, whose, cx, theme, ladder)
 }
 
-pub(crate) fn drawn(
+fn quoted(
     chat: &Conversation,
     key: &str,
-    blocks: &[Block],
-    author: Option<&Principal>,
+    row: &MsgRow,
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let whose = Whose {
-        author,
-        holder: None,
-        carded: None,
-    };
-    whose_drawn(chat, key, blocks, whose, cx, theme, ladder)
+    let whose = whose.quoting(row, key);
+    whose_drawn(chat, key, &row.blocks, whose, cx, theme, ladder)
         .into_iter()
         .map(|(_, block)| block)
         .collect()
@@ -121,11 +114,11 @@ fn piece_view(
         Piece::Embed(link, _) => crate::ui::embedded::view(chat, id, link, cx, theme, ladder),
         Piece::Remark(link) => {
             let said = match chat.remark(&link).and_then(|remark| remark.said) {
-                Some(row) => drawn(
+                Some(row) => quoted(
                     chat,
                     &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
-                    &row.blocks,
-                    Some(&row.author),
+                    row,
+                    whose,
                     cx,
                     theme,
                     ladder,
@@ -134,8 +127,22 @@ fn piece_view(
             };
             crate::ui::remark::view(chat, id, &link, said, cx, theme)
         }
-        Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
-        Piece::Markdown(block) => markdown::phone::block(&id, &block, &opens(cx), ladder, theme),
+        Piece::Fenced(lang, text) => {
+            let (block, place) = whose.fence_at(&id);
+            let (block, place) = (&*block, &*place);
+            let fence = Fence {
+                key: Key { block, place },
+                lang,
+                text,
+                source: Source::Read,
+                code: code_panel(chat, place, lang, text, cx, theme, ladder),
+            };
+            chat.fences.draw(fence, ladder, theme, cx)
+        }
+        Piece::Markdown(block) => {
+            let opens = opens(cx);
+            markdown::phone::block(&id, &block, &opens, &mut markdown::as_code, ladder, theme)
+        }
     }
 }
 
@@ -190,7 +197,7 @@ fn block_view(
             let said_id = ElementId::from(format!("{id}-said"));
             let summary = runs(said_id, &said, names, &chat.custom, cx, theme);
             let folded = chat.opened(&id).then(|| {
-                let folded_id = format!("{id}-folded");
+                let folded_id = folded_key(&id);
                 let drawn = whose_drawn(chat, &folded_id, blocks, whose, cx, theme, ladder);
                 drawn.into_iter().map(|(_, block)| block).collect()
             });
@@ -208,11 +215,11 @@ fn block_view(
         Block::Quote(spans) => match chat.quoted(&id, spans) {
             Some((link, row)) => {
                 let body = match row {
-                    Some(row) => drawn(
+                    Some(row) => quoted(
                         chat,
                         &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
-                        &row.blocks,
-                        Some(&row.author),
+                        row,
+                        whose,
                         cx,
                         theme,
                         ladder,
@@ -299,17 +306,7 @@ fn code(
             ..ladder.eyebrow
         })
     });
-    let copy = crate::ui::snippet::copy(
-        chat,
-        format!("{id}-copy"),
-        text,
-        ladder.code.size,
-        cx,
-        theme,
-        ladder,
-    );
-    let copy = Some(copy.into_any_element());
-    let panel = markdown::phone::code_box_with(&id, lang, text, copy, ladder, theme);
+    let panel = code_panel(chat, &id, lang, text, cx, theme, ladder);
     div()
         .id(id.clone())
         .flex()
@@ -318,6 +315,28 @@ fn code(
         .children(eyebrow)
         .child(panel)
         .into_any_element()
+}
+
+fn code_panel(
+    chat: &Conversation,
+    key: &str,
+    lang: &str,
+    text: &str,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let copy = crate::ui::snippet::copy(
+        chat,
+        format!("{key}-copy"),
+        text,
+        ladder.code.size,
+        cx,
+        theme,
+        ladder,
+    );
+    let copy = Some(copy.into_any_element());
+    markdown::phone::code_box_with(key, lang, text, copy, ladder, theme)
 }
 
 fn runs(

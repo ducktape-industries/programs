@@ -31,11 +31,8 @@ words = { path = "../../lib/words" }
 harness-contract = { path = "../harness/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 working-view = { path = "../../sdk/working-view" }
-# a mermaid block's diagram: rusty-mermaid 0.2.0, vendored (crates/vendor/rusty-mermaid-*/README.ducktape.md),
-# parses and lays it out, and its colours and canvas commands are gpui's
-gpui.workspace = true
-rusty-mermaid-core = { path = "../../vendor/rusty-mermaid-core" }
-rusty-mermaid-diagrams = { path = "../../vendor/rusty-mermaid-diagrams" }
+# a `mermaid`, `spec` or `json-render` block drawn as the picture it writes
+fence-view = { path = "../../sdk/fence-view" }
 
 [dev-dependencies]
 chat = { path = "../chat" }

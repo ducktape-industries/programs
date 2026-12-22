@@ -71,6 +71,7 @@ impl View for Forge {
         Capability::Chain,
         Capability::Code,
         Capability::Store,
+        Capability::Text,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 

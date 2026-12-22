@@ -1,4 +1,5 @@
 mod compat;
+mod kept;
 mod latest;
 mod layout;
 
@@ -301,7 +302,6 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
     let at = Scope::default();
     let post = [json!({"action": "op", "params": {"program": "chat", "op": {"ping": {}}}})];
     let wave = [json!({"action": "op", "params": {"program": "chat", "op": {"wave": {}}}})];
-    let hug = [json!({"action": "op", "params": {"program": "chat", "op": {"hug": {}}}})];
     surface.handle(&[], &post, &at);
     assert_eq!(
         surface.settled(&post, &at),
@@ -329,15 +329,6 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
     surface.handle(&[], &sure, &at);
     surface.cancel();
     assert_eq!(surface.settled(&sure, &at), None, "only an op settles");
-    surface.handle(&[], &hug, &at);
-    surface.approve();
-    let kept = surface.settled_kept();
-    assert_eq!(kept.len(), 2, "one still sending is not kept: {kept:?}");
-    let again = surface_of(r#"{"root":"x","elements":{}}"#);
-    again.keep_settled(kept);
-    assert_eq!(again.settled(&post, &at), Some(Settled::Approved));
-    assert_eq!(again.settled(&wave, &at), Some(Settled::Cancelled));
-    assert_eq!(again.settled(&hug, &at), None);
 }
 
 #[test]
@@ -416,7 +407,6 @@ fn rejecting_an_op_settles_it_cancelled_and_drops_its_approval() {
     surface.reject(&ping, &at);
     assert!(surface.pending().is_none(), "its approval card goes");
     assert_eq!(surface.settled(&ping, &at), Some(Settled::Cancelled));
-    assert_eq!(surface.settled_kept().len(), 1, "a host keeps the reject");
 }
 
 #[test]

@@ -1455,6 +1455,7 @@ dependencies = [
  "delivery",
  "ducklink",
  "emojis",
+ "fence-view",
  "files",
  "files-contract",
  "files-sealed",
@@ -1469,7 +1470,6 @@ dependencies = [
  "identity",
  "identity-contract",
  "image",
- "json-render",
  "markdown",
  "mention-view",
  "mls-member",
@@ -2319,6 +2319,7 @@ dependencies = [
  "conversations-contract",
  "ducklink",
  "emojis",
+ "fence-view",
  "files",
  "files-contract",
  "files-sealed",
@@ -2329,7 +2330,6 @@ dependencies = [
  "identity",
  "identity-contract",
  "image",
- "json-render",
  "markdown",
  "mention-view",
  "ownership",
@@ -3435,6 +3435,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fence-view"
+version = "0.1.0"
+dependencies = [
+ "json-render",
+ "markdown",
+ "rusty-mermaid-core",
+ "rusty-mermaid-diagrams",
+ "serde",
+ "view",
+ "view-gpui",
+]
+
+[[package]]
 name = "ff"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3558,13 +3571,13 @@ dependencies = [
  "access",
  "borsh",
  "ducklink",
+ "fence-view",
  "files",
  "files-contract",
  "files-sealed",
  "futures",
  "identity",
  "identity-contract",
- "json-render",
  "markdown",
  "mls-member",
  "mls-view",
@@ -3803,6 +3816,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "ducklink",
+ "fence-view",
  "forge",
  "forge-contract",
  "founding",
@@ -5680,6 +5694,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "view",
  "view-gpui",
 ]
@@ -7081,6 +7096,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "ducklink",
+ "fence-view",
  "files",
  "files-contract",
  "harness",
@@ -7093,12 +7109,9 @@ dependencies = [
  "pages",
  "pages-contract",
  "rig",
- "rusty-mermaid-core",
- "rusty-mermaid-diagrams",
  "serde",
  "serde_json",
  "view",
- "view-gpui",
  "words",
  "working-view",
 ]

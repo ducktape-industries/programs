@@ -18,8 +18,8 @@ model. `Hydrator::feed` reads it from:
 - The nested tree a model may write (`children` holding elements), made flat as json-render's
   `nestedToFlat` does.
 
-A chat message carries a spec in a fenced block whose language is `spec` (json-render's own
-inline fence) or `json-render`. A file whose name ends in `.spec.json` is one spec (or its
+A message, a document or a page carries a spec in a fenced block whose language is `spec`
+(json-render's own inline fence) or `json-render`. A file whose name ends in `.spec.json` is one spec (or its
 SpecStream), which Files draws as its screen (`Preview::Spec` in the view SDK's `file_preview`).
 
 The spec, its reading and the catalog are `crates/sdk/json-render-spec`, which draws nothing and
@@ -82,13 +82,16 @@ gives each `Issue` the catalog finds in a whole spec, or the one saying why it d
 
 ## Sending ops
 
-`sending(surface, keep, cx)` gives a view the `Hooks` that send an approved op as the reader:
-`send_op` reads the program's interface from its live code's schema (`view::schema`), writes
-the op by it and sends it with `NamedSubmit`, and the card says what came back. `keep` runs
-whenever an op settles: a view keeps `Surfaces::kept` (a `KeptSettled`) on the device and
-gives it back with `Surfaces::keep`, so an op sent or cancelled stays so. Chat messages
-(conversations-view) and Files' `.spec.json` screens draw with it; a view that passes
-`Hooks::default()` sends nothing, and its card says so.
+`Surfaces::draw` draws a spec whose approved ops are sent as the reader: `send_op` reads the
+program's interface from its live code's schema (`view::schema`), writes the op by it and sends it
+with `NamedSubmit`, and the card says what came back. `Surfaces::keep_at(key, cx)` keeps which
+ops a reader sent or cancelled in the view's store on this device, under a key of that reader's own,
+and reads back what is there, so a settled op stays so; another key starts over. The store is plain
+bytes and a view's key for a screen may name a private place (a sealed file's path), so what is kept
+of an op is its mark (`settled.rs`): one digest of the screen's key and the op it would send, which
+knows the op again and holds no word of either. Someone who holds the disk can still check a guess of
+both against it. A view that draws with `render` and `Hooks::default()` sends nothing, and its card
+says so.
 
 ## The catalog
 
@@ -135,10 +138,10 @@ or a checkbox's label cuts short; a graph's labels cut short too. `cell_that_wra
 A view keeps a `Surfaces` (a handle; `#[serde(skip)]` in its snapshot) and draws a spec with
 
 ```rust
-let surface = self.surfaces.get(&key);
-let hooks = json_render::sending(&surface, Self::keep_settled, cx);
-json_render::render(&surface, &key, &source, &ladder, &theme, &hooks, cx)
+self.surfaces.draw(&key, &source, &ladder, &theme, cx)
 ```
 
 where `source` is the spec text so far. The surface keeps the hydrator, the state model, each
-field's text, what is open and the action waiting for approval, between renders.
+field's text, what is open and the action waiting for approval, between renders. `Surfaces::unread`
+says why a source draws no screen. A view that draws fenced blocks takes both through
+[`fence-view`](../fence-view/README.md), which stands a spec that does not read as its code.

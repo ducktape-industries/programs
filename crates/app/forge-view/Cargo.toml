@@ -27,6 +27,8 @@ ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # documents read, highlighted and drawn: the SDK's, with its parser
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
+# a document's fenced blocks drawn as the pictures they write
+fence-view = { path = "../../sdk/fence-view" }
 # a `.schema` record drawn as its shapes, as files-view draws one
 schema-view = { path = "../../sdk/schema-view" }
 # a Rust file's items: the outline, and where a name is defined

@@ -44,6 +44,8 @@ pub struct Forge {
     pub(crate) replies: BTreeMap<DraftKey, TextField>,
     pub(crate) notice: String,
     #[serde(skip)]
+    pub(crate) fences: fence_view::Fences,
+    #[serde(skip)]
     pub(crate) copied: Option<String>,
     #[serde(skip)]
     pub(crate) title: Option<String>,

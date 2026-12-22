@@ -9,7 +9,7 @@
 #                   program's contexts), `ducklink` (the `duck://`
 #                   grammar), the view contract (`view-wire`,
 #                   `view`, `design`, `policy-view`, `markdown`, `json-render`,
-#                   `json-render-spec`, `schema-view`), `conformance` (the
+#                   `json-render-spec`, `fence-view`, `schema-view`), `conformance` (the
 #                   role suite a program proves it fills a role with), `rig` (the fake node a
 #                   view's tests run against), and `protocol` (what
 #                   crosses a link to a `crosspond/<name>` role: its versions, records and the
@@ -271,7 +271,7 @@ strip = "debuginfo"
 # core's state crate builds on its vendored commonware-storage (a snapshot reader of the commitment's
 # nodes), so every build that links it takes the same copy
 commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "007fd2fd4fd827044186bfd644cc3774b405c3c5" }
-# pages-view's vendored rusty-mermaid (crates/vendor/rusty-mermaid-*/README.ducktape.md), so
+# fence-view's vendored rusty-mermaid (crates/vendor/rusty-mermaid-*/README.ducktape.md), so
 # rusty-mermaid-diagrams' registry dependencies resolve to the same copies
 rusty-mermaid-core = { path = "crates/vendor/rusty-mermaid-core" }
 rusty-mermaid-graph = { path = "crates/vendor/rusty-mermaid-graph" }

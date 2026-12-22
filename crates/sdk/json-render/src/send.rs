@@ -1,5 +1,5 @@
 //! An op a reader approved on a spec, written by its program's schema and sent as the reader
-//! (`NamedSubmit`), and the hooks a host view draws a spec with to send it and keep what settled.
+//! (`NamedSubmit`), and the hooks a spec is drawn with to send it and keep what settled.
 use std::rc::Rc;
 
 use view::Host;
@@ -9,41 +9,28 @@ use view::prelude::*;
 use view::schema::Unread;
 
 use crate::draw::{Hooks, OpRequest};
-use crate::surface::Surface;
+use crate::surface::{Surface, Surfaces};
 
-pub fn sending<V: View>(
-    surface: &Surface,
-    keep: impl Fn(&mut V, &mut Context<V>) + Clone + 'static,
-    cx: &mut Context<V>,
-) -> Hooks {
+pub fn sending<V: View>(surfaces: &Surfaces, key: &str, cx: &mut Context<V>) -> Hooks {
     let view = cx.weak_entity();
-    let hears = view.clone();
-    let surface = surface.clone();
-    let keeps = keep.clone();
+    let (sends, key) = (surfaces.clone(), key.to_owned());
     let submit = move |request: OpRequest, _: &mut Window, app: &mut App| {
-        let surface = surface.clone();
-        let keep = keep.clone();
-        let _ = view.update(app, |_, cx| deliver(request, surface, keep, cx));
+        let (surfaces, surface) = (sends.clone(), sends.get(&key));
+        let _ = view.update(app, |_, cx| deliver(request, surface, surfaces, cx));
     };
-    let settled = move |app: &mut App| {
-        let _ = hears.update(app, |view, cx| keeps(view, cx));
-    };
+    let settles = surfaces.clone();
+    let settled = move |app: &mut App| settles.save(&app.host());
     Hooks {
         submit: Some(Rc::new(submit)),
         settled: Some(Rc::new(settled)),
     }
 }
 
-fn deliver<V: View>(
-    request: OpRequest,
-    surface: Surface,
-    keep: impl Fn(&mut V, &mut Context<V>) + 'static,
-    cx: &mut Context<V>,
-) {
+fn deliver<V: View>(request: OpRequest, surface: Surface, surfaces: Surfaces, cx: &mut Context<V>) {
     let host = cx.host();
     let asked = request.clone();
     let sending = async move { Ok::<_, Error>(send_op(&host, &request).await) };
-    cx.land(sending, move |view, sent, cx| {
+    cx.land(sending, move |_, sent, cx| {
         let delivered = matches!(sent, Ok(Ok(())));
         let said = match sent {
             Ok(Ok(())) => format!("Sent to {}.", asked.program),
@@ -52,7 +39,7 @@ fn deliver<V: View>(
         };
         surface.sent(&asked, delivered);
         surface.tell(said);
-        keep(view, cx);
+        surfaces.save(&cx.host());
         cx.notify();
     })
     .detach();

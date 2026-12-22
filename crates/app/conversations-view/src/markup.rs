@@ -22,7 +22,7 @@ pub(crate) enum Piece<'a> {
     Markdown(markdown::Block),
     Embed(String, usize),
     Remark(String),
-    Spec(&'a str),
+    Fenced(&'a str, &'a str),
 }
 
 impl Piece<'_> {
@@ -31,7 +31,7 @@ impl Piece<'_> {
             Piece::Conversation(Block::Attachment(_) | Block::Details { .. }) => false,
             Piece::Conversation(Block::Quote(spans)) => chat.quoted("", spans).is_none(),
             Piece::Conversation(_) | Piece::Markdown(_) => true,
-            Piece::Gallery(_) | Piece::Embed(..) | Piece::Remark(_) | Piece::Spec(_) => false,
+            Piece::Gallery(_) | Piece::Embed(..) | Piece::Remark(_) | Piece::Fenced(..) => false,
         }
     }
 
@@ -44,11 +44,19 @@ impl Piece<'_> {
             Piece::Gallery(_) => format!("{key}-gallery"),
             Piece::Embed(_, n) => format!("{key}-block-{index}-embed-{n}"),
             Piece::Remark(_) => format!("{key}-block-{index}-remark"),
-            Piece::Conversation(_) | Piece::Spec(_) | Piece::Markdown(_) => {
-                format!("{key}-block-{index}")
+            Piece::Conversation(_) | Piece::Fenced(..) | Piece::Markdown(_) => {
+                block_key(key, index)
             }
         }
     }
+}
+
+pub(crate) fn block_key(key: &str, index: usize) -> String {
+    format!("{key}-block-{index}")
+}
+
+pub(crate) fn folded_key(key: &str) -> String {
+    format!("{key}-folded")
 }
 
 pub(crate) fn nested(id: &str, depth: usize, drawn: AnyElement) -> AnyElement {
@@ -148,8 +156,8 @@ pub(crate) fn pieces<'a>(
         let heading = document::heading(&blocks[at], names, Mentions::PressThroughToAccount);
         let piece = match heading {
             Some((level, text)) => Piece::Markdown(markdown::Block::Heading(level, text)),
-            None => match spec_source(&blocks[at]) {
-                Some(source) => Piece::Spec(source),
+            None => match fenced_picture(&blocks[at]) {
+                Some((lang, text)) => Piece::Fenced(lang, text),
                 None => Piece::Conversation(&blocks[at]),
             },
         };
@@ -234,7 +242,7 @@ fn linked_notice(block: &Block, chain: &str) -> Option<String> {
     embeddable(&crate::links::notice_link(chain, link)?, chain)
 }
 
-fn remarked(block: &Block, chain: &str, stored: &Stored) -> Option<String> {
+pub(crate) fn remarked(block: &Block, chain: &str, stored: &Stored) -> Option<String> {
     let link = linked_notice(block, chain)?;
     let (_, seq) = crate::links::link_target(chain, stored, &link)?;
     (seq != 0).then_some(link)
@@ -245,12 +253,12 @@ fn names_a_canvas(name: &str) -> bool {
     extension == Some(canvas_files::EXTENSION)
 }
 
-fn spec_source(block: &Block) -> Option<&str> {
+fn fenced_picture(block: &Block) -> Option<(&str, &str)> {
     match block {
         Block::Code {
             lang: Some(lang),
             text,
-        } if json_render::is_spec_fence(lang) => Some(text),
+        } if fence_view::draws(lang) => Some((lang, text)),
         _ => None,
     }
 }

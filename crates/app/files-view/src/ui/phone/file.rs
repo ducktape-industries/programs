@@ -6,6 +6,7 @@ use view::design::space;
 
 use super::*;
 use crate::state::{Opened, name_of};
+use crate::ui::file::screen_key;
 use view::file_preview::Preview;
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
@@ -74,12 +75,11 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .open()
             .w_full()
             .into_any_element(),
-        (_, _, _, _, Some(spec), _) => div()
-            .p(space::BLOCK)
-            .child(crate::screens::draw(
-                view, &file.path, spec, &k.ladder, &k.theme, cx,
-            ))
-            .into_any_element(),
+        (_, _, _, _, Some(spec), _) => {
+            let screens = view.fences.screens();
+            let screen = screens.draw(&screen_key(&file.path), spec, &k.ladder, &k.theme, cx);
+            div().p(space::BLOCK).child(screen).into_any_element()
+        }
         (.., Some(record)) => div()
             .p(space::BLOCK)
             .child(crate::schemas::draw(
@@ -160,7 +160,21 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
         Some(doc) => {
             let links = crate::actions::links(&file.path, cx);
             let doc = view.labelled(doc);
-            markdown::phone::markdown("files-markdown", &doc, &links, &k.ladder, &k.theme)
+            let mut fence = (view.fences).in_document(
+                screen_key(&file.path),
+                "files-markdown",
+                &k.ladder,
+                &k.theme,
+                cx,
+            );
+            markdown::phone::markdown(
+                "files-markdown",
+                &doc,
+                &links,
+                &mut fence,
+                &k.ladder,
+                &k.theme,
+            )
         }
         None => data(text.to_owned(), k).into_any_element(),
     };

@@ -3,6 +3,7 @@
 //! The secondary modifier still opens a pane at once.
 use std::rc::Rc;
 
+use fence_view::Key;
 use futures::future::OptionFuture;
 use program::preview::{Preview, PreviewBody};
 use serde_json::json;
@@ -12,6 +13,7 @@ use view::methods::{Call, NamedQuery, Pressed};
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, FontWeight, Point, Stateful};
 
+use crate::fences::{code_keys, message_key};
 use crate::{Conversation, links, words};
 
 #[derive(Default)]
@@ -33,10 +35,12 @@ enum Shown {
     /// Its answer, or what the view knows of the link without one.
     Preview(Preview),
     /// A message of this chain's chat: the answer's title and caption over the message's blocks.
-    Message {
-        preview: Preview,
-        said: Vec<conversations_contract::Block>,
-    },
+    Message { preview: Preview, said: Said },
+}
+
+struct Said {
+    message_id: String,
+    blocks: Vec<conversations_contract::Block>,
 }
 
 impl Conversation {
@@ -179,10 +183,7 @@ async fn read(host: view::Host, link: ducklink::Link, lines: u64) -> Option<Prev
         .flatten()
 }
 
-async fn read_message(
-    host: view::Host,
-    source: (String, u64),
-) -> Option<Vec<conversations_contract::Block>> {
+async fn read_message(host: view::Host, source: (String, u64)) -> Option<Said> {
     let quoted = host
         .query(conversations_contract::ask::Quotes {
             sources: vec![(crate::place::resource(&source.0), source.1)],
@@ -191,8 +192,12 @@ async fn read_message(
         .await
         .ok()?;
     let (_, row) = quoted.items.into_iter().next()?;
-    let blocks = row?.blocks;
-    (!blocks.is_empty()).then_some(blocks)
+    let row = row?;
+    let said = Said {
+        message_id: row.message_id,
+        blocks: row.blocks,
+    };
+    (!said.blocks.is_empty()).then_some(said)
 }
 
 pub(crate) fn over(
@@ -295,7 +300,14 @@ fn card(
         .consumes_click();
     let body = match &peeking.shown {
         Shown::Preview(preview) => shown_body(chat, peeking, &preview.body, touch, theme, ladder),
-        Shown::Message { said, .. } => Some(said_body(said, chat, touch, cx, theme, ladder)),
+        Shown::Message { said, .. } => Some(said_body(
+            (&peeking.link, said),
+            chat,
+            touch,
+            cx,
+            theme,
+            ladder,
+        )),
         Shown::Reading => None,
     };
     let body = body.map(|body| div().min_h_0().overflow_hidden().child(body));
@@ -355,7 +367,7 @@ fn shown_body(
 }
 
 fn said_body(
-    said: &[conversations_contract::Block],
+    (link, said): (&str, &Said),
     chat: &Conversation,
     touch: bool,
     cx: &mut Context<Conversation>,
@@ -365,18 +377,24 @@ fn said_body(
     let unnamed = conversations_contract::view::Names::empty();
     let names = chat.names.ready().unwrap_or(&unnamed);
     let document = conversations_contract::document::read(
-        said,
+        &said.blocks,
         names,
         conversations_contract::document::Mentions::NameOnly,
     );
     let on_link: markdown::OnLink = Rc::new(cx.listener(|chat, link: &String, _, cx| {
         chat.press_link(link.clone(), cx);
     }));
+    let mut blocks = code_keys(&message_key(&said.message_id), &said.blocks).into_iter();
+    let mut fence = |drawn: &str, lang: &str, text: &str| {
+        let (block, place) = (blocks.next()?, format!("chat-peek-{link}-{drawn}"));
+        let (block, place) = (&*block, &*place);
+        (chat.fences).read(Key { block, place }, lang, text, ladder, theme, cx)
+    };
     let drawn = document.iter().enumerate().map(|(at, block)| {
         let key = format!("chat-peek-said-{at}");
         match touch {
-            true => markdown::phone::block(&key, block, &on_link, ladder, theme),
-            false => markdown::desktop::block(&key, block, theme, &on_link),
+            true => markdown::phone::block(&key, block, &on_link, &mut fence, ladder, theme),
+            false => markdown::desktop::block(&key, block, theme, &on_link, &mut fence),
         }
     });
     let blocks = div()

@@ -1,0 +1,23 @@
+[package]
+name = "fence-view"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+# A fenced code block drawn as the picture its language writes, the same in every view: a mermaid
+# diagram, or a json-render screen.
+[dependencies]
+view = { path = "../view" }
+# a block's code, where its picture does not stand
+markdown = { path = "../markdown" }
+# a `spec` or `json-render` block
+json-render = { path = "../json-render" }
+# a `mermaid` block: rusty-mermaid 0.2.0, vendored (crates/vendor/rusty-mermaid-*/README.ducktape.md),
+# parses and lays it out, and its colours and canvas commands are gpui's
+gpui.workspace = true
+rusty-mermaid-core = { path = "../../vendor/rusty-mermaid-core" }
+rusty-mermaid-diagrams = { path = "../../vendor/rusty-mermaid-diagrams" }
+
+[dev-dependencies]
+serde.workspace = true

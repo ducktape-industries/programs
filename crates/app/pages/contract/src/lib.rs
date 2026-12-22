@@ -68,7 +68,7 @@ pub enum Kind {
     Callout(String),
     /// A toggle: its summary is its text, its blocks are its children.
     Toggle { open: bool },
-    /// Code in a language.
+    /// Code in a language. `mermaid` draws as the diagram it writes, `spec` or `json-render` as its json-render screen, and any other as code.
     Code { lang: String },
     /// A thematic break.
     Divider,

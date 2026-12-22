@@ -1126,3 +1126,48 @@ fn a_reply_path_names_a_variant_in_snake_case_only() {
     assert_eq!(widget::at(&reply, "Jobs.items"), None);
     assert_eq!(widget::at(&reply, "jobs.items"), Some(&json!([1, 2])));
 }
+
+const PICTURED: &str = "**Plan**\n\n```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n";
+
+fn shows_the_notes_picture(cx: &mut TestAppContext) {
+    let flow = format!("chat-widget-{NOTES}-chat-widget-side-text-1");
+    cx.simulate_bounds(&format!("{flow}-room"), (0., 0.), (100_000., 400.));
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Start") && cx.has_text("End"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_click(&format!("{flow}-switch"));
+    cx.run_until_parked();
+    assert!(!cx.has_text("Start"), "its source: {:?}", cx.texts());
+}
+
+#[test]
+fn a_text_widgets_fence_draws_as_its_picture() {
+    let held = held(&[(JOB, JOBBED), (NOTES, PICTURED)]);
+    let (mut cx, _) = desk(rooms(&[("widget.side", JOB)]), held);
+    cx.host().measure_text();
+    cx.simulate_click("chat-room-widget");
+    cx.run_until_parked();
+    shows_the_notes_picture(&mut cx);
+}
+
+#[test]
+fn a_text_widgets_fence_draws_as_its_picture_on_a_phone() {
+    let held = held(&[(JOB, JOBBED), (NOTES, PICTURED)]);
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    serve(&cx, rooms(&[("widget.side", JOB)]), held);
+    cx.host().measure_text();
+    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    let _view = cx.open::<Chat>();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    seat(&mut cx);
+    cx.simulate_click("chat-rooms-channel-general");
+    cx.run_until_parked();
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    shows_the_notes_picture(&mut cx);
+}

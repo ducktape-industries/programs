@@ -1,6 +1,6 @@
-# rusty-mermaid-diagrams for Pages' mermaid blocks
+# rusty-mermaid-diagrams for fence-view's mermaid blocks
 
-Taken whole from crates.io, rusty-mermaid-diagrams 0.2.0 (MIT), with the delta below. pages-view
+Taken whole from crates.io, rusty-mermaid-diagrams 0.2.0 (MIT), with the delta below. fence-view
 takes it by path; the workspace's `[patch.crates-io]` points its rusty-mermaid-core, -graph and
 -dagre dependencies at the vendored copies beside it.
 
@@ -11,7 +11,7 @@ commit `.cargo_vcs_info.json` names.
 
 The published crate measures text through a caller's `TextMeasure` only in the dagre bridges and
 sequence layout; every other kind calls the inherent monospace guess
-`SimpleTextMeasure::measure_raw`, and the sequence fragment tag guesses `len * 8 + 12`. pages-view
+`SimpleTextMeasure::measure_raw`, and the sequence fragment tag guesses `len * 8 + 12`. fence-view
 measures with the faces the app host draws, so every measure goes through the caller's
 measurer. In each file below, `to_scene(x, theme)` keeps its signature and calls a new
 `to_scene_with(x, theme, measurer: &impl TextMeasure)` with `&SimpleTextMeasure::default()`;
@@ -91,6 +91,6 @@ several lines, a slash in a trapezoid's label. Not read, and so an error or read
 
 `Cargo.toml` is as published. On a bump, reapply the delta and grep `src` for
 `SimpleTextMeasure::measure_raw` and `len() as f64 *`: none may size text, and for `&input[1..]`:
-each must follow a check of the ASCII letter it steps over. pages-view's `diagrams/layout/tests.rs`
+each must follow a check of the ASCII letter it steps over. fence-view's `diagram/layout/tests.rs`
 fails if a bump loses the `&` reading, a Korean label, or the line an error names, or stops on any
 letter put in any place, a line written twice or a name written for another.

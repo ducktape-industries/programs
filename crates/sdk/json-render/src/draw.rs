@@ -10,8 +10,9 @@ use view::{Div, FontWeight, Stateful, Textarea, wire};
 
 use crate::catalog;
 use crate::expr::{self, Scope};
+use crate::settled::Settled;
 use crate::spec::{Element, Spec};
-use crate::surface::{Effect, Settled, Surface};
+use crate::surface::{Effect, Surface};
 
 /// What a hosting view lets a spec do beyond itself.
 #[derive(Clone, Default)]

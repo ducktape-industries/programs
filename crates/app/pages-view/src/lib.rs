@@ -5,10 +5,11 @@ mod block;
 mod blocks;
 mod byline;
 mod columns;
-mod diagrams;
 mod discussion;
 mod doc;
 mod edit;
+#[cfg(test)]
+mod fence_tests;
 mod filed;
 mod find;
 mod history;
@@ -206,7 +207,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages_contract::PageId, u64), bool>,
     #[serde(skip)]
-    pub(crate) diagrams: crate::diagrams::Diagrams,
+    pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
     pub(crate) find: Option<find::PageFind>,
     #[serde(skip)]
@@ -279,7 +280,7 @@ impl Default for Pages {
             showing: None,
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
-            diagrams: Default::default(),
+            fences: Default::default(),
             find: None,
             host_draws_found: false,
             host_frames_hear: false,
@@ -339,7 +340,6 @@ impl Render for Pages {
         self.touch = window.touch();
         self.settle_since();
         self.settle_pictures(cx);
-        self.settle_diagrams(cx);
         self.settle_showing(cx);
         self.settle_labels(cx);
         for command in std::mem::take(&mut self.pending) {

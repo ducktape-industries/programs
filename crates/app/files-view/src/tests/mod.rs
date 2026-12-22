@@ -280,6 +280,31 @@ pub(crate) const GREETER: &str = r#"{"root":"card","elements":{
     "go":{"type":"Button","props":{"label":"Wave"},"on":{"press":{"action":"setState","params":{"statePath":"/said","value":"hi"}}}}
 },"state":{"said":"nothing"}}"#;
 
+pub(crate) const FLOW: &str = "flowchart LR\n  A[Start] --> B[End]";
+
+pub(crate) fn with_pictures() -> Network {
+    let net = seeded();
+    let document = format!("# Plan\n\n```mermaid\n{FLOW}\n```\n\n```spec\n{GREETER}\n```\n");
+    let written = put(&net, "/home/dev/plan.md", document.as_bytes());
+    commit(&net, net.me(), "A plan", vec![written]);
+    net
+}
+
+pub(crate) fn shows_the_plans_pictures(cx: &mut TestAppContext) {
+    let flow = "files-screen-/home/dev/plan.md-files-markdown-1";
+    cx.simulate_bounds(&format!("{flow}-room"), (0., 0.), (100_000., 400.));
+    cx.run_until_parked();
+    for shown in ["Start", "End", "Greeter", "Said: nothing"] {
+        assert!(cx.has_text(shown), "{shown}: {:?}", cx.texts());
+    }
+    cx.simulate_click("files-screen-/home/dev/plan.md-2-go");
+    cx.simulate_click(&format!("{flow}-switch"));
+    cx.run_until_parked();
+    assert!(cx.has_text("Said: hi"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Start"));
+    assert!(shows(cx, "A[Start]"), "its source: {:?}", cx.texts());
+}
+
 // A json-render spec whose button asks to send an op to a program the network does not run.
 pub(crate) const PINGER: &str = r#"{"root":"card","elements":{
     "card":{"type":"Card","props":{"title":"Pinger"},"children":["send"]},

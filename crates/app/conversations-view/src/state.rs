@@ -68,7 +68,7 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) peek: crate::peek::Peek,
     #[serde(skip)]
-    pub(crate) specs: crate::specs::Specs,
+    pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
     pub(crate) proposals: crate::proposals::Proposals,
     pub(crate) session: Session,

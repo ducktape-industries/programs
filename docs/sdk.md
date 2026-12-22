@@ -15,6 +15,10 @@ than writing it twice.
 - **Code.** A fenced block draws with `desktop::code` or `phone::code_box`, a panel that scrolls
   sideways around one rich text naming the fence's language; the host colours it (wire level 44)
   and a host below 44 draws it plain monospace. Inline code is a `Code` mark the host draws.
+- **Diagrams and screens.** A fenced block whose language is `mermaid`, `spec` or `json-render` draws
+  as the picture it writes, through [`crates/sdk/fence-view`](../crates/sdk/fence-view/README.md):
+  the one place that says which languages draw, and what every view's `fence` argument to
+  `markdown` comes from (`Fences::in_document`). `markdown::as_code` leaves every fence its code.
 - **Tables and headings.** `Block::Table(rows)` (the header row first) and `Block::Heading(level,
   text)` draw through `desktop::block` / `phone::block`, one block at a time, for a view that keeps
   blocks of its own. conversations-view reads its tables (`| … |` lines under a `|---|` row) and

@@ -100,20 +100,51 @@ pub(crate) const SCHEMA_OID: &str = "5c4e3a5c4e3a5c4e3a5c4e3a5c4e3a5c4e3a5c4e";
 pub(crate) const SCHEMA_PATH: &[u8] = b"crates/protocols/messaging/versions/001.schema";
 const MESSAGING_001: &str = include_str!("../../../protocols/messaging/versions/001.schema");
 
-fn schema_blob() -> Reply {
+const PICTURED: &str = "# Plan\n\n```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n\n```spec\n{\"root\":\"line\",\"elements\":{\"line\":{\"type\":\"Text\",\"props\":{\"text\":\"Greeter\"}}}}\n```\n";
+
+fn text_blob(oid: &str, text: &str) -> Reply {
     Reply::Blob {
         height: 1,
         blob: forge::BlobView {
-            oid: SCHEMA_OID.to_owned(),
-            size: MESSAGING_001.len() as u64,
+            oid: oid.to_owned(),
+            size: text.len() as u64,
             content: forge::Content::Text,
             range: forge::ByteRange {
                 offset: 0,
-                len: MESSAGING_001.len() as u64,
+                len: text.len() as u64,
             },
-            bytes: MESSAGING_001.as_bytes().to_vec(),
+            bytes: text.as_bytes().to_vec(),
         },
     }
+}
+
+fn pictured_change() -> Reply {
+    let mut answered = reply("change");
+    if let Reply::Change { change, .. } = &mut answered {
+        change.body = PICTURED.into();
+    }
+    answered
+}
+
+pub(crate) fn shows_the_documents_pictures(cx: &mut TestAppContext, document: &str) {
+    let flow = format!("{document}-1");
+    cx.simulate_bounds(&format!("{flow}-room"), (0., 0.), (100_000., 400.));
+    cx.run_until_parked();
+    for shown in ["Start", "End", "Greeter"] {
+        assert!(cx.has_text(shown), "{shown}: {:?}", cx.texts());
+    }
+    cx.simulate_click(&format!("{flow}-switch"));
+    cx.run_until_parked();
+    assert!(!cx.has_text("Start"), "its source: {:?}", cx.texts());
+}
+
+pub(crate) fn readme_oid(cx: &TestAppContext) -> String {
+    let asked = cx.host().requests::<Ask>().into_iter();
+    let mut blobs = asked.filter_map(|query| match query {
+        Query::Blob { oid, .. } => Some(oid),
+        _ => None,
+    });
+    blobs.next_back().expect("the README was read")
 }
 
 fn change_fixture(mode: &str) -> &'static str {
@@ -156,9 +187,10 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Tree { .. } => reply("tree-directory"),
         Query::Blob { oid, .. } => match oid.as_str() {
             screen_tests::RUST_OID => screen_tests::rust_blob(),
-            SCHEMA_OID => schema_blob(),
+            SCHEMA_OID => text_blob(SCHEMA_OID, MESSAGING_001),
             "95d586e774a04676a07a142f0e2f97a4f32562cb" => reply("blob-binary"),
             "b90a09e55e43808905fe881245853c1b35b3fb82" => reply("blob-oversize"),
+            oid if mode == "pictured" => text_blob(oid, PICTURED),
             _ => reply("blob"),
         },
         Query::Log {
@@ -183,6 +215,10 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Changes { .. } if mode == "many-changes" => many_changes(),
         Query::Changes { .. } if mode == "empty" => reply("changes-empty"),
         Query::Changes { .. } => reply("changes"),
+        Query::Change {
+            page: PageRequest { after: None, .. },
+            ..
+        } if mode == "pictured" => pictured_change(),
         Query::Change {
             page: PageRequest { after: None, .. },
             ..
@@ -434,6 +470,7 @@ pub(crate) fn listed(accounts: &[u64]) -> Option<Ownership> {
 }
 
 pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
+    cx.host().measure_text();
     cx.host()
         .handle::<Ask>(move |query| Ok(answer(&query, mode)));
     cx.host()
@@ -1327,6 +1364,19 @@ fn a_filter_field_is_named_apart_from_its_hint() {
         };
         assert_eq!((options.label.as_str(), placeholder.as_str()), (name, hint));
     }
+}
+
+#[test]
+fn a_readme_and_a_change_draw_their_fences_as_their_pictures() {
+    let (mut cx, _) = opened("pictured");
+    let oid = readme_oid(&cx);
+    let readme = format!("forge-blob-{oid}-forge-readme-body");
+    shows_the_documents_pictures(&mut cx, &readme);
+    cx.simulate_click("forge-tab-changes");
+    cx.run_until_parked();
+    cx.simulate_click("forge-change-1");
+    cx.run_until_parked();
+    shows_the_documents_pictures(&mut cx, "project#1-body-forge-change-body-text");
 }
 
 #[test]

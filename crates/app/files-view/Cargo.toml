@@ -24,8 +24,9 @@ identity-contract = { path = "../../system/identity/contract" }
 ducklink = { path = "../../sdk/ducklink" }
 # a `.md` file read, drawn and its links followed as forge-view does a repository's
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
-# a `.spec.json` file drawn as the screen it describes
-json-render = { path = "../../sdk/json-render" }
+# a `.spec.json` file drawn as the screen it describes, and a document's fenced blocks as the
+# pictures they write
+fence-view = { path = "../../sdk/fence-view" }
 # a `.schema` record drawn as its shapes, as forge-view draws one
 schema-view = { path = "../../sdk/schema-view" }
 # sealed folders: this device's MLS member; the folder's group, keys, envelopes and index

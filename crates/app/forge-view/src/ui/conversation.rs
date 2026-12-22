@@ -37,6 +37,13 @@ pub(crate) fn render(
                     &forge.labelled(&markdown::parse(&change.body)),
                     theme,
                     &crate::markdown::links(Vec::new(), cx),
+                    &mut forge.fences_of_the_change(
+                        "body",
+                        "forge-change-body-text",
+                        ladder,
+                        theme,
+                        cx,
+                    ),
                 )),
         );
     }
@@ -102,11 +109,14 @@ fn review_card(
         .gap(design::space::XS)
         .child(head);
     if !review.draft.body.trim().is_empty() {
+        let part = format!("review-{}", review.id);
+        let drawn_as = format!("forge-review-body-{}", review.id);
         card = card.child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
-            &format!("forge-review-body-{}", review.id),
+            &drawn_as,
             &forge.labelled(&markdown::parse(&review.draft.body)),
             theme,
             &crate::markdown::links(Vec::new(), cx),
+            &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
         )));
     }
     for comment in &review.draft.comments {
@@ -216,6 +226,8 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                 }
                 let author = forge.principal_name(&message.author);
                 let picture = forge.picture(&message.author, cx);
+                let part = format!("message-{}", message.message_id);
+                let drawn_as = format!("forge-message-body-{}", message.message_id);
                 column = column.child(
                     div()
                         .id(id(format!("forge-message-{}", message.message_id)))
@@ -231,10 +243,11 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                             theme,
                         ))
                         .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
-                            &format!("forge-message-body-{}", message.message_id),
+                            &drawn_as,
                             &forge.labelled(&forge.said(message)),
                             theme,
                             &crate::markdown::links(Vec::new(), cx),
+                            &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
                         ))),
                 );
             }

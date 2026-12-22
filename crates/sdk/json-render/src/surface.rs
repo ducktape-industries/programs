@@ -5,79 +5,144 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
-use view::TextField;
+use view::design::Ladder;
+use view::prelude::*;
+use view::{Host, TextField};
 
 use crate::catalog::{OP_ACTION, follow_ups};
 use crate::checks;
-use crate::draw::OpRequest;
+use crate::draw::{OpRequest, render};
 use crate::expr::{self, Scope};
 use crate::pointer::{self, Write};
+use crate::send::sending;
+use crate::settled::{self, Mark, Settled, SettledOps, mark};
 use crate::spec::{Hydrator, Spec};
 
 /// One drawn spec's kept state, a handle: a clone is the same surface.
 #[derive(Clone, Default)]
 pub struct Surface(Rc<RefCell<Kept>>);
 
-/// The surfaces a view draws, by the key it gives each; a clone holds the same ones.
+/// The surfaces a view draws, by the key it gives each, and where this device keeps what their
+/// reader settled on them; a clone holds the same ones.
 #[derive(Clone, Default)]
-pub struct Surfaces(Rc<RefCell<HashMap<String, Surface>>>);
+pub struct Surfaces(Rc<RefCell<Drawn>>);
 
-impl Surfaces {
-    pub fn get(&self, key: &str) -> Surface {
-        self.0
-            .borrow_mut()
-            .entry(key.to_owned())
-            .or_default()
-            .clone()
+#[derive(Default)]
+struct Drawn {
+    surfaces: BTreeMap<String, Surface>,
+    settled: SettledOps,
+    kept_at: Option<String>,
+    kept_is_read: bool,
+}
+
+impl Drawn {
+    fn surface(&mut self, key: &str) -> &Surface {
+        let settled = &self.settled;
+        self.surfaces.entry(key.to_owned()).or_insert_with(|| {
+            let kept = Kept {
+                screen: key.to_owned(),
+                settled: settled.clone(),
+                ..Kept::default()
+            };
+            Surface(Rc::new(RefCell::new(kept)))
+        })
     }
 
-    pub fn revision_under(&self, prefix: &str) -> u64 {
-        self.0
-            .borrow()
-            .iter()
-            .filter(|(key, _)| key.starts_with(prefix))
-            .map(|(_, surface)| surface.revision())
-            .sum()
-    }
-
-    /// Each surface's ops sent or cancelled, by the surface's key, those with any.
-    pub fn settled(&self) -> BTreeMap<String, BTreeMap<String, Settled>> {
-        self.0
-            .borrow()
-            .iter()
-            .map(|(key, surface)| (key.clone(), surface.settled_kept()))
-            .filter(|(_, settled)| !settled.is_empty())
-            .collect()
-    }
-
-    pub fn keep(&self, kept: KeptSettled) {
-        for (key, settled) in kept {
-            let settled = settled.into_iter().map(|(asked, approved)| {
-                let settled = match approved {
-                    true => Settled::Approved,
-                    false => Settled::Cancelled,
-                };
-                (asked, settled)
-            });
-            self.get(&key).keep_settled(settled);
+    fn start_over(&mut self, kept_at: Option<String>) {
+        let drawn = std::mem::take(self);
+        self.kept_at = kept_at;
+        for (key, before) in &drawn.surfaces {
+            let surface = self.surface(key);
+            surface.0.borrow_mut().revision = before.revision() + 1;
         }
-    }
-
-    pub fn kept(&self) -> KeptSettled {
-        let surfaces = self.settled().into_iter();
-        surfaces
-            .map(|(key, settled)| {
-                let approved = settled
-                    .into_iter()
-                    .map(|(asked, settled)| (asked, settled == Settled::Approved));
-                (key, approved.collect())
-            })
-            .collect()
     }
 }
 
-/// Each surface's ops sent (true) or cancelled (false), by the surface's key, as a host keeps them.
-pub type KeptSettled = BTreeMap<String, BTreeMap<String, bool>>;
+impl Surfaces {
+    pub fn get(&self, key: &str) -> Surface {
+        self.0.borrow_mut().surface(key).clone()
+    }
+
+    pub fn revision_under(&self, prefix: &str) -> u64 {
+        let drawn = self.0.borrow();
+        let from = drawn.surfaces.range(prefix.to_owned()..);
+        let under = from.take_while(|(key, _)| key.starts_with(prefix));
+        under.map(|(_, surface)| surface.revision()).sum()
+    }
+
+    pub fn unread(&self, key: &str, source: &str) -> Option<String> {
+        let spec = self.get(key).hydrate(source);
+        let root = spec.root.as_ref();
+        let stands = root.is_some_and(|root| spec.elements.contains_key(root));
+        if spec.complete & stands {
+            return None;
+        }
+        let issues = json_render_spec::check(source).into_iter();
+        let why = issues.map(|issue| issue.message).next();
+        Some(why.unwrap_or_else(|| "it names no root".to_owned()))
+    }
+
+    pub fn draw<V: View>(
+        &self,
+        key: &str,
+        source: &str,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<V>,
+    ) -> AnyElement {
+        let hooks = sending(self, key, cx);
+        render(&self.get(key), key, source, ladder, theme, &hooks, cx)
+    }
+
+    pub fn keep_at<V: View>(&self, key: Option<String>, cx: &mut Context<V>) {
+        if self.0.borrow().kept_at == key {
+            return;
+        }
+        self.0.borrow_mut().start_over(key.clone());
+        let Some(key) = key else {
+            return;
+        };
+        let kept = settled::read(&cx.host(), &key);
+        let surfaces = self.clone();
+        cx.land(kept, move |_, kept, cx| {
+            if surfaces.0.borrow().kept_at.as_ref() != Some(&key) {
+                return;
+            }
+            match kept {
+                Ok(kept) => {
+                    surfaces.take(kept, &cx.host());
+                    cx.notify();
+                }
+                Err(refusal) => cx.log_refused("the settled spec ops", &refusal),
+            }
+        })
+        .detach();
+    }
+
+    fn take(&self, kept: BTreeMap<Mark, Settled>, host: &Host) {
+        let mut drawn = self.0.borrow_mut();
+        drawn.kept_is_read = true;
+        let settled_since = !drawn.settled.borrow().is_empty();
+        for (mark, settled) in kept {
+            drawn.settled.borrow_mut().entry(mark).or_insert(settled);
+        }
+        for surface in drawn.surfaces.values() {
+            surface.0.borrow_mut().revision += 1;
+        }
+        drop(drawn);
+        if settled_since {
+            self.save(host);
+        }
+    }
+
+    pub(crate) fn save(&self, host: &Host) {
+        let drawn = self.0.borrow();
+        let at = drawn.kept_at.as_ref().filter(|_| drawn.kept_is_read);
+        if let Some(key) = at {
+            settled::keep(host, key, &drawn.settled);
+        }
+    }
+}
 
 /// A change an event makes before its actions run.
 #[derive(Clone, Debug, PartialEq)]
@@ -94,17 +159,6 @@ pub enum Effect {
     Touch(String),
 }
 
-/// What became of an op held for approval, shown in place of the press that asked for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Settled {
-    /// approved, and the host is sending it
-    Sending,
-    /// approved and sent
-    Approved,
-    /// the reader cancelled or rejected it
-    Cancelled,
-}
-
 /// An action held for the reader's approval: what the card says, the op it sends exactly as
 /// shown, and the actions it lets run.
 #[derive(Clone, Debug, PartialEq)]
@@ -119,6 +173,7 @@ pub struct Pending {
 
 #[derive(Default)]
 struct Kept {
+    screen: String,
     hydrator: Hydrator,
     spec: Rc<Spec>,
     state: Value,
@@ -128,15 +183,11 @@ struct Kept {
     open: BTreeSet<String>,
     touched: BTreeSet<String>,
     pending: Option<Pending>,
-    settled: BTreeMap<String, Settled>,
-    following: BTreeMap<String, (Value, Scope)>,
+    settled: SettledOps,
+    following: BTreeMap<Mark, (Value, Scope)>,
     notice: Option<String>,
     minted: u64,
     revision: u64,
-}
-
-fn sends(op: &OpRequest) -> String {
-    format!("{} {}", op.program, op.op)
 }
 
 fn fill_missing(state: &mut Value, seed: &Value) {
@@ -157,6 +208,14 @@ fn fill_missing(state: &mut Value, seed: &Value) {
 }
 
 impl Kept {
+    fn mark(&self, op: &OpRequest) -> Mark {
+        mark(&self.screen, &format!("{} {}", op.program, op.op))
+    }
+
+    fn settle(&self, asked: Mark, settled: Settled) {
+        self.settled.borrow_mut().insert(asked, settled);
+    }
+
     fn mint(&mut self, value: &Value) -> Value {
         match value {
             Value::String(text) if text == "$id" => {
@@ -264,7 +323,7 @@ impl Kept {
         op
     }
 
-    fn asks(&self, binding: &Value, scope: &Scope) -> Option<String> {
+    fn asks(&self, binding: &Value, scope: &Scope) -> Option<Mark> {
         let action = binding.get("action").and_then(Value::as_str)?;
         if action != OP_ACTION {
             return None;
@@ -274,10 +333,10 @@ impl Kept {
             program: params.get("program").map(expr::to_text).unwrap_or_default(),
             op: params.get("op").cloned().unwrap_or(Value::Null),
         };
-        Some(sends(&op))
+        Some(self.mark(&op))
     }
 
-    fn asked(&self, bindings: &[Value], scope: &Scope) -> Option<String> {
+    fn asked(&self, bindings: &[Value], scope: &Scope) -> Option<Mark> {
         bindings
             .iter()
             .find_map(|binding| self.asks(binding, scope))
@@ -518,9 +577,10 @@ impl Surface {
         };
         let mut ops: Vec<OpRequest> = match pending.sends {
             Some(shown) => {
-                kept.settled.insert(sends(&shown), Settled::Sending);
+                let asked = kept.mark(&shown);
+                kept.settle(asked, Settled::Sending);
                 let follows = (first.clone(), pending.scope.clone());
-                kept.following.insert(sends(&shown), follows);
+                kept.following.insert(asked, follows);
                 vec![shown]
             }
             None => kept.perform(first, &pending.scope).into_iter().collect(),
@@ -534,7 +594,7 @@ impl Surface {
     pub fn cancel(&self) {
         let mut kept = self.0.borrow_mut();
         if let Some(op) = kept.pending.take().and_then(|pending| pending.sends) {
-            kept.settled.insert(sends(&op), Settled::Cancelled);
+            kept.settle(kept.mark(&op), Settled::Cancelled);
         }
         kept.revision += 1;
     }
@@ -548,10 +608,10 @@ impl Surface {
             .pending
             .as_ref()
             .and_then(|pending| pending.sends.as_ref());
-        if held.map(sends).as_ref() == Some(&asks) {
+        if held.map(|op| kept.mark(op)) == Some(asks) {
             kept.pending = None;
         }
-        kept.settled.insert(asks, Settled::Cancelled);
+        kept.settle(asks, Settled::Cancelled);
         kept.revision += 1;
     }
 
@@ -562,10 +622,10 @@ impl Surface {
     /// Whether the host sent the approved `op`: sent, it settles as approved; not, it is offered again.
     pub fn sent(&self, op: &OpRequest, sent: bool) {
         let mut kept = self.0.borrow_mut();
-        let asked = sends(op);
+        let asked = kept.mark(op);
         match sent {
-            true => kept.settled.insert(asked.clone(), Settled::Approved),
-            false => kept.settled.remove(&asked),
+            true => kept.settled.borrow_mut().insert(asked, Settled::Approved),
+            false => kept.settled.borrow_mut().remove(&asked),
         };
         if let Some((binding, scope)) = kept.following.remove(&asked) {
             let outcome = match sent {
@@ -585,27 +645,8 @@ impl Surface {
         let kept = self.0.borrow();
         bindings.iter().find_map(|binding| {
             let asks = kept.asks(binding, scope)?;
-            kept.settled.get(&asks).copied()
+            kept.settled.borrow().get(&asks).copied()
         })
-    }
-
-    /// The ops sent or cancelled here, by what each sends, for a host to keep.
-    pub fn settled_kept(&self) -> BTreeMap<String, Settled> {
-        let kept = self.0.borrow();
-        let settled = kept.settled.iter();
-        settled
-            .filter(|(_, settled)| **settled != Settled::Sending)
-            .map(|(asked, settled)| (asked.clone(), *settled))
-            .collect()
-    }
-
-    /// Settles ops as a host kept them, leaving any settled here since.
-    pub fn keep_settled(&self, settled: impl IntoIterator<Item = (String, Settled)>) {
-        let mut kept = self.0.borrow_mut();
-        for (asked, settled) in settled {
-            kept.settled.entry(asked).or_insert(settled);
-        }
-        kept.revision += 1;
     }
 
     pub fn open_by_default(&self, id: &str, default_open: bool) -> bool {

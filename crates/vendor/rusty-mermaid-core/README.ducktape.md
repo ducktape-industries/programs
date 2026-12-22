@@ -1,4 +1,4 @@
-# rusty-mermaid-core for Pages' mermaid blocks
+# rusty-mermaid-core for fence-view's mermaid blocks
 
 Taken whole from crates.io, rusty-mermaid-core 0.2.0 (MIT), with the delta below. The workspace's
 `[patch.crates-io]` names this path, so rusty-mermaid-diagrams' dependency on it resolves here.
@@ -9,7 +9,7 @@ Published sources retained. The published crate has no license file, so `LICENSE
 commit `.cargo_vcs_info.json` names.
 
 The published crate measures unstripped text only through the inherent
-`SimpleTextMeasure::measure_raw`, a monospace guess. pages-view measures text with the faces
+`SimpleTextMeasure::measure_raw`, a monospace guess. fence-view measures text with the faces
 the app host draws (`text.measure`), so raw measuring goes through the `TextMeasure` trait:
 
 - `src/text.rs`: `TextMeasure` gains `fn measure_raw(&self, text, style) -> TextSize`; the

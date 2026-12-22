@@ -363,3 +363,13 @@ fn a_files_actions_sheet_saves_it_and_closes() {
     assert_eq!(*saved.borrow(), ["dot.png"]);
     assert!(cx.find("files/actions-sheet").is_none(), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_markdown_files_fences_draw_as_their_pictures() {
+    let net = with_pictures();
+    let mut cx = phone(&net);
+    cx.host().measure_text();
+    tap(&mut cx, "files/place/home");
+    tap(&mut cx, "files/entry/plan.md");
+    shows_the_plans_pictures(&mut cx);
+}

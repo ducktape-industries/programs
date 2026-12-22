@@ -8,6 +8,8 @@ use files_contract::BlobId;
 use crate::state::{Opened, Route, parent_of};
 use crate::{Files, queries};
 
+const SETTLED: &str = "screens-settled";
+
 impl Files {
     pub(crate) fn read_page(&mut self, cx: &mut Context<Self>) {
         self.read(false, cx);
@@ -165,8 +167,8 @@ impl Files {
         *self.folder = Loadable::Idle;
         *self.file = Loadable::Idle;
         self.reader.account = session.account;
-        self.screens = Default::default();
-        self.load_screens(cx);
+        let kept = (self.reader.account).map(|account| format!("reader/{account}/{SETTLED}"));
+        self.fences.screens().keep_at(kept, cx);
         *self.reader.name = Loadable::Idle;
         self.show_sheet(None, cx);
         self.note = None;

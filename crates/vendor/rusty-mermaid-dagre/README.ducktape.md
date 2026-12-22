@@ -1,4 +1,4 @@
-# rusty-mermaid-dagre for Pages' mermaid blocks
+# rusty-mermaid-dagre for fence-view's mermaid blocks
 
 Taken whole from crates.io, rusty-mermaid-dagre 0.2.0 (MIT), with no delta. The workspace's
 `[patch.crates-io]` names this path, so the vendored rusty-mermaid crates resolve it here.

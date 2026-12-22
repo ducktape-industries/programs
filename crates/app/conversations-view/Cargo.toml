@@ -46,8 +46,8 @@ ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser
 markdown = { path = "../../sdk/markdown" }
-# a `spec` or `json-render` block drawn natively as it streams
-json-render = { path = "../../sdk/json-render" }
+# a `mermaid`, `spec` or `json-render` block drawn as the picture it writes
+fence-view = { path = "../../sdk/fence-view" }
 borsh.workspace = true
 borsh-json = { path = "../../lib/borsh-json" }
 programs-contract = { path = "../../system/programs/contract" }

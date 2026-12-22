@@ -2055,3 +2055,14 @@ fn a_screens_op_is_sent_as_the_reader_once_approved() {
     assert!(!cx.has_text("This view sends no ops."));
     assert!(cx.has_text("Reject"), "the op is offered again");
 }
+
+#[test]
+fn a_markdown_files_fences_draw_as_their_pictures() {
+    let net = with_pictures();
+    let mut cx = desktop(&net);
+    cx.host().measure_text();
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/plan.md");
+    cx.run_until_parked();
+    shows_the_plans_pictures(&mut cx);
+}

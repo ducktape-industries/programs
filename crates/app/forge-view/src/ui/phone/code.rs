@@ -284,6 +284,7 @@ fn body(
                     "forge-blob-doc",
                     &blocks,
                     &links,
+                    &mut forge.fences_of_the_blob(oid, "forge-blob-doc", ladder, theme, cx),
                     ladder,
                     theme,
                 ))

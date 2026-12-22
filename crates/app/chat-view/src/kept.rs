@@ -13,6 +13,7 @@ use crate::threads_open::ThreadsOpen;
 const PROGRAM: &str = "chat";
 const CLOSED: &str = "closed/";
 const OPENED: &str = "opened";
+const SETTLED: &str = "settled";
 // what this device kept before settings followed the account: offered once as first values
 const FOLDED: &str = "folded";
 // the room list's own folders and order, cut from names and kept per device before the workspace
@@ -99,6 +100,8 @@ impl Chat {
             Err(refusal) => cx.log_refused("the fold setting", &refusal),
         })
         .detach();
+        let settled = format!("{reads}/{SETTLED}");
+        self.fences.screens().keep_at(Some(settled), cx);
         self.load_opened(cx);
         self.follow_reads(cx);
     }

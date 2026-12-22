@@ -1,8 +1,9 @@
-//! A document's links: a pressed one calls the caller's `OnLink` with its raw destination, and
-//! the SDK's `markdown::links::target` resolves it, the web through the host or a file of the
-//! repository relative to the document's folder.
+//! A document's links, resolved by the SDK's `markdown::links::target` to the web through the host or
+//! a file of the repository relative to the document's folder; and its fenced blocks' pictures
+//! (`fence_view`), kept by the blob or the change that holds it.
 use std::rc::Rc;
 
+use view::design::Ladder;
 use view::prelude::*;
 
 use crate::Forge;
@@ -13,4 +14,31 @@ pub(crate) use markdown::links::{Target, target};
 // (the root for a change's body).
 pub(crate) fn links(dir: Vec<u8>, cx: &mut Context<Forge>) -> OnLink {
     Rc::new(cx.listener(move |forge, dest: &String, _, cx| forge.follow_link(&dir, dest, cx)))
+}
+
+impl Forge {
+    pub(crate) fn fences_of_the_blob(
+        &self,
+        oid: &str,
+        drawn_as: &str,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Forge>,
+    ) -> impl FnMut(&str, &str, &str) -> Option<AnyElement> {
+        let blob = format!("forge-blob-{oid}");
+        self.fences.in_document(blob, drawn_as, ladder, theme, cx)
+    }
+
+    pub(crate) fn fences_of_the_change(
+        &self,
+        part: &str,
+        drawn_as: &str,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Forge>,
+    ) -> impl FnMut(&str, &str, &str) -> Option<AnyElement> {
+        let change = self.open_change_key().unwrap_or_default();
+        let part = format!("{change}-{part}");
+        self.fences.in_document(part, drawn_as, ladder, theme, cx)
+    }
 }

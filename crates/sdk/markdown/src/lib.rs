@@ -83,6 +83,14 @@ pub const NESTED_LIST_STEP: view::Rems = design::space::LG;
 // What a pressed link does, given its raw destination.
 pub type OnLink = Rc<dyn Fn(&String, &mut Window, &mut App)>;
 
+/// The caller's own drawing of a fenced block, given its element key, its language and its text; with
+/// none, the block draws as its code.
+pub type DrawFence<'a> = dyn FnMut(&str, &str, &str) -> Option<AnyElement> + 'a;
+
+pub fn as_code(_: &str, _: &str, _: &str) -> Option<AnyElement> {
+    None
+}
+
 // An element id from its name, so a test or the host finds it by what it says.
 fn id(text: impl Into<String>) -> ElementId {
     ElementId::Name(text.into().into())

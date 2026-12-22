@@ -118,8 +118,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   main row at the foot, the loaded roots' replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens; the revision of the accessories it draws beside messages
   (0 offers none). An embedder's frame carries these as bytes. A field appended here changes no
-  input of the app host's: its render tests draw frames of their own, kept in app under
-  `crates/host/src/render/tests/trees/` (`pages-comments-open` holds these), which an app change
+  input of the app host's: its render tests draw frames of their own, kept in
+  app `crates/host/src/render/tests/trees/` (`pages-comments-open` holds these), which an app change
   replaces when the host's tests need a newer frame.
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
   `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
@@ -233,6 +233,18 @@ window and drafts: one waiting for the network does not hold up any other.
 On desktop a single picture and a gallery share the same modal. Pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses. A phone opens the selection in its device viewer instead.
 
 A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands its pictures and videos alike to the device viewer. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
+
+## Fenced blocks that draw
+
+A message's `mermaid` block draws as its diagram and a `spec` or `json-render` block as its screen
+(`crates/sdk/fence-view`), in its room, its thread, the page or task it is said on and a message's
+peek alike; any other block, and one whose source does not read, stands as its code with its copy
+button. A block is named by its message and its place in it, `chat-message-<id>-block-<n>`, wherever
+the message is drawn (`fences.rs`), a quote of it too: an op a reader settled on its screen in one
+place is settled in all of them, and stays on this device as a mark, never its words, under
+`reader/<signer>/settled/marks`. A
+diagram's zoom and source switch belong to each drawing (`Whose::fence_at`), since a room, its
+thread, a quote and a peek are each as wide as their own column.
 
 ## Debug mode
 

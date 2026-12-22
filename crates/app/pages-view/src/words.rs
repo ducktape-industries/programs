@@ -149,9 +149,4 @@ pub(crate) fn on_blocks(n: usize) -> String {
 pub(crate) const DISCUSSION: &str = "Discussion";
 pub(crate) const RESIZE_SIDE: &str = "Resize the side panel";
 pub(crate) const RESIZE_COMMENTS: &str = "Resize the comments";
-pub(crate) const SHOW_SOURCE: &str = "Show source";
-pub(crate) const SHOW_DIAGRAM: &str = "Show diagram";
-pub(crate) const DIAGRAM_FAILED: &str = "This diagram could not be drawn";
-pub(crate) const ZOOM_IN: &str = "Zoom in";
-pub(crate) const ZOOM_OUT: &str = "Zoom out";
 pub(crate) const FIND_IN_PAGE: &str = "Find in page";

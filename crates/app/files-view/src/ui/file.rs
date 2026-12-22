@@ -11,6 +11,10 @@ const ZOOM_MIN: f32 = 0.25;
 const ZOOM_MAX: f32 = 4.;
 const VIDEO_H: Pixels = px(240.);
 
+pub(super) fn screen_key(path: &str) -> String {
+    format!("files-screen-{path}")
+}
+
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     div()
         .id("files-file")
@@ -120,7 +124,8 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
             .child(words::cut(file.size()))
     });
     if let Some(spec) = view.drawn_screen(file) {
-        let screen = crate::screens::draw(view, &file.path, spec, &k.ladder, &k.theme, cx);
+        let screens = view.fences.screens();
+        let screen = screens.draw(&screen_key(&file.path), spec, &k.ladder, &k.theme, cx);
         return body.children(cut).child(screen).into_any_element();
     }
     if let Some(record) = view.drawn_schema(file) {
@@ -153,6 +158,13 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
                 &view.labelled(doc),
                 &k.theme,
                 &links,
+                &mut (view.fences).in_document(
+                    screen_key(&file.path),
+                    "files-markdown",
+                    &k.ladder,
+                    &k.theme,
+                    cx,
+                ),
             ))
             .into_any_element();
     }

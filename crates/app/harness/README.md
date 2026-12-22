@@ -63,8 +63,8 @@ the agent and places it under the text as a conversations attachment named by it
 segment; a path that holds no file refuses the post.
 
 `post` refuses a message whose spec block does not read. A fenced block whose language is one of
-`json_render_spec::FENCES` holds a json-render spec, which the conversations view draws as a
-screen in its place. Harness reads each such block with `json_render_spec::check`, the reading and
+`json_render_spec::FENCES` holds a json-render spec, which every view that draws fenced blocks
+(`crates/sdk/fence-view`) draws as a screen in its place, as it draws a `mermaid` block's diagram. Harness reads each such block with `json_render_spec::check`, the reading and
 the catalog the view draws by, and a block that does not read whole, or names what the catalog
 lacks, refuses the post, naming each issue. The description of `text` names the catalog's
 components from `CATALOG`, so an agent learns what a spec may hold where it writes one.

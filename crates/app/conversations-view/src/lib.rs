@@ -12,6 +12,7 @@ mod copy_picture;
 mod custom;
 mod delivery;
 mod emoji;
+mod fences;
 mod find;
 mod folds;
 mod heard;
@@ -46,7 +47,6 @@ mod session;
 mod shortcuts;
 mod sight;
 mod snippets;
-mod specs;
 mod stamped;
 mod state;
 mod tagged;
@@ -84,6 +84,7 @@ impl View for Conversation {
         Capability::File,
         Capability::Key,
         Capability::Sound,
+        Capability::Text,
     ];
     // at 480 an agent message's head line is cut at the room's edge
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);

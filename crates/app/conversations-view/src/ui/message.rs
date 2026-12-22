@@ -13,15 +13,17 @@ use crate::{Control, Conversation, Mode, Pane};
 use chat_contract::Principal;
 use conversations_contract::frame::Slot;
 use conversations_contract::view::Names;
-use conversations_contract::{Block, Span};
+use conversations_contract::{Block, MsgRow, Span};
 mod controls;
 pub(crate) mod rich;
 use crate::copy_picture::Holder;
+use crate::fences::message_key;
 use crate::find::Found;
-use crate::markup::{Piece, nested, opens, pieces};
+use crate::markup::{Piece, folded_key, nested, opens, pieces};
 use crate::state::Spot;
 use crate::words;
 use controls::{Face, action_button, reaction_button, replies_button};
+use fence_view::{Fence, Key, Source};
 use rich::rich_line;
 use view::design::Ladder;
 
@@ -53,7 +55,7 @@ pub(crate) struct Seen {
     current_find: bool,
     diagnostics: Option<String>,
     focused: bool,
-    specs: u64,
+    fences: u64,
     quotes: Vec<Option<conversations_contract::MsgRow>>,
     links: Vec<Option<u64>>,
     embeds: bool,
@@ -143,7 +145,7 @@ impl Seen {
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
-            specs: crate::specs::revision(chat, &message.id),
+            fences: chat.fences_seen(message),
             quotes: chat.quotes_seen(&message.blocks),
             links: crate::previews::bare_links(&message.blocks)
                 .into_iter()
@@ -888,44 +890,72 @@ fn blocks(
             .child(message.body.clone());
         return vec![(true, text.into_any_element())];
     }
-    let key = format!("chat-message-{}", message.id);
+    let key = message_key(&message.id);
     let found = Found::of(chat, message, theme);
-    found_drawn(
-        chat,
-        &key,
-        &message.blocks,
-        Whose {
-            author: Some(&message.from),
-            holder: crate::copy_picture::holder(pane, message),
-            carded: chat.drawn_by_card(message),
-        },
-        &found,
-        cx,
-        theme,
-    )
+    let whose = Whose::of(chat, message, pane, &key);
+    found_drawn(chat, &key, &message.blocks, whose, &found, cx, theme)
 }
 
+/// The message whose blocks are drawn, the key its elements go under there, and what that place adds.
 #[derive(Clone, Copy)]
 pub(crate) struct Whose<'a> {
+    message_id: &'a str,
+    drawn_as: &'a str,
     pub(crate) author: Option<&'a Principal>,
     pub(crate) holder: Option<Holder>,
     pub(crate) carded: Option<&'a conversations_contract::message::Attachment>,
+    in_thread: bool,
 }
 
-pub(crate) fn drawn(
+impl<'a> Whose<'a> {
+    pub(crate) fn of(
+        chat: &Conversation,
+        message: &'a ChatMessage,
+        pane: Pane,
+        drawn_as: &'a str,
+    ) -> Self {
+        Self {
+            message_id: &message.id,
+            drawn_as,
+            author: Some(&message.from),
+            holder: crate::copy_picture::holder(pane, message),
+            carded: chat.drawn_by_card(message),
+            in_thread: matches!(pane, Pane::Thread(_)),
+        }
+    }
+
+    pub(crate) fn quoting(self, row: &'a MsgRow, drawn_as: &'a str) -> Self {
+        Self {
+            message_id: &row.message_id,
+            drawn_as,
+            author: Some(&row.author),
+            holder: None,
+            carded: None,
+            in_thread: self.in_thread,
+        }
+    }
+
+    pub(crate) fn fence_at(&self, id: &str) -> (String, String) {
+        let within = id.strip_prefix(self.drawn_as).unwrap_or(id);
+        let block = format!("{}{within}", message_key(self.message_id));
+        let place = match self.in_thread {
+            true => format!("{id}-in-thread"),
+            false => id.to_owned(),
+        };
+        (block, place)
+    }
+}
+
+fn quoted(
     chat: &Conversation,
     key: &str,
-    blocks: &[Block],
-    author: Option<&Principal>,
+    row: &MsgRow,
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let whose = Whose {
-        author,
-        holder: None,
-        carded: None,
-    };
-    found_drawn(chat, key, blocks, whose, &Found::default(), cx, theme)
+    let whose = whose.quoting(row, key);
+    found_drawn(chat, key, &row.blocks, whose, &Found::default(), cx, theme)
         .into_iter()
         .map(|(_, block)| block)
         .collect()
@@ -992,11 +1022,11 @@ fn piece_view(
         }
         Piece::Remark(link) => {
             let said = match chat.remark(&link).and_then(|remark| remark.said) {
-                Some(row) => drawn(
+                Some(row) => quoted(
                     chat,
                     &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
-                    &row.blocks,
-                    Some(&row.author),
+                    row,
+                    whose,
                     cx,
                     theme,
                 ),
@@ -1004,12 +1034,45 @@ fn piece_view(
             };
             crate::ui::remark::view(chat, id, &link, said, cx, theme)
         }
-        Piece::Spec(source) => crate::specs::draw(chat, &id, source, &design::POINTER, theme, cx),
-        Piece::Markdown(block) => div()
-            .cursor_text()
-            .child(markdown::desktop::block(&id, &block, theme, &opens(cx)))
-            .into_any_element(),
+        Piece::Fenced(lang, text) => {
+            let (block, place) = whose.fence_at(&id);
+            let (block, place) = (&*block, &*place);
+            let fence = Fence {
+                key: Key { block, place },
+                lang,
+                text,
+                source: Source::Read,
+                code: code_panel(chat, place, lang, text, cx, theme),
+            };
+            chat.fences.draw(fence, &design::POINTER, theme, cx)
+        }
+        Piece::Markdown(block) => {
+            let opens = opens(cx);
+            let drawn =
+                markdown::desktop::block(&id, &block, theme, &opens, &mut markdown::as_code);
+            div().cursor_text().child(drawn).into_any_element()
+        }
     }
+}
+
+fn code_panel(
+    chat: &Conversation,
+    key: &str,
+    lang: &str,
+    text: &str,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> AnyElement {
+    let copy = crate::ui::snippet::copy(
+        chat,
+        format!("{key}-copy"),
+        text,
+        design::POINTER.caption.size,
+        cx,
+        theme,
+        &design::POINTER,
+    );
+    markdown::desktop::code_with(key, lang, text, Some(copy.into_any_element()), theme)
 }
 
 fn note_mark(chat: &Conversation, message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
@@ -1377,7 +1440,7 @@ fn block_view(
             let said_id = ElementId::from(format!("{key}-said"));
             let summary = rich_line(said_id, &said, names, &chat.custom, found, cx, theme);
             let folded = chat.opened(&key).then(|| {
-                let folded_key = format!("{key}-folded");
+                let folded_key = folded_key(&key);
                 let drawn = found_drawn(chat, &folded_key, blocks, whose, found, cx, theme);
                 drawn.into_iter().map(|(_, block)| block).collect()
             });
@@ -1392,40 +1455,29 @@ fn block_view(
             .into_any_element(),
         Block::Code { lang, text } => {
             let lang = lang.as_deref().unwrap_or_default();
-            let copy = crate::ui::snippet::copy(
-                chat,
-                format!("{key}-copy"),
-                text,
-                design::POINTER.caption.size,
-                cx,
-                theme,
-                &design::POINTER,
-            );
             let named = (!lang.is_empty()).then(|| {
                 div()
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
                     .child(lang.to_owned())
             });
-            let copy = Some(copy.into_any_element());
-            let panel = markdown::desktop::code_with(&key, lang, text, copy, theme);
             div()
                 .id(id)
                 .flex()
                 .flex_col()
                 .cursor_text()
                 .children(named)
-                .child(panel)
+                .child(code_panel(chat, &key, lang, text, cx, theme))
                 .into_any_element()
         }
         Block::Quote(spans) => match chat.quoted(&key, spans) {
             Some((link, row)) => {
                 let body = match row {
-                    Some(row) => drawn(
+                    Some(row) => quoted(
                         chat,
                         &format!("{key}{}", crate::quoting::QUOTED_SOURCE),
-                        &row.blocks,
-                        Some(&row.author),
+                        row,
+                        whose,
                         cx,
                         theme,
                     ),

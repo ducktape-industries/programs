@@ -74,6 +74,7 @@ impl View for Chat {
         Capability::File,
         Capability::Key,
         Capability::Sound,
+        Capability::Text,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));

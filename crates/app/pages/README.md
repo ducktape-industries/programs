@@ -331,15 +331,23 @@ asks for nothing.
 
 ## What its view keeps until it is answered
 
-The view holds what is typed by account and page (`src/unsent.rs`), whether the page is open or was
+The view holds what is typed by account and page (`crates/app/pages-view/src/unsent.rs`), whether the page is open or was
 left. One edit is out at a time and what was typed after it goes next. An edit's tag is its name in
 the feed, so one the view never heard the end of is looked for there before it is sent again.
 Refused, the words stay in the page with the reason, and a reader who has left is told on whatever
 is open. A page that is only read sends nothing.
 
 A sub-page picked in a page is linked there at once and made by the edit that first saves the link:
-the `CreatePage` and the `Edit` go as one `op.bulk` (`src/sub_page.rs`). Both are kept or neither,
+the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/sub_page.rs`). Both are kept or neither,
 a refusal is the edit's, and a link taken out before it was saved makes no page.
+
+## Code blocks that draw
+
+A `Code` block whose language is `mermaid`, `spec` or `json-render` is stored as its source, as any
+code is, and the program judges none of it. The view draws it as the picture it writes
+(`crates/sdk/fence-view`), with a switch to the source. The source stands while the caret is in it,
+and where it does not read, with the reason under it. The ops a reader settled on a screen stay on
+their device as marks, never their words, under `reader/<account>/fences-settled/marks`.
 
 ## What its view reads again
 

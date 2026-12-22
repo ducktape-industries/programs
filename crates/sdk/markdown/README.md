@@ -1,7 +1,8 @@
 # markdown
 
 Markdown as a document, drawn the same way in every view that links it (forge-view's READMEs,
-files and change bodies; files-view's `.md` files; chat-view's code blocks, tables and headings). It links `view` and, with
+files and change bodies; files-view's `.md` files; chat-view's `text` widgets; conversations-view's
+code blocks, tables and headings). It links `view` and, with
 its `parse` feature, pulldown-cmark. It reads nothing from a network and writes nothing.
 
 - The model: `Block` (`Heading(level, Text)`, `Paragraph(Text)`, `Item(marker, body)`,
@@ -17,11 +18,16 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
 - Code: the crate colours nothing. A fenced block is one monospace text naming its language (a
   fence's language or a file name: `rust`, `ts`, `main.rs`), and inline code is a `Code` mark over
   its own text; the host colours the one and draws the other (wire level 44).
-- `desktop`: `render_blocks(name, blocks, theme, on_link)` draws a document, `render` parses and
-  draws one (feature `parse`), `block(key, block, theme, on_link)` draws one block, and `code(key,
-  lang, text, theme)` a fenced block (a bordered panel scrolling sideways).
+- `desktop`: `render_blocks(name, blocks, theme, on_link, fence)` draws a document, `render` parses
+  and draws one (feature `parse`), `block(key, block, theme, on_link, fence)` draws one block, and
+  `code(key, lang, text, theme)` a fenced block (a bordered panel scrolling sideways).
 - `phone`: the same at the touch ladder (the Expo app's forge Document): `markdown(name, blocks,
-  on_link, ladder, theme)`, `block` and `code_box`.
+  on_link, fence, ladder, theme)`, `block` and `code_box`.
+- Pictures: `fence` (`DrawFence`) is asked for each fenced block, at any depth, by its key, language
+  and text, and what it draws stands for the block; where it draws nothing the block is its code.
+  Every caller names one, so no document leaves a fence code by oversight:
+  [`fence-view`](../fence-view/README.md)'s `Fences::in_document`, or `as_code` where no fence is a
+  picture.
 - Links: a pressed link calls the caller's `OnLink` with its raw destination. Where it goes is the
   caller's. `links::target(dir, dest)` reads one: `Web` (an `https://`, `http://` or `duck://`
   link, for the host) or `Path` (a file of the document's own tree, resolved against `dir`, its

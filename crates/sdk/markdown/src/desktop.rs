@@ -10,7 +10,7 @@ use view::{
 
 use view::wire::{Mark, TextMark};
 
-use crate::{Block, OnLink, Text, id};
+use crate::{Block, DrawFence, OnLink, Text, id};
 
 // A list item's marker column: room for a two-digit number and its dot.
 const LIST_MARKER_W: Pixels = px(18.);
@@ -75,30 +75,54 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
 // A markdown body that is not a file (a change's), its links pressed
 // through `on_link`.
 #[cfg(feature = "parse")]
-pub fn render(name: &str, text: &str, theme: &Theme, on_link: &OnLink) -> AnyElement {
-    render_blocks(name, &crate::parse(text), theme, on_link)
+pub fn render(
+    name: &str,
+    text: &str,
+    theme: &Theme,
+    on_link: &OnLink,
+    fence: &mut DrawFence<'_>,
+) -> AnyElement {
+    render_blocks(name, &crate::parse(text), theme, on_link, fence)
 }
 
 // Blocks already made, drawn under the element `name`.
-pub fn render_blocks(name: &str, blocks: &[Block], theme: &Theme, on_link: &OnLink) -> AnyElement {
-    column(name, blocks, theme, on_link)
+pub fn render_blocks(
+    name: &str,
+    blocks: &[Block],
+    theme: &Theme,
+    on_link: &OnLink,
+    fence: &mut DrawFence<'_>,
+) -> AnyElement {
+    column(name, blocks, theme, on_link, fence)
         .gap_2()
         .text_size(design::text::BODY)
         .text_color(theme.foreground)
         .into_any_element()
 }
 
-fn column(name: &str, blocks: &[Block], theme: &Theme, on_link: &OnLink) -> Stateful<Div> {
+fn column(
+    name: &str,
+    blocks: &[Block],
+    theme: &Theme,
+    on_link: &OnLink,
+    fence: &mut DrawFence<'_>,
+) -> Stateful<Div> {
     let mut out = div().id(id(name.to_owned())).flex().flex_col().gap_2();
     for (at, each) in blocks.iter().enumerate() {
-        out = out.child(block(&format!("{name}-{at}"), each, theme, on_link));
+        out = out.child(block(&format!("{name}-{at}"), each, theme, on_link, fence));
     }
     out
 }
 
 // One block under the element `key`, in the body text the caller sets: what
 // a view that keeps blocks of its own draws each of them through.
-pub fn block(key: &str, block: &Block, theme: &Theme, on_link: &OnLink) -> AnyElement {
+pub fn block(
+    key: &str,
+    block: &Block,
+    theme: &Theme,
+    on_link: &OnLink,
+    fence: &mut DrawFence<'_>,
+) -> AnyElement {
     match block {
         Block::Heading(level, text) => {
             let size = match level {
@@ -120,22 +144,31 @@ pub fn block(key: &str, block: &Block, theme: &Theme, on_link: &OnLink) -> AnyEl
             heading.into_any_element()
         }
         Block::Paragraph(text) => rich(key.to_owned(), text, theme, on_link),
-        Block::Item(marker, body) => item(key, marker, body, theme, on_link),
-        Block::Code(lang, text) => code(key, lang, text, theme),
+        Block::Item(marker, body) => item(key, marker, body, theme, on_link, fence),
+        Block::Code(lang, text) => {
+            fence(key, lang, text).unwrap_or_else(|| code(key, lang, text, theme))
+        }
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
             .pl_3()
             .border_l_1()
             .border_color(theme.border_strong)
             .text_color(theme.muted)
-            .child(column(key, body, theme, on_link))
+            .child(column(key, body, theme, on_link, fence))
             .into_any_element(),
         Block::Rule => div().h(px(1.)).bg(theme.border).into_any_element(),
         Block::Table(rows) => table(key, rows, theme, on_link),
     }
 }
 
-fn item(key: &str, marker: &str, body: &[Block], theme: &Theme, on_link: &OnLink) -> AnyElement {
+fn item(
+    key: &str,
+    marker: &str,
+    body: &[Block],
+    theme: &Theme,
+    on_link: &OnLink,
+    fence: &mut DrawFence<'_>,
+) -> AnyElement {
     let is_item = |block: &Block| matches!(block, Block::Item(..));
     let said_until = body.iter().position(is_item).unwrap_or(body.len());
     let (said, under) = body.split_at(said_until);
@@ -154,7 +187,7 @@ fn item(key: &str, marker: &str, body: &[Block], theme: &Theme, on_link: &OnLink
                 .child(marker.to_owned()),
         )
         .child(
-            column(key, said, theme, on_link)
+            column(key, said, theme, on_link, fence)
                 .gap_1()
                 .flex_1()
                 .min_w(px(0.)),
@@ -164,7 +197,7 @@ fn item(key: &str, marker: &str, body: &[Block], theme: &Theme, on_link: &OnLink
     }
     let under = under.iter().enumerate().map(|(at, each)| {
         let under_key = format!("{key}-under-{at}");
-        let drawn = block(&format!("{under_key}-block"), each, theme, on_link);
+        let drawn = block(&format!("{under_key}-block"), each, theme, on_link, fence);
         match is_item(each) {
             true => div()
                 .id(id(under_key))
@@ -269,7 +302,7 @@ fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyE
 #[cfg(all(test, feature = "parse"))]
 mod view_tests {
     use view::testing::TestAppContext;
-    use view::{Context, IntoElement, Render, Styled, View, Window};
+    use view::{Context, IntoElement, ParentElement, Render, Styled, View, Window};
 
     // A document that keeps each destination its `OnLink` is handed.
     #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -297,6 +330,7 @@ mod view_tests {
                 "# Title\n\nSee [rfcs](duck://net-1/forge/rfcs), [local](../a.md) or https://x.example",
                 &theme,
                 &on_link,
+                &mut crate::as_code,
             )
         }
     }
@@ -330,7 +364,13 @@ mod view_tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<view::Theme>();
             let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
-            super::render("nested", "- a\n  - b\n\n  more about a", &theme, &on_link)
+            super::render(
+                "nested",
+                "- a\n  - b\n\n  more about a",
+                &theme,
+                &on_link,
+                &mut crate::as_code,
+            )
         }
     }
 
@@ -370,6 +410,7 @@ mod view_tests {
                 "| # | Prefer this shape |\n|---|---|\n| 1 | A feature kind has one home; the registry only collects |",
                 &theme,
                 &on_link,
+                &mut crate::as_code,
             )
         }
     }
@@ -394,5 +435,49 @@ mod view_tests {
             })
             .collect();
         assert_eq!(cell_white_space, vec![Some(None); 4]);
+    }
+
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Fenced;
+
+    impl View for Fenced {
+        const NAME: &'static str = "Fenced";
+    }
+
+    impl Render for Fenced {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = *cx.global::<view::Theme>();
+            let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
+            let mut fence = |key: &str, lang: &str, text: &str| {
+                let drawn = || view::div().child(format!("{key} drawn from {text}"));
+                (lang == "mermaid").then(|| drawn().into_any_element())
+            };
+            let doc = "```mermaid\npie\n```\n\n- a\n\n  ```mermaid\n  gantt\n  ```\n\n> ```rust\n> fn a() {}\n> ```";
+            let desktop = super::render("desktop", doc, &theme, &on_link, &mut fence);
+            let phone = crate::phone::markdown(
+                "phone",
+                &crate::parse(doc),
+                &on_link,
+                &mut fence,
+                &view::design::TOUCH,
+                &theme,
+            );
+            view::div().child(desktop).child(phone)
+        }
+    }
+
+    #[test]
+    fn a_fence_the_caller_draws_stands_for_its_code_wherever_the_document_holds_it() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Fenced>();
+        cx.run_until_parked();
+        let texts = cx.texts();
+        let drawn = |design: &str| {
+            let of = |text: &&String| text.starts_with(design) && text.contains("drawn from");
+            texts.iter().filter(of).count()
+        };
+        assert_eq!((drawn("desktop"), drawn("phone")), (2, 2), "{texts:?}");
+        let code = texts.iter().filter(|text| *text == "fn a() {}").count();
+        assert_eq!(code, 2, "a fence it leaves is its code: {texts:?}");
     }
 }

@@ -552,7 +552,8 @@ fn text_schema() -> Value {
         .map(|component| component.name)
         .collect();
     let description = format!(
-        "the message, in Markdown. A fenced block whose language is {} holds a json-render {} \
+        "the message, in Markdown. A fenced block whose language is `mermaid` draws as its \
+         diagram, here and in a page. One whose language is {} holds a json-render {} \
          spec, which readers see drawn as a screen in its place: {{\"root\": \"<key>\", \
          \"elements\": {{\"<key>\": {{\"type\": \"<component>\", \"props\": {{..}}, \
          \"children\": [\"<key>\", ..]}}}}, \"state\": {{..}}}}. Its components: {}. A post \

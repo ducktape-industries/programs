@@ -60,6 +60,9 @@ impl Forge {
     }
 
     pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
+        let signer = &next.signer;
+        let kept = (!signer.is_empty()).then(|| format!("reader/{signer}/settled"));
+        self.fences.screens().keep_at(kept, cx);
         if next == self.session {
             return;
         }

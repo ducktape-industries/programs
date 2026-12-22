@@ -23,7 +23,8 @@ and `ownership`'s with `policy-view` for who can edit.
   also carries a "Who can change settings" row for it on the Settings tab.
 
 ## Drawn files
-A `.md` file is drawn by the SDK's `markdown`, and a `.schema` record by the SDK's `schema-view`
+A `.md` file is drawn by the SDK's `markdown`, its `mermaid` and `spec` blocks by `fence-view` as the
+diagram and the screen they write (in a change's description, a review and a reply too), and a `.schema` record by the SDK's `schema-view`
 as its parts, variants and fields, a field's type opening beneath it when pressed (the open
 fields kept in `Forge::schema_folds` for the blob on screen). Desktop draws them in place of the
 lines; the phone's Source shows the text again. `blob.rs` reads each once per blob.

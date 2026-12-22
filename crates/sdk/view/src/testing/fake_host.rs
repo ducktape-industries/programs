@@ -155,6 +155,16 @@ impl FakeHost {
         }
     }
 
+    pub fn measure_text(&self) {
+        self.handle::<methods::MeasureText>(|runs| {
+            let sizes = runs.iter().map(|run| methods::TextSize {
+                width: run.text.chars().count() as f32 * run.size * 0.6,
+                height: run.size * 1.6,
+            });
+            Ok(sizes.collect())
+        });
+    }
+
     /// Refuses every ask of and subscription to `C`.
     pub fn refuse<C: Method>(&self, code: &str, message: &str) {
         let refusal = Error::new(code, message);
