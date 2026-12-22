@@ -33,8 +33,25 @@
               1,
               "Failed",
               "Answer__Failed"
+            ],
+            [
+              2,
+              "Declined",
+              "Answer__Declined"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Answer__Declined",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],

@@ -100,6 +100,7 @@ pub fn describe(op: &Op) -> describe::Description {
             let field = match answer {
                 Answer::Output(output) => field("output", Value::count(output.len() as u64)),
                 Answer::Failed(reason) => field("failed", Value::text(reason)),
+                Answer::Declined(reason) => field("declined", Value::text(reason)),
             };
             (format!("Answer request {id}"), vec![field])
         }

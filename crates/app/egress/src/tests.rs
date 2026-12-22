@@ -517,6 +517,27 @@ fn the_election_takes_turns_and_only_the_elected_node_answers() {
 }
 
 #[test]
+fn a_declined_answer_keeps_its_tag_is_refused_and_leaves_the_request_with_its_node() {
+    let declined = Answer::Declined("not mine".into());
+    assert_eq!(
+        abi::encode(&declined),
+        abi::encode(&(2u8, "not mine".to_owned()))
+    );
+    let chain = chain();
+    runs_egress(&chain, ADA);
+    runs_egress(&chain, BO);
+    ask(&chain, relay(b"ping"));
+    chain.at(2, 0);
+    let refused = answer(&chain, ADA, 1, declined).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert_eq!(assigned(&chain, ADA).len(), 1);
+    assert!(assigned(&chain, BO).is_empty());
+    answer(&chain, ADA, 1, Answer::Output(b"pong".to_vec())).unwrap();
+    let [pong] = answers(&chain).try_into().unwrap();
+    assert_eq!(pong.unwrap(), b"pong");
+}
+
+#[test]
 fn a_registered_service_takes_no_key_until_its_owner_assigns_some() {
     let chain = chain();
     let register = Op::Register {

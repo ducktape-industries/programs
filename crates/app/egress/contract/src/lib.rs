@@ -62,6 +62,7 @@ pub struct Inject {
 pub enum Answer {
     Output(Vec<u8>),
     Failed(String),
+    Declined(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -308,11 +309,9 @@ fn op_variants_follow_the_roles_order() {
 }
 
 #[test]
-fn a_retired_ops_or_answers_tag_is_refused() {
+fn a_retired_ops_or_querys_tag_is_refused() {
     let serve = (2u8, vec!["pods".to_owned()]);
     assert!(abi::decode::<Op>(&abi::encode(&serve)).is_err());
-    let declined = (2u8, "not mine".to_owned());
-    assert!(abi::decode::<Answer>(&abi::encode(&declined)).is_err());
     let node = (1u8, vec![7u8; 32]);
     let nodes = (3u8, PageRequest::first(1));
     assert!(abi::decode::<Query>(&abi::encode(&node)).is_err());

@@ -610,6 +610,9 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Err
         Answer::Failed(reason) => {
             halo_queue::answer(ctx, id, halo_queue::Answer::Failed(reason)).await
         }
+        Answer::Declined(_) => Err(invalid(
+            "Declined is retired: a request stays with the node it was elected to; answer Output or Failed",
+        )),
     }
 }
 
