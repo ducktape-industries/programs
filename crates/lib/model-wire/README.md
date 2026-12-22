@@ -259,6 +259,11 @@ the call:
   reasoning is left out, never sent as words: the new model would read them as its own reply.
 - A server tool's blocks and cited text go back as they were only to the same provider and
   account; otherwise as their words, with each cited page's title and address.
+- A server tool's use and its result go back as they were together or as words together. The API
+  runs a use it deferred at the start of the next turn, so the two can sit in turns that name
+  different accounts, or none (a turn cut off before its answer named one); a use sent without its
+  result is refused, on every ask. A use no result answers goes as it was only in the newest turn,
+  where the API still runs it.
 - A sealed summary goes back to its own provider; any other reads its words.
 
 A request with an `unnamed` target comes from a harness that judged accounts itself, so its server

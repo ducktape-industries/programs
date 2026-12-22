@@ -725,3 +725,62 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
     assert_eq!(sent, pair, "{turn}");
     every_call_answered_first(&messages);
 }
+
+fn streamed_whole_after_a_switch(chain: &MockChain, at: u64, content: Value) {
+    let (request, _) = open_request(chain);
+    super::stranded::updated(chain, at);
+    chain.cancel_parked(PROGRAM);
+    let said: http::Response = abi::decode(&reply(content, "end_turn", 20)).unwrap();
+    let message: Value = serde_json::from_slice(&said.body).unwrap();
+    let events = super::adapted::adapted(&super::adapted::streamed(&message));
+    let events = (0u64..).zip(events).map(|(seq, data)| model::Event {
+        id: request.id,
+        seq,
+        data,
+    });
+    by_node(chain, &model::Op::Events(events.collect())).unwrap();
+}
+
+#[test]
+fn a_deferred_search_whose_result_came_in_a_turn_a_switch_cut_goes_back_as_words_with_it() {
+    let mut world = super::stranded::listed_world();
+    super::accounts::offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &md(&searcher()));
+    let thread = world.opened("m1", "look it up", Some(WINDOW));
+    chain.at(3, 0);
+    let searched = searched_and_fetched();
+    let list = tool_use("toolu_a", "files_list", json!({ "path": "/shared" }));
+    said_on_one_account(chain, json!([searched[1], list]), "tool_use", 10);
+    chain.at(5, 0);
+    let_call_run(chain, "toolu_a");
+    chain.at(7, 0);
+    assert_eq!(
+        server_blocks(&sent_messages(chain), "server_tool_use", "id"),
+        ["srvtoolu_1"],
+        "the API runs the search once the call beside it is answered"
+    );
+    streamed_whole_after_a_switch(
+        chain,
+        8,
+        json!([searched[2], { "type": "text", "text": "Found it." }]),
+    );
+    let kept = format!("{:?}", frames(chain, thread));
+    assert!(kept.contains("Found it."), "the cut turn is kept: {kept}");
+
+    world.mention("m2", "and then?");
+    chain.at(9, 0);
+    said_on_one_account(
+        chain,
+        json!([{ "type": "text", "text": "Then this." }]),
+        "end_turn",
+        30,
+    );
+    world.mention("m3", "and now?");
+    let messages = sent_messages(chain);
+    let uses = server_blocks(&messages, "server_tool_use", "id");
+    let results = server_blocks(&messages, "web_search_tool_result", "tool_use_id");
+    assert_eq!(uses, results, "{messages:?}");
+    let sent = json!(messages).to_string();
+    assert!(sent.contains("https://ducktape.example"), "{sent}");
+}

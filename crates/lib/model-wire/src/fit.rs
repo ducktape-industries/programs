@@ -1,6 +1,8 @@
 //! What an assistant's earlier blocks become on their way to a model: a seal goes back only to what
-//! reads it (its model, its account, or both), reasoning is otherwise left out, and a server tool's blocks
-//! and citations otherwise go as their words. A tool call's id fits the target's pattern.
+//! reads it (its model, its account, or both), reasoning is otherwise left out, and citations and a server
+//! tool's use with its result, in one turn or two, otherwise go as words. A call's id fits the target's pattern.
+use std::collections::BTreeSet;
+
 use crate::{Block, Lane, Message, Request, Target, UserBlock, anthropic, codex, google};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,7 +79,48 @@ pub fn words(lane: &Lane, block: &Block) -> Option<Block> {
     })
 }
 
-fn fitted(block: &Block, lane: &Lane, reader: &Reader) -> Option<Block> {
+fn server_uses_sent_sealed(messages: &[Message], reader: &Reader) -> BTreeSet<String> {
+    let mut readable = BTreeSet::new();
+    let mut with_result = BTreeSet::new();
+    let mut in_newest_turn = BTreeSet::new();
+    for message in messages {
+        let Message::Assistant { lane, blocks } = message else {
+            continue;
+        };
+        in_newest_turn.clear();
+        if !reader.same_account(lane) {
+            continue;
+        }
+        for block in blocks {
+            match block {
+                Block::ServerToolUse { id, .. } => {
+                    readable.insert(id.clone());
+                    in_newest_turn.insert(id.clone());
+                }
+                Block::ServerToolResult { sealed } => {
+                    let answered = anthropic::answers(sealed);
+                    with_result.extend(answered.filter(|id| readable.contains(id)));
+                }
+                _ => {}
+            }
+        }
+    }
+    with_result.extend(in_newest_turn);
+    with_result
+}
+
+fn goes_sealed(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) -> bool {
+    let paired = match block {
+        Block::ServerToolUse { id, .. } => uses.contains(id),
+        Block::ServerToolResult { sealed } => {
+            anthropic::answers(sealed).is_none_or(|id| uses.contains(&id))
+        }
+        _ => true,
+    };
+    paired && reader.same_account(lane)
+}
+
+fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) -> Option<Block> {
     match block {
         Block::Text { citations, .. } if citations.is_empty() || reader.same_account(lane) => {
             Some(block.clone())
@@ -98,7 +141,7 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader) -> Option<Block> {
             input: input.clone(),
         }),
         Block::ServerToolUse { .. } | Block::ServerToolResult { .. }
-            if reader.same_account(lane) =>
+            if goes_sealed(block, lane, reader, uses) =>
         {
             Some(block.clone())
         }
@@ -135,6 +178,7 @@ pub fn fit(request: &Request, provider: &str) -> Request {
         model: &request.model,
         target: &request.target,
     };
+    let uses = server_uses_sent_sealed(&request.messages, &reader);
     let messages = request
         .messages
         .iter()
@@ -146,7 +190,7 @@ pub fn fit(request: &Request, provider: &str) -> Request {
                 lane: lane.clone(),
                 blocks: blocks
                     .iter()
-                    .filter_map(|block| fitted(block, lane, &reader))
+                    .filter_map(|block| fitted(block, lane, &reader, &uses))
                     .collect(),
             },
         })

@@ -444,3 +444,118 @@ fn a_summarys_seal_goes_back_only_to_the_model_and_account_that_wrote_it() {
         assert!(text.contains("so far"), "{text}");
     }
 }
+
+fn claude_named(account: Option<&str>) -> Lane {
+    match account {
+        Some(account) => lane(anthropic::PROVIDER, CLAUDE, "models", account),
+        None => Lane::of(anthropic::PROVIDER, CLAUDE),
+    }
+}
+
+fn search_deferred_behind_a_call(asker: Option<&str>) -> Vec<Message> {
+    vec![
+        Message::User {
+            blocks: vec![UserBlock::Text {
+                text: "look it up and read the file".into(),
+            }],
+        },
+        Message::Assistant {
+            lane: claude_named(asker),
+            blocks: vec![
+                Block::ServerToolUse {
+                    id: "srvtoolu_1".into(),
+                    name: "web_search".into(),
+                    input: r#"{"query":"ducktape"}"#.into(),
+                },
+                Block::ToolUse {
+                    id: "toolu_1".into(),
+                    name: "files_read".into(),
+                    input: r#"{"path":"/a"}"#.into(),
+                },
+            ],
+        },
+        Message::User {
+            blocks: vec![result("toolu_1")],
+        },
+    ]
+}
+
+fn searched_a_turn_later(asker: Option<&str>, answerer: Option<&str>) -> Vec<Message> {
+    let searched = json!({
+        "type": "web_search_tool_result", "tool_use_id": "srvtoolu_1",
+        "content": [{ "type": "web_search_result", "title": "Ducktape", "url": "https://ducktape.example", "encrypted_content": "Eq-search-sealed" }],
+    });
+    let mut messages = search_deferred_behind_a_call(asker);
+    messages.push(Message::Assistant {
+        lane: claude_named(answerer),
+        blocks: vec![
+            Block::ServerToolResult {
+                sealed: searched.to_string(),
+            },
+            Block::Text {
+                text: "Ducktape is a network.".into(),
+                citations: Vec::new(),
+            },
+        ],
+    });
+    messages.push(Message::User {
+        blocks: vec![UserBlock::Text {
+            text: "go on".into(),
+        }],
+    });
+    messages
+}
+
+fn turns_sent_to_claude_a(messages: Vec<Message>) -> Vec<Vec<String>> {
+    let asked = Request {
+        messages,
+        ..request(CLAUDE, pinned("models", "claude-a"))
+    };
+    let fitted = fit::fit(&asked, anthropic::PROVIDER);
+    let assistant = |message: &&Message| matches!(message, Message::Assistant { .. });
+    fitted
+        .messages
+        .iter()
+        .filter(assistant)
+        .map(kinds)
+        .collect()
+}
+
+#[test]
+fn a_search_answered_a_turn_later_goes_back_sealed_only_where_its_result_does() {
+    let own = Some("claude-a");
+    assert_eq!(
+        turns_sent_to_claude_a(searched_a_turn_later(own, own)),
+        [
+            vec!["server_tool_use", "tool_use"],
+            vec!["server_tool_result", "text"]
+        ]
+    );
+    for (asker, answerer) in [
+        (own, None),
+        (own, Some("claude-b")),
+        (None, own),
+        (Some("claude-b"), own),
+    ] {
+        assert_eq!(
+            turns_sent_to_claude_a(searched_a_turn_later(asker, answerer)),
+            [vec!["text", "tool_use"], vec!["text", "text"]],
+            "asked by {asker:?}, answered by {answerer:?}"
+        );
+    }
+}
+
+#[test]
+fn a_search_still_deferred_goes_back_sealed_to_its_account_alone() {
+    assert_eq!(
+        turns_sent_to_claude_a(search_deferred_behind_a_call(Some("claude-a"))),
+        [vec!["server_tool_use", "tool_use"]]
+    );
+    for asker in [None, Some("claude-b")] {
+        assert_eq!(
+            turns_sent_to_claude_a(search_deferred_behind_a_call(asker)),
+            [vec!["text", "tool_use"]],
+            "asked by {asker:?}"
+        );
+    }
+}
