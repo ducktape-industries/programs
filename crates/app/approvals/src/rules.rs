@@ -9,8 +9,9 @@ use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
 
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, NEXT, WAITING};
 use crate::{
-    AccountNumber, Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus,
-    OBJECT, Op, PageRequest, PageResponse, Preview, ProgramId, State, Target, Tone,
+    APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
+    LinkOp, LinkStatus, OBJECT, Op, PageRequest, PageResponse, Preview, ProgramId, ProgramOp,
+    State, Target, Tone, as_one,
 };
 
 pub(crate) fn ask(
@@ -24,11 +25,15 @@ pub(crate) fn ask(
         Target::Op { program, .. } => *program == ctx.env().program,
         Target::Vote { .. } => false,
         Target::Choice { program, .. } => *program == ctx.env().program,
+        Target::Ops(ops) => ops.iter().any(|op| op.program == ctx.env().program),
     };
     if names_approvals_itself {
         return Err(invalid(
             "a request suggests an op of another program: approvals takes only its signers' answers",
         ));
+    }
+    if matches!(&target, Target::Ops(ops) if ops.is_empty()) {
+        return Err(invalid("a request of several ops names at least one"));
     }
     signers.sort_unstable();
     signers.dedup();
@@ -181,7 +186,13 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
     let Some(approval) = linked(ctx, path)? else {
         return Ok(None);
     };
-    let (program, payload) = sent_op(ctx, &approval.target)?;
+    let body = match &approval.target {
+        Target::Ops(ops) => PreviewBody::Words(several(ops)),
+        one => {
+            let (program, payload) = sent_op(ctx, one)?;
+            PreviewBody::Op { program, payload }
+        }
+    };
     Ok(Some(Preview {
         caption: format!(
             "Asked by account {} · {}",
@@ -189,7 +200,7 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
             standing(&approval)
         ),
         title: approval.why,
-        body: PreviewBody::Op { program, payload },
+        body,
     }))
 }
 
@@ -208,14 +219,8 @@ pub(crate) fn status(ctx: &QueryCtx, path: &[String]) -> Result<Option<LinkStatu
         (State::Open, _, _) => None,
         (State::Withdrawn, _, _) => status("Withdrawn", Tone::Quiet),
         (State::Closed, Target::Vote { .. }, _) => status("Answered", Tone::Quiet),
-        (State::Closed, Target::Op { .. }, Some(Answered::Declined)) => {
-            status("Declined", Tone::Danger)
-        }
-        (State::Closed, Target::Op { .. }, _) => status("Ran", Tone::Good),
-        (State::Closed, Target::Choice { .. }, Some(Answered::Declined)) => {
-            status("Declined", Tone::Danger)
-        }
-        (State::Closed, Target::Choice { .. }, _) => status("Approved", Tone::Good),
+        (State::Closed, _, Some(Answered::Declined)) => status("Declined", Tone::Danger),
+        (State::Closed, _, _) => status("Approved", Tone::Good),
     })
 }
 
@@ -252,16 +257,28 @@ pub(crate) fn actions(
                     op: op.clone(),
                 };
                 vec![
-                    action("Approve", vec![sent(approve)]),
-                    action("Decline", vec![sent(decline)]),
+                    action(APPROVE, vec![sent(approve)]),
+                    action(DECLINE, vec![sent(decline)]),
                 ]
             }
-            _ => {
-                let (program, op) = sent_op(ctx, &approval.target)?;
-                let run = LinkOp { program, op };
+            target => {
+                let approve = match target {
+                    Target::Ops(ops) => {
+                        let ran = ProgramOp {
+                            program: ctx.env().program.clone(),
+                            payload: abi::encode(&Op::Ran { n }),
+                        };
+                        let (program, op) = as_one(ops.iter().cloned().chain([ran]));
+                        vec![LinkOp { program, op }]
+                    }
+                    one => {
+                        let (program, op) = sent_op(ctx, one)?;
+                        vec![LinkOp { program, op }, here(Op::Ran { n })]
+                    }
+                };
                 vec![
-                    action("Approve", vec![run, here(Op::Ran { n })]),
-                    action("Decline", vec![here(Op::Decline { n })]),
+                    action(APPROVE, approve),
+                    action(DECLINE, vec![here(Op::Decline { n })]),
                 ]
             }
         },
@@ -355,6 +372,17 @@ fn sent_op(ctx: &QueryCtx, target: &Target) -> Result<(ProgramId, Vec<u8>), Erro
         .sent(|| -> Result<ProgramId, Error> { Ok(ctx.env().role(abi::role::VALIDATORS)?.clone()) })
 }
 
+fn several(ops: &[ProgramOp]) -> String {
+    let mut programs: Vec<&str> = Vec::new();
+    for op in ops {
+        if !programs.contains(&op.program.as_str()) {
+            programs.push(&op.program);
+        }
+    }
+    let (count, programs) = (ops.len(), programs.join(", "));
+    format!("{count} ops run as one, kept all or none: {programs}")
+}
+
 fn answer(
     ctx: &ExecCtx,
     approval: &mut Approval,
@@ -371,6 +399,7 @@ fn answer(
     let every_signer_answered = approval.answers.len() == approval.signers.len();
     let closes = match approval.target {
         Target::Op { .. } => true,
+        Target::Ops(_) => true,
         Target::Choice { .. } => true,
         Target::Vote { .. } => every_signer_answered,
     };

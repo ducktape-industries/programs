@@ -1,94 +1,207 @@
-//! The op a request suggests, in its program's own words: the host's describe of it, else its
-//! variant and arguments as the program's interface reads them. A vote's op is the op its role's
-//! program runs once the validators carry it.
+//! What a request asks for, in its programs' own words: the host's describe of each op, else the
+//! op's variant and arguments as the program's interface reads them. A vote's op is the op its
+//! role's program runs once the validators carry it.
+use std::collections::BTreeMap;
+
 use approvals::Target;
-use view::Host;
-use view::methods::{Description, ProgramDescribe, Value};
+use futures::future::join_all;
+use view::methods::{Description, Field, ProgramDescribe, Value};
 use view::prelude::*;
 
+use crate::alike::{self, Group};
+use crate::read::Source;
 use crate::words;
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Asks {
+    One(Said),
+    Several { ops: Vec<Said>, groups: Vec<Group> },
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Said {
-    Described {
-        program: String,
-        vote: Option<String>,
-        title: String,
-        fields: Vec<(String, String)>,
-    },
-    Unread(String),
+    Described(Told),
+    Unread(Raw),
 }
 
-pub(crate) async fn target(host: &Host, target: &Target) -> Said {
-    let (program, vote, bytes) = match target {
-        Target::Op { program, payload } => (program.clone(), None, payload.clone()),
-        Target::Choice {
-            program, approve, ..
-        } => (program.clone(), None, approve.clone()),
-        Target::Vote { role, op } => match role_program(host, role).await {
-            Ok(program) => (program, Some(role.clone()), op.clone()),
-            Err(why) => return Said::Unread(why),
-        },
-    };
-    match described(host, &program, &bytes).await {
-        Ok(description) => Said::Described {
-            program,
-            vote,
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Raw {
+    pub(crate) why: String,
+    pub(crate) program: Option<String>,
+    pub(crate) vote: Option<String>,
+    pub(crate) payload: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Told {
+    pub(crate) program: String,
+    pub(crate) vote: Option<String>,
+    pub(crate) title: String,
+    pub(crate) facts: Vec<Fact>,
+    pub(crate) in_full: Option<String>,
+    pub(crate) decoded: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Fact {
+    pub(crate) label: String,
+    pub(crate) value: String,
+}
+
+impl Asks {
+    pub(crate) fn is_read(&self) -> bool {
+        let read = |said: &Said| matches!(said, Said::Described(_));
+        match self {
+            Asks::One(said) => read(said),
+            Asks::Several { ops, .. } => ops.iter().all(read),
+        }
+    }
+}
+
+impl Said {
+    pub(crate) fn program(&self) -> Option<&str> {
+        match self {
+            Said::Described(told) => Some(&told.program),
+            Said::Unread(raw) => raw.program.as_deref(),
+        }
+    }
+
+    pub(crate) fn vote(&self) -> Option<&str> {
+        match self {
+            Said::Described(told) => told.vote.as_deref(),
+            Said::Unread(raw) => raw.vote.as_deref(),
+        }
+    }
+
+    fn cast_as_vote(self, role: &str) -> Said {
+        let vote = Some(role.to_owned());
+        match self {
+            Said::Described(told) => Said::Described(Told { vote, ..told }),
+            Said::Unread(raw) => Said::Unread(Raw { vote, ..raw }),
+        }
+    }
+
+    fn like_no_other(self) -> Said {
+        match self {
+            Said::Described(told) => Said::Described(Told {
+                decoded: None,
+                ..told
+            }),
+            unread => unread,
+        }
+    }
+}
+
+impl Source {
+    pub(crate) async fn read(&self, target: &Target) -> Asks {
+        match target {
+            Target::Op { program, payload } => Asks::One(self.said(program, payload).await),
+            Target::Choice {
+                program, approve, ..
+            } => Asks::One(self.said(program, approve).await.like_no_other()),
+            Target::Vote { role, op } => Asks::One(match self.role_program(role).await {
+                Ok(program) => self.said(&program, op).await.cast_as_vote(role),
+                Err(why) => Said::Unread(Raw {
+                    why,
+                    program: None,
+                    vote: Some(role.clone()),
+                    payload: abi::hex(op),
+                }),
+            }),
+            Target::Ops(ops) => {
+                let each = ops.iter().map(|op| self.said(&op.program, &op.payload));
+                let ops = join_all(each).await;
+                let groups = alike::ops(&ops);
+                Asks::Several { ops, groups }
+            }
+        }
+    }
+
+    async fn said(&self, program: &str, bytes: &[u8]) -> Said {
+        let described = self
+            .host
+            .ask::<ProgramDescribe>((program.to_owned(), bytes.to_vec()));
+        let decoded = self.decoded(program, bytes);
+        let (described, decoded) = futures::join!(described, decoded);
+        let description = match (described.ok().flatten(), &decoded) {
+            (Some(description), _) => description,
+            (None, Ok(decoded)) => read_by_schema(decoded.clone()),
+            (None, Err(why)) => {
+                return Said::Unread(Raw {
+                    why: why.clone(),
+                    program: Some(program.to_owned()),
+                    vote: None,
+                    payload: abi::hex(bytes),
+                });
+            }
+        };
+        let names = self.names_in(&description).await;
+        let is_cut = description.fields.iter().any(|field| cut(&field.value));
+        let in_full = is_cut.then(|| match &decoded {
+            Ok(decoded) => decoded.to_string(),
+            Err(_) => abi::hex(bytes),
+        });
+        let facts = description.fields.into_iter().map(|field| Fact {
+            value: shown(&field.value, &names),
+            label: field.label,
+        });
+        Said::Described(Told {
+            program: program.to_owned(),
+            vote: None,
             title: description.title,
-            fields: (description.fields.into_iter())
-                .map(|field| (field.label, shown(&field.value)))
-                .collect(),
-        },
-        Err(why) => Said::Unread(why),
+            facts: facts.collect(),
+            in_full,
+            decoded: decoded.ok(),
+        })
+    }
+
+    async fn decoded(&self, program: &str, bytes: &[u8]) -> Result<serde_json::Value, String> {
+        let interface = view::schema::read(&self.host, program)
+            .await
+            .map_err(|unread| words::unread(&unread))?;
+        interface
+            .decode_op(bytes)
+            .map_err(|fault| fault.to_string())
+    }
+
+    async fn role_program(&self, role: &str) -> Result<String, String> {
+        let roles = self.host.query(programs::ask::Roles).await;
+        let roles = roles.map_err(|refusal| design::sentence(&refusal))?;
+        roles
+            .get(role)
+            .cloned()
+            .ok_or_else(|| words::role_unbound(role))
+    }
+
+    async fn names_in(&self, description: &Description) -> BTreeMap<u64, String> {
+        let mut names = BTreeMap::new();
+        for field in &description.fields {
+            for account in accounts(&field.value) {
+                names.insert(account, self.person(account).await.name);
+            }
+        }
+        names
     }
 }
 
-async fn role_program(host: &Host, role: &str) -> Result<String, String> {
-    let roles = host.query(programs::ask::Roles).await;
-    let roles = roles.map_err(|refusal| design::sentence(&refusal))?;
-    roles
-        .get(role)
-        .cloned()
-        .ok_or_else(|| words::role_unbound(role))
-}
-
-async fn described(host: &Host, program: &str, bytes: &[u8]) -> Result<Description, String> {
-    let asked = host.ask::<ProgramDescribe>((program.to_owned(), bytes.to_vec()));
-    if let Some(said) = asked.await.ok().flatten() {
-        return Ok(said);
-    }
-    let interface = view::schema::read(host, program)
-        .await
-        .map_err(|unread| words::unread(&unread))?;
-    let decoded = interface
-        .decode_op(bytes)
-        .map_err(|fault| fault.to_string())?;
-    Ok(read_by_schema(program, decoded))
-}
-
-pub(crate) fn read_by_schema(program: &str, decoded: serde_json::Value) -> Description {
-    let (variant, arguments) = match decoded {
+fn read_by_schema(decoded: serde_json::Value) -> Description {
+    let (title, arguments) = match decoded {
         serde_json::Value::String(name) => (name, serde_json::Value::Null),
         serde_json::Value::Object(only) => only.into_iter().next().unwrap_or_default(),
         other => (String::new(), other),
     };
+    let field = |label: String, value| Field {
+        label,
+        value: Value::Text(argument(value)),
+    };
     let fields = match arguments {
         serde_json::Value::Null => Vec::new(),
         serde_json::Value::Object(named) => (named.into_iter())
-            .map(|(label, value)| view::methods::Field {
-                label,
-                value: Value::Text(argument(value)),
-            })
+            .map(|(label, value)| field(label, value))
             .collect(),
-        whole => vec![view::methods::Field {
-            label: words::ARGUMENTS.to_owned(),
-            value: Value::Text(argument(whole)),
-        }],
+        whole => vec![field(words::ARGUMENTS.to_owned(), whole)],
     };
-    Description {
-        title: words::op_of(program, &variant),
-        fields,
-    }
+    Description { title, fields }
 }
 
 fn argument(value: serde_json::Value) -> String {
@@ -98,17 +211,45 @@ fn argument(value: serde_json::Value) -> String {
     }
 }
 
-pub(crate) fn shown(value: &Value) -> String {
+fn accounts(value: &Value) -> Vec<u64> {
+    match value {
+        Value::Account(number) => vec![*number],
+        Value::List(items) => items.iter().flat_map(accounts).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn cut(value: &Value) -> bool {
+    match value {
+        Value::Bytes { len, preview } => *len != preview.len() as u64,
+        Value::List(items) => items.iter().any(cut),
+        Value::Text(_)
+        | Value::Account(_)
+        | Value::Key(_)
+        | Value::Program(_)
+        | Value::Hash(_)
+        | Value::Amount { .. }
+        | Value::Time(_) => false,
+    }
+}
+
+fn shown(value: &Value, names: &BTreeMap<u64, String>) -> String {
     match value {
         Value::Text(text) => text.clone(),
-        Value::Account(number) => words::account(*number),
-        Value::Key(bytes) | Value::Hash(bytes) => design::preview(bytes),
+        Value::Account(number) => match names.get(number) {
+            Some(name) => name.clone(),
+            None => words::account(*number),
+        },
+        Value::Key(bytes) | Value::Hash(bytes) => abi::hex(bytes),
         Value::Program(name) => name.clone(),
         Value::Amount { value, decimals } => amount(*value, *decimals),
-        Value::Time(millis) => design::day(*millis),
-        Value::Bytes { len, preview } => words::bytes_of(*len, &design::preview(preview)),
+        Value::Time(millis) => words::moment(*millis),
+        Value::Bytes { len, preview } => match cut(value) {
+            true => words::bytes_of(*len, &design::preview(preview)),
+            false => abi::hex(preview),
+        },
         Value::List(items) => {
-            let items: Vec<String> = items.iter().map(shown).collect();
+            let items: Vec<String> = items.iter().map(|item| shown(item, names)).collect();
             items.join(", ")
         }
     }
@@ -118,6 +259,6 @@ fn amount(value: u128, decimals: u8) -> String {
     let width = usize::from(decimals);
     match 10u128.checked_pow(u32::from(decimals)) {
         Some(scale) if decimals > 0 => format!("{}.{:0width$}", value / scale, value % scale),
-        _ => value.to_string(),
+        _ => u64::try_from(value).map_or_else(|_| value.to_string(), design::grouped),
     }
 }

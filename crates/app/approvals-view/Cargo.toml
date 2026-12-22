@@ -14,6 +14,10 @@ crate-type = ["cdylib", "rlib"]
 view = { path = "../../sdk/view" }
 # the program crate: its requests, its asks and the program this view names it by
 approvals = { path = "../approvals" }
+# the code the kernel refuses an op with that cannot be one step of several
+error = { path = "../../sdk/error" }
+# who asked and who answered, by name
+identity = { path = "../../system/identity" }
 # the program a vote's role names, which describes the op the vote carries
 programs = { path = "../../system/programs" }
 abi.workspace = true
@@ -25,6 +29,8 @@ serde_json.workspace = true
 view = { path = "../../sdk/view", features = ["rig"] }
 # the program a test request's op names
 chat = { path = "../chat" }
+# the interface a test's op is read by, as a deployed program carries it
+program = { path = "../../sdk/program" }
 
 [package.metadata.ducktape]
 ships = true

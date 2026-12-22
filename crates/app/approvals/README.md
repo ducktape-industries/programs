@@ -1,7 +1,7 @@
 # approvals
 
 The program `ducktape-industries/approvals`, which fills the `approvals` role: an account
-suggests one exact op for named people to run themselves. approvals sends no op: a signer runs
+suggests one exact op, or several run as one, for named people to run themselves. approvals sends no op: a signer runs
 the op from their own app, signed with their own key, and records here that they did. Each
 request is its own resource, linked as `duck://<network>/@ducktape-industries/approvals/<n>`,
 so a chat message, a page or a task points at it, and the link carries the actions its reader
@@ -10,11 +10,18 @@ may take.
 ## Requests
 
 `Op::Ask { target, why, signers }` keeps a request and returns its number. `target` is
-`Target::Op { program, payload }`, one op of a program, or `Target::Vote { role, op }`, an op of
-the program bound to `role` through the validators' vote (valset `Vote(Motion::Role)`). The op's
+`Target::Op { program, payload }`, one op of a program, `Target::Ops([{ program, payload }, ..])`,
+several ops of any programs that a signer approves once, or `Target::Vote { role, op }`, an op of
+the program bound to `role` through the validators' vote (valset `Vote(Motion::Role)`). The ops'
 bytes are kept as asked and never change: a different op is a new request. A request for an op
-of `approvals` itself, or one naming no signer, is refused. `Target::sent` is the one place that
-says which program a signer sends to and the op's bytes.
+of `approvals` itself, one of several ops that names none, or one naming no signer, is refused.
+`Target::sent` is the one place that says which program a signer sends to and the op's bytes.
+
+The ops of `Target::Ops` run in order as one op of the kernel's `$bulk`: the first one refused
+undoes the ones before it, so the request is approved whole or not at all, and no part of it can
+be approved alone. The kernel refuses a `$bulk` step that waits on another program's answer (an
+egress request, a compute run). approvals cannot tell such an op from its bytes, so it keeps the
+request and the signer's Approve is refused: ask such an op alone.
 
 A program that needs a person's yes or no on something of its own asks
 `Target::Choice { program, key, approve, decline }` itself, as a message it emits: `key` is its
@@ -32,7 +39,7 @@ approvals, even after the role is filled by another program or a choice closed b
 program did not take.
 
 A request is `Open` until its answers are in, then `Closed`, or `Withdrawn` by its asker. A
-request for an op closes on its first answer, ran or declined; a vote closes once every signer
+request for an op or several closes on its first answer, ran or declined; a vote closes once every signer
 answered, each signer casting their own vote. Every answer is kept on the request as
 `Answer { by, height, answered }`, where `answered` is `Ran` (the signer says they ran the op),
 `Approved` (a choice its program settled) or `Declined`. `Sent`, `Applied { height }` and `Failed { why }` are retired: they told what an
@@ -42,9 +49,10 @@ Each answer is also listed under the account that gave it as it lands, so `Histo
 account's answers newest first without walking every request. `IndexHistory` lists the answers
 given before approvals kept that list.
 
-`Ran` is the signer's own record, sent after their op applied: approvals does not see the op,
-so the asker checks the signer's frame before relying on it. If the record never lands, the
-request stays open though the op ran.
+`Ran` is the signer's own record that their op applied: approvals does not see the op, so the
+asker checks the signer's frame before relying on it. The request's view sends the op and its
+`Ran` as one, so there either both land or neither does. Sent apart, as the command line sends
+them, the op may run and its record never land: the request then stays open though the op ran.
 
 ## Who may call each op
 
@@ -81,11 +89,13 @@ A signer on the `ducktape` command line reads the request, reads its op, runs it
 that:
 
 1. `ducktape query ducktape-industries/approvals '{"approval":{"n":<n>}}'` answers its
-   `target`: `op` names a program and its op's bytes in hex, `vote` a role and its op's bytes.
+   `target`: `op` names a program and its op's bytes in hex, `ops` lists several of those,
+   `vote` names a role and its op's bytes.
 2. `ducktape decode <program> <hex>` prints those bytes as the op's JSON, read by the program's
    live schema (for a vote, the program bound to the role, which `ducktape status` lists).
 3. `ducktape op <program> '<that JSON>' --land` runs it; a vote is
-   `ducktape vote role <role> <file holding the bytes>`.
+   `ducktape vote role <role> <file holding the bytes>`. The ops of `ops` run as one from the
+   request's link; sent one by one from the command line, a refused one leaves those before it.
 4. `ducktape op ducktape-industries/approvals '{"ran":{"n":<n>}}' --land` records it, or
    `'{"decline":{"n":<n>}}'` declines it.
 
@@ -104,23 +114,26 @@ that:
 - `LinkPreviews` and `LinkPreview { path, lines }`: the link contract every program shares
   (`store::labels`, `program::preview`). A request's preview has its why as title, who asked
   it and how it stands as caption, and its op as `PreviewBody::Op { program, payload }`,
-  which a reader describes by that program's schema.
+  which a reader describes by that program's schema; several ops as `PreviewBody::Words` saying
+  how many and of which programs.
 - `LinkStatus { path }`: how the request stands once answered, as
-  `program::preview::LinkStatus { word, tone }`: `Ran` (good) or `Declined` (danger) for a
-  request for an op, `Approved` (good) or `Declined` (danger) for a choice, `Answered` (quiet) for a vote every signer answered, `Withdrawn` (quiet);
+  `program::preview::LinkStatus { word, tone }`: `Approved` (good) or `Declined`
+  (danger), `Answered` (quiet) for a vote every signer answered, `Withdrawn` (quiet);
   null while it is open. A reader shows it as a badge.
 - `LinkActions { path, reader }`: what `reader` may do from the link now, as
   `program::preview::LinkAction { label, sends }`, the ops a reader sends in order, each once
   the one before it applied. For a signer still to answer an open request: Approve, which sends
-  the request's op to its program and then `Ran { n }` here, and Decline; for a choice, Approve sends
+  the request's op to its program and then `Ran { n }` here, and Decline; for several ops, Approve
+  sends one op of `$bulk` whose steps are those ops and then `Ran { n }`; for a choice, Approve sends
   its `approve` op and Decline its `decline` op, to its program alone, which settles it. Withdraw for its
   asker while open. None otherwise.
 
 ## View
 
 `crates/app/approvals-view`, opened by itself, lists the requests that wait for the reader
-(`Waiting`) and the answers the reader gave (`History`), each row opening its request. It draws
+(`Waiting`), alike ones as one row, and the answers the reader gave (`History`), and approves or
+declines several at once. It draws
 a request wherever its link opens: in a pane, unfolded in a page's embed, or embedded in a chat
 message and chat's link preview. It reads `Approval`, `LinkPreview`, `LinkStatus` and
-`LinkActions` with the reader's own account, and sends each verb's ops through the host in
-order, so the reader's own app signs them.
+`LinkActions` with the reader's own account, and sends each verb's ops through the host, so the
+reader's own app signs them.

@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod history;
+mod several;
 
 const ASKER: AccountNumber = 21;
 const ORTHORY: AccountNumber = 15;
@@ -410,7 +411,7 @@ fn a_link_says_how_its_request_stands_once_answered() {
     let ran = ask(&chain, probe(), vec![ORTHORY]);
     assert_eq!(status(&chain, ran), None);
     answer(&chain, ORTHORY, Op::Ran { n: ran }).unwrap();
-    assert_eq!(status(&chain, ran), word("Ran", Tone::Good));
+    assert_eq!(status(&chain, ran), word("Approved", Tone::Good));
     let declined = ask(&chain, probe(), vec![ORTHORY]);
     answer(&chain, ORTHORY, Op::Decline { n: declined }).unwrap();
     assert_eq!(status(&chain, declined), word("Declined", Tone::Danger));

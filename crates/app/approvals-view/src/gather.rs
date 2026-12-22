@@ -1,0 +1,511 @@
+//! Everything one press would answer, written out whole above its Approve and Decline: the unlike
+//! requests first, then each group of alike ones with what tells them apart; the same list as it
+//! is sent, and how each stood after.
+use view::design::{Ladder, Nav, Page, space};
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
+
+use crate::alike::Group;
+use crate::batch::{Each, Stood};
+use crate::describe::{Asks, Said};
+use crate::send::{Stands, Verb};
+use crate::{Asked, Batch, Requests, Screen, ui, words};
+
+type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
+
+pub(crate) fn chosen(
+    view: &Requests,
+    nav: Nav,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Page {
+    let count = view.ticked.len();
+    let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.clear(cx));
+    let clear = design::button("approval-clear", words::CLEAR, ladder, theme, clear)
+        .kind(design::Kind::Quiet);
+    let page =
+        design::page("approval-page", words::selected(count), nav, ladder, theme).trailing(clear);
+    let Some(waiting) = view.waits() else {
+        return page;
+    };
+    let ticked = |group: &&Group| {
+        let mut members = group.members.iter();
+        members.any(|at| view.ticked.contains(&waiting.asked[*at].n))
+    };
+    let mut groups: Vec<&Group> = waiting.groups.iter().filter(ticked).collect();
+    groups.sort_by_key(|group| !group.is_alone());
+    let enabled = !view.is_sending();
+    let tick = |_: usize, asked: &Asked| {
+        let n = asked.n;
+        let toggle =
+            cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.tick(&[n], cx));
+        let label = words::tick(1, &asked.why);
+        let on = view.ticked.contains(&n);
+        let id = format!("approval-chosen-{n}");
+        design::tick_box(id, label, on, enabled, ladder, theme, toggle).into_any_element()
+    };
+    let verbs = [Verb::Approve, Verb::Decline].map(|verb| {
+        let (id, kind) = match verb {
+            Verb::Approve => ("approval-approve-all", design::Kind::Primary),
+            Verb::Decline => ("approval-decline-all", design::Kind::Outline),
+        };
+        let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
+            view.answer_ticked(verb, cx)
+        });
+        design::button(id, words::verb_of(verb, count), ladder, theme, press)
+            .kind(kind)
+            .enabled(enabled)
+            .into_any_element()
+    });
+    let listed = written_out(&waiting.asked, &groups, &tick, ladder, theme);
+    let verbs = ui::verb_row(verbs.into(), ladder);
+    page.child(laid(listed, verbs, theme))
+}
+
+pub(crate) fn batch(
+    view: &Requests,
+    batch: &Batch,
+    nav: Nav,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Page {
+    let page = design::page("approval-page", batch.title(), nav, ladder, theme);
+    let whole = batch.is_first_pass() || batch.all_landed();
+    let listed = match whole {
+        true => {
+            let asked: Vec<Asked> = batch.each.iter().map(|each| each.asked.clone()).collect();
+            let groups: Vec<&Group> = batch.groups.iter().collect();
+            let marked = |at: usize, _: &Asked| mark(&batch.each[at], ladder, theme);
+            written_out(&asked, &groups, &marked, ladder, theme)
+        }
+        false => stood_after(batch, !view.is_sending(), ladder, theme, cx),
+    };
+    let foot = match batch.is_out() {
+        true => {
+            let (landed, of, verb) = batch.progress();
+            let said = words::progress(landed, of, verb);
+            let share = landed as f32 / of.max(1) as f32;
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::SM)
+                .child(
+                    div()
+                        .id("approval-progress-said")
+                        .text_type(ladder.secondary)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(said.clone()),
+                )
+                .child(design::bar(
+                    "approval-progress",
+                    said,
+                    share,
+                    theme.foreground,
+                    theme,
+                ))
+        }
+        false => {
+            let done = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.done(cx));
+            let done = design::button("approval-done", words::DONE, ladder, theme, done)
+                .kind(design::Kind::Primary);
+            ui::verb_row(vec![done.into_any_element()], ladder)
+        }
+    };
+    page.child(laid(listed, foot, theme))
+}
+
+pub(crate) fn answered(
+    view: &Requests,
+    opened: u64,
+    nav: Nav,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Page {
+    let found = view.history.as_ref().and_then(|history| {
+        let given = history.given();
+        let holds = |group: &&Group| {
+            let mut members = group.members.iter();
+            members.any(|at| given[*at].asked.n == opened)
+        };
+        let group = history.groups().iter().find(holds)?;
+        Some((given, group))
+    });
+    let Some((given, group)) = found else {
+        return design::page("approval-page", words::REQUEST, nav, ladder, theme);
+    };
+    let (title, _) = words::answers(&given[group.first()].answered, group.members.len());
+    let asked: Vec<Asked> = given.iter().map(|given| given.asked.clone()).collect();
+    let opens = |_: usize, asked: &Asked| {
+        let n = asked.n;
+        let open = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
+            view.go(Screen::Picked(n), cx)
+        });
+        design::icon_button(
+            format!("approval-open-{n}"),
+            design::icon("arrow-right", ladder.icon_row).text_color(theme.muted),
+            words::open_request(n),
+            ladder,
+            theme,
+            open,
+        )
+        .into_any_element()
+    };
+    let listed = div()
+        .p(space::BLOCK)
+        .child(alike(&asked, group, &opens, ladder, theme));
+    let page = design::page("approval-page", title, nav, ladder, theme);
+    page.child(ui::body("approval-answered").child(listed))
+}
+
+fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
+    let foot = div()
+        .p(space::BLOCK)
+        .border_t_1()
+        .border_color(theme.border)
+        .child(foot);
+    ui::body("approval-gathered")
+        .child(listed.p(space::BLOCK))
+        .child(foot)
+}
+
+fn written_out(
+    asked: &[Asked],
+    groups: &[&Group],
+    marks: Marks<'_>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let (alone, alike_ones): (Vec<&Group>, Vec<&Group>) =
+        groups.iter().partition(|group| group.is_alone());
+    let head = match alike_ones.is_empty() {
+        true => words::REQUESTS,
+        false => words::UNLIKE,
+    };
+    let head = (!alone.is_empty()).then(|| ui::quiet("approval-unlike", head, ladder, theme));
+    let alone = alone.iter().map(|group| {
+        let at = group.first();
+        single(&asked[at], marks(at, &asked[at]), ladder, theme)
+    });
+    let alike_ones = alike_ones
+        .iter()
+        .map(|group| alike(asked, group, marks, ladder, theme));
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .child(ui::quiet(
+            "approval-each",
+            words::EACH_ON_ITS_OWN,
+            ladder,
+            theme,
+        ))
+        .children(head)
+        .children(alone)
+        .children(alike_ones)
+}
+
+fn single(asked: &Asked, mark: AnyElement, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    div()
+        .id(format!("approval-single-{}", asked.n))
+        .flex()
+        .items_start()
+        .gap(space::MD)
+        .pb(space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(mark)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(space::XS)
+                .child(div().child(asked.why.clone()))
+                .children(whole(&asked.asks, ladder, theme))
+                .child(ui::by(&asked.asker, "", ladder, theme)),
+        )
+        .into_any_element()
+}
+
+fn whole(asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+    match asks {
+        Asks::One(said) => vec![ui::one_op(said, None, ladder, theme)],
+        Asks::Several { ops, .. } => {
+            let together = ui::quiet(
+                "approval-together",
+                words::together(ops.len()),
+                ladder,
+                theme,
+            );
+            let each = ops.iter().enumerate().map(|(at, said)| {
+                div()
+                    .id(format!("approval-op-{at}"))
+                    .child(ui::one_op(said, None, ladder, theme))
+                    .into_any_element()
+            });
+            std::iter::once(together).chain(each).collect()
+        }
+    }
+}
+
+fn alike(
+    asked: &[Asked],
+    group: &Group,
+    marks: Marks<'_>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let first = &asked[group.first()];
+    let varies = group.varies.unwrap_or_default();
+    let values = group.members.iter().map(|at| {
+        let one = &asked[*at];
+        div()
+            .id(format!("approval-alike-value-{}", one.n))
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .text_type(ladder.secondary)
+            .child(marks(*at, one))
+            .child(div().min_w_0().child(value_of(&one.asks, varies)))
+            .into_any_element()
+    });
+    div()
+        .id(format!("approval-gathered-{}", first.n))
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(ui::quiet(
+            "approval-alike-count",
+            words::alike(group.members.len()),
+            ladder,
+            theme,
+        ))
+        .child(div().child(group.why.clone()))
+        .children(act_of(&first.asks, group.varies, ladder, theme))
+        .child(ui::by(&first.asker, "", ladder, theme))
+        .child(ui::columns(values.collect(), ladder).pt(space::SM))
+        .into_any_element()
+}
+
+fn act_of(asks: &Asks, but: Option<usize>, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    match asks {
+        Asks::One(said) => Some(ui::one_op(said, but, ladder, theme)),
+        Asks::Several { .. } => None,
+    }
+}
+
+fn value_of(asks: &Asks, varies: usize) -> String {
+    match asks {
+        Asks::One(said) => ui::value(said, varies),
+        Asks::Several { .. } => String::new(),
+    }
+}
+
+fn mark(each: &Each, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let n = each.asked.n;
+    let (word, glyph, tone) = match (each.stood, each.stands()) {
+        (Stood::Sending, _) => {
+            let id = format!("approval-sending-{n}");
+            let word = words::READING_ANSWER;
+            return design::spinner_toned(id, word, theme.foreground).into_any_element();
+        }
+        (Stood::Next, _) => ("next", "circle", theme.faint),
+        (Stood::Landed, _) | (_, None) => ("landed", "circle-check", theme.success),
+        (_, Some(Stands::Refused)) => ("refused", "circle-x", theme.danger),
+        (_, Some(Stands::NeedsPress)) => ("needs-press", "circle", theme.muted),
+        (_, Some(Stands::Unrecorded)) => ("unrecorded", "circle", theme.warning),
+        (_, Some(Stands::Unknown)) => ("unknown", "circle", theme.warning),
+    };
+    div()
+        .id(format!("approval-{word}-{n}"))
+        .flex_none()
+        .role(Role::Image)
+        .aria_label(word)
+        .child(design::icon(glyph, ladder.icon_row).text_color(tone))
+        .into_any_element()
+}
+
+const SECTIONS: [(Stands, &str, &str); 4] = [
+    (Stands::Refused, "approval-refused", words::STILL_WAITING),
+    (
+        Stands::NeedsPress,
+        "approval-needs-press",
+        words::ONE_PRESS_EACH,
+    ),
+    (Stands::Unrecorded, "approval-unrecorded", words::RAN),
+    (Stands::Unknown, "approval-not-known", words::NOT_KNOWN_YET),
+];
+
+fn stood_after(
+    batch: &Batch,
+    idle: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Div {
+    let mut laid = div().flex().flex_col().gap(space::MD);
+    for (stands, id, head) in SECTIONS {
+        let each = batch.each.iter().enumerate();
+        let ours = each.filter(|(_, each)| each.stands() == Some(stands));
+        let ours: Vec<AnyElement> = ours
+            .map(|(at, each)| match stands {
+                Stands::Unknown => landed_one(each, ladder, theme),
+                _ => stopped_one(at, each, stands, idle, ladder, theme, cx),
+            })
+            .collect();
+        if !ours.is_empty() {
+            laid = laid.child(ui::quiet(id, head, ladder, theme));
+        }
+        laid = laid.children(ours);
+    }
+    for (verb, word) in [
+        (Verb::Approve, words::APPROVED),
+        (Verb::Decline, words::DECLINED),
+    ] {
+        let landed = |(_, each): &(usize, &Each)| {
+            let ours = each.verb == verb;
+            ours && each.stood == Stood::Landed
+        };
+        let landed: Vec<(usize, &Each)> = batch.each.iter().enumerate().filter(landed).collect();
+        if landed.is_empty() {
+            continue;
+        }
+        let head = words::landed(word, landed.len());
+        laid = laid.child(
+            div()
+                .id(format!("approval-{word}"))
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(head),
+        );
+        let places: Vec<usize> = landed.iter().map(|(at, _)| *at).collect();
+        for group in &batch.groups {
+            let ours: Vec<usize> = (group.members.iter().copied())
+                .filter(|at| places.contains(at))
+                .collect();
+            laid = laid.children(landed_group(batch, group, &ours, ladder, theme));
+        }
+    }
+    laid
+}
+
+fn landed_one(each: &Each, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let line = match &*each.asked.asks {
+        Asks::One(Said::Described(told)) => words::line(told, None),
+        Asks::One(Said::Unread(_)) => each.asked.why.clone(),
+        Asks::Several { ops, .. } => {
+            format!("{} · {}", words::operations(ops.len()), each.asked.why)
+        }
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(space::MD)
+        .text_type(ladder.secondary)
+        .child(mark(each, ladder, theme))
+        .child(div().min_w_0().child(line))
+        .into_any_element()
+}
+
+fn landed_group(
+    batch: &Batch,
+    group: &Group,
+    ours: &[usize],
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let first = batch.each.get(*ours.first()?)?;
+    let Some(varies) = group.varies else {
+        return Some(landed_one(first, ladder, theme));
+    };
+    let title = match &*first.asked.asks {
+        Asks::One(said) => words::said_line(said, group.varies),
+        Asks::Several { .. } => String::new(),
+    };
+    let values = ours.iter().map(|at| {
+        let each = &batch.each[*at];
+        div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .text_type(ladder.secondary)
+            .child(mark(each, ladder, theme))
+            .child(div().min_w_0().child(value_of(&each.asked.asks, varies)))
+            .into_any_element()
+    });
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .child(div().text_type(ladder.secondary).child(title))
+            .child(ui::columns(values.collect(), ladder))
+            .into_any_element(),
+    )
+}
+
+fn stopped_one(
+    at: usize,
+    each: &Each,
+    stands: Stands,
+    idle: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> AnyElement {
+    let asked = &each.asked;
+    let n = asked.n;
+    let told = each.stop.as_ref().filter(|_| stands != Stands::NeedsPress);
+    let why = told.map(|stop| {
+        let why = words::stopped(stop, &asked.asks);
+        ui::refusal(format!("approval-refusal-{n}"), why, ladder, theme)
+    });
+    let offered = match stands {
+        Stands::Unrecorded => vec![Verb::Approve],
+        _ => vec![Verb::Approve, Verb::Decline],
+    };
+    let verbs = offered.into_iter().map(|verb| {
+        let word = match (verb == each.verb, verb) {
+            (true, Verb::Approve) => words::approve_after(Some(stands)),
+            (true, Verb::Decline) => words::TRY_AGAIN,
+            (false, verb) => verb.label(),
+        };
+        let id = match verb {
+            Verb::Approve => format!("approval-approve-{n}"),
+            Verb::Decline => format!("approval-decline-{n}"),
+        };
+        let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
+            view.answer_again(at, verb, cx)
+        });
+        design::button(id, word, ladder, theme, press)
+            .kind(design::Kind::Outline)
+            .enabled(idle)
+            .into_any_element()
+    });
+    div()
+        .id(format!("approval-refused-one-{n}"))
+        .flex()
+        .items_start()
+        .gap(space::MD)
+        .pb(space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(mark(each, ladder, theme))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(space::XS)
+                .child(div().child(asked.why.clone()))
+                .children(whole(&asked.asks, ladder, theme))
+                .children(why)
+                .child(div().flex().gap(space::SM).pt(space::XS).children(verbs)),
+        )
+        .into_any_element()
+}

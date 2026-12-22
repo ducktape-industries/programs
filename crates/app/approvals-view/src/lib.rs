@@ -1,38 +1,36 @@
-//! Approval requests as their reader meets them. Opened alone: the requests that wait for the
-//! reader and the answers the reader gave, each row opening its request. Opened or unfolded from
-//! a request's link: that request's card, whose verbs' ops the reader's own app sends.
+//! Approval requests as their reader meets them. Opened alone: what waits for the reader, alike
+//! requests as one row, to read one or answer many at once, and the answers the reader gave.
+//! Opened from a request's link: that request's card, whose ops the reader's own app sends.
+mod alike;
+mod batch;
 mod describe;
+mod gather;
 mod lists;
+mod read;
+mod send;
 #[cfg(test)]
 mod tests;
 mod ui;
 mod words;
 
-use approvals::{LinkAction, LinkStatus, Preview};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
 use serde::{Deserialize, Serialize};
-use view::design::{Ladder, Nav};
-use view::methods::{Call, HostRoute, NamedSubmit, Submitted};
+use view::methods::{ChainHeads, HostRoute};
 use view::prelude::*;
 
-pub(crate) use describe::Said;
-pub(crate) use lists::Lists;
+pub(crate) use batch::Batch;
+use lists::History;
+pub(crate) use read::{Asked, Shown, Waiting};
+use read::{Held, Source};
+use send::{Sent, Stands, Stop};
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Shown {
-    pub(crate) n: u64,
-    pub(crate) preview: Preview,
-    pub(crate) status: Option<LinkStatus>,
-    pub(crate) actions: Vec<LinkAction>,
-    pub(crate) said: Said,
-}
-
-/// Which of the reader's lists the view shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Tab {
-    /// The open requests the reader has not answered.
     #[default]
     Waiting,
-    /// The answers the reader gave.
     History,
 }
 
@@ -54,41 +52,106 @@ impl Tab {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Screen {
+    #[default]
+    Lists,
+    Linked(u64),
+    Picked(u64),
+    Gathered,
+    Answered(u64),
+}
+
+const PICKED: &str = "/picked";
+const ANSWERED: &str = "/answered";
+const GATHERED: &str = "selected";
+
+impl Screen {
+    fn request(self) -> Option<u64> {
+        match self {
+            Screen::Linked(n) | Screen::Picked(n) => Some(n),
+            Screen::Lists | Screen::Gathered | Screen::Answered(_) => None,
+        }
+    }
+
+    fn place(self) -> String {
+        match self {
+            Screen::Lists => String::new(),
+            Screen::Linked(n) => n.to_string(),
+            Screen::Picked(n) => format!("{n}{PICKED}"),
+            Screen::Gathered => GATHERED.to_owned(),
+            Screen::Answered(n) => format!("{n}{ANSWERED}"),
+        }
+    }
+
+    fn at(place: &str) -> Screen {
+        let numbered = |n: Option<&str>| n.and_then(words::route_of);
+        if let Some(n) = numbered(place.strip_suffix(PICKED)) {
+            return Screen::Picked(n);
+        }
+        if let Some(n) = numbered(place.strip_suffix(ANSWERED)) {
+            return Screen::Answered(n);
+        }
+        match place {
+            GATHERED => Screen::Gathered,
+            _ => words::route_of(place).map_or(Screen::Lists, Screen::Linked),
+        }
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Requests {
-    opened: Option<u64>,
-    #[serde(skip)]
-    visits: view::Visits,
     #[serde(default)]
-    picked: bool,
+    screen: Screen,
     #[serde(default)]
     tab: Tab,
+    #[serde(skip)]
+    visits: view::Visits,
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
     reader: Option<u64>,
     #[serde(skip)]
+    width: f32,
+    #[serde(skip)]
+    held: Rc<RefCell<Held>>,
+    #[serde(skip)]
     request: Reread<Option<Shown>>,
+    #[serde(skip)]
+    listed: Option<u64>,
+    #[serde(skip)]
+    waiting: Reread<Waiting>,
+    #[serde(skip)]
+    history: Option<History>,
+    #[serde(skip)]
+    heads: Option<Task<()>>,
+    #[serde(skip)]
+    now: Option<u64>,
+    #[serde(skip)]
+    ticked: BTreeSet<u64>,
+    #[serde(skip)]
+    batch: Option<Batch>,
     #[serde(skip)]
     acting: Option<(u64, usize, Task<()>)>,
     #[serde(skip)]
-    stopped: Option<(u64, String)>,
-    #[serde(skip)]
-    lists: Option<Lists>,
+    stopped: BTreeMap<u64, Stop>,
     #[serde(skip)]
     copied: Option<u64>,
 }
 
 impl View for Requests {
     const NAME: &'static str = "Approval";
-    const DESCRIPTION: &'static str =
-        "The requests that wait for you, to approve or decline, and the answers you gave.";
-    const ICON: &'static str = "icons/check-circle.svg";
+    const DESCRIPTION: &'static str = "The requests that wait for you, to approve or decline one by one or many at once, and the answers you gave.";
+    const ICON: &'static str = "icons/circle-check.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
         Capability::Op,
         Capability::Link,
+        Capability::Chain,
+        Capability::Blob,
+        Capability::Clipboard,
+        Capability::Store,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -96,7 +159,8 @@ impl View for Requests {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
-                view.show(words::route_of(&route), false, cx)
+                let screen = words::route_of(&route).map_or(Screen::Lists, Screen::Linked);
+                view.go(screen, cx)
             }
             Err(refused) => cx.log_refused("the route", &refused),
         })
@@ -104,7 +168,11 @@ impl View for Requests {
         view::Visits::follow(
             cx,
             |view| &mut view.visits,
-            |view, place, cx| view.return_to(&place, cx),
+            |view, place, cx| {
+                view.visits.returned();
+                let place = std::str::from_utf8(&place).unwrap_or_default();
+                view.go(Screen::at(place), cx)
+            },
         );
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
@@ -131,72 +199,120 @@ impl View for Requests {
 
 export_view!(Requests);
 
-const PICKED: &str = "/picked";
-
 impl Requests {
+    fn source(&self, cx: &Context<Self>) -> Source {
+        Source::new(cx.host(), self.held.clone())
+    }
+
     fn reread(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.request,
-            |view, cx| read_request(cx.host(), view.opened, view.reader),
+            |view, cx| view.source(cx).shown(view.screen.request(), view.reader),
             Self::reread,
         );
     }
 
+    fn read_waiting(&mut self, cx: &mut Context<Self>) {
+        let Some(reader) = self.listed else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.waiting,
+            |view, cx| view.source(cx).waiting(reader),
+            Self::read_waiting,
+            Self::waited,
+        );
+    }
+
+    fn waited(&mut self, cx: &mut Context<Self>) {
+        let Some(waiting) = self.waits() else {
+            return;
+        };
+        let still: BTreeSet<u64> = waiting.asked.iter().map(|asked| asked.n).collect();
+        self.ticked.retain(|n| still.contains(n));
+        self.stopped.retain(|n, stop| {
+            let ran = stop.stands == Stands::Unrecorded;
+            ran || still.contains(n)
+        });
+        let nothing_gathered = self.screen == Screen::Gathered && !self.gathers();
+        if nothing_gathered {
+            self.back(cx);
+        }
+    }
+
     pub(crate) fn changed(&mut self, cx: &mut Context<Self>) {
         self.reread(cx);
-        if let Some(lists) = &mut self.lists {
-            lists.reread(cx);
+        self.read_waiting(cx);
+        if let Some(history) = &mut self.history {
+            history.reread(cx);
         }
     }
 
-    pub(crate) fn pick(&mut self, n: u64, cx: &mut Context<Self>) {
-        self.show(Some(n), true, cx);
+    fn list(&mut self, cx: &mut Context<Self>) {
+        let reader = match (self.screen, self.listed) {
+            (Screen::Linked(_), None) => None,
+            _ => self.reader,
+        };
+        if self.listed == reader {
+            return;
+        }
+        self.listed = reader;
+        self.waiting = Reread::default();
+        self.ticked.clear();
+        self.stopped.clear();
+        self.batch = None;
+        self.history = reader.map(|reader| History::read(reader, self.source(cx), cx));
+        self.heads = reader.map(|_| {
+            cx.follow::<ChainHeads>((), |view, head, cx| match head {
+                Ok(head) => view.ticks(head.time, cx),
+                Err(refused) => cx.log_refused("the chain's heads", &refused),
+            })
+        });
+        self.read_waiting(cx);
     }
 
-    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        self.visits.replaces();
-        self.show(None, false, cx);
-    }
-
-    fn step_back(&mut self, cx: &mut Context<Self>) {
-        match self.visits.pops(1) {
-            true => self.back(cx),
-            false => self.visits.back(cx),
+    fn ticks(&mut self, time: u64, cx: &mut Context<Self>) {
+        let drawn = self.now;
+        let reads_otherwise = drawn.is_none_or(|drawn| {
+            let aged = |at: u64| design::ago(drawn, at) != design::ago(time, at);
+            let mut asked = self.waits().into_iter().flat_map(|waiting| &waiting.asked);
+            asked.any(|asked| asked.at.is_some_and(aged)) || design::day(drawn) != design::day(time)
+        });
+        if reads_otherwise {
+            self.now = Some(time);
+            self.sort_history();
+            cx.notify();
         }
     }
 
-    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
-        self.visits.returned();
-        let place = std::str::from_utf8(place).unwrap_or_default();
-        let (request, picked) = match place.strip_suffix(PICKED) {
-            Some(request) => (request, true),
-            None => (place, false),
+    pub(crate) fn sort_history(&mut self) {
+        let now = self.now;
+        if let Some(history) = &mut self.history {
+            history.sort(now);
+        }
+    }
+
+    pub(crate) fn waits(&self) -> Option<&Waiting> {
+        self.waiting.ready()
+    }
+
+    pub(crate) fn gathers(&self) -> bool {
+        self.batch.is_some() || !self.ticked.is_empty()
+    }
+
+    pub(crate) fn go(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        let nothing_gathered = screen == Screen::Gathered && !self.gathers();
+        let screen = match nothing_gathered {
+            true => Screen::Lists,
+            false => screen,
         };
-        self.show(words::route_of(request), picked, cx);
-    }
-
-    fn name_place(&mut self, cx: &mut Context<Self>) {
-        let place = match (self.opened, self.picked) {
-            (None, _) => String::new(),
-            (Some(n), false) => n.to_string(),
-            (Some(n), true) => format!("{n}{PICKED}"),
-        };
-        let depth = usize::from(self.opened.is_some());
-        self.visits.settle(depth, place.into_bytes(), cx);
-    }
-
-    pub(crate) fn pick_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        self.tab = tab;
-        cx.notify();
-    }
-
-    fn show(&mut self, n: Option<u64>, picked: bool, cx: &mut Context<Self>) {
-        self.picked = picked;
-        if self.opened != n {
-            self.opened = n;
+        let other_request = self.screen.request() != screen.request();
+        self.screen = screen;
+        if other_request {
             self.copied = None;
-            *self.request = Loadable::Idle;
+            self.request = Reread::default();
             self.reread(cx);
         }
         self.list(cx);
@@ -204,184 +320,124 @@ impl Requests {
         cx.notify();
     }
 
-    fn list(&mut self, cx: &mut Context<Self>) {
-        let linked = self.opened.is_some() && !self.picked;
-        let reader = match linked {
-            true => None,
-            false => self.reader,
-        };
-        let listed = self.lists.as_ref().map(Lists::of);
-        if listed != reader {
-            self.lists = reader.map(|reader| Lists::read(reader, cx));
+    fn name_place(&mut self, cx: &mut Context<Self>) {
+        let depth = usize::from(self.screen != Screen::Lists);
+        let place = self.screen.place().into_bytes();
+        self.visits.settle(depth, place, cx);
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        self.visits.replaces();
+        self.go(Screen::Lists, cx);
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => self.back(cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    pub(crate) fn pick_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        cx.notify();
+    }
+
+    pub(crate) fn tick(&mut self, every: &[u64], cx: &mut Context<Self>) {
+        if self.is_sending() {
+            return;
+        }
+        self.put_away();
+        let all = every.iter().all(|n| self.ticked.contains(n));
+        for n in every {
+            match all {
+                true => self.ticked.remove(n),
+                false => self.ticked.insert(*n),
+            };
+        }
+        match self.screen {
+            Screen::Lists => cx.notify(),
+            _ => self.go(Screen::Gathered, cx),
+        }
+    }
+
+    pub(crate) fn gather(&mut self, every: &[u64], cx: &mut Context<Self>) {
+        if !self.is_sending() {
+            self.put_away();
+            self.ticked.extend(every);
+        }
+        self.go(Screen::Gathered, cx);
+    }
+
+    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+        self.ticked.clear();
+        match self.screen {
+            Screen::Gathered => self.step_back(cx),
+            _ => cx.notify(),
         }
     }
 
     pub(crate) fn shown(&self) -> Option<&Shown> {
-        match &*self.request {
-            Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => Some(shown),
-            _ => None,
-        }
+        self.request.ready()?.as_ref()
     }
 
     pub(crate) fn acting(&self) -> Option<usize> {
         let (n, at, _) = self.acting.as_ref()?;
-        let shown = self.opened == Some(*n);
+        let shown = self.screen.request() == Some(*n);
         shown.then_some(*at)
-    }
-
-    pub(crate) fn stopped(&self) -> Option<&str> {
-        let (n, why) = self.stopped.as_ref()?;
-        let shown = self.opened == Some(*n);
-        shown.then_some(why.as_str())
     }
 
     pub(crate) fn link(&self) -> Option<String> {
         let chain = self.chain.as_deref()?;
-        let n = self.shown()?.n;
+        let n = self.shown()?.asked.n;
         Some(words::link(chain, approvals::PROGRAM, n))
     }
 
     pub(crate) fn act(&mut self, at: usize, cx: &mut Context<Self>) {
-        if self.acting.is_some() {
+        if self.is_sending() {
             return;
         }
-        let Some(action) = self
-            .shown()
-            .and_then(|shown| shown.actions.get(at))
-            .cloned()
-        else {
+        let Some(shown) = self.shown() else {
             return;
         };
-        let Some(n) = self.opened else {
+        let n = shown.asked.n;
+        let Some(action) = shown.actions.get(at).cloned() else {
             return;
         };
-        self.stopped = None;
+        let held = self.stopped.remove(&n).map(|stop| stop.stands);
         let host = cx.host();
         let acting = cx.land(
-            async move { Ok(sent(&host, &action).await) },
-            move |view, stopped, cx| {
-                let stopped = stopped.unwrap_or_else(|refused| Some(design::sentence(&refused)));
-                view.acted(n, stopped, cx);
-            },
+            async move { Ok(send::act(&host, &action, held).await) },
+            move |view, sent, cx| view.acted(n, sent, cx),
         );
         self.acting = Some((n, at, acting));
         cx.notify();
     }
 
-    fn acted(&mut self, n: u64, stopped: Option<String>, cx: &mut Context<Self>) {
+    fn acted(&mut self, n: u64, sent: Result<Sent, Error>, cx: &mut Context<Self>) {
         self.acting = None;
-        self.stopped = stopped.map(|why| (n, why));
+        let stop = match sent {
+            Ok(sent) => sent.err(),
+            Err(refused) => Some(Stop::refused(&refused)),
+        };
+        self.stopped.extend(stop.map(|stop| (n, stop)));
         self.changed(cx);
         cx.notify();
     }
-
-    fn showing(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        match &*self.request {
-            Loadable::Idle | Loadable::Loading(_) => {
-                design::waiting("approvals-reading", words::READING, theme).into_any_element()
-            }
-            Loadable::Failed(refusal) => {
-                let retry =
-                    cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.reread(cx));
-                design::refused("approval", design::sentence(refusal), ladder, theme, retry)
-                    .into_any_element()
-            }
-            Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
-                "no-such-approval",
-                "check-circle",
-                words::GONE,
-                words::GONE_HINT,
-                ladder,
-                theme,
-            )
-            .into_any_element(),
-            Loadable::Ready(Some(_)) | Loadable::Reloading(Some(_), _) => {
-                ui::card(self, ladder, theme, cx)
-            }
-        }
-    }
-}
-
-async fn sent(host: &Host, action: &LinkAction) -> Option<String> {
-    for send in &action.sends {
-        let call = Call {
-            target: send.program.clone(),
-            body: send.op.clone(),
-        };
-        match host.ask::<NamedSubmit>(call).await {
-            Ok(Submitted::Applied { .. }) => {}
-            Ok(Submitted::Refused { refusal, .. }) => return Some(design::sentence(&refusal)),
-            Ok(Submitted::InDoubt { .. }) => return Some(words::IN_DOUBT.to_owned()),
-            Err(refused) => return Some(design::sentence(&refused)),
-        }
-    }
-    None
-}
-
-async fn read_request(
-    host: Host,
-    opened: Option<u64>,
-    reader: Option<u64>,
-) -> Result<Option<Shown>, Error> {
-    let Some(n) = opened else {
-        return Ok(None);
-    };
-    let path = vec![n.to_string()];
-    let Some(approval) = host.query(approvals::ask::Approval { n }).await? else {
-        return Ok(None);
-    };
-    let preview = host.query(approvals::ask::LinkPreview {
-        path: path.clone(),
-        lines: 0,
-    });
-    let status = host.query(approvals::ask::LinkStatus { path: path.clone() });
-    let actions = async {
-        match reader {
-            Some(reader) => {
-                host.query(approvals::ask::LinkActions { path, reader })
-                    .await
-            }
-            None => Ok(Vec::new()),
-        }
-    };
-    let said = describe::target(&host, &approval.target);
-    let (preview, status, actions, said) = futures::join!(preview, status, actions, said);
-    let (status, actions) = (status?, actions?);
-    Ok(preview?.map(|preview| Shown {
-        n,
-        preview,
-        status,
-        actions,
-        said,
-    }))
 }
 
 impl Render for Requests {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.width = window.viewport_size().width.into();
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
-        let picked = self.opened.filter(|_| self.picked);
-        let body = match (picked, self.opened) {
-            (Some(n), _) => {
-                let back =
-                    cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.step_back(cx));
-                let nav = Nav::back(1, back);
-                let request = div()
-                    .id("approval-picked")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p(design::space::BLOCK)
-                    .child(self.showing(ladder, &theme, cx));
-                let page = design::page("approval-page", words::request(n), nav, ladder, &theme);
-                page.child(request).into_any_element()
-            }
-            (None, Some(_)) => self.showing(ladder, &theme, cx),
-            (None, None) => lists::page(self, ladder, &theme, cx).into_any_element(),
-        };
-        let linked = self.opened.is_some() && picked.is_none();
-        let pops = picked.is_some() && self.visits.pops(1);
+        let linked = matches!(self.screen, Screen::Linked(_));
+        let pops = !linked && self.visits.pops(1) && self.screen != Screen::Lists;
         let back = cx.listener(|view: &mut Requests, _: &BackEvent, _, cx| view.back(cx));
+        let body = match linked {
+            true => ui::showing(self, ladder, &theme, cx),
+            false => ui::screen(self, ladder, &theme, cx),
+        };
         div()
             .id("approvals")
             .size_full()

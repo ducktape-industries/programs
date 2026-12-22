@@ -812,6 +812,25 @@
       }
     ],
     [
+      "ProgramOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1294,6 +1313,11 @@
               2,
               "Choice",
               "Target__Choice"
+            ],
+            [
+              3,
+              "Ops",
+              "Target__Ops"
             ]
           ]
         }
@@ -1340,6 +1364,18 @@
                 "payload",
                 "Vec<u8>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Target__Ops",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<ProgramOp>"
             ]
           }
         }
@@ -1496,6 +1532,19 @@
       {
         "sequence": {
           "elements": "LinkOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ProgramOp>",
+      {
+        "sequence": {
+          "elements": "ProgramOp",
           "length_range": {
             "end": 4294967295,
             "start": 0

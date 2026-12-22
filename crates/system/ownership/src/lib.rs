@@ -79,11 +79,11 @@ pub fn describe(op: &Op) -> describe::Description {
             policy: id,
         } => (
             format!("Relink · {program}"),
-            vec![field("key", Value::bytes(key)), policy(id)],
+            vec![field("key", named(key)), policy(id)],
         ),
         Op::Transfer { program, key, to } => (
             format!("Transfer · {program}"),
-            vec![field("key", Value::bytes(key)), field("to", party(to))],
+            vec![field("key", named(key)), field("to", party(to))],
         ),
         Op::SetDefault { scope, policy: id } => {
             let scope = scoped(scope);
@@ -102,10 +102,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Moved { from_key, to_key } => (
             "Move a record to another key".into(),
-            vec![
-                field("from", Value::bytes(from_key)),
-                field("to", Value::bytes(to_key)),
-            ],
+            vec![field("from", named(from_key)), field("to", named(to_key))],
         ),
         Op::Offer { to } => (
             "Offer a program the records of its keys".into(),
@@ -165,6 +162,15 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
+}
+
+fn named(key: &[u8]) -> describe::Value {
+    let unended = key.strip_suffix(&[0, 0]).unwrap_or(key);
+    let seen = |letter: char| letter.is_alphanumeric() || letter.is_ascii_graphic();
+    match std::str::from_utf8(unended) {
+        Ok(name) if !name.is_empty() && name.chars().all(seen) => describe::Value::text(name),
+        _ => describe::Value::bytes(key),
+    }
 }
 
 fn scoped(scope: &Scope) -> String {

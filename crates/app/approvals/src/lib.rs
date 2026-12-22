@@ -1,6 +1,6 @@
-//! The `approvals` program: an account suggests one exact op, kept as it was asked, for named
-//! people to run themselves, or a program asks a choice of two of its own ops and settles it; each
-//! request keeps who answered it.
+//! The `approvals` program: an account suggests one exact op, or several kept all or none, for
+//! named people to run themselves, or a program asks a choice of two of its own ops and settles
+//! it; each request keeps who answered it.
 mod examples;
 mod program;
 mod rules;
@@ -13,11 +13,23 @@ pub use ::program::{AccountNumber, ProgramId};
 pub use program::Approvals;
 pub use store::{PageRequest, PageResponse};
 
+use ::abi::bulk;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/approvals";
 
 pub const OBJECT: &str = "approval";
+
+pub const APPROVE: &str = "Approve";
+
+pub const DECLINE: &str = "Decline";
+
+/// One op of a program, as a request of several ops holds each of them.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProgramOp {
+    pub program: ProgramId,
+    pub payload: Vec<u8>,
+}
 
 /// What a request suggests its signers send.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -36,6 +48,8 @@ pub enum Target {
         approve: Vec<u8>,
         decline: Vec<u8>,
     },
+    /// Several ops of any programs, which a signer sends themself as one: run in order, kept all or none.
+    Ops(Vec<ProgramOp>),
 }
 
 impl Target {
@@ -48,6 +62,7 @@ impl Target {
             Target::Choice {
                 program, approve, ..
             } => Ok((program.clone(), approve.clone())),
+            Target::Ops(ops) => Ok(as_one(ops.iter().cloned())),
             Target::Vote { role, op } => {
                 let vote = valset_contract::Op::Vote(valset_contract::Motion::Role {
                     role: role.clone(),
@@ -57,6 +72,19 @@ impl Target {
             }
         }
     }
+}
+
+/// Several ops as the one op of the kernel's `$bulk` that runs them in order, kept all or none.
+pub fn as_one(ops: impl IntoIterator<Item = ProgramOp>) -> (ProgramId, Vec<u8>) {
+    let steps = ops.into_iter().map(|op| bulk::Step {
+        target: op.program,
+        payload: op.payload,
+        fills: Vec::new(),
+    });
+    let bulk = bulk::Bulk {
+        steps: steps.collect(),
+    };
+    (bulk::PROGRAM.to_owned(), ::abi::encode(&bulk))
 }
 
 /// Whether a request still takes answers.
@@ -122,10 +150,10 @@ pub struct AnsweredRequest {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here: the signer sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Approval requests: an account suggests one exact op, kept as it was asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. A program asks a choice for a person's yes or no on something of its own: two of its own ops, of which the person sends one, and it settles the request as that op applies. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
+    "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here: the signer sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Several ops that belong together go in one request, approved once and kept all or none, so never ask the same person many requests in a row where one says it. Approval requests: an account suggests one exact op, or several run as one, kept as they were asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. A program asks a choice for a person's yes or no on something of its own: two of its own ops, of which the person sends one, and it settles the request as that op applies. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
 )]
 pub enum Op {
-    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op for signers to run themselves: target is {op: {program, payload}} for an op of a program, or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own; a program asks {choice: {program, key, approve, decline}} itself, as program, for two of its own ops, of which a signer sends one and the program settles it. why says what it is for. Any account (a choice only from its program, one open choice per key); refused for an op of approvals itself or no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op, or several as one, for signers to run themselves: target is {op: {program, payload}} for an op of a program, {ops: [{program, payload}, ..]} for several ops of any programs that a signer approves once, run in order and kept all or none (each is an op a signer sends and that finishes in its own block: one that waits on another program's answer, such as an egress request or a compute run, makes the whole refused when it is sent, so ask it alone), or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own; a program asks {choice: {program, key, approve, decline}} itself, as program, for two of its own ops, of which a signer sends one and the program settles it. why says what it is for. Any account (a choice only from its program, one open choice per key); refused for an op of approvals itself, for ops naming none, or for no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
     Ask {
         target: Target,
         why: String,
@@ -133,11 +161,11 @@ pub enum Op {
     },
     #[tool_op(description = "Retired, always refused: approvals sends no op. A signer runs the request's op themself and records it with ran.", example = crate::examples::approve)]
     Approve { n: u64 },
-    #[tool_op(description = "Decline request n: only a signer who has not answered, while it is open. It closes a request for an op. Refused for a choice, which its program settles.", example = crate::examples::decline)]
+    #[tool_op(description = "Decline request n: only a signer who has not answered, while it is open. It closes a request for an op or several. Refused for a choice, which its program settles.", example = crate::examples::decline)]
     Decline { n: u64 },
     #[tool_op(description = "Take back request n while it is open: its asker only. Answers already given stay.", example = crate::examples::withdraw)]
     Withdraw { n: u64 },
-    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. Refused for a choice, which its program settles. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op; a vote closes once every signer answered.", example = crate::examples::ran)]
+    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. Refused for a choice, which its program settles. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op or several; a vote closes once every signer answered.", example = crate::examples::ran)]
     Ran { n: u64 },
     #[tool_op(description = "List under each account the answers it gave before approvals kept that list, which History reads: a walk over every request in number order, page.limit requests a call (20 when null). Answers the cursor to pass as page.after for the next call, null once every request is walked. Anyone: it writes only what the requests' answers already say, and walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { page: PageRequest },
@@ -166,7 +194,7 @@ pub enum Op {
 pub enum Query {
     #[ask(Reply::Approval(Option<Approval>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "One request: its asker, target op, why, signers, state and every answer; null for none.", example = crate::examples::approval)]
+    #[tool_query(description = "One request: its asker, target op or ops, why, signers, state and every answer; null for none.", example = crate::examples::approval)]
     Approval { n: u64 },
     #[ask(Reply::Approvals(PageResponse<Approval>))]
     #[reads(state::WAITING, state::APPROVALS)]
@@ -188,18 +216,18 @@ pub enum Query {
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::LinkPreview(Option<Preview>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "A preview of the link to request [n]: its why as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema; null for none.", example = crate::examples::link_preview)]
+    #[tool_query(description = "A preview of the link to request [n]: its why as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema, or for several ops how many and of which programs; null for none.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
+    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here; several ops and that ran as one op of $bulk, kept all or none) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
     LinkActions {
         path: Vec<String>,
         reader: AccountNumber,
     },
     #[ask(Reply::LinkStatus(Option<LinkStatus>))]
     #[reads(state::APPROVALS)]
-    #[tool_query(description = "How the request a link names [n] stands once answered: Ran (good) or Declined (danger) for a request for an op, Approved (good) or Declined (danger) for a choice, Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
+    #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger), Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
     LinkStatus { path: Vec<String> },
     #[ask(Reply::History(PageResponse<AnsweredRequest>))]
     #[reads(state::ANSWERED, state::APPROVALS)]
@@ -233,6 +261,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 Target::Op { program, .. } => format!("an op of {program}"),
                 Target::Vote { role, .. } => format!("a vote on the {role} role's program"),
                 Target::Choice { program, .. } => format!("a choice of {program}"),
+                Target::Ops(ops) => format!("{} ops run as one", ops.len()),
             };
             (
                 format!("Suggest {sends}"),

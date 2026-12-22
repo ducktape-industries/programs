@@ -1,48 +1,168 @@
-//! The request's card, as the approved canvas draws it (`/shared/design/approval-link.grida`):
-//! the why with Copy link beside it, the badge and caption, the op in an inset box, the verbs.
-use view::FontWeight;
-use view::design::{Ladder, space};
+//! The screen, as the approved canvas draws it (`/shared/design/approvals-rework.grida`): the
+//! lists with what is picked beside them, or one at a time where both do not fit, and the card of
+//! one request.
+use view::design::{Ladder, Nav, Page, space};
 use view::methods::ClipboardWrite;
 use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
 
-use crate::{Requests, Said, words};
+use crate::alike::Group;
+use crate::describe::{Asks, Said};
+use crate::read::Person;
+use crate::send::Stands;
+use crate::{Requests, Screen, Shown, gather, lists, words};
 
-pub(crate) fn card(
+const LIST: f32 = 400.;
+const PANE_KEEPS: f32 = 440.;
+
+pub(crate) fn screen(
+    view: &mut Requests,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> AnyElement {
+    let docked = design::docks(view.width, LIST, PANE_KEEPS);
+    if !docked {
+        return match view.screen {
+            Screen::Lists => lists::page(view, false, ladder, theme, cx).into_any_element(),
+            _ => pane(view, false, ladder, theme, cx).into_any_element(),
+        };
+    }
+    let list = div()
+        .id("approval-list")
+        .w(px(LIST))
+        .h_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .border_r_1()
+        .border_color(theme.border)
+        .child(lists::page(view, true, ladder, theme, cx));
+    let pane = div()
+        .id("approval-pane")
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .flex_col()
+        .child(pane(view, true, ladder, theme, cx));
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .child(list)
+        .child(pane)
+        .into_any_element()
+}
+
+fn pane(
+    view: &Requests,
+    docked: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Page {
+    match view.screen {
+        Screen::Picked(_) => {
+            let nav = match (docked, view.gathers()) {
+                (true, false) => Nav::Child,
+                _ => back(cx),
+            };
+            let request = body("approval-picked")
+                .p(space::BLOCK)
+                .child(showing(view, ladder, theme, cx));
+            design::page("approval-page", words::REQUEST, nav, ladder, theme).child(request)
+        }
+        Screen::Answered(n) => {
+            let nav = match docked {
+                true => Nav::Child,
+                false => back(cx),
+            };
+            gather::answered(view, n, nav, ladder, theme, cx)
+        }
+        Screen::Lists | Screen::Gathered | Screen::Linked(_) => {
+            let nav = match docked {
+                true => Nav::Child,
+                false => back(cx),
+            };
+            match (&view.batch, view.ticked.is_empty()) {
+                (Some(batch), _) => gather::batch(view, batch, nav, ladder, theme, cx),
+                (None, false) => gather::chosen(view, nav, ladder, theme, cx),
+                (None, true) => nothing_picked(view, nav, ladder, theme),
+            }
+        }
+    }
+}
+
+fn back(cx: &Context<Requests>) -> Nav {
+    let step = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.step_back(cx));
+    Nav::back(1, step)
+}
+
+fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> Page {
+    let page = design::page("approval-page", words::REQUEST, nav, ladder, theme);
+    let waits = view
+        .waits()
+        .is_some_and(|waiting| !waiting.asked.is_empty());
+    page.when(waits, |page| {
+        page.child(design::empty_state(
+            "approval-none-picked",
+            "circle-check",
+            words::PICK,
+            words::PICK_HINT,
+            ladder,
+            theme,
+        ))
+    })
+}
+
+pub(crate) fn body(id: &'static str) -> Stateful<Div> {
+    div().id(id).flex_1().min_h_0().overflow_y_scroll()
+}
+
+pub(crate) fn showing(
     view: &Requests,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    let Some(shown) = view.shown() else {
-        return div().into_any_element();
-    };
-    let link = view.link();
-    let copy = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
-        if let Some(link) = link.clone() {
-            cx.host().notify::<ClipboardWrite>(link);
-            view.copied = view.opened;
-            cx.notify();
+    match &*view.request {
+        Loadable::Idle | Loadable::Loading(_) => {
+            design::waiting("approvals-reading", words::READING, theme).into_any_element()
         }
-    });
-    let copied = view.copied.is_some() && view.copied == view.opened;
-    let copy = design::icon_button(
-        "approval-copy",
-        design::done_icon("link", copied, ladder.icon, theme),
-        match copied {
-            true => words::COPIED,
-            false => words::COPY_LINK,
-        },
-        ladder,
-        theme,
-        copy,
-    );
+        Loadable::Failed(refusal) => {
+            let retry = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.changed(cx));
+            design::refused("approval", design::sentence(refusal), ladder, theme, retry)
+                .into_any_element()
+        }
+        Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
+            "no-such-approval",
+            "circle-check",
+            words::GONE,
+            words::GONE_HINT,
+            ladder,
+            theme,
+        )
+        .into_any_element(),
+        Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => {
+            card(view, shown, ladder, theme, cx)
+        }
+    }
+}
+
+fn card(
+    view: &Requests,
+    shown: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> AnyElement {
     let why = div()
         .id("approval-why")
         .flex_1()
         .min_w_0()
-        .text_size(design::text::SECTION)
         .font_weight(FontWeight::MEDIUM)
-        .child(shown.preview.title.clone());
+        .child(shown.asked.why.clone());
     let badge = (shown.status.as_ref()).map(|status| {
         design::status(
             "approval-badge",
@@ -52,19 +172,18 @@ pub(crate) fn card(
         )
         .text_type(ladder.caption)
     });
-    let caption = words::caption(&shown.preview.caption, !shown.actions.is_empty());
     let standing = div()
         .flex()
+        .flex_wrap()
         .items_center()
-        .gap(space::XS)
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
+        .gap_x(space::MD)
+        .gap_y(space::XS)
         .children(badge)
-        .child(div().id("approval-caption").child(caption));
+        .child(by(&shown.asked.asker, &standing(shown), ladder, theme));
     let head = div()
         .flex()
         .items_start()
-        .gap(space::XS)
+        .gap(space::MD)
         .p(space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
@@ -74,11 +193,17 @@ pub(crate) fn card(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(space::XS)
+                .gap(space::SM)
                 .child(why)
                 .child(standing),
         )
-        .child(copy);
+        .child(copy_link(view, ladder, theme, cx));
+    let asks = match &*shown.asked.asks {
+        Asks::One(said) => boxed("approval-op", theme)
+            .child(one_op(said, None, ladder, theme))
+            .into_any_element(),
+        Asks::Several { ops, groups } => several(ops, groups, ladder, theme),
+    };
     div()
         .id("approval")
         .w_full()
@@ -88,10 +213,47 @@ pub(crate) fn card(
         .border_1()
         .border_color(theme.border)
         .child(head)
-        .child(op(&shown.said, ladder, theme))
-        .children(stopped(view, ladder, theme))
-        .children(verbs(view, ladder, theme, cx))
+        .child(div().p(space::BLOCK).child(asks))
+        .children(stopped(view, shown, ladder, theme))
+        .children(verbs(view, shown, ladder, theme, cx))
         .into_any_element()
+}
+
+fn copy_link(
+    view: &Requests,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> impl IntoElement + use<> {
+    let link = view.link();
+    let copy = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
+        if let Some(link) = link.clone() {
+            cx.host().notify::<ClipboardWrite>(link);
+            view.copied = view.screen.request();
+            cx.notify();
+        }
+    });
+    let copied = view.copied.is_some() && view.copied == view.screen.request();
+    design::icon_button(
+        "approval-copy",
+        design::done_icon("link", copied, ladder.icon, theme),
+        match copied {
+            true => words::COPIED,
+            false => words::COPY_LINK,
+        },
+        ladder,
+        theme,
+        copy,
+    )
+}
+
+fn standing(shown: &Shown) -> String {
+    let answers =
+        (shown.answers.iter()).map(|(person, answered)| words::answered_by(answered, &person.name));
+    let waits = shown.open && !shown.actions.is_empty();
+    let waits = waits.then(|| words::WAITS_FOR_YOU.to_owned());
+    let said = answers.chain(waits).map(|said| format!(" · {said}"));
+    said.collect()
 }
 
 fn tone(tone: approvals::Tone) -> design::Tone {
@@ -103,107 +265,274 @@ fn tone(tone: approvals::Tone) -> design::Tone {
     }
 }
 
-fn op(said: &Said, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let lines: Vec<AnyElement> = match said {
-        Said::Unread(why) => vec![quiet("approval-op-unread", why.clone(), ladder, theme)],
-        Said::Described {
-            program: _,
-            vote,
-            title,
-            fields,
-        } => {
-            let title = div()
-                .id("approval-op-title")
-                .font_weight(FontWeight::MEDIUM)
-                .child(title.clone())
-                .into_any_element();
-            let vote = (vote.as_deref())
-                .map(|role| quiet("approval-op-vote", words::as_vote(role), ladder, theme));
-            let facts = fields.iter().enumerate().map(|(n, (label, value))| {
-                div()
-                    .id(format!("approval-op-field-{n}"))
-                    .flex()
-                    .gap(space::SM)
-                    .text_type(ladder.secondary)
-                    .child(div().text_color(theme.muted).child(label.clone()))
-                    .child(div().min_w_0().child(value.clone()))
-                    .into_any_element()
-            });
-            std::iter::once(title).chain(vote).chain(facts).collect()
-        }
+pub(crate) fn by(person: &Person, rest: &str, ladder: &Ladder, theme: &Theme) -> Div {
+    let face = match person.agent {
+        true => design::agent_avatar(&person.name, None, ladder.avatar_inline, theme),
+        false => design::avatar(&person.name, ladder.avatar_inline, theme),
     };
+    let asked = format!("{}{rest}", words::asked_by(&person.name));
     div()
-        .id("approval-op")
-        .m(space::BLOCK)
+        .flex()
+        .min_w_0()
+        .items_center()
+        .gap(space::XS)
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(face)
+        .child(div().min_w_0().child(asked))
+}
+
+fn boxed(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
         .px(space::LG)
-        .py(space::SM)
+        .py(space::MD)
         .flex()
         .flex_col()
         .gap(space::XS)
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
-        .children(lines)
+}
+
+pub(crate) fn one_op(
+    said: &Said,
+    but: Option<usize>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let title = div().min_w_0().flex_1();
+    let title = match said {
+        Said::Described(told) => title
+            .id("approval-op-title")
+            .font_weight(FontWeight::MEDIUM)
+            .child(told.title.clone()),
+        Said::Unread(raw) => title
+            .id("approval-op-unread")
+            .text_color(theme.muted)
+            .child(raw.why.clone()),
+    };
+    let vote = vote_badge(said, ladder, theme);
+    let runs_on = words::runs_on(said.program(), said.vote());
+    let runs_on = runs_on.map(|runs_on| quiet("approval-op-program", runs_on, ladder, theme));
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::XXS)
+        .text_type(ladder.secondary)
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap(space::SM)
+                .child(title)
+                .children(vote),
+        )
+        .children(runs_on)
+        .child(facts(said, but, theme))
         .into_any_element()
 }
 
-fn stopped(view: &Requests, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
-    let why = view.stopped()?;
-    Some(
+pub(crate) fn vote_badge(said: &Said, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    said.vote()?;
+    Some(tag("approval-op-vote", words::YOUR_VOTE, ladder, theme))
+}
+
+pub(crate) fn tag(
+    id: impl Into<ElementId>,
+    word: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    design::badge(id, word, ladder, theme.foreground, theme.surface_raised).flex_none()
+}
+
+fn facts(said: &Said, but: Option<usize>, theme: &Theme) -> Div {
+    let fact = |id: String, label: &str, value: &str| {
         div()
-            .id("approval-stopped")
-            .px(space::BLOCK)
-            .text_type(ladder.secondary)
-            .text_color(theme.danger)
-            .child(why.to_owned())
-            .into_any_element(),
-    )
+            .id(id)
+            .max_w_full()
+            .flex()
+            .gap(space::XS)
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(theme.muted)
+                    .child(label.to_owned()),
+            )
+            .child(div().min_w_0().child(value.to_owned()))
+    };
+    let in_full = |label: &str, value: &str| fact("approval-op-in-full".to_owned(), label, value);
+    let shown: Vec<Stateful<Div>> = match said {
+        Said::Described(told) => {
+            let own = told.facts.iter().enumerate();
+            let own = own.filter(|(at, _)| Some(*at) != but).map(|(at, own)| {
+                let id = format!("approval-op-field-{at}");
+                fact(id, &own.label, &own.value)
+            });
+            let rest = told.in_full.iter();
+            own.chain(rest.map(|rest| in_full(words::IN_FULL, rest)))
+                .collect()
+        }
+        Said::Unread(raw) => (Some(&raw.payload).filter(|payload| !payload.is_empty()))
+            .map(|payload| in_full(words::PAYLOAD, payload))
+            .into_iter()
+            .collect(),
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .gap_x(space::MD)
+        .gap_y(space::XXS)
+        .children(shown)
+}
+
+fn several(ops: &[Said], groups: &[Group], ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let together = div()
+        .id("approval-together")
+        .flex()
+        .items_center()
+        .gap(space::XS)
+        .text_type(ladder.secondary)
+        .font_weight(FontWeight::MEDIUM)
+        .child(design::icon("link", ladder.icon_row))
+        .child(div().min_w_0().child(words::together(ops.len())));
+    let boxes = groups.iter().map(|group| {
+        let first = group.first();
+        let place = quiet(
+            "approval-ops-place",
+            words::operation_places(&group.members),
+            ladder,
+            theme,
+        );
+        let act = one_op(&ops[first], group.varies, ladder, theme);
+        let values = group.varies.map(|varies| {
+            let each = group.members.iter().map(|at| {
+                div()
+                    .id(format!("approval-ops-value-{at}"))
+                    .text_type(ladder.secondary)
+                    .child(value(&ops[*at], varies))
+                    .into_any_element()
+            });
+            columns(each.collect(), ladder).pt(space::XS)
+        });
+        boxed(format!("approval-ops-{first}"), theme)
+            .child(place)
+            .child(act)
+            .children(values)
+    });
+    div()
+        .id("approval-op")
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .child(together)
+        .children(boxes)
+        .into_any_element()
+}
+
+pub(crate) fn value(said: &Said, varies: usize) -> String {
+    match said {
+        Said::Described(told) => told.facts[varies].value.clone(),
+        Said::Unread(raw) => raw.why.clone(),
+    }
+}
+
+pub(crate) fn columns(cells: Vec<AnyElement>, ladder: &Ladder) -> Div {
+    let rows = match ladder.touch {
+        true => cells.len(),
+        false => cells.len().div_ceil(2),
+    };
+    let mut cells = cells.into_iter().peekable();
+    let mut columns = Vec::new();
+    while cells.peek().is_some() {
+        let column = cells.by_ref().take(rows).collect::<Vec<_>>();
+        columns.push(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(space::XS)
+                .children(column),
+        );
+    }
+    div().flex().items_start().gap(space::MD).children(columns)
+}
+
+fn stopped(view: &Requests, shown: &Shown, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    let stop = view.stopped.get(&shown.asked.n)?;
+    let why = words::stopped(stop, &shown.asked.asks);
+    let said = refusal("approval-stopped", why, ladder, theme);
+    Some(said.px(space::BLOCK).pb(space::BLOCK).into_any_element())
+}
+
+pub(crate) fn refusal(
+    id: impl Into<ElementId>,
+    why: String,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .text_type(ladder.secondary)
+        .text_color(theme.danger)
+        .child(why)
 }
 
 fn verbs(
     view: &Requests,
+    shown: &Shown,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Option<AnyElement> {
-    let shown = view.shown()?;
     if shown.actions.is_empty() {
         return None;
     }
     let acting = view.acting();
-    let buttons = shown.actions.iter().enumerate().map(|(at, action)| {
+    let stands = view.stopped.get(&shown.asked.n).map(|stop| stop.stands);
+    let offered = shown.actions.iter().enumerate().filter(|(_, action)| {
+        let ran = stands == Some(Stands::Unrecorded);
+        !ran || action.label == approvals::APPROVE
+    });
+    let buttons = offered.map(|(at, action)| {
         let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.act(at, cx));
         let kind = match at {
             0 => design::Kind::Primary,
             _ => design::Kind::Outline,
         };
-        design::button(
-            format!("approval-verb-{at}"),
-            action.label.clone(),
-            ladder,
-            theme,
-            press,
-        )
-        .kind(kind)
-        .busy(acting == Some(at))
+        let label = match action.label == approvals::APPROVE {
+            true => words::approve_after(stands).to_owned(),
+            false => action.label.clone(),
+        };
+        design::button(format!("approval-verb-{at}"), label, ladder, theme, press)
+            .kind(kind)
+            .busy(acting == Some(at))
+            .into_any_element()
     });
-    Some(
-        div()
-            .flex()
-            .gap(space::SM)
-            .p(space::BLOCK)
-            .pt(space::XS)
-            .when(ladder.touch, |verbs| verbs.flex_col().items_stretch())
-            .children(buttons)
-            .into_any_element(),
-    )
+    let row = verb_row(buttons.collect(), ladder);
+    Some(row.px(space::BLOCK).pb(space::BLOCK).into_any_element())
 }
 
-fn quiet(id: &'static str, text: String, ladder: &Ladder, theme: &Theme) -> AnyElement {
+pub(crate) fn verb_row(buttons: Vec<AnyElement>, ladder: &Ladder) -> Div {
+    div()
+        .flex()
+        .gap(space::SM)
+        .when(ladder.touch, |verbs| verbs.flex_col().items_stretch())
+        .children(buttons)
+}
+
+pub(crate) fn quiet(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     div()
         .id(id)
-        .text_type(ladder.secondary)
+        .text_type(ladder.caption)
         .text_color(theme.muted)
-        .child(text)
+        .child(text.into())
         .into_any_element()
 }

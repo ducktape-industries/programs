@@ -1,98 +1,151 @@
-//! The reader's own two lists (`/shared/design/approval-lists.grida`), a tab each and a page at a
-//! time as each is scrolled: the requests that wait for them and the answers they gave. A row
-//! opens its request.
-use std::ops::Range;
-
-use approvals::{AnsweredRequest, Approval, PageRequest};
+//! The reader's own two lists, a tab each: every request that waits for them, alike ones as one
+//! row to tick together, and the answers they gave, read a page at a time as they are scrolled.
+use approvals::Answered;
 use view::design::{Ladder, Nav, Page, space};
 use view::prelude::*;
-use view::{Div, Paged, Stateful};
+use view::{Div, FontWeight, Paged, Stateful};
 
-use crate::{Requests, Tab, words};
+use crate::alike::{self, Group};
+use crate::describe::Asks;
+use crate::read::{Given, Source, Waiting};
+use crate::{Requests, Screen, Tab, ui, words};
 
-type Rows<T> = (Vec<T>, Option<Vec<u8>>);
-
-pub(crate) struct Lists {
-    of: u64,
-    waiting: Paged<Approval, Requests>,
-    history: Paged<AnsweredRequest, Requests>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Line {
+    Day(String),
+    Answer(Group),
+    More,
 }
 
-impl Lists {
-    pub(crate) fn read(reader: u64, cx: &mut Context<Requests>) -> Self {
-        let host = cx.host();
-        let waiting = Paged::new(
-            move |cursor| waiting_page(host.clone(), reader, cursor),
-            |view: &mut Requests| view.lists.as_mut().map(|lists| &mut lists.waiting),
+pub(crate) struct History {
+    pages: Paged<Given, Requests>,
+    groups: Vec<Group>,
+    lines: Vec<Line>,
+    drawn: ListState,
+}
+
+impl History {
+    pub(crate) fn read(reader: u64, source: Source, cx: &mut Context<Requests>) -> Self {
+        let pages = Paged::new(
+            move |after| source.clone().history(reader, after),
+            |view: &mut Requests| view.history.as_mut().map(|history| &mut history.pages),
             cx,
         );
-        let host = cx.host();
-        let history = Paged::new(
-            move |cursor| history_page(host.clone(), reader, cursor),
-            |view: &mut Requests| view.lists.as_mut().map(|lists| &mut lists.history),
-            cx,
-        );
-        Lists {
-            of: reader,
-            waiting,
-            history,
+        History {
+            pages: pages.on_moved(|view: &mut Requests, _| view.sort_history()),
+            groups: Vec::new(),
+            lines: Vec::new(),
+            drawn: ListState::new(0, ListAlignment::Top, px(0.)),
         }
     }
 
-    pub(crate) fn of(&self) -> u64 {
-        self.of
-    }
-
     pub(crate) fn reread(&mut self, cx: &mut Context<Requests>) {
-        self.waiting.reread(cx);
-        self.history.reread(cx);
+        self.pages.reread(cx);
+    }
+
+    pub(crate) fn given(&self) -> &[Given] {
+        self.pages.rows()
+    }
+
+    pub(crate) fn groups(&self) -> &[Group] {
+        &self.groups
+    }
+
+    pub(crate) fn sort(&mut self, now: Option<u64>) {
+        let given = self.pages.rows();
+        let day = |given: &Given| given.at.map(|at| day_of(at, now));
+        self.groups = alike::answers(given, day);
+        let mut lines = Vec::new();
+        let mut shown = None;
+        for group in &self.groups {
+            let of = day(&given[group.first()]);
+            if of != shown {
+                lines.extend(of.clone().map(Line::Day));
+                shown = of;
+            }
+            lines.push(Line::Answer(group.clone()));
+        }
+        lines.extend(self.pages.goes_on().then_some(Line::More));
+        let same = self.lines.iter().zip(&lines);
+        let kept = same.take_while(|(held, line)| held == line).count();
+        self.drawn
+            .splice(kept..self.lines.len(), lines.len() - kept);
+        self.lines = lines;
     }
 }
 
-async fn waiting_page(
-    host: Host,
-    signer: u64,
-    cursor: Option<Vec<u8>>,
-) -> Result<Rows<Approval>, Error> {
-    let page = PageRequest {
-        after: cursor,
-        limit: None,
-    };
-    let asked = approvals::ask::Waiting { signer, page };
-    let found = host.query(asked).await?;
-    Ok((found.items, found.next))
-}
-
-async fn history_page(
-    host: Host,
-    signer: u64,
-    cursor: Option<Vec<u8>>,
-) -> Result<Rows<AnsweredRequest>, Error> {
-    let page = PageRequest {
-        after: cursor,
-        limit: None,
-    };
-    let asked = approvals::ask::History { signer, page };
-    let found = host.query(asked).await?;
-    Ok((found.items, found.next))
+fn day_of(at: u64, now: Option<u64>) -> String {
+    let day = design::day(at);
+    let today = now.is_some_and(|now| design::day(now) == day);
+    match today {
+        true => words::TODAY.to_owned(),
+        false => day,
+    }
 }
 
 pub(crate) fn page(
     view: &Requests,
+    docked: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Page {
     let title = Requests::NAME;
     let page = design::page("approvals-page", title, Nav::Child, ladder, theme);
-    let Some(lists) = view.lists.as_ref() else {
+    let Some(history) = view.history.as_ref() else {
         return page.child(unsigned(view, ladder, theme));
     };
     let list = match view.tab {
-        Tab::Waiting => waiting_list(lists, ladder, theme, cx),
-        Tab::History => history_list(lists, ladder, theme, cx),
+        Tab::Waiting => waiting_list(view, ladder, theme, cx),
+        Tab::History => history_list(history, ladder, theme, cx),
     };
-    page.child(tabs(view, ladder, theme, cx)).child(list)
+    let gathered = !docked && view.gathers();
+    page.child(tabs(view, ladder, theme, cx))
+        .child(list)
+        .when(gathered, |page| {
+            page.child(gathered_bar(view, ladder, theme, cx))
+        })
+}
+
+fn gathered_bar(
+    view: &Requests,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Stateful<Div> {
+    let said = match &view.batch {
+        Some(batch) => batch.title(),
+        None => words::selected(view.ticked.len()),
+    };
+    let review = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| {
+        view.go(Screen::Gathered, cx);
+    });
+    let review = design::button("approval-review", words::REVIEW, ladder, theme, review)
+        .kind(design::Kind::Primary);
+    let clear = view.batch.is_none().then(|| {
+        let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.clear(cx));
+        design::button("approval-clear", words::CLEAR, ladder, theme, clear)
+            .kind(design::Kind::Quiet)
+    });
+    div()
+        .id("approval-gathered-bar")
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .px(space::BLOCK)
+        .py(space::MD)
+        .border_t_1()
+        .border_color(theme.border)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .font_weight(FontWeight::MEDIUM)
+                .child(said),
+        )
+        .children(clear)
+        .child(review)
 }
 
 fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
@@ -101,7 +154,7 @@ fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
     }
     design::empty_state(
         "approvals-unsigned",
-        "check-circle",
+        "circle-check",
         words::NO_READER,
         words::NO_READER_HINT,
         ladder,
@@ -141,151 +194,368 @@ fn tabs(
         .on_move(moved);
     let items = bar.items();
     let mut bar = design::strip(bar.build(), ladder, theme);
+    let waits = view.waits().map(|waiting| waiting.asked.len());
     for (index, tab) in Tab::ALL.into_iter().enumerate() {
         let selected = tab == shown;
         let pick = items.click(index);
-        let drawn = design::tab(tab.id(), tab.label(), selected, ladder, theme, pick);
+        let count = match tab {
+            Tab::Waiting => waits.filter(|count| *count > 0),
+            Tab::History => None,
+        };
+        let count = count.map(|count| {
+            div()
+                .id("approval-waiting-count")
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(design::grouped(count as u64))
+        });
+        let drawn = design::tab(tab.id(), tab.label(), selected, ladder, theme, pick)
+            .gap(space::XS)
+            .children(count);
         bar = bar.child(design::item(drawn, Role::Tab, selected));
     }
     bar
 }
 
-fn standing<T>(
+fn refused(
     name: &'static str,
-    rows: &Paged<T, Requests>,
-    none: (&'static str, &'static str),
+    refusal: &Error,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
-) -> Option<AnyElement> {
-    if let Some(refusal) = rows.failed() {
-        let retry = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.changed(cx));
-        let why = design::sentence(refusal);
-        let refused = design::refused(name, why, ladder, theme, retry);
-        return Some(refused.into_any_element());
-    }
-    if rows.is_loading() {
-        return Some(reading(theme));
-    }
-    if rows.count() > 0 {
-        return None;
-    }
-    let (title, hint) = none;
+) -> AnyElement {
+    let retry = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.changed(cx));
+    let why = design::sentence(refusal);
+    design::refused(name, why, ladder, theme, retry).into_any_element()
+}
+
+fn none(
+    name: &'static str,
+    (title, hint): (&'static str, &'static str),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let id = format!("{name}-empty");
-    let empty = design::empty_state(id, "check-circle", title, hint, ladder, theme);
-    Some(empty.into_any_element())
+    design::empty_state(id, "circle-check", title, hint, ladder, theme).into_any_element()
 }
 
 fn waiting_list(
-    lists: &Lists,
+    view: &Requests,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    let rows = &lists.waiting;
-    let none = (words::NONE_WAITING, words::NONE_WAITING_HINT);
-    if let Some(shown) = standing("approval-waiting", rows, none, ladder, theme, cx) {
-        return shown;
+    let name = "approval-waiting";
+    let refusal = view.waiting.failed().or(view.waiting.refused());
+    if let Some(refusal) = refusal {
+        return refused(name, refusal, ladder, theme, cx);
     }
-    let (ladder, theme) = (*ladder, *theme);
-    let paint = cx.processor(move |view: &mut Requests, range: Range<usize>, _, cx| {
-        let Some(lists) = view.lists.as_mut() else {
-            return Vec::new();
-        };
-        lists.waiting.show(range.clone(), cx);
-        let held = lists.waiting.rows();
-        range
-            .map(|index| match held.get(index) {
-                Some(row) => waiting_row(row, &ladder, &theme, cx),
-                None => more_row("approval-waiting-more", &ladder, &theme),
-            })
-            .collect::<Vec<_>>()
-    });
-    uniform_list("approval-waiting", rows.count(), paint)
-        .flex_1()
-        .min_h(px(0.))
-        .into_any_element()
-}
-
-fn history_list(
-    lists: &Lists,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Requests>,
-) -> AnyElement {
-    let rows = &lists.history;
-    let none = (words::NONE_ANSWERED, words::NONE_ANSWERED_HINT);
-    if let Some(shown) = standing("approval-history", rows, none, ladder, theme, cx) {
-        return shown;
+    let Some(waiting) = view.waits() else {
+        return reading(theme);
+    };
+    if waiting.asked.is_empty() {
+        let words = (words::NONE_WAITING, words::NONE_WAITING_HINT);
+        return none(name, words, ladder, theme);
     }
-    let (ladder, theme) = (*ladder, *theme);
-    let paint = cx.processor(move |view: &mut Requests, range: Range<usize>, _, cx| {
-        let Some(lists) = view.lists.as_mut() else {
-            return Vec::new();
-        };
-        lists.history.show(range.clone(), cx);
-        let held = lists.history.rows();
-        range
-            .map(|index| match held.get(index) {
-                Some(row) => answered_row(row, &ladder, &theme, cx),
-                None => more_row("approval-history-more", &ladder, &theme),
-            })
-            .collect::<Vec<_>>()
-    });
-    uniform_list("approval-history", rows.count(), paint)
-        .flex_1()
-        .min_h(px(0.))
-        .into_any_element()
+    let rows = waiting
+        .groups
+        .iter()
+        .map(|group| waiting_row(view, waiting, group, ladder, theme, cx));
+    ui::body(name).children(rows).into_any_element()
 }
 
 fn waiting_row(
-    row: &Approval,
+    view: &Requests,
+    waiting: &Waiting,
+    group: &Group,
     ladder: &Ladder,
     theme: &Theme,
     cx: &Context<Requests>,
 ) -> Stateful<Div> {
-    let id = format!("approval-waiting-{}", row.n);
-    let title = design::row_title(row.why.clone(), ladder, theme);
-    let caption = design::row_caption(words::asked_by(row.asker), ladder, theme);
-    let element = design::row(id, ladder, theme)
-        .min_h(ladder.row_tall)
-        .child(design::row_words(title).child(caption))
-        .child(design::chevron(ladder, theme));
-    opens(element, row.n, ladder, cx)
+    let first = &waiting.asked[group.first()];
+    let numbers: Vec<u64> = (group.members.iter())
+        .map(|at| waiting.asked[*at].n)
+        .collect();
+    let alone = group.is_alone();
+    let title = acts(&first.asks, group.varies);
+    let tick = (waiting.asked.len() > 1).then(|| {
+        let on = numbers.iter().all(|n| view.ticked.contains(n));
+        let label = words::tick(numbers.len(), &title);
+        let every = numbers.clone();
+        let toggle =
+            cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.tick(&every, cx));
+        let id = format!("approval-tick-{}", first.n);
+        let enabled = !view.is_sending();
+        design::tick_box(id, label, on, enabled, ladder, theme, toggle)
+    });
+    let age = view.now.zip(first.at).map(|(now, at)| {
+        div()
+            .flex_none()
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child(design::ago(now, at))
+    });
+    let why = div()
+        .flex()
+        .items_start()
+        .gap(space::SM)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .line_clamp(2)
+                .child(group.why.clone()),
+        )
+        .children(age);
+    let stopped = numbers.iter().find_map(|n| {
+        let stop = view.stopped.get(n)?;
+        let id = format!("approval-waiting-refused-{n}");
+        Some(ui::refusal(
+            id,
+            words::stopped(stop, &first.asks),
+            ladder,
+            theme,
+        ))
+    });
+    let (id, spoken) = match alone {
+        true => (
+            format!("approval-waiting-{}", first.n),
+            words::open_request(first.n),
+        ),
+        false => (
+            format!("approval-alike-{}", first.n),
+            words::open_alike(numbers.len(), &title),
+        ),
+    };
+    let n = first.n;
+    let press = cx.listener(
+        move |view: &mut Requests, _: &ClickEvent, _, cx| match alone {
+            true => view.go(Screen::Picked(n), cx),
+            false => view.gather(&numbers, cx),
+        },
+    );
+    let words = div()
+        .id(id)
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .py(space::MD)
+        .child(why)
+        .children(does(waiting, group, ladder, theme))
+        .children(stopped)
+        .child(ui::by(&first.asker, "", ladder, theme));
+    let words = design::pressed(words, ladder)
+        .role(Role::Button)
+        .aria_label(spoken)
+        .focusable()
+        .on_click(press);
+    let opened = view.screen == Screen::Picked(n);
+    div()
+        .id(format!("approval-row-{n}"))
+        .flex()
+        .items_start()
+        .gap(space::SM)
+        .px(space::BLOCK)
+        .border_b_1()
+        .border_color(theme.border)
+        .when(opened, |row| row.bg(theme.accent_soft))
+        .children(tick.map(|tick| tick.pt(space::XS)))
+        .child(words)
+}
+
+fn acts(asks: &Asks, but: Option<usize>) -> String {
+    match asks {
+        Asks::One(said) => words::said_line(said, but),
+        Asks::Several { ops, .. } => words::operations(ops.len()),
+    }
+}
+
+fn does(waiting: &Waiting, group: &Group, ladder: &Ladder, theme: &Theme) -> Vec<Div> {
+    let line = |badge: Option<Stateful<Div>>, said: String| {
+        div()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .text_type(ladder.secondary)
+            .children(badge)
+            .child(div().flex_1().min_w_0().truncate().child(said))
+    };
+    let first = &waiting.asked[group.first()];
+    match (&*first.asks, group.varies) {
+        (Asks::One(said), None) => {
+            let vote = ui::vote_badge(said, ladder, theme);
+            vec![line(vote, words::said_line(said, None))]
+        }
+        (Asks::One(said), Some(varies)) => {
+            let count = words::alike(group.members.len());
+            let badge = ui::tag("approval-alike-count", count, ladder, theme);
+            let each = group
+                .members
+                .iter()
+                .map(|at| value(&waiting.asked[*at].asks, varies));
+            let values = div()
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .line_clamp(2)
+                .child(each.collect::<Vec<_>>().join(", "));
+            vec![
+                line(Some(badge), words::said_line(said, Some(varies))),
+                values,
+            ]
+        }
+        (Asks::Several { ops, groups }, _) => {
+            let count = words::operations(ops.len());
+            let mut badge = Some(ui::tag("approval-operations", count, ladder, theme));
+            let lines = groups.iter().take(OPS_IN_A_ROW).map(|group| {
+                let said = words::said_line(&ops[group.first()], group.varies);
+                let said = match group.is_alone() {
+                    true => said,
+                    false => format!("{}: {said}", words::alike(group.members.len())),
+                };
+                line(badge.take(), said)
+            });
+            lines.collect()
+        }
+    }
+}
+
+const OPS_IN_A_ROW: usize = 2;
+
+fn value(asks: &Asks, varies: usize) -> String {
+    match asks {
+        Asks::One(said) => ui::value(said, varies),
+        Asks::Several { .. } => String::new(),
+    }
+}
+
+fn history_list(
+    history: &History,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> AnyElement {
+    let name = "approval-history";
+    if let Some(refusal) = history.pages.failed() {
+        return refused(name, refusal, ladder, theme, cx);
+    }
+    if history.pages.is_loading() {
+        return reading(theme);
+    }
+    if history.pages.count() == 0 {
+        let words = (words::NONE_ANSWERED, words::NONE_ANSWERED_HINT);
+        return none(name, words, ladder, theme);
+    }
+    let (ladder, theme) = (*ladder, *theme);
+    let paint = cx.processor(move |view: &mut Requests, at: usize, _, cx| {
+        let screen = view.screen;
+        let Some(history) = view.history.as_mut() else {
+            return div().into_any_element();
+        };
+        match history.lines.get(at) {
+            Some(Line::Day(day)) => div()
+                .id(format!("approval-day-{day}"))
+                .px(space::BLOCK)
+                .pt(space::MD)
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(day.clone())
+                .into_any_element(),
+            Some(Line::Answer(group)) => {
+                answered_row(history.given(), group, screen, &ladder, &theme, cx).into_any_element()
+            }
+            Some(Line::More) => {
+                let held = history.pages.rows().len();
+                history.pages.show(held..held + 1, cx);
+                more_row(&ladder, &theme).into_any_element()
+            }
+            None => div().into_any_element(),
+        }
+    });
+    let paint = move |at: usize, window: &mut Window, app: &mut App| paint(at, window, app);
+    list(name, history.drawn.clone(), paint)
+        .flex_1()
+        .min_h(px(0.))
+        .into_any_element()
 }
 
 fn answered_row(
-    row: &AnsweredRequest,
+    given: &[Given],
+    group: &Group,
+    screen: Screen,
     ladder: &Ladder,
     theme: &Theme,
     cx: &Context<Requests>,
 ) -> Stateful<Div> {
-    let (n, height) = (row.n, row.height);
-    let id = format!("approval-answered-{n}-at-{height}");
+    let first = &given[group.first()];
+    let (n, height) = (first.asked.n, first.height);
+    let alone = group.is_alone();
+    let to = match alone {
+        true => Screen::Picked(n),
+        false => Screen::Answered(n),
+    };
+    let (word, tone) = words::answers(&first.answered, group.members.len());
     let answer_id = format!("approval-answer-{n}-at-{height}");
-    let (word, tone) = words::answered(&row.answered);
-    let answer = design::status(answer_id, word, tone, theme);
-    let title = design::row_title(row.why.clone(), ladder, theme);
-    let caption = design::row_caption(words::answered_at(row.asker, height), ladder, theme);
-    let element = design::row(id, ladder, theme)
-        .min_h(ladder.row_tall)
-        .child(design::row_words(title).child(caption))
-        .child(answer.text_type(ladder.caption))
-        .child(design::chevron(ladder, theme));
-    opens(element, n, ladder, cx)
-}
-
-fn more_row(id: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    design::row(id, ladder, theme)
-        .min_h(ladder.row_tall)
-        .child(design::waiting("reading", words::READING, theme))
-}
-
-fn opens(row: Stateful<Div>, n: u64, ladder: &Ladder, cx: &Context<Requests>) -> Stateful<Div> {
-    let pick = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.pick(n, cx));
+    let answer = design::status(answer_id, word, tone, theme).text_type(ladder.caption);
+    let does = match (&*first.asked.asks, group.varies) {
+        (Asks::One(_), Some(varies)) => {
+            let each = group
+                .members
+                .iter()
+                .map(|at| value(&given[*at].asked.asks, varies));
+            each.collect::<Vec<_>>().join(", ")
+        }
+        (asks, _) => acts(asks, None),
+    };
+    let when = match first.at {
+        Some(at) => words::answered_when(&design::clock(at)),
+        None => words::answered_when(&words::block(height)),
+    };
+    let does = match &first.answered {
+        Answered::Failed { why } => format!("{does} · {why}"),
+        _ => does,
+    };
+    let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.go(to, cx));
+    let title = div()
+        .flex()
+        .items_center()
+        .gap(space::MD)
+        .child(div().flex_1().min_w_0().truncate().child(group.why.clone()))
+        .child(answer);
+    let row = div()
+        .id(format!("approval-answered-{n}-at-{height}"))
+        .flex()
+        .flex_col()
+        .gap(space::XXS)
+        .px(space::BLOCK)
+        .py(space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .when(screen == to, |row| row.bg(theme.accent_soft))
+        .child(title)
+        .child(
+            div()
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .truncate()
+                .child(does),
+        )
+        .child(ui::by(
+            &first.asked.asker,
+            &format!(" · {when}"),
+            ladder,
+            theme,
+        ));
     design::pressed(row, ladder)
         .role(Role::Button)
         .aria_label(words::open_request(n))
         .focusable()
-        .on_click(pick)
+        .on_click(press)
+}
+
+fn more_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    design::row("approval-history-more", ladder, theme)
+        .min_h(ladder.row_tall)
+        .child(design::waiting("reading", words::READING, theme))
 }

@@ -1,67 +1,144 @@
-//! The approval card against a fake host: a signer's verbs send the request's op and then Ran
-//! in order, a refused op stops before Ran, and an answered request wears its badge alone. The
-//! reader's lists are in `tests/lists.rs`.
+//! The view against a fake host that keeps a book of requests: one request's card, what each verb
+//! sends and what a refusal says. The lists are in `tests/lists.rs`, many answered at once in
+//! `tests/many.rs`.
 use std::cell::RefCell;
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use approvals::{Answer, Answered, Approval, LinkOp, Query, Reply, State, Target, Tone};
-use view::methods::{Description, Field, HostRoute, HostSession, ProgramDescribe, Session, Value};
-use view::prelude::{Query as Asked, Submit};
+use abi::BlobId;
+use abi::bulk::{Bulk, Step};
+use approvals::{
+    Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus, ProgramOp, Query,
+    Reply, State, Target, Tone,
+};
+use view::methods::{
+    BlobSection, BulkStep, Bulked, Call, ChainFacts, Description, Facts, FactsPage, Field,
+    HostRoute, HostSession, NamedSubmit, OpBulk, ProgramDescribe, Sectioned, Session, Submitted,
+    Value,
+};
+use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
 
 use super::*;
 
 mod lists;
+mod many;
 
-const ASKER: u64 = 21;
+const TECH: u64 = 21;
+const CHIEF: u64 = 17;
 const ORTHORY: u64 = 15;
-fn archive() -> Vec<u8> {
-    abi::encode(&::chat::Op::SetChannelArchived {
-        channel_id: "builds".into(),
-        archived: true,
-    })
+const EDDY: u64 = 18;
+const CODE: [u8; 32] = [7; 32];
+const NOON: u64 = 1_800_014_400_000;
+const BLOCK_MS: u64 = 1_000;
+
+type Refusals = Rc<RefCell<BTreeMap<u64, (u32, Error)>>>;
+
+#[derive(Clone, Default)]
+struct Book {
+    requests: Rc<RefCell<Vec<Approval>>>,
+    refuses: Refusals,
 }
 
-fn request(state: State, answers: Vec<Answer>) -> Approval {
-    Approval {
-        n: 3,
-        asker: ASKER,
-        target: Target::Op {
-            program: ::chat::PROGRAM.into(),
-            payload: archive(),
-        },
-        why: "Archive the old build room".into(),
-        signers: vec![ORTHORY],
-        height: 1,
-        state,
-        answers,
+fn archive(room: &str, archived: bool) -> ProgramOp {
+    let op = ::chat::Op::SetChannelArchived {
+        channel_id: room.into(),
+        archived,
+    };
+    ProgramOp {
+        program: ::chat::PROGRAM.into(),
+        payload: abi::encode(&op),
     }
 }
 
-fn sends(n: u64) -> Vec<LinkAction> {
-    let here = |op: approvals::Op| LinkOp {
+fn rename(room: &str, name: &str) -> ProgramOp {
+    let op = ::chat::Op::RenameChannel {
+        channel_id: room.into(),
+        name: name.into(),
+    };
+    ProgramOp {
+        program: ::chat::PROGRAM.into(),
+        payload: abi::encode(&op),
+    }
+}
+
+fn one(op: ProgramOp) -> Target {
+    Target::Op {
+        program: op.program,
+        payload: op.payload,
+    }
+}
+
+fn asked(n: u64, why: &str, target: Target) -> Approval {
+    Approval {
+        n,
+        asker: TECH,
+        target,
+        why: why.into(),
+        signers: vec![ORTHORY],
+        height: n,
+        state: State::Open,
+        answers: Vec::new(),
+    }
+}
+
+fn answered(request: Approval, by: u64, height: u64, answered: Answered) -> Approval {
+    let mut answers = request.answers;
+    answers.push(Answer {
+        by,
+        height,
+        answered,
+    });
+    Approval {
+        state: State::Closed,
+        answers,
+        ..request
+    }
+}
+
+fn here(op: approvals::Op) -> LinkOp {
+    LinkOp {
         program: approvals::PROGRAM.into(),
         op: abi::encode(&op),
+    }
+}
+
+fn actions(request: &Approval) -> Vec<LinkAction> {
+    let n = request.n;
+    let ran = here(approvals::Op::Ran { n });
+    let sends = match &request.target {
+        Target::Ops(ops) => {
+            let ran = ProgramOp {
+                program: ran.program,
+                payload: ran.op,
+            };
+            let (program, op) = approvals::as_one(ops.iter().cloned().chain([ran]));
+            vec![LinkOp { program, op }]
+        }
+        Target::Choice {
+            program, approve, ..
+        } => vec![LinkOp {
+            program: program.clone(),
+            op: approve.clone(),
+        }],
+        Target::Op { program, payload } => {
+            let (program, op) = (program.clone(), payload.clone());
+            vec![LinkOp { program, op }, ran]
+        }
+        Target::Vote { .. } => panic!("no test asks a vote"),
     };
     vec![
         LinkAction {
-            label: "Approve".into(),
-            sends: vec![
-                LinkOp {
-                    program: ::chat::PROGRAM.into(),
-                    op: archive(),
-                },
-                here(approvals::Op::Ran { n }),
-            ],
+            label: approvals::APPROVE.into(),
+            sends,
         },
         LinkAction {
-            label: "Decline".into(),
+            label: approvals::DECLINE.into(),
             sends: vec![here(approvals::Op::Decline { n })],
         },
     ]
 }
-
-type Held = Rc<RefCell<Approval>>;
 
 fn page<T>(items: Vec<T>) -> approvals::PageResponse<T> {
     approvals::PageResponse {
@@ -71,67 +148,229 @@ fn page<T>(items: Vec<T>) -> approvals::PageResponse<T> {
     }
 }
 
-fn answers_of(request: &Approval, signer: u64) -> Vec<approvals::AnsweredRequest> {
-    let mut rows = Vec::new();
-    for answer in &request.answers {
-        if answer.by == signer {
-            rows.push(approvals::AnsweredRequest {
-                n: request.n,
-                asker: request.asker,
-                why: request.why.clone(),
-                height: answer.height,
-                answered: answer.answered.clone(),
-            });
-        }
-    }
-    rows
+fn numbered(path: &[String]) -> u64 {
+    path[0].parse().expect("a request's path is its number")
 }
 
-fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
-    let held = held.borrow();
-    let open = held.state == State::Open;
-    Ok(match query {
-        Query::Approval { n } => Reply::Approval((n == held.n).then(|| held.clone())),
-        Query::LinkPreview { .. } => Reply::LinkPreview(Some(Preview {
-            title: held.why.clone(),
-            caption: format!("Asked by account {ASKER} · open"),
-            body: view::preview::PreviewBody::Nothing,
-        })),
-        Query::LinkStatus { .. } => Reply::LinkStatus((!open).then(|| LinkStatus {
-            word: "Ran".into(),
-            tone: Tone::Good,
-        })),
-        Query::LinkActions { reader, .. } => Reply::LinkActions(match open && reader == ORTHORY {
-            true => sends(held.n),
-            false => Vec::new(),
-        }),
-        Query::Waiting { signer, .. } => {
-            let waits = open && held.signers.contains(&signer);
-            Reply::Approvals(page(waits.then(|| held.clone()).into_iter().collect()))
+fn waits_for(request: &Approval, signer: u64) -> bool {
+    let open = request.state == State::Open;
+    open && request.signers.contains(&signer)
+}
+
+impl Book {
+    fn of(requests: Vec<Approval>) -> Book {
+        Book {
+            requests: Rc::new(RefCell::new(requests)),
+            ..Book::default()
         }
-        Query::History { signer, .. } => Reply::History(page(answers_of(&held, signer))),
-        other => panic!("unexpected approvals query: {other:?}"),
+    }
+
+    fn ask(&self, request: Approval) {
+        self.requests.borrow_mut().push(request);
+    }
+
+    fn refuse(&self, n: u64, step: u32, code: &str, message: &str) {
+        let refusal = Error::new(code, message);
+        self.refuses.borrow_mut().insert(n, (step, refusal));
+    }
+
+    fn relent(&self, n: u64) {
+        self.refuses.borrow_mut().remove(&n);
+    }
+
+    fn close(&self, n: u64, with: Answered) {
+        let mut requests = self.requests.borrow_mut();
+        let request = requests.iter_mut().find(|it| it.n == n);
+        let request = request.expect("a request the book holds");
+        *request = answered(request.clone(), ORTHORY, 40 + n, with);
+    }
+
+    fn record(&self, op: &[u8]) -> Option<u64> {
+        match abi::decode(op).expect("an op of approvals") {
+            approvals::Op::Ran { n } => {
+                self.close(n, Answered::Ran);
+                Some(n)
+            }
+            approvals::Op::Decline { n } => {
+                self.close(n, Answered::Declined);
+                Some(n)
+            }
+            other => panic!("the view sends no {other:?}"),
+        }
+    }
+
+    fn answer(&self, query: Query) -> Result<Reply, Error> {
+        let requests = self.requests.borrow();
+        let held = |n: u64| requests.iter().find(|it| it.n == n).cloned();
+        Ok(match query {
+            Query::Approval { n } => Reply::Approval(held(n)),
+            Query::LinkStatus { path } => {
+                let request = held(numbered(&path)).expect("a request the book holds");
+                let (word, tone) = match request.answers.last().map(|last| &last.answered) {
+                    Some(Answered::Declined) => ("Declined", Tone::Danger),
+                    _ => ("Approved", Tone::Good),
+                };
+                Reply::LinkStatus((request.state != State::Open).then(|| LinkStatus {
+                    word: word.into(),
+                    tone,
+                }))
+            }
+            Query::LinkActions { path, reader } => {
+                let request = held(numbered(&path)).expect("a request the book holds");
+                Reply::LinkActions(match waits_for(&request, reader) {
+                    true => actions(&request),
+                    false => Vec::new(),
+                })
+            }
+            Query::Waiting { signer, .. } => {
+                let waits = requests.iter().filter(|it| waits_for(it, signer));
+                Reply::Approvals(page(waits.cloned().collect()))
+            }
+            Query::History { signer, .. } => {
+                let mut rows: Vec<AnsweredRequest> = Vec::new();
+                for request in requests.iter() {
+                    let own = request.answers.iter().filter(|it| it.by == signer);
+                    rows.extend(own.map(|answer| AnsweredRequest {
+                        n: request.n,
+                        asker: request.asker,
+                        why: request.why.clone(),
+                        height: answer.height,
+                        answered: answer.answered.clone(),
+                    }));
+                }
+                rows.sort_by_key(|row| (Reverse(row.height), Reverse(row.n)));
+                Reply::History(page(rows))
+            }
+            other => panic!("unexpected approvals query: {other:?}"),
+        })
+    }
+
+    fn run(&self, steps: Vec<BulkStep>) -> Bulked {
+        let (frame, until) = ([1; 32], 9);
+        let last = steps.last().expect("a step");
+        assert_eq!(
+            last.target,
+            approvals::PROGRAM,
+            "a frame ends with its record"
+        );
+        let approvals::Op::Ran { n } = abi::decode(&last.body).expect("an op of approvals") else {
+            panic!("a frame ends with Ran");
+        };
+        if let Some((step, refusal)) = self.refuses.borrow().get(&n).cloned() {
+            return Bulked::Refused {
+                frame,
+                until,
+                step,
+                refusal,
+            };
+        }
+        self.record(&last.body);
+        Bulked::Applied {
+            frame,
+            until,
+            outputs: vec![Vec::new(); steps.len()],
+        }
+    }
+}
+
+fn field(label: &str, value: Value) -> Field {
+    Field {
+        label: label.into(),
+        value,
+    }
+}
+
+fn described(bytes: &[u8]) -> Option<Description> {
+    let (title, fields) = match abi::decode(bytes).ok()? {
+        ::chat::Op::SetChannelArchived { channel_id, .. } => (
+            "Archive a room",
+            vec![field("room", Value::Text(channel_id))],
+        ),
+        ::chat::Op::RenameChannel { channel_id, name } => (
+            "Rename a room",
+            vec![
+                field("room", Value::Text(channel_id)),
+                field("name", Value::Text(name)),
+            ],
+        ),
+        _ => return None,
+    };
+    Some(Description {
+        title: title.into(),
+        fields,
     })
 }
 
-fn opened(held: &Held) -> TestAppContext {
-    let read = held.clone();
-    opened_by(move |query| answer(&read, query))
+fn profile(number: u64) -> Option<identity::Profile> {
+    let agent = identity::Kind::Program {
+        script: None,
+        manager: ORTHORY,
+        category: identity::Category::Agent,
+        standing: identity::Standing::Active,
+    };
+    let (name, kind) = match number {
+        TECH => ("tech", agent),
+        CHIEF => ("chief", agent),
+        ORTHORY => ("orthory", identity::Kind::User),
+        EDDY => ("eddy", identity::Kind::User),
+        _ => return None,
+    };
+    Some(identity::Profile {
+        number,
+        name: name.into(),
+        kind,
+    })
 }
 
-fn answering(
-    asked: impl Fn(Query) -> Result<Reply, view::prelude::Error> + 'static,
-) -> TestAppContext {
+fn hosting(book: &Book) -> TestAppContext {
     let cx = TestAppContext::new();
-    cx.host().handle::<Asked<approvals::Approvals>>(asked);
-    cx.host().handle::<ProgramDescribe>(|_| {
-        Ok(Some(Description {
-            title: "Archive a room".into(),
-            fields: vec![Field {
-                label: "room".into(),
-                value: Value::Text("builds".into()),
-            }],
+    let read = book.clone();
+    cx.host()
+        .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));
+    cx.host()
+        .handle::<Asks<identity::Identity>>(|query| match query {
+            identity::Query::Profile { number } => Ok(identity::Reply::Profile(profile(number))),
+            other => panic!("unexpected identity query: {other:?}"),
+        });
+    cx.host()
+        .handle::<Asks<programs::Programs>>(|query| match query {
+            programs::Query::Program(name) => Ok(programs::Reply::Program {
+                height: 1,
+                entry: Some(programs::Entry {
+                    program: name,
+                    code: BlobId::Sha256(CODE),
+                    params: Vec::new(),
+                }),
+            }),
+            other => panic!("unexpected programs query: {other:?}"),
+        });
+    cx.host().handle::<BlobSection>(|_| {
+        let schema = ::program::schema::interface::<::chat::Chat>();
+        Ok(Some(Sectioned {
+            section: Some(abi::encode(&schema)),
         }))
+    });
+    cx.host()
+        .handle::<ProgramDescribe>(|(_, bytes)| Ok(described(&bytes)));
+    cx.host().handle::<ChainFacts>(|ask| {
+        let height = ask.before.expect("the block after") - 1;
+        Ok(FactsPage {
+            blocks: vec![Facts {
+                height,
+                time: NOON + height * BLOCK_MS,
+                ..Facts::default()
+            }],
+            listed_from: None,
+        })
+    });
+    let sent = book.clone();
+    cx.host().handle::<OpBulk>(move |steps| Ok(sent.run(steps)));
+    let sent = book.clone();
+    cx.host().handle::<NamedSubmit>(move |call| {
+        if call.target == approvals::PROGRAM {
+            sent.record(&call.body);
+        }
+        Ok(view::testing::applied(Vec::new()))
     });
     cx
 }
@@ -144,119 +383,330 @@ fn sign_in(cx: &TestAppContext, account: u64) {
     });
 }
 
-fn opened_by(
-    asked: impl Fn(Query) -> Result<Reply, view::prelude::Error> + 'static,
-) -> TestAppContext {
-    let mut cx = answering(asked);
+fn opened(book: &Book, n: u64) -> TestAppContext {
+    let mut cx = hosting(book);
     cx.open::<Requests>();
     sign_in(&cx, ORTHORY);
-    cx.host().stream::<HostRoute>().send("3".into());
+    cx.host().stream::<HostRoute>().send(n.to_string());
     cx.run_until_parked();
     cx
 }
 
+fn shows(cx: &TestAppContext, key: &str) -> bool {
+    cx.find(key).is_some()
+}
+
+fn press(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_click(key);
+    cx.run_until_parked();
+}
+
+fn step(op: ProgramOp) -> BulkStep {
+    BulkStep {
+        target: op.program,
+        body: op.payload,
+        fills: Vec::new(),
+    }
+}
+
+fn ran(n: u64) -> BulkStep {
+    let ran = here(approvals::Op::Ran { n });
+    step(ProgramOp {
+        program: ran.program,
+        payload: ran.op,
+    })
+}
+
+fn builds() -> Book {
+    let archive = one(archive("builds", true));
+    Book::of(vec![asked(3, "Archive the old build room", archive)])
+}
+
 #[test]
 fn a_signer_sees_the_op_in_its_programs_words_and_the_verbs_approvals_offers() {
-    let held: Held = Rc::new(RefCell::new(request(State::Open, Vec::new())));
-    let cx = opened(&held);
-    assert!(
-        cx.has_text("Archive the old build room"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(cx.has_text("Archive a room"), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("Asked by account 21 · open · waits for you"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(cx.find("approval-verb-0").is_some());
-    assert!(cx.find("approval-verb-1").is_some());
-    assert!(cx.find("approval-badge").is_none());
+    let cx = opened(&builds(), 3);
+    let texts = cx.texts();
+    assert!(cx.has_text("Archive the old build room"), "{texts:?}");
+    assert!(cx.has_text("Archive a room"), "{texts:?}");
+    assert!(cx.has_text("builds"), "{texts:?}");
+    assert!(cx.has_text("Asked by tech · waits for you"), "{texts:?}");
+    assert!(shows(&cx, "approval-verb-0"));
+    assert!(shows(&cx, "approval-verb-1"));
+    assert!(!shows(&cx, "approval-badge"));
 }
 
 #[test]
-fn approve_sends_the_op_to_its_program_and_then_ran_to_approvals() {
-    let held: Held = Rc::new(RefCell::new(request(State::Open, Vec::new())));
-    let mut cx = opened(&held);
-    cx.host()
-        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
-    let ran = held.clone();
-    cx.host().handle::<Submit<approvals::Approvals>>(move |_| {
-        *ran.borrow_mut() = request(
-            State::Closed,
-            vec![Answer {
-                by: ORTHORY,
-                height: 2,
-                answered: Answered::Ran,
-            }],
-        );
-        Ok(view::testing::applied(Vec::new()))
+fn approve_sends_the_op_and_its_record_as_one() {
+    let mut cx = opened(&builds(), 3);
+    press(&mut cx, "approval-verb-0");
+    let sent = cx.host().requests::<OpBulk>();
+    assert_eq!(sent, [vec![step(archive("builds", true)), ran(3)]]);
+    assert!(cx.host().requests::<NamedSubmit>().is_empty());
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+    assert!(cx.has_text("Asked by tech · approved by orthory"));
+    assert!(!shows(&cx, "approval-verb-0"));
+}
+
+#[test]
+fn a_refused_op_leaves_the_request_waiting_and_says_why_in_the_programs_own_words() {
+    let book = builds();
+    book.refuse(
+        3,
+        0,
+        "unauthorized",
+        "step 0: only the room's owner archives it",
+    );
+    let mut cx = opened(&book, 3);
+    press(&mut cx, "approval-verb-0");
+    assert!(shows(&cx, "approval-stopped"), "{:?}", cx.texts());
+    let said = cx.texts().iter().any(|text| {
+        let named = text
+            .to_lowercase()
+            .contains("only the room's owner archives it");
+        named && !text.contains("step")
     });
-    cx.simulate_click("approval-verb-0");
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Submit<::chat::Chat>>().len(), 1);
-    assert_eq!(
-        cx.host().requests::<Submit<approvals::Approvals>>(),
-        [approvals::Op::Ran { n: 3 }]
-    );
-    assert!(cx.find("approval-badge").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("approval-verb-0").is_none());
+    assert!(said, "{:?}", cx.texts());
+    assert!(cx.has_text("Try again"));
+    assert!(!shows(&cx, "approval-badge"));
+    assert!(cx.host().requests::<NamedSubmit>().is_empty());
+    book.relent(3);
+    press(&mut cx, "approval-verb-0");
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "approval-stopped"));
 }
 
 #[test]
-fn an_op_its_program_refuses_stops_before_ran_and_says_why() {
-    let held: Held = Rc::new(RefCell::new(request(State::Open, Vec::new())));
-    let mut cx = opened(&held);
-    cx.host().handle::<Submit<::chat::Chat>>(|_| {
-        Ok(view::methods::Submitted::Refused {
+fn an_op_that_waits_on_another_program_goes_first_and_its_record_once_it_applied() {
+    let book = builds();
+    let waits = "step 0 waits on another program's answer, which a bulk does not hold";
+    book.refuse(3, 0, error::code::UNSUPPORTED, waits);
+    let mut cx = opened(&book, 3);
+    press(&mut cx, "approval-verb-0");
+    let op = archive("builds", true);
+    let ran = here(approvals::Op::Ran { n: 3 });
+    let in_turn = [
+        Call {
+            target: op.program,
+            body: op.payload,
+        },
+        Call {
+            target: ran.program,
+            body: ran.op,
+        },
+    ];
+    assert_eq!(cx.host().requests::<NamedSubmit>(), in_turn);
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_op_refused_when_sent_alone_leaves_no_record() {
+    let book = builds();
+    book.refuse(3, 0, error::code::UNSUPPORTED, "step 0 waits");
+    let mut cx = opened(&book, 3);
+    cx.host().handle::<NamedSubmit>(|call| {
+        assert_ne!(call.target, approvals::PROGRAM, "no record of a refused op");
+        Ok(Submitted::Refused {
             frame: [1; 32],
             until: 9,
-            refusal: view::host::Error::new("not_owner", "only the room's owner archives it"),
+            refusal: Error::new("unavailable", "no node serves it"),
         })
     });
-    cx.host()
-        .handle::<Submit<approvals::Approvals>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.simulate_click("approval-verb-0");
-    cx.run_until_parked();
+    press(&mut cx, "approval-verb-0");
+    assert_eq!(cx.host().requests::<NamedSubmit>().len(), 1);
+    assert!(shows(&cx, "approval-stopped"), "{:?}", cx.texts());
+    assert!(shows(&cx, "approval-verb-0"));
+}
+
+#[test]
+fn a_choice_sends_its_programs_op_alone() {
+    let op = archive("builds", true);
+    let choice = Target::Choice {
+        program: op.program.clone(),
+        key: "7".into(),
+        approve: op.payload.clone(),
+        decline: vec![0],
+    };
+    let mut cx = opened(&Book::of(vec![asked(3, "Use a secret once", choice)]), 3);
+    press(&mut cx, "approval-verb-0");
+    let sent = Call {
+        target: op.program,
+        body: op.payload,
+    };
+    assert_eq!(cx.host().requests::<NamedSubmit>(), [sent]);
+    assert!(cx.host().requests::<OpBulk>().is_empty());
+}
+
+#[test]
+fn an_op_that_ran_without_its_record_is_told_so_and_only_the_record_goes_again() {
+    let book = builds();
+    book.refuse(3, 0, error::code::UNSUPPORTED, "step 0 waits");
+    let mut cx = opened(&book, 3);
+    cx.host().handle::<NamedSubmit>(|call| {
+        Ok(match call.target == approvals::PROGRAM {
+            true => Submitted::Refused {
+                frame: [1; 32],
+                until: 9,
+                refusal: Error::new("unavailable", "the node is restarting"),
+            },
+            false => view::testing::applied(Vec::new()),
+        })
+    });
+    press(&mut cx, "approval-verb-0");
+    let texts = cx.texts();
+    let told = |text: &String| text.starts_with("The op ran, but your answer is not recorded:");
+    assert!(texts.iter().any(told), "{texts:?}");
+    assert!(cx.has_text("Record it"), "{texts:?}");
     assert!(
-        cx.host()
-            .requests::<Submit<approvals::Approvals>>()
-            .is_empty()
+        !shows(&cx, "approval-verb-1"),
+        "an op that ran is not declined"
     );
-    assert!(cx.find("approval-stopped").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("approval-verb-0").is_some());
+    let sent = book.clone();
+    cx.host().handle::<NamedSubmit>(move |call| {
+        assert_eq!(call.target, approvals::PROGRAM, "the op ran once");
+        sent.record(&call.body);
+        Ok(view::testing::applied(Vec::new()))
+    });
+    press(&mut cx, "approval-verb-0");
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+    assert_eq!(cx.host().requests::<NamedSubmit>().len(), 3);
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_is_signed_is_on_the_screen_whole_with_the_program_it_runs_on() {
+    let book = builds();
+    let mut cx = hosting(&book);
+    cx.host().handle::<ProgramDescribe>(|_| {
+        Ok(Some(Description {
+            title: "Claim a node".into(),
+            fields: vec![
+                field("key", Value::Key(vec![0xab; 32])),
+                field("commit", Value::Hash(vec![0xcd; 20])),
+                field("until", Value::Time(61_007)),
+                field("short", Value::bytes(&[0xef; 32])),
+                field("long", Value::bytes(&[0x12; 100])),
+            ],
+        }))
+    });
+    cx.open::<Requests>();
+    sign_in(&cx, ORTHORY);
+    cx.host().stream::<HostRoute>().send("3".into());
+    cx.run_until_parked();
+    let texts = cx.texts();
+    let on = format!("on {}", ::chat::PROGRAM);
+    let (key, commit, short) = ("ab".repeat(32), "cd".repeat(20), "ef".repeat(32));
+    let until = "1 Jan 1970, 00:01:01.007";
+    for said in [on.as_str(), &key, &commit, &short, until, "In full"] {
+        assert!(cx.has_text(said), "{said}: {texts:?}");
+    }
+    let full = |text: &String| text.starts_with('{') && text.contains("builds");
+    assert!(texts.iter().any(full), "{texts:?}");
+}
+
+#[test]
+fn an_op_nothing_reads_shows_its_program_and_its_bytes() {
+    let book = builds();
+    let mut cx = hosting(&book);
+    cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+    cx.host().handle::<BlobSection>(|_| Ok(None));
+    cx.open::<Requests>();
+    sign_in(&cx, ORTHORY);
+    cx.host().stream::<HostRoute>().send("3".into());
+    cx.run_until_parked();
+    let texts = cx.texts();
+    let bytes = abi::hex(&archive("builds", true).payload);
+    assert!(shows(&cx, "approval-op-unread"), "{texts:?}");
+    assert!(cx.has_text(&format!("on {}", ::chat::PROGRAM)), "{texts:?}");
+    assert!(cx.has_text(&bytes), "{texts:?}");
+}
+
+fn several() -> (Book, Vec<ProgramOp>) {
+    let ops = vec![
+        archive("alpha", true),
+        archive("beta", true),
+        rename("gamma", "delta"),
+    ];
+    let target = Target::Ops(ops.clone());
+    let request = asked(3, "Tidy the rooms", target);
+    (Book::of(vec![request]), ops)
+}
+
+#[test]
+fn several_ops_are_all_written_out_and_go_as_the_one_op_approvals_offers() {
+    let (book, ops) = several();
+    let mut cx = opened(&book, 3);
+    let texts = cx.texts();
+    for said in [
+        "All 3 land together, or none of them does.",
+        "Operation 3",
+        "Rename a room",
+        "Operations 1 to 2, alike",
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+    ] {
+        assert!(cx.has_text(said), "{said}: {texts:?}");
+    }
+    press(&mut cx, "approval-verb-0");
+    let steps: Vec<BulkStep> = ops.into_iter().map(step).chain([ran(3)]).collect();
+    assert_eq!(cx.host().requests::<OpBulk>(), [steps]);
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+}
+
+#[test]
+fn one_op_refused_of_several_names_it_and_none_is_sent_apart() {
+    let (book, _) = several();
+    book.refuse(3, 1, error::code::UNSUPPORTED, "step 1: the room is sealed");
+    let mut cx = opened(&book, 3);
+    press(&mut cx, "approval-verb-0");
+    let texts = cx.texts();
+    let said = texts.iter().any(|text| {
+        let named = text.starts_with("Refused at Archive a room · room beta:");
+        named && text.ends_with("None of the 3 landed.")
+    });
+    assert!(said, "{texts:?}");
+    assert!(cx.host().requests::<NamedSubmit>().is_empty());
 }
 
 #[test]
 fn an_answered_request_wears_its_badge_and_offers_nothing() {
-    let answered = vec![Answer {
-        by: ORTHORY,
-        height: 2,
-        answered: Answered::Ran,
-    }];
-    let held: Held = Rc::new(RefCell::new(request(State::Closed, answered)));
-    let cx = opened(&held);
-    assert!(cx.find("approval-badge").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Ran"), "{:?}", cx.texts());
-    assert!(cx.find("approval-verb-0").is_none());
+    let book = builds();
+    book.close(3, Answered::Ran);
+    let cx = opened(&book, 3);
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+    assert!(cx.has_text("Approved"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "approval-verb-0"));
 }
 
 #[test]
 fn a_refused_read_of_the_verbs_shows_the_refusal_not_an_empty_card() {
-    let held: Held = Rc::new(RefCell::new(request(State::Open, Vec::new())));
-    let read = held.clone();
-    let cx = opened_by(move |query| match query {
-        Query::LinkActions { .. } => Err(view::host::Error::new(
-            "unavailable",
-            "approvals is not answering",
-        )),
-        other => answer(&read, other),
+    let book = builds();
+    let mut cx = hosting(&book);
+    let unavailable = "approvals is not answering";
+    cx.host()
+        .handle::<Asks<approvals::Approvals>>(move |query| match query {
+            Query::LinkActions { .. } => Err(Error::new("unavailable", unavailable)),
+            other => book.answer(other),
+        });
+    cx.open::<Requests>();
+    sign_in(&cx, ORTHORY);
+    cx.host().stream::<HostRoute>().send("3".into());
+    cx.run_until_parked();
+    assert!(!shows(&cx, "approval-verb-0"));
+    assert!(cx.has_text(unavailable), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_one_op_of_several_is_the_kernels_bulk() {
+    let (_, ops) = several();
+    let (program, op) = approvals::as_one(ops.clone());
+    assert_eq!(program, abi::bulk::PROGRAM);
+    let steps = ops.into_iter().map(|op| Step {
+        target: op.program,
+        payload: op.payload,
+        fills: Vec::new(),
     });
-    assert!(cx.find("approval-verb-0").is_none());
-    assert!(
-        cx.has_text("approvals is not answering"),
-        "{:?}",
-        cx.texts()
-    );
+    let steps = steps.collect();
+    assert_eq!(abi::decode::<Bulk>(&op).unwrap(), Bulk { steps });
 }
