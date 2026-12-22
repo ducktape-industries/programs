@@ -201,21 +201,22 @@ mod tests {
     #[test]
     fn a_given_reads_its_still_whatever_fields_come_after_it() {
         use super::Given;
-        #[derive(serde::Serialize)]
-        struct Later {
-            still: bool,
-            inline: bool,
-            more: u32,
-        }
-        let later = crate::wire::encode(&Later {
+        let said = Given {
             still: true,
             inline: true,
-            more: 7,
-        });
-        let read = Given::of(&later);
-        assert!(
-            read.still && read.inline,
-            "a field appended later is skipped"
+            titled: true,
+        };
+        let Given {
+            still,
+            inline,
+            titled,
+        } = said;
+        let and_more = 7u32;
+        let later = crate::wire::encode(&(still, inline, titled, and_more));
+        assert_eq!(
+            Given::of(&later),
+            said,
+            "a field appended after every one known here is skipped"
         );
         #[derive(serde::Serialize)]
         struct Earlier {
