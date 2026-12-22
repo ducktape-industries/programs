@@ -1,34 +1,64 @@
 //! forge-sync over a `MockHost` whose forge, crosspond, programs, halo and identity roles answer as
-//! scripted: a mirror walked a page at a time to its pushes, restarts, bounds, and live packs.
+//! scripted: a mirror made, walked page by page and part by part, moved and ended, and live packs.
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use ::program::{
-    AccountNumber, Env, Error, MessageId, MockHost, Outcome, Program, code, not_found,
+    AccountNumber, Env, Error, MessageId, MockHost, Outcome, Principal, Program, code, not_found,
 };
 use abi::Roles;
 use abi::role::halo::Placement;
 use crosspond_contract::{Carried, Carrying, Delivery};
-use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, Ref};
+use forge_contract::{Bounds, Repo, Settings};
+use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, PAGE, Ref};
 use gitcore::wire::pktline::{self, Pkt, Reader};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
-use protocol::{Envelope, Peer, Protocol};
+use protocol::{Envelope, Peer, Protocol, Version};
 
-use crate::rules::PAGE;
-use crate::{
-    BlobId, ForgeSync, HashKind, Mirror, Op, PROGRAM, Pack, Packing, Query, Reply, Syncing,
-};
+use crate::{BlobId, ForgeSync, HashKind, Mirror, Op, PROGRAM, Pack, Query, Reply, Syncing};
 
 const HOLDER: AccountNumber = 21;
 const STRANGER: AccountNumber = 99;
 const OWN: AccountNumber = 900;
 const HERE: AccountNumber = abi::FOREIGN | 4;
 const LINK: u64 = 3;
+const OTHER_LINK: u64 = 4;
 const LOCAL: &str = "upstream-programs";
 const REPO: &str = "programs";
+const OTHER_REPO: &str = "core";
+const MAIN: &str = "refs/heads/main";
 const CROSSPOND: &str = "crosspond";
 const FORGE: &str = "ducktape-industries/forge";
 const NODE: [u8; 32] = [5; 32];
-const PACK: BlobId = BlobId::Sha256([7; 32]);
+const OTHER_NODE: [u8; 32] = [6; 32];
+const FIRST: BlobId = BlobId::Sha256([7; 32]);
+const SECOND: BlobId = BlobId::Sha256([8; 32]);
 const LEN: u64 = 5;
+const BOUNDS: Bounds = Bounds {
+    max_objects: 100,
+    max_delta_depth: 8,
+    max_object_size: 1 << 20,
+    push_walk: 100,
+    fetch_walk: 100,
+    merge_cost: 100,
+    page_size: 64,
+    log_walk: 100,
+    tree_walk: 100,
+    diff_bytes: 1 << 20,
+    blob_bytes: 1 << 20,
+    record_bytes: 1 << 20,
+};
+
+struct World {
+    local: Option<Repo>,
+    archived: bool,
+    closed: bool,
+    placed: Vec<[u8; 32]>,
+    spoken: Vec<Version>,
+}
+
+type Shared = Rc<RefCell<World>>;
 
 fn oid(digit: char) -> String {
     digit.to_string().repeat(40)
@@ -56,8 +86,8 @@ fn signed(account: AccountNumber) -> Env {
     base().signed(vec![account as u8; 32], Some(account))
 }
 
-fn node() -> Env {
-    base().signed(NODE.to_vec(), None)
+fn by_node(node: [u8; 32]) -> Env {
+    base().signed(node.to_vec(), None)
 }
 
 fn from_crosspond() -> Env {
@@ -76,46 +106,102 @@ fn unsupported(asked: impl std::fmt::Debug) -> Error {
     Error::new(code::UNSUPPORTED, format!("{asked:?}"))
 }
 
-fn forge_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use forge_contract::{Query, RefName, Reply};
-    match decoded::<Query>(request)? {
-        Query::RefsAfter { repo, after, limit } => {
-            let held: &[(&str, char)] = match repo.as_str() {
-                REPO => &[("refs/heads/main", 'a')],
-                LOCAL => &[
-                    ("refs/heads/main", 'b'),
-                    ("refs/heads/old", 'c'),
-                    ("refs/tags/v1", 'd'),
-                ],
-                _ => return Err(not_found(format!("no repository {repo}"))),
-            };
-            let mut rows = held
-                .iter()
-                .filter(|(name, _)| after.as_deref().is_none_or(|after| *name > after))
-                .map(|(name, digit)| RefName {
-                    name: (*name).into(),
-                    target: oid(*digit),
-                });
-            let refs: Vec<RefName> = rows.by_ref().take(limit as usize).collect();
-            let more = rows.next().is_some();
-            Ok(abi::encode(&Reply::RefsAfter {
-                height: env.height,
-                refs,
-                more,
-            }))
-        }
-        other => Err(unsupported(other)),
+fn repo_owned_by(owner: AccountNumber, hash: HashKind) -> Repo {
+    Repo {
+        hash,
+        owner: Principal::Account(owner),
+        settings: Settings {
+            head: MAIN.into(),
+            allow_force: true,
+            allow_delete: true,
+        },
+        refs_count: 0,
+        last_activity: 0,
     }
 }
 
-fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use crosspond_contract::{Query, Reply};
-    match decoded::<Query>(request)? {
-        Query::Heard { .. } => Ok(abi::encode(&Reply::Spoken(Some(
-            forge_sync_protocol::ForgeSync::VERSIONS.to_vec(),
-        )))),
-        other => Err(unsupported(other)),
+fn held_refs(repo: &str) -> Result<&'static [(&'static str, char)], Error> {
+    match repo {
+        REPO | OTHER_REPO => Ok(&[(MAIN, 'a')]),
+        LOCAL => Ok(&[(MAIN, 'b'), ("refs/heads/old", 'c'), ("refs/tags/v1", 'd')]),
+        _ => Err(not_found(format!("no repository {repo}"))),
     }
+}
+
+fn named((name, digit): &(&str, char)) -> forge_contract::RefName {
+    forge_contract::RefName {
+        name: (*name).into(),
+        target: oid(*digit),
+    }
+}
+
+fn forge_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use forge_contract::{PageResponse, Query, RefName, Reply, RepoInfo};
+    let height = env.height;
+    let reply = match decoded::<Query>(request)? {
+        Query::Repo { repo: name } => {
+            let repo = match name.as_str() {
+                REPO | OTHER_REPO => Some(repo_owned_by(HOLDER, HashKind::Sha1)),
+                LOCAL => world.local.clone(),
+                _ => None,
+            };
+            let repo = repo.ok_or_else(|| not_found(format!("no repository {name}")))?;
+            Reply::Repo {
+                height,
+                repo: RepoInfo { name, repo },
+                bounds: BOUNDS,
+            }
+        }
+        Query::Archived { .. } => Reply::Archived {
+            height,
+            archived: world.archived,
+        },
+        Query::RefNames { repo, prefix, .. } => Reply::RefNames {
+            height,
+            page: PageResponse {
+                height,
+                items: held_refs(&repo)?
+                    .iter()
+                    .filter(|(name, _)| name.starts_with(&prefix))
+                    .map(named)
+                    .collect(),
+                next: None,
+            },
+        },
+        Query::RefsAfter { repo, after, limit } => {
+            let mut rows = held_refs(&repo)?
+                .iter()
+                .filter(|(name, _)| after.as_deref().is_none_or(|after| *name > after))
+                .map(named);
+            let refs: Vec<RefName> = rows.by_ref().take(limit as usize).collect();
+            let more = rows.next().is_some();
+            Reply::RefsAfter { height, refs, more }
+        }
+        other => return Err(unsupported(other)),
+    };
+    Ok(abi::encode(&reply))
+}
+
+fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use crosspond_contract::{Link, Query, Reply};
+    let reply = match decoded::<Query>(request)? {
+        Query::Heard { .. } => Reply::Spoken(Some(world.spoken.clone())),
+        Query::Link { .. } => Reply::Link(Some(Link {
+            network: [9; 32],
+            peer: Some(1),
+            name: "sealpond".into(),
+            epoch_length: 1,
+            trusted: 1,
+            header: None,
+            next_in: 1,
+            next_out: 1,
+            refused: None,
+            closed: world.closed,
+            validators: Vec::new(),
+        })),
+        other => return Err(unsupported(other)),
+    };
+    Ok(abi::encode(&reply))
 }
 
 fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
@@ -129,32 +215,50 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     }
 }
 
-fn halo_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use halo_contract::{Query, Reply};
-    match decoded::<Query>(request)? {
-        Query::Placements { node, .. } => {
-            let ours = node == NODE;
-            let placed = Placement {
-                id: 1,
-                node,
-                program: PROGRAM.into(),
-                code: BlobId::Sha256([1; 32]),
-                grants: Vec::new(),
-                folder: None,
-                by: HOLDER,
-                since: 1,
-            };
-            Ok(abi::encode(&Reply::Placements {
-                height: env.height,
-                placements: ours.then_some(placed).into_iter().collect(),
-                next: None,
-            }))
-        }
-        other => Err(unsupported(other)),
+fn placement(node: &[u8]) -> Placement {
+    Placement {
+        id: 1,
+        node: node.to_vec(),
+        program: PROGRAM.into(),
+        code: BlobId::Sha256([1; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: HOLDER,
+        since: 1,
     }
 }
 
-fn host() -> MockHost {
+fn halo_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use halo_contract::{Query, Reply};
+    let height = env.height;
+    let placed = |wanted: &dyn Fn(&[u8]) -> bool| {
+        let nodes = world.placed.iter().filter(|node| wanted(node.as_slice()));
+        nodes.map(|node| placement(node)).collect()
+    };
+    let reply = match decoded::<Query>(request)? {
+        Query::Placements { node, .. } => Reply::Placements {
+            height,
+            placements: placed(&|placed| placed == node),
+            next: None,
+        },
+        Query::SlotsOf { .. } => Reply::SlotsOf {
+            height,
+            placements: placed(&|_| true),
+            next: None,
+        },
+        other => return Err(unsupported(other)),
+    };
+    Ok(abi::encode(&reply))
+}
+
+fn host() -> (MockHost, Shared) {
+    let world = Rc::new(RefCell::new(World {
+        local: Some(repo_owned_by(OWN, HashKind::Sha1)),
+        archived: false,
+        closed: false,
+        placed: vec![NODE, OTHER_NODE],
+        spoken: forge_sync_protocol::ForgeSync::VERSIONS.to_vec(),
+    }));
     let host = MockHost::default();
     host.identity(vec![Profile {
         number: OWN,
@@ -165,20 +269,28 @@ fn host() -> MockHost {
         let mut mock = host.borrow_mut();
         mock.siblings
             .insert("programs".into(), Box::new(programs_role));
-        mock.siblings
-            .insert(CROSSPOND.into(), Box::new(crosspond_role));
-        mock.siblings.insert(FORGE.into(), Box::new(forge_role));
-        mock.siblings.insert("halo".into(), Box::new(halo_role));
-        let body = vec![0; LEN as usize];
-        mock.blobs.insert(
-            PACK,
-            abi::Blob {
-                kind: "pack".to_owned(),
-                body,
-            },
+        let of = world.clone();
+        mock.siblings.insert(
+            CROSSPOND.into(),
+            Box::new(move |_, request| crosspond_role(&of.borrow(), request)),
         );
+        let of = world.clone();
+        mock.siblings.insert(
+            FORGE.into(),
+            Box::new(move |env, request| forge_role(&of.borrow(), &env, request)),
+        );
+        let of = world.clone();
+        mock.siblings.insert(
+            "halo".into(),
+            Box::new(move |env, request| halo_role(&of.borrow(), &env, request)),
+        );
+        for blob in [FIRST, SECOND] {
+            let kind = "pack".to_owned();
+            let body = vec![0; LEN as usize];
+            mock.blobs.insert(blob, abi::Blob { kind, body });
+        }
     }
-    host
+    (host, world)
 }
 
 fn run(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {
@@ -193,6 +305,10 @@ fn replied(host: &MockHost, target: &str, seq: u64, outcome: Outcome) {
     ForgeSync::reply(&host.exec(base()), &id, &outcome).unwrap();
 }
 
+fn applied(host: &MockHost, target: &str, seq: u64, output: Vec<u8>) {
+    replied(host, target, seq, Outcome::Applied { output });
+}
+
 fn peer() -> Peer {
     Peer {
         link: LINK,
@@ -203,20 +319,27 @@ fn peer() -> Peer {
     }
 }
 
-fn sent_to(host: &MockHost, target: &str) -> Vec<(u64, Vec<u8>)> {
-    host.take_emitted()
-        .into_iter()
-        .enumerate()
-        .filter(|(_, emitted)| emitted.message.target == target)
-        .map(|(seq, emitted)| (seq as u64, emitted.message.payload))
-        .collect()
+struct Sent {
+    crosspond: Vec<(u64, crosspond_contract::Op)>,
+    forge: Vec<(u64, forge_contract::Op)>,
+    booked: usize,
 }
 
-fn crosspond_ops(host: &MockHost) -> Vec<(u64, crosspond_contract::Op)> {
-    sent_to(host, CROSSPOND)
-        .into_iter()
-        .map(|(seq, payload)| (seq, decoded(&payload).unwrap()))
-        .collect()
+fn sent(host: &MockHost) -> Sent {
+    let mut sent = Sent {
+        crosspond: Vec::new(),
+        forge: Vec::new(),
+        booked: 0,
+    };
+    for (seq, emitted) in (0..).zip(host.take_emitted()) {
+        let payload = &emitted.message.payload;
+        match emitted.message.target.as_str() {
+            CROSSPOND => sent.crosspond.push((seq, decoded(payload).unwrap())),
+            FORGE => sent.forge.push((seq, decoded(payload).unwrap())),
+            _ => sent.booked += 1,
+        }
+    }
+    sent
 }
 
 fn said(op: &crosspond_contract::Op) -> forge_sync_protocol::Op {
@@ -264,7 +387,6 @@ fn mirror_op() -> Op {
         local: LOCAL.into(),
         link: LINK,
         repo: REPO.into(),
-        hash: HashKind::Sha1,
     }
 }
 
@@ -287,11 +409,8 @@ fn proven(name: &str, digit: char) -> Ref {
     }
 }
 
-fn code_of() -> Code {
-    Code {
-        blob: PACK,
-        len: LEN,
-    }
+fn code_of(blob: BlobId) -> Code {
+    Code { blob, len: LEN }
 }
 
 fn lines(request: &[u8]) -> Vec<String> {
@@ -313,396 +432,799 @@ fn report(said: &[&str]) -> Vec<u8> {
     out
 }
 
-fn asked_pack(host: &MockHost, ask: u64) -> u64 {
+fn is(hash: HashKind) -> Answer {
+    Answer::Repo {
+        hash,
+        head: MAIN.into(),
+    }
+}
+
+fn main_moved() -> Answer {
+    Answer::Refs {
+        refs: vec![proven(MAIN, 'e')],
+        next: None,
+    }
+}
+
+fn reading(host: &MockHost) {
+    run(host, signed(HOLDER), mirror_op()).unwrap();
+    answer(host, 1, is(HashKind::Sha1));
+    assert!(matches!(
+        mirror(host).state,
+        Syncing::Reading { ask: 2, .. }
+    ));
+}
+
+fn packing(host: &MockHost) {
+    reading(host);
+    answer(host, 2, main_moved());
+    run(host, signed(STRANGER), compare_op()).unwrap();
+    assert!(matches!(
+        mirror(host).state,
+        Syncing::Packing { ask: 3, .. }
+    ));
+    sent(host);
+}
+
+fn told_parts(host: &MockHost, ask: u64, blobs: &[BlobId]) -> Result<(), Error> {
+    let parts = blobs.iter().map(|blob| code_of(*blob)).collect();
+    host.attempt(|| {
+        <ForgeSync as ForgeSyncPeer>::parts(&host.exec(delivered()), &peer(), ask, parts)
+    })
+}
+
+fn told_unpackable(host: &MockHost, ask: u64) {
+    host.attempt(|| {
+        <ForgeSync as ForgeSyncPeer>::unpackable(
+            &host.exec(delivered()),
+            &peer(),
+            ask,
+            "gone".into(),
+        )
+    })
+    .unwrap();
+}
+
+fn requested(host: &MockHost, wanted: BlobId, request: u64) {
+    let sent = sent(host).crosspond;
+    let (seq, crosspond_contract::Op::Request { blob, len, .. }) = &sent[0] else {
+        panic!("{sent:?}");
+    };
+    assert_eq!((*blob, *len), (wanted, LEN));
+    applied(host, CROSSPOND, *seq, abi::encode(&request));
+}
+
+fn carried(host: &MockHost, request: u64, blob: BlobId) {
+    let op = Op::Carried {
+        local: LOCAL.into(),
+        carried: Carried {
+            request,
+            blob,
+            state: Carrying::Received,
+        },
+    };
+    run(host, from_crosspond(), op).unwrap();
+}
+
+fn push_of(op: &forge_contract::Op) -> (Option<BlobId>, Vec<String>) {
+    let forge_contract::Op::Push {
+        repo,
+        request,
+        pack,
+    } = op
+    else {
+        panic!("{op:?} is no push");
+    };
+    assert_eq!(repo, LOCAL);
+    let mut commands = lines(request);
+    commands.sort();
+    (*pack, commands)
+}
+
+fn ask_pack(host: &MockHost, repo: &str, ask: u64) -> Result<u64, Error> {
     host.attempt(|| {
         <ForgeSync as ForgeSyncPeer>::pack(
             &host.exec(delivered()),
             &peer(),
-            REPO.into(),
+            repo.into(),
             vec![oid('a')],
             Vec::new(),
             ask,
         )
     })
-    .unwrap()
 }
 
-fn told_packed(host: &MockHost, ask: u64) {
+fn let_go(host: &MockHost, repo: &str, ask: u64) {
     host.attempt(|| {
-        <ForgeSync as ForgeSyncPeer>::packed(&host.exec(delivered()), &peer(), ask, code_of())
+        <ForgeSync as ForgeSyncPeer>::let_go(&host.exec(delivered()), &peer(), repo.into(), ask)
     })
     .unwrap();
 }
 
-fn pushed(host: &MockHost) -> (u64, String, Option<BlobId>, Vec<String>) {
-    let (seq, push) = sent_to(host, FORGE).remove(0);
-    let forge_contract::Op::Push {
-        repo,
-        request,
-        pack,
-    } = decoded(&push).unwrap()
-    else {
-        panic!("forge was sent no push");
-    };
-    let mut commands = lines(&request);
-    commands.sort();
-    (seq, repo, pack, commands)
+fn part_op(n: u64, blob: BlobId) -> Op {
+    Op::Part {
+        n,
+        part: code_of(blob),
+    }
 }
 
-fn fetching(host: &MockHost, ask: u64) -> u64 {
-    host.take_emitted();
-    told_packed(host, ask);
-    let sent = crosspond_ops(host);
-    let (seq, crosspond_contract::Op::Request { blob, len, .. }) = &sent[0] else {
-        panic!("{sent:?}");
-    };
-    assert_eq!((*blob, *len), (PACK, LEN));
-    *seq
+fn build(host: &MockHost, n: u64, blobs: &[BlobId]) {
+    run(host, by_node(NODE), Op::Begin { n }).unwrap();
+    for blob in blobs {
+        run(host, by_node(NODE), part_op(n, *blob)).unwrap();
+    }
+    run(host, by_node(NODE), Op::Built { n }).unwrap();
+}
+
+fn withdrawn(sent: &Sent) -> Vec<BlobId> {
+    sent.crosspond
+        .iter()
+        .filter_map(|(_, op)| match op {
+            crosspond_contract::Op::Withdraw { blobs, .. } => Some(blobs.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+fn failed_for(host: &MockHost, why: &str) {
+    let state = mirror(host).state;
+    let told = matches!(&state, Syncing::Failed { why: said } if said.contains(why));
+    assert!(told, "{state:?} says no {why:?}");
 }
 
 #[test]
-fn a_mirror_is_made_by_the_names_holder_as_a_forge_repository_forge_sync_alone_writes() {
-    let host = host();
+fn a_mirror_takes_its_hash_and_head_from_the_other_repository_and_starts_its_first_sync() {
+    let (host, world) = host();
+    world.borrow_mut().local = None;
     let refused = run(&host, signed(STRANGER), mirror_op()).unwrap_err();
     assert!(refused.message.contains("only the validators' vote"));
     run(&host, signed(HOLDER), mirror_op()).unwrap();
-    let forge: Vec<forge_contract::Op> = sent_to(&host, FORGE)
-        .into_iter()
-        .map(|(_, payload)| decoded(&payload).unwrap())
-        .collect();
-    let [
-        forge_contract::Op::Create { repo, hash },
-        forge_contract::Op::Configure {
-            repo: configured,
-            settings,
+    let asked = sent(&host).crosspond;
+    assert_eq!(
+        said(&asked[0].1),
+        forge_sync_protocol::Op::Repo { repo: REPO.into() }
+    );
+    answer(
+        &host,
+        1,
+        Answer::Repo {
+            hash: HashKind::Sha256,
+            head: "refs/heads/dev".into(),
         },
-    ] = forge.as_slice()
-    else {
-        panic!("{forge:?}");
+    );
+    let made = sent(&host).forge;
+    let [(seq, forge_contract::Op::Create { repo, hash })] = made.as_slice() else {
+        panic!("{made:?}");
+    };
+    assert_eq!((repo.as_str(), *hash), (LOCAL, HashKind::Sha256));
+    let waiting = run(&host, signed(HOLDER), sync_op()).unwrap_err();
+    assert!(waiting.message.contains("waits on forge"));
+    applied(&host, FORGE, *seq, Vec::new());
+    let sent = sent(&host);
+    let (_, forge_contract::Op::Configure { repo, settings }) = &sent.forge[0] else {
+        panic!("{:?}", sent.forge);
     };
     assert_eq!(repo, LOCAL);
-    assert_eq!(*hash, HashKind::Sha1);
-    assert_eq!(configured, LOCAL);
-    assert!(settings.allow_force);
-    assert!(settings.allow_delete);
-    assert_eq!(mirror(&host).state, Syncing::Idle);
+    let follows = Settings {
+        head: "refs/heads/dev".into(),
+        allow_force: true,
+        allow_delete: true,
+    };
+    assert_eq!(*settings, follows);
+    assert!(matches!(
+        said(&sent.crosspond[0].1),
+        forge_sync_protocol::Op::Refs { after: None, .. }
+    ));
     let again = run(&host, signed(HOLDER), mirror_op()).unwrap_err();
     assert!(again.message.contains("exists already"));
 }
 
 #[test]
-fn a_sync_walks_both_sides_a_page_at_a_time_pushing_each_pages_changes_with_its_own_pack() {
-    let host = host();
+fn a_mirror_never_takes_another_accounts_repository_nor_objects_of_another_hash() {
+    let (host, world) = host();
+    world.borrow_mut().local = Some(repo_owned_by(HOLDER, HashKind::Sha1));
+    let refused = run(&host, signed(HOLDER), mirror_op()).unwrap_err();
+    assert!(refused.message.contains("another account's repository"));
+    world.borrow_mut().local = Some(repo_owned_by(OWN, HashKind::Sha1));
     run(&host, signed(HOLDER), mirror_op()).unwrap();
-    host.take_emitted();
+    answer(&host, 1, is(HashKind::Sha256));
+    failed_for(&host, "holds sha1 objects");
+}
+
+#[test]
+fn a_repository_forge_refuses_to_make_fails_the_sync_and_the_next_one_tries_again() {
+    let (host, world) = host();
+    world.borrow_mut().local = None;
+    run(&host, signed(HOLDER), mirror_op()).unwrap();
+    sent(&host);
+    answer(&host, 1, is(HashKind::Sha1));
+    let (seq, _) = sent(&host).forge.remove(0);
+    replied(
+        &host,
+        FORGE,
+        seq,
+        Outcome::Rejected(not_found("no room for it")),
+    );
+    failed_for(&host, "no room for it");
     run(&host, signed(STRANGER), sync_op()).unwrap();
-    let sent = crosspond_ops(&host);
-    assert!(matches!(
-        said(&sent[0].1),
-        forge_sync_protocol::Op::Refs { after: None, .. }
-    ));
+    assert_eq!(mirror(&host).state, Syncing::Asking { ask: 2 });
+}
+
+#[test]
+fn a_network_that_speaks_only_the_first_version_is_not_mirrored_yet() {
+    let (host, world) = host();
+    world.borrow_mut().spoken.truncate(1);
+    let refused = run(&host, signed(HOLDER), mirror_op()).unwrap_err();
+    assert_eq!(refused.code, code::NOT_YET);
+}
+
+#[test]
+fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part() {
+    let (host, _) = host();
+    reading(&host);
+    sent(&host);
     let busy = run(&host, signed(STRANGER), sync_op()).unwrap_err();
     assert!(busy.message.contains("only the validators' vote"));
     answer(
         &host,
-        1,
+        2,
         Answer::Refs {
-            refs: vec![
-                proven("refs/heads/feature", 'f'),
-                proven("refs/heads/main", 'e'),
-            ],
-            next: Some("refs/heads/main".into()),
+            refs: vec![proven("refs/heads/feature", 'f'), proven(MAIN, 'e')],
+            next: Some(MAIN.into()),
         },
     );
-    assert_eq!(sent_to(&host, "scheduler").len(), 1);
-    assert_eq!(
-        mirror(&host).state,
-        Syncing::Stepping {
-            after: None,
-            bound: Some("refs/heads/main".into())
-        }
-    );
+    assert_eq!(sent(&host).booked, 1);
     run(&host, signed(STRANGER), compare_op()).unwrap();
-    let sent = crosspond_ops(&host);
+    let asked = sent(&host).crosspond;
     let forge_sync_protocol::Op::Pack {
         repo,
         wants,
         haves,
         ask,
-    } = said(&sent[0].1)
+    } = said(&asked[0].1)
     else {
-        panic!("{sent:?}");
+        panic!("{asked:?}");
     };
     assert_eq!(repo, REPO);
     assert_eq!(wants, vec![oid('e'), oid('f')]);
-    assert_eq!(haves, vec![oid('b')]);
-    answer(&host, ask, Answer::Packing { n: 9 });
-    assert!(matches!(
-        mirror(&host).state,
-        Syncing::Packing { n: Some(9), .. }
-    ));
-    let seq = fetching(&host, ask);
-    replied(
-        &host,
-        CROSSPOND,
-        seq,
-        Outcome::Applied {
-            output: abi::encode(&77u64),
-        },
+    assert_eq!(
+        haves,
+        vec![oid('b'), oid('c'), oid('d')],
+        "a page tells what the mirror holds outside it too"
     );
-    let landed = Op::Carried {
-        local: LOCAL.into(),
-        carried: Carried {
-            request: 77,
-            blob: PACK,
-            state: Carrying::Received,
-        },
+    answer(&host, ask, Answer::Packing { n: 9 });
+    told_parts(&host, ask, &[FIRST, SECOND]).unwrap();
+    requested(&host, FIRST, 77);
+    carried(&host, 77, FIRST);
+    let staged = sent(&host);
+    assert!(staged.crosspond.is_empty(), "one part is fetched at a time");
+    let (seq, forge_contract::Op::Stage { repo, pack }) = &staged.forge[0] else {
+        panic!("{:?}", staged.forge);
     };
-    run(&host, from_crosspond(), landed).unwrap();
-    let (seq, repo, pack, commands) = pushed(&host);
+    assert_eq!((repo.as_str(), *pack), (LOCAL, FIRST));
+    applied(&host, FORGE, *seq, Vec::new());
+    requested(&host, SECOND, 78);
+    carried(&host, 78, SECOND);
+    let landing = sent(&host);
+    assert_eq!(
+        said(&landing.crosspond[0].1),
+        forge_sync_protocol::Op::LetGo {
+            repo: REPO.into(),
+            ask
+        }
+    );
     let zero = oid('0');
-    assert_eq!((repo.as_str(), pack), (LOCAL, Some(PACK)));
+    let (pack, commands) = push_of(&landing.forge[0].1);
+    assert_eq!(pack, Some(SECOND));
     assert_eq!(
         commands,
         vec![
             format!("{zero} {} refs/heads/feature", oid('f')),
-            format!("{} {} refs/heads/main", oid('b'), oid('e')),
+            format!("{} {} {MAIN}", oid('b'), oid('e')),
         ]
     );
-    let landing = run(&host, signed(HOLDER), sync_op()).unwrap_err();
-    assert!(landing.message.contains("pushing a page"));
     let output = report(&["unpack ok", "ok refs/heads/feature", "ok refs/heads/main"]);
-    replied(&host, FORGE, seq, Outcome::Applied { output });
-    let sent = crosspond_ops(&host);
+    applied(&host, FORGE, landing.forge[0].0, output);
+    let next = sent(&host).crosspond;
     assert!(matches!(
-        said(&sent[0].1),
-        forge_sync_protocol::Op::Refs { after: Some(after), .. } if after == "refs/heads/main"
+        said(&next[0].1),
+        forge_sync_protocol::Op::Refs { after: Some(after), .. } if after == MAIN
     ));
     answer(
         &host,
-        3,
+        4,
         Answer::Refs {
             refs: vec![proven("refs/tags/v1", 'd')],
             next: None,
         },
     );
+    sent(&host);
     run(&host, signed(STRANGER), compare_op()).unwrap();
-    let (seq, repo, pack, commands) = pushed(&host);
-    assert_eq!((repo.as_str(), pack), (LOCAL, None));
-    assert_eq!(
-        commands,
-        vec![format!("{} {zero} refs/heads/old", oid('c'))]
+    let (seq, push) = sent(&host).forge.remove(0);
+    let deleted = vec![format!("{} {zero} refs/heads/old", oid('c'))];
+    assert_eq!(push_of(&push), (None, deleted));
+    applied(
+        &host,
+        FORGE,
+        seq,
+        report(&["unpack ok", "ok refs/heads/old"]),
     );
-    let output = report(&["unpack ok", "ok refs/heads/old"]);
-    replied(&host, FORGE, seq, Outcome::Applied { output });
     let synced = mirror(&host);
     assert_eq!(synced.state, Syncing::Idle);
     assert_eq!(synced.synced, Some(1));
 }
 
 #[test]
-fn a_stuck_sync_restarts_under_a_fresh_ask_cancelling_its_fetch_and_late_answers_are_ignored() {
-    let host = host();
-    run(&host, signed(HOLDER), mirror_op()).unwrap();
-    run(&host, signed(STRANGER), sync_op()).unwrap();
-    let main = || Answer::Refs {
-        refs: vec![proven("refs/heads/main", 'e')],
-        next: None,
-    };
-    answer(&host, 1, main());
+fn a_new_name_for_what_the_mirror_holds_already_is_pushed_with_no_pack() {
+    let (host, _) = host();
+    reading(&host);
+    let refs = vec![
+        proven("refs/heads/branched", 'd'),
+        proven(MAIN, 'b'),
+        proven("refs/heads/old", 'c'),
+        proven("refs/tags/v1", 'd'),
+    ];
+    answer(&host, 2, Answer::Refs { refs, next: None });
+    sent(&host);
     run(&host, signed(STRANGER), compare_op()).unwrap();
-    let seq = fetching(&host, 2);
+    let landing = sent(&host);
+    assert!(landing.crosspond.is_empty(), "nothing is lacked");
+    let named = format!("{} {} refs/heads/branched", oid('0'), oid('d'));
+    assert_eq!(push_of(&landing.forge[0].1), (None, vec![named]));
+}
+
+#[test]
+fn a_part_forge_refuses_fails_the_sync_and_lets_the_pack_go() {
+    let (host, _) = host();
+    packing(&host);
+    told_parts(&host, 3, &[FIRST, SECOND]).unwrap();
+    requested(&host, FIRST, 77);
+    carried(&host, 77, FIRST);
+    let (seq, _) = sent(&host).forge.remove(0);
     replied(
         &host,
-        CROSSPOND,
+        FORGE,
         seq,
-        Outcome::Applied {
-            output: abi::encode(&77u64),
-        },
+        Outcome::Rejected(not_found("names an object it lacks")),
     );
+    failed_for(&host, "part of a pack: names an object it lacks");
+    let let_go = sent(&host).crosspond;
+    assert_eq!(
+        said(&let_go[0].1),
+        forge_sync_protocol::Op::LetGo {
+            repo: REPO.into(),
+            ask: 3
+        }
+    );
+}
+
+#[test]
+fn a_stuck_sync_restarts_cancelling_its_fetch_and_letting_its_pack_go_and_late_words_are_ignored() {
+    let (host, _) = host();
+    packing(&host);
+    told_parts(&host, 3, &[FIRST]).unwrap();
+    requested(&host, FIRST, 77);
     let refused = run(&host, signed(STRANGER), sync_op()).unwrap_err();
     assert!(refused.message.contains("only the validators' vote"));
     run(&host, signed(HOLDER), sync_op()).unwrap();
-    let sent = crosspond_ops(&host);
+    let restarted = sent(&host).crosspond;
     assert!(matches!(
-        sent[0].1,
+        restarted[0].1,
         crosspond_contract::Op::Cancel { request: 77 }
     ));
-    assert!(matches!(
-        said(&sent[1].1),
-        forge_sync_protocol::Op::Refs { after: None, .. }
-    ));
-    let restarted = Syncing::Reading {
-        ask: 3,
-        after: None,
-    };
-    assert_eq!(mirror(&host).state, restarted);
-    let late = Op::Carried {
-        local: LOCAL.into(),
-        carried: Carried {
-            request: 77,
-            blob: PACK,
-            state: Carrying::Received,
-        },
-    };
-    run(&host, from_crosspond(), late).unwrap();
-    answer(&host, 1, main());
-    assert_eq!(mirror(&host).state, restarted);
-    assert!(sent_to(&host, FORGE).is_empty());
-
-    answer(&host, 3, main());
-    run(&host, signed(STRANGER), compare_op()).unwrap();
-    let seq = fetching(&host, 4);
-    run(&host, signed(HOLDER), sync_op()).unwrap();
-    let sent = crosspond_ops(&host);
-    assert_eq!(sent.len(), 1, "a request not yet numbered is not cancelled");
-    replied(
-        &host,
-        CROSSPOND,
-        seq,
-        Outcome::Applied {
-            output: abi::encode(&78u64),
-        },
+    assert_eq!(
+        said(&restarted[1].1),
+        forge_sync_protocol::Op::LetGo {
+            repo: REPO.into(),
+            ask: 3
+        }
     );
-    let sent = crosspond_ops(&host);
+    let asking = Syncing::Asking { ask: 4 };
+    assert_eq!(mirror(&host).state, asking);
+    carried(&host, 77, FIRST);
+    answer(&host, 2, main_moved());
+    assert_eq!(mirror(&host).state, asking);
+    let stale = told_parts(&host, 3, &[FIRST]).unwrap_err();
+    assert!(stale.message.contains("asked no pack 3"));
+
+    answer(&host, 4, is(HashKind::Sha1));
+    answer(&host, 5, main_moved());
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    sent(&host);
+    told_parts(&host, 6, &[FIRST]).unwrap();
+    let (seq, _) = sent(&host).crosspond.remove(0);
+    run(&host, signed(HOLDER), sync_op()).unwrap();
+    let is_cancelled = |sent: &Sent| {
+        let cancels = |op: &crosspond_contract::Op| {
+            matches!(op, crosspond_contract::Op::Cancel { request: 78 })
+        };
+        sent.crosspond.iter().any(|(_, op)| cancels(op))
+    };
+    assert!(
+        !is_cancelled(&sent(&host)),
+        "a request not yet numbered is not cancelled"
+    );
+    applied(&host, CROSSPOND, seq, abi::encode(&78u64));
+    assert!(is_cancelled(&sent(&host)));
+}
+
+#[test]
+fn a_pack_the_other_network_drops_ends_the_sync_even_while_it_is_fetched() {
+    let (host, _) = host();
+    packing(&host);
+    told_parts(&host, 3, &[FIRST]).unwrap();
+    requested(&host, FIRST, 77);
+    told_unpackable(&host, 3);
+    failed_for(&host, "cannot pack it: gone");
+    let ended = sent(&host).crosspond;
+    let [(_, crosspond_contract::Op::Cancel { request: 77 })] = ended.as_slice() else {
+        panic!("{ended:?}: a pack dropped there is not let go again");
+    };
+}
+
+#[test]
+fn a_pack_told_in_no_parts_or_under_a_number_never_asked_lands_nothing() {
+    let (host, _) = host();
+    let refused = told_parts(&host, 42, &[FIRST]).unwrap_err();
+    assert!(refused.message.contains("asked no pack 42"));
+    packing(&host);
+    told_parts(&host, 3, &[]).unwrap();
+    failed_for(&host, "no parts");
+}
+
+#[test]
+fn a_mirror_pointed_elsewhere_stops_its_sync_and_asks_the_new_repository() {
+    let (host, _) = host();
+    packing(&host);
+    let to = || Op::Repoint {
+        local: LOCAL.into(),
+        link: OTHER_LINK,
+        repo: OTHER_REPO.into(),
+    };
+    let refused = run(&host, signed(STRANGER), to()).unwrap_err();
+    assert!(refused.message.contains("only the validators' vote"));
+    run(&host, signed(HOLDER), to()).unwrap();
+    let told = sent(&host).crosspond;
+    assert_eq!(
+        said(&told[0].1),
+        forge_sync_protocol::Op::LetGo {
+            repo: REPO.into(),
+            ask: 3
+        }
+    );
+    assert_eq!(
+        said(&told[1].1),
+        forge_sync_protocol::Op::Repo {
+            repo: OTHER_REPO.into()
+        }
+    );
+    let row = mirror(&host);
+    assert_eq!((row.link, row.repo.as_str()), (OTHER_LINK, OTHER_REPO));
+    assert_eq!(row.state, Syncing::Asking { ask: 4 });
+}
+
+#[test]
+fn an_ended_mirror_leaves_an_archived_repository_a_later_one_of_its_name_takes_up_again() {
+    let (host, world) = host();
+    packing(&host);
+    let end = || Op::End {
+        local: LOCAL.into(),
+    };
+    let refused = run(&host, signed(STRANGER), end()).unwrap_err();
+    assert!(refused.message.contains("only the validators' vote"));
+    run(&host, signed(HOLDER), end()).unwrap();
+    let ended = sent(&host);
     assert!(matches!(
-        sent[0].1,
-        crosspond_contract::Op::Cancel { request: 78 }
+        said(&ended.crosspond[0].1),
+        forge_sync_protocol::Op::LetGo { ask: 3, .. }
     ));
-    assert!(matches!(
-        mirror(&host).state,
-        Syncing::Reading { ask: 5, .. }
-    ));
-    let stale = host.attempt(|| {
-        <ForgeSync as ForgeSyncPeer>::packed(&host.exec(delivered()), &peer(), 2, code_of())
-    });
-    assert!(stale.unwrap_err().message.contains("asked no pack 2"));
+    let archives = |sent: &Sent, to: bool| match &sent.forge[0].1 {
+        forge_contract::Op::Archive { repo, archived } => repo == LOCAL && *archived == to,
+        _ => false,
+    };
+    assert!(archives(&ended, true));
+    let gone = run(&host, signed(STRANGER), sync_op()).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
+    answer(&host, 3, Answer::Packing { n: 1 });
+    world.borrow_mut().archived = true;
+    run(&host, signed(HOLDER), mirror_op()).unwrap();
+    sent(&host);
+    answer(&host, 4, is(HashKind::Sha1));
+    assert!(archives(&sent(&host), false));
+}
+
+#[test]
+fn a_mirror_over_a_closed_link_still_ends_and_says_nothing_there() {
+    let (host, world) = host();
+    packing(&host);
+    world.borrow_mut().closed = true;
+    let end = Op::End {
+        local: LOCAL.into(),
+    };
+    run(&host, signed(HOLDER), end).unwrap();
+    assert!(sent(&host).crosspond.is_empty());
+}
+
+#[test]
+fn a_mirror_is_moved_or_ended_whatever_the_network_it_leaves_still_speaks() {
+    let versions = forge_sync_protocol::ForgeSync::VERSIONS;
+    for spoken in [&versions[..0], &versions[..1]] {
+        for is_fetching in [false, true] {
+            let (host, world) = host();
+            packing(&host);
+            if is_fetching {
+                told_parts(&host, 3, &[FIRST]).unwrap();
+                requested(&host, FIRST, 77);
+            }
+            world.borrow_mut().spoken = spoken.to_vec();
+            let end = Op::End {
+                local: LOCAL.into(),
+            };
+            run(&host, signed(HOLDER), end).unwrap();
+            let left = sent(&host).crosspond;
+            let cancels = left
+                .iter()
+                .all(|(_, op)| matches!(op, crosspond_contract::Op::Cancel { request: 77 }));
+            assert!(cancels, "{left:?}");
+            assert_eq!(left.len(), usize::from(is_fetching));
+        }
+    }
+}
+
+#[test]
+fn a_link_closed_during_the_last_parts_fetch_fails_the_sync_that_needs_it_again() {
+    let (host, world) = host();
+    reading(&host);
+    let page = Answer::Refs {
+        refs: vec![proven(MAIN, 'e')],
+        next: Some(MAIN.into()),
+    };
+    answer(&host, 2, page);
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    sent(&host);
+    told_parts(&host, 3, &[FIRST]).unwrap();
+    requested(&host, FIRST, 77);
+    world.borrow_mut().closed = true;
+    carried(&host, 77, FIRST);
+    let landing = sent(&host);
+    assert!(landing.crosspond.is_empty());
+    let output = report(&["unpack ok", "ok refs/heads/main"]);
+    applied(&host, FORGE, landing.forge[0].0, output);
+    failed_for(&host, "is closed");
+    assert!(sent(&host).crosspond.is_empty());
+}
+
+#[test]
+fn a_cancel_crosspond_refuses_holds_back_no_restart() {
+    let (host, _) = host();
+    packing(&host);
+    told_parts(&host, 3, &[FIRST]).unwrap();
+    requested(&host, FIRST, 77);
+    run(&host, signed(HOLDER), sync_op()).unwrap();
+    let emitted = host.take_emitted();
+    let cancels = |payload: &[u8]| {
+        matches!(
+            decoded(payload),
+            Ok(crosspond_contract::Op::Cancel { request: 77 })
+        )
+    };
+    let at = emitted
+        .iter()
+        .position(|emitted| cancels(&emitted.message.payload))
+        .unwrap();
+    assert!(emitted[at].message.reply, "a refusal comes back");
+    let refused = Outcome::Rejected(not_found("request 77 ended already"));
+    replied(&host, CROSSPOND, at as u64, refused);
+    assert_eq!(mirror(&host).state, Syncing::Asking { ask: 4 });
 }
 
 #[test]
 fn a_page_past_its_bound_or_out_of_name_order_fails_the_sync_and_a_pack_past_a_page_is_refused() {
-    let host = host();
-    run(&host, signed(HOLDER), mirror_op()).unwrap();
-    run(&host, signed(STRANGER), sync_op()).unwrap();
+    let (host, _) = host();
+    reading(&host);
     let many = (0..=PAGE)
         .map(|at| proven(&format!("refs/heads/b{at:03}"), 'e'))
         .collect();
-    answer(
-        &host,
-        1,
-        Answer::Refs {
-            refs: many,
-            next: None,
-        },
-    );
-    assert!(matches!(
-        mirror(&host).state,
-        Syncing::Failed { why } if why.contains("past a page")
-    ));
+    let refs = |refs| Answer::Refs { refs, next: None };
+    answer(&host, 2, refs(many));
+    failed_for(&host, "past a page");
     run(&host, signed(STRANGER), sync_op()).unwrap();
-    let unordered = vec![
-        proven("refs/heads/main", 'e'),
-        proven("refs/heads/feature", 'f'),
-    ];
-    answer(
-        &host,
-        2,
-        Answer::Refs {
-            refs: unordered,
-            next: None,
-        },
-    );
-    assert!(matches!(
-        mirror(&host).state,
-        Syncing::Failed { why } if why.contains("in name order")
-    ));
-    let asking = |repo: &str, wants: Vec<String>| {
-        host.attempt(|| {
-            <ForgeSync as ForgeSyncPeer>::pack(
-                &host.exec(delivered()),
-                &peer(),
-                repo.into(),
-                wants,
-                Vec::new(),
-                9,
-            )
-        })
-    };
+    answer(&host, 3, is(HashKind::Sha1));
+    let unordered = vec![proven(MAIN, 'e'), proven("refs/heads/feature", 'f')];
+    answer(&host, 4, refs(unordered));
+    failed_for(&host, "in name order");
     let past = (0..=PAGE).map(|at| format!("{at:040x}")).collect();
-    let refused = asking(REPO, past).unwrap_err();
-    assert!(refused.message.contains("at most"));
-    let unheld = asking("nowhere", vec![oid('a')]).unwrap_err();
+    let refused = host.attempt(|| {
+        <ForgeSync as ForgeSyncPeer>::pack(
+            &host.exec(delivered()),
+            &peer(),
+            REPO.into(),
+            past,
+            Vec::new(),
+            9,
+        )
+    });
+    assert!(refused.unwrap_err().message.contains("at most"));
+    let unheld = ask_pack(&host, "nowhere", 9).unwrap_err();
     assert!(unheld.message.contains("no repository"));
 }
 
 #[test]
-fn a_pack_told_under_a_number_this_network_never_asked_is_refused() {
-    let host = host();
-    let refused = host
-        .attempt(|| {
-            <ForgeSync as ForgeSyncPeer>::packed(&host.exec(delivered()), &peer(), 42, code_of())
-        })
-        .unwrap_err();
-    assert!(refused.message.contains("asked no pack 42"));
-}
-
-#[test]
-fn each_link_holds_one_live_pack_of_a_repository_and_a_newer_or_unpackable_one_lets_it_go() {
-    let host = host();
-    let first = asked_pack(&host, 5);
-    assert_eq!(pack_row(&host, first).unwrap().state, Packing::Open);
-    let built = |n| Op::Built { n, pack: code_of() };
-    let refused = run(&host, signed(STRANGER), built(first)).unwrap_err();
-    assert!(refused.message.contains("placed on"));
-    run(&host, node(), built(first)).unwrap();
-    let sent = crosspond_ops(&host);
-    let crosspond_contract::Op::Offer { link, port, blobs } = &sent[0].1 else {
-        panic!("{sent:?}");
+fn a_pack_is_held_part_by_part_by_the_node_that_began_it_and_told_once_built() {
+    let (host, world) = host();
+    let n = ask_pack(&host, REPO, 5).unwrap();
+    let stranger = run(&host, signed(STRANGER), Op::Begin { n }).unwrap_err();
+    assert!(stranger.message.contains("placed on"));
+    run(&host, by_node(NODE), Op::Begin { n }).unwrap();
+    let taken = run(&host, by_node(OTHER_NODE), Op::Begin { n }).unwrap_err();
+    assert_eq!(taken.code, code::WRONG_STATE);
+    let elsewhere = run(&host, by_node(OTHER_NODE), part_op(n, FIRST)).unwrap_err();
+    assert!(elsewhere.message.contains("not begun by this node"));
+    let empty = run(&host, by_node(NODE), Op::Built { n }).unwrap_err();
+    assert!(empty.message.contains("no part yet"));
+    run(&host, by_node(NODE), part_op(n, FIRST)).unwrap();
+    assert_eq!(host.borrow().lines.len(), 1);
+    world.borrow_mut().placed = vec![OTHER_NODE];
+    run(&host, by_node(OTHER_NODE), Op::Begin { n }).unwrap();
+    assert!(
+        host.borrow().lines.is_empty(),
+        "a node that leaves leaves no part held"
+    );
+    for blob in [FIRST, SECOND] {
+        run(&host, by_node(OTHER_NODE), part_op(n, blob)).unwrap();
+    }
+    assert_eq!(host.borrow().lines.len(), 2);
+    assert!(sent(&host).crosspond.is_empty());
+    run(&host, by_node(OTHER_NODE), Op::Built { n }).unwrap();
+    let told = sent(&host).crosspond;
+    let crosspond_contract::Op::Offer { link, port, blobs } = &told[0].1 else {
+        panic!("{told:?}");
     };
     assert_eq!(*link, LINK);
     assert_eq!(port, forge_sync_protocol::ForgeSync::ROLE);
-    assert_eq!(*blobs, vec![(PACK, LEN)]);
+    assert_eq!(*blobs, vec![(FIRST, LEN), (SECOND, LEN)]);
     assert_eq!(
-        said(&sent[1].1),
-        forge_sync_protocol::Op::Packed {
+        said(&told[1].1),
+        forge_sync_protocol::Op::Parts {
             ask: 5,
-            pack: code_of()
+            parts: vec![code_of(FIRST), code_of(SECOND)]
         }
     );
-    let second = asked_pack(&host, 6);
-    let sent = crosspond_ops(&host);
-    let crosspond_contract::Op::Withdraw { blobs, .. } = &sent[0].1 else {
-        panic!("{sent:?}");
-    };
-    assert_eq!(*blobs, vec![PACK]);
-    assert_eq!(pack_row(&host, first), None);
-    let third = asked_pack(&host, 7);
-    assert!(
-        crosspond_ops(&host).is_empty(),
-        "an open pack offers nothing"
-    );
-    assert_eq!(pack_row(&host, second), None);
-    let gone = run(&host, node(), built(second)).unwrap_err();
-    assert!(gone.message.contains("no pack"));
-    let why = "repository programs holds no such commit".to_owned();
+}
+
+#[test]
+fn a_built_pack_is_let_go_once_its_asker_says_so_and_only_under_its_ask() {
+    let (host, _) = host();
+    let n = ask_pack(&host, REPO, 5).unwrap();
+    build(&host, n, &[FIRST, SECOND]);
+    sent(&host);
+    let_go(&host, REPO, 4);
+    assert!(pack_row(&host, n).is_some());
+    let_go(&host, REPO, 5);
+    assert_eq!(withdrawn(&sent(&host)), vec![FIRST, SECOND]);
+    assert_eq!(pack_row(&host, n), None);
+    assert!(host.borrow().lines.is_empty());
+    let_go(&host, REPO, 5);
+}
+
+#[test]
+fn a_newer_ask_takes_the_live_packs_place_and_the_older_asker_is_told() {
+    let (host, _) = host();
+    let first = ask_pack(&host, REPO, 5).unwrap();
+    run(&host, by_node(NODE), Op::Begin { n: first }).unwrap();
+    let second = ask_pack(&host, REPO, 6).unwrap();
+    let told = sent(&host).crosspond;
+    assert!(matches!(
+        said(&told[0].1),
+        forge_sync_protocol::Op::Unpackable { ask: 5, why } if why.contains("took its place")
+    ));
+    let gone = run(&host, by_node(NODE), part_op(first, FIRST)).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
+    run(&host, by_node(NODE), Op::Begin { n: second }).unwrap();
+    let why = "the node building it restarted".to_owned();
     let unpackable = Op::Unpackable {
-        n: third,
+        n: second,
         why: why.clone(),
     };
-    run(&host, node(), unpackable).unwrap();
-    let sent = crosspond_ops(&host);
+    run(&host, by_node(NODE), unpackable).unwrap();
+    let told = sent(&host).crosspond;
     assert_eq!(
-        said(&sent[0].1),
-        forge_sync_protocol::Op::Unpackable { ask: 7, why }
+        said(&told[0].1),
+        forge_sync_protocol::Op::Unpackable { ask: 6, why }
     );
-    assert_eq!(pack_row(&host, third), None);
-    asked_pack(&host, 8);
-    assert!(crosspond_ops(&host).is_empty());
+    assert_eq!(pack_row(&host, second), None);
+}
+
+#[test]
+fn a_blob_two_live_packs_share_is_withdrawn_only_with_the_last_of_them() {
+    let (host, _) = host();
+    let first = ask_pack(&host, REPO, 5).unwrap();
+    let second = ask_pack(&host, OTHER_REPO, 6).unwrap();
+    build(&host, first, &[FIRST]);
+    build(&host, second, &[FIRST, SECOND]);
+    sent(&host);
+    let_go(&host, REPO, 5);
+    assert!(withdrawn(&sent(&host)).is_empty());
+    let_go(&host, OTHER_REPO, 6);
+    assert_eq!(withdrawn(&sent(&host)), vec![FIRST, SECOND]);
+}
+
+#[test]
+fn an_asker_heard_only_in_the_first_version_is_told_one_whole_pack_whatever_it_wrote_in() {
+    let (host, world) = host();
+    world.borrow_mut().spoken.truncate(1);
+    let n = ask_pack(&host, REPO, 5).unwrap();
+    assert!(pack_row(&host, n).unwrap().whole);
+    run(&host, by_node(NODE), Op::Begin { n }).unwrap();
+    run(&host, by_node(NODE), part_op(n, FIRST)).unwrap();
+    let split = run(&host, by_node(NODE), part_op(n, SECOND)).unwrap_err();
+    assert!(split.message.contains("as one blob"));
+    run(&host, by_node(NODE), Op::Built { n }).unwrap();
+    let told = sent(&host).crosspond;
+    assert_eq!(
+        said(&told[1].1),
+        forge_sync_protocol::Op::Packed {
+            ask: 5,
+            pack: code_of(FIRST)
+        }
+    );
+}
+
+#[test]
+fn a_pack_no_node_can_build_is_refused_and_one_built_for_a_closed_link_is_dropped() {
+    let (host, world) = host();
+    let placed = std::mem::take(&mut world.borrow_mut().placed);
+    let refused = ask_pack(&host, REPO, 5).unwrap_err();
+    assert!(refused.message.contains("builds no packs"));
+    world.borrow_mut().placed = placed;
+    let n = ask_pack(&host, REPO, 5).unwrap();
+    world.borrow_mut().closed = true;
+    build(&host, n, &[FIRST]);
+    assert!(sent(&host).crosspond.is_empty());
+    assert_eq!(pack_row(&host, n), None);
+    assert!(host.borrow().lines.is_empty());
+}
+
+#[test]
+fn a_pack_its_asker_cannot_be_told_is_refused_at_first_and_let_go_once_built() {
+    let (host, world) = host();
+    let versions = std::mem::take(&mut world.borrow_mut().spoken);
+    let refused = ask_pack(&host, REPO, 5).unwrap_err();
+    assert_eq!(refused.code, code::NOT_YET);
+    world.borrow_mut().spoken = versions;
+    let n = ask_pack(&host, REPO, 5).unwrap();
+    world.borrow_mut().spoken.truncate(1);
+    build(&host, n, &[FIRST, SECOND]);
+    let told = sent(&host).crosspond;
+    assert!(matches!(
+        said(&told[0].1),
+        forge_sync_protocol::Op::Unpackable { ask: 5, .. }
+    ));
+    assert_eq!(told.len(), 1, "nothing is offered");
+    assert_eq!(pack_row(&host, n), None);
+    let n = ask_pack(&host, REPO, 6).unwrap();
+    run(&host, by_node(NODE), Op::Begin { n }).unwrap();
+    world.borrow_mut().spoken.clear();
+    let why = "gone".to_owned();
+    run(&host, by_node(NODE), Op::Unpackable { n, why }).unwrap();
+    assert_eq!(pack_row(&host, n), None);
+}
+
+#[test]
+fn a_repository_is_told_by_its_hash_and_head() {
+    let (host, _) = host();
+    let told = host
+        .attempt(|| {
+            <ForgeSync as ForgeSyncPeer>::repo(&host.exec(delivered()), &peer(), REPO.into())
+        })
+        .unwrap();
+    assert_eq!((told.hash, told.head.as_str()), (HashKind::Sha1, MAIN));
 }
 
 #[test]
 fn refs_answer_forges_refs_a_page_at_a_time_after_a_ref_name() {
-    let host = host();
+    let (host, _) = host();
     let page = |after: Option<&str>, limit| {
         host.attempt(|| {
             <ForgeSync as ForgeSyncPeer>::refs(

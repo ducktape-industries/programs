@@ -4,7 +4,7 @@ use std::path::Path;
 use founding::Change;
 use protocol::{Protocol, baseline, from_baseline, record, versions};
 
-use crate::ForgeSync;
+use crate::{ForgeSync, PAGE, asks_whole_packs};
 
 #[test]
 fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
@@ -40,4 +40,20 @@ fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
         return;
     }
     panic!("the wire is no recorded version: write it with RECORDS_WRITE=1 as the next record");
+}
+
+#[test]
+fn the_page_both_recorded_versions_were_written_with_is_theirs_for_good() {
+    let written_with_a_page_of_64 = 2;
+    assert_eq!(ForgeSync::VERSIONS.len(), written_with_a_page_of_64);
+    assert_eq!(
+        PAGE, 64,
+        "a network that speaks a recorded version refuses more ids than its page: a wider page is a new version's"
+    );
+}
+
+#[test]
+fn only_the_first_version_asks_a_pack_as_one_blob() {
+    let whole: Vec<bool> = ForgeSync::VERSIONS.iter().map(asks_whole_packs).collect();
+    assert_eq!(whole, [true, false]);
 }

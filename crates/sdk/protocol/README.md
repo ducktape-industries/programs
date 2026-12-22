@@ -42,4 +42,6 @@ both ends speak (`chosen`, over the versions crosspond proved the link's other e
 `heard`) and sends it with crosspond's `SendAbout`, which also carries the card of each account
 of this network `about` names (the accounts the op mentions). It is refused `not_yet` while the link has
 proved no version this program speaks: crosspond learns them from the letters the link's relays write
-each other once the role is ported there.
+each other once the role is ported there. `untold::<P>(ctx, link, op)` answers why that send would
+be refused, without sending: a program whose own state must end whatever the other end speaks asks
+it first. Whether the link is open is crosspond's to say.

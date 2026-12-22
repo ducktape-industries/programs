@@ -1,8 +1,8 @@
 //! forge-sync-protocol: what crosses a link to the `crosspond/forge-sync` role. A mirroring network
-//! reads the refs a page at a time after a ref name, asks a pack of what one page lacks under a
-//! number of its own (`ask`), and is told the pack's blob under it, carried once by crosspond.
-use abi::BlobId;
+//! asks what a repository is, reads its refs a page at a time, asks a pack of what one page lacks
+//! under a number of its own (`ask`), is told the pack's parts under it, and says when it is done.
 use abi::carrier::crosspond::LinkId;
+use abi::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, Error, ExecCtx, MessageId};
 use protocol::{Peer, Protocol, Sending, Version};
@@ -10,6 +10,12 @@ use protocol::{Peer, Protocol, Sending, Version};
 include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 
 pub struct ForgeSync;
+
+pub const PAGE: u32 = 64;
+
+pub fn asks_whole_packs(version: &Version) -> bool {
+    VERSIONS.first() == Some(version)
+}
 
 impl Protocol for ForgeSync {
     const ROLE: &'static str = "crosspond/forge-sync";
@@ -45,6 +51,17 @@ pub enum Op {
         ask: u64,
         why: String,
     } = 3,
+    Repo {
+        repo: String,
+    } = 4,
+    Parts {
+        ask: u64,
+        parts: Vec<Code>,
+    } = 5,
+    LetGo {
+        repo: String,
+        ask: u64,
+    } = 6,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -59,6 +76,10 @@ pub enum Answer {
         n: u64,
     } = 1,
     Taken = 2,
+    Repo {
+        hash: HashKind,
+        head: String,
+    } = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -78,7 +99,13 @@ pub struct RefsPage {
     pub next: Option<String>,
 }
 
+pub struct RepoIs {
+    pub hash: HashKind,
+    pub head: String,
+}
+
 pub trait ForgeSyncPeer {
+    fn repo(ctx: &ExecCtx, peer: &Peer, repo: String) -> Result<RepoIs, Error>;
     fn refs(
         ctx: &ExecCtx,
         peer: &Peer,
@@ -94,8 +121,9 @@ pub trait ForgeSyncPeer {
         haves: Vec<String>,
         ask: u64,
     ) -> Result<u64, Error>;
-    fn packed(ctx: &ExecCtx, peer: &Peer, ask: u64, pack: Code) -> Result<(), Error>;
+    fn parts(ctx: &ExecCtx, peer: &Peer, ask: u64, parts: Vec<Code>) -> Result<(), Error>;
     fn unpackable(ctx: &ExecCtx, peer: &Peer, ask: u64, why: String) -> Result<(), Error>;
+    fn let_go(ctx: &ExecCtx, peer: &Peer, repo: String, ask: u64) -> Result<(), Error>;
 }
 
 pub fn take<M: ForgeSyncPeer>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
@@ -112,8 +140,14 @@ pub fn take<M: ForgeSyncPeer>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answ
             haves,
             ask,
         } => M::pack(ctx, peer, repo, wants, haves, ask).map(|n| Answer::Packing { n }),
-        Op::Packed { ask, pack } => M::packed(ctx, peer, ask, pack).map(|()| Answer::Taken),
+        Op::Packed { ask, pack } => M::parts(ctx, peer, ask, vec![pack]).map(|()| Answer::Taken),
         Op::Unpackable { ask, why } => M::unpackable(ctx, peer, ask, why).map(|()| Answer::Taken),
+        Op::Repo { repo } => M::repo(ctx, peer, repo).map(|is| Answer::Repo {
+            hash: is.hash,
+            head: is.head,
+        }),
+        Op::Parts { ask, parts } => M::parts(ctx, peer, ask, parts).map(|()| Answer::Taken),
+        Op::LetGo { repo, ask } => M::let_go(ctx, peer, repo, ask).map(|()| Answer::Taken),
     }
 }
 

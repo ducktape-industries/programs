@@ -4,13 +4,15 @@ version.workspace = true
 edition.workspace = true
 
 # forge-sync's placed code: builds each pack a linked network asked of this forge from forge's
-# Closure and Entries and the node's blobs, puts it and reports it Built.
+# Closure, Reaches and Entries and the node's blobs, lands it part by part and tells it Built.
 
 [dependencies]
 abi = { workspace = true }
+blob = { workspace = true }
 borsh = { workspace = true }
 forge-contract = { path = "../../app/forge/contract" }
 forge-sync = { path = "../../app/forge-sync" }
 gitcore = { path = "../../lib/gitcore" }
+halo-contract = { path = "../../system/halo/contract" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

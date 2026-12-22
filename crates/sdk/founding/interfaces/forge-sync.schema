@@ -225,42 +225,6 @@
       }
     ],
     [
-      "HashKind",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Sha256",
-              "HashKind__Sha256"
-            ],
-            [
-              1,
-              "Sha1",
-              "HashKind__Sha1"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "HashKind__Sha1",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "HashKind__Sha256",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Mirror",
       {
         "struct": {
@@ -277,10 +241,6 @@
               [
                 "repo",
                 "String"
-              ],
-              [
-                "hash",
-                "HashKind"
               ],
               [
                 "state",
@@ -302,11 +262,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Mirror",
-              "Op__Mirror"
-            ],
-            [
               1,
               "Sync",
               "Op__Sync"
@@ -315,11 +270,6 @@
               2,
               "Compare",
               "Op__Compare"
-            ],
-            [
-              3,
-              "Built",
-              "Op__Built"
             ],
             [
               4,
@@ -335,6 +285,36 @@
               6,
               "Carried",
               "Op__Carried"
+            ],
+            [
+              7,
+              "Mirror",
+              "Op__Mirror"
+            ],
+            [
+              8,
+              "Repoint",
+              "Op__Repoint"
+            ],
+            [
+              9,
+              "End",
+              "Op__End"
+            ],
+            [
+              10,
+              "Begin",
+              "Op__Begin"
+            ],
+            [
+              11,
+              "Part",
+              "Op__Part"
+            ],
+            [
+              12,
+              "Built",
+              "Op__Built"
             ]
           ]
         }
@@ -364,6 +344,21 @@
       }
     ],
     [
+      "Op__Begin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Built",
       {
         "struct": {
@@ -372,10 +367,6 @@
               [
                 "n",
                 "u64"
-              ],
-              [
-                "pack",
-                "Code"
               ]
             ]
           }
@@ -417,6 +408,21 @@
       }
     ],
     [
+      "Op__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "local",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Mirror",
       {
         "struct": {
@@ -433,10 +439,48 @@
               [
                 "repo",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
               ],
               [
-                "hash",
-                "HashKind"
+                "part",
+                "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Repoint",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "local",
+                "String"
+              ],
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "repo",
+                "String"
               ]
             ]
           }
@@ -608,6 +652,10 @@
                 "Vec<String>"
               ],
               [
+                "whole",
+                "bool"
+              ],
+              [
                 "state",
                 "Packing"
               ]
@@ -629,10 +677,34 @@
             ],
             [
               1,
+              "Begun",
+              "Packing__Begun"
+            ],
+            [
+              2,
               "Built",
               "Packing__Built"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Packing__Begun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "parts",
+                "Vec<Code>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -643,8 +715,8 @@
           "fields": {
             "named_fields": [
               [
-                "pack",
-                "Code"
+                "parts",
+                "Vec<Code>"
               ]
             ]
           }
@@ -716,8 +788,33 @@
               1,
               "Push",
               "Pending__Push"
+            ],
+            [
+              2,
+              "Create",
+              "Pending__Create"
+            ],
+            [
+              3,
+              "Stage",
+              "Pending__Stage"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Pending__Create",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "local",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -749,6 +846,21 @@
               [
                 "blob",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Pending__Stage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "local",
+                "String"
               ]
             ]
           }
@@ -851,17 +963,17 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
+              3,
               "Mirror",
               "Reply__Mirror"
             ],
             [
-              1,
+              4,
               "Mirrors",
               "Reply__Mirrors"
             ],
             [
-              2,
+              5,
               "Pack",
               "Reply__Pack"
             ]
@@ -992,35 +1104,65 @@
             ],
             [
               1,
+              "Asking",
+              "Syncing__Asking"
+            ],
+            [
+              2,
+              "Making",
+              "Syncing__Making"
+            ],
+            [
+              3,
               "Reading",
               "Syncing__Reading"
             ],
             [
-              2,
+              4,
               "Stepping",
               "Syncing__Stepping"
             ],
             [
-              3,
+              5,
               "Packing",
               "Syncing__Packing"
             ],
             [
-              4,
+              6,
               "Fetching",
               "Syncing__Fetching"
             ],
             [
-              5,
+              7,
+              "Staging",
+              "Syncing__Staging"
+            ],
+            [
+              8,
               "Landing",
               "Syncing__Landing"
             ],
             [
-              6,
+              9,
               "Failed",
               "Syncing__Failed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Syncing__Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1046,8 +1188,16 @@
           "fields": {
             "named_fields": [
               [
-                "pack",
-                "Code"
+                "ask",
+                "u64"
+              ],
+              [
+                "parts",
+                "Vec<Code>"
+              ],
+              [
+                "at",
+                "u32"
               ],
               [
                 "request",
@@ -1079,6 +1229,21 @@
               [
                 "ahead",
                 "Ahead"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Syncing__Making",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "head",
+                "String"
               ]
             ]
           }
@@ -1128,6 +1293,33 @@
       }
     ],
     [
+      "Syncing__Staging",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "parts",
+                "Vec<Code>"
+              ],
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "ahead",
+                "Ahead"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Syncing__Stepping",
       {
         "struct": {
@@ -1153,7 +1345,7 @@
           "fields": {
             "named_fields": [
               [
-                "mirrors/",
+                "mirror/",
                 "Mirror"
               ],
               [
@@ -1181,7 +1373,7 @@
                 "u64"
               ],
               [
-                "packs/",
+                "pack/",
                 "Pack"
               ],
               [
@@ -1191,9 +1383,26 @@
               [
                 "live/",
                 "u64"
+              ],
+              [
+                "offered/",
+                "()"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<Code>",
+      {
+        "sequence": {
+          "elements": "Code",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -1260,6 +1469,18 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

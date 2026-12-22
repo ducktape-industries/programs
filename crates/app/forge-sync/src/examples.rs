@@ -1,6 +1,6 @@
 //! A working value of each forge-sync op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{BlobId, Carried, Code, Delivery, HashKind, Op, PageRequest, Query};
+use crate::{BlobId, Carried, Code, Delivery, Op, PageRequest, Query};
 
 fn code() -> Code {
     Code {
@@ -14,7 +14,20 @@ pub(crate) fn mirror() -> Op {
         local: "upstream-programs".into(),
         link: 1,
         repo: "programs".into(),
-        hash: HashKind::Sha1,
+    }
+}
+
+pub(crate) fn repoint() -> Op {
+    Op::Repoint {
+        local: "upstream-programs".into(),
+        link: 2,
+        repo: "programs".into(),
+    }
+}
+
+pub(crate) fn end() -> Op {
+    Op::End {
+        local: "upstream-programs".into(),
     }
 }
 
@@ -30,8 +43,16 @@ pub(crate) fn compare() -> Op {
     }
 }
 
+pub(crate) fn begin() -> Op {
+    Op::Begin { n: 1 }
+}
+
+pub(crate) fn part() -> Op {
+    Op::Part { n: 1, part: code() }
+}
+
 pub(crate) fn built() -> Op {
-    Op::Built { n: 1, pack: code() }
+    Op::Built { n: 1 }
 }
 
 pub(crate) fn unpackable() -> Op {

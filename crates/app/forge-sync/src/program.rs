@@ -1,19 +1,23 @@
 //! The program: each op and query handed to its rule, and the forge-sync protocol's entry, through
-//! which a linked network asks this forge's refs and packs and tells the packs it built.
+//! which a linked network asks this forge's repositories, refs and packs and tells the packs it built.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
-use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, RefsPage};
+use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, RefsPage, RepoIs};
 use protocol::{Peer, Speaks};
 
 use crate::rules;
 use crate::state::{
-    COMMANDS, LIVE, MIRRORS, NEXT_ASK, NEXT_PACK, OPEN, PACKS, PENDING, PROVEN, WAITING,
+    COMMANDS, LIVE, MIRRORS, NEXT_ASK, NEXT_PACK, OFFERED, OPEN, PACKS, PENDING, PROVEN, WAITING,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct ForgeSync;
 
 impl ForgeSyncPeer for ForgeSync {
+    fn repo(ctx: &ExecCtx, _peer: &Peer, repo: String) -> Result<RepoIs, Error> {
+        rules::repo(ctx, &repo)
+    }
+
     fn refs(
         ctx: &ExecCtx,
         _peer: &Peer,
@@ -35,12 +39,16 @@ impl ForgeSyncPeer for ForgeSync {
         rules::pack(ctx, peer, repo, wants, haves, ask)
     }
 
-    fn packed(ctx: &ExecCtx, peer: &Peer, ask: u64, pack: Code) -> Result<(), Error> {
-        rules::packed(ctx, peer, ask, pack)
+    fn parts(ctx: &ExecCtx, peer: &Peer, ask: u64, parts: Vec<Code>) -> Result<(), Error> {
+        rules::parts(ctx, peer, ask, parts)
     }
 
     fn unpackable(ctx: &ExecCtx, peer: &Peer, ask: u64, why: String) -> Result<(), Error> {
         rules::unpackable(ctx, peer, ask, why)
+    }
+
+    fn let_go(ctx: &ExecCtx, peer: &Peer, repo: String, ask: u64) -> Result<(), Error> {
+        rules::let_go(ctx, peer, &repo, ask)
     }
 }
 
@@ -67,6 +75,7 @@ impl Program for ForgeSync {
         PACKS.table(),
         OPEN.table(),
         LIVE.table(),
+        OFFERED.table(),
     ];
 
     const CROSSPOND: Option<::program::crosspond::Entry> =
@@ -78,15 +87,14 @@ impl Program for ForgeSync {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Mirror {
-                local,
-                link,
-                repo,
-                hash,
-            } => rules::mirror(ctx, local, link, repo, hash),
+            Op::Mirror { local, link, repo } => rules::mirror(ctx, local, link, repo),
+            Op::Repoint { local, link, repo } => rules::repoint(ctx, local, link, repo),
+            Op::End { local } => rules::end(ctx, local),
             Op::Sync { local } => rules::sync(ctx, local),
             Op::Compare { local } => rules::compare(ctx, local),
-            Op::Built { n, pack } => rules::built(ctx, n, pack),
+            Op::Begin { n } => rules::begin(ctx, n),
+            Op::Part { n, part } => rules::part(ctx, n, part),
+            Op::Built { n } => rules::built(ctx, n),
             Op::Unpackable { n, why } => rules::unbuilt(ctx, n, why),
             Op::Answered {
                 local,

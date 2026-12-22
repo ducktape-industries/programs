@@ -316,16 +316,8 @@ pub struct Sending<'o, P: Protocol> {
     pub about: Vec<AccountNumber>,
 }
 
-pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId, Error> {
-    let Sending {
-        link,
-        op,
-        account,
-        told,
-        about,
-    } = sending;
-    let heard = heard::<P>(ctx, link)?;
-    let Some(version) = chosen::<P>(&heard) else {
+fn enveloped<P: Protocol>(heard: &[Version], link: LinkId, op: &P::Op) -> Result<Envelope, Error> {
+    let Some(version) = chosen::<P>(heard) else {
         return Err(Error::new(
             program::code::NOT_YET,
             format!(
@@ -337,7 +329,28 @@ pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId
     let record = written_in::<P>(&version)?;
     let bytes = abi::encode(op);
     fits(record, OP, &bytes)?;
-    let envelope = Envelope { version, op: bytes };
+    Ok(Envelope { version, op: bytes })
+}
+
+pub fn untold<P: Protocol>(
+    ctx: &QueryCtx,
+    link: LinkId,
+    op: &P::Op,
+) -> Result<Option<Error>, Error> {
+    let heard = heard::<P>(ctx, link)?;
+    Ok(enveloped::<P>(&heard, link, op).err())
+}
+
+pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId, Error> {
+    let Sending {
+        link,
+        op,
+        account,
+        told,
+        about,
+    } = sending;
+    let heard = heard::<P>(ctx, link)?;
+    let envelope = enveloped::<P>(&heard, link, op)?;
     let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
     let sent = crosspond_contract::Op::SendAbout {
         to: link,
