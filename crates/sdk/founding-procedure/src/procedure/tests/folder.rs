@@ -1,5 +1,6 @@
 //! The folder question: a yes places workspace for the team's calls alone and writes each member's
-//! tools, a no or a computer that cannot host one leaves both out, and a resume asks no more.
+//! tools, a no or a computer that cannot host one leaves both out, and a resume asks no more. The
+//! fake node tells what its computer can do only with halo's next write, as a new node does.
 use super::*;
 use crate::procedure::{folder, team};
 
@@ -76,7 +77,7 @@ fn a_folder_kept_for_later_places_nothing_and_the_founding_goes_on() {
 #[test]
 fn a_computer_that_cannot_run_the_agents_commands_is_never_asked_about() {
     let fake = Fake {
-        machine: Some(vec![halo::Capability::Http]),
+        unconfined: true,
         ..Fake::default()
     };
     run(&fake, new()).unwrap();

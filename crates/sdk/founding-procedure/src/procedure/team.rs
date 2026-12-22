@@ -10,7 +10,7 @@ use harness_contract::config::{Config, Pin};
 use identity_contract::{self as identity, PageRequest};
 use ownership_contract::{self as ownership, Policy, Writers};
 
-use super::call;
+use super::call::{self, Batch};
 use super::models::Selected;
 use super::network::{self, IDENTITY};
 use super::pack::{ONBOARDING, Seeded};
@@ -73,25 +73,38 @@ pub async fn accounts(port: &impl Port, founder: u64) -> Result<Vec<Member>, Ref
         return Ok(Vec::new());
     };
     let held = network::managed(port, founder).await?;
-    let (root_account, root_manager) = match network::named(&held, root) {
-        Some(account) => (account, founder),
-        None => match self_rooted(port, founder, root).await? {
-            Some(account) => (account, account),
-            None => (network::created(port, root).await?, founder),
-        },
+    let root = match network::named(&held, root) {
+        Some(account) => Some((account, founder)),
+        None => (self_rooted(port, founder, root).await?).map(|account| (account, account)),
     };
-    let rooted = network::managed(port, root_account).await?;
-    let mut team = vec![Member {
-        name: (*root).to_owned(),
-        account: root_account,
-        manager: root_manager,
-    }];
-    for name in rest {
-        let (account, manager) = match (network::named(&held, name), network::named(&rooted, name))
-        {
-            (Some(account), _) => (account, founder),
-            (None, Some(account)) => (account, root_account),
-            (None, None) => (network::created(port, name).await?, founder),
+    let rooted = match root {
+        Some((account, _)) => network::managed(port, account).await?,
+        None => Vec::new(),
+    };
+    let founders = |name| network::named(&held, name).map(|account| (account, founder));
+    let roots = |name| Some((network::named(&rooted, name)?, root?.0));
+    let known = std::iter::once(root).chain(
+        rest.iter()
+            .copied()
+            .map(|name| founders(name).or_else(|| roots(name))),
+    );
+    let known: Vec<_> = names.iter().zip(known).collect();
+    let mut batch = Batch::default();
+    for (name, _) in known.iter().filter(|(_, known)| known.is_none()) {
+        batch.add(IDENTITY, &network::create(name));
+    }
+    let mut made = batch.send(port).await?.into_iter();
+    let mut team = Vec::new();
+    for (name, known) in known {
+        let (account, manager) = match known {
+            Some(known) => known,
+            None => {
+                let made = made
+                    .next()
+                    .ok_or("identity made fewer accounts than asked")?;
+                let account = abi::decode(&made).map_err(|refusal| refusal.sentence)?;
+                (account, founder)
+            }
         };
         team.push(Member {
             name: (*name).to_owned(),
@@ -212,17 +225,64 @@ fn listed_roots(policies: &[Policy]) -> Vec<u64> {
         .collect()
 }
 
-pub async fn configure(
+pub async fn set_up(
     port: &impl Port,
     founder: u64,
     members: &[Member],
     wanted: &[(String, Vec<u8>)],
+    introduced: Option<([u8; 32], &str)>,
 ) -> Result<(), Refused> {
     let Some(root) = members.first().map(|member| member.account) else {
         return Ok(());
     };
-    write_files(port, wanted).await?;
-    let policy = team_policy(port, founder, root).await?;
+    let mut batch = Batch::default();
+    write_files(port, wanted, &mut batch).await?;
+    guard(port, founder, root, members, wanted, &mut batch).await?;
+    for member in members.iter().filter(|member| member.manager == founder) {
+        let script = identity::Op::SetScript {
+            account: member.account,
+            script: Some(identity::Script {
+                calls: HARNESS.to_owned(),
+                config: configuration_path(&member.name),
+            }),
+        };
+        batch.add(IDENTITY, &script);
+    }
+    for handed in handed_over(members, founder) {
+        batch.add(IDENTITY, &handed);
+    }
+    add_rooms(port, &mut batch).await?;
+    let vote = match introduced {
+        Some(to) => network::introduce(port, to, root, founder, &mut batch).await?,
+        None => None,
+    };
+    let outputs = batch.send(port).await?;
+    network::counted(&outputs, vote.as_slice())
+}
+
+enum TeamPolicy {
+    Held(u64),
+    Created(usize),
+}
+
+async fn guard(
+    port: &impl Port,
+    founder: u64,
+    root: u64,
+    members: &[Member],
+    wanted: &[(String, Vec<u8>)],
+    batch: &mut Batch,
+) -> Result<(), Refused> {
+    let policy = match listing(&policies_of(port, founder).await?, root) {
+        Some(policy) => TeamPolicy::Held(policy),
+        None => TeamPolicy::Created(batch.add(
+            OWNERSHIP,
+            &ownership::Op::Create {
+                name: TEAM_POLICY.to_owned(),
+                write: Writers::Listed(vec![ownership::Party::Account(root)]),
+            },
+        )),
+    };
     let mut guarded: Vec<String> = (members.iter())
         .map(|member| configuration_path(&member.name))
         .collect();
@@ -234,28 +294,17 @@ pub async fn configure(
     for path in guarded {
         let asked = files_contract::ask::Guarded { path: path.clone() };
         if call::asked(port, FILES, asked).await?.as_deref() != Some(path.as_str()) {
-            let guard = files_contract::Op::Guard { path: path.clone() };
-            call::send(port, FILES, &guard).await?;
+            batch.add(FILES, &files_contract::Op::Guard { path: path.clone() });
         }
-        let relink = ownership::Op::Relink {
+        let relink = |policy| ownership::Op::Relink {
             program: FILES.to_owned(),
             key: files_contract::guard_key(&path),
             policy,
         };
-        call::send(port, OWNERSHIP, &relink).await?;
-    }
-    for member in members.iter().filter(|member| member.manager == founder) {
-        let script = identity::Op::SetScript {
-            account: member.account,
-            script: Some(identity::Script {
-                calls: HARNESS.to_owned(),
-                config: configuration_path(&member.name),
-            }),
+        match policy {
+            TeamPolicy::Held(policy) => batch.add(OWNERSHIP, &relink(policy)),
+            TeamPolicy::Created(step) => batch.add_naming(step, OWNERSHIP, relink),
         };
-        call::send(port, IDENTITY, &script).await?;
-    }
-    for handed in handed_over(members, founder) {
-        call::send(port, IDENTITY, &handed).await?;
     }
     Ok(())
 }
@@ -273,7 +322,11 @@ fn handed_over(members: &[Member], founder: u64) -> Vec<identity::Op> {
         .collect()
 }
 
-async fn write_files(port: &impl Port, wanted: &[(String, Vec<u8>)]) -> Result<(), Refused> {
+async fn write_files(
+    port: &impl Port,
+    wanted: &[(String, Vec<u8>)],
+    batch: &mut Batch,
+) -> Result<(), Refused> {
     let (mut first, mut base, mut writes) = (None, None, Vec::new());
     for (path, bytes) in wanted {
         let stat = files_contract::ask::Stat {
@@ -326,7 +379,8 @@ async fn write_files(port: &impl Port, wanted: &[(String, Vec<u8>)]) -> Result<(
         message: "Set up the team".to_owned(),
         changes,
     };
-    call::send(port, FILES, &commit).await.map(drop)
+    batch.add(FILES, &commit);
+    Ok(())
 }
 
 async fn policies_of(port: &impl Port, owner: u64) -> Result<Vec<Policy>, Refused> {
@@ -350,38 +404,32 @@ async fn policies_of(port: &impl Port, owner: u64) -> Result<Vec<Policy>, Refuse
     }
 }
 
-async fn team_policy(port: &impl Port, founder: u64, root: u64) -> Result<u64, Refused> {
-    if let Some(policy) = listing(&policies_of(port, founder).await?, root) {
-        return Ok(policy);
-    }
-    let create = ownership::Op::Create {
-        name: TEAM_POLICY.to_owned(),
-        write: Writers::Listed(vec![ownership::Party::Account(root)]),
-    };
-    call::made(port, OWNERSHIP, &create).await
-}
-
-async fn open_room(port: &impl Port, room: &str) -> Result<(), Refused> {
-    let open = chat_contract::Op::CreateChannel {
+async fn open_room(port: &impl Port, room: &str, batch: &mut Batch) -> Result<(), Refused> {
+    let asked = chat_contract::ask::Channel {
         channel_id: room.to_owned(),
-        name: room.to_owned(),
-        post_policy: chat_contract::PostPolicy::Open,
     };
-    once(call::sent(port, CHAT, &open).await)
-}
-
-pub async fn open_rooms(port: &impl Port) -> Result<(), Refused> {
-    for room in first_rooms() {
-        open_room(port, room).await?;
+    if call::asked(port, CHAT, asked).await?.is_none() {
+        let open = chat_contract::Op::CreateChannel {
+            channel_id: room.to_owned(),
+            name: room.to_owned(),
+            post_policy: chat_contract::PostPolicy::Open,
+        };
+        batch.add(CHAT, &open);
     }
     Ok(())
 }
 
-fn once(sent: Result<Vec<u8>, abi::Refusal>) -> Result<(), Refused> {
-    match sent {
-        Err(refusal) if refusal.reason != abi::reason::ALREADY_EXISTS => Err(refusal.sentence),
-        _ => Ok(()),
+async fn add_rooms(port: &impl Port, batch: &mut Batch) -> Result<(), Refused> {
+    for room in first_rooms() {
+        open_room(port, room, batch).await?;
     }
+    Ok(())
+}
+
+pub async fn open_rooms(port: &impl Port) -> Result<(), Refused> {
+    let mut batch = Batch::default();
+    add_rooms(port, &mut batch).await?;
+    batch.send(port).await.map(drop)
 }
 
 pub async fn greet(
@@ -434,7 +482,10 @@ async fn notify(port: &impl Port, agent: u64, message_id: String) -> Result<(), 
         by: None,
         text: Some(format!("<@{agent}>")),
     };
-    once(call::sent(port, CONVERSATIONS, &notify).await)
+    match call::sent(port, CONVERSATIONS, &notify).await {
+        Err(refusal) if refusal.reason != abi::reason::ALREADY_EXISTS => Err(refusal.sentence),
+        _ => Ok(()),
+    }
 }
 
 enum Greeting {

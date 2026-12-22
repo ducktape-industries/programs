@@ -9,7 +9,7 @@ use abi::founding::{
     Action, Answer, Consent, Created, Genesis, Input, InputKind, Key, LEVEL, Named, Opened,
     Progress, Reply, Request, Step,
 };
-use abi::{BlobId, Outcome};
+use abi::{BlobId, Outcome, bulk};
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use borsh_json::Interface;
@@ -55,11 +55,14 @@ struct Chain {
     attached: bool,
     account: Option<model::Availability>,
     added: Vec<String>,
+    rooms: Vec<String>,
+    relinked: Vec<u64>,
     policies: Vec<ownership::Policy>,
     halos: Vec<crosspond::Relay>,
     introduction: Option<crosspond::Introduction>,
     welcome: welcome::Welcome,
     terms: Option<halo::Terms>,
+    described: bool,
 }
 
 const TERMS: &str = "The provider may review what is sent.";
@@ -69,6 +72,7 @@ struct Fake {
     interfaces: RefCell<BTreeMap<String, Interface>>,
     chain: RefCell<Chain>,
     sent: RefCell<Vec<String>>,
+    frames: RefCell<usize>,
     shown: RefCell<Vec<Step>>,
     found: RefCell<Option<Creation>>,
     fails: Option<&'static str>,
@@ -80,7 +84,7 @@ struct Fake {
     refuses: Option<&'static str>,
     picked: usize,
     folder: &'static str,
-    machine: Option<Vec<halo::Capability>>,
+    unconfined: bool,
     asked: RefCell<Vec<Input>>,
 }
 
@@ -208,7 +212,11 @@ impl Fake {
                 }
                 halo::Query::Machine { key } => {
                     assert_eq!(key, HALO);
-                    halo::Reply::Machine(self.machine.clone())
+                    let able = match self.unconfined {
+                        true => vec![halo::Capability::Http],
+                        false => vec![halo::Capability::Http, halo::Capability::Shell],
+                    };
+                    halo::Reply::Machine(chain.described.then_some(able))
                 }
                 halo::Query::Terms { id } => {
                     assert_eq!(chain.placed[id as usize], WORKSPACE);
@@ -374,6 +382,24 @@ impl Fake {
                 });
                 abi::encode(&programs_contract::Reply::Program { height: 0, entry })
             }
+            chat::PROGRAM => {
+                let chat::Query::Channel { channel_id } = decoded(query) else {
+                    panic!("chat is asked another query than Channel");
+                };
+                let open = chain.rooms.contains(&channel_id);
+                let channel = open.then(|| chat::ChannelInfo {
+                    channel: chat::ChannelRow {
+                        id: channel_id.clone(),
+                        name: channel_id,
+                        created_at: 0,
+                        post_policy: chat::PostPolicy::Open,
+                        owner: program::Principal::Account(FOUNDER_ACCOUNT),
+                        archived: false,
+                    },
+                    meta: Default::default(),
+                });
+                abi::encode(&chat::Reply::Channel(channel))
+            }
             files::PROGRAM => abi::encode(&match decoded::<files::Query>(query) {
                 files::Query::Stat { .. } => files::Reply::Stat {
                     snapshot: None,
@@ -390,6 +416,19 @@ impl Fake {
             String::new()
         });
         reply
+    }
+
+    fn frame(&self, program: &str, op: &[u8]) -> Vec<u8> {
+        *self.frames.borrow_mut() += 1;
+        if program != bulk::PROGRAM {
+            return self.send(program, op);
+        }
+        let mut outputs = Vec::new();
+        for step in decoded::<bulk::Bulk>(op).steps {
+            let payload = bulk::payload(&step, &outputs).expect("a step fills from one before it");
+            outputs.push(self.send(&step.target, &payload));
+        }
+        abi::encode(&outputs)
     }
 
     fn send(&self, program: &str, op: &[u8]) -> Vec<u8> {
@@ -513,8 +552,24 @@ impl Fake {
                     });
                     abi::encode(&id)
                 }
-                _ => Vec::new(),
+                ownership::Op::Relink { policy, .. } => {
+                    chain.relinked.push(policy);
+                    chain.relinked.dedup();
+                    Vec::new()
+                }
+                other => panic!("unexpected ownership op {other:?}"),
             },
+            chat::PROGRAM => {
+                let chat::Op::CreateChannel { channel_id, .. } = decoded(op) else {
+                    panic!("chat is sent another op than CreateChannel");
+                };
+                assert!(
+                    !chain.rooms.contains(&channel_id),
+                    "a bulk is refused whole"
+                );
+                chain.rooms.push(channel_id);
+                Vec::new()
+            }
             "ducktape-industries/conversations" => {
                 chain.welcome.notified(op);
                 Vec::new()
@@ -544,6 +599,7 @@ impl Fake {
                 });
             }
             harness::PROGRAM => chain.welcome.advance(),
+            "halo" => chain.described = true,
             other => panic!("the procedure waits on {other}'s writes"),
         }
         after + 1
@@ -646,7 +702,7 @@ impl Port for Fake {
             }
             Request::Query { program, query } => Answer::Queried(Ok(self.query(&program, &query))),
             Request::Send { program, op } => Answer::Sent(Outcome::Applied {
-                output: self.send(&program, &op),
+                output: self.frame(&program, &op),
             }),
             Request::Written { program, after } => Answer::Written(self.written(&program, after)),
             Request::Put { blobs, .. } => {
@@ -693,7 +749,10 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let parts =
         |step: &Step| -> Vec<String> { step.parts.iter().map(|part| part.title.clone()).collect() };
     assert_eq!(parts(&shown[0])[0], "Creating the network");
-    assert!(parts(&shown[1]).contains(&"Setting up prompts and tools".to_owned()));
+    assert!(parts(&shown[1]).contains(&{
+        let rooms = super::team::rooms();
+        format!("Setting up prompts, tools and {rooms}")
+    }));
     let writing = format!("chief is writing in #{}", super::team::room());
     assert_eq!(parts(&shown[2]), [writing]);
     let mut every_part = shown.iter().flat_map(|step| &step.parts);
@@ -781,8 +840,10 @@ fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_appr
         ..Fake::default()
     };
     let to = ([10; 32], "https://node.example.org");
-    let introduced = super::network::introduce(&fake, to, 21, FOUNDER_ACCOUNT);
-    futures::executor::block_on(introduced).unwrap();
+    let mut batch = super::call::Batch::default();
+    let introduced = super::network::introduce(&fake, to, 21, FOUNDER_ACCOUNT, &mut batch);
+    assert!(futures::executor::block_on(introduced).unwrap().is_some());
+    futures::executor::block_on(batch.send(&fake)).unwrap();
     let chain = fake.chain.borrow();
     let introduction = chain.introduction.as_ref().unwrap();
     assert_eq!(introduction.discovery, crosspond::Discovery::Offered);
@@ -829,6 +890,28 @@ fn chosen(fake: &Fake) -> Vec<(String, bool)> {
         .iter()
         .map(|choice| (choice.title.clone(), choice.chosen));
     titles.collect()
+}
+
+#[test]
+fn what_no_answer_separates_is_one_frame() {
+    let fake = Fake::default();
+    run(&fake, new()).unwrap();
+    let asked = [
+        "the voting agent, whose number the node's consent names",
+        "the vote, the halo programs, the links and the catalog",
+        "the model pool's usage",
+        "the provider's models",
+        "the agents, whose numbers their files and policy name",
+        "the agents' workspace on this node",
+        "whose calls it takes, under the number the placement got",
+        "the team's files, writers, scripts, managers, rooms and introduction",
+        "the notice",
+    ];
+    assert_eq!(*fake.frames.borrow(), asked.len());
+    let paths = ops(&fake, "ownership");
+    let relinks = paths.iter().filter(|sent| *sent == "ownership Relink");
+    assert_eq!(relinks.count(), ops(&fake, files::PROGRAM).len() - 1);
+    assert_eq!(fake.chain.borrow().relinked, [30]);
 }
 
 #[test]

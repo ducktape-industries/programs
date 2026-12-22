@@ -217,13 +217,16 @@ orders them by model-wire's naming (each family's latest release first) and asks
 `Choose` the team's model, the first one chosen. A client holds no fact of any provider.
 It then asks, as one more `Choose`, whether the team gets a folder on the founder's node
 (`procedure/folder.rs`), unless workspace is not founded, already runs there or needs a grant that
-computer lacks. A yes places workspace once the team has its accounts, rules its halo terms to
+computer lacks, which it waits for the node to tell halo. A yes places workspace once the team has its accounts, rules its halo terms to
 those accounts and writes each member's tools over it.
 The procedure checks the bundle level and asks for the founder key before `Create`. It never
 supplies an address. The validator publishes its own registration; the separate founder halo
 is an outgoing crosspond relay. `Opened` carries the names on either side of genesis,
 with the created network's keys on resume. The client draws the procedure's stages and signs
-requests. `ducktape-industries/model` reports availability and `harness` reports the greeting turn.
+requests. What the founder sends with no answer to wait for in between is one `$bulk` (`call::Batch`),
+so it lands in one block, whole or not at all, and an op takes a number an earlier one answers by
+a fill; a step sent as its own frame costs the founder a block of waiting.
+`ducktape-industries/model` reports availability and `harness` reports the greeting turn.
 Only a failed model step (a sign-in the node refused, or no provider that answers) or a failed
 greeting requests `Recover` after genesis, so the person can try again or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`

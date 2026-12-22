@@ -13,13 +13,16 @@ mod tests;
 
 use std::future::Future;
 
+use abi::BlobId;
 use abi::founding::{Created, LEVEL, Opened, Part, Progress, Step};
 use model_contract::PROGRAM as MODEL;
+use programs_contract::Entry;
 
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
 
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
+const EGRESS: &str = egress_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
 
@@ -116,10 +119,31 @@ pub async fn found(port: Driven, opened: Opened) -> Result<(), Stop> {
     founding(&port, opened).await
 }
 
-async fn runs(port: &impl Port, program: &str) -> Result<bool, Refused> {
+struct Runs {
+    model: bool,
+    crosspond: bool,
+    team: bool,
+    catalog: Option<BlobId>,
+}
+
+async fn entry(port: &impl Port, program: &str) -> Result<Option<Entry>, Refused> {
     let asked = programs_contract::ask::Program(program.to_owned());
     let (_, entry) = call::asked(port, PROGRAMS, asked).await?;
-    Ok(entry.is_some())
+    Ok(entry)
+}
+
+async fn runs(port: &impl Port) -> Result<Runs, Refused> {
+    let team = entry(port, HARNESS).await?.is_some();
+    let catalog = match team {
+        true => entry(port, EGRESS).await?.map(|entry| entry.code),
+        false => None,
+    };
+    Ok(Runs {
+        model: entry(port, MODEL).await?.is_some(),
+        crosspond: entry(port, CROSSPOND).await?.is_some(),
+        team,
+        catalog,
+    })
 }
 
 pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Stop> {
@@ -145,46 +169,24 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
     let number = stages
         .run("Finding your account", network::account(port, &key.founder))
         .await?;
-    let voted = network::vote(port, &key.founder, number, &genesis.node);
+    let voter = network::voter(port, &key.founder, number, &genesis.node);
+    let voter = stages
+        .run("Giving your account the validator vote", voter)
+        .await?;
+    let runs = stages
+        .run("Checking what the network runs", runs(port))
+        .await?;
     stages
-        .run("Giving your account the validator vote", voted)
+        .run(
+            "Starting what the network runs on",
+            network::start(port, &genesis.halo, voter, &runs),
+        )
         .await?;
-    if stages
-        .run("Checking model support", runs(port, MODEL))
-        .await?
-    {
-        stages
-            .run(
-                "Starting the model pool",
-                network::place(port, &genesis.halo, MODEL),
-            )
-            .await?;
-    }
-    let crosspond = stages
-        .run("Checking network links", runs(port, CROSSPOND))
-        .await?;
-    if crosspond {
-        stages
-            .run(
-                "Setting up outgoing network links",
-                network::linked(port, &genesis.halo),
-            )
-            .await?;
-    }
-    if !stages
-        .run("Checking team support", runs(port, HARNESS))
-        .await?
-    {
+    if !runs.team {
         stages.steps.truncate(1);
         stages.complete();
         return Ok(());
     }
-    let catalog = stages
-        .run(
-            "Connecting the team's app catalog",
-            catalog::connect(port, &genesis.halo),
-        )
-        .await?;
     stages.complete();
     let selected = models::team_model(port, &genesis.halo, &action);
     let model = stages
@@ -221,26 +223,22 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         folder,
     };
     let mut wanted = team::files(&members, &model, &at);
-    wanted.extend(catalog);
-    let configured = team::configure(port, number, &members, &wanted);
-    stages
-        .run("Setting up prompts and tools", configured)
-        .await?;
-    stages.run(team::rooms(), team::open_rooms(port)).await?;
+    if runs.catalog.is_some() {
+        wanted.push(catalog::tool());
+    }
     let Some(chief) = members.first() else {
         return Err(Stop::Failed(
             "The pack's onboarding names no team.".to_owned(),
         ));
     };
-    if let Some(to) = pack::INTRODUCTION.filter(|_| crosspond) {
-        let proposal = network::introduce(port, to, chief.account, number);
-        stages
-            .run(
-                "Preparing the owner's optional network introduction",
-                proposal,
-            )
-            .await?;
-    }
+    let introduced = pack::INTRODUCTION.filter(|_| runs.crosspond);
+    let set_up = team::set_up(port, number, &members, &wanted, introduced);
+    stages
+        .run(
+            format!("Setting up prompts, tools and {}", team::rooms()),
+            set_up,
+        )
+        .await?;
     stages.complete();
     let welcome = team::greet(port, number, chief, &action);
     stages

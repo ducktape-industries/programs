@@ -1,5 +1,7 @@
-//! One call per request, each reading back the one answer it takes and naming any other.
+//! One call per request, each reading back the one answer it takes and naming any other. What the
+//! founder sends together is one Batch: one frame, landed in one block whole or not at all.
 
+use abi::bulk::{self, Bulk, Fill};
 use abi::founding::{Answer, Blob, Consent, Genesis, Input, Key, Reply, Request};
 use abi::{BlobId, Outcome, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -60,6 +62,48 @@ pub async fn send<O: BorshSerialize>(
     sent(port, program, op)
         .await
         .map_err(|refusal| refusal.sentence)
+}
+
+#[derive(Default)]
+pub struct Batch {
+    steps: Vec<bulk::Step>,
+}
+
+impl Batch {
+    pub fn add<O: BorshSerialize>(&mut self, program: &str, op: &O) -> usize {
+        self.steps.push(bulk::Step {
+            target: program.to_owned(),
+            payload: abi::encode(op),
+            fills: Vec::new(),
+        });
+        self.steps.len() - 1
+    }
+
+    pub fn add_naming<O: BorshSerialize>(
+        &mut self,
+        step: usize,
+        program: &str,
+        op: impl Fn(u64) -> O,
+    ) -> usize {
+        let (low, high) = (abi::encode(&op(0)), abi::encode(&op(u64::MAX)));
+        let slot = low.iter().zip(&high).take_while(|(low, high)| low == high);
+        let fill = Fill {
+            step: step as u32,
+            len: u64::BITS / u8::BITS,
+            at: slot.count() as u32,
+        };
+        let added = self.add(program, &op(0));
+        self.steps[added].fills.push(fill);
+        added
+    }
+
+    pub async fn send(self, port: &impl Port) -> Result<Vec<Vec<u8>>, Refused> {
+        if self.steps.is_empty() {
+            return Ok(Vec::new());
+        }
+        let bulk = Bulk { steps: self.steps };
+        made(port, bulk::PROGRAM, &bulk).await
+    }
 }
 
 pub async fn made<O: BorshSerialize, R: BorshDeserialize>(

@@ -7,7 +7,7 @@ use halo_contract as halo;
 use super::network::{self, HALO};
 use super::pack::ONBOARDING;
 use super::team::Member;
-use super::{call, runs};
+use super::{PROGRAMS, call, entry};
 use crate::port::{Port, Refused};
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
@@ -18,7 +18,7 @@ const STEP: &str = "[[step]]\n";
 const STEP_ON_A_NODE: &str = "[[step]]\nworkspace = {}\n";
 
 pub async fn wanted(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
-    if !runs(port, WORKSPACE).await? {
+    if entry(port, WORKSPACE).await?.is_none() {
         return Ok(false);
     }
     if network::placed(port, node, WORKSPACE).await?.is_some() {
@@ -40,10 +40,20 @@ async fn hostable(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
     let Some(needs) = call::asked(port, HALO, row).await? else {
         return Ok(false);
     };
-    let machine = halo::ask::Machine { key: node.to_vec() };
-    let able = call::asked(port, HALO, machine).await?;
-    let offers = |able: Vec<halo::Capability>| needs.grants.iter().all(|need| able.contains(need));
-    Ok(able.is_none_or(offers))
+    let able = machine(port, node).await?;
+    Ok(needs.grants.iter().all(|need| able.contains(need)))
+}
+
+async fn machine(port: &impl Port, node: &[u8]) -> Result<Vec<halo::Capability>, Refused> {
+    let head = programs_contract::ask::Program(HALO.to_owned());
+    let (mut after, _) = call::asked(port, PROGRAMS, head).await?;
+    loop {
+        let machine = halo::ask::Machine { key: node.to_vec() };
+        if let Some(able) = call::asked(port, HALO, machine).await? {
+            return Ok(able);
+        }
+        after = call::written(port, HALO, after).await?;
+    }
 }
 
 fn question() -> Input {
@@ -75,10 +85,7 @@ fn question() -> Input {
 }
 
 pub async fn give(port: &impl Port, node: &[u8], team: &[Member]) -> Result<(), Refused> {
-    network::place(port, node, WORKSPACE).await?;
-    let Some(id) = network::placed(port, node, WORKSPACE).await? else {
-        return Err("The folder was placed on this node and is gone again.".to_owned());
-    };
+    let id = network::host(port, node, WORKSPACE).await?;
     let ruled = call::asked(port, HALO, halo::ask::Terms { id }).await?;
     if ruled.is_some() {
         return Ok(());
