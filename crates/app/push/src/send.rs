@@ -21,13 +21,22 @@ pub(crate) fn sending(ctx: &ExecCtx) -> Result<Route, Error> {
     Ok(route)
 }
 
-fn request(route: &Route, signed: &Signed, body: BlobId) -> Egress {
+fn asked_of(at: &str) -> (String, String) {
+    let is_a_url = at.contains("://");
+    match is_a_url {
+        true => (HTTP.into(), format!("{at}{BATCH_TARGET}")),
+        false => (at.into(), BATCH_TARGET.into()),
+    }
+}
+
+pub(crate) fn request(route: &Route, signed: &Signed, body: BlobId) -> Egress {
+    let (service, target) = asked_of(&route.relay.at);
     Egress::Request {
         request: Request::Http {
-            service: HTTP.into(),
+            service,
             head: http::Head {
                 method: http::Method::Post,
-                target: format!("{}{BATCH_TARGET}", route.relay.at),
+                target,
                 headers: vec![(BATCH_HEADER.into(), header_value(signed))],
             },
             body: vec![body],

@@ -237,7 +237,7 @@ pub struct Route {
     "A network's sender of sealed push batches and the authority its push role delegates to a relay. Only delegation and revocation use crosspond, not notifications."
 )]
 pub enum Op {
-    #[tool_op(description = "The vote or this program's name holder selects the route: the link to the network that keeps the relay's trusted sending keys (none where this network keeps them), the sending key, and the relay's address and key, which devices seal their provider tokens to. Null clears the route. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_example)]
+    #[tool_op(description = "The vote or this program's name holder selects the route: the link to the network that keeps the relay's trusted sending keys (none where this network keeps them), the sending key, where the relay is reached (its URL, asked through egress's `http`, or the name of an egress service whose base is that URL) and the relay's key, which devices seal their provider tokens to. Null clears the route. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_example)]
     SetSender { route: Option<Route> },
     #[tool_op(description = "Only a verified peer push role, delivered through crosspond, can set or revoke its sending key.", example = delegated_example)]
     Delegated { key: Option<Key> },

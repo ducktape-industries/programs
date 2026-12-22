@@ -48,3 +48,44 @@ fn neither_the_reverse_direction_nor_the_local_path_is_the_inbound_path() {
     CLOSED.set(true);
     assert_eq!(outbound(&ctx).unwrap(), None);
 }
+
+fn asked(at: &str) -> (String, String) {
+    let route = Route {
+        link: None,
+        key: KEY,
+        relay: Relay {
+            at: at.into(),
+            key: [5; 32],
+        },
+    };
+    let host = setup();
+    let (header, _) = batch(1).parts(&host.query(env()));
+    let signed = Signed {
+        header,
+        signature: vec![1],
+    };
+    let egress_contract::Op::Request { request, .. } =
+        crate::send::request(&route, &signed, abi::BlobId::Sha256([6; 32]))
+    else {
+        panic!()
+    };
+    let egress_contract::Request::Http { service, head, .. } = request else {
+        panic!()
+    };
+    (service, head.target)
+}
+
+#[test]
+fn a_relay_named_as_a_service_is_asked_at_that_service_and_a_url_through_http() {
+    assert_eq!(
+        asked("push-relay"),
+        ("push-relay".to_owned(), "/v1/batch".to_owned())
+    );
+    assert_eq!(
+        asked("https://push.example.org"),
+        (
+            egress_contract::HTTP.to_owned(),
+            "https://push.example.org/v1/batch".to_owned()
+        )
+    );
+}
