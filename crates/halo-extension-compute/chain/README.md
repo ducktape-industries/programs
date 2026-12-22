@@ -7,8 +7,11 @@ unless the node's owner says otherwise with `at_once`), the one holding fewest; 
 books no `unclaimed` expiry, which only a run left waiting needs. With no such node
 the run waits in one queue, indexed by its kind (account, labels, toolchain), until a place frees:
 when a node's run ends, its node gives it back or the node's offer, limit or terms move (`fill`),
-compute hands that node the oldest queued runs it takes. The node starts every run it is handed at
-once, the machine's OS shares its cores among them, and the run's log and out are kept in files
+compute hands that node queued runs it takes. Each place goes to the account that holds the fewest
+of that node's places, the one waiting longest when several hold as few, so one account's many runs
+hold up no other's; and of that account's runs, those whose body says `ahead` go first, then its
+oldest, since which of its own runs the rest wait on is the asker's to say. The node starts every
+run it is handed at once, the machine's OS shares its cores among them, and the run's log and out are kept in files
 under the folder it names. A stopped node holds at most its slot's runs and is handed nothing
 more; `lost` hands its runs again once it holds compute's placement no more. A network starts with no node running compute: a computer is
 attached when someone asks for it, as below.
@@ -112,6 +115,8 @@ it ships as a Set of compute.
   from the pack compute keeps for it at `/shared/compute/packs/<repo>/<commit>.pack`.
 - `cache` (`{"line": text, "writes": true or false}`) names the build line the command sees at
   `CACHE`, one of the requester's own lines; without it the requester's own line, written.
+- `ahead` (`true`) puts the run before its account's other queued runs when a place comes to that
+  account; how many places each account holds is shared out the same with it or without it.
 - `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's
   `out/`; `blobs`, or a `keep.kind`, puts each as a held blob of that kind (`output` unless
   named). The run's log is kept as `log` there.

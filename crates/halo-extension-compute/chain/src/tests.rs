@@ -889,6 +889,65 @@ fn a_free_place_takes_the_oldest_queued_runs_its_node_takes_and_passes_over_the_
     );
 }
 
+fn ends(chain: &MockChain, id: u64) {
+    let ended = Op::End {
+        id,
+        events: 0,
+        end: End::Complete(stream_end()),
+    };
+    from_the_node(chain, &ended).unwrap();
+}
+
+#[test]
+fn a_freed_place_goes_to_the_account_holding_fewest_so_one_accounts_many_runs_hold_up_no_others() {
+    let World { chain, agent: many } = world();
+    let few = agent(&chain, OWNER_KEY, "few");
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(2)).unwrap();
+    for _ in 1..=5 {
+        run(&chain, many, &[]);
+    }
+    for _ in 6..=7 {
+        run(&chain, few, &[]);
+    }
+    for (block, (ended, next)) in (2..).zip([(1, 6), (2, 3), (3, 4), (6, 7), (7, 5)]) {
+        chain.at(block, 0);
+        assert_eq!(handed(&chain, next), None);
+        ends(&chain, ended);
+        assert_eq!(
+            handed(&chain, next),
+            Some(NODE),
+            "the place run {ended} left goes to run {next}"
+        );
+    }
+}
+
+#[test]
+fn a_run_its_body_puts_ahead_goes_before_its_accounts_older_runs_and_leaves_its_line_once_cancelled()
+ {
+    let World {
+        chain,
+        agent: other,
+    } = world();
+    let asker = agent(&chain, OWNER_KEY, "asker");
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    run(&chain, other, &[]);
+    run(&chain, asker, &[]);
+    let ahead = br#"{"command":["true"],"ahead":true}"#;
+    for _ in 3..=4 {
+        run_asking(&chain, asker, ahead, &[], None, None);
+    }
+    ask(&chain, asker, Op::Cancel { id: 3 });
+    for (block, (ended, next)) in (2..).zip([(1, 4), (4, 2)]) {
+        chain.at(block, 0);
+        assert_eq!(handed(&chain, next), None);
+        ends(&chain, ended);
+        assert_eq!(handed(&chain, next), Some(NODE));
+    }
+    assert_eq!(state(&chain, 3), None);
+}
+
 #[test]
 fn runs_queued_before_compute_indexed_them_are_indexed_by_migrate_and_handed_by_fill() {
     let World { chain, agent } = world();

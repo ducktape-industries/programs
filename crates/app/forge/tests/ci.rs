@@ -323,6 +323,7 @@ fn a_job_on_compute_asks_its_own_cache_line_awaits_its_run_and_errs_when_the_run
         body["cache"],
         serde_json::json!({"line": line, "writes": true})
     );
+    assert_eq!(body["ahead"], false, "no change waits on a push's run");
     let build = check_of(&rig, &commit, "build");
     let event = compute::Event {
         id: 1,
@@ -873,6 +874,21 @@ fn a_merge_line_runs_only_the_required_jobs_on_its_squash_and_lands_when_they_pa
         })
         .next_back();
     assert_eq!(landed, Some(staged));
+}
+
+#[test]
+fn a_merge_lines_run_goes_ahead_of_forges_other_queued_runs() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    with_compute(&mut rig);
+    staged_with(&mut rig, ON_PUSH_ON_COMPUTE, &["ci.toml#build"]);
+    for second in 1..=2 {
+        rig.advance();
+        rig.sandbox.chain.at(rig.height, TIME + second * 1_000);
+    }
+    let asked: Vec<AskedRun> = rig.sandbox.chain.query(compute::PROGRAM, &()).unwrap();
+    let [(_, _, _, body)] = asked.try_into().expect("one run asked of compute");
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["ahead"], true);
 }
 
 const PACKED_FROM_THE_MERGE: &str = r#"

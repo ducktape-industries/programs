@@ -813,7 +813,9 @@ A run's cache line is its job's own, `<repo>/<workflow>/<job> <branch>` (the job
 names), so one job's run never sweeps away another job's units: a check of a commit a protected branch (or the
 repository's head) already holds, or of a commit a merge line staged into a protected target,
 writes that branch's line; any other reads its change's target's line, or the head's, and
-writes nothing. A merge line's staged commit runs only the jobs the repository requires
+writes nothing. A merge line's runs ask compute to go `ahead` of forge's other queued runs, since
+every change behind them in the line waits on them. A merge line's staged commit runs only the
+jobs the repository requires
 (`RequireStatus` contexts `<file>#<job>` reported by forge) and what they need; a required
 file or job that cannot run there reports `Errored` on its context, so the line takes the
 change out rather than waiting, and a changed requirement restages the line. `Rerun { check

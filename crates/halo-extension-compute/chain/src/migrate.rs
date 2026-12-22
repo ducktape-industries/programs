@@ -1,13 +1,15 @@
 //! Moves the offers compute kept in `offered/` while a want also named owners into `offers/`, recodes
 //! such runs to name labels alone, drops the start reports `unreported/` kept while a node claimed
-//! again once it reported, and indexes by kind in `waiting/` the runs queued before compute kept it.
+//! again once it reported, and indexes by kind, in the line each waits in, the runs queued before.
 use ::program::kernel::error_from;
 use ::program::{Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{Map, PageRequest, Set};
 
-use crate::{Kind, Migrating, OFFERS, Offer, OwnersOffer, Run, WAITING, Want, run_of};
+use crate::{
+    Kind, Migrating, OFFERS, Offer, OwnersOffer, Run, Want, goes_ahead, run_of, waiting_line,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct LabeledOffer {
@@ -75,8 +77,8 @@ fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Migra
     let size = u64::from(limit.max(1));
     let queued = halo_queue::queued_after(ctx, after, size)?;
     for waiting in &queued {
-        let kind = Kind::of(&run_of(&waiting.ask)?);
-        WAITING.insert(ctx, &(kind.key(), waiting.id));
+        let run = run_of(&waiting.ask)?;
+        waiting_line(goes_ahead(&run)).insert(ctx, &(Kind::of(&run).key(), waiting.id));
     }
     let last = queued.last().map(|waiting| waiting.id);
     Ok(match ((queued.len() as u64) < size, last) {

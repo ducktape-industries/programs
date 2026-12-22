@@ -778,19 +778,22 @@ fn compute_run(ctx: &ExecCtx, check: &CiCheck, every: u64) -> Result<compute::Op
     let mut inputs = vec![checkout(ctx, check)?];
     inputs.extend(placed_forge_inputs(ctx, check)?);
     let needed = needed(ctx, check.id)?;
-    let cache = cache_line(ctx, check).map_err(|refused| refused.message)?;
+    let run = load_run(ctx, check.run).map_err(|refused| refused.message)?;
+    let cache = cache_line(ctx, check, &run).map_err(|refused| refused.message)?;
     let job = (check.run, check.job.id.clone());
     let in_files = crate::state::CI_KEEPS_OUTPUTS_IN_FILES.has(ctx, &job);
     let kept_as = crate::state::CI_KEEPS_OUTPUTS_AS
         .get(ctx, &job)
         .map_err(|refused| refused.message)?;
-    let body = run_body(
+    let mut body = run_body(
         check,
         inputs,
         needed,
         cache,
         compute_keep(in_files, kept_as),
     );
+    let every_change_behind_waits_on_it = matches!(run.event, CiEvent::Merge { .. });
+    body["ahead"] = json!(every_change_behind_waits_on_it);
     let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let labels = check
         .job
@@ -903,9 +906,8 @@ fn compute_keep(in_files: bool, kept_as: Option<String>) -> Value {
     }
 }
 
-fn cache_line(ctx: &ExecCtx, check: &CiCheck) -> Result<Value, Error> {
+fn cache_line(ctx: &ExecCtx, check: &CiCheck, run: &CiRun) -> Result<Value, Error> {
     let repo = load_repo(ctx, &check.repo)?;
-    let run = load_run(ctx, check.run)?;
     let line = |branch: &[u8], writes: bool| {
         let branch = String::from_utf8_lossy(branch).into_owned();
         json!({"line": format!("{} {branch}", job_name(check)), "writes": writes})

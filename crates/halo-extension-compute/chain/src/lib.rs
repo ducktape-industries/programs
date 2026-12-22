@@ -1,6 +1,6 @@
 //! The compute extension's chain side: a node's owner offers confined runs; compute hands each run to
 //! the node with room whose offer and slot's terms take it, holding fewest, else queues it by kind till
-//! a place frees; its node's beats, kept files and end answer it, with no expiry; Lost hands it again.
+//! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
 mod examples;
 mod migrate;
 #[cfg(test)]
@@ -12,6 +12,8 @@ use ::program::{
     Awaiting, BlobId, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, invalid, not_found,
     unauthorized, wrong_state,
 };
+use std::collections::BTreeMap;
+
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_queue::claimed_owner;
@@ -94,6 +96,7 @@ pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
 pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");
+pub const AHEAD: Set<(Vec<u8>, u64)> = Set::new("ahead/");
 pub const ROOMS: Set<(u64, Vec<u8>)> = Set::new("rooms/");
 pub const ROOM_OF: Map<Vec<u8>, u64> = Map::new("room_of/");
 
@@ -120,6 +123,7 @@ impl Program for Compute {
         WAITING.table(),
         ROOMS.table(),
         ROOM_OF.table(),
+        AHEAD.table(),
     ];
 
     fn tools() -> Tools {
@@ -213,8 +217,7 @@ impl Awaiting for Compute {
                         "no node's offer holds toolchain {named:?}, so no node would take this run: compute's Offers names the toolchains offered"
                     )));
                 }
-                let kind = Kind::of(&run);
-                let node = roomiest(&ctx, &kind)?;
+                let node = roomiest(&ctx, &Kind::of(&run))?;
                 let queue = halo_queue::Queue {
                     ask: abi::encode(&run),
                     delivery: Delivery::Events { deliver },
@@ -225,7 +228,7 @@ impl Awaiting for Compute {
                 let line = format!("compute accepted run {id}");
                 let accepted = json!({ "line": line, "accepted": { "run": id } });
                 halo_queue::tell_queued(&ctx, id, event("note", &accepted.to_string()))?;
-                handed_to(&ctx, id, kind, node).await
+                handed_to(&ctx, id, &run, node).await
             }
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Events(events) => {
@@ -299,7 +302,8 @@ fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let Some(queued) = halo_queue::waiting(ctx, id)? else {
         return Ok(());
     };
-    WAITING.remove(ctx, &(Kind::of(&run_of(&queued.ask)?).key(), id));
+    let run = run_of(&queued.ask)?;
+    waiting_line(goes_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
     halo_queue::expire_saying(ctx, id, last_word)
 }
 
@@ -353,9 +357,23 @@ fn run_of(ask: &[u8]) -> Result<Run, Error> {
     abi::decode(ask).map_err(error_from)
 }
 
+fn body_of(run: &Run) -> Value {
+    serde_json::from_slice(&run.body).unwrap_or_default()
+}
+
 fn toolchain_of(run: &Run) -> Option<String> {
-    let body: Value = serde_json::from_slice(&run.body).unwrap_or_default();
-    body["toolchain"].as_str().map(str::to_owned)
+    body_of(run)["toolchain"].as_str().map(str::to_owned)
+}
+
+fn goes_ahead(run: &Run) -> bool {
+    body_of(run)["ahead"].as_bool().unwrap_or_default()
+}
+
+fn waiting_line(ahead: bool) -> Set<(Vec<u8>, u64)> {
+    match ahead {
+        true => AHEAD,
+        false => WAITING,
+    }
 }
 
 fn holds(offer: &Offer, toolchain: Option<&str>) -> bool {
@@ -492,19 +510,19 @@ fn roomiest(ctx: &QueryCtx, kind: &Kind) -> Result<Option<Vec<u8>>, Error> {
     }
 }
 
-async fn hand(ctx: &Ctx, id: u64, kind: Kind) -> Result<(), Error> {
-    let node = roomiest(ctx, &kind)?;
-    handed_to(ctx, id, kind, node).await
+async fn hand(ctx: &Ctx, id: u64, run: &Run) -> Result<(), Error> {
+    let node = roomiest(ctx, &Kind::of(run))?;
+    handed_to(ctx, id, run, node).await
 }
 
-async fn handed_to(ctx: &Ctx, id: u64, kind: Kind, node: Option<Vec<u8>>) -> Result<(), Error> {
+async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Result<(), Error> {
     match node {
         Some(node) => {
             halo_queue::assign_untimed(ctx, id, node.clone()).await?;
             seat(ctx, &node)
         }
         None => {
-            WAITING.insert(ctx, &(kind.key(), id));
+            waiting_line(goes_ahead(run)).insert(ctx, &(Kind::of(run).key(), id));
             Ok(())
         }
     }
@@ -514,36 +532,92 @@ async fn hand_again(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let Some(queued) = halo_queue::waiting(ctx, id)? else {
         return Ok(());
     };
-    hand(ctx, id, Kind::of(&run_of(&queued.ask)?)).await
+    hand(ctx, id, &run_of(&queued.ask)?).await
 }
 
 async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     if let Some(mut room) = Room::of(ctx, node)? {
+        let mut holders = match room.free() {
+            true => holders(ctx, node)?,
+            false => BTreeMap::new(),
+        };
         while room.free() {
-            let Some((kind, id)) = oldest_taken(ctx, &room.taker)? else {
+            let Some(next) = next_taken(ctx, &room.taker, &holders)? else {
                 break;
             };
-            WAITING.remove(ctx, &(kind, id));
-            halo_queue::assign_untimed(ctx, id, node.to_vec()).await?;
+            waiting_line(next.ahead).remove(ctx, &(next.kind, next.id));
+            halo_queue::assign_untimed(ctx, next.id, node.to_vec()).await?;
             room.held += 1;
+            *holders.entry(next.account).or_default() += 1;
         }
     }
     seat(ctx, node)
 }
 
-fn oldest_taken(ctx: &QueryCtx, taker: &Taker) -> Result<Option<(Vec<u8>, u64)>, Error> {
-    let mut kinds = WAITING.prefix_of(&());
-    let mut oldest: Option<(Vec<u8>, u64)> = None;
+fn holders(ctx: &QueryCtx, node: &[u8]) -> Result<BTreeMap<AccountNumber, u64>, Error> {
+    let mut holders = BTreeMap::new();
+    let mut after = None;
     loop {
-        let first = WAITING.scan(ctx, kinds.clone().limit(1))?;
-        let Some((kind, id)) = first.into_iter().next() else {
-            return Ok(oldest);
+        let page = PageRequest { after, limit: None };
+        let calls = halo_queue::pending_calls(ctx, node, &page)?;
+        for call in &calls.items {
+            *holders.entry(run_of(&call.ask)?.account).or_default() += 1;
+        }
+        after = calls.next;
+        if after.is_none() {
+            return Ok(holders);
+        }
+    }
+}
+
+struct Waits {
+    account: AccountNumber,
+    ahead: bool,
+    kind: Vec<u8>,
+    id: u64,
+}
+
+fn next_taken(
+    ctx: &QueryCtx,
+    taker: &Taker,
+    holders: &BTreeMap<AccountNumber, u64>,
+) -> Result<Option<Waits>, Error> {
+    let mut firsts = first_taken_of_each_kind(ctx, taker, true)?;
+    firsts.extend(first_taken_of_each_kind(ctx, taker, false)?);
+    let mut waiting_since: BTreeMap<AccountNumber, u64> = BTreeMap::new();
+    for first in &firsts {
+        let oldest = waiting_since.entry(first.account).or_insert(first.id);
+        *oldest = first.id.min(*oldest);
+    }
+    Ok(firsts.into_iter().min_by_key(|first| {
+        let holds = holders.get(&first.account).copied().unwrap_or_default();
+        (holds, waiting_since[&first.account], !first.ahead, first.id)
+    }))
+}
+
+fn first_taken_of_each_kind(
+    ctx: &QueryCtx,
+    taker: &Taker,
+    ahead: bool,
+) -> Result<Vec<Waits>, Error> {
+    let line = waiting_line(ahead);
+    let mut kinds = line.prefix_of(&());
+    let mut firsts = Vec::new();
+    loop {
+        let first = line.scan(ctx, kinds.clone().limit(1))?;
+        let Some((key, id)) = first.into_iter().next() else {
+            return Ok(firsts);
         };
-        let past = WAITING.prefix_of(&kind).end;
+        let past = line.prefix_of(&key).end;
         kinds.start = past.ok_or_else(|| wrong_state("a kind's runs end at the last key"))?;
-        let older = oldest.as_ref().is_none_or(|(_, first)| id < *first);
-        if older && taker.takes(&Kind::read(&kind)?) {
-            oldest = Some((kind, id));
+        let kind = Kind::read(&key)?;
+        if taker.takes(&kind) {
+            firsts.push(Waits {
+                account: kind.account,
+                ahead,
+                kind: key,
+                id,
+            });
         }
     }
 }
@@ -650,7 +724,8 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         Some(State::Queued(queued)) => {
             theirs(ctx, id, &queued.ask, &queued.requester)?;
             STOPPING.insert(ctx, &id);
-            WAITING.remove(ctx, &(Kind::of(&run_of(&queued.ask)?).key(), id));
+            let run = run_of(&queued.ask)?;
+            waiting_line(goes_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
             let reason = format!("run {id} was cancelled");
             halo_queue::withdraw_saying(ctx, id, reason, last_word).await
         }
