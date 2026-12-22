@@ -708,14 +708,14 @@ pub(crate) fn flow_words(partial: &Partial) -> (String, Option<String>) {
         Flow::Ended => ("finished answering".to_owned(), Some(events)),
         Flow::Overflowed => ("ran out of context as it answered".to_owned(), None),
         Flow::Broken { reason } => (format!("the reply broke: {reason}"), None),
-        Flow::Failed { text } => (text.clone(), None),
+        Flow::Failed { text } | Flow::Pictures { text } => (text.clone(), None),
     }
 }
 
 pub(crate) fn flow_failed(partial: &Partial) -> bool {
     matches!(
         partial.flow,
-        Flow::Broken { .. } | Flow::Failed { .. } | Flow::Overflowed
+        Flow::Broken { .. } | Flow::Failed { .. } | Flow::Pictures { .. } | Flow::Overflowed
     )
 }
 

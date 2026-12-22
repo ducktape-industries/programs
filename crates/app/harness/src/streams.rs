@@ -225,7 +225,11 @@ fn gapped(partial: &mut Partial, seq: u64) {
     );
     match partial.flow {
         Flow::Open => partial.flow = Flow::Broken { reason },
-        Flow::Ended | Flow::Overflowed | Flow::Broken { .. } | Flow::Failed { .. } => {}
+        Flow::Ended
+        | Flow::Overflowed
+        | Flow::Broken { .. }
+        | Flow::Failed { .. }
+        | Flow::Pictures { .. } => {}
     }
 }
 
@@ -233,7 +237,11 @@ fn grow(partial: &mut Partial, event: &Event) {
     partial.next_seq = event.seq + 1;
     match partial.flow {
         Flow::Open => wire::fold(partial, &event.data),
-        Flow::Ended | Flow::Overflowed | Flow::Broken { .. } | Flow::Failed { .. } => {}
+        Flow::Ended
+        | Flow::Overflowed
+        | Flow::Broken { .. }
+        | Flow::Failed { .. }
+        | Flow::Pictures { .. } => {}
     }
 }
 

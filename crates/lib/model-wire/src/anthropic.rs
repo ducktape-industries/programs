@@ -281,7 +281,11 @@ fn kept_in(failed: bool, block: Value) -> Value {
 }
 
 fn image(media: &str, data: &str) -> Value {
-    json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": data } })
+    let kind = match media {
+        crate::PDF => "document",
+        _ => "image",
+    };
+    json!({ "type": kind, "source": { "type": "base64", "media_type": media, "data": data } })
 }
 
 fn shown(shown: &Shown) -> Option<Value> {
@@ -921,10 +925,11 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
     };
     let invalid = kind == Some("invalid_request_error");
     let lower = said.unwrap_or_default().to_lowercase();
+    let blames_a_picture = lower.contains("image") || crate::blames_a_pdf(&lower);
     let seconds = |name| header(headers, name).and_then(|value| value.parse::<u64>().ok());
     let class = match status {
         400 if invalid && lower.starts_with("prompt is too long") => Class::Overflow,
-        400 if invalid && lower.contains("image") => Class::Pictures,
+        400 if invalid && blames_a_picture => Class::Pictures,
         413 => Class::Pictures,
         429 => Class::Limited,
         500.. => Class::Overloaded,

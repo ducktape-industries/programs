@@ -42,7 +42,11 @@ fn text(text: &str) -> Value {
 }
 
 fn image(media: &str, data: &str) -> Value {
-    json!({ "type": "image", "mime_type": media, "data": data })
+    let kind = match media {
+        crate::PDF => "document",
+        _ => "image",
+    };
+    json!({ "type": kind, "mime_type": media, "data": data })
 }
 
 fn user_steps(blocks: &[UserBlock], names: &BTreeMap<String, String>) -> Vec<Value> {
@@ -449,8 +453,12 @@ impl Fold {
             ("incomplete", _) => self.reply(Stop::MaxTokens),
             _ => {
                 let said = interaction["error"]["message"].as_str().unwrap_or(status);
+                let class = match crate::blames_a_pdf(said) {
+                    true => Class::Pictures,
+                    false => Class::Provider,
+                };
                 let message = format!("the interaction ended {status}: {said}");
-                Event::Failed(Failure::new(Class::Provider, message))
+                Event::Failed(Failure::new(class, message))
             }
         };
         events.push(ended);

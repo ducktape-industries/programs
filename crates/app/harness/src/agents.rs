@@ -573,7 +573,7 @@ pub(crate) fn manual(
          and one of them with an example to edit; network_query asks a program a query and \
          network_call sends it an op as account {number}.\n\
          - Images: an image a message carries comes with it, and image_view shows you an \
-         image file of files (copy one into files first).",
+         image file or a PDF of files (copy one into files first).",
         name = agent.name,
         number = agent.number,
         manager = agent.manager,

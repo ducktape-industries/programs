@@ -165,7 +165,7 @@ fn by_lines(
     let at = resolved(ctx, agent, at)?;
     let text = String::from_utf8(read_all(ctx, agent, path, at.as_ref())?).map_err(|_| {
         invalid(format!(
-            "{path} is not UTF-8 text: read it by offset and length"
+            "{path} is not UTF-8 text: open an image or a PDF with image_view, read another file by offset and length"
         ))
     })?;
     let picked = pick(&text)?;
@@ -257,7 +257,15 @@ impl ReadTool for Read {
         });
         match String::from_utf8(contents.bytes) {
             Ok(text) => value["text"] = json!(text),
-            Err(bytes) => value["binary_bytes"] = json!(bytes.into_bytes().len()),
+            Err(bytes) => {
+                let bytes = bytes.into_bytes();
+                value["binary_bytes"] = json!(bytes.len());
+                let image_view_shows_it =
+                    crate::pictures::format(&bytes).is_some() || crate::pictures::is_pdf(&bytes);
+                if image_view_shows_it {
+                    value["open_with"] = json!("image_view");
+                }
+            }
         }
         Ok(value)
     }

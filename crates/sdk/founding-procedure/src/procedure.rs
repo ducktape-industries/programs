@@ -2,6 +2,7 @@
 
 mod call;
 mod catalog;
+mod folder;
 mod models;
 mod network;
 mod pack;
@@ -196,12 +197,28 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         stages.complete();
         return Ok(());
     };
+    let folder = stages
+        .run(
+            "Asking about a folder for your agents",
+            folder::wanted(port, &genesis.halo),
+        )
+        .await?;
     let caption = format!("Creating {}", team::names().join(", "));
     let members = stages.run(caption, team::accounts(port, number)).await?;
+    if folder {
+        stages
+            .run(
+                "Making each agent a folder on this node",
+                folder::give(port, &genesis.halo, &members),
+            )
+            .await
+            .map_err(Stop::Recover)?;
+    }
     let at = team::Where {
         network: &named.network,
         node: &genesis.halo,
         read: &genesis.read,
+        folder,
     };
     let mut wanted = team::files(&members, &model, &at);
     wanted.extend(catalog);

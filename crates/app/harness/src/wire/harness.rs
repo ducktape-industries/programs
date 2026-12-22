@@ -481,11 +481,12 @@ pub(crate) fn fold(partial: &mut Partial, data: &str) {
                 Class::Wire => Flow::Broken {
                     reason: failure.message,
                 },
-                Class::Dropped
-                | Class::Provider
-                | Class::Overloaded
-                | Class::Pictures
-                | Class::Limited => Flow::Failed {
+                Class::Dropped | Class::Provider | Class::Overloaded | Class::Limited => {
+                    Flow::Failed {
+                        text: failure.message,
+                    }
+                }
+                Class::Pictures => Flow::Pictures {
                     text: failure.message,
                 },
             }

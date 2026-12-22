@@ -12,7 +12,7 @@ use crate::port::{Port, Refused};
 
 pub const IDENTITY: &str = identity::PROGRAM;
 const VALSET: &str = valset::PROGRAM;
-const HALO: &str = halo::PROGRAM;
+pub const HALO: &str = halo::PROGRAM;
 const VOTER: &str = "validator";
 const NODE_KEY: &str = "node";
 const PAGE: u64 = 100;
@@ -116,7 +116,7 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
         };
         call::send(port, HALO, &claim).await?;
     }
-    if placed(port, node, program).await? {
+    if placed(port, node, program).await?.is_some() {
         return Ok(());
     }
     hosted(port, node, program).await?;
@@ -134,8 +134,8 @@ pub async fn place(port: &impl Port, node: &[u8], program: &str) -> Result<(), R
             "Your vote to place {program} on this node is counted, {votes} of the {needed} it needs: it is placed once the other validators vote for it."
         )),
         valset::Voted::Enacted => match placed(port, node, program).await? {
-            true => Ok(()),
-            false => Err(format!(
+            Some(_) => Ok(()),
+            None => Err(format!(
                 "The validators' vote passed, but halo refused to place {program} on this node."
             )),
         },
@@ -245,7 +245,11 @@ async fn hosted(port: &impl Port, node: &[u8], program: &str) -> Result<(), Refu
     Ok(())
 }
 
-async fn placed(port: &impl Port, node: &[u8], program: &str) -> Result<bool, Refused> {
+pub async fn placed(
+    port: &impl Port,
+    node: &[u8],
+    program: &str,
+) -> Result<Option<halo::PlacementId>, Refused> {
     let mut after = None;
     loop {
         let asked = halo::ask::Placements {
@@ -255,12 +259,12 @@ async fn placed(port: &impl Port, node: &[u8], program: &str) -> Result<bool, Re
         };
         let (_, placements, next) = call::asked(port, HALO, asked).await?;
         let same = |placement: &halo::Placement| placement.program == program;
-        if placements.iter().any(same) {
-            return Ok(true);
+        if let Some(placement) = placements.iter().find(|placement| same(placement)) {
+            return Ok(Some(placement.id));
         }
         match next {
             Some(next) => after = Some(next),
-            None => return Ok(false),
+            None => return Ok(None),
         }
     }
 }

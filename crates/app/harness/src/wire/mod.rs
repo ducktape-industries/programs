@@ -300,6 +300,7 @@ pub(crate) fn folded(partial: Partial) -> Answered {
             Answered::Failed(format!("the model's streamed reply broke: {reason}"))
         }
         Flow::Failed { text } => Answered::Failed(text),
+        Flow::Pictures { text } => Answered::Pictures(text),
     }
 }
 

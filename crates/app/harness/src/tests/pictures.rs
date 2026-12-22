@@ -1,6 +1,7 @@
 //! What an agent sees: an image a message carries reaches the model beside its text and in every
 //! later request, scaled to a JPEG when larger or heavier, another file stays its name, a request
-//! refused over its images is asked once more with them as words, and `image_view`.
+//! refused over its images, whole or as it streams, is asked once more with them as words, and
+//! `image_view`, whose PDF is what an overflow leaves out when it is the largest.
 use ::image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use base64::Engine;
 
@@ -484,7 +485,9 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     let (refused, failed) = result_of(chain, thread, "v2");
     assert!(failed, "{refused}");
     assert!(
-        refused.ends_with(&format!("{NOTES} is not a png, jpeg, gif or webp image")),
+        refused.ends_with(&format!(
+            "{NOTES} is not a png, jpeg, gif or webp image, nor a PDF"
+        )),
         "{refused}"
     );
 
@@ -525,6 +528,155 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     assert_eq!(
         told["text"],
         Body::arrived("v2", "image_view", &refused, true)
+    );
+}
+
+fn documents(content: &[Value]) -> Vec<Value> {
+    let sent = content.iter().filter(|block| block["type"] == "document");
+    sent.cloned().collect()
+}
+
+fn shown_a_pdf(world: &World, bytes: &[u8], said_meanwhile: &str) -> u64 {
+    let chain = &world.chain;
+    let report = "/shared/qa/report.pdf";
+    put(chain, report, bytes);
+    let thread = world.opened("m1", "read the report", Some(WINDOW));
+    chain.at(3, 0);
+    let call = tool_use("v1", "image_view", json!({ "path": report }));
+    model_says(chain, json!([call]), "tool_use");
+    world.mention("m2", "what does it say?");
+    chain.at(4, 0);
+    let_call_run(chain, "v1");
+    world.mention("m3", said_meanwhile);
+    chain.at(5, 0);
+    let looking = json!([{ "type": "text", "text": "Looking." }]);
+    model_says(chain, looking, "end_turn");
+    assert_eq!(documents(&last_content(chain)).len(), 1);
+    chain.at(6, 0);
+    thread
+}
+
+#[test]
+fn a_pdf_refused_as_the_reply_streams_is_words_in_the_request_asked_again() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = shown_a_pdf(&world, b"%PDF-1.7\n", "and who wrote it?");
+    let (request, _) = open_request(chain);
+    let failed = json!({ "type": "response.failed", "response": { "error": {
+        "code": "invalid_value",
+        "message": "The PDF could not be read.",
+    }}});
+    let events = model_wire::codex::Fold::new(MODEL).event(&failed.to_string());
+    let sent = events
+        .iter()
+        .map(|event| model_wire::sse(event).into_bytes());
+    adapted::stream_whole(chain, request.id, sent.collect(), Vec::new());
+
+    let content = last_content(chain);
+    assert!(documents(&content).is_empty(), "{content:?}");
+    let words = texts(&content);
+    assert!(
+        words
+            .iter()
+            .any(|line| line.contains("The PDF could not be read.")),
+        "{words:?}"
+    );
+    let told = notices(chain, thread);
+    assert!(
+        told.iter().any(|notice| notice.ends_with(
+            "every image so far reaches the model as words from now on, and it is asked again"
+        )),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn a_pdf_longer_than_the_window_is_left_out_before_a_longer_message() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = [b"%PDF-1.7\n".to_vec(), b"a".repeat(8192)].concat();
+    let long = "compare it with last year ".repeat(100);
+    let thread = shown_a_pdf(&world, &bytes, long.trim());
+    refused_as_too_long(chain);
+    chain.at(7, 0);
+    summarized(chain, "Ada asked for the report.");
+    chain.at(8, 0);
+    refused_as_too_long(chain);
+
+    let content = last_content(chain);
+    assert!(documents(&content).is_empty(), "{content:?}");
+    let words = texts(&content);
+    let has = |said: &str| words.iter().any(|line| line.contains(said));
+    assert!(has(long.trim()), "{words:?}");
+    assert!(has("not shown, as it does not fit"), "{words:?}");
+    let Reply::Withheld(left_out) = chain.query(PROGRAM, &Query::Withheld { thread }).unwrap()
+    else {
+        panic!()
+    };
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let told = notices(chain, thread);
+    assert!(
+        told.last()
+            .unwrap()
+            .starts_with("the PDF report.pdf does not fit"),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn image_view_hands_the_model_a_pdf_whole_and_a_refusal_over_it_leaves_words() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n";
+    let report = "/shared/qa/report.pdf";
+    put(chain, report, bytes);
+    let thread = world.opened("m1", "read the report", Some(WINDOW));
+    chain.at(3, 0);
+    let calls = json!([
+        tool_use("r1", "files_read", json!({ "path": report })),
+        tool_use("v1", "image_view", json!({ "path": report })),
+    ]);
+    model_says(chain, calls, "tool_use");
+    world.mention("m2", "what does it say?");
+    chain.at(4, 0);
+    let_call_run(chain, "r1");
+    let_call_run(chain, "v1");
+    let (read, _) = result_of(chain, thread, "r1");
+    assert!(read.contains("image_view"), "{read}");
+    let (seen, failed) = result_of(chain, thread, "v1");
+    assert!(!failed, "{seen}");
+    let seen: Value = serde_json::from_str(&seen).unwrap();
+    assert_eq!(seen["media_type"], model_wire::PDF);
+    assert_eq!(seen.get("width"), None);
+
+    chain.at(5, 0);
+    let looking = json!([{ "type": "text", "text": "Looking." }]);
+    model_says(chain, looking, "end_turn");
+    let content = last_content(chain);
+    let [document] = &documents(&content)[..] else {
+        panic!("one document: {content:?}");
+    };
+    assert_eq!(document["source"]["media_type"], model_wire::PDF);
+    assert_eq!(decoded(document), bytes);
+
+    let (request, _) = open_request(chain);
+    chain.at(6, 0);
+    let error = json!({
+        "type": "error",
+        "error": {
+            "type": "invalid_request_error",
+            "message": "A maximum of 100 PDF pages may be provided.",
+        },
+    });
+    answer(chain, &request, Answer::Output(response(400, error)));
+    let content = last_content(chain);
+    assert!(documents(&content).is_empty(), "{content:?}");
+    let words = texts(&content);
+    assert!(
+        words
+            .iter()
+            .any(|line| line.contains("A maximum of 100 PDF pages may be provided.")),
+        "{words:?}"
     );
 }
 

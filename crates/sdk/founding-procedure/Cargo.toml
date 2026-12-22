@@ -20,6 +20,7 @@ crosspond-contract = { path = "../../system/crosspond/contract" }
 egress-contract = { path = "../../app/egress/contract" }
 files = { path = "../../app/files" }
 halo-contract = { path = "../../system/halo/contract" }
+halo-extension-workspace-contract = { path = "../../halo-extension-workspace/contract" }
 harness = { path = "../../app/harness" }
 identity-contract = { path = "../../system/identity/contract" }
 model = { path = "../../halo-extension-model/chain" }

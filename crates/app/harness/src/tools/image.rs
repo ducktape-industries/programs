@@ -29,13 +29,13 @@ pub(crate) struct View;
 
 impl Tool for View {
     const NAME: &'static str = "image_view";
-    const DESCRIPTION: &'static str = "Look at an image file of the network's filesystem (png, jpeg, gif or webp): the result names it, and the image itself comes with it, scaled to at most 1568 px on its longest side and sent as a JPEG when that is fewer bytes than the file. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
+    const DESCRIPTION: &'static str = "Look at an image (png, jpeg, gif or webp) or a PDF of the network's filesystem: the result names it, and the file itself comes with it, an image scaled to at most 1568 px on its longest side and sent as a JPEG when that is fewer bytes than the file, a PDF whole. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
     type Args = ViewArgs;
 
     fn schema() -> Value {
         object(
             json!({
-                "path": { "type": "string", "description": "an absolute file path, like /shared/qa/shot.png" },
+                "path": { "type": "string", "description": "an absolute file path, like /shared/qa/shot.png or /shared/qa/report.pdf" },
                 "snapshot": snapshot_schema(),
             }),
             &["path"],
@@ -67,18 +67,24 @@ impl Tool for View {
         else {
             return Err(invalid("files answered a read with something else"));
         };
-        let Some(format) = pictures::format(&contents.bytes) else {
-            return Err(invalid(format!(
-                "{path} is not a png, jpeg, gif or webp image"
-            )));
+        let format = pictures::format(&contents.bytes);
+        let media = match format {
+            Some(format) => format.media(),
+            None if pictures::is_pdf(&contents.bytes) => model_wire::PDF,
+            None => {
+                return Err(invalid(format!(
+                    "{path} is not a png, jpeg, gif or webp image, nor a PDF"
+                )));
+            }
         };
         let mut answer = json!({
             "path": path,
             "snapshot": blob(&at),
             "size": size,
-            "media_type": format.media(),
+            "media_type": media,
         });
-        if let Some((width, height)) = pictures::dimensions(&contents.bytes, format) {
+        let side = format.and_then(|format| pictures::dimensions(&contents.bytes, format));
+        if let Some((width, height)) = side {
             answer["width"] = json!(width);
             answer["height"] = json!(height);
         }

@@ -41,6 +41,7 @@ pub struct Where<'a> {
     pub network: &'a str,
     pub node: &'a [u8],
     pub read: &'a [String],
+    pub folder: bool,
 }
 
 pub fn names() -> Vec<&'static str> {
@@ -127,6 +128,9 @@ pub fn files(members: &[Member], model: &Selected, at: &Where<'_>) -> Vec<(Strin
     for (tool, text) in ONBOARDING.tools {
         wanted.push((template_path(tool), text.as_bytes().to_vec()));
     }
+    if at.folder {
+        wanted.extend(super::folder::tools(members));
+    }
     wanted.push((WHERE.to_owned(), where_things_run(at).into_bytes()));
     wanted
 }
@@ -136,8 +140,18 @@ fn where_things_run(at: &Where<'_>) -> String {
         [] => "none".to_owned(),
         read => read.join(", "),
     };
+    let (runs, missing) = match at.folder {
+        true => (
+            "the founder halo, model and the agents' workspace, which takes the calls of the founding team alone",
+            "compute",
+        ),
+        false => (
+            "the founder halo and model",
+            "compute or the agents' workspace",
+        ),
+    };
     format!(
-        "# Where things run on {}\n\n- Node {}: the founder halo and model. Folders it reads: {read}.\n\nNo node runs compute or the agents' workspace yet.\n",
+        "# Where things run on {}\n\n- Node {}: {runs}. Folders it reads: {read}.\n\nNo node runs {missing} yet.\n",
         at.network,
         abi::hex(at.node),
     )

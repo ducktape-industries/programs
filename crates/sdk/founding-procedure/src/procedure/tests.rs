@@ -19,8 +19,10 @@ use identity_contract as identity;
 use ownership_contract as ownership;
 use valset_contract as valset;
 
+use super::folder::WORKSPACE;
 use crate::port::Port;
 
+mod folder;
 mod welcome;
 
 const FOUNDER: [u8; 32] = [1; 32];
@@ -57,6 +59,7 @@ struct Chain {
     halos: Vec<crosspond::Relay>,
     introduction: Option<crosspond::Introduction>,
     welcome: welcome::Welcome,
+    terms: Option<halo::Terms>,
 }
 
 #[derive(Default)]
@@ -73,6 +76,8 @@ struct Fake {
     way: &'static str,
     refuses: Option<&'static str>,
     picked: usize,
+    folder: &'static str,
+    machine: Option<Vec<halo::Capability>>,
     asked: RefCell<Vec<Input>>,
 }
 
@@ -188,10 +193,24 @@ impl Fake {
                     asks: None,
                     since: 0,
                 })),
-                halo::Query::Grants { .. } => halo::Reply::Grants(Some(halo::Grants {
-                    grants: Vec::new(),
-                    targets: Vec::new(),
-                })),
+                halo::Query::Grants { program } => {
+                    let grants = match program.as_str() {
+                        WORKSPACE => vec![halo::Capability::Shell],
+                        _ => Vec::new(),
+                    };
+                    halo::Reply::Grants(Some(halo::Grants {
+                        grants,
+                        targets: Vec::new(),
+                    }))
+                }
+                halo::Query::Machine { key } => {
+                    assert_eq!(key, HALO);
+                    halo::Reply::Machine(self.machine.clone())
+                }
+                halo::Query::Terms { id } => {
+                    assert_eq!(chain.placed[id as usize], WORKSPACE);
+                    halo::Reply::Terms(chain.terms.clone())
+                }
                 halo::Query::Hosting { key } => halo::Reply::Hosting(Some(halo::Hosting {
                     node: halo::Node {
                         key,
@@ -460,8 +479,13 @@ impl Fake {
                 Vec::new()
             }
             "halo" => {
-                if let halo::Op::Attach { attached, .. } = decoded(op) {
-                    chain.attached = attached;
+                match decoded(op) {
+                    halo::Op::Attach { attached, .. } => chain.attached = attached,
+                    halo::Op::Terms { id, terms } => {
+                        assert_eq!(chain.placed[id as usize], WORKSPACE);
+                        chain.terms = terms;
+                    }
+                    _ => (),
                 }
                 Vec::new()
             }
@@ -536,6 +560,15 @@ impl Port for Fake {
                         };
                         assert!(choices.iter().any(|choice| choice.id == way));
                         Reply::Chosen(vec![way.to_owned()])
+                    }
+                    InputKind::Choose { choices, many } if input.title == super::folder::TITLE => {
+                        assert!(!many);
+                        let answer = match self.folder {
+                            "" => super::folder::GIVE,
+                            answer => answer,
+                        };
+                        assert!(choices.iter().any(|choice| choice.id == answer));
+                        Reply::Chosen(vec![answer.to_owned()])
                     }
                     InputKind::Choose { choices, many } => {
                         assert!(!many);
@@ -761,7 +794,8 @@ fn resume(action: Action) -> Opened {
 
 fn chosen(fake: &Fake) -> Vec<(String, bool)> {
     let asked = fake.asked.borrow();
-    let Some(InputKind::Choose { choices, .. }) = asked.last().map(|input| &input.kind) else {
+    let model = asked.iter().find(|input| input.title == "The team's model");
+    let Some(InputKind::Choose { choices, .. }) = model.map(|input| &input.kind) else {
         panic!("the founding asks the team's model");
     };
     let titles = choices
@@ -822,7 +856,7 @@ fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["choose", "secret", "choose"]);
+    assert_eq!(kinds, ["choose", "secret", "choose", "choose"]);
     assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
     assert_eq!(
         ops(&fake, model::PROGRAM),
@@ -1024,6 +1058,7 @@ fn the_founders_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
         network: "mynet",
         node: &HALO,
         read: &[],
+        folder: false,
     };
     let files = super::team::files(&members, &model, &at);
     let listens = |name: &str| {

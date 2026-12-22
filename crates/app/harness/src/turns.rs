@@ -1415,7 +1415,7 @@ fn plan_without_largest(
     thread: &mut ThreadRow,
     turn: Turn,
 ) -> Result<Option<Step>, Error> {
-    let Some(frame) = largest_unseen(ctx, thread, turn.asked.wire)? else {
+    let Some(largest) = largest_unseen(ctx, thread, turn.asked.wire)? else {
         let text = format!(
             "the conversation does not fit {}'s context window, even summarized and with everything new left out: start a new conversation or choose a model with a larger context window",
             turn.model
@@ -1425,12 +1425,24 @@ fn plan_without_largest(
         thread.compact_before = None;
         return Ok(None);
     };
-    WITHHELD.insert(ctx, &(thread.id, frame.seq));
-    let what = named(&frame);
-    let text = format!(
-        "{what} alone does not fit {}'s context window, so the model reads it in parts: use thread_search and thread_read to inspect the omitted content",
-        turn.model
-    );
+    let model = &turn.model;
+    let text = match &largest.pdf {
+        Some(pdf) => {
+            let why = format!("as it does not fit {model}'s context window");
+            pictures::leave_out(ctx, thread.id, turn.asked.wire, pdf, &why)?;
+            format!(
+                "the PDF {} does not fit {model}'s context window, so the model is told so in its place: send a shorter PDF or choose a model with a larger context window",
+                pdf.name
+            )
+        }
+        None => {
+            WITHHELD.insert(ctx, &(thread.id, largest.frame.seq));
+            let what = named(&largest.frame);
+            format!(
+                "{what} alone does not fit {model}'s context window, so the model reads it in parts: use thread_search and thread_read to inspect the omitted content"
+            )
+        }
+    };
     append(ctx, thread, Body::Notice { text })?;
     plan_turn(ctx, thread, turn)
 }
@@ -1457,14 +1469,25 @@ fn named(frame: &Frame) -> String {
     }
 }
 
-fn largest_unseen(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Option<Frame>, Error> {
+struct Outsized {
+    frame: Frame,
+    pdf: Option<pictures::Pdf>,
+}
+
+// an image is scaled before it is shown, so only a PDF counts beside a frame's words
+fn largest_unseen(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    wire: Wire,
+) -> Result<Option<Outsized>, Error> {
     let unseen = tail(ctx, thread)?.into_iter().filter(|frame| {
         let new = frame.seq > thread.seen;
         let input = frame.body.role() == Some(Role::User);
         let kept = !WITHHELD.has(ctx, &(thread.id, frame.seq));
         new && input && shrinks(&frame.body) && kept
     });
-    let sized = unseen.map(|frame| {
+    let mut sized = Vec::new();
+    for frame in unseen {
         let one = std::slice::from_ref(&frame);
         let none = (&Looks::new(), &Foreign::new());
         let message = wire::message(wire, Role::User, one, none, &Lanes::new(), true, false);
@@ -1472,9 +1495,14 @@ fn largest_unseen(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Optio
             Body::Read { len, .. } => *len,
             _ => 0,
         };
-        (message.len() as u64 + read, frame)
-    });
-    Ok(sized.max_by_key(|(size, _)| *size).map(|(_, frame)| frame))
+        let words = message.len() as u64 + read;
+        let pdf = pictures::largest_pdf(ctx, thread.id, frame.seq, wire)?;
+        let pdf = pdf.filter(|pdf| pdf.size > words);
+        let size = pdf.as_ref().map_or(words, |pdf| pdf.size);
+        sized.push((size, Outsized { frame, pdf }));
+    }
+    let largest = sized.into_iter().max_by_key(|(size, _)| *size);
+    Ok(largest.map(|(_, largest)| largest))
 }
 
 fn crowded(context: Context, window: Option<u64>, max_tokens: u32, threshold: Option<u64>) -> bool {
@@ -1812,12 +1840,23 @@ fn turned(
             calls
         }
         Ending::Pictures(text) => {
-            if crate::model_change::failed(ctx, id, text.clone())? {
+            let reply = dispatched(ctx, id, partial)?;
+            let called = reply.is_some();
+            let calls = match reply {
+                Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
+                None => Vec::new(),
+            };
+            let changing = crate::model_change::failed(ctx, id, text.clone())?;
+            let hidden = !changing && unpictured(ctx, &mut thread, &text)?;
+            if changing {
                 append(ctx, &mut thread, Body::Notice { text })?;
-            } else if !unpictured(ctx, &mut thread, &text)? {
-                again = failed(ctx, &mut thread, Failure::last(text))?;
+            } else if !hidden {
+                match called {
+                    true => append(ctx, &mut thread, Body::Notice { text })?,
+                    false => again = failed(ctx, &mut thread, Failure::last(text))?,
+                };
             }
-            Vec::new()
+            calls
         }
         Ending::TooLarge(text) => {
             if crate::model_change::failed(ctx, id, text.clone())? {

@@ -69,7 +69,8 @@ sides to it.
   eligibility to the service), and a `cache_key` the conversation's calls share
   (harness sends its conversation's number; the Codex surface sends it as the body's
   `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
-  the Codex CLI does). A user message holds text, images and tool results;
+  the Codex CLI does). A user message holds text, images and tool results; an image whose media
+  is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document;
   an assistant message holds `Block`s and the
   `Lane` that wrote it: provider, model, and the egress service and account that answered.
 - `Model`: the provider, the context window, and the picture limits where the provider states them.
@@ -86,7 +87,9 @@ sides to it.
 - `Failure`: a `Class` (dropped, provider, overloaded, wire, overflow, pictures, limited), the
   words, for a limited or busy account the reset it waits for (seconds since the epoch), and for a
   limited one the limit its provider said was hit (`limit`, null where it named none). harness
-  waits on that reset; it reads no provider header for it.
+  waits on that reset; it reads no provider header for it. A refusal that names a PDF
+  (`blames_a_pdf`), whole or as the reply streams, is `pictures`, as one that names an image is, so
+  harness asks again with words in its place.
 
 The optional `Request.compaction_instruction` sets Anthropic native `compaction.instructions`
 on summary requests and replaces the appended Codex instruction on

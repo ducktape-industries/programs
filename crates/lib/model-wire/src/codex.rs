@@ -153,7 +153,13 @@ fn data_url(media: &str, data: &str) -> String {
 }
 
 fn input_image(media: &str, data: &str) -> Value {
-    json!({ "type": "input_image", "image_url": data_url(media, data) })
+    let url = data_url(media, data);
+    match media {
+        crate::PDF => {
+            json!({ "type": "input_file", "filename": "document.pdf", "file_data": url })
+        }
+        _ => json!({ "type": "input_image", "image_url": url }),
+    }
 }
 
 fn media_of(format: &str) -> String {
@@ -679,7 +685,11 @@ fn failed(error: &Value) -> Failure {
         .unwrap_or("error");
     let message = error["message"].as_str().unwrap_or_default();
     let words = format!("the model's reply failed as it streamed, {code}: {message}");
-    Failure::new(class_of(code), words)
+    let class = match class_of(code) {
+        Class::Provider if crate::blames_a_pdf(message) => Class::Pictures,
+        class => class,
+    };
+    Failure::new(class, words)
 }
 
 struct Period {
@@ -802,6 +812,7 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
     let class = match (status, code) {
         (_, Some(code)) if class_of(code) != Class::Provider => class_of(code),
         (413, _) => Class::Pictures,
+        (400, _) if said.is_some_and(crate::blames_a_pdf) => Class::Pictures,
         (429, _) => Class::Limited,
         (500.., _) => Class::Overloaded,
         _ => Class::Provider,

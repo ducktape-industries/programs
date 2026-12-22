@@ -1167,6 +1167,7 @@ pub enum Flow {
     Overflowed,
     Broken { reason: String },
     Failed { text: String },
+    Pictures { text: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

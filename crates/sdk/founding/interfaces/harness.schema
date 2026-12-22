@@ -2863,6 +2863,11 @@
               4,
               "Failed",
               "Flow__Failed"
+            ],
+            [
+              5,
+              "Pictures",
+              "Flow__Pictures"
             ]
           ]
         }
@@ -2919,6 +2924,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Flow__Pictures",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],

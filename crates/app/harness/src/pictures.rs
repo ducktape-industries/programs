@@ -152,6 +152,10 @@ impl Format {
     }
 }
 
+pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"%PDF-")
+}
+
 pub(crate) fn format(bytes: &[u8]) -> Option<Format> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Some(Format::Png);
@@ -527,19 +531,81 @@ fn keep_seen(
         }
         Seen::Words(text) => text,
     };
+    keep_words(ctx, key, wire, at.index, text)
+}
+
+fn keep_words(
+    ctx: &ExecCtx,
+    key: (u64, u64),
+    wire: Wire,
+    index: u64,
+    text: String,
+) -> Result<(), Error> {
     let mut words: Vec<PictureWords> = PICTURE_WORDS
         .get(ctx, &key)?
         .unwrap_or_default()
         .into_iter()
-        .filter(|kept| kept.wire == wire && kept.index != at.index)
+        .filter(|kept| kept.wire == wire && kept.index != index)
         .collect();
-    words.push(PictureWords {
-        wire,
-        index: at.index,
-        text,
-    });
+    words.push(PictureWords { wire, index, text });
     PICTURE_WORDS.put(ctx, &key, &words);
     Ok(())
+}
+
+pub(crate) struct Pdf {
+    pub name: String,
+    pub size: u64,
+    label: String,
+    seq: u64,
+    index: u64,
+}
+
+// the largest PDF frame `seq` shows the model on `wire`, sized as the request carries it
+pub(crate) fn largest_pdf(
+    ctx: &ExecCtx,
+    thread: u64,
+    seq: u64,
+    wire: Wire,
+) -> Result<Option<Pdf>, Error> {
+    let key = (thread, seq);
+    let pictures = PICTURES.get(ctx, &key)?.unwrap_or_default();
+    let parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
+    let shown = parts
+        .into_iter()
+        .filter(|part| part.wire == wire && part.media == model_wire::PDF);
+    let pdfs = shown.filter_map(|part| {
+        let at = usize::try_from(part.index).ok()?;
+        let picture = pictures.get(at)?;
+        let held = ctx.blob_get(part.part)?;
+        Some(Pdf {
+            name: picture.name.clone(),
+            size: held.body.len() as u64,
+            label: picture.label(),
+            seq,
+            index: part.index,
+        })
+    });
+    Ok(pdfs.max_by_key(|pdf| pdf.size))
+}
+
+// the PDF is words saying `why` from now on, and its frame stays
+pub(crate) fn leave_out(
+    ctx: &ExecCtx,
+    thread: u64,
+    wire: Wire,
+    pdf: &Pdf,
+    why: &str,
+) -> Result<(), Error> {
+    let key = (thread, pdf.seq);
+    let mut parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
+    parts.retain(|part| part.wire != wire || part.index != pdf.index);
+    ctx.blob_release_lines(part_line(thread, pdf.seq, pdf.index, wire));
+    match parts.is_empty() {
+        true => PICTURE_PARTS.remove(ctx, &key),
+        false => PICTURE_PARTS.put(ctx, &key, &parts),
+    }
+    let text = format!("{}: not shown, {why}", pdf.label);
+    keep_words(ctx, key, wire, pdf.index, text)
 }
 
 // what `Look` answers: what the model on `wire` is shown of one picture a conversation keeps
@@ -704,13 +770,24 @@ fn look(
             "{label}: not shown, as the model refused a request with it: {why}"
         ));
     }
-    match image(ctx, thread, wire, picture) {
+    let (bytes, size, read_at_head) = match source(ctx, thread, wire, picture) {
+        Ok(read) => read,
+        Err(why) => return Seen::Words(format!("{label}: not shown, {why}")),
+    };
+    let read = match read_at_head {
+        true => ", read at the head as that snapshot is pruned",
+        false => "",
+    };
+    if is_pdf(&bytes) {
+        return Seen::Image {
+            label: format!("{label}: {}, {}{read}", model_wire::PDF, amount(size)),
+            media: model_wire::PDF.to_owned(),
+            data: base64::engine::general_purpose::STANDARD.encode(&bytes),
+        };
+    }
+    match image(wire, bytes, size) {
         Ok(image) => {
             let (width, height) = image.side;
-            let read = match image.read_at_head {
-                true => ", read at the head as that snapshot is pruned",
-                false => "",
-            };
             let file_media = image.format.media();
             let file = format!(
                 "{file_media}, {}, {width}×{height} px{read}",
@@ -747,7 +824,6 @@ struct Image {
     format: Format,
     size: u64,
     side: (u32, u32),
-    read_at_head: bool,
     shown: Shown,
 }
 
@@ -760,17 +836,25 @@ enum Shown {
     },
 }
 
-fn image(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Result<Image, String> {
-    let limits = decoding_limits(wire);
-    let (bytes, size, read_at_head) = match &picture.source {
-        PictureSource::File { path, snapshot } => file(ctx, thread, path, snapshot, &limits)?,
-        PictureSource::Blob { .. } => {
-            return Err("it was taken before screenshots were sealed".into());
+fn source(
+    ctx: &QueryCtx,
+    thread: u64,
+    wire: Wire,
+    picture: &Picture,
+) -> Result<(Vec<u8>, u64, bool), String> {
+    match &picture.source {
+        PictureSource::File { path, snapshot } => {
+            file(ctx, thread, path, snapshot, &decoding_limits(wire))
         }
+        PictureSource::Blob { .. } => Err("it was taken before screenshots were sealed".into()),
         PictureSource::Sealed { .. } => {
-            return Err("it is sealed to the model nodes, which open it themselves".into());
+            Err("it is sealed to the model nodes, which open it themselves".into())
         }
-    };
+    }
+}
+
+fn image(wire: Wire, bytes: Vec<u8>, size: u64) -> Result<Image, String> {
+    let limits = decoding_limits(wire);
     let format = format(&bytes).ok_or("it is not a png, jpeg, gif or webp image")?;
     if let Some((width, height)) = dimensions(&bytes, format) {
         wire::image_side(wire, width, height)?;
@@ -795,7 +879,6 @@ fn image(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Result<I
         format,
         size,
         side,
-        read_at_head,
         shown,
     })
 }

@@ -455,3 +455,14 @@ pub fn sse(event: &Event) -> String {
     let data = serde_json::to_string(event).expect("an event is JSON");
     format!("data: {data}\n\n")
 }
+
+/// The media type an image block carries when it holds a PDF, sent as each provider's document.
+pub const PDF: &str = "application/pdf";
+
+/// Whether a provider's refusal names the PDF of the request it refused.
+pub fn blames_a_pdf(said: &str) -> bool {
+    let said = said.to_lowercase();
+    ["pdf", "input_file", "document has no pages"]
+        .iter()
+        .any(|words| said.contains(words))
+}

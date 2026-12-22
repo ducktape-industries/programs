@@ -204,6 +204,10 @@ founder must have such a way on. With an account it waits until a
 pooled provider answers, lists its models through harness (`ListModels`, `ProviderModels`),
 orders them by model-wire's naming (each family's latest release first) and asks the founder to
 `Choose` the team's model, the first one chosen. A client holds no fact of any provider.
+It then asks, as one more `Choose`, whether the team gets a folder on the founder's node
+(`procedure/folder.rs`), unless workspace is not founded, already runs there or needs a grant that
+computer lacks. A yes places workspace once the team has its accounts, rules its halo terms to
+those accounts and writes each member's tools over it.
 The procedure checks the bundle level and asks for the founder key before `Create`. It never
 supplies an address. The validator publishes its own registration; the separate founder halo
 is an outgoing crosspond relay. `Opened` carries the names on either side of genesis,

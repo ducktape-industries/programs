@@ -855,7 +855,10 @@ pub(crate) async fn recover(
 }
 
 pub(crate) fn streamed(partial: &Partial) -> bool {
-    matches!(partial.flow, Flow::Ended | Flow::Overflowed)
+    matches!(
+        partial.flow,
+        Flow::Ended | Flow::Overflowed | Flow::Pictures { .. }
+    )
 }
 
 fn configured_now(ctx: &QueryCtx, row: &ThreadRow) -> Result<BlobId, Error> {

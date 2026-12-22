@@ -241,7 +241,11 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
 fn seen(look: &Look) -> Vec<Value> {
     match look {
         Look::Image { label, media, part } => {
-            let picture = json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": crate::reading::placeholder(part) } });
+            let kind = match media.as_str() {
+                model_wire::PDF => "document",
+                _ => "image",
+            };
+            let picture = json!({ "type": kind, "source": { "type": "base64", "media_type": media, "data": crate::reading::placeholder(part) } });
             text_block(label).into_iter().chain([picture]).collect()
         }
         Look::Sealed { label, .. } => {
@@ -682,9 +686,9 @@ fn overflowed(response: &Response) -> bool {
 fn refused_pictures(response: &Response) -> bool {
     let value: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
     let invalid = value["error"]["type"] == "invalid_request_error";
-    let image = value["error"]["message"]
-        .as_str()
-        .is_some_and(|message| message.to_lowercase().contains("image"));
+    let image = value["error"]["message"].as_str().is_some_and(|message| {
+        message.to_lowercase().contains("image") || model_wire::blames_a_pdf(message)
+    });
     response.status == 400 && invalid && image
 }
 

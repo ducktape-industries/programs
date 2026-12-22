@@ -790,6 +790,7 @@ fn class_of(status: Option<&str>, message: &str) -> Option<Class> {
         "RESOURCE_EXHAUSTED" => Some(Class::Limited),
         "UNAVAILABLE" | "INTERNAL" | "DEADLINE_EXCEEDED" => Some(Class::Overloaded),
         "INVALID_ARGUMENT" if overflows => Some(Class::Overflow),
+        "INVALID_ARGUMENT" if crate::blames_a_pdf(message) => Some(Class::Pictures),
         _ => None,
     }
 }
