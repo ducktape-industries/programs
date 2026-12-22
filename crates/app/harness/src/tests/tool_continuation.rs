@@ -73,7 +73,7 @@ fn texts(chain: &MockChain) -> Vec<String> {
 }
 
 #[test]
-fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
+fn sync_waits_for_every_result_without_serializing_calls() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     served(chain);
@@ -90,7 +90,6 @@ fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
     );
     assert_waiting(chain, thread, 2);
     assert!(assigned(chain, RELAY).is_empty());
-    world.mention("steer", "keep this correction");
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
@@ -110,15 +109,59 @@ fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
     );
     chain.at(7, 0);
     let messages = sent(chain);
-    for wanted in ["finished", "keep this correction"] {
-        assert!(messages.contains(wanted), "{messages}");
-    }
+    assert!(messages.contains("finished"), "{messages}");
     let (text, failed) = result_of(chain, thread, "slow");
     assert_eq!(
         in_place(chain, "slow"),
         json!({"type":"tool_result","tool_use_id":"slow","is_error":failed,"content":text})
     );
     assert_eq!(in_place(chain, "fast")["is_error"], json!(false));
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
+#[test]
+fn sync_asks_at_once_for_a_message_that_gives_the_turn_and_still_waits_for_its_calls() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    served(chain);
+    configure(chain, ToolContinuation::Sync);
+    let thread = world.opened("m1", "use both", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([
+            tool_use("slow", "network_call", pods_get("/v1/pods")),
+            tool_use("fast", "files_list", json!({"path":"/shared"}))
+        ]),
+        "tool_use",
+    );
+    assert_waiting(chain, thread, 2);
+    world.mention("m2", "answer me first");
+    chain.at(4, 0);
+    let asked = sent(chain);
+    assert!(asked.contains("answer me first"), "{asked}");
+    assert_eq!(in_place(chain, "slow")["content"], json!(Body::RECEIPT));
+    assert_eq!(in_place(chain, "fast")["content"], json!(Body::RECEIPT));
+    assert_eq!(thread_row(chain, thread).open_calls, 2);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "On it." }]),
+        "end_turn",
+    );
+    assert_waiting(chain, thread, 2);
+    let_call_run(chain, "fast");
+    let_call_run(chain, "slow");
+    assert_waiting(chain, thread, 1);
+    let [request]: [RequestRow; 1] = assigned(chain, "pods").try_into().unwrap();
+    chain.at(5, 0);
+    answer(
+        chain,
+        &request,
+        Answer::Output(response(200, json!({"pods":["finished"]}))),
+    );
+    chain.at(7, 0);
+    let messages = sent(chain);
+    assert!(messages.contains("finished"), "{messages}");
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
@@ -229,11 +272,12 @@ fn changing_continuation_refreshes_an_existing_kept_conversation() {
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("pending", "files_list", json!({"path":"/shared"}))]),
+        json!([
+            tool_use("refused", "not_a_tool", json!({})),
+            tool_use("pending", "files_list", json!({"path":"/shared"}))
+        ]),
         "tool_use",
     );
-    assert_waiting(chain, thread, 1);
-    world.mention("m2", "anything yet?");
     assert_waiting(chain, thread, 1);
     configure(chain, ToolContinuation::Async);
     chain
@@ -241,7 +285,6 @@ fn changing_continuation_refreshes_an_existing_kept_conversation() {
         .unwrap();
     let asked = sent(chain);
     assert!(asked.contains(Body::RECEIPT), "{asked}");
-    assert!(asked.contains("anything yet?"), "{asked}");
     assert_eq!(thread_row(chain, thread).open_calls, 1);
 }
 

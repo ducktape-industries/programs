@@ -1201,6 +1201,13 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     Ok(step)
 }
 
+fn owes_an_unread_message(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
+    let whole = FRAMES.prefix_of(&thread.id);
+    let unread = Range::new(FRAMES.key(&(thread.id, thread.seen + 1)), whole.end);
+    let frames = FRAMES.scan(ctx, unread)?;
+    Ok(frames.iter().any(|(_, frame)| frame.body.owes_an_answer()))
+}
+
 fn plan(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -1211,7 +1218,8 @@ fn plan(
         crate::model_change::configured(ctx, thread, agent)?;
     let awaiting_tools = tool_continuation == crate::config::ToolContinuation::Sync
         && thread.open_calls > 0
-        && crate::calls::waited_open(ctx, thread.id)?;
+        && crate::calls::waited_open(ctx, thread.id)?
+        && !owes_an_unread_message(ctx, thread)?;
     if awaiting_tools {
         return Ok(None);
     }

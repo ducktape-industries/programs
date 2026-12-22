@@ -787,7 +787,9 @@ or a cursor that cannot fit yields a short refusal without advancing. These boun
 belong to the search tool, not to the underlying chat query. By default (`tool_continuation = "async"`), harness asks the model again as soon as a
 result, a refusal or a message arrives, while other calls may still be outstanding;
 with `tool_continuation = "sync"` it waits for every outstanding call to finish, fail or
-be refused before another model request. A call whose result is in before the next model
+be refused before another model request, unless a message that gives the agent the turn (one it
+owes an answer) is unread: that one is asked at once, and the calls still open go on being waited
+for after it. A call whose result is in before the next model
 request is answered in place by that result, with no acknowledgement; a call still open is
 acknowledged and its result follows as a separate input. The acknowledgement only pairs the
 call in the transcript: in neither mode does it ask the model by itself. A result tool's schema offers
@@ -800,8 +802,8 @@ and says nothing more unless it fails; its failure arrives as an input. A nil to
 answer is input like any result, so a turn of nil tools alone asks the model again at once,
 unless the turn posts: a post hands the turn on, so a turn that holds one ends there (it records
 as settled) and the model is asked again only when a result, a failure or a message arrives, as
-the post tool's description and its answer say. Input arriving during tool work never
-bypasses that wait. Recovery records real terminal outcomes before releasing it; a
+the post tool's description and its answer say. A result, a notice or a harness line arriving
+during tool work never bypasses that wait; only a message the agent owes an answer does. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
 held and follows the results; behind a turn the model paused (`pause_turn`, mid server
 tool), it waits until the continuation is answered, as the continuation goes on from the
@@ -1124,8 +1126,10 @@ beside it.
   long calls run (orthory, relayed in pond@5 154). Start the long call (a build, a wait), stay
   free for messages and other work, and take its answer when it arrives, or end the turn.
   `sync` waits until every outstanding tool call has a terminal result, except calls made with
-  `detach: true` and nil tools, so the model sees no result until the slowest call ends; it
-  suits an agent whose work is one tight loop of calls, like a builder writing code. In both, a
+  `detach: true` and nil tools, so the model sees no result until the slowest call ends, but a
+  message that gives the agent the turn never waits for them: harness asks the model at once with
+  it, a call still open reading as above. It suits an agent whose work is one tight loop of calls,
+  like a builder writing code. In both, a
   result call's acknowledgement alone never asks the model, a turn made only of nil calls (none
   of them a `post`) is asked again with their fixed answers, and tools still run concurrently.
 - `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model

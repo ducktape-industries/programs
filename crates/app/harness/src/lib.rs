@@ -978,6 +978,15 @@ impl Body {
         }
     }
 
+    pub fn owes_an_answer(&self) -> bool {
+        match self {
+            Body::Heard { items } => items
+                .iter()
+                .any(|item| matches!(item.via, Via::Owed { .. })),
+            _ => false,
+        }
+    }
+
     pub fn text(&self) -> String {
         match self {
             #[allow(deprecated)]

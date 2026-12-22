@@ -548,9 +548,9 @@ pub(crate) fn manual(
          call again to fetch it. Under the default tool_continuation = \"async\" you are asked \
          again as soon as any result or message arrives, so start a long call (a build, a \
          wait), stay free for messages and other work meanwhile, and take its answer when it \
-         comes, or end the turn. With \"sync\" in your settings you are asked again only once \
-         every call you wait on is answered (detach: true leaves a call out), which suits one \
-         tight loop of calls, like writing code.\n\
+         comes, or end the turn. With \"sync\" in your settings you are asked again once \
+         every call you wait on is answered (detach: true leaves a call out) or a message that \
+         gives you the turn arrives, which suits one tight loop of calls, like writing code.\n\
          - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
          it); reply_to puts the post in a thread. {links}\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
