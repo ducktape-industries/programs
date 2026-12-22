@@ -163,7 +163,7 @@ pub struct Ended {
     "A one-shot alarm, so an account is told when something happens instead of checking again and again. Use it to wait for a block, a branch or change to move, a check on a commit to end, a file to change, a program to be upgraded or a chat place to clear; the account hears it through attribution, and an agent's own conversation waits through harness's wait instead. Wakes an account once on one event: a block's height, a forge ref moving, a forge change moving, being reviewed, closing or merging, a check on a forge commit ending, a files path changing, a program's code changing, or a chat place clearing of everyone else's hold and draft. When it happens the account is told through attribution, as a Result on the object wake/<id>, which ChangesTo reads back."
 )]
 pub enum Op {
-    #[tool_op(description = "Arm a wake for your account on a height, a forge change or ref, a files path, a change settling as until says, a check on a forge commit ending (in one context, or in any when context is null; refused once every check it names has ended), a program's next scheduled code change (refused while none is scheduled), or a chat place (a channel's foot, or a thread by its root's seq) holding no one else's hold or draft, not counting those whose holder waits there too (at once when it already is). A chat message is refused: attribution already tells you each message for you. A pod is refused: wait with the pods service's own wait stream. Returns the wake's id.", returns = u64, example = crate::examples::wake_on)]
+    #[tool_op(description = "Arm a wake for your account on a height, a forge change or ref, a files path, a change settling as until says (a change out of its merge line whose leaving your account was not told of yet ends either change wake at once), a check on a forge commit ending (in one context, or in any when context is null; refused once every check it names has ended), a program's next scheduled code change (refused while none is scheduled), or a chat place (a channel's foot, or a thread by its root's seq) holding no one else's hold or draft, not counting those whose holder waits there too (at once when it already is). A chat message is refused: attribution already tells you each message for you. A pod is refused: wait with the pods service's own wait stream. Returns the wake's id.", returns = u64, example = crate::examples::wake_on)]
     WakeOn { event: WaitFor },
     #[tool_op(description = "Cancel an open wake. Its account only.", example = crate::examples::cancel)]
     Cancel { id: u64 },
@@ -189,6 +189,8 @@ pub enum Op {
         description = "From conversations only: a hold or a draft ended in a place, for the wakes waiting for a chat room's place to clear."
     )]
     Placed(conversations::PlaceEvent),
+    #[tool_op(description = "Arm a wake as WakeOn does, for one of the listeners behind your account, such as one conversation of an agent, named by a number of your own. The account is told as ever; what a wake ends on at once because its listener was not told of it yet is judged for that listener alone. Returns the wake's id.", returns = u64, example = crate::examples::wake_listener)]
+    WakeListener { listener: u64, event: WaitFor },
 }
 
 #[derive(
@@ -259,6 +261,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Filed(_) => ("Hear a files commit".to_owned(), Vec::new()),
         Op::Fan { firing } => (format!("End the next wake up to {}", firing.hi), Vec::new()),
         Op::Placed(_) => ("Hear a place's hold or draft end".to_owned(), Vec::new()),
+        Op::WakeListener { listener, event } => (
+            format!("Wake on {}", rules::what(event)),
+            vec![field("listener", Value::count(*listener))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -268,7 +274,16 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "WakeOn", "Cancel", "Due", "PodWait", "PodEvent", "Forged", "Filed", "Fan", "Placed"
+            "WakeOn",
+            "Cancel",
+            "Due",
+            "PodWait",
+            "PodEvent",
+            "Forged",
+            "Filed",
+            "Fan",
+            "Placed",
+            "WakeListener"
         ]
     );
 }

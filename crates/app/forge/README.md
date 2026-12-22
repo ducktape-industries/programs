@@ -395,6 +395,12 @@ and tells `Left { repo, n, into, reason }` (after `Closed` or `Merged` when the 
 the next change is staged. A target that moves while
 a change is staged has its squash built again on the new head, and the old commit never lands.
 `MergeLine { repo, into, page }` reads the staged squash and the waiting changes, front first.
+`MergeAsk` answers once the line's front was staged, in its own frame: `OpReply::Change` while the
+change is in its line, `Merged` when it landed at once (no status is required), `Left` with the
+reason when it is out already (its squash conflicts, say). `MergeLeft { repo, n }` answers why, from
+which target's line and at what height an open change last left, until it is asked again or its
+source moves: a reader that came after `Left` was told reads it there, as wake does when a wake is
+armed.
 One change per target is staged at a time, and nothing times a staged change out.
 
 An author opens with `reviewers` naming who should review; Forge sends those

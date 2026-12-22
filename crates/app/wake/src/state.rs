@@ -22,6 +22,12 @@ pub struct FileWatch {
     pub node: Option<files::Node>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct LeftTold {
+    pub height: u64,
+    pub how: String,
+}
+
 pub const WAKES: Map<u64, WakeRow> = Map::new("wake/");
 pub const BY_ACCOUNT: Set<(AccountNumber, u64)> = Set::new("account/");
 pub const LAST: Item<u64> = Item::new("last");
@@ -31,6 +37,9 @@ pub const PODS: Map<u64, PodWatch> = Map::new("pod/");
 pub const REF_WAKES: Set<((String, String), u64)> = Set::new("ref/");
 pub const WAKE_REFS: Map<u64, (String, String)> = Map::new("wake-ref/");
 pub const CHANGE_WAKES: Set<((String, u64), u64)> = Set::new("change/");
+pub const LISTENERS: Map<u64, u64> = Map::new("listener/");
+pub type LeftKey = (AccountNumber, Option<u64>, String, u64);
+pub const LEFT_TOLD: Map<LeftKey, LeftTold> = Map::new("left-told/");
 pub const FORGE_COUNT: Item<u64> = Item::new("forge-count");
 pub const FILE_WAKES: Map<u64, FileWatch> = Map::new("file/");
 pub const PATH_WAKES: Set<(String, u64)> = Set::new("path/");

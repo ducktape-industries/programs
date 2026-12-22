@@ -1,7 +1,7 @@
 mod common;
 use common::story::*;
 use common::*;
-use forge::{CheckState, MergeWaiting, Principal, StagedMerge, Watched};
+use forge::{CheckState, MergeLeft, MergeWaiting, OpReply, Principal, StagedMerge, Watched};
 use gitcore::{Hash, Oid};
 
 const MERGE: &str = "merge";
@@ -65,6 +65,21 @@ fn line(rig: &Rig) -> (Option<StagedMerge>, Vec<MergeWaiting>) {
 
 fn staged(rig: &Rig) -> StagedMerge {
     line(rig).0.expect("the front change is staged")
+}
+
+fn asked(rig: &mut Rig, n: u64, head: &str) -> OpReply {
+    abi::decode(&rig.execute(&ask(n, head)).unwrap()).unwrap()
+}
+
+fn last_left(rig: &Rig, n: u64) -> Option<MergeLeft> {
+    let query = Query::MergeLeft {
+        repo: REPO.into(),
+        n,
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::MergeLeft { left, .. } => left,
+        other => panic!("{other:?}"),
+    }
 }
 
 fn report(rig: &mut Rig, commit: &str, state: CheckState) {
@@ -171,6 +186,69 @@ fn a_repository_requiring_no_status_lands_on_the_ask() {
     assert_eq!(main_head(&rig), Some(commit.clone()));
     assert_eq!(merged(&rig), vec![(1, commit)]);
     assert_eq!(line(&rig), (None, Vec::new()));
+}
+
+#[test]
+fn an_ask_whose_squash_conflicts_answers_left_and_the_reason_stands_until_the_source_moves() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut story = Story::pushed(&mut rig);
+    rig.execute(&Op::ChangeOpen {
+        repo: REPO.into(),
+        from: reference("conflict"),
+        into: MAIN.to_vec(),
+        title: "Conflict".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    })
+    .unwrap();
+    rig.execute(&story.open("Line")).unwrap();
+    let landed = asked(&mut rig, 1, &story.conflict);
+    assert!(
+        matches!(
+            landed,
+            OpReply::Merged {
+                change: Some(1),
+                ..
+            }
+        ),
+        "{landed:?}"
+    );
+    let answer = asked(&mut rig, 2, &story.feature);
+    let OpReply::Left {
+        height,
+        n: 2,
+        reason,
+    } = answer
+    else {
+        panic!("{answer:?}")
+    };
+    assert!(reason.contains("could not be built"), "{reason}");
+    let stands = MergeLeft {
+        into: MAIN.to_vec(),
+        reason,
+        height,
+    };
+    assert_eq!(last_left(&rig, 2), Some(stands));
+    story.push_follow_up(&mut rig, "later.txt", b"later\n");
+    assert_eq!(last_left(&rig, 2), None);
+}
+
+#[test]
+fn an_ask_that_waits_answers_change_and_forgets_how_the_last_one_left() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    let first = asked(&mut rig, 1, &story.feature);
+    assert!(matches!(first, OpReply::Change { n: 1, .. }), "{first:?}");
+    let commit = staged(&rig).commit;
+    report(&mut rig, &commit, CheckState::Failed);
+    let left = last_left(&rig, 1).expect("it left its line");
+    assert!(left.reason.starts_with("merge failed"), "{}", left.reason);
+    report(&mut rig, &commit, CheckState::Pending);
+    let again = asked(&mut rig, 1, &story.feature);
+    assert!(matches!(again, OpReply::Change { n: 1, .. }), "{again:?}");
+    assert_eq!(last_left(&rig, 1), None);
 }
 
 #[test]

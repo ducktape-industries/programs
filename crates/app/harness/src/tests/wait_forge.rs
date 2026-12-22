@@ -1,5 +1,6 @@
 //! Waits on forge with forge seated: a ref that moves, a change whose source moves, that closes
-//! or merges, each wake their conversation once; a change already ended is refused saying so.
+//! or merges, each wake their conversation once; a change already ended is refused saying so, and
+//! one already out of its merge line wakes at once.
 use super::forge_tools::{answered, head, refusal, seeded, turn, world};
 use super::*;
 
@@ -225,4 +226,87 @@ fn a_wait_until_merged_hears_no_push_and_ends_when_the_change_merges() {
         "{told:?}"
     );
     assert_eq!(told.len(), 2, "each wait wakes once: {told:?}");
+}
+
+fn asked_and_left(world: &World, thread: u64) -> String {
+    let chain = &world.chain;
+    seeded(world, thread);
+    let readme = |branch: &str| {
+        json!({
+            "repo": "notes",
+            "branch": branch,
+            "files": [{ "path": "README.md", "content": format!("# Notes\n{branch} line\n") }],
+            "message": branch,
+        })
+    };
+    turn(chain, 7, &[("c1", "forge_commit", readme("dev"))]);
+    turn(chain, 9, &[("c2", "forge_commit", readme("main"))]);
+    let open = json!({ "repo": "notes", "from": "dev", "into": "main", "title": "dev's own" });
+    turn(chain, 11, &[("o1", "forge_change_open", open)]);
+    let source = head(chain, "notes", "dev");
+    let ask = json!({ "program": forge::PROGRAM, "op": { "merge_ask": {
+        "repo": "notes",
+        "n": 1,
+        "expected_from": source,
+    } } });
+    turn(chain, 13, &[("a1", "network_call", ask)]);
+    let answer = answered(chain, thread, "a1");
+    let reason = answer["returned"]["left"]["reason"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{answer}"));
+    assert!(reason.contains("could not be built"), "{reason}");
+    assert!(wakes(chain, thread).is_empty());
+    reason.to_owned()
+}
+
+fn until_either() -> Value {
+    json!({ "event": { "change": { "repo": "notes", "n": 1, "until": "either" } } })
+}
+
+#[test]
+fn a_wait_armed_after_the_change_left_its_merge_line_wakes_at_once_saying_why() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "merge dev", Some(WINDOW));
+    let reason = asked_and_left(&world, thread);
+    turn(chain, 15, &[("w1", "wait_for", until_either())]);
+    let wait = waited(chain, thread, "w1");
+    let [wake] = wakes(chain, thread).try_into().expect("one wake");
+    let words = format!(
+        "harness wait-over wait={wait}\nchange 1 in notes left its merge line into main without landing: {reason}"
+    );
+    assert_eq!(wake, words);
+
+    turn(chain, 17, &[("w2", "wait_for", until_either())]);
+    waited(chain, thread, "w2");
+    assert_eq!(
+        wakes(chain, thread).len(),
+        1,
+        "told once, the next one waits"
+    );
+}
+
+#[test]
+fn a_leaving_one_conversation_was_told_of_wakes_another_of_the_agent_that_waits_after_it() {
+    let world = world();
+    let chain = &world.chain;
+    let first = world.opened("m1", "merge dev", Some(WINDOW));
+    let reason = asked_and_left(&world, first);
+    turn(chain, 15, &[("w1", "wait_for", until_either())]);
+    assert_eq!(wakes(chain, first).len(), 1);
+    for (height, text) in [(17, "Waiting for it."), (18, "It left its line.")] {
+        chain.at(height, TIME_MS);
+        model_says(chain, json!([{ "type": "text", "text": text }]), "end_turn");
+    }
+    assert!(called(chain).is_empty(), "the first conversation is idle");
+
+    let second = super::woken::bound(&world);
+    turn(chain, 19, &[("w2", "wait_for", until_either())]);
+    let wait = waited(chain, second, "w2");
+    let [wake] = wakes(chain, second).try_into().expect("one wake");
+    let words = format!(
+        "harness wait-over wait={wait}\nchange 1 in notes left its merge line into main without landing: {reason}"
+    );
+    assert_eq!(wake, words);
+    assert_eq!(wakes(chain, first).len(), 1, "the first is told once");
 }

@@ -659,6 +659,11 @@
               8,
               "Placed",
               "Op__Placed"
+            ],
+            [
+              9,
+              "WakeListener",
+              "Op__WakeListener"
             ]
           ]
         }
@@ -766,6 +771,25 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WakeListener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listener",
+                "u64"
+              ],
+              [
+                "event",
+                "WaitFor"
               ]
             ]
           }
@@ -1190,6 +1214,10 @@
             "named_fields": [
               [
                 "WakeOn",
+                "u64"
+              ],
+              [
+                "WakeListener",
                 "u64"
               ]
             ]

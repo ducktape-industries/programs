@@ -14,8 +14,8 @@ use programs_contract::Entry;
 
 use crate::state::{
     BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FILE_COUNT, FILE_WAKES,
-    FIRED, FORGE_COUNT, FileWatch, LAST, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES,
-    SCHEDULED, STATUS_WAKES, TELLING, WAKE_REFS, WAKES,
+    FIRED, FORGE_COUNT, FileWatch, LAST, LEFT_TOLD, LISTENERS, LeftKey, LeftTold, PATH_WAKES, PODS,
+    PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES, TELLING, WAKE_REFS, WAKES,
 };
 use crate::{
     AccountNumber, Ended, Fired, Firing, KIND, Key, Op, PROGRAM, PageRequest, PageResponse, Until,
@@ -102,7 +102,7 @@ fn normalized(event: WaitFor) -> Result<WaitFor, Error> {
     })
 }
 
-pub(crate) async fn wake_on(ctx: &Ctx, event: WaitFor) -> Result<(), Error> {
+pub(crate) async fn wake_on(ctx: &Ctx, event: WaitFor, listener: Option<u64>) -> Result<(), Error> {
     let account = ctx.sender_account()?;
     if let WaitFor::Message { channel, .. } = &event {
         return Err(invalid(format!(
@@ -189,11 +189,60 @@ pub(crate) async fn wake_on(ctx: &Ctx, event: WaitFor) -> Result<(), Error> {
     };
     WAKES.put(ctx, &id, &row);
     BY_ACCOUNT.insert(ctx, &(account, id));
-    ctx.set_return_data(abi::encode(&id));
-    if let WaitFor::Clear { channel_id, thread } = row.event {
-        settle_place(ctx, channel_id, thread)?;
+    if let Some(listener) = listener {
+        LISTENERS.put(ctx, &id, &listener);
     }
+    ctx.set_return_data(abi::encode(&id));
+    match &row.event {
+        WaitFor::Clear { channel_id, thread } => settle_place(ctx, channel_id.clone(), *thread),
+        WaitFor::Change { repo, n } | WaitFor::Settled { repo, n, .. } => {
+            left_already(ctx, &row, repo, *n)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn left_already(ctx: &ExecCtx, row: &WakeRow, repo: &str, n: u64) -> Result<(), Error> {
+    let asked = forge::Query::MergeLeft {
+        repo: repo.to_owned(),
+        n,
+    };
+    let left = match ctx.query(forge::PROGRAM, &asked)? {
+        forge::Reply::MergeLeft { left, .. } => left,
+        other => return Err(unexpected_reply(forge::PROGRAM, "MergeLeft", &other)),
+    };
+    let Some(left) = left else {
+        return Ok(());
+    };
+    let how = left_words(&left.into, &left.reason);
+    let told = LEFT_TOLD.get(ctx, &left_key(ctx, row, repo, n)?)?;
+    let told_already = told.is_some_and(|told| told.height >= left.height && told.how == how);
+    if told_already {
+        return Ok(());
+    }
+    let what = format!("change {n} in {repo} {how}");
+    left_told(ctx, row, repo, n, how)?;
+    end(ctx, row.id, what)
+}
+
+fn left_key(ctx: &QueryCtx, row: &WakeRow, repo: &str, n: u64) -> Result<LeftKey, Error> {
+    let listener = LISTENERS.get(ctx, &row.id)?;
+    Ok((row.account, listener, repo.to_owned(), n))
+}
+
+fn left_told(ctx: &ExecCtx, row: &WakeRow, repo: &str, n: u64, how: String) -> Result<(), Error> {
+    let told = LeftTold {
+        height: ctx.env().height,
+        how,
+    };
+    LEFT_TOLD.put(ctx, &left_key(ctx, row, repo, n)?, &told);
     Ok(())
+}
+
+fn left_words(into: &[u8], reason: &str) -> String {
+    let into = String::from_utf8_lossy(into);
+    let branch = into.strip_prefix("refs/heads/").unwrap_or(&into);
+    format!("left its merge line into {branch} without landing: {reason}")
 }
 
 async fn book(ctx: &Ctx, id: u64, height: u64) -> Result<(), Error> {
@@ -252,6 +301,7 @@ fn disarm(ctx: &ExecCtx, row: &WakeRow) -> Result<(), Error> {
         SCHEDULED.remove(ctx, &row.id);
     }
     PODS.remove(ctx, &row.id);
+    LISTENERS.remove(ctx, &row.id);
     PROGRAM_WAKES.remove(ctx, &row.id);
     if let Some(key) = WAKE_REFS.get(ctx, &row.id)? {
         REF_WAKES.remove(ctx, &(key, row.id));
@@ -603,9 +653,7 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
             into,
             reason,
         } => {
-            let into = String::from_utf8_lossy(&into).into_owned();
-            let branch = into.strip_prefix("refs/heads/").unwrap_or(&into);
-            let how = format!("left its merge line into {branch} without landing: {reason}");
+            let how = left_words(&into, &reason);
             let key = Key::Change {
                 repo: repo.clone(),
                 n,
@@ -1012,6 +1060,9 @@ fn fan(ctx: &ExecCtx, firing: Firing) -> Result<(), Error> {
     let heard = open(ctx, id)?.filter(|row| hears(row, &firing.fired));
     if let Some(row) = heard {
         let what = fired_words(ctx, &row, &firing.fired)?;
+        if let Fired::LeftQueue { repo, n, how } = &firing.fired {
+            left_told(ctx, &row, repo, *n, how.clone())?;
+        }
         end(ctx, id, what)?;
     }
     let mid = id + (firing.hi - id) / 2;

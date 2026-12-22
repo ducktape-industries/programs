@@ -864,15 +864,16 @@ the turn to an agent whose answer comes back to this conversation). `wait_list` 
 this conversation's open waits, or with `all` the agent's waits across conversations,
 ended ones included. Both views are oldest first, take `limit` (20 if omitted), and
 answer `next` to pass as `cursor` for the following page. For every event
-but a chat message harness arms it as a wake for the agent (wake's `WakeOn`, sent as the
-agent, and `Unwait` sends `Cancel`): a height, a pod's end, a forge change (its source
+but a chat message harness arms it as a wake for the conversation (wake's `WakeListener`, sent as
+the agent with the conversation as its listener, and `Unwait` sends `Cancel`): a height, a pod's end, a forge change (its source
 moving, a review filed on it, its close, its merge or its leaving a merge queue; `until`
-waits only for its close, merge or leaving a merge queue, never a push or a review) or
+waits only for its close, merge or leaving a merge queue, never a push or a review; a leaving
+before the wait that the conversation was not told of ends it at once) or
 ref, a check on a forge commit ending (`status`: the next status forge records on that commit that
 is not `Pending`, in one context or any; refused once every check it names has ended), or a files
 path. The wake's end, heard through attribution, ends the wait as a
 `WaitOver` notice (`harness wait-over wait=N`) in the conversation that armed it, even when it ends inside its own
-`WakeOn`; a wake the agent cancels itself drops the wait it backed. A chat message wait
+arming; a wake the agent cancels itself drops the wait it backed. A chat message wait
 stays harness's, a filter on what harness already hears from chat; the message that ends it
 reaches the conversation as its heard input, marked `wait=N`. harness watches
 nothing else for a wait itself: its own watchers' ops (`WaitDue`, `PodWait`, `PodEvent`,

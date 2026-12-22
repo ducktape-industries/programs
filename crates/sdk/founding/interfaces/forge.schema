@@ -2559,6 +2559,29 @@
       }
     ],
     [
+      "MergeLeft",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MergeWaiting",
       {
         "struct": {
@@ -3081,6 +3104,11 @@
               5,
               "Previewed",
               "OpReply__Previewed"
+            ],
+            [
+              6,
+              "Left",
+              "OpReply__Left"
             ]
           ]
         }
@@ -3099,6 +3127,29 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OpReply__Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "reason",
+                "String"
               ]
             ]
           }
@@ -4467,6 +4518,26 @@
       }
     ],
     [
+      "Option<MergeLeft>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "MergeLeft"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<MergedHeads>",
       {
         "enum": {
@@ -5783,6 +5854,11 @@
               57,
               "Link",
               "Query__Link"
+            ],
+            [
+              58,
+              "MergeLeft",
+              "Query__MergeLeft"
             ]
           ]
         }
@@ -6352,6 +6428,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MergeLeft",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
               ]
             ]
           }
@@ -7187,6 +7282,11 @@
               54,
               "Link",
               "Reply__Link"
+            ],
+            [
+              55,
+              "MergeLeft",
+              "Reply__MergeLeft"
             ]
           ]
         }
@@ -7706,6 +7806,25 @@
               [
                 "page",
                 "PageResponse<CommitInfo>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MergeLeft",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "left",
+                "Option<MergeLeft>"
               ]
             ]
           }

@@ -210,7 +210,7 @@ pub enum Op {
     } = 31,
     #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
     Tool(crate::tool::ToolOp) = 33,
-    #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells its watchers Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. A required status Failed, Errored or Superseded there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. Returns Change.", returns = OpReply, example = crate::examples::merge_ask)]
+    #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells its watchers Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. A required status Failed, Errored or Superseded there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. Returns what became of the ask once the line's front was staged: Change while change n is in its line, Merged when it landed at once, Left with the reason when it is out of the line already.", returns = OpReply, example = crate::examples::merge_ask)]
     MergeAsk {
         repo: String,
         n: u64,
@@ -765,6 +765,10 @@ pub enum Query {
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
     #[tool_query(description = "For conversations: the change a change link's tail, [repo, number] or [repo, change, number], names.", example = crate::examples::link)]
     Link { tail: Vec<String> },
+    #[reads(CHANGES, crate::tables::MERGE_LEFT)]
+    #[ask(Reply::MergeLeft { height: u64, left: Option<MergeLeft> })]
+    #[tool_query(description = "Why change n last left a merge line without landing, the target it was asked into and the height it left at, kept until it is asked again or its source moves; null otherwise.", example = crate::examples::merge_left)]
+    MergeLeft { repo: String, n: u64 },
 }
 
 impl Query {
@@ -832,6 +836,7 @@ impl Query {
             | Query::Collection { .. }
             | Query::Reaches { .. }
             | Query::Unreached
+            | Query::MergeLeft { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -888,6 +893,7 @@ impl Query {
             | Query::Collection { .. }
             | Query::Reaches { .. }
             | Query::Unreached
+            | Query::MergeLeft { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -1132,6 +1138,10 @@ pub enum Reply {
     },
     LinkStandings(::store::standings::Standings),
     Link(Option<conversations_contract::Linked>),
+    MergeLeft {
+        height: u64,
+        left: Option<MergeLeft>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1474,6 +1484,12 @@ pub enum OpReply {
         n: u64,
         oid: String,
     } = 5,
+    /// Change n went out of its merge line without landing, and why.
+    Left {
+        height: u64,
+        n: u64,
+        reason: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1600,6 +1616,14 @@ pub struct MergeWaiting {
     pub n: u64,
     pub source: String,
     pub by: Principal,
+}
+
+/// How a change last left a merge line without landing: the target, why and at what height.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MergeLeft {
+    pub into: Vec<u8>,
+    pub reason: String,
+    pub height: u64,
 }
 
 /// The squash forge built for a merge line's front change: its source, the target head it sits on.

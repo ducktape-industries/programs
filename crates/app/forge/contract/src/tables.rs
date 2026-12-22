@@ -1,7 +1,7 @@
 //! Every table forge keeps, declared once with the rows it holds: what a view follows and reads.
 use crate::{
-    Bounds, Change, CommitStatus, MergeWaiting, ObjectKind, Principal, Repo, Review, StagedMerge,
-    Unreached,
+    Bounds, Change, CommitStatus, MergeLeft, MergeWaiting, ObjectKind, Principal, Repo, Review,
+    StagedMerge, Unreached,
 };
 use crate::{CiCheck, CiForgeInput, CiNeed, CiOutputs, CiRun, CiTarget};
 use ::program::{BlobId, ProgramId};
@@ -77,6 +77,7 @@ pub const NAMED: Set<(u64, Vec<u8>)> = Set::new("unreached-named/");
 pub const NEWEST_NAMED: Item<u64> = Item::new("unreached-newest");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
+pub const MERGE_LEFT: Map<(String, u64), MergeLeft> = Map::new("merge-left/");
 pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-staged/");
 pub const MERGE_BY_COMMIT: Map<(String, String), Vec<u8>> = Map::new("merge-commit/");
 pub const MERGE_ASKS: Item<u64> = Item::new("merge-asks");

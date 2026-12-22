@@ -22,6 +22,7 @@ const POD: &str = "duckpond-7";
 const REPOS: Item<Vec<String>> = Item::new("repos");
 const CHANGES: Item<Vec<(String, u64, bool, forge::Revision)>> = Item::new("changes");
 const WATCHING: Item<Vec<u8>> = Item::new("watching");
+const LEFT: Item<forge::MergeLeft> = Item::new("left");
 type Reported = (String, String, forge::CommitStatus);
 const STATUSES: Item<Vec<Reported>> = Item::new("statuses");
 const RUNNING: Item<Vec<Entry>> = Item::new("running");
@@ -58,6 +59,14 @@ impl Program for ForgeStand {
                 CHANGES.put(ctx, &changes);
             }
             forge::Op::Watch { deliver } => WATCHING.put(ctx, &deliver),
+            forge::Op::MergeLeave { .. } => {
+                let left = forge::MergeLeft {
+                    into: b"refs/heads/main".to_vec(),
+                    reason: "it conflicts with main".into(),
+                    height: ctx.env().height,
+                };
+                LEFT.put(ctx, &left);
+            }
             forge::Op::Status {
                 repo,
                 commit,
@@ -131,6 +140,10 @@ impl Program for ForgeStand {
                     },
                 })
             }
+            forge::Query::MergeLeft { .. } => Ok(forge::Reply::MergeLeft {
+                height,
+                left: LEFT.get(ctx)?,
+            }),
             forge::Query::Statuses { repo, commit, .. } => {
                 let items = STATUSES
                     .get(ctx)?
@@ -1360,6 +1373,83 @@ fn a_change_leaving_its_merge_line_ends_its_change_and_settled_wakes_saying_why(
         [format!("Wake {either} is over: {words}.")]
     );
     assert_eq!(world.told(bo), [format!("Wake {moved} is over: {words}.")]);
+}
+
+#[test]
+fn a_change_out_of_its_merge_line_ends_a_wake_armed_after_at_once_and_once_for_each_listener() {
+    let mut world = world();
+    let create = forge::Op::Create {
+        repo: "notes".into(),
+        hash: HashKind::Sha1,
+    };
+    world.forge_op(&create);
+    let open = forge::Op::ChangeOpen {
+        repo: "notes".into(),
+        from: forge::Revision::Ref(b"refs/heads/dev".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "dev".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    };
+    world.forge_op(&open);
+    let leave = forge::Op::MergeLeave {
+        repo: "notes".into(),
+        n: 1,
+    };
+    world.forge_op(&leave);
+    world.after(1_000);
+    let settled = WaitFor::Settled {
+        repo: "notes".into(),
+        n: 1,
+        until: Until::Either,
+    };
+    let change = WaitFor::Change {
+        repo: "notes".into(),
+        n: 1,
+    };
+    let words =
+        "change 1 in notes left its merge line into main without landing: it conflicts with main";
+    let (ada, bo) = (world.ada, world.bo);
+    let late = world.wake_on(ADA, settled.clone()).unwrap();
+    assert_eq!(world.told(ada), [format!("Wake {late} is over: {words}.")]);
+    let theirs = world.wake_on(BO, change.clone()).unwrap();
+    assert_eq!(world.told(bo), [format!("Wake {theirs} is over: {words}.")]);
+
+    let next = world.wake_on(ADA, settled.clone()).unwrap();
+    assert_eq!(world.told(ada).len(), 1, "ada was told of that leaving");
+    world.after(1_000);
+    world.forge_op(&leave);
+    world.forged(forge::Watched::Left {
+        repo: "notes".into(),
+        n: 1,
+        into: b"refs/heads/main".to_vec(),
+        reason: "it conflicts with main".into(),
+    });
+    assert_eq!(
+        world.told(ada)[1..],
+        [format!("Wake {next} is over: {words}.")]
+    );
+    world.after(1_000);
+    let waiting = world.wake_on(ADA, settled).unwrap();
+    assert!(world.row(waiting).unwrap().ended.is_none());
+    assert_eq!(world.told(ada).len(), 2, "the wake it heard told ada of it");
+    let again = world.wake_on(BO, change.clone()).unwrap();
+    assert_eq!(
+        world.told(bo)[1..],
+        [format!("Wake {again} is over: {words}.")],
+        "bo waited on nothing when it left again"
+    );
+    let ended_at_once = |listener: u64| {
+        let op = Op::WakeListener {
+            listener,
+            event: change.clone(),
+        };
+        let id = abi::decode(&world.act(ADA, &op).unwrap()).unwrap();
+        world.row(id).unwrap().ended.is_some()
+    };
+    assert!(ended_at_once(7), "ada's listener 7 was not told of it");
+    assert!(ended_at_once(8), "nor was 8, though ada and 7 were");
+    assert!(!ended_at_once(7), "7 was told once");
 }
 
 #[test]

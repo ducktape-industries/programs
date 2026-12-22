@@ -255,6 +255,13 @@ impl Program for Forge {
                     page,
                 }
             }
+            Query::MergeLeft { repo, n } => {
+                crate::state::load_change(ctx, repo, *n)?;
+                Reply::MergeLeft {
+                    height,
+                    left: crate::line::last_left(ctx, repo, *n)?,
+                }
+            }
             Query::Check { id } => Reply::Check {
                 height,
                 check: crate::ci::check(ctx, *id)?,
@@ -329,6 +336,11 @@ impl Awaiting for Forge {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
             Op::Ask { check } => crate::ci::ask(&ctx, check).await,
+            Op::MergeAsk { ref repo, n, .. } => {
+                let repo = repo.clone();
+                ran(&ctx, op)?;
+                crate::line::entered(&ctx, &repo, n).await
+            }
             op => <Forge as Program>::execute(&ctx, op),
         }
     }
@@ -537,7 +549,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             repo,
             n,
             expected_from,
-        } => crate::line::ask(ctx, actor, &repo, n, &expected_from).map(Some),
+        } => crate::line::enter(ctx, actor, &repo, n, &expected_from).map(|()| None),
         Op::MergeLeave { repo, n } => crate::line::leave(ctx, &repo, n).map(Some),
         Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
         Op::Trigger { repo, commit } => crate::ci::trigger(ctx, &repo, &commit).map(|()| None),

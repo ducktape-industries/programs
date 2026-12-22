@@ -11,6 +11,16 @@ pub(crate) fn wake_on() -> Op {
     }
 }
 
+pub(crate) fn wake_listener() -> Op {
+    Op::WakeListener {
+        listener: 3,
+        event: WaitFor::Change {
+            repo: "programs".into(),
+            n: 12,
+        },
+    }
+}
+
 pub(crate) fn cancel() -> Op {
     Op::Cancel { id: 7 }
 }

@@ -1,19 +1,19 @@
 //! The merge line: each target branch's changes waiting to land, the squash of its front change
 //! staged on the target's head, and the required statuses on that commit that land or drop it.
 use ::program::{
-    Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply, not_found, stale, unauthorized,
+    Ctx, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply, not_found, stale, unauthorized,
     wrong_state,
 };
 use store::Listing;
 
 use crate::state::{
-    MERGE_ASKS, MERGE_BY_COMMIT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING,
+    MERGE_ASKS, MERGE_BY_COMMIT, MERGE_LEFT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED, MERGE_STAGING,
     STATUS_REQUIRED, STATUSES, load_change, load_ref, load_repo, next, parse_oid, protected,
     repo_hash, resolve, set_ref,
 };
 use crate::{
-    CheckState, MergeWaiting, MergedHeads, Op, OpReply, PageResponse, Principal, Repo, StagedMerge,
-    Watched,
+    CheckState, MergeLeft, MergeWaiting, MergedHeads, Op, OpReply, PageResponse, Principal, Repo,
+    StagedMerge, Watched,
 };
 use std::collections::BTreeSet;
 
@@ -35,13 +35,13 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-pub(crate) fn ask(
+pub(crate) fn enter(
     ctx: &ExecCtx,
     actor: &Principal,
     repo: &str,
     n: u64,
     expected_from: &str,
-) -> Result<OpReply, Error> {
+) -> Result<(), Error> {
     let hash = repo_hash(&load_repo(ctx, repo)?);
     let change = load_change(ctx, repo, n)?;
     crate::changes::require_open(&change)?;
@@ -70,15 +70,45 @@ pub(crate) fn ask(
     };
     MERGE_LINE.put(ctx, &(repo.to_owned(), change.into.clone(), seq), &waiting);
     MERGE_PLACE.put(ctx, &place, &(change.into.clone(), seq));
-    let line = line_of(repo, &change.into);
+    MERGE_LEFT.remove(ctx, &place);
+    Ok(())
+}
+
+pub(crate) async fn entered(ctx: &Ctx, repo: &str, n: u64) -> Result<(), Error> {
+    let line = line_of(repo, &load_change(ctx, repo, n)?.into);
     let front_is_staged = MERGE_STAGED.has(ctx, &line);
     if !front_is_staged {
-        restage(ctx, &line);
+        let itself = ctx.env().program.clone();
+        let step = abi::encode(&stage_of(&line));
+        if let Err(refused) = ctx.call_raw(itself, step).await {
+            step_refused(ctx, &line, &refused.message)?;
+        }
     }
-    Ok(OpReply::Change {
-        height: ctx.env().height,
-        n,
+    ctx.set_return_data(abi::encode(&became(ctx, repo, n)?));
+    Ok(())
+}
+
+fn became(ctx: &QueryCtx, repo: &str, n: u64) -> Result<OpReply, Error> {
+    let height = ctx.env().height;
+    if let Some(left) = last_left(ctx, repo, n)? {
+        return Ok(OpReply::Left {
+            height,
+            n,
+            reason: left.reason,
+        });
+    }
+    Ok(match load_change(ctx, repo, n)?.merge_oid {
+        Some(oid) => OpReply::Merged {
+            height,
+            oid,
+            change: Some(n),
+        },
+        None => OpReply::Change { height, n },
     })
+}
+
+pub(crate) fn last_left(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<MergeLeft>, Error> {
+    MERGE_LEFT.get(ctx, &(repo.to_owned(), n))
 }
 
 pub(crate) fn leave(ctx: &ExecCtx, repo: &str, n: u64) -> Result<OpReply, Error> {
@@ -102,6 +132,12 @@ pub(crate) fn left(ctx: &ExecCtx, repo: &str, n: u64, reason: &str) -> Result<bo
     let was_front = front(ctx, &line)?.is_some_and(|(front_seq, _)| front_seq == seq);
     MERGE_PLACE.remove(ctx, &place);
     MERGE_LINE.remove(ctx, &(repo.to_owned(), into.clone(), seq));
+    let left = MergeLeft {
+        into: into.clone(),
+        reason: reason.to_owned(),
+        height: ctx.env().height,
+    };
+    MERGE_LEFT.put(ctx, &place, &left);
     if was_front {
         unstage(ctx, &line)?;
         restage(ctx, &line);
@@ -128,6 +164,7 @@ fn waiting_of(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<MergeWaiting>
 
 pub(crate) fn source_moved(ctx: &ExecCtx, repo: &str, n: u64, head: &str) -> Result<(), Error> {
     let Some(waiting) = waiting_of(ctx, repo, n)? else {
+        MERGE_LEFT.remove(ctx, &(repo.to_owned(), n));
         return Ok(());
     };
     if waiting.source == head {
@@ -169,10 +206,14 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     let Outcome::Rejected(refused) = outcome else {
         return Ok(());
     };
-    let Some((_, waiting)) = front(ctx, &line)? else {
+    step_refused(ctx, &line, &refused.message)
+}
+
+fn step_refused(ctx: &ExecCtx, line: &Line, refusal: &str) -> Result<(), Error> {
+    let Some((_, waiting)) = front(ctx, line)? else {
         return Ok(());
     };
-    let reason = format!("its merge step was refused: {}", refused.message);
+    let reason = format!("its merge step was refused: {refusal}");
     left(ctx, &line.0, waiting.n, &reason).map(|_| ())
 }
 
@@ -244,12 +285,15 @@ fn unstage(ctx: &ExecCtx, line: &Line) -> Result<(), Error> {
     Ok(())
 }
 
-fn restage(ctx: &ExecCtx, line: &Line) {
-    let op = Op::MergeStage {
+fn stage_of(line: &Line) -> Op {
+    Op::MergeStage {
         repo: line.0.clone(),
         into: line.1.clone(),
-    };
-    let id = ctx.emit(ctx.env().program.clone(), &op, Reply::Wanted);
+    }
+}
+
+fn restage(ctx: &ExecCtx, line: &Line) {
+    let id = ctx.emit(ctx.env().program.clone(), &stage_of(line), Reply::Wanted);
     MERGE_STAGING.put(ctx, &id.seq, line);
 }
 

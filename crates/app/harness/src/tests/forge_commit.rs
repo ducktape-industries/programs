@@ -34,7 +34,7 @@ pub(super) fn forged(max_objects: u64) -> World {
 
 fn seated(with: &Bounds) -> World {
     let mut world = world();
-    world.chain.seat::<forge::Forge>(forge::PROGRAM);
+    world.chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
     registered(&world.chain);
     world.chain.init(forge::PROGRAM, with).unwrap();
     tool_files(&mut world);

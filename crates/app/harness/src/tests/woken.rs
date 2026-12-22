@@ -50,7 +50,7 @@ fn canonical(world: &World) -> u64 {
     thread
 }
 
-fn bound(world: &World) -> u64 {
+pub(super) fn bound(world: &World) -> u64 {
     let room = chat::Op::CreateChannel {
         channel_id: "ops".into(),
         name: "ops".into(),

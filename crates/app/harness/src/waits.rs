@@ -132,13 +132,16 @@ async fn arm(ctx: &Ctx, row: &WaitRow, event: wake::WaitFor) -> Result<(), Error
         call: &call,
     };
     woken::sending(ctx, &arming, &Some(Arming::On));
-    let on = wake::Op::WakeOn { event };
+    let on = wake::Op::WakeListener {
+        listener: row.thread,
+        event,
+    };
     let armed = ctx
         .call_raw_as(row.agent, wake::PROGRAM, abi::encode(&on))
         .await;
     let woke = armed.and_then(|output| {
         abi::decode::<u64>(&output)
-            .map_err(|fault| unexpected_reply(wake::PROGRAM, "WakeOn", &fault.sentence))
+            .map_err(|fault| unexpected_reply(wake::PROGRAM, "WakeListener", &fault.sentence))
     });
     if let Ok(woke) = &woke {
         WAIT_WAKES.put(ctx, &row.id, woke);

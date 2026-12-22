@@ -629,6 +629,10 @@ pub fn merge_line() -> Query {
     }
 }
 
+pub fn merge_left() -> Query {
+    Query::MergeLeft { repo: repo(), n: 1 }
+}
+
 pub fn trigger() -> Op {
     Op::Trigger {
         repo: repo(),
