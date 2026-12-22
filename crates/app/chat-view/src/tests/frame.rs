@@ -239,28 +239,79 @@ fn a_frames_own_report_to_the_centre_is_not_echoed_by_chat() {
     assert!(cx.host().requests::<view::methods::TellShown>().is_empty());
 }
 
+fn unjoined(chat: &Chat, channel: &str) -> crate::sealing::RoomSeal {
+    crate::sealing::RoomSeal {
+        slot: chat.seals.slot.clone(),
+        channel: channel.into(),
+        me: 7,
+        mls: true,
+        joined: false,
+        owed: false,
+        owes: false,
+        within: false,
+        keys: Default::default(),
+    }
+}
+
 #[test]
-fn a_send_in_a_sealed_room_publishes_a_missing_device_entry() {
+fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
     let (mut cx, view) = opened();
-    cx.update(&view, |chat, _, cx| {
-        let seal = crate::sealing::RoomSeal {
-            slot: chat.seals.slot.clone(),
-            channel: "general".into(),
-            me: 7,
-            mls: true,
-            joined: false,
-            owed: false,
-            owes: false,
-            keys: Default::default(),
-        };
-        let seal = std::rc::Rc::new(std::cell::RefCell::new(seal));
+    let locked = "the key store is locked";
+    cx.host()
+        .refuse::<view::methods::KeyMls>("wrong_state", locked);
+    cx.update(&view, |chat, _, _| {
+        let seal = std::rc::Rc::new(std::cell::RefCell::new(unjoined(chat, "general")));
         chat.seals.rooms.insert("general".into(), seal);
         chat.seals.publication = crate::sealing::Publication::Missing;
-        chat.route("general", cx);
+        chat.route("general", false);
         assert_eq!(
             chat.seals.publication,
-            crate::sealing::Publication::Asking,
-            "the send's press publishes this device's entry"
+            crate::sealing::Publication::Missing,
+            "a held post sent again is no press"
         );
+        chat.route("general", true);
+        assert_eq!(chat.seals.publication, crate::sealing::Publication::Asking);
+        chat.seals.publication = crate::sealing::Publication::Missing;
+    });
+    let post = talk::encode(&PostAsk {
+        at: at("general", None),
+        message_id: "m3".into(),
+        blocks: vec![conversations::Block::paragraph("hello")],
+        in_timeline: true,
+    });
+    let answer = asked(&mut cx, 9, POST, post).expect("answered");
+    let Some(Posted::Refused(said)) = talk::decode::<Posted>(&answer) else {
+        panic!("the entry was refused, so the post is");
+    };
+    let reason = said.to_lowercase();
+    assert!(reason.contains("key store is locked"), "{said}");
+    view.read(|chat| {
+        assert_eq!(
+            chat.seals.publication,
+            crate::sealing::Publication::Unread,
+            "the next send asks for the entry again"
+        );
+    });
+}
+
+#[test]
+fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
+    use crate::sealing::Read;
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        chat.seals.publication = crate::sealing::Publication::Live;
+        chat.follow_route("dm-7-8".into(), 0, cx);
+        assert_eq!(chat.seals.opened.as_deref(), Some("dm-7-8"));
+        let unsealed = Read::Open {
+            sealable: false,
+            peer_live: false,
+        };
+        chat.seal_read("dm-7-8".into(), Ok(unsealed), cx);
+        assert!(chat.seals.opened.is_some(), "an open room enters nothing");
+        let sealed = Read::Sealed(unjoined(chat, "dm-7-8"));
+        chat.seal_read("dm-7-8".into(), Ok(sealed), cx);
+        assert_eq!(chat.seals.opened, None, "a sealed one enters");
+        chat.choose("general".into(), cx);
+        assert_eq!(chat.seals.opened.as_deref(), Some("general"));
     });
 }

@@ -142,7 +142,7 @@ impl Chat {
         let me = self.my_account();
         let devices = me.filter(|me| crate::sealing::identity_moved(change, *me, &self.stored));
         if devices.is_some() {
-            self.keep_devices(cx);
+            self.keep_devices(false, cx);
             let open = self.room.as_ref().map(|room| room.id.clone());
             if let Some(id) = open.filter(|id| self.sealed(id)) {
                 self.read_seal(id, cx);

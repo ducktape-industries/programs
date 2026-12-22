@@ -89,6 +89,7 @@ fn a_room_sealed_before_mls_waits_for_no_key_and_an_mls_room_waits_until_this_de
         joined,
         owed: false,
         owes: false,
+        within: false,
         keys: BTreeMap::new(),
     };
     assert!(!seal(false, false).waiting());

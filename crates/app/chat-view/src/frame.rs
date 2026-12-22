@@ -271,7 +271,7 @@ impl Chat {
                 frame::decode::<RoomsAsk>(body).map(|_| Some(frame::encode(&self.named_rooms())))
             }
             POST => frame::decode::<PostAsk>(body).map(|post| {
-                self.post_asked(ask, post, cx);
+                self.post_asked(ask, post, true, cx);
                 None
             }),
             _ => None,
@@ -441,7 +441,7 @@ impl Chat {
         }
         let posts = self.frames.posts.remove(id).unwrap_or_default();
         for (ask, post) in posts {
-            self.post_asked(ask, post, cx);
+            self.post_asked(ask, post, false, cx);
         }
     }
 
@@ -452,9 +452,9 @@ impl Chat {
         }
     }
 
-    fn post_asked(&mut self, ask: u64, post: PostAsk, cx: &mut Context<Self>) {
+    fn post_asked(&mut self, ask: u64, post: PostAsk, pressed: bool, cx: &mut Context<Self>) {
         let channel = place_of(&post.at);
-        let route = self.route(&channel, cx);
+        let route = self.route(&channel, pressed);
         let op = conversations::Op::Post {
             at: post.at.clone(),
             message_id: post.message_id.clone(),
@@ -462,9 +462,14 @@ impl Chat {
             in_timeline: post.in_timeline,
         };
         let host = cx.host();
-        let sent =
-            async move { Ok::<Sent, Error>(crate::posting::deliver(&host, &route, op).await) };
-        cx.land(sent, move |chat, sent, cx| {
+        let sent = async move { Ok::<_, Error>(crate::posting::deliver(&host, &route, op).await) };
+        cx.land(sent, move |chat, delivered, cx| {
+            let sent = delivered.map(|delivered| {
+                if let Some((me, entered)) = delivered.entered {
+                    chat.entered(me, entered, cx);
+                }
+                delivered.sent
+            });
             let posted = match sent {
                 Ok(Sent::Landed) => Posted::Taken,
                 Ok(Sent::Held(said)) => {

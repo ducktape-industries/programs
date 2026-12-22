@@ -1,6 +1,6 @@
 //! Two people's devices in one sealed direct room, over the real identity, conversations and chat:
-//! a device handed the account while its sibling is awake reads and sends by itself from then on, and
-//! an account whose key no device can open sets a new one instead of staying shut out.
+//! an approved device enters its account at a press with every other device asleep, hands on what it
+//! held, and an account whose key no device can open sets a new one instead of staying shut out.
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -172,20 +172,22 @@ impl Hand {
     }
 
     fn open_chat(&self) -> bool {
+        self.keep_devices(false)
+    }
+
+    fn press(&self) -> bool {
+        self.keep_devices(true)
+    }
+
+    fn keep_devices(&self, pressed: bool) -> bool {
         block_on(async {
             let host = &self.machine;
             if !mls_view::is_live(host, &self.slot, self.account, host.key).await? {
                 mls_view::publish(host, &self.slot, self.account, host.key).await?;
             }
             let held = mls_view::ready(host, &self.slot, self.account).await?;
-            let within = devices::<Rooms>(host, &held).await?;
-            if within {
-                account::<Rooms>(host, &held).await?;
-                let moved = async |room: &Resource| self.commit(&held, &room.id).await;
-                move_seats::<Rooms>(host, &held, moved).await?;
-            }
-            send_archives::<Rooms>(host, &held).await;
-            Ok::<_, Error>(within)
+            let moved = async |room: &Resource| self.commit(&held, &room.id).await;
+            keep_account::<Rooms>(host, &held, pressed, moved).await
         })
         .unwrap()
     }
@@ -325,6 +327,17 @@ impl Hand {
         block_on(self.machine.query(asked)).unwrap().0.len()
     }
 
+    fn generation(&self) -> u64 {
+        let asked = identity::ask::DeviceGroup {
+            program: chat::PROGRAM.into(),
+            account: self.account,
+        };
+        block_on(self.machine.query(asked))
+            .unwrap()
+            .unwrap()
+            .generation
+    }
+
     fn not_handed(&self, device: &[u8]) -> Vec<String> {
         let asked = identity::ask::GroupsWithout {
             account: self.account,
@@ -425,6 +438,80 @@ fn a_device_handed_the_account_as_it_is_approved_reads_and_sends_with_every_othe
     assert_eq!(desk.reads(), all);
     assert_eq!(phone.reads(), all);
     assert_eq!(laptop.reads(), all);
+}
+
+#[test]
+fn a_device_left_out_of_its_accounts_group_goes_on_in_its_rooms_with_the_founder_asleep() {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(
+        !phone.open_chat(),
+        "with a sibling live it starts nothing until its person presses"
+    );
+    assert!(phone.press());
+    assert_eq!(phone.not_handed(LAPTOP), [chat::PROGRAM], "founded alone");
+
+    assert!(!laptop.open_chat());
+    assert!(laptop.press(), "a press is all it takes");
+    laptop.say("without the phone").unwrap();
+    desk.say("got it").unwrap();
+    let all = ["hello", "hi", "without the phone", "got it"];
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(desk.reads(), all);
+
+    laptop.open_chat();
+    assert!(
+        phone.open_chat(),
+        "the founder adds the device that offered itself"
+    );
+    assert_eq!(phone.reads(), all);
+    phone.say("and the phone").unwrap();
+    assert_eq!(desk.reads().last().unwrap(), "and the phone");
+}
+
+#[test]
+fn a_press_on_a_device_that_is_in_its_account_founds_nothing() {
+    let (chain, laptop, _desk) = talking();
+    let founded = laptop.generation();
+    assert!(laptop.press());
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    phone.open_chat();
+    laptop.open_chat();
+    let laptop_restarted = Hand {
+        machine: laptop.machine,
+        account: ADA,
+        slot: Slot::default(),
+    };
+    assert!(
+        laptop_restarted.press(),
+        "a view that has just started follows its group first"
+    );
+    assert!(phone.press(), "the Welcome lets it in");
+    assert_eq!(phone.generation(), founded);
+}
+
+#[test]
+fn a_new_device_sends_with_its_siblings_asleep_and_reads_what_came_before_once_one_wakes() {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(phone.press());
+    desk.say("new phone?").unwrap();
+    phone.say("yes").unwrap();
+    assert_eq!(phone.reads(), ["sealed", "sealed", "new phone?", "yes"]);
+
+    laptop.open_chat();
+    phone.open_chat();
+    assert!(laptop.open_chat());
+    let all = ["hello", "hi", "new phone?", "yes"];
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(
+        phone.reads(),
+        all,
+        "the laptop shared the archive key it held"
+    );
 }
 
 #[test]

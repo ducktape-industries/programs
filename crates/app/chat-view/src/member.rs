@@ -17,11 +17,14 @@ pub(crate) const PAGE: u32 = 200;
 pub(crate) struct Rooms;
 
 #[derive(Default)]
-pub(crate) struct Commits(RefCell<BTreeMap<String, Rc<futures::lock::Mutex<()>>>>);
+pub(crate) struct Commits {
+    turns: RefCell<BTreeMap<String, Rc<futures::lock::Mutex<()>>>>,
+    pub(crate) entry: futures::lock::Mutex<()>,
+}
 
 impl Commits {
     pub(crate) fn turn(&self, channel: &str) -> Rc<futures::lock::Mutex<()>> {
-        let mut turns = self.0.borrow_mut();
+        let mut turns = self.turns.borrow_mut();
         turns.entry(channel.to_owned()).or_default().clone()
     }
 }

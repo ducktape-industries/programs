@@ -31,6 +31,7 @@ pub(crate) struct RoomSeal {
     pub(crate) joined: bool,
     pub(crate) owed: bool,
     pub(crate) owes: bool,
+    pub(crate) within: bool,
     pub(crate) keys: BTreeMap<u64, [u8; 32]>,
 }
 
@@ -50,7 +51,21 @@ pub(crate) struct Seals {
     pub(crate) tried: BTreeSet<String>,
     pub(crate) sealable: BTreeSet<String>,
     pub(crate) publication: Publication,
+    pub(crate) opened: Option<String>,
     pub(crate) slot: Slot,
+}
+
+pub(crate) struct Device {
+    slot: Slot,
+    me: u64,
+    signer: Vec<u8>,
+    published: Option<bool>,
+}
+
+impl Device {
+    pub(crate) fn me(&self) -> u64 {
+        self.me
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,21 +150,34 @@ pub(crate) fn identity_moved(
     })
 }
 
-async fn keep_devices(host: &Host, slot: &Slot, me: u64) -> Result<bool, Error> {
+async fn keep_devices(host: &Host, slot: &Slot, me: u64, pressed: bool) -> Result<bool, Error> {
     let held = ready(host, slot, me).await?;
-    let kept = conversations_sealed::devices::<Rooms>(host, &held).await;
-    conversations_sealed::send_archives::<Rooms>(host, &held).await;
-    let kept = kept?;
-    if kept {
-        conversations_sealed::account::<Rooms>(host, &held).await?;
-        let moved = async |room: &conversations::Resource| {
-            let channel = crate::place::of_root_key(&room.key());
-            commit(host, &held, &channel, me).await.map(|_| ())
-        };
-        conversations_sealed::move_seats::<Rooms>(host, &held, moved).await?;
-        conversations_sealed::send_archives::<Rooms>(host, &held).await;
+    let moved = async |room: &conversations::Resource| {
+        let channel = crate::place::of_root_key(&room.key());
+        commit(host, &held, &channel, me).await.map(|_| ())
+    };
+    conversations_sealed::keep_account::<Rooms>(host, &held, pressed, moved).await
+}
+
+pub(crate) async fn publish_entry(host: &Host, device: &Device) -> Result<(), Error> {
+    if device.published == Some(true) {
+        return Ok(());
     }
-    Ok(kept)
+    let held = ready(host, &device.slot, device.me).await?;
+    let _publishing = held.local.client.entry.lock().await;
+    let live = match device.published {
+        None => is_live(host, &device.slot, device.me, &device.signer).await?,
+        Some(live) => live,
+    };
+    match live {
+        true => Ok(()),
+        false => publish(host, &device.slot, device.me, &device.signer).await,
+    }
+}
+
+pub(crate) async fn enter(host: &Host, device: &Device) -> Result<(), Error> {
+    let entered = keep_devices(host, &device.slot, device.me, true).await;
+    entered.map(|_| ())
 }
 
 async fn send_archives(host: &Host, slot: &Slot, me: u64) -> Result<(), Error> {
@@ -342,8 +370,21 @@ async fn read_room(
         joined,
         owed,
         owes,
+        within: conversations_sealed::emulation::<Rooms>(&held).is_some(),
         keys,
     }))
+}
+
+fn waited_for(within: bool) -> &'static str {
+    match within {
+        true => words::SEAL_WAITS_FOR_A_MEMBER,
+        false => words::SEAL_WAITS_FOR_A_SEND,
+    }
+}
+
+fn waiting(held: &Held) -> Error {
+    let within = conversations_sealed::emulation::<Rooms>(held).is_some();
+    Error::new("wrong_state", waited_for(within))
 }
 
 async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool, Error> {
@@ -366,7 +407,7 @@ async fn commit_once(host: &Host, held: &Held, channel: &str, me: u64) -> Result
         .await?
         .ok_or_else(|| fault("the room has no group"))?;
     if !read_on(host, held, channel, &group).await? {
-        return Err(Error::new("wrong_state", words::SEAL_WAITING));
+        return Err(waiting(held));
     }
     let room =
         conversations_sealed::room_plan::<Rooms>(host, held, channel, &group, &accounts).await?;
@@ -419,7 +460,7 @@ async fn proposed(
         (true, Some(emulation)) => {
             (keys.propose_emulated(place, emulation, rotate, adds, removes)).await
         }
-        (true, None) => Err(Error::new("wrong_state", words::SEAL_WAITING)),
+        (true, None) => Err(waiting(held)),
     }
 }
 
@@ -522,11 +563,14 @@ async fn post_mls(
     }
     let group = host.query(asked_group(&channel)).await?;
     let behind = group.as_ref().is_none_or(|group| group.behind);
-    let owed = seal.borrow().owed;
+    let owed = {
+        let seal = seal.borrow();
+        seal.owed || !seal.within
+    };
     match group {
         Some(group) if !(behind || owed || sealed_before_mls) => {
             if !read_on(host, &held, &channel, &group).await? {
-                return Err(Error::new("wrong_state", words::SEAL_WAITING));
+                return Err(waiting(&held));
             }
         }
         _ => {
@@ -648,10 +692,12 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<S
 pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let room = chat.room.as_ref()?;
     if let Some(seal) = chat.seals.rooms.get(&room.id) {
-        return Some(match seal.borrow().waiting() {
-            true => words::SEAL_WAITING.to_owned(),
-            false => words::SEALED_LOCK.to_owned(),
-        });
+        let seal = seal.borrow();
+        let line = match seal.waiting() {
+            true => waited_for(seal.within),
+            false => words::SEALED_LOCK,
+        };
+        return Some(line.to_owned());
     }
     let me = chat.my_account()?;
     let peer = crate::names::dm_peer_of(me, &room.id)?;
@@ -719,6 +765,15 @@ impl Chat {
         unhex(&self.session.signer).filter(|key| !key.is_empty())
     }
 
+    fn device(&self) -> Option<Device> {
+        Some(Device {
+            slot: self.seals.slot.clone(),
+            me: self.my_account()?,
+            signer: self.signer()?,
+            published: None,
+        })
+    }
+
     pub(crate) fn read_device(&mut self, cx: &mut Context<Self>) {
         let (Some(me), Some(signer)) = (self.my_account(), self.signer()) else {
             return;
@@ -735,19 +790,17 @@ impl Chat {
 
     pub(crate) fn publish_at_press(&mut self, cx: &mut Context<Self>) {
         match self.seals.publication {
-            Publication::Missing => {}
             Publication::Unread => return self.read_device(cx),
+            Publication::Missing => {}
             _ => return,
         }
-        let (Some(me), Some(signer)) = (self.my_account(), self.signer()) else {
+        let Some(device) = self.entering() else {
             return;
         };
-        self.seals.publication = Publication::Asking;
-        let slot = self.seals.slot.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let live = publish(&host, &slot, me, &signer).await.map(|()| true);
-            let _ = this.update(cx, |chat, cx| chat.device_read(me, live, cx));
+            let live = publish_entry(&host, &device).await.map(|()| true);
+            let _ = this.update(cx, |chat, cx| chat.device_read(device.me, live, cx));
         })
         .detach();
     }
@@ -772,11 +825,59 @@ impl Chat {
                 Publication::Missing
             }
         };
-        self.keep_devices(cx);
+        self.keep_devices(false, cx);
+        self.enter_opened(cx);
         self.read_waiting_seals(cx);
     }
 
-    pub(crate) fn keep_devices(&mut self, cx: &mut Context<Self>) {
+    fn enter_opened(&mut self, cx: &mut Context<Self>) {
+        if self.seals.publication != Publication::Live {
+            return;
+        }
+        let opened = self.seals.opened.as_ref();
+        let Some(seal) = opened.and_then(|id| self.seals.rooms.get(id)) else {
+            return;
+        };
+        let within = seal.borrow().within;
+        self.seals.opened = None;
+        if !within {
+            self.keep_devices(true, cx);
+        }
+    }
+
+    pub(crate) fn entering(&mut self) -> Option<Device> {
+        let mut device = self.device()?;
+        device.published = match self.seals.publication {
+            Publication::Unsupported => return None,
+            Publication::Live => Some(true),
+            Publication::Missing => {
+                self.seals.publication = Publication::Asking;
+                Some(false)
+            }
+            Publication::Unread | Publication::Reading | Publication::Asking => None,
+        };
+        Some(device)
+    }
+
+    pub(crate) fn entered(&mut self, me: u64, entered: Result<(), Error>, cx: &mut Context<Self>) {
+        if self.my_account() != Some(me) {
+            return;
+        }
+        let live = self.seals.publication == Publication::Live;
+        match entered {
+            Ok(()) if live => {}
+            Ok(()) => self.device_read(me, Ok(true), cx),
+            Err(refusal) => {
+                cx.log_refused("device group", &refusal);
+                if !live {
+                    self.seals.publication = Publication::Unread;
+                }
+            }
+        }
+        self.read_unjoined_seals(cx);
+    }
+
+    pub(crate) fn keep_devices(&mut self, pressed: bool, cx: &mut Context<Self>) {
         let Some(me) = self.my_account() else {
             return;
         };
@@ -786,7 +887,7 @@ impl Chat {
         let slot = self.seals.slot.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let kept = keep_devices(&host, &slot, me).await;
+            let kept = keep_devices(&host, &slot, me, pressed).await;
             let _ = this.update(cx, |chat, cx| match kept {
                 Ok(true) => chat.read_unjoined_seals(cx),
                 Ok(false) => {}
@@ -834,7 +935,12 @@ impl Chat {
         .detach();
     }
 
-    fn seal_read(&mut self, id: String, read: Result<Read, Error>, cx: &mut Context<Self>) {
+    pub(crate) fn seal_read(
+        &mut self,
+        id: String,
+        read: Result<Read, Error>,
+        cx: &mut Context<Self>,
+    ) {
         self.send_archives(cx);
         match read {
             Ok(Read::Open { sealable, .. }) => {
@@ -859,6 +965,7 @@ impl Chat {
                     .rooms
                     .insert(id.clone(), Rc::new(RefCell::new(seal)));
                 self.seal_landed(&id, true, cx);
+                self.enter_opened(cx);
                 if owes {
                     self.commit_owed(id, cx);
                 }

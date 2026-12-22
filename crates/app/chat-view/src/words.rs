@@ -318,8 +318,10 @@ pub(crate) const ALL: &str = "All";
 pub(crate) const ROOM_FILTER: &str = "Room filter";
 
 pub(crate) const SEALED_LOCK: &str = "🔒 End-to-end: only the members' devices hold the key. A member can still share what they read.";
-pub(crate) const SEAL_WAITING: &str =
-    "🔒 Open Chat once on another device of yours, and this conversation opens here.";
+pub(crate) const SEAL_WAITS_FOR_A_SEND: &str =
+    "🔒 This device hasn't joined this conversation yet. Send a message to join.";
+pub(crate) const SEAL_WAITS_FOR_A_MEMBER: &str =
+    "🔒 Waiting for someone in this conversation to open it, then it opens here too.";
 pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this device";
 pub(crate) const CANT_SEAL_YET: &str = "This app can't seal conversations yet: update it first";
 pub(crate) const PEER_CANT_SEAL: &str = "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.";

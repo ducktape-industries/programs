@@ -564,7 +564,7 @@ pub enum Op {
         account: AccountNumber,
         card: HomeCard,
     },
-    #[tool_op(description = "Start the device group of your account for program: the MLS group (RFC 9420) whose leaves are your account's devices, each under the MLS key of its entry for program. The key that signs this frame, which holds a live entry for program, becomes its first leaf at epoch 0; the group's id is device_group_id (borsh of the chain id and devices/<program>/<account>/<generation>). The first group takes the generation you name, so a group kept elsewhere before goes on with its numbering; a later one is the next generation, and only once the current group holds no live device, since a live device adds the others with CommitDeviceGroup. chain is what the founder carries over, sealed under this group's first archive key: the archive keys of earlier generations it still holds, or empty. A person's account only.", example = examples::found_device_group)]
+    #[tool_op(description = "Start the device group of your account for program: the MLS group (RFC 9420) whose leaves are your account's devices, each under the MLS key of its entry for program. The key that signs this frame, which holds a live entry for program, becomes its first leaf at epoch 0; the group's id is device_group_id (borsh of the chain id and devices/<program>/<account>/<generation>). The first group takes the generation you name, so a group kept elsewhere before goes on with its numbering; a later one is the next generation, which any live device of the account may start, in the current group or out of it, so none waits for another; it then adds the others with CommitDeviceGroup. chain is what the founder carries over, sealed under this group's first archive key: the archive keys of earlier generations it still holds, or empty. A person's account only.", example = examples::found_device_group)]
     FoundDeviceGroup {
         program: ProgramId,
         generation: u64,
@@ -583,7 +583,7 @@ pub enum Op {
         key_packages: Vec<Vec<u8>>,
         last_resort: Option<Vec<u8>>,
     },
-    #[tool_op(description = "Set the MLS signature key your account sits under as one leaf in program's groups (a room, a folder): its public key, and its secret sealed under the archive key of the device group's epoch, so every device of the group opens it. On the current generation and epoch, while the group is not behind, from a device that holds a live leaf. It replaces the key kept and is live until a key or an entry of a device in the group leaves, which retires it in that same op; the devices that stay set a new one after their commit.", example = examples::set_account_mls_key)]
+    #[tool_op(description = "Set the MLS signature key your account sits under as one leaf in program's groups (a room, a folder): its public key, and its secret sealed under the archive key of the device group's epoch, so every device of the group opens it. On the current generation and epoch, while the group is not behind, from a device that holds a live leaf. It replaces the key kept and is live until a key or an entry leaves of a device that held a leaf of the generation it was set at or a later one, which retires it in that same op; the devices that stay set a new one after their commit.", example = examples::set_account_mls_key)]
     SetAccountMlsKey {
         program: ProgramId,
         generation: u64,

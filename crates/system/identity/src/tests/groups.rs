@@ -214,8 +214,6 @@ fn a_device_founds_its_accounts_group_and_adds_the_next_device() {
     };
     assert_eq!(sealed(&store, commits).len(), 1);
     assert_eq!(chain(&store, alice, 0), [(1, b"first link".to_vec())]);
-    let refound = refused(&store, &signed(&store, SECOND), found(1, b""));
-    assert_eq!(refound.code, code::WRONG_STATE);
     assert_eq!(group(&store, alice + 1), None);
 
     let read = store.query(env(Origin::Root, None, 100));
@@ -248,6 +246,25 @@ fn a_device_whose_own_leaf_is_the_only_live_one_founds_the_next_generation() {
         .map(|leaf| leaf.key.clone())
         .collect();
     assert_eq!(keys, [ALICE.to_vec()]);
+}
+
+#[test]
+fn a_live_device_outside_the_group_starts_the_next_generation_and_waits_for_no_other() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    add_second(&store, alice);
+    device(&store, ALICE, alice);
+    device(&store, SECOND, alice);
+    run(&store, &signed(&store, ALICE), found(0, b"")).unwrap();
+    run(&store, &signed(&store, SECOND), found(1, b"")).unwrap();
+    let kept = group(&store, alice).unwrap();
+    assert_eq!((kept.generation, kept.epoch, kept.behind), (1, 0, false));
+    let keys: Vec<Vec<u8>> = (kept.leaves.iter().flatten())
+        .map(|leaf| leaf.key.clone())
+        .collect();
+    assert_eq!(keys, [SECOND.to_vec()]);
+    let lost = refused(&store, &signed(&store, ALICE), found(1, b""));
+    assert_eq!(lost.code, code::WRONG_STATE, "one founder a generation");
 }
 
 #[test]
@@ -357,6 +374,29 @@ fn a_key_that_leaves_marks_the_group_behind_and_retires_the_account_key_in_that_
     assert_eq!(
         (held.behind, held.epoch, held.mls_signature_key),
         (false, 2, Some([9; 32]))
+    );
+}
+
+#[test]
+fn a_device_left_behind_in_the_generation_that_set_the_account_key_retires_it_as_it_leaves() {
+    let Pair { store, alice, .. } = two_devices();
+    let as_laptop = signed(&store, ALICE);
+    run(&store, &as_laptop, account_key(1, 7)).unwrap();
+    run(&store, &as_laptop, found(1, b"")).unwrap();
+    let kept = group(&store, alice).unwrap();
+    assert_eq!(kept.generation, 1);
+    assert!(!kept.account_key.unwrap().retired);
+
+    let removal = Op::RemoveKey {
+        account: alice,
+        key: SECOND.to_vec(),
+    };
+    run(&store, &as_laptop, removal).unwrap();
+    let kept = group(&store, alice).unwrap();
+    assert!(!kept.behind, "it held no leaf of the new generation");
+    assert!(
+        kept.account_key.unwrap().retired,
+        "it could open the key set in the generation it held"
     );
 }
 

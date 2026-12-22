@@ -110,14 +110,15 @@ gives it a group with `SealGroup`, and from then on it is an MLS room.
 An account's devices for a program form one more MLS group, its device group. identity owns it
 (`crates/system/identity/README.md`, Device groups), with that account as its only reader:
 `FoundDeviceGroup { program, generation, chain }` starts a generation from a device of the
-account, which becomes leaf 0, and the next generation starts only once no leaf of the current
-one is a live device of the account other than the founder itself. `CommitDeviceGroup { program, commit, welcome, chain }`
+account, which becomes leaf 0; any live device of the account may start the next one, in the
+current one or out of it. `CommitDeviceGroup { program, commit, welcome, chain }`
 commits to it and carries `chain`, the archive key of the epoch it leaves sealed under the
 archive key of the epoch it makes (`DeviceGroupChain`), so a device that joins at any epoch walks
 the chain back to every earlier archive key. identity also keeps the account's MLS key for the
 program (`SetAccountMlsKey`) and the secrets its devices share by name (`ShareSecret`), and a key
-or a device entry that leaves marks the group behind and retires the account key in the removing
-op. chat asks identity (`AccountLeaves`, `Departures`) and keeps none of it.
+or a device entry that leaves marks the group behind if it held a leaf of the current generation,
+and retires the account key in the removing op if it held one of any generation from the key's to
+the current one. chat asks identity (`AccountLeaves`, `Departures`) and keeps none of it.
 
 The device groups chat kept before identity owned them (`devices/<program>/<account>/<generation>`)
 stay as frozen rows (`conversations/src/legacy.rs`). `DeviceGroup`, `DeviceCommits`,
@@ -184,8 +185,8 @@ for the program, which identity keeps with the device group.
 - `Rejoin` is taken only from a device holding a leaf of its own. A leaf an account holds takes
   none: a device that cannot derive an epoch opens it from the archive row another device of the
   account wrote, so one device's trouble never unseats its account.
-- Removing a device of the account's device group retires its account key (identity, in the
-  removing op). The account
+- Removing a device that could open the account key, one holding a leaf of the generation the key was
+  set at or a later one, retires it (identity, in the removing op). The account
   leaf is then no live device: a commit removes it, or adds it again by KeyPackages under a new
   key, and no post lands in a room that holds it. A device of the group sets the new key only once
   the group has committed the removed device out, and rotates the account leaf in place: a commit
@@ -195,22 +196,25 @@ for the program, which identity keeps with the device group.
 
 ## Handing the account to a new device
 
-A secret reaches a device only from one that holds it and acts after the new device's key exists.
-Approving the device is that moment: the approver is unlocked and in the person's hand. So the
-device that approves a key keeps every program its account has a device group for running until
-each one has added the new key, and closes the approval then.
+An approved device sends and reads what comes next by itself, with every other device of the account
+asleep. Only what was sealed before it came can wait for a device that holds it, since a secret
+reaches a device only from one that has it.
 
+- Every device offers its KeyPackages in identity whenever its view runs, in the group or out of it,
+  so whichever device commits next can add it.
+- A device outside its account's group is added by a device of the group whose view runs. It does not
+  wait for that: as its person opens a room that reads as sealed, by any way in, or sends in one, it
+  starts the next generation itself (`conversations_sealed::keep_account`, pressed), sets
+  the account's key there, and adds the devices that offered themselves. A send waits for that entry and then posts. It acts at a press
+  alone, and only once it has read the group again and is still not in it, so two devices awake at
+  once never start generations against each other.
+- The rooms it holds the state of it goes on in at once, moving the account's seat (below). In a room
+  it does not hold, any member's next commit seats the account's new key.
+- A device that held an earlier generation shares that generation's last archive key with the others
+  once it is in the new group (`ShareSecret` under `share_name(<device group place>)`, the plaintext
+  a founding carries: generation, epoch, key), so they open what was archived before they came.
 - identity's `GroupsWithout { account, device, after, limit }` answers the programs whose device
-  group of `account` holds no leaf of `device`. The approver asks it until it answers none. It asks
-  the same of its own key first: a program in that answer is one it cannot hand over itself, and it
-  says so instead of waiting.
-- On the new device each such program publishes its device entry at a press (`key.sign`) and offers
-  KeyPackages in identity. On the approver the program's view hears that write and commits the
-  device in (`conversations_sealed::devices`). From there the new device reads the account's key
-  and every archived epoch, and needs no other device.
-- A device approved but not in the group offers its KeyPackages whenever its view runs and is
-  added by the next device of the group whose view runs. It waits on nothing else.
-- The only live device of an account founds a group at once and waits for no one.
+  group of `account` holds no leaf of `device`.
 
 ## Moving an account's seats
 
@@ -225,7 +229,7 @@ on another key than the current one. So a device that sets a key also moves ever
   stands on (`conversations/src/seats.rs`), in the op that changes the leaf. `OldSeats { program,
   after, limit }` answers the asking account's seats that stand on another key than its current one,
   a page at a time, and answers no one else.
-- `conversations_sealed::move_seats` walks `OldSeats` each time a device's view starts and each time
+- `move_seats`, in each pass of `keep_account`, walks `OldSeats` each time a device's view starts and each time
   the group moves. For each seat it takes the key it stands on from this device's store, the shared
   secrets or the row kept before identity, and commits the room, which rotates the leaf in place. A
   seat whose key it cannot open it leaves, for another device of the account or for the peer: every
@@ -244,21 +248,21 @@ a sealed room is one conversations-view hands chat over its frame (`POST`), and 
 sealed rows that view asks for (`SEALED_OPEN`). A direct
 room with a peer who has no chat entry yet stays open and says so.
 
-The account's device group is identity's (`conversations_sealed::devices`). A device follows the
+The account's device group is identity's (`conversations_sealed::keep_account`, one pass at a time). A device follows the
 group identity holds and adds the account's devices by the KeyPackages they offer there
 (`PublishDeviceKeyPackages`); a device that does not follow the group, because no live device
 has added it or because its member refuses a commit there (mls-keys `hear` answers `Unheard`)
-and nothing recovers it, offers its own and waits, and when no other device of the group is
-live it founds the next generation. A keeper call that fails is an error, never a reason to found. A founder carries
-the archive key it still holds of the generation before, sealed under the new group's first key
+and nothing recovers it, founds the next generation: at once when no other device of the group is
+live, else at its person's press. A keeper call that fails is an error, never a reason to found. A founder carries
+the archive key of the newest earlier generation it holds, sealed under the new group's first key
 as the chain link at epoch 0 (`carried`: generation, epoch, key), so a device that joins later
-walks back through every generation (`key_at`). An account whose group conversations kept before
+walks back through every generation, by those links and the archive keys the devices shared (`key_at`). An account whose group conversations kept before
 identity owned it moves once: its first device to run this founds the next generation in
 identity, carrying the kept generation's key if it holds it, sets a new account MLS key there and
 moves the account's seats to it.
 
 Once a device follows its device group, it moves its account to the account leaf
-(`conversations_sealed::account`). It registers the device group's emulation epoch, shares the
+(`account`, in the same pass). It registers the device group's emulation epoch, shares the
 state of every emulation epoch it registered with the account's devices (identity `ShareSecret`,
 named by the SHA-256 of the epoch's id, `mls_member::share_name`), so a device reading a room
 epoch bound to a sibling's emulation opens its posts, sets

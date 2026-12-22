@@ -72,9 +72,10 @@ account as one leaf of its own groups (a room, a folder) reads it here and keeps
 of its own. Its rules are `mls-groups`', read from identity's own state.
 
 `FoundDeviceGroup { program, generation, chain }` starts it from a device with a live entry: the
-first group takes the generation the founder names, a later one is the next generation and only
-once the current group holds no live device but the founder's own (a device that lost the group's
-state founds the next one itself; another live device adds it instead). `PublishDeviceKeyPackages` offers a device's
+first group takes the generation the founder names, a later one is the next generation. Any live
+device of the account may start it, whether the current group holds it or not: a device's key acts
+for the account by itself, so no device waits for another to be let in, and of two that start one
+generation one wins. The founder then adds the others. `PublishDeviceKeyPackages` offers a device's
 KeyPackages, and `CommitDeviceGroup { program, commit, welcome, chain }` adds, removes or updates
 on the current epoch, framed by the committer's own key. Each commit carries `chain`, the archive
 key of the epoch it leaves sealed under the one it makes, and a founding may carry the archive
@@ -98,9 +99,10 @@ Device KeyPackages are kept per program: one offered for a program is never hand
 used up by or replaced through another, even where a device carries one MLS key under both.
 
 A key or a device entry that leaves (`RemoveKey`, `Revoke`, `RevokeMany`, an entry replaced or
-retired) marks the group it held a leaf of behind and retires the account's MLS key in that same
-op, and raises the account's `Departed` count by one, whether or not the key held a device
-record. The group is found by the leaf the key holds, never by the name on its entry, so one
+retired) marks the group behind when it held a leaf of its current generation, retires the
+account's MLS key in that same op when it held a leaf of any generation from the one the key was
+set at to the current one, since each of those can open it, and raises the account's
+`Departed` count by one, whether or not the key held a device record. The group is found by the leaf the key holds, never by the name on its entry, so one
 founded before its program was renamed is marked too. The devices that stay commit the leaf out
 and set a new account key.
 

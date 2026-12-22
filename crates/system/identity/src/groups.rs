@@ -117,22 +117,13 @@ pub(crate) fn found(
     let account = ctx.sender_account()?;
     mls_groups::person::<Own>(ctx, account)?;
     let at = (program.clone(), account);
-    if let Some(kept) = GENERATIONS.get(ctx, &at)? {
-        let group = group_of(ctx, &device_group_key(&program, account, kept))?;
-        let founder = ctx.env().signer()?;
-        for leaf in group.leaves.iter().flatten() {
-            if leaf.device != founder && live(ctx, &program, leaf)? {
-                return Err(wrong_state(format!(
-                    "generation {kept} of your device group for {program} holds another live device of yours: that device adds this one with CommitDeviceGroup"
-                )));
-            }
-        }
-        if generation != kept + 1 {
-            return Err(wrong_state(format!(
-                "your device group for {program} is at generation {kept}: the next one is {}",
-                kept + 1
-            )));
-        }
+    if let Some(kept) = GENERATIONS.get(ctx, &at)?
+        && generation != kept + 1
+    {
+        return Err(wrong_state(format!(
+            "your device group for {program} is at generation {kept}: the next one is {}",
+            kept + 1
+        )));
     }
     let key = device_group_key(&program, account, generation);
     let group_id = device_group_id(&ctx.env().chain_id, &program, account, generation);
@@ -287,17 +278,22 @@ pub(crate) fn departed(
             continue;
         };
         let at = (program, holder);
-        let current = holder == account && GENERATIONS.get(ctx, &at)? == Some(generation);
-        if !current {
+        if holder != account || !gone.reaches(ctx, &at.0)? {
             continue;
         }
-        if !gone.reaches(ctx, &at.0)? {
+        let Some(kept) = GENERATIONS.get(ctx, &at)? else {
             continue;
+        };
+        if generation == kept {
+            mls_groups::mark_behind(ctx, &group)?;
         }
-        mls_groups::mark_behind(ctx, &group)?;
         let Some(mut row) = ACCOUNT_KEYS.get(ctx, &at)? else {
             continue;
         };
+        let opened_the_key = (row.generation..=kept).contains(&generation);
+        if !opened_the_key {
+            continue;
+        }
         row.retired = true;
         ACCOUNT_KEYS.put(ctx, &at, &row);
     }

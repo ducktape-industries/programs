@@ -75,6 +75,7 @@ impl Chat {
                 notes: self.deliveries_revised,
                 ..Room::default()
             });
+            self.seals.opened = Some(id.clone());
             self.read_seal(id.clone(), cx);
             self.read_place_title(&id, cx);
             self.read_members(cx);
@@ -268,7 +269,7 @@ impl Chat {
         if let Some(me) = self.my_account()
             && crate::sealing::device_group_moved(heard, me, &self.stored)
         {
-            self.keep_devices(cx);
+            self.keep_devices(false, cx);
         }
         if let Some(id) = resealed {
             if crate::sealing::devices_moved(heard) {
