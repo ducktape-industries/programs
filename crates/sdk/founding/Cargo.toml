@@ -64,6 +64,7 @@ sessions = { path = "../../app/sessions" }
 sidebar = { path = "../../app/sidebar" }
 task = { path = "../../app/task" }
 town = { path = "../../app/town" }
+updates = { path = "../../app/updates" }
 valset = { path = "../../system/valset" }
 speech = { path = "../../halo-extension-speech/chain" }
 wake = { path = "../../app/wake" }

@@ -11,20 +11,20 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# `abi::encode` wraps the programs op a vote carries; `abi::BlobId` is an app's code.
+# `abi::BlobId` is an app's code.
 abi.workspace = true
 view = { path = "../../sdk/view" }
+# whose a name is to change, and sending changes that way
+schedule-view = { path = "../../sdk/schedule-view" }
 vote-view = { path = "../../sdk/vote-view" }
-# The system programs an app is added through: the roster and who holds a
-# name (programs), the reader's validator voice (valset), an ownership group.
+# what runs and what is scheduled
 programs = { path = "../../system/programs" }
-valset = { path = "../../system/valset" }
-ownership = { path = "../../system/ownership" }
-# the account a key acts as, for a name a key holds (identity OfKey)
-identity = { path = "../../system/identity" }
-# the updates release holds for what runs (Latest, Follows) and update all (GoLatest)
-release = { path = "../release" }
 serde.workspace = true
+
+[dev-dependencies]
+# the programs a fake host answers for: votes and voices, and the account a key acts as
+valset = { path = "../../system/valset" }
+identity = { path = "../../system/identity" }
 
 [package.metadata.ducktape]
 ships = true

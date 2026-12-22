@@ -1,12 +1,10 @@
 //! Each op's rule: publishing and sending a channel's releases, following another network's
 //! channels, and walking each arrived release from Announced to its end.
-use ::program::schema::{CALLS_SECTION, Callee, Calls, SECTION as SCHEMA_SECTION, diff};
+use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{
     AccountNumber, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, invalid, is_name,
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
-use borsh::BorshDeserialize;
-use borsh::schema::BorshSchemaContainer;
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
 use programs::{Change, Entry, NOTICE, View};
@@ -830,7 +828,12 @@ fn review(ctx: &QueryCtx, what: &What) -> Result<Option<(String, crate::BlobId)>
     let Some(live) = live_program(ctx, name)? else {
         return Ok(None);
     };
-    let mut found: Vec<String> = breaks(ctx, live.code, code.blob).into_iter().collect();
+    let live_interface = section(ctx, live.code, SCHEMA_SECTION);
+    let released_interface = section(ctx, code.blob, SCHEMA_SECTION);
+    let mut found: Vec<String> =
+        judge::breaks(live_interface, released_interface, "the released code")
+            .into_iter()
+            .collect();
     found.extend(callees(ctx, code.blob)?);
     Ok(match found.is_empty() {
         true => None,
@@ -838,94 +841,25 @@ fn review(ctx: &QueryCtx, what: &What) -> Result<Option<(String, crate::BlobId)>
     })
 }
 
-fn breaks(ctx: &QueryCtx, live: crate::BlobId, code: crate::BlobId) -> Option<String> {
-    let compared = interface(ctx, live, "the live code").and_then(|was| {
-        let is = interface(ctx, code, "the released code")?;
-        diff::differences(&was, &is)
-            .map_err(|why| format!("the two interfaces could not be compared: {why}"))
-    });
-    let found = match compared {
-        Ok(found) => found,
-        Err(why) => return Some(why),
-    };
-    let breaking: Vec<String> = found
-        .iter()
-        .filter(|difference| difference.change == diff::Change::Breaking)
-        .map(ToString::to_string)
-        .collect();
-    match breaking.is_empty() {
-        true => None,
-        false => Some(format!(
-            "its code reads the live code's old bytes otherwise: {}",
-            breaking.join("; ")
-        )),
-    }
-}
-
 fn callees(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<String>, Error> {
-    let section = match ::program::section::read(ctx, code, CALLS_SECTION) {
-        Ok(Some(section)) => section,
-        Ok(None) => {
-            return Ok(vec![format!(
-                "the released code carries no {CALLS_SECTION} section, so what it calls is unknown"
-            )]);
-        }
-        Err(error) => {
-            return Ok(vec![format!(
-                "the released code could not be read: {}",
-                error.message
-            )]);
-        }
-    };
-    let Ok(calls) = abi::decode::<Calls>(&section) else {
-        return Ok(vec![format!(
-            "its {CALLS_SECTION} section names no programs and interfaces"
-        )]);
+    let calls = match judge::calls(section(ctx, code, CALLS_SECTION), "the released code") {
+        Ok(calls) => calls,
+        Err(why) => return Ok(vec![why]),
     };
     let mut found = Vec::new();
-    for (callee, view) in &calls {
-        found.extend(meets(ctx, callee, view)?);
+    for (callee, built_against) in &calls {
+        let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
+        let callee = match judge::callee(callee, filled_by) {
+            Ok(callee) => callee,
+            Err(why) => {
+                found.push(why);
+                continue;
+            }
+        };
+        let runs = runs_when_it_lands(ctx, &callee)?.map(|runs| section(ctx, runs, SCHEMA_SECTION));
+        found.extend(judge::meets(&callee, built_against, runs));
     }
     Ok(found)
-}
-
-fn meets(ctx: &QueryCtx, callee: &Callee, view: &[u8]) -> Result<Option<String>, Error> {
-    let callee = match callee {
-        Callee::Program(name) => name.clone(),
-        Callee::Role(role) => match ctx.env().roles.get(role) {
-            Some(program) => program.to_string(),
-            None => {
-                return Ok(Some(format!(
-                    "it calls the role {role}, which no program fills here"
-                )));
-            }
-        },
-    };
-    let callee = callee.as_str();
-    let Some(runs) = runs_when_it_lands(ctx, callee)? else {
-        return Ok(Some(format!("it calls {callee}, which does not run here")));
-    };
-    let Ok(view) = BorshSchemaContainer::try_from_slice(view) else {
-        return Ok(Some(format!(
-            "the interface of {callee} it was built against is no interface"
-        )));
-    };
-    let met = interface(ctx, runs, &format!("the code {callee} runs")).and_then(|runs| {
-        diff::called(&view, &runs)
-            .map_err(|why| format!("{callee}'s interface could not be compared: {why}"))
-    });
-    let met = match met {
-        Ok(met) => met,
-        Err(why) => return Ok(Some(why)),
-    };
-    let met: Vec<String> = met.iter().map(ToString::to_string).collect();
-    Ok(match met.is_empty() {
-        true => None,
-        false => Some(format!(
-            "it calls {callee}, which runs here otherwise than it was built against: {}",
-            met.join("; ")
-        )),
-    })
 }
 
 fn runs_when_it_lands(ctx: &QueryCtx, callee: &str) -> Result<Option<crate::BlobId>, Error> {
@@ -943,16 +877,8 @@ fn runs_when_it_lands(ctx: &QueryCtx, callee: &str) -> Result<Option<crate::Blob
     Ok(live_program(ctx, callee)?.map(|live| live.code))
 }
 
-fn interface(
-    ctx: &QueryCtx,
-    code: crate::BlobId,
-    whose: &str,
-) -> Result<BorshSchemaContainer, String> {
-    let section = ::program::section::read(ctx, code, SCHEMA_SECTION)
-        .map_err(|error| format!("{whose} could not be read: {}", error.message))?;
-    let section = section.ok_or_else(|| format!("{whose} carries no {SCHEMA_SECTION} section"))?;
-    BorshSchemaContainer::try_from_slice(&section)
-        .map_err(|_| format!("{whose}'s {SCHEMA_SECTION} section is no interface"))
+fn section(ctx: &QueryCtx, code: crate::BlobId, name: &str) -> judge::Read {
+    ::program::section::read(ctx, code, name).map_err(|error| error.message)
 }
 
 fn apply(

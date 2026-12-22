@@ -113,6 +113,6 @@ stateDiagram-v2
 `Published` and `Release` read what this network published, `Subscribers` the links following a
 channel, `Follows` the channels followed here, `Sources` where each subject takes its releases
 from, `Arrival` and `Arrivals` what arrived, `Latest { page, asker }` each subject's newest arrival (where the update
-of each program, view or core stands, which the Apps view reads) with whether it waits for a go and
+of each program, view or core stands, which the Updates view reads) with whether it waits for a go and
 whether `asker` gives it: the account its channel rings, or one release's holder lists, and `Notes { codes }` the note of the release that
 carried each code, published here or arrived and held. Every list is a page.

@@ -11,6 +11,7 @@ use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields, add_d
 use crate::Program;
 
 pub mod diff;
+pub mod judge;
 
 pub const SECTION: &str = "ducktape.schema";
 pub const CALLS_SECTION: &str = "ducktape.calls";

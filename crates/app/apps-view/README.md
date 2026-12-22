@@ -19,29 +19,14 @@ first asks the host to put their code, as the catalog offered it, from the node'
   where the reader's key has a voice (valset `Voices`);
 - else not at all: the page says whose it is to add.
 
+Each name the page would add stands beside the code ID it would run, before anything is sent. An app
+that runs already is updated from the Updates page (crates/app/updates-view/README.md).
+
 If a role vote is still gathering votes, the operation was refused or its result cannot be
 confirmed, the page says so and stops before scheduling the next app.
 
 A holder read the node refuses (a programs without `Namespace`) shows under Adding, not over the
 shelf.
-
-## Updates
-
-Where the network runs the release program, the page also shows what release holds for what runs:
-each subject's newest arrival (release `Latest`) whose code is not the live code (programs
-`Roster`) marks its app Update, Updating, Update ready, Update failed, Update refused or In review,
-and the picked app says which release it is, its note and where it stands. Which update is newer
-is release's to know, since it takes only a followed channel's newest release, and so is whether
-it breaks what runs: release compares the two codes' interfaces and holds a breaking one for
-review (its README). The view decides neither.
-
-Update all sends release `GoLatest` a page of subjects at a time until it answers no next subject.
-release says go to each newest arrival that waits for one and whose go the reader may give, and
-passes over the rest, so an update held for review stays with the agent its channel rings. The
-button shows when one update waits for the reader's go, as release's `Latest` answers asked with
-the reader's account (`waits_for_go`, `gives_go`); who gives a go is release's rule, not the view's.
-Otherwise the page says whose updates they are. On a network that runs no release program (one that publishes its
-own code, like the network its programs are built on) the page reads no updates and shows none.
 
 A role app is `Publish`ed with its roles, a view-only app `SetView`, the rest `Set`. The view
 ships alone (no `rides`): the founding lists it under `[[views]]` as `ducktape-industries/apps`, and the catalog offers

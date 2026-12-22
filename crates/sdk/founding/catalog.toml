@@ -218,6 +218,11 @@ title = "Apps"
 summary = "the apps this node offers, and adding one later"
 
 [[programs]]
+id = "ducktape-industries/updates"
+title = "Updates"
+summary = "each running app's code and the code it can update to"
+
+[[programs]]
 id = "ducktape-industries/canvas"
 view = "canvas_view"
 title = "Canvas"

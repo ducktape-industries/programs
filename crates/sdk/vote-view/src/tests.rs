@@ -88,3 +88,34 @@ fn refusing_the_vote_is_distinct_from_counting_it_or_refusing_the_change() {
     tx.tx.receipt.as_mut().unwrap().outcome = Outcome::Rejected(refusal());
     assert_eq!(result(VOTER, FRAME, tx), RoleVote::VoteRefused(refusal()));
 }
+
+#[test]
+fn a_bulk_is_done_only_when_every_vote_in_it_ran_its_change() {
+    let vote = |change: Outcome| {
+        let output = abi::encode(&Voted::Enacted);
+        let nested = vec![
+            receipt("programs", change, vec![]),
+            receipt(valset_contract::PROGRAM, applied(), vec![]),
+        ];
+        receipt(
+            valset_contract::PROGRAM,
+            Outcome::Applied { output },
+            nested,
+        )
+    };
+    for (second, answer) in [
+        (applied(), Ok(())),
+        (
+            Outcome::Rejected(refusal()),
+            Err(RoleVote::ChangeRefused(refusal()).message()),
+        ),
+    ] {
+        let steps = vec![
+            receipt("programs", applied(), vec![]),
+            vote(applied()),
+            vote(second),
+        ];
+        let bulk = receipt("kernel/bulk", applied(), steps);
+        assert_eq!(each_vote(&bulk), answer);
+    }
+}

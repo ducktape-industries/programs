@@ -1,0 +1,28 @@
+# schedule-view
+
+How a view changes what a network runs, for the views that add an app (apps-view) and update what
+runs (updates-view): whose a name is to change, and sending changes that way.
+
+`whose` asks programs `Owner` for the name's holder, then `Namespace` for a free name's namespace:
+
+- the reader's, where the reader's account holds the name (a group holder is asked of ownership
+  `InGroup`, a key holder of identity `OfKey`), or nobody holds the name or its namespace, so the
+  reader's change claims it; a change that publishes roles is never the reader's;
+- else the validators' vote's, where the reader's key has a voice (valset `Voices`, read by
+  `voices`);
+- else neither (`NotYours`); and a free name without a namespace only at founding (`AtFounding`),
+  since programs refuses a new id that names no owner, by vote too.
+
+`offered` reads the connected node's whole catalog (`chain.catalog`), a page at a time, and `adds`
+is the change that adds an app as the catalog offers it: a role app is `Publish`ed with its roles, a
+view-only app `SetView`, the rest `Set`.
+
+`send` sends one programs op by the reader's account, or as valset `Vote(Role { programs, op })`,
+and answers how the vote stands or why the op did not land (vote-view). Which block a change lands
+at is the caller's.
+
+Several ops go out by `send_as_one`, one `op.bulk` the person confirms once and the network takes
+whole or not at all. A vote is taken as a step once valset counts it, even where programs then
+refuses the change it passed (vote-view), so the caller gives the step that ends the bulk and
+refuses it then (crates/app/updates `Whole`). A network runs a bulk from protocol
+`abi::bulk::VERSION`; `bulks` reads the protocol in force from valset (`ProtocolStart`, `Upgrades`).

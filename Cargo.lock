@@ -345,9 +345,8 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
  "identity",
- "ownership",
  "programs",
- "release",
+ "schedule-view",
  "serde",
  "valset",
  "view",
@@ -3245,6 +3244,7 @@ dependencies = [
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
  "town",
+ "updates",
  "valset",
  "wake",
  "wasm-encoder 0.251.0",
@@ -7316,6 +7316,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "schedule-view"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
+ "identity",
+ "ownership",
+ "programs",
+ "serde",
+ "valset",
+ "view",
+ "vote-view",
+]
+
+[[package]]
 name = "scheduler"
 version = "0.1.0"
 dependencies = [
@@ -8863,6 +8877,49 @@ name = "untrusted"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
+
+[[package]]
+name = "updates"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
+ "borsh",
+ "describe",
+ "program 0.1.0",
+ "programs-contract",
+]
+
+[[package]]
+name = "updates-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "updates",
+]
+
+[[package]]
+name = "updates-program"
+version = "0.1.0"
+dependencies = [
+ "program 0.1.0",
+ "updates",
+]
+
+[[package]]
+name = "updates-view"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=f2657a9d78661de763bd6c9191924fed8df5cf20)",
+ "borsh",
+ "program 0.1.0",
+ "programs",
+ "release",
+ "schedule-view",
+ "serde",
+ "updates",
+ "valset",
+ "view",
+]
 
 [[package]]
 name = "url"

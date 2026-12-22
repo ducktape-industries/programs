@@ -140,6 +140,10 @@ code = "sidebar.wasm"
 roles = ["sidebar"]
 
 [[programs]]
+id = "ducktape-industries/updates"
+code = "updates.wasm"
+
+[[programs]]
 id = "ducktape-industries/pages"
 code = "pages.wasm"
 

@@ -60,6 +60,8 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/app/node-view](crates/app/node-view/README.md)
 - [crates/app/explorer-view](crates/app/explorer-view/README.md)
 - [crates/app/apps-view](crates/app/apps-view/README.md)
+- [crates/app/updates](crates/app/updates/README.md)
+- [crates/app/updates-view](crates/app/updates-view/README.md)
 - [crates/app/approvals-view](crates/app/approvals-view/README.md)
 - [crates/app/settings-view](crates/app/settings-view/README.md)
 - [crates/lib/gitcore](crates/lib/gitcore/README.md)

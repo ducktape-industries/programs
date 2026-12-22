@@ -1,0 +1,12 @@
+[package]
+name = "updates"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+program = { path = "../../sdk/program" }
+# the changes still to land, as programs lists them
+programs-contract = { path = "../../system/programs/contract" }

@@ -1,0 +1,31 @@
+//! The program: its op and its query, each handed to its rule.
+use ::program::tools::Tools;
+use ::program::{Error, ExecCtx, Program, QueryCtx};
+
+use crate::rules::{scheduled, whole};
+use crate::{Op, PROGRAM, Query, Reply};
+
+pub struct Updates;
+
+impl Program for Updates {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+
+    fn tools() -> Tools {
+        Tools::of::<Op, Query>()
+    }
+
+    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        match op {
+            Op::Whole { changes } => whole(ctx, changes),
+        }
+    }
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        Ok(match query {
+            Query::Scheduled { changes } => Reply::Scheduled(scheduled(ctx, changes)?),
+        })
+    }
+}

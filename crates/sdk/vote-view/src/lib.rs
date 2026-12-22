@@ -1,7 +1,9 @@
 //! A role vote's final tally and the result of the one operation it can dispatch.
 use futures::StreamExt as _;
 use valset_contract::{Motion, Op, Voted};
-use view::methods::{ChainHeads, ChainTx, Located, Outcome, Submitted, TxAsk, TxRef};
+use view::methods::{
+    Bulked, ChainHeads, ChainTx, Located, Outcome, Receipt, Submitted, TxAsk, TxRef,
+};
 use view::prelude::{Error, Host, design};
 
 #[cfg(test)]
@@ -44,7 +46,46 @@ pub async fn submitted(host: &Host, answer: Result<Submitted, Error>) -> Result<
     }
 }
 
+pub async fn bulked(host: &Host, answer: Result<Bulked, Error>) -> Result<(), String> {
+    let (frame, until) = match &answer {
+        Ok(Bulked::Applied { frame, until, .. }) => (*frame, *until),
+        _ => {
+            let answer = answer.map(Bulked::submitted);
+            return Err(design::failure(&answer).unwrap_or_else(|| RoleVote::Unknown.message()));
+        }
+    };
+    let receipt = landed(host, frame, until)
+        .await
+        .filter(|found| found.tx.hash == frame)
+        .and_then(|found| found.tx.receipt);
+    match receipt {
+        Some(receipt) => each_vote(&receipt),
+        None => Err(RoleVote::Unknown.message()),
+    }
+}
+
+fn each_vote(bulk: &Receipt) -> Result<(), String> {
+    let votes = bulk
+        .nested
+        .iter()
+        .filter(|step| step.program == valset_contract::PROGRAM);
+    for step in votes {
+        let vote = outcome(valset_contract::PROGRAM, step);
+        if !matches!(vote, RoleVote::Counted { .. } | RoleVote::Applied) {
+            return Err(vote.message());
+        }
+    }
+    Ok(())
+}
+
 pub async fn resolve(host: &Host, voter: &str, frame: [u8; 32], until: u64) -> RoleVote {
+    match landed(host, frame, until).await {
+        Some(found) => result(voter, frame, found),
+        None => RoleVote::Unknown,
+    }
+}
+
+async fn landed(host: &Host, frame: [u8; 32], until: u64) -> Option<Located> {
     let mut heads = host.subscribe::<ChainHeads>(());
     let ask = TxAsk {
         tx: TxRef::Hash(frame),
@@ -53,12 +94,12 @@ pub async fn resolve(host: &Host, voter: &str, frame: [u8; 32], until: u64) -> R
     let mut past = false;
     loop {
         match host.ask::<ChainTx>(ask.clone()).await {
-            Ok(Some(found)) => return result(voter, frame, found),
+            Ok(Some(found)) => return Some(found),
             Ok(None) if !past => {}
-            _ => return RoleVote::Unknown,
+            _ => return None,
         }
         let Some(Ok(head)) = heads.next().await else {
-            return RoleVote::Unknown;
+            return None;
         };
         past = head.height > until;
     }
@@ -70,14 +111,18 @@ fn result(voter: &str, frame: [u8; 32], found: Located) -> RoleVote {
         return RoleVote::Unknown;
     };
     let ours = tx.hash == frame && tx.target == voter && receipt.program == voter;
-    if !ours {
-        return RoleVote::Unknown;
+    match ours {
+        true => outcome(voter, &receipt),
+        false => RoleVote::Unknown,
     }
-    let output = match receipt.outcome {
-        Outcome::Rejected(error) => return RoleVote::VoteRefused(error),
+}
+
+fn outcome(voter: &str, receipt: &Receipt) -> RoleVote {
+    let output = match &receipt.outcome {
+        Outcome::Rejected(error) => return RoleVote::VoteRefused(error.clone()),
         Outcome::Applied { output } => output,
     };
-    match (abi::decode::<Voted>(&output), receipt.nested.as_slice()) {
+    match (abi::decode::<Voted>(output), receipt.nested.as_slice()) {
         (Ok(Voted::Counted { votes, needed }), []) => RoleVote::Counted { votes, needed },
         (Ok(Voted::Enacted), [change, reply]) => {
             let completed =

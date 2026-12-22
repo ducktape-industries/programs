@@ -1,0 +1,234 @@
+//! How a view changes what a network runs: whose a name is to change (its holder's, the
+//! validators' vote's where the reader has a voice, or neither), and sending changes that way, one
+//! alone or several as one frame (README).
+use programs::{Change, Holder, Programs};
+use serde::{Deserialize, Serialize};
+use valset::protocol::{Adoption, Start};
+use valset::{Motion, Valset};
+use view::methods::catalog::{CatalogAsk, Offered};
+use view::methods::{BulkStep, ChainCatalog, OpBulk, Session, Submit};
+use view::prelude::*;
+use vote_view::RoleVote;
+
+#[cfg(test)]
+mod tests;
+
+pub const VOTE_FLOOR: u64 = 1;
+pub const PAGE: u32 = 50;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Way {
+    Held,
+    Vote,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Whose {
+    By(Way),
+    NotYours,
+    AtFounding,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reader {
+    pub account: Option<u64>,
+    pub signer: Vec<u8>,
+}
+
+impl Reader {
+    pub fn of(session: &Session) -> Self {
+        Self {
+            account: session.account,
+            signer: design::unhex(&session.signer).unwrap_or_default(),
+        }
+    }
+}
+
+pub fn code_of(code: &str) -> Option<abi::BlobId> {
+    let (hash, digest) = code.split_once(':')?;
+    let digest = design::unhex(digest)?;
+    match hash {
+        "sha256" => digest.try_into().ok().map(abi::BlobId::Sha256),
+        "sha1" => digest.try_into().ok().map(abi::BlobId::Sha1),
+        _ => None,
+    }
+}
+
+pub fn code_id(code: &abi::BlobId) -> String {
+    match code {
+        abi::BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(digest)),
+        abi::BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(digest)),
+    }
+}
+
+pub async fn offered(host: &Host) -> Result<Vec<Offered>, Error> {
+    let mut offered = Vec::new();
+    let mut after = None;
+    loop {
+        let page = host
+            .ask::<ChainCatalog>(CatalogAsk { after, limit: PAGE })
+            .await?;
+        offered.extend(page.offered);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(offered),
+        }
+    }
+}
+
+pub fn adds(app: &Offered) -> Option<Change> {
+    let code = code_of(&app.code)?;
+    if app.view {
+        let view = programs::View {
+            name: app.id.clone(),
+            view: code,
+        };
+        return Some(Change::SetView(view));
+    }
+    let entry = programs::Entry {
+        program: app.id.clone(),
+        code,
+        params: app.params.clone(),
+    };
+    Some(match app.roles.is_empty() {
+        true => Change::Set(entry),
+        false => Change::Publish {
+            entry,
+            roles: app.roles.clone(),
+        },
+    })
+}
+
+pub async fn voices(host: &Host, reader: &Reader) -> Result<Vec<Vec<u8>>, Error> {
+    if reader.signer.is_empty() {
+        return Ok(Vec::new());
+    }
+    let asked = valset::ask::Voices {
+        key: reader.signer.clone(),
+    };
+    host.query(asked).await
+}
+
+pub async fn whose(
+    host: &Host,
+    reader: &Reader,
+    voice: bool,
+    name: &str,
+    publishes: bool,
+) -> Result<Whose, Error> {
+    let (_, holder) = host.query(programs::ask::Owner(name.to_owned())).await?;
+    let namespace = name.split_once('/').map(|(namespace, _)| namespace);
+    if holder.is_none() && namespace.is_none() {
+        return Ok(Whose::AtFounding);
+    }
+    let vote = match voice {
+        true => Whose::By(Way::Vote),
+        false => Whose::NotYours,
+    };
+    if publishes {
+        return Ok(vote);
+    }
+    let holder = match (holder, namespace) {
+        (Some(holder), _) => Some(holder),
+        (None, Some(namespace)) => {
+            let asked = programs::ask::Namespace(namespace.to_owned());
+            host.query(asked).await?.1
+        }
+        (None, None) => None,
+    };
+    let held = match holder {
+        Some(holder) => holds(host, reader, &holder).await?,
+        None => reader.account.is_some(),
+    };
+    Ok(if held { Whose::By(Way::Held) } else { vote })
+}
+
+async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Error> {
+    let Some(account) = reader.account else {
+        return Ok(false);
+    };
+    Ok(match holder {
+        Holder::Account(held) => *held == account,
+        Holder::Accounts(held) => held.contains(&account),
+        Holder::Group(group) => {
+            let asked = ownership::ask::InGroup {
+                group: *group,
+                account,
+            };
+            host.query(asked).await?
+        }
+        Holder::Key(key) => {
+            let asked = identity::ask::OfKey { key: key.clone() };
+            host.query(asked).await? == Some(account)
+        }
+        Holder::Vote => false,
+    })
+}
+
+pub async fn bulks(host: &Host, height: u64) -> Result<bool, Error> {
+    let start = host.query(valset::ask::ProtocolStart).await?;
+    let adopted = host
+        .query_all(|after| valset::ask::Upgrades {
+            page: valset::PageRequest {
+                after,
+                ..valset::PageRequest::every()
+            },
+        })
+        .await?;
+    Ok(in_force(start.as_ref(), &adopted, height) >= Some(abi::bulk::VERSION))
+}
+
+fn in_force(start: Option<&Start>, adopted: &[Adoption], height: u64) -> Option<u64> {
+    let first = start.and_then(Start::first);
+    first
+        .into_iter()
+        .chain(adopted.iter().map(|adoption| adoption.upgrade.next))
+        .filter(|activation| activation.from <= height)
+        .max_by_key(|activation| activation.from)
+        .map(|activation| activation.version)
+}
+
+pub fn vote(op: &programs::Op) -> Motion {
+    Motion::Role {
+        role: abi::role::PROGRAMS.into(),
+        op: abi::encode(op),
+    }
+}
+
+pub async fn send(host: &Host, op: programs::Op, way: Way) -> Result<RoleVote, String> {
+    match way {
+        Way::Held => match design::failure(&host.ask::<Submit<Programs>>(op).await) {
+            Some(problem) => Err(problem),
+            None => Ok(RoleVote::Applied),
+        },
+        Way::Vote => {
+            let voted = valset::Op::Vote(vote(&op));
+            let sent = host.ask::<Submit<Valset>>(voted).await;
+            vote_view::submitted(host, sent).await
+        }
+    }
+}
+
+pub async fn send_as_one(
+    host: &Host,
+    steps: &[(programs::Op, Way)],
+    last: BulkStep,
+) -> Result<(), String> {
+    let steps = steps
+        .iter()
+        .map(|(op, way)| {
+            let (target, body) = match way {
+                Way::Held => (programs::PROGRAM, abi::encode(op)),
+                Way::Vote => (valset::PROGRAM, abi::encode(&valset::Op::Vote(vote(op)))),
+            };
+            BulkStep {
+                target: target.to_owned(),
+                body,
+                fills: Vec::new(),
+            }
+        })
+        .chain([last])
+        .collect();
+    let sent = host.ask::<OpBulk>(steps).await;
+    vote_view::bulked(host, sent).await
+}

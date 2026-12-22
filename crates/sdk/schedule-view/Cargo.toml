@@ -1,0 +1,18 @@
+[package]
+name = "schedule-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+# `abi::encode` wraps the programs op a vote carries; `abi::BlobId` is a code.
+abi.workspace = true
+view = { path = "../view" }
+vote-view = { path = "../vote-view" }
+# who holds a name and the change itself (programs), the reader's validator voice (valset), an
+# ownership group, the account a key acts as (identity OfKey)
+programs = { path = "../../system/programs" }
+valset = { path = "../../system/valset" }
+ownership = { path = "../../system/ownership" }
+identity = { path = "../../system/identity" }
+serde.workspace = true

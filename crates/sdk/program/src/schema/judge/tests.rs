@@ -1,0 +1,80 @@
+use borsh::BorshSerialize;
+
+use super::{breaks, callee, calls, meets};
+use crate::schema::{Callee, Calls};
+
+#[test]
+fn live_code_without_an_interface_is_named_as_what_stops_the_judgment() {
+    let found = breaks(Ok(None), Ok(None), "the new code");
+    assert_eq!(
+        found.as_deref(),
+        Some("the live code carries no ducktape.schema section")
+    );
+    let found = breaks(Ok(Some(vec![7, 7])), Ok(None), "the new code");
+    assert_eq!(
+        found.as_deref(),
+        Some("the live code's ducktape.schema section is no interface")
+    );
+    let found = breaks(
+        Err("the node holds no such blob".to_owned()),
+        Ok(None),
+        "the new code",
+    );
+    assert_eq!(
+        found.as_deref(),
+        Some("the live code could not be read: the node holds no such blob")
+    );
+}
+
+#[test]
+fn what_new_code_calls_is_read_from_its_calls_section_or_named_unknown() {
+    let listed: Calls = vec![(Callee::Program("identity".to_owned()), vec![1, 2, 3])];
+    let section = borsh::to_vec(&listed).unwrap();
+    assert_eq!(calls(Ok(Some(section)), "the new code"), Ok(listed));
+    assert_eq!(
+        calls(Ok(None), "the new code"),
+        Err(
+            "the new code carries no ducktape.calls section, so what it calls is unknown"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        calls(Err("gone".to_owned()), "the released code"),
+        Err("the released code could not be read: gone".to_owned())
+    );
+    assert_eq!(
+        calls(Ok(Some(vec![9])), "the new code"),
+        Err("its ducktape.calls section names no programs and interfaces".to_owned())
+    );
+}
+
+#[test]
+fn a_called_role_is_the_program_that_fills_it_here() {
+    let fills = |role: &str| (role == "egress").then(|| "ducktape-industries/egress".to_owned());
+    let named = Callee::Program("files".to_owned());
+    assert_eq!(callee(&named, fills), Ok("files".to_owned()));
+    let filled = Callee::Role("egress".to_owned());
+    assert_eq!(
+        callee(&filled, fills),
+        Ok("ducktape-industries/egress".to_owned())
+    );
+    let empty = Callee::Role("push".to_owned());
+    assert_eq!(
+        callee(&empty, fills),
+        Err("it calls the role push, which no program fills here".to_owned())
+    );
+}
+
+#[test]
+fn a_callee_that_does_not_run_or_an_unreadable_built_against_interface_is_a_finding() {
+    assert_eq!(
+        meets("identity", &[], None).as_deref(),
+        Some("it calls identity, which does not run here")
+    );
+    let mut garbage = Vec::new();
+    7u8.serialize(&mut garbage).unwrap();
+    assert_eq!(
+        meets("identity", &garbage, Some(Ok(None))).as_deref(),
+        Some("the interface of identity it was built against is no interface")
+    );
+}
