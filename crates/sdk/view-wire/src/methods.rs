@@ -166,10 +166,12 @@ impl<P: program::Interface> Method for Query<P> {
 }
 
 /// `op.submit`: one operation to `P`, signed with the seated key; a host answering `op.held` holds
-/// it until a block carries it, one without asks the node once. Never [`NODE_FAILED`].
+/// it until its outcome is known, one without asks the node once. Never [`NODE_FAILED`].
 pub struct Submit<P>(std::marker::PhantomData<P>);
 
-/// What `op.submit` answers: the frame's id (`chain.tx` finds it by hash) and `until`, the last height a block may carry it.
+/// What `op.submit` answers: the frame's id (`chain.tx` finds it by hash) and `until`, the last height at which a
+/// block may carry it. A guest's answer is final, in doubt too: its frame is its home network's, which `chain.tx`
+/// here never finds, and its `until` is 0, so a view settles from the answer and what it reads then.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum Submitted {
@@ -185,7 +187,7 @@ pub enum Submitted {
         until: u64,
         refusal: crate::Error,
     },
-    /// Sent with no outcome known: a guest write its home network took, or, without `op.held`, a lost answer.
+    /// Sent, and whether it ran cannot be told: sending it again may run it twice.
     InDoubt { frame: [u8; 32], until: u64 },
 }
 // One op of `op.bulk`: `body` to `target`, each fill writing an earlier step's whole output into
