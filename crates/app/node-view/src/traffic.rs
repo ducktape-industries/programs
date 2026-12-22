@@ -24,7 +24,6 @@ impl Default for Traffic {
             ask: Ask {
                 halo_limit: ROWS,
                 peer_limit: ROWS,
-                egress_limit: ROWS,
                 ..Ask::default()
             },
             answered: None,
@@ -39,18 +38,16 @@ impl Default for Traffic {
 pub(crate) enum Shown {
     Peers,
     Lanes,
-    Services,
 }
 
 impl Shown {
-    pub(crate) const ALL: [Shown; 3] = [Shown::Peers, Shown::Lanes, Shown::Services];
+    pub(crate) const ALL: [Shown; 2] = [Shown::Peers, Shown::Lanes];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Cursor {
     Lanes(Option<HaloKey>),
     Peers(Option<Vec<u8>>),
-    Services(Option<String>),
 }
 
 impl Nodes {
@@ -104,7 +101,6 @@ impl Nodes {
         match cursor {
             Cursor::Lanes(after) => ask.halo_after = after,
             Cursor::Peers(after) => ask.peer_after = after,
-            Cursor::Services(after) => ask.egress_after = after,
         }
         self.read_traffic(cx);
         cx.notify();

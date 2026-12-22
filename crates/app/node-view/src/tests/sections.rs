@@ -154,7 +154,6 @@ fn traffic_is_read_at_open_and_each_head_and_shows_connection_apart_from_signed_
         vec![traffic::Ask {
             halo_limit: crate::traffic::ROWS,
             peer_limit: crate::traffic::ROWS,
-            egress_limit: crate::traffic::ROWS,
             ..traffic::Ask::default()
         }]
     );
@@ -168,10 +167,10 @@ fn traffic_is_read_at_open_and_each_head_and_shows_connection_apart_from_signed_
         texts_of(&cx, "nodes-traffic-row-1"),
         ["5f0a", "not connected", "4,199", "—", "—"]
     );
-    click(&mut cx, "nodes-traffic-services-tab");
+    click(&mut cx, "nodes-traffic-lanes-tab");
     assert!(shows(&cx, "fetching 0 started, 3 failed"));
     assert!(shows(&cx, "1 5xx"));
-    click(&mut cx, "nodes-traffic-lanes-tab");
+    assert!(cx.find("nodes-traffic-services-tab").is_none());
     assert_eq!(texts_of(&cx, "nodes-traffic-row-0")[0], "blocks");
     heads.send(head());
     cx.run_until_parked();

@@ -155,9 +155,10 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 
 `Advertise` and `Upload` speak Git's own smart-HTTP framing, so they carry no
 Borsh height envelope. They are not UI list APIs. `Upload` answers `ls-refs`
-and refuses `fetch`: a git client fetches by listing the objects with
-`Closure`, asking `Entries` how each is stored, reading the loose ones from its
-node's blobs and resolving the packed ones from their entries.
+and refuses `fetch`: a git client lists the commits with `History`, or with
+`Shallow` for a depth or from a shallow clone, and works out their trees itself.
+It asks `Entries` how each object is stored, reads the loose ones from its
+node's blobs and resolves the packed ones from their entries.
 
 `Closure` lists ids, never bytes. Each page reads at most `Bounds.tree_walk`
 objects and `Bounds.diff_bytes` bytes. Commits are walked newest first, as
@@ -184,8 +185,7 @@ commits as `Entries` says they are stored, queues each one's tree against its pa
 level at a time from the tree bodies `Trees::wanted` names, which a fetch's pack
 holds anyway. What it ends with is what `Closure` lists. A fetch spends one query
 per page under the node's lock, so this takes a clone of a few thousand commits
-from dozens of pages to a handful (git-remote-duck asks `History` first, and
-`Closure` where a forge answers no `History`).
+from dozens of pages to a handful, and it is what git-remote-duck asks.
 
 `Shallow` answers a shallow fetch. It first walks the depths, as git's upload-pack
 does: breadth first from the wants (each at depth 1), through every commit

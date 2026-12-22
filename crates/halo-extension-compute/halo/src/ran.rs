@@ -238,16 +238,8 @@ async fn waited(
                 }
                 return taken(ctx, put).await;
             }
-            Ok(Waited::Kept(_)) => {
-                let why = "the host answered Kept, which carries no modes, to NextFiles".to_owned();
-                return said.refused(ctx, why).await;
-            }
-            Ok(Waited::Asked { .. }) => {
-                let why = "the host answered an ask for a confined run".to_owned();
-                return said.refused(ctx, why).await;
-            }
-            Ok(Waited::Ended(_)) => {
-                let why = "the host answered a command's end for a confined run".to_owned();
+            Ok(_) => {
+                let why = "the host answered a confined run as it answers a command".to_owned();
                 return said.refused(ctx, why).await;
             }
             Err(error) => return said.refused(ctx, error.message).await,

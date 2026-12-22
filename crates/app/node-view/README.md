@@ -69,8 +69,9 @@ and bytes per namespace, paged. The view counts namespaces as it opens, on Refre
 and observes the physical figures at each new head. Growth is the change between this session's
 first and newest observations of the same node, and the forecast is labelled as that observed rate;
 one observation shows no growth and none is invented. Network reads `chain.traffic` as the view
-opens, at each new head and on Refresh: Peers, Lanes and Services each page on their own cursor,
-with blob transfer and HTTP outcome counts. Counts are cumulative since the node started. A peer's
+opens, at each new head and on Refresh: Peers and Lanes each page on their own cursor, with the
+node's blob transfer and HTTP outcome counts under Lanes. It asks for no service rows: halos send
+egress, so a node has none to count. Counts are cumulative since the node started. A peer's
 connection path is shown apart from its newest signed height, so signature lag is not read as lost
 connectivity. A host or node without either method shows it as unreported, not zero.
 

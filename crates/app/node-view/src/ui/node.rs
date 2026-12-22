@@ -1,5 +1,5 @@
 //! This node's pane: its disk, blob store, program state and growth, the Storage they split
-//! into with program state by namespace, and its Network as peers, lanes and services.
+//! into with program state by namespace, and its Network as peers and lanes.
 use view::design::Ladder;
 use view::methods::refusal::UNKNOWN_REQUEST;
 use view::methods::storage::StoragePage;
@@ -378,7 +378,6 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
     let choices = [
         ("nodes-traffic-peers-tab", format!("Peers{peers}")),
         ("nodes-traffic-lanes-tab", "Lanes".to_owned()),
-        ("nodes-traffic-services-tab", "Services".to_owned()),
     ]
     .map(|(id, label)| (ElementId::from(id), SharedString::from(label)));
     let picked = Shown::ALL
@@ -485,31 +484,6 @@ fn observed(
                 page.halo.next.clone().map(|next| Cursor::Lanes(Some(next))),
                 Cursor::Lanes(None),
             ),
-            Shown::Services => (
-                vec!["Service", "Requests", "Failed", "Sent", "Received"],
-                page.egress
-                    .rows
-                    .iter()
-                    .map(|row| {
-                        let counts = &row.counts;
-                        vec![
-                            text(row.service.clone()),
-                            text(design::grouped(counts.requests)),
-                            text(design::grouped(
-                                counts.failed + counts.client_errors + counts.server_errors,
-                            )),
-                            text(bytes(counts.bytes_sent)),
-                            text(bytes(counts.bytes_received)),
-                        ]
-                    })
-                    .collect(),
-                ask.egress_after.is_some(),
-                page.egress
-                    .next
-                    .clone()
-                    .map(|next| Cursor::Services(Some(next))),
-                Cursor::Services(None),
-            ),
         };
     let header = parts::table_row(
         "nodes-traffic-head",
@@ -533,30 +507,39 @@ fn observed(
         )
     });
     let totals = match view.traffic.shown {
-        Shown::Lanes => Some(format!(
-            "All lanes: out {} · in {} · {} failures · {} datagrams dropped",
-            bytes(page.halo.total.bytes_sent),
-            bytes(page.halo.total.bytes_received),
-            failures(&page.halo.total),
-            design::grouped(page.halo.total.datagrams_dropped)
-        )),
-        Shown::Services => Some(format!(
-            "Blob transfers: fetching {} started, {} failed · serving {} started, {} failed · HTTP {} requests, {} 4xx, {} 5xx",
-            design::grouped(page.blobs.fetching.started),
-            design::grouped(page.blobs.fetching.failed),
-            design::grouped(page.blobs.serving.started),
-            design::grouped(page.blobs.serving.failed),
-            design::grouped(page.http.requests),
-            design::grouped(page.http.client_errors),
-            design::grouped(page.http.server_errors)
-        )),
-        Shown::Peers => None,
+        Shown::Lanes => vec![
+            format!(
+                "All lanes: out {} · in {} · {} failures · {} datagrams dropped",
+                bytes(page.halo.total.bytes_sent),
+                bytes(page.halo.total.bytes_received),
+                failures(&page.halo.total),
+                design::grouped(page.halo.total.datagrams_dropped)
+            ),
+            format!(
+                "Blob transfers: fetching {} started, {} failed · serving {} started, {} failed",
+                design::grouped(page.blobs.fetching.started),
+                design::grouped(page.blobs.fetching.failed),
+                design::grouped(page.blobs.serving.started),
+                design::grouped(page.blobs.serving.failed),
+            ),
+            format!(
+                "HTTP: {} requests, {} 4xx, {} 5xx",
+                design::grouped(page.http.requests),
+                design::grouped(page.http.client_errors),
+                design::grouped(page.http.server_errors)
+            ),
+        ],
+        Shown::Peers => Vec::new(),
     };
     block
         .child(header)
         .children(lines)
         .child(pages(paged, next, first, ladder, theme, cx))
-        .children(totals.map(|totals| design::quiet(totals, theme)))
+        .children(
+            totals
+                .into_iter()
+                .map(|totals| design::quiet(totals, theme)),
+        )
         .child(design::quiet(
             format!(
                 "Counts since the node started at block {} ({}). Payload bytes, not wire bytes.",

@@ -214,7 +214,7 @@ pub(crate) fn upload(ctx: &QueryCtx, name: &str, request: &[u8]) -> Result<Vec<u
         )
         .map_err(refusal_of),
         Command::Fetch(_) => Err(invalid(
-            "a fetch lists its objects with Closure and reads their bytes from the node's blobs",
+            "a fetch lists its commits with History, or Shallow for a depth, and reads their objects from the node's blobs",
         )),
     }
 }
