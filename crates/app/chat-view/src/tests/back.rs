@@ -57,6 +57,13 @@ fn room_frame_link(cx: &TestAppContext) -> Option<String> {
     }
 }
 
+fn told_hidden(cx: &TestAppContext, key: &str) -> Option<bool> {
+    let wire::Node::Embed { given, .. } = cx.find(key)? else {
+        return None;
+    };
+    conversations::frame::decode::<conversations::frame::Given>(given).map(|given| given.hidden)
+}
+
 fn top(view: &Entity<Chat>) -> Page {
     view.read(|chat| *chat.pages().top())
 }
@@ -181,6 +188,11 @@ fn on_the_phone_the_thread_and_details_pages_cover_the_rooms_frame_and_back_unco
         landed,
         "the thread page covers the room's frame"
     );
+    assert_eq!(
+        told_hidden(&cx, "chat-room-frame"),
+        Some(false),
+        "a page still in the stack is open"
+    );
     cx.simulate_back();
     cx.run_until_parked();
     assert_eq!(top(&view), Page::Room);
@@ -197,6 +209,47 @@ fn on_the_phone_the_thread_and_details_pages_cover_the_rooms_frame_and_back_unco
     cx.run_until_parked();
     assert_eq!(top(&view), Page::Room);
     assert_eq!(room_frame_link(&cx), landed);
+}
+
+fn hidden_frame_link(cx: &TestAppContext, key: &str) -> Option<String> {
+    fn within(node: &wire::Node, cx: &TestAppContext, key: &str, hidden: bool) -> Option<String> {
+        let style = node.style().map(|style| &cx.styles()[style]);
+        let gone = style.is_some_and(|style| style.display == Some(wire::gpui::Display::None));
+        let hidden = hidden || gone;
+        if let wire::Node::Embed { link, id, .. } = node {
+            let named = format!("{id:?}").contains(key);
+            return (named && hidden).then(|| link.clone());
+        }
+        (node.children().iter()).find_map(|child| within(child, cx, key, hidden))
+    }
+    within(cx.root(), cx, key, false)
+}
+
+#[test]
+fn a_thread_closed_and_a_room_searched_over_or_closed_keep_their_frames_where_they_stood() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general");
+        let room = room_frame_link(&cx);
+        super::frame::thread_beside(&mut cx, 10);
+        let thread = view.read(|chat| chat.frame_link("general", Some(10), None));
+        assert_eq!(hidden_frame_link(&cx, "chat-thread-frame"), None, "drawn");
+        assert_eq!(told_hidden(&cx, "chat-thread-frame"), Some(false));
+        cx.update(&view, |chat, _, cx| chat.close_thread_beside(cx));
+        cx.run_until_parked();
+        assert_eq!(hidden_frame_link(&cx, "chat-thread-frame"), thread);
+        assert_eq!(told_hidden(&cx, "chat-thread-frame"), Some(true));
+        assert_eq!(hidden_frame_link(&cx, "chat-room-frame"), None, "drawn");
+        assert_eq!(told_hidden(&cx, "chat-room-frame"), Some(false));
+        cx.update(&view, |chat, _, cx| {
+            chat.close_room();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(hidden_frame_link(&cx, "chat-room-frame"), room);
+        assert_eq!(told_hidden(&cx, "chat-room-frame"), Some(true));
+        assert_eq!(hidden_frame_link(&cx, "chat-thread-frame"), thread);
+    }
 }
 
 fn tell_landed(cx: &mut TestAppContext, room: &str, seq: u64) {

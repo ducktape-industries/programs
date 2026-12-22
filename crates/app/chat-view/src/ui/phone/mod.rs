@@ -115,11 +115,19 @@ fn covered(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let Some(room) = &chat.room else {
-        return Vec::new();
-    };
     let pages = chat.pages();
-    let mut covered = Vec::new();
+    let stacked = |page: Page| pages.iter().any(|held| *held == page);
+    let mut covered: Vec<AnyElement> = Vec::new();
+    if !stacked(Page::Room) {
+        covered.extend(chat.room_out_of_sight("chat-room-page", cx));
+    }
+    if !stacked(Page::Thread) {
+        let kept = chat.thread_out_of_sight("chat-thread-page", cx);
+        covered.extend(kept.map(|page| div().hidden().child(page).into_any_element()));
+    }
+    let Some(room) = &chat.room else {
+        return covered;
+    };
     for page in pages.iter().take_while(|page| **page != top) {
         let drawn = match page {
             Page::Room => room::screen(chat, room, back_tap(cx), cx, theme, ladder),

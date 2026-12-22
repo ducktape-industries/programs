@@ -84,6 +84,12 @@ What the two say to each other is `conversations::frame`, each in borsh:
   restored, though it is still kept for a pane that opens the place; a route that names a message
   still lands on it. Left false, the frame enters as a room does: where the reader stood, else
   the newest.
+- `Given { hidden: true, .. }`: the embedder keeps the frame in its tree out of sight. The view
+  leaves its conversation (`sight.rs`): what it received stays, no question about it stands, a
+  gallery closes and what plays stops. Shown again, it opens the place a route named meanwhile,
+  or the conversation it left, where it stood. The host's own `host.visible` does not say this: a
+  frame under a hidden box keeps the answer it had. An embedder that only covers a frame it still
+  counts as open leaves this false, and the conversation stays live under the cover.
 - `THREAD_OPEN` (`ThreadOpen { at, root }`): asked when a reply count is pressed and an embedder
   hears the frame. `ThreadOpened::Opened` means the embedder opened the thread itself; `Below`, a
   refusal or no answer opens it below its message here.
@@ -121,7 +127,8 @@ What the two say to each other is `conversations::frame`, each in borsh:
   background (the cap, the dragged edge and the shade are a thread's boxed below its message in a
   place with threads; a place without them draws a thread's replies as rows in its flow).
   The thread it was routed to is kept with the room it holds, so a view whose state new code takes
-  over (the host hands a route out once) still draws that thread alone. It reads the thread without asking `THREAD_OPEN`, and tells it
+  over (the host hands a route out once) still draws that thread alone. Framed, it reads that thread
+  and not the room's timeline, and a thread the frame is moved off closes. It reads the thread without asking `THREAD_OPEN`, and tells it
   read in `SHOWN` as that thread.
 - `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
   reader's posts, asked again when `notes` moves. Asked only of an embedder whose `accessories`
@@ -171,7 +178,27 @@ else draws as that link's card where embeds draw, and as its link where they don
 
 ## What it holds
 
-Only what is open. Rows more than two screenfuls from where the reader stands go as they
+What it received, for as long as its frame or pane lives. `Room::held_rows` is every row the open
+conversation holds: the timeline's, then each open thread's root and replies the timeline does not
+list, then the reader's own rows still on their way. What reads something for each row held (its
+files, the proposal it carries, who reacted to it) reads it from there.
+
+`Conversation::left` holds each conversation the reader left (its rows, its threads, who reacted,
+and where its list stood) and `Room::closed` each thread closed in the open one, whole. Neither
+stands a question, so a conversation the reader left, or one in a frame its embedder hides, costs
+the node nothing. Coming back draws what is held at once, before any answer. Another reader starts
+with neither.
+
+Every page of messages is read as conversations' `Reread`, naming the rows held (`RowsHeld`): the
+answer carries only the rows that are new or are answered differently, so an edit, a deletion or a
+reaction made while the reader was away shows, and a message received once does not cross again.
+The standing questions (`questions.rs`) ask the same way over the rows held as they stand, and put
+each later answer together over those. A question names what was held when it was asked for as long
+as it stands, so each later answer carries every row changed since then, not the newest change
+alone. A new read that may meet a held row takes `rows_held`; one that asks past them, for older or
+newer rows, names none.
+
+In the open conversation, rows more than two screenfuls from where the reader stands go as they
 scroll, and a room followed at its tail holds a window off its head however much lands. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
 keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once

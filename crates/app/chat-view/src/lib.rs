@@ -118,6 +118,7 @@ impl Render for Chat {
         if self.take_viewport(window) {
             self.settle(settle::Moved::VIEWPORT, cx);
         }
+        self.frames_stand();
         if window.touch() {
             ui::phone::render(self, cx)
         } else {

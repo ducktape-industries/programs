@@ -170,9 +170,21 @@ fn connected(
             _ => sidebar::render(chat, cx, theme, ladder).into_any_element(),
         },
     );
+    let room_drawn = chat.room.is_some() && !(chat.inbox_open && chat.inbox.is_some());
+    let room_kept = match room_drawn {
+        true => None,
+        false => chat.room_out_of_sight("chat-room", cx),
+    };
+    let panes = panes.children(room_kept);
     let details = chat.details.is_some() && chat.room.is_some();
     let thread = chat.thread_beside().is_some();
     let layout = chat.layout.clamped();
+    let thread_drawn = thread && !details;
+    let thread_kept = match thread_drawn {
+        true => None,
+        false => side::thread_kept(chat, layout.docks(layout.thread), cx),
+    };
+    let panes = panes.children(thread_kept);
     let widget = chat.widget_side_shown();
     let (pane, width) = match (details, thread, widget) {
         (true, _, _) => (side::details(chat, cx, theme, ladder), layout.details),

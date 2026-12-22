@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use borsh_json::Interface;
 use chat::Principal;
 use conversations::message::{Attachment, Mark};
+use conversations::reread::RowsHeld;
 use conversations::{Block, MsgRow};
 use serde::Deserialize;
 use view::Host;
@@ -271,11 +272,10 @@ impl Conversation {
             return;
         };
         let channel = room.id.clone();
-        let roots = room.messages.ready().into_iter().flatten();
+        let roots = (room.held_rows()).filter(|row| row.thread.is_none() && row.seq != 0);
         let mut files: BTreeMap<FileKey, Option<String>> = BTreeMap::new();
         let mut threads: Vec<(u64, u64)> = Vec::new();
-        for row in roots.filter(|row| row.thread.is_none() && !row.deleted) {
-            let row = row.clone();
+        for row in roots.filter(|row| !row.deleted) {
             let Some(file) = proposed(&row.blocks) else {
                 continue;
             };
@@ -337,9 +337,9 @@ impl Conversation {
             let mut answered: Vec<(u64, String)> = Vec::new();
             let mut after = None;
             loop {
-                let thread =
-                    queries::thread(host.clone(), channel.clone(), seq, viewer.clone(), after);
-                let page = thread.await?;
+                let (host, channel, viewer) = (host.clone(), channel.clone(), viewer.clone());
+                let nothing = RowsHeld::default();
+                let page = queries::thread(host, channel, seq, viewer, after, nothing).await?;
                 answered.extend(page.replies.iter().filter_map(outcome));
                 match page.next {
                     Some(next) => after = Some(next),

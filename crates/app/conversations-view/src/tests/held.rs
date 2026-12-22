@@ -49,6 +49,28 @@ fn rows_within_two_screenfuls_below_stay() {
 }
 
 #[test]
+fn an_open_threads_root_is_held_once_whether_or_not_the_timeline_lists_it() {
+    let reply = MsgRow {
+        thread: Some(1),
+        ..row(2, 8, "a reply")
+    };
+    let thread = Thread {
+        root: 1,
+        root_row: Some(row(1, 7, "a row")).into(),
+        replies: Loadable::Ready(vec![reply].into()),
+        ..Thread::default()
+    };
+    let mut room = Room {
+        threads: [(1, thread)].into(),
+        ..Room::default()
+    };
+    let every_row = |room: &Room| -> Vec<u64> { room.held_rows().map(|row| row.seq).collect() };
+    assert_eq!(every_row(&room), [1, 2]);
+    room.messages = Loadable::Ready(vec![row(1, 7, "a row"), row(3, 7, "a row")].into());
+    assert_eq!(every_row(&room), [1, 3, 2]);
+}
+
+#[test]
 fn an_open_threads_root_below_stays_with_every_row_above_it() {
     let mut room = Room {
         id: chat_room(),

@@ -30,9 +30,13 @@ pub fn render(
     if chat.inline {
         return pane.child(frame(chat, "chat-room-frame", &room.id, None, cx));
     }
+    let conversation = frame(chat, "chat-room-frame", &room.id, None, cx);
     let body = match chat.search.query.is_empty() {
-        true => frame(chat, "chat-room-frame", &room.id, None, cx),
-        false => search_results(chat, cx, theme, ladder).into_any_element(),
+        true => vec![conversation],
+        false => vec![
+            search_results(chat, cx, theme, ladder).into_any_element(),
+            div().hidden().child(conversation).into_any_element(),
+        ],
     };
     let is_room = crate::place::is_room(&room.id);
     let place_in_chat_s_pane = !is_room && !chat.framed;
@@ -49,7 +53,7 @@ pub fn render(
     .children(
         super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
     )
-    .child(body)
+    .children(body)
     .children(strip(chat, cx, theme, ladder))
 }
 

@@ -42,6 +42,7 @@ mod saved;
 mod sealed;
 mod session;
 mod shortcuts;
+mod sight;
 mod snippets;
 mod specs;
 mod stamped;
@@ -114,7 +115,10 @@ impl View for Conversation {
             let id = room.id.clone();
             let threads: Vec<u64> = room.threads.keys().copied().collect();
             self.read_room_gates(cx);
-            self.open(id, cx);
+            match self.alone() {
+                Some(_) => self.read_saved(cx),
+                None => self.open(id, cx),
+            }
             for root in threads {
                 self.reply_in_thread(root, cx);
             }

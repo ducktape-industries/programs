@@ -59,6 +59,7 @@ impl Conversation {
             }
         })
         .detach();
+        self.follow_frame(cx);
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
                 if let Some((place, seq)) = links::route_target(&route) {
@@ -68,7 +69,6 @@ impl Conversation {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        self.follow_frame(cx);
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
             let Some(hosted) = hosted.await else {

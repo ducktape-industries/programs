@@ -154,6 +154,27 @@ fn a_picture_read_once_is_drawn_again_with_no_read_when_its_conversation_opens_a
 }
 
 #[test]
+fn a_thread_frame_reads_the_picture_and_the_proposal_its_root_carries() {
+    let proposal = conversations::message::Attachment {
+        path: "/chat/general/m1/op.json".into(),
+        content_type: crate::proposals::OP_FILE.into(),
+        ..tape()
+    };
+    let talk = Talk::new();
+    talk.rows.borrow_mut()[0].blocks = vec![
+        conversations::Block::Attachment(tape()),
+        conversations::Block::Attachment(proposal),
+    ];
+    let (cx, view, _) = super::back::thread_frame(talk, files_host);
+    assert!(drawn(&view));
+    assert!(
+        cx.has_text(crate::words::PROPOSAL_NOT_TEXT),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
 fn a_picture_whose_read_is_out_when_its_conversation_closes_is_read_again_when_it_opens() {
     let talk = Talk::new();
     *talk.rows.borrow_mut() = with_a_picture();
@@ -743,4 +764,14 @@ fn a_phone_hands_a_messages_pictures_and_videos_to_the_device_viewer_from_either
         assert!(cx.find("chat-gallery").is_none());
         assert_eq!(watched(&view), None);
     }
+}
+
+#[test]
+fn what_plays_in_a_frame_stops_once_the_frame_is_out_of_sight() {
+    let (mut cx, view, _) = opened_carrying(vec![clip()]);
+    cx.simulate_click("chat-message-m4-block-0/play");
+    cx.run_until_parked();
+    assert!(watched(&view).is_some());
+    super::back::hidden(&mut cx, true);
+    assert_eq!(watched(&view), None);
 }

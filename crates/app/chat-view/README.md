@@ -70,6 +70,13 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   replacing it (`ui/phone/mod.rs`): the room and its thread stay drawn, hidden, under the pages
   above them, so each frame keeps its one seat for as long as its page is in the stack, and Back
   uncovers it where it stood instead of opening it again at its address.
+- A room or thread once shown keeps its frame in the tree after it is closed, popped or covered
+  (`Frames::room_stood`, `Frames::thread_stood`, set as each frame is drawn): out of sight, under
+  the same ids, at the place it last stood. A frame that leaves the tree loses its view, and with it
+  everything conversations-view received, so the next room or thread only moves the frame to another
+  address. chat tells such a frame it is out of sight (`Given::hidden`), and it asks the node nothing
+  until it is shown. A page the phone's stack still holds is open under the page over it, so its
+  frame is told nothing and stays live. Another reader starts with neither.
 - Back (`history.rs`) is the window's, which the host keeps across every view: chat names its place
   as it settles (the open room, where a route landed in it and the thread beside it; none is its
   root) and opens the place the host returns it to. On the phone a page chat pushed pops in chat and

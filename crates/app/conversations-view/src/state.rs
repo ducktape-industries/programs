@@ -88,6 +88,8 @@ pub struct Conversation {
     pub(crate) faces: Faces,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
+    pub(crate) left: BTreeMap<String, LeftRoom>,
+    #[serde(skip)]
     pub(crate) head: Option<u64>,
     #[serde(default)]
     pub(crate) threads_open: crate::threads_open::ThreadsOpening,
@@ -125,6 +127,8 @@ pub struct Conversation {
     pub(crate) routed_thread: Option<u64>,
     #[serde(skip)]
     pub(crate) route_landing: Option<crate::room::RouteLanding>,
+    #[serde(default)]
+    pub(crate) sight: crate::sight::Sight,
     #[serde(skip)]
     pub(crate) intro: Option<String>,
     #[serde(skip)]
@@ -391,7 +395,9 @@ pub struct Room {
     #[serde(default)]
     pub(crate) reader: Option<u64>,
     #[serde(skip)]
-    pub(crate) kept_thread: Option<KeptThread>,
+    pub(crate) closed: BTreeMap<u64, KeptThread>,
+    #[serde(skip)]
+    pub(crate) behind: bool,
     // the reads of what blocks wrote still out, and what they read again
     #[serde(skip)]
     pub(crate) reading: usize,
@@ -409,9 +415,15 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) busy: Live<Option<conversations::Holder>>,
     #[serde(skip)]
-    pub(crate) rows_question: Option<(crate::questions::Question, crate::questions::RowsAsked)>,
+    pub(crate) rows_question: Option<(crate::questions::PageQuestion, crate::questions::RowsAsked)>,
     #[serde(skip)]
     pub(crate) reactors_question: Option<crate::questions::Question>,
+}
+
+#[derive(Default)]
+pub struct LeftRoom {
+    pub(crate) room: Room,
+    pub(crate) anchor: Option<Anchor>,
 }
 
 #[derive(Default)]
@@ -419,7 +431,6 @@ pub struct KeptThread {
     pub(crate) root: u64,
     pub(crate) root_row: Option<MsgRow>,
     pub(crate) replies: Vec<MsgRow>,
-    pub(crate) earlier: bool,
     pub(crate) has_more: bool,
     pub(crate) next: Option<Vec<u8>>,
     pub(crate) anchor: Option<Anchor>,
@@ -453,8 +464,6 @@ pub struct Thread {
     pub(crate) has_more: bool,
     pub(crate) next: Option<Vec<u8>>,
     #[serde(skip)]
-    pub(crate) earlier: bool,
-    #[serde(skip)]
     pub(crate) paging: Option<view::Task<()>>,
     /// the replies read again while the ones on screen stay
     #[serde(skip)]
@@ -462,7 +471,7 @@ pub struct Thread {
     #[serde(skip)]
     pub(crate) busy: Live<Option<conversations::Holder>>,
     #[serde(skip)]
-    pub(crate) question: Option<crate::questions::Question>,
+    pub(crate) question: Option<crate::questions::PageQuestion>,
     #[serde(skip)]
     pub(crate) links: crate::linked::ThreadLinks,
     #[serde(skip)]

@@ -453,6 +453,21 @@ pub(crate) fn thread_links() -> Query {
     }
 }
 
+pub(crate) fn reread() -> Query {
+    Query::Reread {
+        read: crate::Rows::Thread {
+            resource: room(),
+            root_seq: 4,
+            viewer: me(),
+            page: twenty(),
+        },
+        held: vec![crate::RowHeld {
+            seq: 5,
+            digest: [7; 16],
+        }],
+    }
+}
+
 pub(crate) fn by_id() -> Query {
     Query::MessageById {
         message_id: "design-1".into(),

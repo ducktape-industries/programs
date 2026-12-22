@@ -3454,6 +3454,26 @@
       }
     ],
     [
+      "Option<RowNow>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "RowNow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -3894,6 +3914,29 @@
               [
                 "items",
                 "Vec<Resource>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<RowNow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<RowNow>"
               ],
               [
                 "next",
@@ -4598,6 +4641,11 @@
               81,
               "ThreadLinks",
               "Query__ThreadLinks"
+            ],
+            [
+              82,
+              "Reread",
+              "Query__Reread"
             ]
           ]
         }
@@ -5728,6 +5776,25 @@
       }
     ],
     [
+      "Query__Reread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "read",
+                "Rows"
+              ],
+              [
+                "held",
+                "Vec<RowHeld>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Roots",
       {
         "struct": {
@@ -6479,6 +6546,11 @@
               73,
               "ThreadLinks",
               "Reply__ThreadLinks"
+            ],
+            [
+              74,
+              "Reread",
+              "Reply__Reread"
             ]
           ]
         }
@@ -7099,6 +7171,25 @@
       }
     ],
     [
+      "Reply__Reread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "Option<RowNow>"
+              ],
+              [
+                "rows",
+                "PageResponse<RowNow>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Roots",
       {
         "struct": {
@@ -7393,6 +7484,171 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RowHeld",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "digest",
+                "[u8; 16]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RowNow",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Held",
+              "RowNow__Held"
+            ],
+            [
+              1,
+              "Row",
+              "RowNow__Row"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "RowNow__Held",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RowNow__Row",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "MsgRow"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rows",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Roots",
+              "Rows__Roots"
+            ],
+            [
+              1,
+              "Thread",
+              "Rows__Thread"
+            ],
+            [
+              2,
+              "Around",
+              "Rows__Around"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Rows__Around",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rows__Roots",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rows__Thread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "root_seq",
+                "u64"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -8461,6 +8717,32 @@
       }
     ],
     [
+      "Vec<RowHeld>",
+      {
+        "sequence": {
+          "elements": "RowHeld",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RowNow>",
+      {
+        "sequence": {
+          "elements": "RowNow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<SavedMessage>",
       {
         "sequence": {
@@ -8659,6 +8941,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 16]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 16,
+            "start": 16
+          },
+          "length_width": 0
         }
       }
     ],

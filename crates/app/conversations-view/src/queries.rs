@@ -1,8 +1,9 @@
 //! Typed reads of conversations. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
-use chat::{PageRequest, Principal};
-use conversations::MsgRow;
+use chat::{PageRequest, PageResponse, Principal};
+use conversations::reread::RowsHeld;
 use conversations::view::Names;
+use conversations::{MsgRow, RowNow, Rows};
 use identity::Ownership;
 use std::collections::BTreeMap;
 use view::prelude::*;
@@ -22,6 +23,26 @@ fn every(after: Option<Vec<u8>>) -> PageRequest {
         after,
         ..PageRequest::every()
     }
+}
+
+async fn page_over(
+    host: &Host,
+    read: Rows,
+    held: &RowsHeld,
+) -> Result<(Option<MsgRow>, PageResponse<MsgRow>), Error> {
+    let asked = conversations::ask::Reread {
+        read,
+        held: held.named(),
+    };
+    put_together(host.query(asked).await?, held)
+}
+
+pub(crate) fn put_together(
+    (root, rows): (Option<RowNow>, PageResponse<RowNow>),
+    held: &RowsHeld,
+) -> Result<(Option<MsgRow>, PageResponse<MsgRow>), Error> {
+    let root = root.map(|root| held.row(root)).transpose()?;
+    Ok((root, rows.try_map(|row| held.row(row))?))
 }
 
 pub(crate) async fn tagged(
@@ -62,8 +83,16 @@ pub(crate) async fn roots(
     below: Option<u64>,
     limit: usize,
     stored: conversations::view::Stored,
+    held: RowsHeld,
 ) -> Result<(Vec<MsgRow>, bool), Error> {
-    let ask = move |ask| host.query(ask);
+    let ask = |asked: conversations::ask::Roots| {
+        let (host, held) = (&host, &held);
+        async move {
+            let conversations::ask::Roots { at, viewer, page } = asked;
+            let read = Rows::Roots { at, viewer, page };
+            Ok(page_over(host, read, held).await?.1)
+        }
+    };
     let at = crate::place::address(&channel_id);
     let kept = stored.address(&at).root_key();
     let below = below.map(|seq| ::conversations::roots_below(&kept, seq));
@@ -135,6 +164,24 @@ pub(crate) async fn in_timeline(
     .await
 }
 
+async fn rows_around(
+    host: Host,
+    channel_id: &str,
+    seq: u64,
+    viewer: Vec<Principal>,
+    limit: usize,
+    held: RowsHeld,
+) -> Result<Vec<MsgRow>, Error> {
+    let read = Rows::Around {
+        at: crate::place::address(channel_id),
+        seq,
+        viewer,
+        page: page(None, limit),
+    };
+    let (_, rows) = page_over(&host, read, &held).await?;
+    Ok(rows.items)
+}
+
 // A screenful on each side of `seq`: the pane fills wherever the row is drawn in it.
 pub(crate) async fn around(
     host: Host,
@@ -142,15 +189,9 @@ pub(crate) async fn around(
     seq: u64,
     viewer: Vec<Principal>,
     screenful: usize,
+    held: RowsHeld,
 ) -> Result<Vec<MsgRow>, Error> {
-    let rows = host
-        .query(conversations::ask::MessagesAroundAt {
-            at: crate::place::address(&channel_id),
-            seq,
-            viewer,
-            page: page(None, 2 * screenful),
-        })
-        .await?;
+    let rows = rows_around(host, &channel_id, seq, viewer, 2 * screenful, held).await?;
     let present = rows.iter().any(|row| row.seq == seq);
     if !present {
         return Err(Error::new(
@@ -180,14 +221,8 @@ pub(crate) async fn beside(
         Side::Older => seq.saturating_sub(half + 1),
         Side::Newer => seq.saturating_add(half + 1),
     };
-    let rows = host
-        .query(conversations::ask::MessagesAroundAt {
-            at: crate::place::address(&channel_id),
-            seq: centre,
-            viewer,
-            page: page(None, screenful),
-        })
-        .await?;
+    let nothing = RowsHeld::default();
+    let rows = rows_around(host, &channel_id, centre, viewer, screenful, nothing).await?;
     let past = |row: &MsgRow| match side {
         Side::Older => row.seq < seq,
         Side::Newer => row.seq > seq,
@@ -200,16 +235,11 @@ pub(crate) async fn span(
     channel_id: String,
     (first, last): (u64, u64),
     viewer: Vec<Principal>,
+    held: RowsHeld,
 ) -> Result<Vec<MsgRow>, Error> {
     let width = usize::try_from(last - first + 1).unwrap_or(usize::MAX);
-    let rows = host
-        .query(conversations::ask::MessagesAroundAt {
-            at: crate::place::address(&channel_id),
-            seq: first.midpoint(last),
-            viewer,
-            page: page(None, width),
-        })
-        .await?;
+    let centre = first.midpoint(last);
+    let rows = rows_around(host, &channel_id, centre, viewer, width, held).await?;
     let held = |row: &MsgRow| (first..=last).contains(&row.seq);
     Ok(sorted(rows.into_iter().filter(held).collect()))
 }
@@ -221,14 +251,10 @@ pub(crate) async fn newer(
     viewer: Vec<Principal>,
 ) -> Result<Vec<MsgRow>, Error> {
     let missing = head.saturating_sub(newest_held);
-    let rows = host
-        .query(conversations::ask::MessagesAroundAt {
-            at: crate::place::address(&channel_id),
-            seq: newest_held + 1 + missing / 2,
-            viewer,
-            page: page(None, usize::try_from(missing).unwrap_or(usize::MAX)),
-        })
-        .await?;
+    let centre = newest_held + 1 + missing / 2;
+    let width = usize::try_from(missing).unwrap_or(usize::MAX);
+    let nothing = RowsHeld::default();
+    let rows = rows_around(host, &channel_id, centre, viewer, width, nothing).await?;
     let past = |row: &MsgRow| row.seq > newest_held;
     Ok(sorted(rows.into_iter().filter(past).collect()))
 }
@@ -254,18 +280,15 @@ pub(crate) async fn thread(
     root_seq: u64,
     viewer: Vec<Principal>,
     after: Option<Vec<u8>>,
+    held: RowsHeld,
 ) -> Result<ThreadPage, Error> {
-    let (root, replies) = host
-        .query(conversations::ask::Thread {
-            resource: crate::place::resource(&channel_id),
-            root_seq,
-            viewer,
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
+    let read = Rows::Thread {
+        resource: crate::place::resource(&channel_id),
+        root_seq,
+        viewer,
+        page: every(after),
+    };
+    let (root, replies) = page_over(&host, read, &held).await?;
     Ok(ThreadPage {
         root,
         replies: sorted(replies.items),

@@ -99,6 +99,7 @@ impl Conversation {
         self.posts = given.posts;
         self.opens_latest = given.latest;
         self.hosted.given(given.rows);
+        self.sighted(given.hidden, cx);
         self.tell_landing(cx);
         cx.notify();
     }

@@ -60,6 +60,7 @@ impl Conversation {
             self.quotes.clear();
             self.forget_files();
             self.previews = Default::default();
+            self.left.clear();
             for draft in self.drafts.values_mut() {
                 draft.quote_preview = None;
             }
@@ -68,6 +69,7 @@ impl Conversation {
             let account = self.session.account;
             if let Some(room) = &mut self.room {
                 room.reader = account;
+                room.closed.clear();
             }
             if prev.connected && self.session.connected {
                 self.refresh(cx);

@@ -241,6 +241,17 @@ a quote or in a fold's summary is left out. `IndexThreadLinks { limit }`, from
 anyone, notes the messages kept before that, a page a block, booking its own next page, and does nothing once
 done. A sealed message's links are never seen here, so none is noted.
 
+## Reading a page again
+
+`Query::Reread { read, held }` answers the page `read` names, one of `Roots`, `Thread` or
+`MessagesAroundAt`, to a reader that still has some of its messages. `held` names each by its seq
+and a digest of the row as it was answered, the viewer's own marks included, and the answer holds
+`Held(seq)` where the row is answered the same now and the whole row anywhere else: an edit, a
+delete, a reaction or a reply counted under it makes it another row. Order, cursor and who may read
+are the page's own. `reread::RowsHeld` is the reader's half of it: `named` makes `held` of the rows
+a reader has, `row` and `rows` put the page together again. A view reads every page of messages this
+way, with nothing held the first time, so a message received once does not cross again unchanged.
+
 ## Attachments
 
 An `Attachment` block names a file of files by `path` and `snapshot`, and files lets a
@@ -612,7 +623,9 @@ embedder once that the view took the landing its route named, so the embedder dr
 address, and a route to that room alone then leaves the view where it stands; `Given { rows }` with `ROWS` lets the
 embedder supply rows of its own in plain pages (`RowsAsk`, answered `Rows`), newest first, each
 whole under a key of its own, read again from the top on a new revision until a page's `reached`, the
-place in the embedder's order of the oldest entry it read, meets the newest place the view read. The two views ship on separate Sets, so
+place in the embedder's order of the oldest entry it read, meets the newest place the view read;
+`Given { hidden }` says the embedder keeps the frame in its tree out of sight, and the view stands no
+question until it is shown again. The two views ship on separate Sets, so
 a field or variant is only ever appended, never moved or removed, and each side reads a body with
 `frame::decode`, which takes the prefix it knows and leaves what a newer side added.
 

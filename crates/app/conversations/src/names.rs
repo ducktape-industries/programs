@@ -242,6 +242,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::LinkPreviews(_)
         | Query::LinkPreview { .. }
         | Query::As { .. }
+        | Query::Reread { .. }
         | Query::Swept
         | Query::Linked { .. }
         | Query::Reached { .. }
@@ -327,6 +328,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Members(_)
         | Reply::Nameable(_)
         | Reply::Unread(_)
-        | Reply::ThreadLinks(_) => Ok(()),
+        | Reply::ThreadLinks(_)
+        | Reply::Reread { .. } => Ok(()),
     }
 }

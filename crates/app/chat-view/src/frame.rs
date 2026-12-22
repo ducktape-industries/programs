@@ -11,6 +11,7 @@ use conversations::frame::{
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::delivered::Outcome;
 use crate::posting::Sent;
@@ -20,6 +21,15 @@ use crate::{Chat, words};
 pub(crate) struct Frames {
     pub(crate) opens: BTreeMap<String, Vec<(u64, Vec<u64>)>>,
     pub(crate) posts: BTreeMap<String, Vec<(u64, PostAsk)>>,
+    pub(crate) room_stood: Option<String>,
+    pub(crate) thread_stood: Option<(String, u64)>,
+}
+
+impl Frames {
+    pub(crate) fn forget_stood(&mut self) {
+        self.room_stood = None;
+        self.thread_stood = None;
+    }
 }
 
 pub(crate) fn answer(host: Host, ask: u64, body: Vec<u8>, cx: &mut Context<Chat>) {
@@ -61,6 +71,39 @@ fn opened(shown: Vec<crate::sealing::Shown>) -> SealedOpened {
 }
 
 impl Chat {
+    pub(crate) fn frames_stand(&mut self) {
+        let Some(room) = &self.room else { return };
+        if let Some(root) = self.thread_beside() {
+            self.frames.thread_stood = Some((room.id.clone(), root));
+        }
+        self.frames.room_stood = Some(room.id.clone());
+    }
+
+    pub(crate) fn room_out_of_sight(
+        &self,
+        pane: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let id = self.frames.room_stood.as_ref()?;
+        let frame = self.frame_hidden("chat-room-frame", id, None, cx)?;
+        Some(
+            div()
+                .hidden()
+                .child(div().id(pane).child(frame))
+                .into_any_element(),
+        )
+    }
+
+    pub(crate) fn thread_out_of_sight(
+        &self,
+        pane: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let (id, root) = self.frames.thread_stood.as_ref()?;
+        let frame = self.frame_hidden("chat-thread-frame", id, Some(*root), cx)?;
+        Some(div().id(pane).child(frame))
+    }
+
     pub(crate) fn frame_link(
         &self,
         id: &str,
@@ -96,6 +139,7 @@ impl Chat {
             accessories: room.map_or(0, |room| room.notes),
             compose: false,
             latest: false,
+            hidden: false,
         }
     }
 
@@ -148,12 +192,36 @@ impl Chat {
         root: Option<u64>,
         cx: &mut Context<Self>,
     ) -> Option<view::Embed> {
+        self.framed(key, (id, root), self.given(id, root), cx)
+    }
+
+    fn frame_hidden(
+        &self,
+        key: &'static str,
+        id: &str,
+        root: Option<u64>,
+        cx: &mut Context<Self>,
+    ) -> Option<view::Embed> {
+        let given = Given {
+            hidden: true,
+            ..self.given(id, root)
+        };
+        self.framed(key, (id, root), given, cx)
+    }
+
+    fn framed(
+        &self,
+        key: &'static str,
+        (id, root): (&str, Option<u64>),
+        given: Given,
+        cx: &mut Context<Self>,
+    ) -> Option<view::Embed> {
         let landing = self.room.as_ref().and_then(|room| match root {
             None => room.landing_untaken,
             Some(_) => None,
         });
         let link = self.frame_link(id, root, landing)?;
-        let given = frame::encode(&self.given(id, root));
+        let given = frame::encode(&given);
         let asked = cx.listener(move |chat: &mut Chat, asked: &view::FrameAsked, _, cx| {
             chat.frame_asked(root, asked, cx)
         });

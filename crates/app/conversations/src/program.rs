@@ -305,7 +305,7 @@ impl Program for Conversations {
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-        let (reader, mut asked) = match query {
+        let (reader, asked) = match query {
             Query::As { reader, query } => {
                 let asked = abi::decode::<Query>(&query).map_err(|_| {
                     invalid("As carries the borsh bytes of one conversations query")
@@ -314,11 +314,15 @@ impl Program for Conversations {
             }
             query => (Reader::of(ctx), query),
         };
-        crate::names::query_in(ctx, &mut asked)?;
-        let mut reply = answer(ctx, &reader, asked)?;
-        crate::names::reply_out(ctx, &mut reply)?;
-        Ok(reply)
+        answer_named_as_now(ctx, &reader, asked)
     }
+}
+
+fn answer_named_as_now(ctx: &QueryCtx, reader: &Reader, mut asked: Query) -> Result<Reply, Error> {
+    crate::names::query_in(ctx, &mut asked)?;
+    let mut reply = answer(ctx, reader, asked)?;
+    crate::names::reply_out(ctx, &mut reply)?;
+    Ok(reply)
 }
 
 fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
@@ -842,6 +846,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             )
         }
         Query::Swept => (Reply::Swept { swept: 0, head: 0 }, vec![]),
+        Query::Reread { read, held } => {
+            let now = answer_named_as_now(ctx, reader, read.into())?;
+            return Ok(crate::reread::against(now, &held));
+        }
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

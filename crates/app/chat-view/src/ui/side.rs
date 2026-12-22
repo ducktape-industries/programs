@@ -77,6 +77,15 @@ pub fn thread(
     }
 }
 
+pub(super) fn thread_kept(chat: &Chat, docks: bool, cx: &mut Context<Chat>) -> Option<AnyElement> {
+    let pane = chat.thread_out_of_sight("chat-thread-pane", cx)?;
+    let kept = match docks {
+        true => pane,
+        false => div().id("chat-side-over").child(pane),
+    };
+    Some(div().hidden().child(kept).into_any_element())
+}
+
 /// The open channel's details: its name, archiving, and its members. A
 /// dm seats its two peers for good: it lists them, with no way to add or
 /// remove one.

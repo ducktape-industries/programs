@@ -6,12 +6,13 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use chat::{PageRequest, PageResponse};
-use conversations::MsgRow;
+use conversations::reread::RowsHeld;
 use conversations::view::Written;
+use conversations::{MsgRow, Rows};
 use view::prelude::*;
 
 use crate::room::{marked, room_of};
-use crate::{Conversation, Room, queries};
+use crate::{Conversation, Room, Thread, queries};
 
 pub(crate) struct Question {
     standing: Standing,
@@ -28,6 +29,17 @@ impl Question {
     }
 }
 
+pub(crate) struct PageQuestion {
+    question: Question,
+    read: Rows,
+}
+
+impl PageQuestion {
+    pub(crate) fn relied_on(&self) -> bool {
+        self.question.relied_on()
+    }
+}
+
 pub(crate) fn relied_on(question: &Option<Question>) -> bool {
     question.as_ref().is_some_and(Question::relied_on)
 }
@@ -36,10 +48,6 @@ pub(crate) fn relied_on(question: &Option<Question>) -> bool {
 pub(crate) enum RowsAsked {
     Tail { limit: usize, from: u64 },
     Span(u64, u64),
-}
-
-fn every() -> PageRequest {
-    PageRequest::every()
 }
 
 fn stand<A>(
@@ -67,6 +75,34 @@ where
         Pushed::Moved | Pushed::Ended(_) => {}
     });
     Question { standing, relied }
+}
+
+type Page = (Option<MsgRow>, PageResponse<MsgRow>);
+
+fn stand_page(
+    cx: &mut Context<Conversation>,
+    (read, held): (Rows, RowsHeld),
+    relied: bool,
+    what: &'static str,
+    land: impl Fn(&mut Conversation, Page, &mut Context<Conversation>) + 'static,
+    reread: impl Fn(&mut Conversation, &mut Context<Conversation>) + 'static,
+) -> PageQuestion {
+    let asked = conversations::ask::Reread {
+        read: read.clone(),
+        held: held.named(),
+    };
+    let question = stand(
+        cx,
+        asked,
+        relied,
+        what,
+        move |chat, now, cx| match queries::put_together(now, &held) {
+            Ok(page) => land(chat, page, cx),
+            Err(refusal) => cx.log_refused(what, &refusal),
+        },
+        reread,
+    );
+    PageQuestion { question, read }
 }
 
 impl Conversation {
@@ -104,54 +140,42 @@ impl Conversation {
                 _ => return,
             },
         };
-        let asked_again = asked_before == Some(asked);
-        let landing = id.clone();
+        let at = crate::place::address(&id);
+        let read = match asked {
+            RowsAsked::Tail { limit, .. } => Rows::Roots {
+                at,
+                viewer,
+                page: PageRequest::first(limit as u64),
+            },
+            RowsAsked::Span(first, last) => Rows::Around {
+                at,
+                seq: first.midpoint(last),
+                viewer,
+                page: PageRequest::first(last - first + 1),
+            },
+        };
+        let standing = held.is_some_and(|(held, _)| held.read == read);
+        if standing {
+            return;
+        }
+        let over = (read, room.rows_held());
         let question = match asked {
-            RowsAsked::Tail { limit, .. } => {
-                let roots = || conversations::ask::Roots {
-                    at: crate::place::address(&id),
-                    viewer: viewer.clone(),
-                    page: PageRequest {
-                        after: None,
-                        limit: Some(limit as u64),
-                    },
-                };
-                let standing = asked_again && held.is_some_and(|(held, _)| held.asks(roots()));
-                if standing {
-                    return;
-                }
-                stand(
-                    cx,
-                    roots(),
-                    relied,
-                    "the room",
-                    move |chat, page, cx| chat.tail_answered(&landing, page, cx),
-                    Self::reread_rows,
-                )
-            }
-            RowsAsked::Span(first, last) => {
-                let around = || conversations::ask::MessagesAroundAt {
-                    at: crate::place::address(&id),
-                    seq: first.midpoint(last),
-                    viewer: viewer.clone(),
-                    page: PageRequest {
-                        after: None,
-                        limit: Some(last - first + 1),
-                    },
-                };
-                let standing = asked_again && held.is_some_and(|(held, _)| held.asks(around()));
-                if standing {
-                    return;
-                }
-                stand(
-                    cx,
-                    around(),
-                    relied,
-                    "the room",
-                    move |chat, rows, cx| chat.span_answered(&landing, (first, last), rows, cx),
-                    Self::reread_rows,
-                )
-            }
+            RowsAsked::Tail { .. } => stand_page(
+                cx,
+                over,
+                relied,
+                "the room",
+                move |chat, (_, page), cx| chat.tail_answered(&id, page, cx),
+                Self::reread_rows,
+            ),
+            RowsAsked::Span(first, last) => stand_page(
+                cx,
+                over,
+                relied,
+                "the room",
+                move |chat, (_, page), cx| chat.span_answered(&id, (first, last), page.items, cx),
+                Self::reread_rows,
+            ),
         };
         room_of(self).rows_question = Some((question, asked));
     }
@@ -173,10 +197,12 @@ impl Conversation {
             return self.reread_rows(cx);
         }
         let fresh = queries::sorted(page.items);
-        if let Some(oldest) = fresh.first() {
-            *from = oldest.seq;
+        let oldest = fresh.first().map(|row| row.seq);
+        if let Some(oldest) = oldest {
+            *from = oldest;
         }
         room.tail_landed(fresh, more, asked, screenful, cx);
+        self.hear_rows_above(oldest.unwrap_or(0), cx);
     }
 
     fn span_answered(
@@ -220,24 +246,23 @@ impl Conversation {
             return;
         }
         let id = room.id.clone();
-        let replies_of = || conversations::ask::Thread {
+        let read = Rows::Thread {
             resource: crate::place::resource(&id),
             root_seq: root,
-            viewer: viewer.clone(),
-            page: every(),
+            viewer,
+            page: PageRequest::every(),
         };
         let held = thread.question.as_ref();
-        let standing = held.is_some_and(|held| held.asks(replies_of()));
+        let standing = held.is_some_and(|held| held.read == read);
         if standing {
             return;
         }
-        let landing = id.clone();
-        let question = stand(
+        let question = stand_page(
             cx,
-            replies_of(),
+            (read, thread.rows_held()),
             relied,
             "the thread",
-            move |chat, (_, replies), cx| chat.thread_answered(&landing, root, replies, cx),
+            move |chat, page, cx| chat.thread_answered(&id, root, page, cx),
             move |chat, cx| chat.reread_thread(root, false, cx),
         );
         if let Some(thread) = room_of(self).threads.get_mut(&root) {
@@ -249,7 +274,7 @@ impl Conversation {
         &mut self,
         id: &str,
         root: u64,
-        replies: PageResponse<MsgRow>,
+        (root_row, replies): Page,
         cx: &mut Context<Self>,
     ) {
         if replies.next.is_some() {
@@ -262,16 +287,16 @@ impl Conversation {
             return;
         };
         let fresh = queries::sorted(replies.items);
-        let marks = marked(&fresh);
+        let marks = marked(root_row.iter().chain(&fresh));
         let moved =
             thread.replies.ready().map(|held| &**held) != Some(&fresh) || thread.next.is_some();
         if moved {
             thread.replies = Loadable::Ready(fresh.into());
             thread.has_more = false;
             thread.next = None;
-            thread.earlier = false;
         }
-        room.landed_some(moved, marks, cx);
+        let root_moved = thread.answered(root_row);
+        room.landed_some(moved || root_moved, marks, cx);
     }
 
     fn stand_reactors(&mut self, cx: &mut Context<Self>) {
@@ -342,14 +367,15 @@ impl Room {
             Some((_, RowsAsked::Tail { from, .. })) => *from,
             _ => 0,
         };
-        let replies_in = |answered: bool| -> BTreeSet<u64> {
+        let rows_in = |answered: bool| -> BTreeSet<u64> {
             (self.threads.values())
                 .filter(|open| threads.contains(&open.root) == answered)
-                .flat_map(|open| open.replies.ready().into_iter().flatten())
+                .flat_map(Thread::rows)
+                .filter(|row| row.thread.is_some() || !self.lists(row.seq))
                 .map(|row| row.seq)
                 .collect()
         };
-        let (covered, unanswered) = (replies_in(true), replies_in(false));
+        let (covered, unanswered) = (rows_in(true), rows_in(false));
         written.seqs.retain(
             |seq| match (covered.contains(seq), unanswered.contains(seq)) {
                 (true, _) => false,

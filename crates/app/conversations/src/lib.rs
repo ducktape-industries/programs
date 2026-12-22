@@ -58,6 +58,7 @@ mod queries;
 mod quoted;
 pub use quoted::this_chain;
 mod reader;
+pub mod reread;
 mod retired;
 mod rules;
 mod saved;
@@ -87,6 +88,7 @@ pub use message::{
 };
 pub use program::Conversations;
 pub use queries::{replies_after, roots_below, text_search_after};
+pub use reread::{RowHeld, RowNow, Rows};
 pub use store::{Cursor, PageRequest, PageResponse};
 pub use text::{
     around_matches, notice_text, plain_text, search_terms, sentences_holding, tag_ranges, tags,
@@ -906,6 +908,11 @@ pub enum Query {
     #[tool_query(description = "The duck:// links the messages of one thread write, its first message (named by at's last part, message) and its replies, newest message first, each with the seq of the message that writes it: a link two messages write is answered for each. A link in a quote or in the summary of a fold is not the message's own and is left out. A deleted message writes none.", example = examples::thread_links)]
     #[reads(state::NAMES)]
     ThreadLinks { at: Address, page: PageRequest } = 81,
+    #[ask(Reply::Reread { root: Option<RowNow>, rows: PageResponse<RowNow> })]
+    #[reads(state::ROOTS, state::REPLIES, state::MESSAGES, state::REACTIONS)]
+    #[tool_query(description = "A page of messages as Roots, Thread or MessagesAroundAt answers it (read), for a reader who still has some of them: held names each by its seq and the first 16 bytes of the SHA-256 of the borsh row it was answered with, and a row that is answered the same now comes as Held(seq), any other whole. With held empty every row is whole.", example = examples::reread)]
+    #[reads(state::NAMES)]
+    Reread { read: Rows, held: Vec<RowHeld> } = 82,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -989,6 +996,10 @@ pub enum Reply {
         next: Option<AccountSeat>,
     } = 72,
     ThreadLinks(PageResponse<(u64, String)>) = 73,
+    Reread {
+        root: Option<RowNow>,
+        rows: PageResponse<RowNow>,
+    } = 74,
 }
 
 #[derive(

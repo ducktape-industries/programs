@@ -38,6 +38,7 @@ mod quotes;
 mod reactions;
 mod readers;
 mod renames;
+mod reread;
 mod retired;
 mod rooms;
 mod saved;

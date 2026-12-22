@@ -14,6 +14,7 @@ use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
 mod accessories;
 mod attachments;
+mod back;
 mod cards;
 mod debug;
 mod faces;
@@ -84,6 +85,20 @@ struct Talk {
     posted: Rc<RefCell<Vec<conversations::Op>>>,
     busy: Option<conversations::Holder>,
     switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
+    crossed: Rc<RefCell<Vec<u64>>>,
+    reacted: Rc<RefCell<Vec<conversations::ReactedBy>>>,
+}
+
+fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
+    let conversations::Reply::Reread { root, rows } = answered else {
+        panic!("a page of messages is answered as one: {answered:?}");
+    };
+    (root.iter().chain(&rows.items))
+        .filter_map(|row| match row {
+            conversations::RowNow::Row(row) => Some(row.seq),
+            conversations::RowNow::Held(_) => None,
+        })
+        .collect()
 }
 
 impl Talk {
@@ -96,6 +111,8 @@ impl Talk {
             posted: Rc::default(),
             busy: None,
             switches: Rc::default(),
+            crossed: Rc::default(),
+            reacted: Rc::default(),
         }
     }
 
@@ -153,7 +170,12 @@ impl Talk {
             Query::MessagesAroundAt { .. } => Reply::Messages(self.roots()),
             Query::Thread { root_seq, .. } => Reply::Thread {
                 root: self.roots().into_iter().find(|row| row.seq == root_seq),
-                replies: page(self.replies.borrow().clone()),
+                replies: page(
+                    (self.replies.borrow().iter())
+                        .filter(|reply| reply.thread == Some(root_seq))
+                        .cloned()
+                        .collect(),
+                ),
             },
             Query::Heads { resources } => {
                 let head = (self.rows.borrow().iter()).map(|row| row.seq).max();
@@ -184,7 +206,12 @@ impl Talk {
                     })
                     .collect(),
             )),
-            Query::Reactors { .. } => Reply::Reactors(Vec::new()),
+            Query::Reactors { seqs, .. } => Reply::Reactors(
+                (self.reacted.borrow().iter())
+                    .filter(|by| seqs.contains(&by.seq))
+                    .cloned()
+                    .collect(),
+            ),
             Query::Repliers { roots, .. } => {
                 Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
             }
@@ -197,6 +224,11 @@ impl Talk {
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
+            Query::Reread { read, held } => {
+                let answered = conversations::reread::against(self.answer(read.into()), &held);
+                self.crossed.borrow_mut().extend(whole_rows(&answered));
+                answered
+            }
             query => panic!("unexpected conversations query: {query:?}"),
         }
     }

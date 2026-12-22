@@ -51,6 +51,7 @@ impl Chat {
         let account_changed = self.session.account != prev.account;
         let reader_replaced = reader_changed || account_changed;
         if reader_replaced {
+            self.frames.forget_stood();
             let account = self.session.account;
             if let Some(room) = &mut self.room {
                 room.reader = account;
