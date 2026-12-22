@@ -931,6 +931,11 @@
               23,
               "SealProgramPersonal",
               "Op__SealProgramPersonal"
+            ],
+            [
+              24,
+              "SetFileLimit",
+              "Op__SetFileLimit"
             ]
           ]
         }
@@ -1305,6 +1310,21 @@
               [
                 "changes",
                 "Vec<Change>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetFileLimit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "Option<u64>"
               ]
             ]
           }
@@ -2381,6 +2401,11 @@
               34,
               "ChangedSince",
               "Query__ChangedSince"
+            ],
+            [
+              35,
+              "FileLimit",
+              "Query__FileLimit"
             ]
           ]
         }
@@ -2448,6 +2473,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__FileLimit",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3201,6 +3234,11 @@
               30,
               "ChangedSince",
               "Reply__ChangedSince"
+            ],
+            [
+              31,
+              "FileLimit",
+              "Reply__FileLimit"
             ]
           ]
         }
@@ -3261,6 +3299,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<DiffEntry>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FileLimit",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

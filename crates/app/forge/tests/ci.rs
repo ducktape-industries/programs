@@ -95,8 +95,6 @@ runners = [4]
 steps = ["make"]
 "#;
 
-const NAME_HOLDER: store::Item<u64> = store::Item::new("holder");
-
 type AskedRun = (compute::Want, Vec<u8>, program::Ticket, Vec<u8>);
 
 const ASKED: store::Item<Vec<AskedRun>> = store::Item::new("asked");
@@ -149,39 +147,6 @@ impl program::Awaiting for Compute {
             }
             _ => Err(program::invalid("the stand-in takes runs and cancels")),
         }
-    }
-}
-
-/// The programs role as far as `AdoptRequired` asks it: who holds forge's name.
-struct Names;
-
-impl program::Program for Names {
-    const NAME: &'static str = "programs";
-    type Op = u64;
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
-
-    fn execute(ctx: &program::ExecCtx, holder: u64) -> Result<(), program::Error> {
-        NAME_HOLDER.put(ctx, &holder);
-        Ok(())
-    }
-
-    fn query(
-        ctx: &program::QueryCtx,
-        query: programs_contract::Query,
-    ) -> Result<programs_contract::Reply, program::Error> {
-        let programs_contract::Query::Owner(_) = query else {
-            return Err(program::Error::new(
-                program::code::UNSUPPORTED,
-                format!("the test's programs role answers only Owner, not {query:?}"),
-            ));
-        };
-        Ok(programs_contract::Reply::Owner {
-            height: 0,
-            holder: NAME_HOLDER
-                .get(ctx)?
-                .map(programs_contract::Holder::Account),
-        })
     }
 }
 

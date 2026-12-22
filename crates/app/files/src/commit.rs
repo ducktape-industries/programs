@@ -14,8 +14,8 @@ use crate::objects::{
 };
 use crate::paths::{Roots, change_path, join};
 use crate::state::{
-    CHANGED, COUNT, DIFFS, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED, changed_after, minted,
-    newest_first, recorded_since,
+    CHANGED, COUNT, DIFFS, FILE_LIMIT, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED,
+    changed_after, minted, newest_first, recorded_since,
 };
 use crate::tree::{TreeEdit, node_at};
 use crate::workspace::Told;
@@ -88,8 +88,17 @@ pub(crate) fn commit(
     let alone = steps.len() == 1;
     let by = author.account();
     let roots = Roots::read(ctx)?;
+    let limit = FILE_LIMIT.get(ctx)?;
+    let mut edit = TreeEdit::over(head.as_ref().map(|row| row.root));
     for step in &steps {
-        if let Step::Put { chunks, .. } = step {
+        if let Step::Put {
+            segments,
+            size,
+            chunks,
+            ..
+        } = step
+        {
+            crate::file_limit::admit(ctx, limit, &edit, segments, *size, chunks)?;
             hold_chunks(ctx, chunks, COMMIT_CHUNKS)?;
         }
     }
@@ -100,7 +109,6 @@ pub(crate) fn commit(
             Step::Put { .. } | Step::Mkdir(_) | Step::Symlink { .. } => None,
         })
         .collect();
-    let mut edit = TreeEdit::over(head.as_ref().map(|row| row.root));
     let mut named = BTreeSet::new();
     let mut entries = Vec::new();
     for step in steps {

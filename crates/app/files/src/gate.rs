@@ -32,6 +32,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::CommitFolder { .. }
         | Op::Sweep { .. }
         | Op::Rejoin { .. }
+        | Op::SetFileLimit { .. }
         | Op::IndexExtensions { .. } => Vec::new(),
     }
 }

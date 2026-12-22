@@ -10,6 +10,7 @@ pub const HISTORY: Map<u64, SnapshotRow> = Map::new("history/");
 pub const SNAPSHOTS: Map<[u8; 32], u64> = Map::new("snapshot/");
 pub const GUARDED: Map<String, Owned<PathGuard>> = Map::new("guarded/");
 pub const COUNT: Item<u64> = Item::new("count");
+pub const FILE_LIMIT: Item<u64> = Item::new("file-limit");
 pub const CHANGED: Map<String, u64> = Map::new("changed/");
 pub const TOUCHED: Map<String, u64> = Map::new("touched/");
 pub const DIFFS: Map<u64, Vec<DiffEntry>> = Map::new("diff/");

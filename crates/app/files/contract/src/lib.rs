@@ -36,7 +36,7 @@ pub const CHUNK_SIZE: u64 = 1 << 20;
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
+    #[tool_op(description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Refused whole when a Put brings a new file larger than the network's limit (FileLimit), naming the file. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
     Commit {
         base: Option<BlobId>,
         message: String,
@@ -136,6 +136,8 @@ pub enum Op {
         program: String,
         key: delivery::FolderKey,
     },
+    #[tool_op(description = "Set the most bytes a new file holds on this network, or lift the limit with null; a founding sets none. From then on a commit that puts a larger file, sealed or not, is refused whole, naming the file's path, its size and the limit. A larger file already here stays: it reads, moves, and may be put again at its path with the same bytes. The validators' vote or an account holding files' name (programs Owner). FileLimit answers it.", example = examples::set_file_limit)]
+    SetFileLimit { bytes: Option<u64> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -615,6 +617,10 @@ pub enum Query {
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "The newest commit after snapshot that changed path, something below it or a folder above it, or null while none did: whether what you read at a snapshot still stands, without reading it again. It is judged as a commit's base is, so a put of the same bytes counts, and path is taken as written, with no symlink followed. A snapshot older than the changes files records is refused as stale; a path in a sealed folder the reader may not read answers null.", example = examples::changed_since)]
     ChangedSince { path: String, snapshot: BlobId },
+    #[ask(Reply::FileLimit(Option<u64>))]
+    #[reads(tables::FILE_LIMIT)]
+    #[tool_query(description = "The most bytes a new file holds on this network, which SetFileLimit sets; null while none is set.", example = examples::file_limit)]
+    FileLimit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -668,6 +674,7 @@ pub enum Reply {
     PersonalApplied(u64),
     FolderRequest(Option<delivery::Request>),
     ChangedSince(Option<SnapshotRow>),
+    FileLimit(Option<u64>),
 }
 
 /// files as its callers speak to it.
@@ -708,7 +715,8 @@ fn op_variants_only_append() {
             "DeliverFolderKeys",
             "RotateFolderKey",
             "PublishPersonal",
-            "SealProgramPersonal"
+            "SealProgramPersonal",
+            "SetFileLimit"
         ]
     );
 }

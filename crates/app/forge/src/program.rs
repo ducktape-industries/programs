@@ -297,6 +297,10 @@ impl Program for Forge {
                 outputs: crate::ci::outputs_of(ctx, *check)?,
             },
             Query::Bounds => Reply::Bounds { height, bounds },
+            Query::FileLimit => Reply::FileLimit {
+                height,
+                bytes: crate::state::FILE_LIMIT.get(ctx)?,
+            },
             Query::Discussable { kind, id } => {
                 Reply::Discussable(crate::conversation::discussable(ctx, kind, id)?)
             }
@@ -530,6 +534,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Unreached { step } => crate::collect::unreached(ctx, step).map(|()| None),
+        Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes).map(|()| None),
         Op::TellReviews { after, limit } => {
             crate::told::tell_reviews(ctx, after, limit).map(|next| {
                 ctx.set_return_data(abi::encode(&next));

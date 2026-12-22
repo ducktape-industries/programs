@@ -11,6 +11,7 @@ use crate::*;
 
 mod custody;
 mod extensions;
+mod file_limit;
 mod grep;
 mod guards;
 mod lines;
@@ -81,9 +82,15 @@ impl Program for Roster {
                 let renamed = RENAMED.with(|renamed| renamed.borrow().clone());
                 return Ok(programs::Reply::Renames(renamed));
             }
+            programs::Query::Owner(_) => {
+                return Ok(programs::Reply::Owner {
+                    height: ctx.env().height,
+                    holder: Some(programs::Holder::Account(1)),
+                });
+            }
             _ => {
                 return Err(::program::invalid(
-                    "the roster stand-in answers Program and Renames",
+                    "the roster stand-in answers Program, Renames and Owner",
                 ));
             }
         };

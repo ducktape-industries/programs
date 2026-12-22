@@ -11,6 +11,7 @@ use store::{Item, Kind, Map, Owned, Set, Shrunk};
 
 /// The bounds forge was founded with.
 pub const BOUNDS: Item<Bounds> = Item::new("bounds");
+pub const FILE_LIMIT: Item<u64> = Item::new("file-limit");
 pub const REVIEW_REQUIRED: Set<String> = Set::new("review-required/");
 /// Each repository's required statuses: a context and the reporter whose status it must be.
 pub const STATUS_REQUIRED: Map<(String, String), Principal> = Map::new("status-required/");

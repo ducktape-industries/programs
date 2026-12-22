@@ -110,6 +110,7 @@ fn op_variants_only_append() {
             "TellReviews",
             "IndexRepos",
             "Transferred",
+            "SetFileLimit",
         ]
     );
 }

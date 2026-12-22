@@ -75,7 +75,7 @@ pub enum Op {
     Create { repo: String, hash: HashKind },
     #[tool_op(description = "Set a repository's settings: its head branch and whether pushes may force or delete refs. Whoever its policy admits (its owner by default).", example = crate::examples::configure)]
     Configure { repo: String, settings: Settings },
-    #[tool_op(description = "A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Returns git's report.", example = crate::examples::push)]
+    #[tool_op(description = "A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Returns git's report.", example = crate::examples::push)]
     Push {
         repo: String,
         request: Vec<u8>,
@@ -275,6 +275,8 @@ pub enum Op {
     IndexRepos { limit: u64 },
     #[tool_op(description = "What the ownership role tells forge when an item of forge's is handed over: forge reads the repository's owner again from ownership's record and lists the repository under them. An event about any other item changes nothing. Anyone may, since only the record says whose it is.", example = crate::examples::transferred)]
     Transferred { event: ownership_contract::KeyEvent },
+    #[tool_op(description = "Set the most bytes a new file in git holds on this network, in every repository, or lift the limit with null; a founding sets none. From then on whatever would store a larger file (a push, a stage, a squash, a rebase) is refused whole, naming the file's path, its size and the limit. A file forge stores already stays: it reads, it clones and a push may bring it again. The validators' vote or an account holding forge's name (programs Owner). FileLimit answers it.", example = crate::examples::set_file_limit)]
+    SetFileLimit { bytes: Option<u64> },
 }
 
 impl Op {
@@ -320,6 +322,7 @@ impl Op {
             | Op::Unwatch { .. }
             | Op::Migrate { .. }
             | Op::Unreached { .. }
+            | Op::SetFileLimit { .. }
             | Op::TellReviews { .. }
             | Op::IndexRepos { .. }
             | Op::Transferred { .. } => None,
@@ -795,6 +798,10 @@ pub enum Query {
         owner: ownership_contract::Party,
         page: PageRequest,
     },
+    #[reads(crate::tables::FILE_LIMIT)]
+    #[ask(Reply::FileLimit { height: u64, bytes: Option<u64> })]
+    #[tool_query(description = "The most bytes a new file in git holds on this network, which SetFileLimit sets; null while none is set.", example = crate::examples::file_limit)]
+    FileLimit,
 }
 
 impl Query {
@@ -865,6 +872,7 @@ impl Query {
             | Query::Unreached
             | Query::MergeLeft { .. }
             | Query::RepoCount
+            | Query::FileLimit
             | Query::Commits { .. } => None,
         }
     }
@@ -924,6 +932,7 @@ impl Query {
             | Query::Unreached
             | Query::MergeLeft { .. }
             | Query::RepoCount
+            | Query::FileLimit
             | Query::Commits { .. } => None,
         }
     }
@@ -1179,6 +1188,10 @@ pub enum Reply {
     OwnedRepos {
         height: u64,
         page: PageResponse<RepoCard>,
+    },
+    FileLimit {
+        height: u64,
+        bytes: Option<u64>,
     },
 }
 

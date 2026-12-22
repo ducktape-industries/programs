@@ -199,6 +199,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Ask { .. }
         | Op::Heard { .. }
         | Op::AdoptRequired { .. }
+        | Op::SetFileLimit { .. }
         | Op::Tool(_) => None,
     }
 }
@@ -273,6 +274,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Heard { .. }
         | Op::AdoptRequired { .. }
         | Op::Unreached { .. }
+        | Op::SetFileLimit { .. }
         | Op::TellReviews { .. }
         | Op::IndexRepos { .. }
         | Op::Transferred { .. } => Vec::new(),

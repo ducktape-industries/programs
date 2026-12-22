@@ -146,6 +146,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Protected { repo: r, cursor: None, limit: 20 }` | `page<Vec<u8>>`: the protected branch names in byte order; the head is protected besides |
 | `Statuses { repo: r, commit: c, page }` | `page<CommitStatus>`: every status of `c`, by reporter then context, each with its state, url and height |
 | `Bounds` | the founded bounds `Repo` answers beside a repository, with no repository named |
+| `FileLimit` | `bytes`: the most a new file in git holds on this network (`SetFileLimit`), `None` while none is set |
 | `Archived { repo: r }` | `archived`: whether the repository is archived (`Archive`) |
 | `ArchivedRepos { page }` | `page<RepoInfo>`: the archived repositories, which `Repos` leaves out, in name order |
 | `Boundaries { repo, oids }` | `boundaries: Vec<String>`: which of `oids` (at most `Bounds.page_size`) are commits forge holds without a parent. Only a push whose request names a commit `shallow` (git's own line from a shallow clone) lands one so; every history walk stops there, `Shallow` names one it reaches `shallow`, and once the parents land, by a push to any repository, it is no boundary |
@@ -366,6 +367,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `TellReviews { after: None, limit: 128 }` | a page of open changes with reviewers told to the notifications role where it holds other askers than the change, and the next page is sent; the next page's cursor or null |
 | `IndexRepos { limit: 128 }` | the next repositories from before the listings' index get their rows ("What the listings read"), and ownership tells forge of each hand-over from then on; whether the walk is done |
 | `Transferred { event }` | what ownership sends when an item of forge's is handed over: a repository is listed under the owner its record names now; empty output |
+| `SetFileLimit { bytes: Some(10485760) }` | the validators' vote or an account holding forge's name limits each new file in git, in every repository (`None`: lifts the limit); empty output |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
 | `Status { repo: r, commit: c, context: "ci/test".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
 | `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); empty output |
@@ -935,6 +937,17 @@ have derived read budgets (`2 * log_walk + 1` and `8 * log_walk + tree_walk`).
 tail are matched first and a one-sided middle (a file added, deleted or grown in one
 place) is not searched; a file past it is answered `Oversize`, the rest of its page
 comes. `record_bytes` bounds each encoded change/review.
+
+The size of a new file is limited apart from the founded bounds, so a running network sets it:
+`SetFileLimit { bytes }`, sent by the validators' vote or an account holding forge's name
+(programs `Owner`), and a founding sets none. `Bounds.max_object_size` stays what reads and
+packs may hold, so lowering the limit closes no stored file. Every object forge stores passes
+`ObjectWriter::flush`, which asks the limit of each blob forge does not hold yet (`OBJECTS`,
+`PLACES`): a push, a stage, a squash or a rebase that would store a larger one is refused
+whole as `capacity`, naming the file's path in the commit that brings it, its size and the
+limit. A `Stage` whose part brings the blob before any commit has no path to read, so it names
+the blob and the git command that prints its path. A blob forge holds already is never asked:
+its file reads, clones, and is pushed again, to another repository too.
 
 A UI query failure is an ABI `Refusal { reason, sentence }`. Stable reasons
 include `object_not_held`, `capacity`, `invalid_input`, `not_found`, `stale`, and

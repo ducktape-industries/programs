@@ -15,7 +15,8 @@
 //! - `ops.rs`: the repository ops; `changes.rs` the change ops
 //! - `queries.rs`, `reads.rs`, `diffs.rs`, `change_queries.rs`: the answers
 //!   to its repository, object and change questions
-//! - `objects.rs`: git objects over the store's blobs
+//! - `objects.rs`: git objects over the store's blobs; `file_limit.rs`: the most bytes a new file
+//!   holds, asked of every blob before it is stored
 //! - `description.rs`: [`describe()`], an op in a person's words
 mod adopt;
 mod change_heads;
@@ -29,6 +30,7 @@ mod conversation;
 mod covers;
 mod description;
 mod diffs;
+mod file_limit;
 mod halo;
 mod line;
 mod links;

@@ -44,6 +44,7 @@ impl Program for Files {
                 commit(ctx, writer, base, message, changes, None)
             }
             Op::Watch { .. } => Ok(()),
+            Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes),
             Op::Guard { path } => crate::guards::guard(ctx, path),
             Op::Unguard { path } => {
                 crate::sealed::unguarded(ctx, &path)?;
@@ -285,6 +286,7 @@ impl Program for Files {
                 )?))
             }
             Query::Swept => Ok(Reply::Swept { swept: 0, head: 0 }),
+            Query::FileLimit => Ok(Reply::FileLimit(crate::state::FILE_LIMIT.get(ctx)?)),
             Query::Chain { path, from, limit } => {
                 Ok(Reply::Chain(crate::sealed::chain(ctx, &path, from, limit)?))
             }

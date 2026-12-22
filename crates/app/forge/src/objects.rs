@@ -172,6 +172,7 @@ impl<'a> ObjectWriter<'a> {
 
     /// Stores every object the admitted pack brought.
     pub fn flush(self) -> Result<Vec<Oid>, Error> {
+        crate::file_limit::admit(self.sandbox, self.hash, &self.pending)?;
         let admitted: Vec<Oid> = self.pending.keys().copied().collect();
         for (id, object) in self.pending {
             let stored = self.sandbox.blob_put(

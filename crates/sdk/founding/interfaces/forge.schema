@@ -3109,6 +3109,11 @@
               53,
               "Transferred",
               "Op__Transferred"
+            ],
+            [
+              54,
+              "SetFileLimit",
+              "Op__SetFileLimit"
             ]
           ]
         }
@@ -3999,6 +4004,21 @@
               [
                 "review",
                 "ReviewDraft"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetFileLimit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "Option<u64>"
               ]
             ]
           }
@@ -6013,6 +6033,11 @@
               60,
               "OwnedRepos",
               "Query__OwnedRepos"
+            ],
+            [
+              61,
+              "FileLimit",
+              "Query__FileLimit"
             ]
           ]
         }
@@ -6443,6 +6468,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__FileLimit",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -7478,6 +7511,11 @@
               57,
               "OwnedRepos",
               "Reply__OwnedRepos"
+            ],
+            [
+              58,
+              "FileLimit",
+              "Reply__FileLimit"
             ]
           ]
         }
@@ -7895,6 +7933,25 @@
               [
                 "entries",
                 "Vec<ObjectEntry>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FileLimit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "bytes",
+                "Option<u64>"
               ]
             ]
           }

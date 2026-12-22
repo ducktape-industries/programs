@@ -126,6 +126,18 @@ lists it, an `.html` or `.htm` page by its `<title>` as the first 64 KiB the vie
 hold it, anything else by its name. It reads them again each time `files` writes, so a page
 rewritten at the same path is titled anew.
 
+## The limit on a new file
+
+`SetFileLimit { bytes }`, sent by the validators' vote or an account holding files' name (programs
+`Owner`), sets the most bytes a new file holds on a running network, `None` lifts it, and a founding
+sets none; `FileLimit` answers it. Every op that writes a file (`Commit`, `SealedCommit`,
+`PublishPersonal`) runs the one commit in `commit.rs`, which refuses the whole commit as `capacity`
+when a `Put` is larger, naming its path, its size and the limit (a sealed file by the size it is
+stored at). A larger file already here is left alone: it reads, moves, and may be put again at its
+path with the same chunks, as a changed `exec` or a sealed folder's rewrap does; new bytes there, or
+the same ones at another path, are a new file. A program that keeps files through files meets the
+same refusal: a compute run whose log or out holds a larger file ends saying they were not kept.
+
 ## The workspace
 
 A commit that moves a path tells the program filling the hierarchy role

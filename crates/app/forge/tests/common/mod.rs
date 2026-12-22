@@ -15,9 +15,11 @@ pub use gitcore::{
 pub use program::{Blob, BlobId, Env, HashKind, Origin, code};
 pub use program::{MockHost, Program};
 
+pub mod names;
 pub mod sandbox;
 pub mod story;
 pub mod talk;
+pub use names::Names;
 pub use sandbox::MemorySandbox;
 
 pub const OWNER: &[u8] = b"owner-key";

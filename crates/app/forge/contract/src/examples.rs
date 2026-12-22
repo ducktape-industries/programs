@@ -764,3 +764,13 @@ pub(crate) fn owned_repos() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn set_file_limit() -> Op {
+    Op::SetFileLimit {
+        bytes: Some(10 << 20),
+    }
+}
+
+pub(crate) fn file_limit() -> Query {
+    Query::FileLimit
+}

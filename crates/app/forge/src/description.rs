@@ -370,6 +370,16 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("key", Value::bytes(key))],
             };
         }
+        Op::SetFileLimit { bytes } => {
+            let title = match bytes {
+                Some(bytes) => format!("Limit each new file in git to {bytes} bytes"),
+                None => "Lift the limit on a new file's size in git".into(),
+            };
+            return Description {
+                title,
+                fields: Vec::new(),
+            };
+        }
         Op::Unwatch { program } => {
             return Description {
                 title: "Stop telling a program that no longer runs".into(),

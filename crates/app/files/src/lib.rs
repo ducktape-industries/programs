@@ -5,6 +5,7 @@ mod adopt;
 mod commit;
 mod cursor;
 mod extensions;
+mod file_limit;
 mod gate;
 mod guards;
 mod hold;
@@ -53,6 +54,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Watch { deliver } => match deliver.is_empty() {
             true => ("Stop hearing of every commit".to_owned(), Vec::new()),
             false => ("Hear of every commit".to_owned(), Vec::new()),
+        },
+        Op::SetFileLimit { bytes } => match bytes {
+            Some(bytes) => (format!("Limit each new file to {bytes} bytes"), Vec::new()),
+            None => ("Lift the limit on a new file's size".to_owned(), Vec::new()),
         },
         Op::Guard { path } => (format!("Guard {path}"), Vec::new()),
         Op::Unguard { path } => (format!("Unguard {path}"), Vec::new()),
