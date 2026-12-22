@@ -190,6 +190,9 @@ impl Program for Files {
             Query::Diff { from, to, prefix } => {
                 Ok(Reply::Diff(queries::diff(ctx, &from, &to, &prefix)?))
             }
+            Query::ChangedSince { path, snapshot } => Ok(Reply::ChangedSince(
+                queries::changed_since(ctx, &path, &snapshot)?,
+            )),
             Query::Guarded { path } => {
                 Ok(Reply::Guarded(match crate::sight::hidden(ctx, &path)? {
                     true => None,

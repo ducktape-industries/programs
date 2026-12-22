@@ -56,6 +56,13 @@ fn told_resting(chain: &MockChain, thread: u64) -> usize {
         .count()
 }
 
+fn head(chain: &MockChain) -> String {
+    match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
+        files::Reply::Head(Some(row)) => abi::hex(row.id.digest()),
+        other => panic!("{other:?}"),
+    }
+}
+
 fn waits_then_ends(chain: &MockChain, event: Value) {
     chain.at(3, 0);
     let wait = tool_use("w1", "wait_for", json!({ "event": event }));
@@ -138,7 +145,8 @@ fn a_given_conversation_waiting_only_on_a_file_is_told_it_rests() {
     let world = world();
     let chain = &world.chain;
     let thread = given(&world, "j-a");
-    waits_then_ends(chain, json!({ "file": { "path": "/shared/jobs/x/log" } }));
+    let log = json!({ "path": "/shared/jobs/x/log", "seen": head(chain) });
+    waits_then_ends(chain, json!({ "file": log }));
     assert_eq!(told_resting(chain, thread), 1);
 }
 

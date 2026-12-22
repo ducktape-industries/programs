@@ -25,6 +25,8 @@ const WATCHING: Item<Vec<u8>> = Item::new("watching");
 const LEFT: Item<forge::MergeLeft> = Item::new("left");
 type Reported = (String, String, forge::CommitStatus);
 const STATUSES: Item<Vec<Reported>> = Item::new("statuses");
+const HEADS: Item<Vec<(String, forge::RefName)>> = Item::new("heads");
+const REVIEWS: Item<Vec<forge::Review>> = Item::new("reviews");
 const RUNNING: Item<Vec<Entry>> = Item::new("running");
 const PLANNED: Item<Vec<programs::Pending>> = Item::new("planned");
 const RENAMED: Item<Vec<(String, String)>> = Item::new("renamed");
@@ -89,6 +91,30 @@ impl Program for ForgeStand {
                 statuses.push((repo, commit, status));
                 STATUSES.put(ctx, &statuses);
             }
+            forge::Op::Merge {
+                repo, into, result, ..
+            } => {
+                let name = String::from_utf8(into).unwrap();
+                let mut heads = HEADS.get(ctx)?.unwrap_or_default();
+                heads.retain(|(at, head)| (at, &head.name) != (&repo, &name));
+                let head = forge::RefName {
+                    name,
+                    target: result,
+                };
+                heads.push((repo, head));
+                HEADS.put(ctx, &heads);
+            }
+            forge::Op::ReviewSubmit { review, .. } => {
+                let mut reviews = REVIEWS.get(ctx)?.unwrap_or_default();
+                reviews.push(forge::Review {
+                    id: reviews.len() as u64 + 1,
+                    author: Principal::Account(ctx.sender_account()?),
+                    height: ctx.env().height,
+                    time: 0,
+                    draft: review,
+                });
+                REVIEWS.put(ctx, &reviews);
+            }
             _ => return Err(invalid("the forge stand-in opens and closes changes")),
         }
         Ok(())
@@ -128,14 +154,50 @@ impl Program for ForgeStand {
                     true => forge::ChangeState::Closed,
                     false => forge::ChangeState::Open,
                 };
+                let source_head = match from {
+                    forge::Revision::Ref(name) => HEADS
+                        .get(ctx)?
+                        .unwrap_or_default()
+                        .into_iter()
+                        .find(|(at, head)| *at == repo && head.name.as_bytes() == name)
+                        .map(|(_, head)| head.target),
+                    forge::Revision::Oid(oid) => Some(oid.clone()),
+                };
+                let reviews = REVIEWS.get(ctx)?.unwrap_or_default();
+                let mut change = change_row(n, state, from.clone());
+                change.review_count = reviews.len() as u64;
                 Ok(forge::Reply::Change {
                     height,
-                    change: change_row(n, state, from.clone()),
-                    source_head: None,
+                    change,
+                    source_head,
                     target_head: None,
                     reviews: PageResponse {
                         height,
-                        items: Vec::new(),
+                        items: reviews,
+                        next: None,
+                    },
+                })
+            }
+            forge::Query::Review { id, .. } => {
+                let reviews = REVIEWS.get(ctx)?.unwrap_or_default();
+                match reviews.into_iter().find(|review| review.id == id) {
+                    Some(review) => Ok(forge::Reply::Review { height, review }),
+                    None => Err(not_found(format!("no review {id}"))),
+                }
+            }
+            forge::Query::RefNames { repo, prefix, .. } => {
+                let items = HEADS
+                    .get(ctx)?
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(at, head)| *at == repo && head.name.starts_with(&prefix))
+                    .map(|(_, head)| head)
+                    .collect();
+                Ok(forge::Reply::RefNames {
+                    height,
+                    page: PageResponse {
+                        height,
+                        items,
                         next: None,
                     },
                 })
@@ -1504,6 +1566,192 @@ fn a_review_ends_a_change_wake_and_leaves_a_settled_one_to_its_merge() {
     let merge_words =
         format!("Wake {merged} is over: change 1 in notes was merged by account {ada} as abc123.");
     assert_eq!(world.told(ada), [review_words, merge_words]);
+}
+
+impl World {
+    fn wake_since(&self, key: &[u8], event: WaitFor, seen: Seen) -> Result<u64, Error> {
+        let op = Op::WakeSince {
+            listener: None,
+            event,
+            seen,
+        };
+        Ok(abi::decode(&self.act(key, &op)?).unwrap())
+    }
+
+    fn notes(&self) {
+        self.forge_op(&forge::Op::Create {
+            repo: "notes".into(),
+            hash: HashKind::Sha1,
+        });
+    }
+
+    fn push(&self, branch: &str, commit: &str) {
+        self.forge_op(&forge::Op::Merge {
+            repo: "notes".into(),
+            into: format!("refs/heads/{branch}").into_bytes(),
+            from: forge::Revision::Oid(commit.into()),
+            expected_into: String::new(),
+            expected_from: commit.into(),
+            result: commit.into(),
+            change: None,
+        });
+    }
+
+    fn review(&self, key: &[u8]) {
+        let review = forge::Op::ReviewSubmit {
+            repo: "notes".into(),
+            n: 1,
+            review: forge::ReviewDraft {
+                commit_oid: String::new(),
+                base_oid: None,
+                verdict: forge::Verdict::Approve,
+                body: String::new(),
+                comments: Vec::new(),
+            },
+        };
+        self.chain
+            .submit(signed(key), forge::PROGRAM, &review)
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_ref_that_moved_since_it_was_read_ends_its_wake_at_once_and_one_that_did_not_waits() {
+    let world = world();
+    world.notes();
+    let (old, new) = ("a1".repeat(20), "b2".repeat(20));
+    world.push("main", &old);
+    world.push("main", &new);
+    let on = |branch: &str, seen: Option<&str>| {
+        let event = WaitFor::Ref {
+            repo: "notes".into(),
+            reference: branch.into(),
+        };
+        let commit = seen.map(str::to_owned);
+        world.wake_since(ADA, event, Seen::Ref { commit })
+    };
+    let moved = on("main", Some(&old)).unwrap();
+    let made = on("main", None).unwrap();
+    let deleted = on("gone", Some(&old)).unwrap();
+    let says = |id: u64, how: String| format!("Wake {id} is over: refs/heads/{how}.");
+    let told = [
+        says(
+            moved,
+            format!("main in notes moved from {old} to {new} before it was armed"),
+        ),
+        says(
+            made,
+            format!("main in notes was made at {new} before it was armed"),
+        ),
+        says(
+            deleted,
+            "gone in notes was deleted before it was armed".to_owned(),
+        ),
+    ];
+    assert_eq!(world.told(world.ada), told);
+    for waiting in [on("main", Some(&new)), on("none", None)] {
+        let row = world.row(waiting.unwrap()).unwrap();
+        assert_eq!(row.ended, None, "what was read still stands");
+    }
+    let short = on("main", Some(&new[..8])).unwrap_err();
+    assert!(short.message.contains("no full commit id"), "{short:?}");
+}
+
+#[test]
+fn a_change_pushed_or_reviewed_since_it_was_read_ends_its_wake_at_once() {
+    let world = world();
+    world.notes();
+    let (old, new) = ("a1".repeat(20), "b2".repeat(20));
+    world.push("dev", &new);
+    world.forge_op(&forge::Op::ChangeOpen {
+        repo: "notes".into(),
+        from: forge::Revision::Ref(b"refs/heads/dev".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "dev".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    });
+    world.review(BO);
+    world.review(ADA);
+    let on = |source: &str, review: u64| {
+        let event = WaitFor::Change {
+            repo: "notes".into(),
+            n: 1,
+        };
+        let seen = Seen::Change {
+            source: Some(source.to_owned()),
+            review,
+        };
+        world.wake_since(ADA, event, seen)
+    };
+    let pushed = on(&old, 0).unwrap();
+    let reviewed = on(&new, 0).unwrap();
+    let bo = world.bo;
+    let told = [
+        format!(
+            "Wake {pushed} is over: change 1 in notes: its source moved from {old} to {new} before it was armed."
+        ),
+        format!(
+            "Wake {reviewed} is over: change 1 in notes was reviewed by account {bo} (review 1: approved) before it was armed."
+        ),
+    ];
+    assert_eq!(world.told(world.ada), told);
+    let waiting = on(&new, 1).unwrap();
+    let row = world.row(waiting).unwrap();
+    assert_eq!(row.ended, None, "its own account's review is no news to it");
+    let unread = on(&new, 3).unwrap_err();
+    assert_eq!(unread.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn a_path_changed_since_it_was_read_ends_its_wake_at_once() {
+    let mut world = world();
+    let read = world.commit(ADA, "/shared/tree/leaf", "x");
+    let on = |world: &World, path: &str, snapshot: BlobId| {
+        let event = WaitFor::File { path: path.into() };
+        world.wake_since(ADA, event, Seen::File { snapshot })
+    };
+    world.after(1_000);
+    let made = world.commit(BO, "/shared/log", "done");
+    let waiting = on(&world, "/shared/tree/leaf", read).unwrap();
+    let ended = on(&world, "/shared/log", read).unwrap();
+    world.after(1_000);
+    let removal = files::Change::Remove {
+        path: "/shared/tree".into(),
+    };
+    world.act(ADA, &Op::Cancel { id: waiting }).unwrap();
+    let removed = world.change(BO, vec![removal]);
+    let gone = on(&world, "/shared/tree/leaf", made).unwrap();
+    let bo = world.bo;
+    let says = |id: u64, how: &str, snapshot: BlobId, message: &str| {
+        let snapshot = abi::hex(snapshot.digest());
+        format!(
+            "Wake {id} is over: {how} in files snapshot {snapshot} by account {bo} (\"{message}\") before it was armed."
+        )
+    };
+    let told = [
+        says(ended, "/shared/log changed", made, "configure"),
+        says(gone, "/shared/tree/leaf was removed", removed, "tidy"),
+    ];
+    assert_eq!(world.told(world.ada), told);
+    let unknown = on(&world, "/shared/log", BlobId::Sha256([7; 32])).unwrap_err();
+    assert_eq!(unknown.code, code::NOT_FOUND);
+}
+
+#[test]
+fn what_was_read_of_another_kind_or_of_nothing_to_compare_is_refused() {
+    let world = world();
+    let seen = Seen::Ref { commit: None };
+    let events = [
+        WaitFor::Height { height: 50 },
+        WaitFor::File {
+            path: "/shared/log".into(),
+        },
+    ];
+    for event in events {
+        let refused = world.wake_since(ADA, event, seen.clone()).unwrap_err();
+        assert!(refused.message.contains("seen names a ref's commit"));
+    }
 }
 
 fn check_on(commit: &str, context: Option<&str>) -> WaitFor {

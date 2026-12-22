@@ -90,7 +90,11 @@ moved inside a folder before the walk is dated to the move. Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit
 let go answers `not_found`, pruned on this node. Stat and read at an older snapshot of a
 path no commit has changed since (the `changed/` and `touched/` rows a base is checked by)
-read it from the head, where its objects stay held, when no link is on the way. A read follows symlinks: a target is
+read it from the head, where its objects stay held, when no link is on the way.
+`ChangedSince { path, snapshot }` answers by those same rows the newest commit after a
+snapshot that changed the path, something below it or a folder above it, or null: how
+anyone who read a path knows whether what it read still stands (a put of the same bytes
+counts, and no link is followed). A read follows symlinks: a target is
 absolute or relative to the link's folder, and a path follows at most 40 links, so a
 loop is refused. Stat, list and read answer what a path reaches, at its real path; a
 link that reaches nothing stats as itself and reads as `not_found`. A grep page (`Grep`, `GrepAny`) ends at its limit of hits, inside

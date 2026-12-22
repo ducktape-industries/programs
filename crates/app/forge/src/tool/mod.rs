@@ -562,6 +562,7 @@ impl Change {
                     .iter()
                     .map(|review| {
                         json!({
+                            "id": review.id,
                             "author": principal(&review.author),
                             "verdict": format!("{:?}", review.draft.verdict),
                             "body": review.draft.body,

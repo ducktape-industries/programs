@@ -18,8 +18,8 @@ use crate::state::{
     PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES, TELLING, WAKE_REFS, WAKES,
 };
 use crate::{
-    AccountNumber, Ended, Fired, Firing, KIND, Key, Op, PROGRAM, PageRequest, PageResponse, Until,
-    WaitFor, WakeRow, filed_as, forged_as, placed_as,
+    AccountNumber, Ended, Fired, Firing, KIND, Key, Op, PROGRAM, PageRequest, PageResponse, Seen,
+    Until, WaitFor, WakeRow, filed_as, forged_as, placed_as,
 };
 
 const INSTEAD: &str = "wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one";
@@ -102,7 +102,12 @@ fn normalized(event: WaitFor) -> Result<WaitFor, Error> {
     })
 }
 
-pub(crate) async fn wake_on(ctx: &Ctx, event: WaitFor, listener: Option<u64>) -> Result<(), Error> {
+pub(crate) async fn wake_on(
+    ctx: &Ctx,
+    event: WaitFor,
+    listener: Option<u64>,
+    seen: Option<Seen>,
+) -> Result<(), Error> {
     let account = ctx.sender_account()?;
     if let WaitFor::Message { channel, .. } = &event {
         return Err(invalid(format!(
@@ -199,6 +204,144 @@ pub(crate) async fn wake_on(ctx: &Ctx, event: WaitFor, listener: Option<u64>) ->
             left_already(ctx, &row, repo, *n)
         }
         _ => Ok(()),
+    }?;
+    match seen {
+        Some(seen) => moved_already(ctx, &row, seen),
+        None => Ok(()),
+    }
+}
+
+fn moved_already(ctx: &ExecCtx, row: &WakeRow, seen: Seen) -> Result<(), Error> {
+    let moved = match (&row.event, seen) {
+        (WaitFor::Ref { repo, reference }, Seen::Ref { commit }) => {
+            ref_since(ctx, repo, reference, commit)?
+        }
+        (WaitFor::Change { repo, n }, Seen::Change { source, review }) => {
+            change_since(ctx, row.account, (repo, *n), (source, review))?
+        }
+        (WaitFor::File { path }, Seen::File { snapshot }) => file_since(ctx, path, snapshot)?,
+        (event, seen) => {
+            let read = match seen {
+                Seen::Ref { .. } => "a ref's commit",
+                Seen::Change { .. } => "a change's source and newest review",
+                Seen::File { .. } => "a files snapshot",
+            };
+            return Err(invalid(format!(
+                "seen names {read}, which says nothing of {}: name what you last read of that, or arm it with WakeOn where it has nothing to compare",
+                what(event)
+            )));
+        }
+    };
+    match moved {
+        Some(moved) => end(ctx, row.id, format!("{moved} before it was armed")),
+        None => Ok(()),
+    }
+}
+
+fn ref_since(
+    ctx: &QueryCtx,
+    repo: &str,
+    reference: &str,
+    seen: Option<String>,
+) -> Result<Option<String>, Error> {
+    let asked = forge::Query::RefNames {
+        repo: repo.to_owned(),
+        prefix: reference.to_owned(),
+        page: PageRequest::first(1),
+    };
+    let found = match ctx.query(forge::PROGRAM, &asked)? {
+        forge::Reply::RefNames { page, .. } => page.items,
+        other => return Err(unexpected_reply(forge::PROGRAM, "RefNames", &other)),
+    };
+    let now = found
+        .into_iter()
+        .find(|found| found.name == reference)
+        .map(|found| found.target);
+    let how = commit_since(seen, now)?;
+    Ok(how.map(|how| format!("{reference} in {repo} {how}")))
+}
+
+fn change_since(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    (repo, n): (&str, u64),
+    (source, read): (Option<String>, u64),
+) -> Result<Option<String>, Error> {
+    let asked = forge::Query::Change {
+        repo: repo.to_owned(),
+        n,
+        page: PageRequest::first(1),
+    };
+    let (newest, head) = match ctx.query(forge::PROGRAM, &asked)? {
+        forge::Reply::Change {
+            change,
+            source_head,
+            ..
+        } => (change.review_count, source_head),
+        other => return Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
+    };
+    if read > newest {
+        return Err(invalid(format!(
+            "change {n} in {repo} has no review {read}, its newest is {newest}: name the number of the newest review you read, or 0 for none"
+        )));
+    }
+    if let Some(how) = commit_since(source, head)? {
+        return Ok(Some(format!("change {n} in {repo}: its source {how}")));
+    }
+    for id in (read + 1..=newest).rev() {
+        let review = review_of(ctx, repo, n, id)?;
+        if review.author != Principal::Account(account) {
+            let how = reviewed_words(&review.author, id, &review.draft.verdict);
+            return Ok(Some(format!("change {n} in {repo} {how}")));
+        }
+    }
+    Ok(None)
+}
+
+fn review_of(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<forge::Review, Error> {
+    let asked = forge::Query::Review {
+        repo: repo.to_owned(),
+        n,
+        id,
+    };
+    match ctx.query(forge::PROGRAM, &asked)? {
+        forge::Reply::Review { review, .. } => Ok(review),
+        other => Err(unexpected_reply(forge::PROGRAM, "Review", &other)),
+    }
+}
+
+fn file_since(ctx: &QueryCtx, path: &str, snapshot: BlobId) -> Result<Option<String>, Error> {
+    let asked = files::Query::ChangedSince {
+        path: path.to_owned(),
+        snapshot,
+    };
+    let changed = match ctx.query(files::PROGRAM, &asked)? {
+        files::Reply::ChangedSince(changed) => changed,
+        other => return Err(unexpected_reply(files::PROGRAM, "ChangedSince", &other)),
+    };
+    let Some(commit) = changed else {
+        return Ok(None);
+    };
+    let how = match node_at(ctx, path, None)? {
+        Some(_) => "changed",
+        None => "was removed",
+    };
+    Ok(Some(filed_words(path, how, &commit)))
+}
+
+fn commit_since(seen: Option<String>, now: Option<String>) -> Result<Option<String>, Error> {
+    let seen = seen.map(|seen| seen.to_ascii_lowercase());
+    if let (Some(seen), Some(now)) = (&seen, &now)
+        && seen.len() != now.len()
+    {
+        return Err(invalid(format!(
+            "{seen} is no full commit id: name the whole {} hex digits of the commit you last read",
+            now.len()
+        )));
+    }
+    match seen == now {
+        true => Ok(None),
+        false => Ok(Some(how_moved(&seen, &now))),
     }
 }
 
@@ -594,13 +737,21 @@ fn who(by: Option<&Principal>) -> String {
     }
 }
 
-fn moved_words((old, new): (&Option<String>, &Option<String>), by: Option<&Principal>) -> String {
-    let by = who(by);
+fn how_moved(old: &Option<String>, new: &Option<String>) -> String {
     match (old, new) {
-        (Some(old), Some(new)) => format!("moved from {old} to {new} by {by}"),
-        (None, Some(new)) => format!("was made at {new} by {by}"),
-        (_, None) => format!("was deleted by {by}"),
+        (Some(old), Some(new)) => format!("moved from {old} to {new}"),
+        (None, Some(new)) => format!("was made at {new}"),
+        (_, None) => "was deleted".to_owned(),
     }
+}
+
+fn reviewed_words(by: &Principal, id: u64, verdict: &forge::Verdict) -> String {
+    let said = match verdict {
+        forge::Verdict::Approve => "approved",
+        forge::Verdict::RequestChanges => "requested changes",
+        forge::Verdict::Comment => "commented",
+    };
+    format!("was reviewed by {} (review {id}: {said})", who(Some(by)))
 }
 
 fn settled_words(until: Until, ending: Until, words: String) -> String {
@@ -622,7 +773,7 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
             by,
         } => {
             let reference = String::from_utf8_lossy(&reference).into_owned();
-            let moved = moved_words((&old, &new), by.as_ref());
+            let moved = format!("{} by {}", how_moved(&old, &new), who(by.as_ref()));
             let key = Key::Ref {
                 repo: repo.clone(),
                 reference: reference.clone(),
@@ -664,12 +815,7 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
             verdict,
             by,
         } => {
-            let said = match verdict {
-                forge::Verdict::Approve => "approved",
-                forge::Verdict::RequestChanges => "requested changes",
-                forge::Verdict::Comment => "commented",
-            };
-            let how = format!("was reviewed by {} (review {id}: {said})", who(Some(&by)));
+            let how = reviewed_words(&by, id, &verdict);
             let key = Key::Review {
                 repo: repo.clone(),
                 n,
@@ -914,22 +1060,14 @@ fn ancestors(path: &str) -> Vec<String> {
     found
 }
 
-fn filed_words(watch: &FileWatch, there: bool, row: &files::SnapshotRow) -> String {
-    let how = match (watch.node.is_some(), there) {
-        (false, _) => "was made",
-        (true, false) => "was removed",
-        (true, true) => "changed",
-    };
+fn filed_words(path: &str, how: &str, row: &files::SnapshotRow) -> String {
     let snapshot = abi::hex(row.id.digest());
     let by = who(Some(&row.author));
     let said = match row.message.trim() {
         "" => String::new(),
         message => format!(" (\"{message}\")"),
     };
-    format!(
-        "{} {how} in files snapshot {snapshot} by {by}{said}",
-        watch.path
-    )
+    format!("{path} {how} in files snapshot {snapshot} by {by}{said}")
 }
 
 fn fire(ctx: &ExecCtx, key: Key, fired: Fired) -> Result<(), Error> {
@@ -1026,7 +1164,12 @@ fn fired_words(ctx: &QueryCtx, row: &WakeRow, fired: &Fired) -> Result<String, E
                 ));
             };
             let there = node_then(ctx, &watch.path, snapshot)?.is_some();
-            filed_words(&watch, there, snapshot)
+            let how = match (watch.node.is_some(), there) {
+                (false, _) => "was made",
+                (true, false) => "was removed",
+                (true, true) => "changed",
+            };
+            filed_words(&watch.path, how, snapshot)
         }
         Fired::Cleared { channel_id, thread } => {
             format!("{} is clear", place_words(channel_id, *thread))

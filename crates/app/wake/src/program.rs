@@ -37,7 +37,7 @@ impl Program for Wake {
 impl Awaiting for Wake {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
-            Op::WakeOn { event } => wake_on(&ctx, event, None).await,
+            Op::WakeOn { event } => wake_on(&ctx, event, None, None).await,
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Due => due(&ctx).await,
             Op::PodWait { id } => pod_wait(&ctx, id),
@@ -46,7 +46,14 @@ impl Awaiting for Wake {
             Op::Filed(row) => filed(&ctx, row),
             Op::Fan { firing } => fanned(&ctx, firing),
             Op::Placed(event) => placed(&ctx, event),
-            Op::WakeListener { listener, event } => wake_on(&ctx, event, Some(listener)).await,
+            Op::WakeListener { listener, event } => {
+                wake_on(&ctx, event, Some(listener), None).await
+            }
+            Op::WakeSince {
+                listener,
+                event,
+                seen,
+            } => wake_on(&ctx, event, listener, Some(seen)).await,
         }
     }
 }

@@ -1078,17 +1078,7 @@ pub(crate) fn posted(
         let Some(agent) = running(ctx, waiter)? else {
             continue;
         };
-        let why = match crate::hearing::taken(row, waiter) {
-            Heard::Turn | Heard::Thread => Heard::Waited,
-            said_to_it => said_to_it,
-        };
-        let its_place = match why.said_to_the_agent() {
-            true => {
-                let places = places_of(&crate::rooms::room(row), row.thread)?;
-                bound_for(ctx, &agent, &places)?.map(|(row, _, _)| row.id)
-            }
-            false => None,
-        };
+        let (why, its_place) = overheard(ctx, &agent, row)?;
         let woke = waited(ctx, &agent, &told, actor, why, its_place, None)?;
         heard.push(Hearing {
             woke,
@@ -1096,6 +1086,86 @@ pub(crate) fn posted(
         });
     }
     Ok(heard)
+}
+
+// how a post that gave an agent no turn reaches its message waits, and the conversation bound at
+// the post's place when it was said to the agent
+fn overheard(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    row: &conversations::MsgRow,
+) -> Result<(Heard, Option<u64>), Error> {
+    let why = match crate::hearing::taken(row, agent.number) {
+        Heard::Turn | Heard::Thread => Heard::Waited,
+        said_to_it => said_to_it,
+    };
+    let its_place = match why.said_to_the_agent() {
+        true => {
+            let places = places_of(&crate::rooms::room(row), row.thread)?;
+            bound_for(ctx, agent, &places)?.map(|(row, _, _)| row.id)
+        }
+        false => None,
+    };
+    Ok((why, its_place))
+}
+
+// the first message after `seen` that a wait armed after it matches, judged as a post is, ends
+// that wait: the conversation it wakes
+pub(crate) fn said_since(
+    ctx: &ExecCtx,
+    wait: &crate::WaitRow,
+    seen: u64,
+) -> Result<Option<u64>, Error> {
+    let crate::WaitFor::Message { channel, .. } = &wait.event else {
+        return Ok(None);
+    };
+    let Some(agent) = running(ctx, wait.agent)? else {
+        return Ok(None);
+    };
+    let at = crate::rooms::address_of(channel)?;
+    let mut from = seen.saturating_add(1);
+    loop {
+        let asked = conversations::Query::MessagesAroundAt {
+            at: at.clone(),
+            seq: from,
+            viewer: vec![Principal::Account(agent.number)],
+            page: store::PageRequest::every(),
+        };
+        let rows = match crate::reading::said_for(ctx, agent.number, &asked)? {
+            conversations::Reply::Messages(rows) => rows,
+            other => {
+                return Err(unexpected_reply(
+                    conversations::PROGRAM,
+                    "MessagesAroundAt",
+                    &other,
+                ));
+            }
+        };
+        let later: Vec<_> = rows.into_iter().filter(|row| row.seq >= from).collect();
+        let Some(last) = later.last() else {
+            return Ok(None);
+        };
+        from = last.seq.saturating_add(1);
+        for row in &later {
+            let by_itself = row.author == Principal::Account(agent.number);
+            if by_itself || row.deleted {
+                continue;
+            }
+            let (why, its_place) = overheard(ctx, &agent, row)?;
+            if takes(ctx, wait.id, &row.author, why, its_place)? {
+                let told = Told::Posted(row);
+                return ended_by(
+                    ctx,
+                    &agent,
+                    &told,
+                    &row.author,
+                    why,
+                    (wait.id, channel),
+                    None,
+                );
+            }
+        }
+    }
 }
 
 // what an agent hears, said in a post or by a program's change elsewhere
@@ -1342,55 +1412,79 @@ fn waited(
     let Some(channel) = told.channel(ctx)? else {
         return Ok(None);
     };
+    for (waited_in, wait) in waits {
+        let elsewhere = waited_in != channel;
+        if elsewhere || !takes(ctx, wait, actor, why, its_place)? {
+            continue;
+        }
+        return ended_by(ctx, agent, told, actor, why, (wait, &channel), owed);
+    }
+    Ok(None)
+}
+
+fn takes(
+    ctx: &QueryCtx,
+    wait: u64,
+    actor: &Principal,
+    why: Heard,
+    its_place: Option<u64>,
+) -> Result<bool, Error> {
+    let Some(crate::WaitRow {
+        event: crate::WaitFor::Message {
+            from, mentions_me, ..
+        },
+        thread: waiting,
+        ..
+    }) = crate::waits::wait_row(ctx, wait)?
+    else {
+        return Ok(false);
+    };
     let to_me = matches!(
         why,
         Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction | Heard::Agents
     );
-    for (waited_in, wait) in waits {
-        let Some(crate::WaitRow {
-            event: crate::WaitFor::Message {
-                from, mentions_me, ..
-            },
-            thread: waiting,
-            ..
-        }) = crate::waits::wait_row(ctx, wait)?
-        else {
-            continue;
-        };
-        let theirs = from.is_none_or(|from| Principal::Account(from) == *actor);
-        let another_is_bound_there = its_place.is_some_and(|bound| bound != waiting);
-        if waited_in != channel || !theirs || (mentions_me && !to_me) || another_is_bound_there {
-            continue;
-        }
-        let Designation {
-            envelope,
-            pictures,
-            heard_at,
-            ..
-        } = told.designation(ctx, agent.number, actor, why)?;
-        let via = match owed {
-            Some(owed) => Via::Owed {
-                owed,
-                wait: Some(wait),
-                closed: None,
-            },
-            None => Via::Wait { wait },
-        };
-        let heard_by = crate::waits::end_seen(
-            ctx,
-            wait,
-            envelope.clone(),
-            via,
-            pictures,
-            &channel,
-            heard_at,
-        )?;
-        if let (Some(by), Some(owed), Some(row)) = (heard_by, owed, told.row()) {
-            crate::owed::hold(ctx, owed, agent.number, row, &envelope, by)?;
-        }
-        return Ok(heard_by);
+    let theirs = from.is_none_or(|from| Principal::Account(from) == *actor);
+    let said_to_whom_it_asks = to_me || !mentions_me;
+    let another_is_bound_there = its_place.is_some_and(|bound| bound != waiting);
+    Ok(theirs && said_to_whom_it_asks && !another_is_bound_there)
+}
+
+fn ended_by(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    told: &Told,
+    actor: &Principal,
+    why: Heard,
+    (wait, channel): (u64, &str),
+    owed: Option<u64>,
+) -> Result<Option<u64>, Error> {
+    let Designation {
+        envelope,
+        pictures,
+        heard_at,
+        ..
+    } = told.designation(ctx, agent.number, actor, why)?;
+    let via = match owed {
+        Some(owed) => Via::Owed {
+            owed,
+            wait: Some(wait),
+            closed: None,
+        },
+        None => Via::Wait { wait },
+    };
+    let heard_by = crate::waits::end_seen(
+        ctx,
+        wait,
+        envelope.clone(),
+        via,
+        pictures,
+        channel,
+        heard_at,
+    )?;
+    if let (Some(by), Some(owed), Some(row)) = (heard_by, owed, told.row()) {
+        crate::owed::hold(ctx, owed, agent.number, row, &envelope, by)?;
     }
-    Ok(None)
+    Ok(heard_by)
 }
 
 // who an agent answers is identity's to say; what it did not answer still leaves a trace

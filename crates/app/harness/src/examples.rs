@@ -124,6 +124,19 @@ pub(crate) fn retry() -> Op {
     Op::Retry { thread: 144 }
 }
 
+pub(crate) fn wait_since() -> Op {
+    Op::WaitSince {
+        thread: 144,
+        event: crate::WaitFor::Ref {
+            repo: "programs".into(),
+            reference: "refs/heads/main".into(),
+        },
+        seen: crate::Seen::Ref {
+            commit: Some("ab".repeat(20)),
+        },
+    }
+}
+
 pub(crate) fn unwait() -> Op {
     Op::Unwait { wait: 42 }
 }

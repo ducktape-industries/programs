@@ -366,6 +366,51 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
     assert_eq!(asking(chain), 0);
 }
 
+fn newest(chain: &MockChain, channel: &str) -> u64 {
+    let asked = ::conversations::Query::MessagesAround {
+        resource: chat::room(channel),
+        seq: 0,
+        viewer: Vec::new(),
+        page: PageRequest::every(),
+    };
+    let ::conversations::Reply::Messages(rows) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!("conversations answers messages")
+    };
+    rows.last().map_or(0, |row| row.seq)
+}
+
+#[test]
+fn a_message_written_between_the_last_read_and_the_wait_ends_it_at_once() {
+    let world = schemed();
+    let chain = &world.chain;
+    channel(&world, "random");
+    let thread = world.opened("m1", "wake me when Bo writes in random", Some(WINDOW));
+    world.post(BO, "random", "r1", "read already");
+    let read = newest(chain, "random");
+    world.post(ADA, "random", "r2", "not Bo");
+    world.post(BO, "random", "r3", "Bo is here");
+    world.post(BO, "random", "r4", "and again");
+    let after = newest(chain, "random");
+    let from_bo = |seen: u64| message("random", json!({ "from": world.bo, "seen": seen }));
+    let calls = [
+        ("w1", "wait_for", from_bo(after)),
+        ("w2", "wait_for", from_bo(read)),
+    ];
+    turn(&world, 3, &calls);
+    let (waiting, ended) = (waited(chain, thread, "w1"), waited(chain, thread, "w2"));
+    let [wake] = wakes(chain, thread).try_into().expect("one wake");
+    let opens = format!("heard wait={ended} from=Bo/{} why=waited ", world.bo);
+    assert!(wake.starts_with(&opens), "{wake}");
+    assert!(wake.ends_with("Bo is here"), "the first later one: {wake}");
+    assert_eq!(
+        armed(chain, thread),
+        [waiting],
+        "the other has read them all"
+    );
+}
+
 #[test]
 fn a_wait_for_a_message_to_the_agent_is_ended_by_a_mention_heard_once() {
     let world = schemed();

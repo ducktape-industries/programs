@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, VecDeque};
 
-use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found};
+use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found, stale};
 
 use crate::cursor::Walk;
 use crate::objects::{At, digest, file_at, read as read_file, tree_at};
@@ -745,6 +745,42 @@ pub(crate) fn diff(
         }
     }
     Ok(seen)
+}
+
+pub(crate) fn changed_since(
+    ctx: &QueryCtx,
+    path: &str,
+    snapshot: &BlobId,
+) -> Result<Option<SnapshotRow>, Error> {
+    let path = segments(path)?;
+    let since = minted(ctx, snapshot)?.seq;
+    let sight = Sight::of(ctx);
+    if sight.hides(&path)? {
+        return Ok(None);
+    }
+    let head = HEAD.get(ctx)?.filter(|head| head.seq > since);
+    let Some(head) = head else {
+        return Ok(None);
+    };
+    if !recorded_since(ctx, since)? {
+        return Err(stale(
+            "the snapshot is older than the changes files records: read the path again and name the snapshot that answers",
+        ));
+    }
+    if path.is_empty() {
+        return sight.row(head).map(Some);
+    }
+    let Some((seq, _)) = changed_after(ctx, &path, since)? else {
+        return Ok(None);
+    };
+    let row = HISTORY.get(ctx, &newest_first(seq))?.ok_or_else(|| {
+        corrupt(
+            "changed/",
+            &seq.to_be_bytes(),
+            "names a commit files keeps no row of",
+        )
+    })?;
+    sight.row(row).map(Some)
 }
 
 fn diffed(

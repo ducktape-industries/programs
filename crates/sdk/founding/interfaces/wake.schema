@@ -664,6 +664,11 @@
               9,
               "WakeListener",
               "Op__WakeListener"
+            ],
+            [
+              10,
+              "WakeSince",
+              "Op__WakeSince"
             ]
           ]
         }
@@ -805,6 +810,29 @@
               [
                 "event",
                 "WaitFor"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WakeSince",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listener",
+                "Option<u64>"
+              ],
+              [
+                "event",
+                "WaitFor"
+              ],
+              [
+                "seen",
+                "Seen"
               ]
             ]
           }
@@ -1219,6 +1247,10 @@
               [
                 "WakeListener",
                 "u64"
+              ],
+              [
+                "WakeSince",
+                "u64"
               ]
             ]
           }
@@ -1264,6 +1296,80 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ref",
+              "Seen__Ref"
+            ],
+            [
+              1,
+              "Change",
+              "Seen__Change"
+            ],
+            [
+              2,
+              "File",
+              "Seen__File"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Seen__Change",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "source",
+                "Option<String>"
+              ],
+              [
+                "review",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "snapshot",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen__Ref",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "Option<String>"
+              ]
             ]
           }
         }

@@ -62,6 +62,7 @@ fn change_review_pages_bound_encoded_replies_and_reconstruct_every_body() {
                 if offset == 0 {
                     found.push(String::new());
                 }
+                assert_eq!(review["id"], found.len());
                 let body = found.last_mut().unwrap();
                 assert_eq!(body.len(), offset);
                 body.push_str(review["body"].as_str().unwrap());

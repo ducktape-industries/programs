@@ -19,8 +19,8 @@ use crate::state::{
 use crate::turns::converse;
 use crate::woken::{self, Arming, Call};
 use crate::{
-    Body, Ended, Envelope, HarnessNotice, HeardInput, ThreadRow, Until, Via, WaitFor, WaitRow,
-    WaitsNotOver, listening,
+    Body, Ended, Envelope, HarnessNotice, HeardInput, Seen, ThreadRow, Until, Via, WaitFor,
+    WaitRow, WaitsNotOver, listening,
 };
 
 pub(crate) fn what(event: &WaitFor) -> String {
@@ -124,7 +124,26 @@ fn waking(event: &WaitFor) -> Option<wake::WaitFor> {
     })
 }
 
-async fn arm(ctx: &Ctx, row: &WaitRow, event: wake::WaitFor) -> Result<(), Error> {
+fn seen_by_wake(seen: Seen, event: &WaitFor) -> Result<wake::Seen, Error> {
+    Ok(match seen {
+        Seen::Ref { commit } => wake::Seen::Ref { commit },
+        Seen::Change { source, review } => wake::Seen::Change { source, review },
+        Seen::File { snapshot } => wake::Seen::File { snapshot },
+        Seen::Message { .. } => {
+            return Err(invalid(format!(
+                "seen names a message's seq, which says nothing of {}: name what you last read of that",
+                what(event)
+            )));
+        }
+    })
+}
+
+async fn arm(
+    ctx: &Ctx,
+    row: &WaitRow,
+    event: wake::WaitFor,
+    seen: Option<wake::Seen>,
+) -> Result<(), Error> {
     let call = format!("wait {}", row.id);
     let arming = Call {
         agent: row.agent,
@@ -132,16 +151,23 @@ async fn arm(ctx: &Ctx, row: &WaitRow, event: wake::WaitFor) -> Result<(), Error
         call: &call,
     };
     woken::sending(ctx, &arming, &Some(Arming::On));
-    let on = wake::Op::WakeListener {
-        listener: row.thread,
-        event,
+    let on = match seen {
+        Some(seen) => wake::Op::WakeSince {
+            listener: Some(row.thread),
+            event,
+            seen,
+        },
+        None => wake::Op::WakeListener {
+            listener: row.thread,
+            event,
+        },
     };
     let armed = ctx
         .call_raw_as(row.agent, wake::PROGRAM, abi::encode(&on))
         .await;
     let woke = armed.and_then(|output| {
         abi::decode::<u64>(&output)
-            .map_err(|fault| unexpected_reply(wake::PROGRAM, "WakeListener", &fault.sentence))
+            .map_err(|fault| unexpected_reply(wake::PROGRAM, "a wake's id", &fault.sentence))
     });
     if let Ok(woke) = &woke {
         WAIT_WAKES.put(ctx, &row.id, woke);
@@ -163,7 +189,25 @@ fn listen_for(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) async fn wait(ctx: &Ctx, thread_id: u64, event: WaitFor) -> Result<(), Error> {
+async fn said_already(ctx: &Ctx, row: &WaitRow, seen: Seen) -> Result<(), Error> {
+    let Seen::Message { seq } = seen else {
+        return Err(invalid(format!(
+            "seen says nothing of {}: name the seq of the newest message you read there",
+            what(&row.event)
+        )));
+    };
+    if let Some(thread) = crate::agents::said_since(ctx, row, seq)? {
+        converse(ctx, thread).await;
+    }
+    Ok(())
+}
+
+pub(crate) async fn wait(
+    ctx: &Ctx,
+    thread_id: u64,
+    event: WaitFor,
+    seen: Option<Seen>,
+) -> Result<(), Error> {
     let agent = ctx.sender_account()?;
     let row = thread(ctx, thread_id)?;
     if row.agent != agent {
@@ -191,9 +235,18 @@ pub(crate) async fn wait(ctx: &Ctx, thread_id: u64, event: WaitFor) -> Result<()
     WAITING.insert(ctx, &(agent, id));
     ARMED.insert(ctx, &(thread_id, id));
     NOT_OVER.insert(ctx, &(agent, id));
-    match waking(&waiting.event) {
-        Some(event) => arm(ctx, &waiting, event).await?,
-        None => listen_for(ctx, &waiting)?,
+    match (waking(&waiting.event), seen) {
+        (Some(event), seen) => {
+            let seen = seen
+                .map(|seen| seen_by_wake(seen, &waiting.event))
+                .transpose()?;
+            arm(ctx, &waiting, event, seen).await?;
+        }
+        (None, None) => listen_for(ctx, &waiting)?,
+        (None, Some(seen)) => {
+            listen_for(ctx, &waiting)?;
+            said_already(ctx, &waiting, seen).await?;
+        }
     }
     ctx.set_return_data(abi::encode(&id));
     Ok(())

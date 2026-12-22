@@ -58,6 +58,10 @@ pub(crate) fn op(ctx: &QueryCtx, mut op: crate::Op) -> Result<crate::Op, Error> 
         crate::Op::Wait {
             event: crate::WaitFor::Message { channel, .. },
             ..
+        }
+        | crate::Op::WaitSince {
+            event: crate::WaitFor::Message { channel, .. },
+            ..
         } => *channel = room(ctx, channel)?,
         _ => {}
     }

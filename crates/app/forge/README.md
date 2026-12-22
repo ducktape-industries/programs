@@ -856,7 +856,8 @@ forge answers the forge_* agent tools itself. Their tool files are `crates/app/f
   number of the change it acted on, which forge_change_open's tool file asks forge's
   `Conversation` with for the change's conversation it binds the calling conversation to.
 
-`forge_change` keeps change metadata and returns a page of reviews with `next`. `limit` chooses
+`forge_change` keeps change metadata and returns a page of reviews with `next`, each naming its
+number on the change as `id`, counted from 1. `limit` chooses
 the review page size on the first call; the continuation keeps it. Default review history is
 bounded at 4096 serialized-JSON bytes beside the change metadata. A large review body continues
 across calls: `body_offset` and `body_bytes` name the returned UTF-8 slice; append it to the

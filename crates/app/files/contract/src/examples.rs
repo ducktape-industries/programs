@@ -380,6 +380,13 @@ pub fn personal_of() -> Query {
     Query::PersonalOf { account: 1 }
 }
 
+pub fn changed_since() -> Query {
+    Query::ChangedSince {
+        path: README.into(),
+        snapshot: id(),
+    }
+}
+
 pub fn program_personal_of() -> Query {
     Query::ProgramPersonalOf {
         account: 1,

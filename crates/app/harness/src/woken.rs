@@ -30,7 +30,9 @@ pub(crate) fn arming(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Arming>,
         return Ok(None);
     }
     Ok(match abi::decode::<wake::Op>(&write.payload) {
-        Ok(wake::Op::WakeOn { .. } | wake::Op::WakeListener { .. }) => Some(Arming::On),
+        Ok(
+            wake::Op::WakeOn { .. } | wake::Op::WakeListener { .. } | wake::Op::WakeSince { .. },
+        ) => Some(Arming::On),
         Ok(wake::Op::Cancel { id }) => Some(Arming::Off(id)),
         _ => None,
     })

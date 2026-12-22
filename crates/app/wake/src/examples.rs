@@ -1,6 +1,6 @@
 //! A working value of each wake op and query an account sends, as `#[tool_op]` and `#[tool_query]`
 //! name them: what an agent edits rather than build one from the schema.
-use crate::{Op, PageRequest, Query, WaitFor};
+use crate::{Op, PageRequest, Query, Seen, WaitFor};
 
 pub(crate) fn wake_on() -> Op {
     Op::WakeOn {
@@ -17,6 +17,19 @@ pub(crate) fn wake_listener() -> Op {
         event: WaitFor::Change {
             repo: "programs".into(),
             n: 12,
+        },
+    }
+}
+
+pub(crate) fn wake_since() -> Op {
+    Op::WakeSince {
+        listener: None,
+        event: WaitFor::Ref {
+            repo: "programs".into(),
+            reference: "refs/heads/dev".into(),
+        },
+        seen: Seen::Ref {
+            commit: Some("ab".repeat(20)),
         },
     }
 }

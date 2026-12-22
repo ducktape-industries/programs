@@ -1,6 +1,6 @@
 # wake
 
-Wakes an account once on one event, wherever it runs: a harness agent, a bridge (`ducktape bridge`), or a person's own client. The account arms a wake (`WakeOn`), wake hears the event from the program that has it, and the first time it happens wake tells the account through attribution: a `Result` relation on the object `wake/<id>`, actor `Program("ducktape-industries/wake")`, its detail `Wake <id> is over: <what happened>.`. Something off the network that follows attribution's `to/<account>` rows hears it as it lands, and reads it back after downtime with `ChangesTo`. A harness agent hears it as an input in the conversation whose turn armed the wake (a `WakeOn` its tool call sent), which turns at once, even when the wake ends inside that `WakeOn` (a clear place); a conversation closed since is told it was not delivered, and a wake harness didn't see armed (a booked run's, say) reaches the agent's canonical conversation. harness also arms each of its agents' waits but a chat message's (`wait_for`) as a wake for the agent, keeping the wait's own number, and a wake that backs a wait ends that wait instead (`Wait N is over: …`); so every network founds wake beside harness. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
+Wakes an account once on one event, wherever it runs: a harness agent, a bridge (`ducktape bridge`), or a person's own client. The account arms a wake (`WakeOn`), wake hears the event from the program that has it, and the first time it happens wake tells the account through attribution: a `Result` relation on the object `wake/<id>`, actor `Program("ducktape-industries/wake")`, its detail `Wake <id> is over: <what happened>.`. Something off the network that follows attribution's `to/<account>` rows hears it as it lands, and reads it back after downtime with `ChangesTo`. A harness agent hears it as an input in the conversation whose turn armed the wake (a `WakeOn` its tool call sent), which turns at once, even when the wake ends inside that `WakeOn` (a clear place); a conversation closed since is told it was not delivered, and a wake harness didn't see armed (a booked run's, say) reaches the agent's canonical conversation. What an event waits for can move between the armer's last read of it and the arming: `WakeSince` names that read (`Seen`), and a wake on something that moved since ends at once. harness also arms each of its agents' waits but a chat message's (`wait_for`) as a wake for the agent, keeping the wait's own number, and a wake that backs a wait ends that wait instead (`Wait N is over: …`); so every network founds wake beside harness. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 ## Events
 | `WaitFor` | Heard from | Told |
@@ -29,6 +29,7 @@ wake hears forge (`Watch { deliver: [5] }`) only while a forge wake is open, and
 |---|---|
 | `WakeOn { event }` | any account, for itself (`sender_account`). Returns the wake's id |
 | `WakeListener { listener, event }` | the same, for one of the listeners behind the account, by a number of the account's own: harness names the conversation that waits, so what one conversation was told of never leaves another asleep |
+| `WakeSince { listener, event, seen }` | the same, with a listener or none, naming what the account last read: a `Ref`'s commit (forge's `RefNames` answers the one it is at now), a `Change`'s source commit and the number of the newest review read on it, 0 for none (forge numbers a change's reviews from 1: a later one by another account counts, and a number it has not reached is refused), or the files snapshot a `File`'s path was read at (files' `ChangedSince`, so here a put of the same bytes counts: what the path held then is no longer kept to compare). It ends at once as `<what moved> before it was armed`. Any other pair of event and `seen` is refused: every other event is refused or told at arming when it is already over, and a new one that is not needs a `Seen` of its own |
 | `Cancel { id }` | the wake's account; anyone else is refused `unauthorized`. A cancelled wake is gone, and its scheduler entry is cancelled |
 | `Due` | wake's own scheduled entry alone (`Cause::Scheduled`, sent by wake) |
 | `PodWait { id }` | anyone: ends wake id if it is a pod wake still open |
@@ -68,7 +69,7 @@ Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown w
 | `telling/` | message seq | an end told and not answered yet |
 
 ## Interface
-`Op`, `Query`, `Reply` and `WaitFor` grow only at their end (`op_variants_only_append`, `wait_for_variants_only_append`).
+`Op`, `Query`, `Reply`, `WaitFor` and `Seen` grow only at their end (`op_variants_only_append`, `wait_for_variants_only_append`, `seen_variants_only_append`).
 
 ## Repository overview
 

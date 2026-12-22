@@ -8,7 +8,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use ::program::{AccountNumber, ProgramId};
+pub use ::program::{AccountNumber, BlobId, ProgramId};
 pub use egress_contract::Event;
 pub use program::Wake;
 pub use store::{PageRequest, PageResponse};
@@ -61,6 +61,13 @@ pub enum WaitFor {
         commit: String,
         context: Option<String>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Seen {
+    Ref { commit: Option<String> },
+    Change { source: Option<String>, review: u64 },
+    File { snapshot: BlobId },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -191,6 +198,12 @@ pub enum Op {
     Placed(conversations::PlaceEvent),
     #[tool_op(description = "Arm a wake as WakeOn does, for one of the listeners behind your account, such as one conversation of an agent, named by a number of your own. The account is told as ever; what a wake ends on at once because its listener was not told of it yet is judged for that listener alone. Returns the wake's id.", returns = u64, example = crate::examples::wake_listener)]
     WakeListener { listener: u64, event: WaitFor },
+    #[tool_op(description = "Arm a wake as WakeOn does, or as WakeListener does with a listener, naming what you last read of the thing waited for, so nothing that happened between that read and this op is missed: if it moved since, the wake ends at once, saying what moved. seen is, for a Ref, the full commit it was at (null if there was no such ref); for a Change, the full commit its source was at (null if its branch was gone) and the number of the newest review you read on it, 0 for none, a later review by anyone but your account counting too and a number it has not reached refused; for a File, the files snapshot you read the path at (files' ChangedSince judges it, so a put of the same bytes counts). A seen of another kind than the event is refused, and so is one for an event that has nothing to compare: a height, a settled change, a check, a program or a place, each refused or told at arming when it is already over. Returns the wake's id.", returns = u64, example = crate::examples::wake_since)]
+    WakeSince {
+        listener: Option<u64>,
+        event: WaitFor,
+        seen: Seen,
+    },
 }
 
 #[derive(
@@ -265,6 +278,14 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Wake on {}", rules::what(event)),
             vec![field("listener", Value::count(*listener))],
         ),
+        Op::WakeSince {
+            listener, event, ..
+        } => (
+            format!("Wake on {} since it was last read", rules::what(event)),
+            (listener.iter())
+                .map(|listener| field("listener", Value::count(*listener)))
+                .collect(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -283,7 +304,8 @@ fn op_variants_only_append() {
             "Filed",
             "Fan",
             "Placed",
-            "WakeListener"
+            "WakeListener",
+            "WakeSince"
         ]
     );
 }
@@ -297,6 +319,11 @@ fn wait_for_variants_only_append() {
             "Status"
         ]
     );
+}
+
+#[test]
+fn seen_variants_only_append() {
+    assert_eq!(describe::variants::<Seen>(), ["Ref", "Change", "File"]);
 }
 
 #[test]

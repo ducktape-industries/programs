@@ -387,6 +387,56 @@ fn a_base_is_stale_only_for_the_paths_that_changed_since() {
     assert_eq!(refused(&host, ada(), unknown).code, code::NOT_FOUND);
 }
 
+fn changed_since(host: &MockHost, path: &str, snapshot: BlobId) -> Result<Option<BlobId>, Error> {
+    let asked = Query::ChangedSince {
+        path: path.into(),
+        snapshot,
+    };
+    match ask(host, asked)? {
+        Reply::ChangedSince(row) => Ok(row.map(|row| row.id)),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_path_read_at_a_snapshot_names_the_newest_commit_that_changed_it_since() {
+    let host = host();
+    let first = commit(&host, ada(), None, vec![put(&host, "/shared/d/x", "1")]).unwrap();
+    let since = |path: &str, at: BlobId| changed_since(&host, path, at).unwrap();
+    assert_eq!(
+        since("/shared/d/x", first),
+        None,
+        "the head is what was read"
+    );
+    let other = commit(&host, bo(), None, vec![put(&host, "/shared/y", "2")]).unwrap();
+    assert_eq!(since("/shared/d/x", first), None, "another path changed");
+    assert_eq!(since("/shared/new", first), None, "nothing made it");
+    assert_eq!(since("/shared", first), Some(other), "below it");
+    assert_eq!(since("/", first), Some(other), "everything is below it");
+    let again = commit(
+        &host,
+        bo(),
+        Some(other),
+        vec![put(&host, "/shared/d/x", "2")],
+    )
+    .unwrap();
+    assert_eq!(since("/shared/d/x", first), Some(again));
+    assert_eq!(since("/shared/d/x", other), Some(again));
+    assert_eq!(since("/shared/d/x", again), None);
+    let removed = commit(
+        &host,
+        bo(),
+        Some(again),
+        vec![Change::Remove {
+            path: "/shared/d".into(),
+        }],
+    )
+    .unwrap();
+    assert_eq!(since("/shared/d/x", again), Some(removed), "above it");
+    let unknown = changed_since(&host, "/shared/y", BlobId::Sha256([7; 32])).unwrap_err();
+    assert_eq!(unknown.code, code::NOT_FOUND);
+}
+
 #[test]
 fn a_stale_refusal_names_the_commit_that_moved_the_path_or_a_folder_above_it() {
     let host = host();

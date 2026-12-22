@@ -600,6 +600,21 @@ pub enum Query {
         account: AccountNumber,
         program: String,
     },
+    #[ask(Reply::ChangedSince(Option<SnapshotRow>))]
+    #[reads(
+        tables::HEAD,
+        tables::HISTORY,
+        tables::SNAPSHOTS,
+        tables::CHANGED,
+        tables::TOUCHED,
+        tables::DIFFS,
+        tables::RECORDED_FROM,
+        tables::SEALED,
+        tables::PERSONAL
+    )]
+    #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
+    #[tool_query(description = "The newest commit after snapshot that changed path, something below it or a folder above it, or null while none did: whether what you read at a snapshot still stands, without reading it again. It is judged as a commit's base is, so a put of the same bytes counts, and path is taken as written, with no symlink followed. A snapshot older than the changes files records is refused as stale; a path in a sealed folder the reader may not read answers null.", example = examples::changed_since)]
+    ChangedSince { path: String, snapshot: BlobId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -652,6 +667,7 @@ pub enum Reply {
     PersonalUpdates(PageResponse<PersonalUpdate>),
     PersonalApplied(u64),
     FolderRequest(Option<delivery::Request>),
+    ChangedSince(Option<SnapshotRow>),
 }
 
 /// files as its callers speak to it.

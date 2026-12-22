@@ -893,6 +893,10 @@ fn written_in(
         crate::Op::Wait {
             event: crate::WaitFor::Message { channel, .. },
             ..
+        }
+        | crate::Op::WaitSince {
+            event: crate::WaitFor::Message { channel, .. },
+            ..
         } => Ok(Some((
             crate::place_names::room(ctx, &channel)?,
             None,

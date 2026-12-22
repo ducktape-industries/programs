@@ -5033,6 +5033,11 @@
               94,
               "FillOpenPlaces",
               "Op__FillOpenPlaces"
+            ],
+            [
+              95,
+              "WaitSince",
+              "Op__WaitSince"
             ]
           ]
         }
@@ -6261,6 +6266,29 @@
               [
                 "event",
                 "WaitFor"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WaitSince",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "event",
+                "WaitFor"
+              ],
+              [
+                "seen",
+                "Seen"
               ]
             ]
           }
@@ -12850,6 +12878,10 @@
               [
                 "DrainOwed",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "WaitSince",
+                "u64"
               ]
             ]
           }
@@ -13239,6 +13271,100 @@
               [
                 "section",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ref",
+              "Seen__Ref"
+            ],
+            [
+              1,
+              "Change",
+              "Seen__Change"
+            ],
+            [
+              2,
+              "File",
+              "Seen__File"
+            ],
+            [
+              3,
+              "Message",
+              "Seen__Message"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Seen__Change",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "source",
+                "Option<String>"
+              ],
+              [
+                "review",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "snapshot",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen__Message",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen__Ref",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "Option<String>"
               ]
             ]
           }

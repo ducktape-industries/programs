@@ -1,6 +1,6 @@
 //! Waits on forge with forge seated: a ref that moves, a change whose source moves, that closes
 //! or merges, each wake their conversation once; a change already ended is refused saying so, and
-//! one already out of its merge line wakes at once.
+//! one out of its merge line, or a ref or change moved since it was read, wakes at once.
 use super::forge_tools::{answered, head, refusal, seeded, turn, world};
 use super::*;
 
@@ -30,14 +30,57 @@ fn commit(branch: &str, path: &str) -> Value {
     })
 }
 
+fn on_ref(branch: &str, seen: &str) -> Value {
+    json!({ "event": { "ref": { "repo": "notes", "ref": branch, "seen": seen } } })
+}
+
+fn on_change(source: &str) -> Value {
+    let seen = json!({ "source": source, "review": 0 });
+    json!({ "event": { "change": { "repo": "notes", "n": 1, "seen": seen } } })
+}
+
+#[test]
+fn a_ref_or_change_that_moved_between_its_read_and_the_wait_wakes_the_conversation_at_once() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "tell me when dev moves", Some(WINDOW));
+    seeded(&world, thread);
+    let open = json!({ "repo": "notes", "from": "dev", "into": "main", "title": "dev's own" });
+    turn(chain, 7, &[("o1", "forge_change_open", open)]);
+    let before = head(chain, "notes", "dev");
+    turn(chain, 9, &[("c1", "forge_commit", commit("dev", "dev.md"))]);
+    let after = head(chain, "notes", "dev");
+    let calls = [
+        ("w1", "wait_for", on_ref("dev", &before)),
+        ("w2", "wait_for", on_change(&before)),
+        ("w3", "wait_for", on_ref("dev", &after)),
+    ];
+    turn(chain, 11, &calls);
+    let (moved, pushed) = (waited(chain, thread, "w1"), waited(chain, thread, "w2"));
+    waited(chain, thread, "w3");
+    let told = [
+        format!(
+            "harness wait-over wait={moved}\nrefs/heads/dev in notes moved from {before} to {after} before it was armed"
+        ),
+        format!(
+            "harness wait-over wait={pushed}\nchange 1 in notes: its source moved from {before} to {after} before it was armed"
+        ),
+    ];
+    assert_eq!(
+        wakes(chain, thread),
+        told,
+        "the third waits for the next move"
+    );
+}
+
 #[test]
 fn a_wait_for_a_ref_wakes_once_when_it_moves() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "tell me when main moves", Some(WINDOW));
     seeded(&world, thread);
-    let wanted = json!({ "event": { "ref": { "repo": "notes", "ref": "main" } } });
-    turn(chain, 7, &[("w1", "wait_for", wanted)]);
+    let before = head(chain, "notes", "main");
+    turn(chain, 7, &[("w1", "wait_for", on_ref("main", &before))]);
     let wait = waited(chain, thread, "w1");
     let words = json!([{ "type": "text", "text": "Committed; waiting for main." }]);
     chain.at(9, TIME_MS);
@@ -46,7 +89,6 @@ fn a_wait_for_a_ref_wakes_once_when_it_moves() {
         called(chain).is_empty(),
         "the turn ends once the wait's answer is heard too"
     );
-    let before = head(chain, "notes", "main");
 
     chain.at(9, TIME_MS);
     world.mention("m2", "commit to dev, then main");
@@ -85,10 +127,9 @@ fn a_wait_for_a_change_wakes_when_its_source_moves_and_when_it_closes_and_an_end
     seeded(&world, thread);
     let open = json!({ "repo": "notes", "from": "dev", "into": "main", "title": "dev's own" });
     turn(chain, 7, &[("o1", "forge_change_open", open)]);
-    let change = json!({ "event": { "change": { "repo": "notes", "n": 1 } } });
-    turn(chain, 9, &[("w1", "wait_for", change.clone())]);
-    let first = waited(chain, thread, "w1");
     let before = head(chain, "notes", "dev");
+    turn(chain, 9, &[("w1", "wait_for", on_change(&before))]);
+    let first = waited(chain, thread, "w1");
 
     chain.at(11, TIME_MS);
     world.mention("m2", "push to dev");
@@ -105,7 +146,7 @@ fn a_wait_for_a_change_wakes_when_its_source_moves_and_when_it_closes_and_an_end
     );
     assert_eq!(moved, words);
 
-    turn(chain, 14, &[("w2", "wait_for", change.clone())]);
+    turn(chain, 14, &[("w2", "wait_for", on_change(&after))]);
     let second = waited(chain, thread, "w2");
     chain.at(16, TIME_MS);
     world.mention("m3", "close it");
@@ -119,7 +160,7 @@ fn a_wait_for_a_change_wakes_when_its_source_moves_and_when_it_closes_and_an_end
     assert_eq!(told.len(), 2, "{told:?}");
     assert!(told[1].starts_with(&closed), "{told:?}");
 
-    turn(chain, 19, &[("w3", "wait_for", change)]);
+    turn(chain, 19, &[("w3", "wait_for", on_change(&after))]);
     let text = refusal(chain, thread, "w3");
     assert!(
         text.contains("change 1 in notes is already closed"),
@@ -135,8 +176,8 @@ fn a_change_merged_ends_its_wait_once_forge_tells_wake() {
     seeded(&world, thread);
     let open = json!({ "repo": "notes", "from": "dev", "into": "main", "title": "dev's own" });
     turn(chain, 7, &[("o1", "forge_change_open", open)]);
-    let change = json!({ "event": { "change": { "repo": "notes", "n": 1 } } });
-    turn(chain, 9, &[("w1", "wait_for", change)]);
+    let source = head(chain, "notes", "dev");
+    turn(chain, 9, &[("w1", "wait_for", on_change(&source))]);
     let wait = waited(chain, thread, "w1");
     chain.at(11, TIME_MS);
     assert!(wakes(chain, thread).is_empty());

@@ -444,6 +444,12 @@ mod op {
             description = "Add the open conversations bound to each place before BoundHere began to keep them apart, at most limit conversations a block, continuing in later blocks until every conversation is read. Anyone may."
         )]
         FillOpenPlaces { limit: u64 },
+        #[tool_op(description = "Wait as Wait does, naming what was last read of the thing waited for, so nothing that happened between that read and this op is missed: if it moved since, the wait ends at once, saying what moved. seen is a Ref's commit, a Change's source commit and the number of the newest review read on it (0 for none), or the files snapshot a File's path was read at, each judged as wake's WakeSince does, or, for a Message, the seq of the newest message read in that channel, so the first later one the wait matches ends it. A seen of another kind than the event is refused. Returns the wait's id.", returns = u64, example = examples::wait_since)]
+        WaitSince {
+            thread: u64,
+            event: WaitFor,
+            seen: Seen,
+        },
     }
 }
 pub use op::Op;
@@ -1435,6 +1441,14 @@ pub enum WaitFor {
         commit: String,
         context: Option<String>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Seen {
+    Ref { commit: Option<String> },
+    Change { source: Option<String>, review: u64 },
+    File { snapshot: BlobId },
+    Message { seq: u64 },
 }
 
 // how a change must end for a `Settled` wait to be over: merged, closed, or either
@@ -2439,7 +2453,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Event {} of watched call {watch}'s stream", event.seq),
             vec![field("data", Value::count(event.data.len() as u64))],
         ),
-        Op::Wait { thread, event } => (
+        Op::Wait { thread, event } | Op::WaitSince { thread, event, .. } => (
             format!(
                 "Wake conversation {thread} when it is time for {}",
                 waits::what(event)
@@ -2846,6 +2860,7 @@ fn op_variants_only_append() {
             "Rested",
             "CloseQuiet",
             "FillOpenPlaces",
+            "WaitSince",
         ]
     );
 }
@@ -2972,6 +2987,14 @@ fn wait_for_variants_only_append() {
         [
             "Height", "Pod", "Message", "Change", "Ref", "File", "Settled", "Status"
         ]
+    );
+}
+
+#[test]
+fn seen_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Seen>(),
+        ["Ref", "Change", "File", "Message"]
     );
 }
 

@@ -442,7 +442,12 @@ impl Awaiting for Harness {
             Op::Report { manager } => resume::report(ctx, manager).await,
             Op::Watch { watch } => crate::watches::watch(ctx, watch).await,
             Op::Heard { watch, event } => crate::watches::heard(&ctx, watch, event).await,
-            Op::Wait { thread, event } => wait(&ctx, thread, event).await,
+            Op::Wait { thread, event } => wait(&ctx, thread, event, None).await,
+            Op::WaitSince {
+                thread,
+                event,
+                seen,
+            } => wait(&ctx, thread, event, Some(seen)).await,
             Op::Unwait { wait } => unwait(&ctx, wait).await,
             Op::ClaimConversations { agent } => crate::conversations::claim(&ctx, agent),
             Op::AdoptOwners { kind, after, limit } => {
