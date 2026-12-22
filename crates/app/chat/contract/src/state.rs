@@ -22,6 +22,9 @@ pub const PEERS: Map<ChannelId, Peer> = Map::new("linked/");
 pub const DELIVERIES: Map<(ChannelId, String), crate::PeerDelivery> = Map::new("delivery/");
 pub const DELIVERED_OVER: Map<(ChannelId, String), crate::LinkId> = Map::new("delivered-over/");
 
+pub const UNTAKEN: Map<(ChannelId, String, Vec<u8>), (crate::LinkId, abi::Refusal)> =
+    Map::new("untaken/");
+
 impl Kind for ChannelRow {
     const KIND: &'static str = "chat.channel";
 }

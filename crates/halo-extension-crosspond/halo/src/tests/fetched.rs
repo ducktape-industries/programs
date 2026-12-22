@@ -9,7 +9,7 @@ use program::awaiting::{Step, resume, start};
 use program::{Awaiting, Ctx, Env, Error, MockHost, Program, QueryCtx};
 use store::{Item, Map, Set};
 
-use super::{FAR, HOME, link};
+use super::FAR;
 
 const OURS: [u8; 32] = [7; 32];
 const REQUEST: u64 = 1;
@@ -39,10 +39,10 @@ impl Awaiting for Carries {
     }
 }
 
-struct Delivers;
+struct Wants;
 
-impl Program for Delivers {
-    const NAME: &'static str = "delivers";
+impl Program for Wants {
+    const NAME: &'static str = "wants";
     type Op = ();
     type Query = ();
     type Reply = ();
@@ -52,9 +52,9 @@ impl Program for Delivers {
     }
 }
 
-impl Awaiting for Delivers {
+impl Awaiting for Wants {
     async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
-        crate::letters::deliver(&ctx, FAR, HOME, &link(None), &[]).await
+        crate::letters::wanted(&ctx, FAR, None).await.map(drop)
     }
 }
 
@@ -183,12 +183,12 @@ fn a_claimed_blob_is_received_once_blobs_holds_it_at_the_length_asked() {
 
 #[test]
 fn a_claimed_blob_is_asked_of_its_link_until_blobs_holds_it() {
-    let asking = calls_until_a_proof_or_the_end::<Delivers>(None);
+    let asking = calls_until_a_proof_or_the_end::<Wants>(None);
     assert_eq!(targets(&asking), [PLACEMENT, QUERY, LOCK, LOCK, PROVE]);
     let proving: Prove = abi::decode(&asking[4].1).unwrap();
     assert_eq!(proving.rows.len(), 1);
     assert_eq!(proving.rows[0].key, carriage_key(REQUEST));
     assert_eq!(proving.rows[0].value, Some(abi::encode(&claimed())));
-    let brought = calls_until_a_proof_or_the_end::<Delivers>(held(LEN));
+    let brought = calls_until_a_proof_or_the_end::<Wants>(held(LEN));
     assert_eq!(targets(&brought), [PLACEMENT, QUERY]);
 }

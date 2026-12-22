@@ -48,6 +48,14 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Answered { channel, .. } => (format!("Answer about {channel}"), Vec::new()),
         Op::Carried { arrival, .. } => (format!("Bytes of arrived release {arrival}"), Vec::new()),
         Op::GoLatest { .. } => ("Apply every update waiting for a go".to_owned(), Vec::new()),
+        Op::Settle { arrival } => (
+            format!("Read whether arrived release {arrival} landed"),
+            Vec::new(),
+        ),
+        Op::Taken { channel, link, .. } => (
+            format!("What link {link} made of a release of {channel}"),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

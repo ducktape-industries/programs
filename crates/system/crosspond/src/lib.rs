@@ -3,6 +3,7 @@
 //! and the light client that checks each packet another network delivers before it runs.
 #[cfg(feature = "light")]
 mod admit;
+mod hosts;
 #[cfg(feature = "light")]
 mod light;
 pub mod placed;
@@ -437,6 +438,67 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("version", Value::Text(abi::hex(version.as_slice()))),
                 field("bytes", Value::count(record.len() as u64)),
             ],
+        ),
+        Op::Stands {
+            link: id,
+            height,
+            rows,
+            ..
+        } => (
+            "Take how another network reads, meets and relays".to_owned(),
+            vec![
+                link(id),
+                field("height", Value::count(*height)),
+                field("rows", Value::count(rows.len() as u64)),
+            ],
+        ),
+        Op::Stand { link: id } => (
+            "Tell a link's other end how this network reads, meets and relays".to_owned(),
+            vec![link(id)],
+        ),
+        Op::Stuck { link: id, way, why } => (
+            match why {
+                Some(_) => "Keep why a link's letters are stuck".to_owned(),
+                None => "Keep that a link's letters go through again".to_owned(),
+            },
+            [
+                Some(link(id)),
+                Some(field("way", Value::Text(format!("{way:?}")))),
+                why.as_ref()
+                    .map(|why| field("why", Value::Text(why.clone()))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ),
+        Op::Closed {
+            link: id, height, ..
+        } => (
+            "Close a link its other end closed".to_owned(),
+            vec![link(id), field("height", Value::count(*height))],
+        ),
+        Op::End { link: id } => (
+            "End what a closed link still holds".to_owned(),
+            vec![link(id)],
+        ),
+        Op::Later { message } => (
+            "Answer a packet after its run ends".to_owned(),
+            vec![field("message", Value::Text(message.to_string()))],
+        ),
+        Op::Settle { message, result } => (
+            match result {
+                Ok(_) => "Settle a packet as taken".to_owned(),
+                Err(_) => "Settle a packet as refused".to_owned(),
+            },
+            vec![field("message", Value::Text(message.to_string()))],
+        ),
+        Op::Watch { link: id, port, .. } => (
+            "Be told when a link closes".to_owned(),
+            vec![link(id), field("port", Value::Text(port.clone()))],
+        ),
+        Op::Told { link: id, .. } => (
+            "Keep that another network was told this one's letter formats".to_owned(),
+            vec![link(id)],
         ),
         Op::Unrecorded { link: id, version } => (
             "Keep that another network holds no record of a protocol version".to_owned(),

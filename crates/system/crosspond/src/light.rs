@@ -1,6 +1,7 @@
 //! The light client one network runs of another: a header's certificate, block, roots and
 //! validator set checked against the set a link trusts, a packet's, an ack's, a low-water mark's
-//! an open link's, a protocol role's versions', a blob request's and a meeting's proofs against a
+//! an open link's, a protocol role's versions', a blob request's, a standing row's and a closed
+//! link's proofs against a
 //! crosspond root a header gave, the height a header proves, and a network's genesis id.
 use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
 use abi::ProgramRoot;
@@ -413,6 +414,34 @@ pub(crate) fn taken(
     if !held {
         return Err(invalid(
             "the proof does not hold this row of where the other end of the link stands under the header's crosspond root",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn standing(root: &[u8; 32], standing: &crate::StandingRow) -> Result<(), Error> {
+    use crate::StandingRow;
+    match standing {
+        StandingRow::Reads { level, proof } => reads(root, *level, proof),
+        StandingRow::Meeting {
+            meeting: named,
+            proof,
+        } => meeting(root, named, proof),
+        StandingRow::Halos { halos, proof } => named_halos(root, halos, proof),
+    }
+}
+
+pub(crate) fn closed(root: &[u8; 32], peer: LinkId, proof: &StateProof) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &crate::closed_key(peer),
+        &[],
+    );
+    if !held {
+        return Err(invalid(
+            "the proof does not hold that the other end closed this link under the header's crosspond root",
         ));
     }
     Ok(())

@@ -1,0 +1,23 @@
+[package]
+name = "crosspond-rig"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Another network for the tests of a link, over core's own state, consensus and light crates, and
+# the halo a chain under test asks which nodes run crosspond.
+
+[dependencies]
+abi = { workspace = true }
+commonware-codec = { workspace = true, features = ["std"] }
+commonware-consensus = { workspace = true }
+commonware-cryptography = { workspace = true, features = ["std"] }
+commonware-runtime = { workspace = true }
+commonware-utils = { workspace = true, features = ["std"] }
+consensus = { workspace = true }
+halo-contract = { path = "../../system/halo/contract" }
+light = { workspace = true }
+node = { workspace = true }
+program = { path = "../../sdk/program" }
+state = { workspace = true }
+store = { path = "../../sdk/store" }

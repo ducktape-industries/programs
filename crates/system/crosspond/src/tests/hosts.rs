@@ -1,0 +1,166 @@
+//! Which halos speak for this network: named and running, both, at the moment they speak.
+use super::*;
+use crate::state::NAMED;
+
+const FIRST: u8 = 0x0e;
+const SECOND: u8 = 0x0f;
+
+fn standing(chain: &MockChain, node: u8) -> Result<Vec<u8>, Error> {
+    let op = Op::Stuck {
+        link: LINK,
+        way: Way::Writing,
+        why: None,
+    };
+    submit(chain, &[node; 32], &op)
+}
+
+fn proven(chain: &MockChain) -> Vec<Relay> {
+    let row = raw(chain, &halos_key()).expect("the Halos row is written");
+    abi::decode(&row).unwrap()
+}
+
+fn hosts(chain: &MockChain, after: Option<Vec<u8>>, limit: u32) -> (Vec<Host>, Option<Vec<u8>>) {
+    let asked = Query::Hosts {
+        after,
+        limit: Some(limit),
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Hosts { hosts, next } => Some((hosts, next)),
+        _ => None,
+    })
+}
+
+fn host(key: u8, named: bool, runs: bool) -> Host {
+    Host {
+        key: vec![key; 32],
+        named,
+        runs,
+    }
+}
+
+fn why(chain: &MockChain) -> Option<String> {
+    link_of(chain, LINK).expect("the link is open").refused
+}
+
+fn linked() -> MockChain {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    chain
+}
+
+#[test]
+fn a_named_halo_speaks_from_its_placement_to_the_end_of_it() {
+    let chain = linked();
+    rig::place(&chain, &[FIRST; 32]);
+    name(&chain, &[FIRST, SECOND]);
+    standing(&chain, FIRST).unwrap();
+    assert_eq!(code_of(standing(&chain, SECOND)), code::UNAUTHORIZED);
+    rig::place(&chain, &[SECOND; 32]);
+    standing(&chain, SECOND).unwrap();
+    rig::unplace(&chain, &[FIRST; 32]);
+    assert_eq!(code_of(standing(&chain, FIRST)), code::UNAUTHORIZED);
+    standing(&chain, SECOND).unwrap();
+}
+
+#[test]
+fn linked_networks_are_told_the_halos_that_speak_as_their_placements_move() {
+    let chain = linked();
+    rig::place(&chain, &[FIRST; 32]);
+    rig::place(&chain, &[SECOND; 32]);
+    name(&chain, &[FIRST, SECOND]);
+    assert_eq!(proven(&chain), [relay(FIRST, ""), relay(SECOND, "")]);
+    rig::unplace(&chain, &[FIRST; 32]);
+    submit(&chain, STRANGER, &Op::Meet).unwrap();
+    assert_eq!(proven(&chain), [relay(SECOND, "")]);
+    rig::place(&chain, &[FIRST; 32]);
+    submit(&chain, STRANGER, &Op::Meet).unwrap();
+    assert_eq!(proven(&chain), [relay(FIRST, ""), relay(SECOND, "")]);
+}
+
+#[test]
+fn halos_named_before_their_placements_counted_stay_named_after_one_stops() {
+    let chain = linked();
+    rig::place(&chain, &[FIRST; 32]);
+    rig::place(&chain, &[SECOND; 32]);
+    name(&chain, &[FIRST, SECOND]);
+    let crosspond = chain.host(PROGRAM);
+    crosspond.borrow_mut().state.remove(&NAMED.key());
+    rig::unplace(&chain, &[FIRST; 32]);
+    submit(&chain, STRANGER, &Op::Meet).unwrap();
+    assert_eq!(proven(&chain), [relay(SECOND, "")]);
+    let named = ask(&chain, &Query::Halos, |reply| match reply {
+        Reply::Halos(halos) => Some(halos),
+        _ => None,
+    });
+    assert_eq!(named, [relay(FIRST, ""), relay(SECOND, "")]);
+}
+
+#[test]
+fn a_link_no_halo_speaks_on_says_which_op_ends_that_and_who_sends_it() {
+    let chain = linked();
+    let nobody = why(&chain).unwrap();
+    assert!(nobody.contains("PlaceOn"), "{nobody}");
+    assert!(nobody.contains("the validators' vote names it"), "{nobody}");
+    vote(
+        &chain,
+        &Op::Hold {
+            holder: Holder::Account(17),
+        },
+    )
+    .unwrap();
+    rig::place(&chain, &[FIRST; 32]);
+    let unnamed = why(&chain).unwrap();
+    assert!(unnamed.contains(&"0e".repeat(32)), "{unnamed}");
+    assert!(unnamed.contains("account 17"), "{unnamed}");
+    assert!(unnamed.contains("Halos"), "{unnamed}");
+    name(&chain, &[FIRST]);
+    assert_eq!(why(&chain), None);
+    rig::unplace(&chain, &[FIRST; 32]);
+    let stopped = why(&chain).unwrap();
+    assert!(stopped.contains(&"0e".repeat(32)), "{stopped}");
+    assert!(stopped.contains("PlaceOn"), "{stopped}");
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    assert_eq!(why(&chain), None);
+}
+
+#[test]
+fn a_halo_that_runs_crosspond_unnamed_is_listed_so_beside_the_named_ones() {
+    let chain = chain();
+    for node in [1, 3, 4] {
+        rig::place(&chain, &[node; 32]);
+    }
+    name(&chain, &[2, 3]);
+    let all = [
+        host(1, false, true),
+        host(2, true, false),
+        host(3, true, true),
+        host(4, false, true),
+    ];
+    assert_eq!(hosts(&chain, None, 8), (all.to_vec(), None));
+    let (page, next) = hosts(&chain, None, 2);
+    assert_eq!(page, all[..2]);
+    assert_eq!(next, Some(vec![2; 32]));
+    let (page, next) = hosts(&chain, next, 2);
+    assert_eq!(page, all[2..]);
+    assert_eq!(next, None);
+}
+
+#[test]
+fn a_page_whose_first_computers_sit_idle_still_leads_to_the_ones_that_run() {
+    let chain = linked();
+    for node in [1, 2, 3, 4] {
+        rig::place(&chain, &[node; 32]);
+    }
+    for node in [1, 2] {
+        rig::idle(&chain, &[node; 32]);
+    }
+    let (page, next) = hosts(&chain, None, 1);
+    assert!(page.is_empty());
+    let (page, next) = hosts(&chain, next, 1);
+    assert!(page.is_empty());
+    let (page, next) = hosts(&chain, next, 1);
+    assert_eq!(page, [host(3, false, true)]);
+    assert_eq!(hosts(&chain, next, 1), (vec![host(4, false, true)], None));
+    let unnamed = why(&chain).unwrap();
+    assert!(unnamed.contains(&"03".repeat(32)), "{unnamed}");
+}

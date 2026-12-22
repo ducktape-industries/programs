@@ -73,6 +73,7 @@ fn sent_for(chain: &MockChain, told: Vec<u8>) -> Vec<Packet> {
 #[test]
 fn a_proven_ack_settles_its_packet_exactly_once() {
     let (chain, owed) = owing(&["one", "two"]);
+    spoken_for(&chain);
     let built = one(acking(vec![posted(&owed[0])]));
     ack(&chain, acked(1, Some(&built.header), built.acks.clone())).unwrap();
     let done = Status::Done(Ok(b"posted".to_vec()));

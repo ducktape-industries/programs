@@ -250,6 +250,22 @@ pub(crate) fn seats_delivered() -> Op {
     }
 }
 
+pub(crate) fn write_delivered() -> Op {
+    Op::WriteDelivered {
+        channel_id: room(),
+        write: crate::SentWrite::Reaction {
+            message_id: "hello-1".into(),
+            account: 18,
+            emoji: "👍".into(),
+        },
+        delivery: ::crosspond_contract::Delivery {
+            to: 1,
+            seq: 3,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
 pub(crate) fn pond() -> Op {
     Op::Pond {
         greeting: conversations_contract::parse_message("Hello from our network."),
@@ -274,6 +290,13 @@ pub(crate) fn deliveries() -> Query {
     Query::Deliveries {
         channel_id: room(),
         message_ids: vec!["hello-1".into()],
+    }
+}
+
+pub(crate) fn untaken() -> Query {
+    Query::Untaken {
+        channel_id: room(),
+        page: every(),
     }
 }
 

@@ -90,6 +90,10 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: id.into(),
             message_ids: vec!["m1".into()],
         },
+        Query::Untaken {
+            channel_id: id.into(),
+            page: PageRequest::default(),
+        },
     ]
 }
 

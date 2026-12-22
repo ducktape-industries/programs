@@ -1,5 +1,7 @@
 //! What crosspond's placed relay reads of crosspond: the rows a member proves, read as the queries
 //! of the same names read them on chain, and whether crosspond admits a Join over those rows.
+use std::collections::BTreeMap;
+
 use ::program::{Error, QueryCtx, wrong_state};
 
 #[cfg(feature = "light")]
@@ -10,12 +12,12 @@ use crate::{Op, light};
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
     CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, LINKS, LOWS, OPENED,
-    OUTBOX, PAIRED, PEER_READS, READS, RECEIPTS, RECORDING, RELAYS, SAID, SPOKEN, UNCLAIMED,
-    WAITING,
+    OUTBOX, PAIRED, PEER_READS, READS, RECEIPTS, RECORDING, RELAYS, SAID, SETTLED_AT, SPOKEN,
+    UNCLAIMED, WAITING,
 };
 use crate::{
     AccountNumber, Cards, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened,
-    Receipt, Relay, Version,
+    Relay, Version,
 };
 
 pub fn introduction_key() -> Vec<u8> {
@@ -39,6 +41,13 @@ pub fn halos(ctx: &QueryCtx, program: &str) -> Result<Vec<Relay>, Error> {
     Ok(HALOS.row_of(ctx, program)?.unwrap_or_default())
 }
 
+pub fn named(ctx: &QueryCtx, program: &str) -> Result<Vec<Relay>, Error> {
+    match crate::state::NAMED.row_of(ctx, program)? {
+        Some(named) => Ok(named),
+        None => halos(ctx, program),
+    }
+}
+
 pub fn meeting(ctx: &QueryCtx, program: &str) -> Result<Option<crate::Coordinators>, Error> {
     crate::state::MEETING.row_of(ctx, program)
 }
@@ -57,6 +66,39 @@ pub fn taken(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<crate
 
 pub fn written(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Option<u64>>, Error> {
     crate::state::WRITTEN.row_of(ctx, program, &link)
+}
+
+pub fn stands(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<u64>, Error> {
+    let Some(network) = crate::state::STANDS.row_of(ctx, program)? else {
+        return Ok(None);
+    };
+    let link = crate::state::STANDS_FROM.row_of(ctx, program, &link)?;
+    Ok(Some(network.max(link.unwrap_or(0))))
+}
+
+pub fn stuck(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    way: crate::Way,
+) -> Result<Option<String>, Error> {
+    crate::state::STUCK.row_of(ctx, program, &(link, way as u8))
+}
+
+pub fn formats_told(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Version>, Error> {
+    crate::state::FORMATS.row_of(ctx, program, &link)
+}
+
+pub fn untold(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
+    crate::state::UNTOLD.row_of(ctx, program, &link)
+}
+
+pub fn closed(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
+    crate::state::CLOSED.row_of(ctx, program, &link)
+}
+
+pub fn owes(ctx: &QueryCtx, program: &str, to: LinkId, seq: u64) -> Result<bool, Error> {
+    Ok(OUTBOX.row_of(ctx, program, &(to, seq))?.is_some())
 }
 
 pub fn letters(
@@ -99,12 +141,25 @@ pub fn outbound(
     ))
 }
 
-pub fn receipts(ctx: &QueryCtx, program: &str, from: LinkId) -> Result<Vec<Receipt>, Error> {
-    let after = RECEIPTS.prefix_of(&from).after(RECEIPTS.key(&(from, 0u64)));
-    Ok(RECEIPTS
-        .rows_of(ctx, program, after)?
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answered {
+    pub seq: u64,
+    pub at: Option<u64>,
+}
+
+pub fn answered(ctx: &QueryCtx, program: &str, from: LinkId) -> Result<Vec<Answered>, Error> {
+    let receipts = RECEIPTS.rows_of(ctx, program, RECEIPTS.prefix_of(&from))?;
+    let heights: BTreeMap<_, _> = SETTLED_AT
+        .rows_of(ctx, program, SETTLED_AT.prefix_of(&from))?
         .into_iter()
-        .map(|((_, seq), result)| Receipt { seq, result })
+        .collect();
+    Ok(receipts
+        .into_iter()
+        .filter(|(_, result)| result.is_some())
+        .map(|(key, _)| Answered {
+            seq: key.1,
+            at: heights.get(&key).copied(),
+        })
         .collect())
 }
 
@@ -239,6 +294,24 @@ pub fn waits_to_hear(
     HEARING.row_of(ctx, program, &(link, role.to_owned()))
 }
 
+pub fn waits_for_record(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    version: Version,
+) -> Result<bool, Error> {
+    Ok(RECORDING.row_of(ctx, program, &(link, version))?.is_some())
+}
+
+pub fn waits_for_picture(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    account: AccountNumber,
+) -> Result<bool, Error> {
+    Ok(WAITING.row_of(ctx, program, &(link, account))?.is_some())
+}
+
 pub fn recording(
     ctx: &QueryCtx,
     program: &str,
@@ -270,6 +343,64 @@ pub fn carriage(ctx: &QueryCtx, program: &str, request: u64) -> Result<Option<Ca
 #[cfg(feature = "light")]
 pub fn proven_height(header: &crate::Header) -> Result<u64, Error> {
     light::proven_height(header)
+}
+
+#[cfg(feature = "light")]
+pub fn relays_news(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    height: u64,
+    halos: &[Relay],
+) -> Result<bool, Error> {
+    let kept = crate::state::RELAYED.row_of(ctx, program, &link)?;
+    let newer = kept.is_none_or(|kept| kept < height);
+    Ok(newer && relays_of(ctx, program, link)? != crate::admit::named(halos.to_vec())?)
+}
+
+#[cfg(feature = "light")]
+pub fn moved(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    headers: &[crate::Header],
+    stands: &Op,
+) -> Result<Vec<Relay>, Error> {
+    let Op::Stands {
+        height,
+        header,
+        rows,
+        ..
+    } = stands
+    else {
+        return Err(::program::invalid(
+            "a relay proves it is one with its network's Halos, in a Stands",
+        ));
+    };
+    let mut row = LINKS
+        .row_of(ctx, program, &link)?
+        .filter(|row| !row.closed)
+        .ok_or_else(|| ::program::not_found(format!("no open link {link}")))?;
+    for header in headers.iter().chain(header) {
+        let checked = light::check(ctx, &row, header)?;
+        row.trusted = checked.trusted;
+        row.header = Some(checked.header);
+    }
+    let held = row.header.filter(|held| held.height == *height);
+    let root = held.map(|held| held.root).ok_or_else(|| {
+        ::program::stale(format!("no header of height {height} came with its proofs"))
+    })?;
+    for standing in rows {
+        if let crate::StandingRow::Halos { halos, .. } = standing {
+            light::standing(&root, standing)?;
+            let news = relays_news(ctx, program, link, *height, halos)?;
+            return match news {
+                true => crate::admit::named(halos.clone()),
+                false => relays_of(ctx, program, link),
+            };
+        }
+    }
+    Err(::program::invalid("the Stands names no halos"))
 }
 
 #[cfg(feature = "light")]

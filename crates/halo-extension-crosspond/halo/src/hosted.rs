@@ -113,18 +113,34 @@ pub(crate) async fn keep(
 }
 
 pub(crate) async fn coordinators(ctx: &Ctx) -> Result<Coordinators, Error> {
-    use halo_contract::{Query, Reply};
+    match of_halo(ctx, &halo_contract::Query::Coordinators).await? {
+        halo_contract::Reply::Coordinators(coordinators) => Ok(coordinators),
+        _ => Err(program::wrong_state(
+            "halo answered Coordinators with another reply",
+        )),
+    }
+}
+
+pub(crate) async fn runs(ctx: &Ctx, node: &[u8]) -> Result<bool, Error> {
+    let ask = halo_contract::Query::SlotOf {
+        program: crosspond(ctx)?,
+        node: node.to_vec(),
+    };
+    match of_halo(ctx, &ask).await? {
+        halo_contract::Reply::SlotOf(slot) => Ok(slot.is_some()),
+        _ => Err(program::wrong_state(
+            "halo answered SlotOf with another reply",
+        )),
+    }
+}
+
+async fn of_halo(ctx: &Ctx, ask: &halo_contract::Query) -> Result<halo_contract::Reply, Error> {
     let env = ctx.env();
     let halo = env
         .roles
         .bound(role::HALO)
         .map_err(program::kernel::error_from)?;
-    match asked::<Query, Reply>(ctx, halo, &Query::Coordinators).await? {
-        Reply::Coordinators(coordinators) => Ok(coordinators),
-        _ => Err(program::wrong_state(
-            "halo answered Coordinators with another reply",
-        )),
-    }
+    asked(ctx, halo, ask).await
 }
 
 pub(crate) async fn holds(ctx: &Ctx, carriage: &Carriage) -> Result<bool, Error> {

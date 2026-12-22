@@ -4,7 +4,7 @@
 use ::program::{Error, QueryCtx, not_found};
 pub(crate) use chat_contract::{
     CHANNEL_META, CHANNELS, DELIVERED_OVER, DELIVERIES, JoinWalk, MEMBERS, OPENED, OPENED_NOTED,
-    PEERS, SEAT_COUNTS,
+    PEERS, SEAT_COUNTS, UNTAKEN,
 };
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -38,6 +38,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PEERS.table(),
     DELIVERIES.table(),
     DELIVERED_OVER.table(),
+    UNTAKEN.table(),
     crate::held::HEADS.table(),
     crate::held::MESSAGES.table(),
     crate::held::MESSAGE_IDS.table(),
@@ -58,6 +59,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::arriving::WAITING.table(),
     crate::arriving::PUTTING.table(),
     crate::arriving::LANDED.table(),
+    crate::arriving::ANSWERS.table(),
+    crate::arriving::RELAYED.table(),
 ];
 
 pub(crate) fn channel(ctx: &QueryCtx, id: &str) -> Result<ChannelRow, Error> {

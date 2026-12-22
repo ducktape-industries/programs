@@ -49,6 +49,15 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("Learn", 45),
     ("Recorded", 46),
     ("Unrecorded", 47),
+    ("Stands", 48),
+    ("Stand", 49),
+    ("Stuck", 50),
+    ("Closed", 51),
+    ("End", 52),
+    ("Told", 53),
+    ("Later", 54),
+    ("Settle", 55),
+    ("Watch", 56),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
@@ -87,6 +96,7 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("Letters", 34),
     ("Hears", 35),
     ("Record", 36),
+    ("Hosts", 37),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];
@@ -120,6 +130,7 @@ const LIVE_REPLIES: &[(&str, i64)] = &[
     ("Letters", 33),
     ("Hears", 34),
     ("Record", 35),
+    ("Hosts", 36),
 ];
 
 fn tags_of(declaration: &str) -> Vec<(String, i64)> {

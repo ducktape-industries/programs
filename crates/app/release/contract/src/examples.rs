@@ -160,3 +160,27 @@ pub(crate) fn notes() -> Query {
         codes: vec![code().blob],
     }
 }
+
+pub(crate) fn settle() -> Op {
+    Op::Settle { arrival: 1 }
+}
+
+pub(crate) fn taken() -> Op {
+    Op::Taken {
+        channel: "stable".into(),
+        link: 1,
+        n: 1,
+        delivery: Delivery {
+            to: 1,
+            seq: 1,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
+pub(crate) fn answers() -> Query {
+    Query::Answers {
+        channel: "stable".into(),
+        page: PageRequest::default(),
+    }
+}

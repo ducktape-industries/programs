@@ -137,6 +137,8 @@ pub enum Op {
     Part { n: u64, part: Code } = 11,
     #[tool_op(description = "Every part of the live pack n is held: forge-sync offers them to the asking link and tells that network. Only the node that began it sends it.", example = crate::examples::built)]
     Built { n: u64 } = 12,
+    #[tool_op(description = "End what waits on a link that has closed: each mirror waiting for a pack from it fails with that reason, and each live pack asked over it is let go. crosspond sends it as the link closes, which forge-sync asks of it with each pack; anyone may send it for a closed link, and it does a page a block until nothing waits.", example = crate::examples::closed)]
+    Closed { link: LinkId } = 13,
 }
 
 #[derive(

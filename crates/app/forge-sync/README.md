@@ -52,6 +52,10 @@ A pack is let go when its asker says `LetGo`, when a newer ask takes its place, 
 
 A network that crosspond has heard only version 1 from is still answered. Its packs are built as one blob, `whole`, and told with `Packed`. It has no `LetGo`, so its last pack of each repository stays until its next ask.
 
+## When a link closes
+
+crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync names crosspond an op with `Watch`, `Closed { link }`, which crosspond sends once as the link closes. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block. Anyone may send it for a link that is closed.
+
 ## What it keeps
 
 | Table | Key | Holds |
@@ -71,4 +75,4 @@ The halo code signs `Release` to the blobs program, so forge-sync's row in halo'
 
 ## Not covered
 
-The mirror is read-only. A linked network writing to this forge is a different protocol in the other direction. One object larger than a part goes alone in a part of its own size. A node lost between putting a part and releasing it keeps that one part in its custody. A pack accepted while forge-sync was placed waits open if every node leaves before one begins it, until its asker lets it go. Nothing here runs when a link closes: a built pack of a closed link keeps its holds, and a mirror waiting on that link's answer waits until the vote or forge-sync's holder restarts, repoints or ends it.
+The mirror is read-only. A linked network writing to this forge is a different protocol in the other direction. One object larger than a part goes alone in a part of its own size. A node lost between putting a part and releasing it keeps that one part in its custody. A pack accepted while forge-sync was placed waits open if every node leaves before one begins it, until its asker lets it go.

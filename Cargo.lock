@@ -1376,6 +1376,7 @@ dependencies = [
  "conversations-contract",
  "crosspond",
  "crosspond-contract",
+ "crosspond-rig",
  "describe",
  "design",
  "ducklink",
@@ -1385,6 +1386,7 @@ dependencies = [
  "hierarchy-contract",
  "identity",
  "identity-contract",
+ "keyscheme",
  "messaging-protocol",
  "mls-check",
  "mls-groups",
@@ -2679,14 +2681,13 @@ dependencies = [
  "awaits",
  "borsh",
  "commonware-codec",
- "commonware-consensus",
  "commonware-cryptography",
  "commonware-parallel",
  "commonware-runtime",
  "commonware-utils",
- "consensus",
  "crosspond",
  "crosspond-contract",
+ "crosspond-rig",
  "describe",
  "halo-contract",
  "identity",
@@ -2697,6 +2698,7 @@ dependencies = [
  "program 0.1.0",
  "programs-contract",
  "scheduler",
+ "scheduler-contract",
  "state",
  "state-proof",
  "store 0.1.0",
@@ -2729,6 +2731,25 @@ dependencies = [
  "crosspond",
  "halo-extension-crosspond-halo",
  "program 0.1.0",
+]
+
+[[package]]
+name = "crosspond-rig"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
+ "commonware-codec",
+ "commonware-consensus",
+ "commonware-cryptography",
+ "commonware-runtime",
+ "commonware-utils",
+ "consensus",
+ "halo-contract",
+ "light",
+ "node",
+ "program 0.1.0",
+ "state",
+ "store 0.1.0",
 ]
 
 [[package]]
@@ -4385,16 +4406,23 @@ name = "halo-extension-crosspond-halo"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
+ "awaits",
  "blob 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
  "borsh",
  "crosspond",
  "crosspond-contract",
+ "crosspond-rig",
  "founding",
  "halo-contract",
+ "identity",
  "identity-contract",
+ "keyscheme",
  "program 0.1.0",
  "protocol",
+ "scheduler",
  "store 0.1.0",
+ "valset",
+ "valset-contract 0.1.0",
 ]
 
 [[package]]
@@ -8320,9 +8348,12 @@ name = "release"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
+ "awaits",
  "blob 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
  "borsh",
+ "crosspond",
  "crosspond-contract",
+ "crosspond-rig",
  "describe",
  "identity-contract",
  "notifications-contract",
@@ -8332,6 +8363,7 @@ dependencies = [
  "protocol",
  "release-contract",
  "release-protocol",
+ "scheduler",
  "scheduler-contract",
  "store 0.1.0",
  "valset-contract",

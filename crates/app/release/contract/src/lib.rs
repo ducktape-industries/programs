@@ -8,7 +8,7 @@ pub use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::{Carried, Delivery, LinkId};
 pub use release_protocol::{Code, Params, Platform, Released, What};
-pub use state::{ARRIVALS, FOLLOWS, LATEST, NOTES, PUBLISHED, SOURCES, SUBSCRIBERS};
+pub use state::{ANSWERS, ARRIVALS, FOLLOWS, LATEST, NOTES, PUBLISHED, SOURCES, SUBSCRIBERS};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/release";
@@ -42,6 +42,42 @@ pub enum Following {
     Following,
     /// The other network refused, for this reason.
     Refused { why: String },
+    /// The link closed, so nothing comes: unfollow it, and follow the channel over the link that replaced it.
+    LinkClosed,
+}
+
+/// What a following network made of a release it was told of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Took {
+    /// Taken: that network acts on it.
+    Announced,
+    /// Its code runs there already, or is being fetched or applied.
+    AlreadyHave,
+    /// That network takes this program's code from another channel.
+    NotSource,
+    /// That network runs no such program or view.
+    NotRunning,
+}
+
+impl From<release_protocol::Arrival> for Took {
+    fn from(answered: release_protocol::Arrival) -> Took {
+        match answered {
+            release_protocol::Arrival::Announced => Took::Announced,
+            release_protocol::Arrival::AlreadyHave => Took::AlreadyHave,
+            release_protocol::Arrival::NotSource => Took::NotSource,
+            release_protocol::Arrival::NotRunning => Took::NotRunning,
+        }
+    }
+}
+
+/// What a following network last answered to a release of one program, view, core or web app: what it made of it, or why it refused.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Answered {
+    pub link: LinkId,
+    pub subject: String,
+    pub n: u64,
+    pub height: u64,
+    pub taken: Result<Took, String>,
 }
 
 /// One blob a release names, and how fetching it stands.
@@ -93,8 +129,12 @@ pub enum State {
     Withdrawn,
     /// A newer release of the same subject arrived from its source.
     Superseded,
-    /// Its bytes are held and its account reviews it first, as why says: it reads the live code's old bytes otherwise, or a program it calls runs another interface here; over is the live code it was held against, which a go sets it over.
+    /// Its bytes are held and its account reviews it first, as why says: it reads the live code's old bytes otherwise, or a program it calls runs another interface here; over is the code it was held against, the one that runs where its Set would land, which a go sets it over.
     Review { why: String, over: BlobId },
+    /// Its code runs: its Set landed.
+    Landed,
+    /// The block its Set was to land at came and other code runs, for this reason.
+    NotLanded { why: String },
 }
 
 /// What a code's release said: its channel, number, note, source and tag.
@@ -139,7 +179,7 @@ pub enum Op {
         auto: bool,
         ring: Option<AccountNumber>,
     } = 1,
-    #[tool_op(description = "Stop following channel over link: the other network is asked to stop, and each program, view, core or web app whose source it was takes its next release from whichever followed channel sends one first. The vote or release's holder.", example = crate::examples::unfollow)]
+    #[tool_op(description = "Stop following channel over link: the other network is asked to stop, and each program, view, core or web app whose source it was takes its next release from whichever followed channel sends one first. Over a closed link it ends here alone. The vote or release's holder.", example = crate::examples::unfollow)]
     Unfollow { link: LinkId, channel: String } = 2,
     #[tool_op(description = "Change whether a followed channel's releases apply themselves (auto) and which account is told (ring). The vote or release's holder.", example = crate::examples::settings)]
     Settings {
@@ -148,13 +188,13 @@ pub enum Op {
         auto: bool,
         ring: Option<AccountNumber>,
     } = 3,
-    #[tool_op(description = "Take the releases of subject (program:<name>, view:<name>, core or web) from channel over link alone; another followed channel's release of it ends NotSource. The vote or release's holder.", example = crate::examples::source)]
+    #[tool_op(description = "Take the releases of subject (program:<name>, view:<name>, core or web) from channel over link alone; another followed channel's release of it ends NotSource. When that moves the subject, the channel is asked to send its newest releases again. The vote or release's holder.", example = crate::examples::source)]
     Source {
         subject: String,
         link: LinkId,
         channel: String,
     } = 4,
-    #[tool_op(description = "Apply arrived release arrival as auto-apply would: one it announced with auto off, or whose fetch failed or was withdrawn, has its bytes fetched by a new request and is then Set unless it is held for review; one held for review (Review) is Set as it is, the go being the review's answer. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
+    #[tool_op(description = "Apply arrived release arrival as auto-apply would: one it announced with auto off, or whose fetch failed or was withdrawn, has its bytes fetched by a new request and is then Set unless it is held for review; one whose Set programs refused or that did not land, or that was ready while release might not Set its name and now may, is judged and Set again from the bytes held; one held for review (Review) is Set as it is, the go being the review's answer. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
     Go { arrival: u64 } = 5,
     #[tool_op(description = "Withdraw the requests for arrived release arrival's bytes while they are fetched. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
     Withdraw { arrival: u64 } = 6,
@@ -170,8 +210,17 @@ pub enum Op {
     } = 9,
     #[tool_op(description = "How fetching one blob of arrived release arrival ended. Only crosspond sends it, once the request ends.", example = crate::examples::carried)]
     Carried { arrival: u64, carried: Carried } = 10,
-    #[tool_op(description = "Update all: say go, as Go does, to the newest arrival of each program, view, core or web app on one page of subjects after after, in Latest's order, that waits for a go (announced, failed or withdrawn) and whose go the sender may give; the rest (held for review, being fetched or applied, or another account's to answer) are passed over. Returns the subject to resume after, null once the last page is done.", returns = Option<String>, example = crate::examples::go_latest)]
+    #[tool_op(description = "Update all: say go, as Go does, to the newest arrival of each program, view, core or web app on one page of subjects after after, in Latest's order, that waits for a go (announced, failed, withdrawn, its Set refused or not landed, or ready under a name release may Set) and whose go the sender may give; the rest (held for review, being fetched or applied, or another account's to answer) are passed over. Returns the subject to resume after, null once the last page is done.", returns = Option<String>, example = crate::examples::go_latest)]
     GoLatest { after: Option<String> } = 11,
+    #[tool_op(description = "Read whether arrived release arrival's code runs once the block its Set was to land at has come: Landed, or NotLanded and its account is told. release books it at that block; anyone may run it from then on; nothing unless the arrival is Scheduled.", example = crate::examples::settle)]
+    Settle { arrival: u64 } = 12,
+    #[tool_op(description = "What the network over link made of release n of channel, kept as its Answers. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
+    Taken {
+        channel: String,
+        link: LinkId,
+        n: u64,
+        delivery: Delivery,
+    } = 13,
 }
 
 #[derive(
@@ -203,7 +252,7 @@ pub enum Query {
     Subscribers { channel: String, page: PageRequest } = 2,
     #[ask(Reply::Follows(PageResponse<Follow>))]
     #[reads(state::FOLLOWS)]
-    #[tool_query(description = "A page of the channels this network follows, each with its auto, ring account and state.", example = crate::examples::follows)]
+    #[tool_query(description = "A page of the channels this network follows, each with its auto, ring account and state (LinkClosed once its link closed).", example = crate::examples::follows)]
     Follows { page: PageRequest } = 3,
     #[ask(Reply::Sources(PageResponse<Source>))]
     #[reads(state::SOURCES)]
@@ -228,6 +277,10 @@ pub enum Query {
         page: PageRequest,
         asker: Option<AccountNumber>,
     } = 8,
+    #[ask(Reply::Answers(PageResponse<Answered>))]
+    #[reads(state::ANSWERS)]
+    #[tool_query(description = "A page of what each network following channel last answered to a release of each program, view, core or web app: the release, and what it made of it (Announced, AlreadyHave, NotSource, NotRunning) or why it was refused or never delivered.", example = crate::examples::answers)]
+    Answers { channel: String, page: PageRequest } = 9,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -241,6 +294,7 @@ pub enum Reply {
     Arrivals(PageResponse<Arrival>),
     Notes(Vec<Option<Note>>),
     Latest(PageResponse<Newest>),
+    Answers(PageResponse<Answered>),
 }
 
 pub struct Contract;

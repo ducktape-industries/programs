@@ -39,7 +39,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Told(_)
         | Op::Discuss
         | Op::Handed { .. }
-        | Op::Fetched { .. } => Vec::new(),
+        | Op::Fetched { .. }
+        | Op::WriteDelivered { .. } => Vec::new(),
     })
 }
 

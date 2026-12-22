@@ -2,7 +2,7 @@
 //! where each subject takes its releases from, each arrived release and the ones its account said
 //! go to, and the notes by code.
 pub(crate) use release_contract::{
-    ARRIVALS, FOLLOWS, LATEST, NOTES, PUBLISHED, SOURCES, SUBSCRIBERS,
+    ANSWERS, ARRIVALS, FOLLOWS, LATEST, NOTES, PUBLISHED, SOURCES, SUBSCRIBERS,
 };
 use store::{Item, Map, Set};
 

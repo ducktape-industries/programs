@@ -13,14 +13,10 @@ use abi::{ProgramRoot, Root};
 use awaits::Resolve as _;
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_codec::Encode as _;
-use commonware_consensus::simplex::scheme::ed25519::Scheme as Simplex;
-use commonware_consensus::simplex::types::{Finalization, Finalize, Proposal};
-use commonware_consensus::types::{Epoch as Round_epoch, Round, View};
-use commonware_cryptography::certificate::Signers;
-use commonware_cryptography::ed25519::certificate::Certificate;
-use commonware_cryptography::{Digestible as _, Hasher as _, Sha256, Signer as _, ed25519};
+use commonware_cryptography::{Hasher as _, Sha256};
 use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
-use commonware_utils::ordered::Set;
+pub(super) use crosspond_rig::seat_keys;
+use crosspond_rig::{certificate, halo as rig};
 use node::{Block, Settled as Sealed};
 use store::Item;
 use valset::{Genesis, Member, Valset};
@@ -37,8 +33,10 @@ mod described;
 mod founding;
 mod genesis;
 mod header;
+mod hosts;
 mod introduction;
 mod join;
+mod later;
 mod links;
 mod low;
 mod meet;
@@ -108,6 +106,8 @@ pub(super) enum Note {
     Delivered(Delivery),
     Welcomed(LinkId),
     Delegate,
+    Later(String),
+    Settle(u64, Result<Vec<u8>, abi::Refusal>),
 }
 
 pub(super) type Posts = Vec<(Option<Principal>, String)>;
@@ -130,6 +130,19 @@ impl Program for Board {
                 format!("delivered {} {}", delivery.seq, delivery.result.is_ok())
             }
             Note::Welcomed(link) => format!("welcomed {link}"),
+            Note::Later(text) => {
+                let ::program::Cause::Message(id) = &ctx.env().cause else {
+                    panic!("a packet runs as a message of crosspond's");
+                };
+                let later = Op::Later { message: id.seq };
+                ctx.emit(PROGRAM, &later, ::program::Reply::None);
+                format!("{} {text}", id.seq)
+            }
+            Note::Settle(message, result) => {
+                let settle = Op::Settle { message, result };
+                ctx.emit(PROGRAM, &settle, ::program::Reply::None);
+                return Ok(());
+            }
             Note::Delegate => {
                 let link = delegated_from(ctx, PUSH)?;
                 let ::program::Cause::Message(id) = &ctx.env().cause else {
@@ -249,6 +262,7 @@ pub(super) fn seated(roles: Roles) -> MockChain {
     crosspond.borrow_mut().verifier = Some(Box::new(verify));
     chain.seat::<Board>(BOARD);
     chain.seat_awaiting::<Parker>(PARKER);
+    chain.seat::<rig::Halo>(halo_contract::PROGRAM);
     chain.seat_awaiting::<Silent>(SILENT);
     let members = [ADA, BO].map(|key| Member {
         key: key.to_vec(),
@@ -373,13 +387,6 @@ pub(super) fn posts(chain: &MockChain) -> Posts {
     chain.query(BOARD, &()).unwrap()
 }
 
-pub(super) fn seat_keys(seeds: &[u64]) -> Vec<Vec<u8>> {
-    seeds
-        .iter()
-        .map(|seed| key(*seed).public_key().encode().to_vec())
-        .collect()
-}
-
 pub(super) fn open_op(
     network: NetworkId,
     name: &str,
@@ -402,6 +409,23 @@ pub(super) fn opening(trusted: &[u64], peer: Option<LinkId>) -> Op {
     open_op(THERE, THERE_NAME, EPOCH_LENGTH, seat_keys(trusted), peer)
 }
 
+pub(super) fn relay(key: u8, at: &str) -> Relay {
+    Relay {
+        key: vec![key; 32],
+        at: at.into(),
+    }
+}
+
+pub(super) fn name(chain: &MockChain, keys: &[u8]) {
+    let halos = keys.iter().map(|key| relay(*key, "")).collect();
+    vote(chain, &Op::Halos { halos }).unwrap();
+}
+
+pub(super) fn spoken_for(chain: &MockChain) {
+    rig::place(chain, &[0x0f; 32]);
+    name(chain, &[0x0f]);
+}
+
 pub(super) fn open(chain: &MockChain, trusted: &[u64]) -> LinkId {
     let opened = vote(chain, &opening(trusted, Some(THERE_LINK))).unwrap();
     abi::decode(&opened).unwrap()
@@ -413,20 +437,6 @@ pub(super) fn open_port(chain: &MockChain, role: &str, from: Vec<LinkId>) {
         from,
     };
     vote(chain, &port).unwrap();
-}
-
-fn key(seed: u64) -> ed25519::PrivateKey {
-    ed25519::PrivateKey::from_seed(seed)
-}
-
-fn set_of(seeds: &[u64]) -> Set<ed25519::PublicKey> {
-    Set::try_from(
-        seeds
-            .iter()
-            .map(|seed| key(*seed).public_key())
-            .collect::<Vec<_>>(),
-    )
-    .unwrap()
 }
 
 pub(super) fn packet(seq: u64, note: &Note) -> Packet {
@@ -511,40 +521,6 @@ async fn proof_of(
         location: proven.location,
         proof: proven.proof,
     }
-}
-
-fn certificate(epoch: u64, block: &Block, validators: &[u64], signers: &[u64]) -> Vec<u8> {
-    let set = set_of(validators);
-    let proposal = Proposal::new(
-        Round::new(Round_epoch::new(epoch), View::new(epoch * 8 + 1)),
-        View::new(epoch * 8),
-        block.digest(),
-    );
-    let mut votes: Vec<Finalize<Simplex, node::Digest>> = signers
-        .iter()
-        .map(|seed| {
-            let roster =
-                consensus::Roster::new(THERE_NAME.as_bytes().to_vec(), Some(key(*seed)), |_| None);
-            roster.seat(epoch, set.clone());
-            let scheme = roster.scheme(epoch).expect("the signer is seated");
-            Finalize::sign(&scheme, proposal.clone()).expect("a seated signer signs")
-        })
-        .collect();
-    votes.sort_by_key(|vote| vote.attestation.signer);
-    let seats = u32::try_from(set.len()).unwrap();
-    let signers = Signers::new(seats, votes.iter().map(|vote| vote.attestation.signer)).unwrap();
-    let signatures = votes
-        .into_iter()
-        .map(|vote| vote.attestation.signature)
-        .collect();
-    let finalization: consensus::Certificate = Finalization {
-        proposal,
-        certificate: Certificate {
-            signers,
-            signatures,
-        },
-    };
-    finalization.encode().to_vec()
 }
 
 pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
@@ -641,7 +617,13 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             let header = Header {
                 kind: CertificateKind::Ed25519SimplexFinalize,
                 block: block.encode().to_vec(),
-                certificate: certificate(number, &block, &epoch.validators, &epoch.signers),
+                certificate: certificate(
+                    THERE_NAME,
+                    number,
+                    &block,
+                    &epoch.validators,
+                    &epoch.signers,
+                ),
                 roots,
                 roots_proof,
                 validators: seat_keys(&epoch.validators),

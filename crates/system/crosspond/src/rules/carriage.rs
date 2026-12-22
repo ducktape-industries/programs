@@ -1,21 +1,23 @@
 //! Protocol roles across links: the versions each protocol role speaks here and was told to each
 //! link, those a link proved it speaks, and the blobs a protocol role's program offers or asks for over a
 //! link, each request claimed by one halo here, served once there, and ended Received, Failed or
-//! Cancelled, which the program that asked is told.
+//! Cancelled, which the program that asked is told, and what this network's halos keep of the
+//! letters they write and read: the standing written, the formats told and why a way is stuck.
 use ::program::{
     Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply as Wanted, already_exists, code, invalid,
     not_found, stale, unauthorized, wrong_state,
 };
 
 use super::{not_yet, open_link, peer_of, proving_root, put_link};
+use crate::hosts;
 use crate::light;
 use crate::queries::speaking;
 use crate::state::{
-    CARRIAGES, CLAIMS, HALOS, HEARD, HEARING, Heard, NEXT_CARRIAGE, OFFERS, PORTS, SAID, SERVED,
-    SPOKEN, UNCLAIMED, UNSPOKEN,
+    ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, FORMATS, HEARD, HEARING, Heard, NEXT_CARRIAGE, OFFERS,
+    PORTS, SAID, SERVED, SPOKEN, STUCK, UNCLAIMED, UNSPOKEN, UNTOLD,
 };
 use crate::{
-    Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Version,
+    Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Version, Way,
     is_protocol_role,
 };
 use abi::BlobId;
@@ -29,7 +31,7 @@ pub(super) fn protocol_role(role: &str) -> Result<(), Error> {
     )))
 }
 
-fn sent_by_port(ctx: &QueryCtx, port: &str) -> Result<ProgramId, Error> {
+pub(super) fn sent_by_port(ctx: &QueryCtx, port: &str) -> Result<ProgramId, Error> {
     protocol_role(port)?;
     let env = ctx.env();
     let Some(bound) = env.roles.get(port).cloned() else {
@@ -38,7 +40,7 @@ fn sent_by_port(ctx: &QueryCtx, port: &str) -> Result<ProgramId, Error> {
     let by_port = matches!(&env.origin, Origin::Program(sender) if *sender == bound);
     if !by_port {
         return Err(unauthorized(format!(
-            "only {bound}, the program bound to the {port} role, offers or asks for its blobs, not {:?}",
+            "only {bound}, the program bound to the {port} role, speaks for it to crosspond, not {:?}",
             env.origin
         )));
     }
@@ -47,8 +49,44 @@ fn sent_by_port(ctx: &QueryCtx, port: &str) -> Result<ProgramId, Error> {
 
 pub(crate) fn written(ctx: &ExecCtx, link: LinkId, reported: Option<u64>) -> Result<(), Error> {
     our_halo(ctx)?;
-    open_link(ctx, link)?;
+    if super::link(ctx, link)?.closed {
+        UNTOLD.remove(ctx, &link);
+        return Ok(());
+    }
     crate::state::WRITTEN.put(ctx, &link, &reported);
+    Ok(())
+}
+
+pub(crate) fn told(ctx: &ExecCtx, link: LinkId, newest: Version) -> Result<(), Error> {
+    our_halo(ctx)?;
+    open_link(ctx, link)?;
+    FORMATS.put(ctx, &link, &newest);
+    Ok(())
+}
+
+pub(crate) fn stuck(
+    ctx: &ExecCtx,
+    link: LinkId,
+    way: Way,
+    why: Option<String>,
+) -> Result<(), Error> {
+    our_halo(ctx)?;
+    let mut row = super::link(ctx, link)?;
+    match &why {
+        Some(why) => STUCK.put(ctx, &(link, way as u8), why),
+        None => STUCK.remove(ctx, &(link, way as u8)),
+    }
+    let mut refused = Vec::new();
+    for (way, what) in [
+        (Way::Writing, "its letters are not written"),
+        (Way::Reading, "a letter of it was not taken whole"),
+    ] {
+        if let Some(why) = STUCK.get(ctx, &(link, way as u8))? {
+            refused.push(format!("{what}: {why}"));
+        }
+    }
+    row.refused = (!refused.is_empty()).then(|| refused.join("; "));
+    crate::state::LINKS.put(ctx, &link, &row);
     Ok(())
 }
 
@@ -59,7 +97,7 @@ pub(crate) fn letters(
     met: Option<Version>,
 ) -> Result<(), Error> {
     our_halo(ctx)?;
-    open_link(ctx, link)?;
+    let closed = super::link(ctx, link)?.closed;
     let most = usize::try_from(crate::MAX_PAGE).unwrap_or(usize::MAX);
     if known.len() > most {
         return Err(invalid(format!(
@@ -73,20 +111,30 @@ pub(crate) fn letters(
             "the format both ends write is one the other end knows",
         ));
     }
+    let before = crate::state::LETTERS.get(ctx, &link)?;
+    let met_before = before.and_then(|letters| letters.met);
     crate::state::LETTERS.put(ctx, &link, &crate::Letters { known, met });
-    Ok(())
+    if met == met_before {
+        return Ok(());
+    }
+    if closed {
+        UNTOLD.insert(ctx, &link);
+        return Ok(());
+    }
+    super::standing::tell_anew(ctx, link)
 }
 
 pub(super) fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
     let key = ctx.env().signer()?;
-    let ours = HALOS
-        .get(ctx)?
-        .unwrap_or_default()
-        .iter()
-        .any(|halo| halo.key == key);
-    if !ours {
+    let named = hosts::named(ctx)?.iter().any(|halo| halo.key == key);
+    if !named {
         return Err(unauthorized(
             "only a halo this network names in Halos fetches and serves blobs over links",
+        ));
+    }
+    if !hosts::runs(ctx, &key)? {
+        return Err(unauthorized(
+            "this halo is named in Halos and runs crosspond no more, so it speaks for this network no more",
         ));
     }
     Ok(key)
@@ -281,6 +329,7 @@ pub(crate) fn request(ctx: &ExecCtx, requesting: Requesting) -> Result<(), Error
     };
     CARRIAGES.put(ctx, &request, &carriage);
     UNCLAIMED.insert(ctx, &request);
+    ASKED.insert(ctx, &(link, request));
     ctx.set_return_data(abi::encode(&request));
     Ok(())
 }
@@ -420,10 +469,30 @@ pub(crate) fn left(ctx: &ExecCtx, before: &[Relay], after: &[Relay]) -> Result<(
     for halo in gone {
         for (key, request) in CLAIMS.scan(ctx, CLAIMS.prefix_of(&halo.key))? {
             let taken = claimed_by(ctx, request, &key)?;
-            let why = "the halo that claimed it left this network's Halos".to_owned();
+            let why = "the halo that claimed it speaks for this network no more".to_owned();
             ended(ctx, request, taken, Carrying::Failed { why });
         }
     }
+    Ok(())
+}
+
+pub(super) fn index_asked(ctx: &ExecCtx) -> Result<(), Error> {
+    if ASKED_WHOLE.get(ctx)?.is_some() {
+        return Ok(());
+    }
+    let claimed = CLAIMS.all(ctx)?.into_iter().map(|(_, request)| request);
+    for request in claimed.chain(UNCLAIMED.all(ctx)?) {
+        let link = carriage(ctx, request)?.link;
+        ASKED.insert(ctx, &(link, request));
+    }
+    ASKED_WHOLE.put(ctx, &());
+    Ok(())
+}
+
+pub(super) fn closed(ctx: &ExecCtx, request: u64, name: &str) -> Result<(), Error> {
+    let taken = carriage(ctx, request)?;
+    let why = format!("link {} to {name} closed", taken.link);
+    ended(ctx, request, taken, Carrying::Failed { why });
     Ok(())
 }
 
@@ -432,6 +501,7 @@ fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) {
         CLAIMS.remove(ctx, &(key.clone(), request));
     }
     UNCLAIMED.remove(ctx, &request);
+    ASKED.remove(ctx, &(taken.link, request));
     taken.state = state.clone();
     CARRIAGES.put(ctx, &request, &taken);
     let Some(told) = taken.told else {

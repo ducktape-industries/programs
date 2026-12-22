@@ -1,5 +1,11 @@
 use super::*;
 
+fn chain() -> MockChain {
+    let chain = super::chain();
+    spoken_for(&chain);
+    chain
+}
+
 fn trusted_link(validators: &[u64], trusted: u64, next: (u64, u64), closed: bool) -> Link {
     Link {
         network: THERE,
@@ -172,13 +178,6 @@ fn relays_page(
     })
 }
 
-fn relay(seed: u8, at: &str) -> Relay {
-    Relay {
-        key: vec![seed; 32],
-        at: at.into(),
-    }
-}
-
 #[test]
 fn a_links_relays_are_kept_sorted_once_each_paged_by_link_and_an_empty_list_removes_them() {
     let chain = chain();
@@ -244,7 +243,10 @@ fn halos_of(chain: &MockChain) -> Vec<Relay> {
 
 #[test]
 fn this_networks_halos_are_one_row_kept_sorted_once_each_by_the_steward_alone() {
-    let chain = chain();
+    let chain = super::chain();
+    for node in [2, 9] {
+        rig::place(&chain, &[node; 32]);
+    }
     assert_eq!(halos_of(&chain), Vec::new());
     let named = Op::Halos {
         halos: vec![relay(9, "b:1"), relay(2, ""), relay(9, "c:1")],

@@ -1,30 +1,4 @@
-use halo_contract as halo;
-
 use super::*;
-
-const NAMED: Item<Coordinators> = Item::new("named");
-
-struct Halo;
-
-impl Program for Halo {
-    const NAME: &'static str = halo::PROGRAM;
-    type Op = ();
-    type Query = halo::Query;
-    type Reply = halo::Reply;
-
-    fn query(ctx: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        assert_eq!(query, halo::Query::Coordinators);
-        let named = NAMED.get(ctx)?.unwrap_or_default();
-        Ok(halo::Reply::Coordinators(named))
-    }
-}
-
-fn naming(chain: &MockChain, coordinators: &Coordinators) {
-    NAMED.put(
-        &chain.host(halo::PROGRAM).exec(MockHost::env(halo::PROGRAM)),
-        coordinators,
-    );
-}
 
 fn coordinators(sequence: u64, at: &str) -> Coordinators {
     Coordinators {
@@ -75,16 +49,15 @@ fn meets(chain: &MockChain, built: &Built, meeting: Coordinators) -> Result<Vec<
 
 #[test]
 fn meet_copies_the_coordinators_halo_names_and_writes_only_when_they_differ() {
-    let mut chain = chain();
-    chain.seat::<Halo>(halo::PROGRAM);
+    let chain = chain();
     submit(&chain, STRANGER, &Op::Meet).unwrap();
     assert_eq!(kept(&chain), None);
     let named = coordinators(1, "relay.here.example:9100");
-    naming(&chain, &named);
+    rig::coordinate(&chain, &named);
     submit(&chain, STRANGER, &Op::Meet).unwrap();
     assert_eq!(kept(&chain), Some(named));
     let moved = coordinators(2, "relay2.here.example:9100");
-    naming(&chain, &moved);
+    rig::coordinate(&chain, &moved);
     submit(&chain, STRANGER, &Op::Meet).unwrap();
     assert_eq!(kept(&chain), Some(moved));
 }

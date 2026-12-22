@@ -90,8 +90,8 @@ pub(crate) fn send_answered(
     ctx: &ExecCtx,
     op: &conversations_contract::Op,
     reply: ::program::Reply,
-) {
-    ctx.emit(CONVERSATIONS, op, reply);
+) -> ::program::MessageId {
+    ctx.emit(CONVERSATIONS, op, reply)
 }
 
 pub(crate) fn kept(ctx: &QueryCtx) -> Result<String, Error> {

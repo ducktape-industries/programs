@@ -7,8 +7,8 @@ use release_protocol::{Answer, ReleasePeer, Released};
 
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ARRIVALS, CAUGHT_UP_TO, FOLLOWS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING,
-    PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
+    ANSWERS, ARRIVALS, CAUGHT_UP_TO, FOLLOWS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES,
+    PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -51,6 +51,7 @@ impl Program for Release {
         SUBSCRIBERS.table(),
         SENT_TO.table(),
         CAUGHT_UP_TO.table(),
+        ANSWERS.table(),
         FOLLOWS.table(),
         SOURCES.table(),
         NEXT_ARRIVAL.table(),
@@ -123,6 +124,13 @@ impl Program for Release {
             } => rules::answered(ctx, link, channel, delivery),
             Op::Carried { arrival, carried } => rules::carried(ctx, arrival, carried),
             Op::GoLatest { after } => rules::go_latest(ctx, after),
+            Op::Settle { arrival } => rules::settle(ctx, arrival),
+            Op::Taken {
+                channel,
+                link,
+                n,
+                delivery,
+            } => rules::taken(ctx, channel, link, n, delivery),
         }
     }
 
@@ -144,6 +152,9 @@ impl Program for Release {
             Query::Arrival { n } => Ok(Reply::Arrival(ARRIVALS.get(ctx, &n)?)),
             Query::Arrivals { page } => Ok(Reply::Arrivals(rules::arrivals(ctx, &page)?)),
             Query::Notes { codes } => Ok(Reply::Notes(rules::notes(ctx, codes)?)),
+            Query::Answers { channel, page } => {
+                Ok(Reply::Answers(rules::answers(ctx, channel, &page)?))
+            }
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),
         }
     }

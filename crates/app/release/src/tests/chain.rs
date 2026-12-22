@@ -135,6 +135,7 @@ fn ended(ctx: &ExecCtx, request: u64, state: Carrying) -> Result<(), Error> {
 fn announced(blob: BlobId) -> MockChain {
     let mut chain = MockChain::founded(roles());
     chain.seat::<Attribution>(ATTRIBUTION);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<Programs>("programs");
     chain.seat::<Crosspond>(CROSSPOND);
     let host = chain.seat::<Release>(PROGRAM);

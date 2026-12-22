@@ -1,6 +1,7 @@
 //! The `chat` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod arrivals;
+mod delivery;
 mod discussed;
 mod examples;
 mod state;
@@ -22,7 +23,7 @@ pub use mls_groups::{Group, Leaf, credential};
 use serde::{Deserialize, Serialize};
 pub use state::{
     CHANNEL_META, CHANNELS, DELIVERED_OVER, DELIVERIES, JoinWalk, MEMBERS, OPENED, OPENED_NOTED,
-    PEERS, SEAT_COUNTS,
+    PEERS, SEAT_COUNTS, UNTAKEN,
 };
 use std::collections::BTreeMap;
 pub use store::{Cursor, PageRequest, PageResponse};
@@ -165,6 +166,38 @@ pub enum Op {
     } = 80,
     #[tool_op(description = "Note which of the rooms opened before chat kept them are not archived, for Rooms to answer from: limit rooms a run, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Until then Rooms reads every room. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::note_opened)]
     NoteOpened { limit: u64 } = 81,
+    #[tool_op(description = "What became of an edit, a delete, a reaction or a change of seats sent to a linked channel's peer: delivery is crosspond's Delivery of its packet. Untaken keeps one the peer refused, and Deliveries shows it on its message, until the peer takes a later one of the same kind. Only crosspond sends it, once the packet's ack lands.", example = examples::write_delivered)]
+    WriteDelivered {
+        channel_id: String,
+        write: SentWrite,
+        delivery: crosspond_contract::Delivery,
+    } = 82,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub enum SentWrite {
+    Edit {
+        message_id: String,
+    },
+    Delete {
+        message_id: String,
+    },
+    Reaction {
+        message_id: String,
+        account: AccountNumber,
+        emoji: String,
+    },
+    Seat {
+        account: AccountNumber,
+    },
+    Seats,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub struct UntakenWrite {
+    pub write: SentWrite,
+    pub link: LinkId,
+    pub refusal: abi::Refusal,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -237,8 +270,8 @@ pub enum Query {
     #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel] room's name, or a [channel, seq] message's room, author and first lines, read from conversations; null for a missing, deleted or unreadable room or message.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 } = 51,
     #[ask(Reply::Deliveries(Vec<(String, PeerDelivery)>))]
-    #[reads(state::DELIVERIES)]
-    #[tool_query(description = "What became of each of message_ids this network's accounts posted in a linked channel, in the order asked: Owed while crosspond waits for the peer's ack, Delivered once the peer took it, Refused with the peer's reason. An id never sent to a peer is left out.", example = examples::deliveries)]
+    #[reads(state::DELIVERIES, state::UNTAKEN)]
+    #[tool_query(description = "What became of each of message_ids this network's accounts posted in a linked channel, in the order asked: Owed while crosspond waits for the peer's ack, Delivered once the peer took it, Refused with the peer's reason, which is also how a message the peer took reads while it has not taken an edit, a delete or a reaction made to it since (Untaken lists those). A closed link refuses every write. An id never sent to a peer is left out.", example = examples::deliveries)]
     Deliveries {
         channel_id: String,
         message_ids: Vec<String>,
@@ -324,6 +357,13 @@ pub enum Query {
         reader: Option<Principal>,
         ids: Vec<String>,
     } = 71,
+    #[ask(Reply::Untaken(PageResponse<UntakenWrite>))]
+    #[reads(state::UNTAKEN)]
+    #[tool_query(description = "The writes accounts of this network made in a linked channel that the peer has not taken, a page at a time: the newest refused edit and delete of each message, each account's reaction to it by emoji, each account's seat, and the channel's seats as a whole when a page of them was refused; each with the link it was sent over and why. A post the peer refused is Deliveries' to tell. A row goes once the peer takes a later write of its kind, or the message's delete.", example = examples::untaken)]
+    Untaken {
+        channel_id: String,
+        page: PageRequest,
+    } = 72,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -354,6 +394,7 @@ pub enum Reply {
     Nameable(Vec<AccountNumber>) = 68,
     Rooms(PageResponse<Room>) = 69,
     RoomsOf(Vec<Room>) = 70,
+    Untaken(PageResponse<UntakenWrite>) = 71,
 }
 
 #[derive(
@@ -662,6 +703,7 @@ fn op_variants_only_append() {
             "RegisterExisting",
             "Fetched",
             "NoteOpened",
+            "WriteDelivered",
         ]
     );
 }

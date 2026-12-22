@@ -66,7 +66,7 @@ fn closing_a_link_ends_every_packet_it_owes_and_tells_each_sender_once() {
 }
 
 #[test]
-fn a_close_ends_one_page_of_packets_and_the_next_close_ends_the_rest() {
+fn a_close_ends_a_page_of_packets_a_block_until_none_is_owed() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
     let page = u64::from(MAX_PAGE);
@@ -76,13 +76,31 @@ fn a_close_ends_one_page_of_packets_and_the_next_close_ends_the_rest() {
     }
     close(&chain);
     assert_eq!(owed(&chain), [page + 1, page + 2]);
-    assert_eq!(status_of(&chain, LINK, page), Some(Status::Closed));
     assert_eq!(status_of(&chain, LINK, page + 1), Some(Status::Pending));
     assert_eq!(told(&chain).len(), page_len);
-    close(&chain);
+    let height = chain.env(PROGRAM).height;
+    chain.at(height + 2, 0);
     assert!(owed(&chain).is_empty());
     assert_eq!(status_of(&chain, LINK, page + 2), Some(Status::Closed));
     assert_eq!(told(&chain).len(), page_len + 2);
+}
+
+#[test]
+fn a_closed_link_leaves_every_port_and_no_port_takes_it_again() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    open_port(&chain, PORT, vec![LINK]);
+    close(&chain);
+    let ports = ask(&chain, &Query::Ports, |reply| match reply {
+        Reply::Ports(ports) => Some(ports),
+        _ => None,
+    });
+    assert!(ports.is_empty(), "{ports:?}");
+    let again = Op::Port {
+        role: PORT.into(),
+        from: vec![LINK],
+    };
+    assert_eq!(code_of(vote(&chain, &again)), code::WRONG_STATE);
 }
 
 #[test]
@@ -131,4 +149,34 @@ fn outbound_answers_a_page_at_a_time_and_the_relay_reads_the_same_pages() {
         let read: Vec<u64> = read.iter().map(|packet| packet.seq).collect();
         assert_eq!((read, read_next), (seqs, next), "placed {after} {limit:?}");
     }
+}
+
+#[test]
+fn a_program_that_watched_a_link_is_told_once_when_it_closes_with_its_newest_op() {
+    const PROTOCOL: &str = "crosspond/board";
+    let roles: Roles = (roles().iter())
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain([(PROTOCOL.to_owned(), BOARD.to_owned())])
+        .collect();
+    let chain = chain_with(roles);
+    open(&chain, &[1, 2, 3, 4]);
+    let watch = |by: Origin, port: &str, text: &str| {
+        let op = Op::Watch {
+            link: LINK,
+            port: port.into(),
+            told: abi::encode(&Note::Post(text.into())),
+        };
+        chain.submit(by, PROGRAM, &op)
+    };
+    let board = || Origin::Program(BOARD.into());
+    let stranger = watch(Origin::Program(PARKER.into()), PROTOCOL, "not mine");
+    assert_eq!(code_of(stranger), code::UNAUTHORIZED);
+    watch(board(), PROTOCOL, "an older watch").unwrap();
+    watch(board(), PROTOCOL, "the link closed").unwrap();
+    close(&chain);
+    assert_eq!(told(&chain), ["the link closed"]);
+    submit(&chain, STRANGER, &Op::End { link: LINK }).unwrap();
+    assert_eq!(told(&chain), ["the link closed"]);
+    let late = watch(board(), PROTOCOL, "too late");
+    assert_eq!(code_of(late), code::WRONG_STATE);
 }

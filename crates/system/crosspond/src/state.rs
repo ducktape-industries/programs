@@ -10,8 +10,13 @@
 //! each blob requested from a link with the halo that claimed it, the requests served, how long each link trusts its set,
 //! the coordinators this network's nodes meet at and those each link proved its own meet at, and
 //! where each end of each link stands: this end's own and the other end's as it proved it, and the
-//! letter formats each link's other end said it knows, and each protocol version's record with
-//! those awaited from each link and those a link answered it holds none of.
+//! letter formats each link's other end said it knows and the newest this end told it, and each
+//! protocol version's record with those awaited from each link and those a link answered it holds
+//! none of, since when each link is told this network's reads, meeting and halos, the height each
+//! link proved its own halos at, why each way of a link's letters is stuck, the requests each link
+//! still owes an end, the links closed here with those whose other end is still to be told, the
+//! programs to tell when a link closes, and the halos the holder named, of which this network's own
+//! halos are those that run crosspond.
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
@@ -65,6 +70,7 @@ pub(crate) enum Step {
     Running,
     IssuingFor { port: String, op: Vec<u8> },
     RunningFor { port: String },
+    RunningAt { port: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -85,6 +91,7 @@ pub(crate) const PAIRED: Map<(NetworkId, LinkId, [u8; 32]), LinkId> = Map::new("
 pub(crate) const OUTBOX: Map<(LinkId, u64), Packet> = Map::new("out/");
 pub(crate) const STATUSES: Map<(LinkId, u64), Status> = Map::new("statuses/");
 pub(crate) const RECEIPTS: Map<(LinkId, u64), Taken> = Map::new("receipts/");
+pub(crate) const SETTLED_AT: Map<(LinkId, u64), u64> = Map::new("settled-at/");
 #[cfg(feature = "light")]
 pub(crate) const SETTLED: Map<(LinkId, u64), Settled> = Map::new("settled/");
 pub(crate) const LOWS: Set<(LinkId, u64)> = Set::new("low/");
@@ -94,12 +101,15 @@ pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
 pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
 #[cfg(feature = "light")]
+pub(crate) const LATER: Set<u64> = Set::new("later/");
+#[cfg(feature = "light")]
 pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");
 pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
 #[cfg(feature = "light")]
 pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
 pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
+pub(crate) const NAMED: Item<Vec<Relay>> = Item::new("named");
 pub(crate) const MEETING: Item<crate::Coordinators> = Item::new("meeting");
 pub(crate) const MEETS: Map<LinkId, crate::Coordinators> = Map::new("meets/");
 pub(crate) const TAKEN: Map<LinkId, crate::Taken> = Map::new("taken/");
@@ -129,5 +139,18 @@ pub(crate) const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
 pub(crate) const CLAIMS: Set<(Vec<u8>, u64)> = Set::new("claims/");
 #[cfg(feature = "light")]
 pub(crate) const SERVED: Set<(LinkId, u64)> = Set::new("served/");
+pub(crate) const STANDS: Item<u64> = Item::new("stands");
+pub(crate) const STANDS_FROM: Map<LinkId, u64> = Map::new("stands-from/");
+#[cfg(feature = "light")]
+pub(crate) const RELAYED: Map<LinkId, u64> = Map::new("relayed/");
+pub(crate) const STUCK: Map<(LinkId, u8), String> = Map::new("stuck/");
+pub(crate) const FORMATS: Map<LinkId, Version> = Map::new("formats-told/");
+#[cfg(feature = "light")]
+pub(crate) const ASKED: Set<(LinkId, u64)> = Set::new("asked/");
+#[cfg(feature = "light")]
+pub(crate) const ASKED_WHOLE: Item<()> = Item::new("asked-whole");
+pub(crate) const CLOSED: Set<LinkId> = Set::new("closed/");
+pub(crate) const UNTOLD: Set<LinkId> = Set::new("untold/");
+pub(crate) const WATCHES: Map<(LinkId, String), Vec<u8>> = Map::new("watch/");
 pub(crate) const PERIODS: Map<LinkId, u64> = Map::new("trust-period/");
 pub(crate) const SINCE: Map<LinkId, u64> = Map::new("trusted-since/");

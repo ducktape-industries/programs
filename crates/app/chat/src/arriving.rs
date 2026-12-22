@@ -1,10 +1,11 @@
 //! Writes from another network that attach files: a write waits only for its own files and for a
 //! message it names that still waits here, each chunk is fetched once per link, the files are put in
 //! files here, and the write lands naming this network's copy; a file not fetched stays as named.
+//! The packet a waiting write came in is answered (crosspond's Later, Settle) as the write lands.
 use std::collections::BTreeMap;
 
 use ::program::{
-    Error, ExecCtx, MessageId, Outcome, Principal, QueryCtx, Reply as Answer, unauthorized,
+    Cause, Error, ExecCtx, MessageId, Outcome, Principal, QueryCtx, Reply as Answer, unauthorized,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::message::Attachment;
@@ -46,6 +47,8 @@ pub(crate) const PLACED: Map<(Room, String), Line> = Map::new("arriving-placed/"
 pub(crate) const WAITING: Set<(Fetch, Room, Line, u64)> = Set::new("arriving-wait/");
 pub(crate) const PUTTING: Map<u64, (Room, Line, u64)> = Map::new("arriving-put/");
 pub(crate) const LANDED: Map<Source, Kept> = Map::new("arriving-landed/");
+pub(crate) const ANSWERS: Map<(Room, Line, u64), u64> = Map::new("arriving-answers/");
+pub(crate) const RELAYED: Map<u64, u64> = Map::new("arriving-relayed/");
 
 fn landed_key(link: LinkId, file: &File) -> Source {
     (link, file.path.clone(), file.snapshot)
@@ -141,9 +144,23 @@ pub(crate) fn arrive(
         lost: Vec::new(),
         stage: Stage::Fetching,
     };
-    ARRIVING.put(ctx, &(room.clone(), line.clone(), next), &arriving);
+    let at = (room.clone(), line.clone(), next);
+    ARRIVING.put(ctx, &at, &arriving);
+    if let Some(message) = packet_run_here(ctx) {
+        ANSWERS.put(ctx, &at, &message);
+        let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+        ctx.emit(crosspond, &role::Op::Later { message }, Answer::None);
+    }
     LINES.put(ctx, &key, &(first, next + 1));
     advance(ctx, &room, &line)
+}
+
+fn packet_run_here(ctx: &QueryCtx) -> Option<u64> {
+    let crosspond = crate::linked::by_crosspond(ctx)?;
+    match &ctx.env().cause {
+        Cause::Message(id) if id.program == crosspond => Some(id.seq),
+        _ => None,
+    }
 }
 
 fn request(ctx: &ExecCtx, link: LinkId, sha256: [u8; 32], len: u64) -> Result<(), Error> {
@@ -245,7 +262,11 @@ fn advance(ctx: &ExecCtx, room: &str, line: &str) -> Result<(), Error> {
         }
         let own = posted(&head.write).map(str::to_owned);
         let write = relocated(ctx, head.link, head.write)?;
-        relay(ctx, room, &head.author, write, Answer::Wanted);
+        let ran = relay(ctx, room, &head.author, write, Answer::Wanted);
+        if let Some(message) = ANSWERS.get(ctx, &at)? {
+            RELAYED.put(ctx, &ran.seq, &message);
+            ANSWERS.remove(ctx, &at);
+        }
         ARRIVING.remove(ctx, &at);
         if let Some(own) = own {
             PLACED.remove(ctx, &(key.0.clone(), own));
@@ -318,6 +339,10 @@ fn put(ctx: &ExecCtx, room: &str, head: &Arriving, puts: &[File]) -> MessageId {
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+    if let Some(message) = RELAYED.get(ctx, &id.seq)? {
+        RELAYED.remove(ctx, &id.seq);
+        return settled(ctx, message, outcome);
+    }
     let Some(at) = PUTTING.get(ctx, &id.seq)? else {
         return Ok(());
     };
@@ -338,6 +363,17 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     head.stage = Stage::Ready;
     ARRIVING.put(ctx, &at, &head);
     advance(ctx, &room, &line)
+}
+
+fn settled(ctx: &ExecCtx, message: u64, outcome: &Outcome) -> Result<(), Error> {
+    let result = match outcome {
+        Outcome::Applied { .. } => Ok(abi::encode(&messaging_protocol::Answer::Taken)),
+        Outcome::Rejected(error) => Err(::program::kernel::refusal_from(error.clone())),
+    };
+    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+    let settle = role::Op::Settle { message, result };
+    ctx.emit(crosspond, &settle, Answer::Wanted);
+    Ok(())
 }
 
 fn relocated(ctx: &QueryCtx, link: LinkId, write: Carried) -> Result<Carried, Error> {
@@ -391,11 +427,17 @@ fn moved_block(ctx: &QueryCtx, link: LinkId, block: Block) -> Result<Block, Erro
     })
 }
 
-fn relay(ctx: &ExecCtx, room: &str, author: &Principal, write: Carried, answer: Answer) {
+fn relay(
+    ctx: &ExecCtx,
+    room: &str,
+    author: &Principal,
+    write: Carried,
+    answer: Answer,
+) -> MessageId {
     let op = conversations_contract::Op::Relay {
         resource: crate::discussed::resource(room),
         author: author.clone(),
         write,
     };
-    crate::discussed::send_answered(ctx, &op, answer);
+    crate::discussed::send_answered(ctx, &op, answer)
 }

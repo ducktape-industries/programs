@@ -3,7 +3,7 @@ use commonware_cryptography::Digestible as _;
 
 use super::*;
 use crate::queries::{genesis, offered};
-use crate::rules::{close, open_offered};
+use crate::rules::{closing::close, open_offered};
 use crate::state::{GENESIS, HOME, LINKS, OPENED, PORTS, RELAYS};
 
 const FOUNDED: u64 = 1_700_000_000_000;

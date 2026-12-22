@@ -1,10 +1,12 @@
 //! release over a `MockHost` whose programs, crosspond, blobs and identity roles answer as scripted:
 //! publishing, the follow handshake, and an arrived release from Announced to its end, its code
 //! judged against the live code's interface.
+use std::cell::{Cell, RefCell};
+
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{AccountNumber, Emitted, Env, Error, MessageId, MockHost, Outcome, Program, code};
 use abi::Roles;
-use crosspond_contract::{Carried, Carrying, Delivery};
+use crosspond_contract::{Carried, Carrying, Delivery, Link};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
 use notifications_contract::Strength;
@@ -15,10 +17,11 @@ use ::program::schema::Callee;
 
 use crate::{
     Arrival, BlobId, Code, Following, Op, PROGRAM, Params, Query, Release, Released, Reply, State,
-    What,
+    Took, What,
 };
 
 mod chain;
+mod linked;
 
 const HOLDER: AccountNumber = 21;
 const RING: AccountNumber = 15;
@@ -46,8 +49,12 @@ const CALLS_NEWER_BOARD_ROLE: BlobId = BlobId::Sha256([1; 32]);
 const WEB_APP: BlobId = BlobId::Sha256([11; 32]);
 const SERVED: BlobId = BlobId::Sha256([12; 32]);
 
+const RELINKED: u64 = 6;
+
 thread_local! {
-    static LIVE_CODE: std::cell::Cell<BlobId> = const { std::cell::Cell::new(LIVE) };
+    static LIVE_CODE: Cell<BlobId> = const { Cell::new(LIVE) };
+    static WAITING: Cell<Option<(u64, BlobId)>> = const { Cell::new(None) };
+    static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
 const LEN: u64 = 5;
 const CROSSPOND: &str = "crosspond";
@@ -84,6 +91,13 @@ fn decoded<T: borsh::BorshDeserialize>(request: &[u8]) -> Result<T, Error> {
     abi::decode(request).map_err(::program::kernel::error_from)
 }
 
+fn chat_code(at_height: u64) -> BlobId {
+    match WAITING.get() {
+        Some((lands, code)) if at_height >= lands => code,
+        _ => LIVE_CODE.get(),
+    }
+}
+
 fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use programs::{Entry, Holder, Query, Reply};
     let reply = match decoded::<Query>(request)? {
@@ -108,6 +122,15 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
                 }),
             }
         }
+        Query::ProgramsAt { at_height } => {
+            let runs = |program: &str, code| Entry {
+                program: program.into(),
+                code,
+                params: vec![7],
+            };
+            let chat = runs(CHAT, chat_code(at_height));
+            Reply::Programs(vec![chat, runs(BOARD, LIVE_CODE.get())])
+        }
         Query::ViewsAt { .. } => Reply::Views(Vec::new()),
         Query::Renames(_) => Reply::Renames(Vec::new()),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
@@ -126,6 +149,19 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
             };
             Ok(abi::encode(&Reply::Spoken(Some(speaks.to_vec()))))
         }
+        Query::Link { link } => Ok(abi::encode(&Reply::Link(Some(Link {
+            network: [2; 32],
+            peer: Some(link),
+            name: format!("upstream-{link}"),
+            epoch_length: 4,
+            trusted: 0,
+            header: None,
+            next_in: 1,
+            next_out: 1,
+            refused: None,
+            closed: CLOSED_LINKS.with_borrow(|closed| closed.contains(&link)),
+            validators: Vec::new(),
+        })))),
         other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     }
 }
@@ -271,6 +307,13 @@ fn replied(host: &MockHost, seq: u64, outcome: Outcome) {
 
 fn version() -> protocol::Version {
     *release_protocol::Release::VERSIONS.last().unwrap()
+}
+
+fn over(link: u64) -> Peer {
+    Peer {
+        link,
+        ..peer(THEIRS)
+    }
 }
 
 fn peer(account: AccountNumber) -> Peer {
@@ -929,6 +972,7 @@ fn a_caller_is_judged_against_the_callee_code_set_to_land_before_it() {
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     assert_eq!(arrival(&host, 1).state, State::Held);
     host.take_emitted();
+    WAITING.set(Some((base().height + programs::NOTICE, BREAKS)));
     arrive(
         &host,
         &peer(THEIRS),
@@ -954,6 +998,150 @@ fn a_callee_named_by_its_role_is_judged_as_the_program_filling_that_role_here() 
         panic!("{:?}", arrival(&host, 1).state);
     };
     assert!(why.contains(BOARD), "{why}");
+}
+
+fn told_links(host: &MockHost) -> Vec<u64> {
+    sent_to(&host.take_emitted(), CROSSPOND)
+        .iter()
+        .filter_map(|(_, payload)| match decoded(payload).unwrap() {
+            crosspond_contract::Op::SendAbout { to, .. } => Some(to),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_closed_link_ends_its_own_subscription_and_no_other() {
+    let host = host();
+    for link in [LINK, RELINKED] {
+        followed(&host, &over(link)).unwrap();
+    }
+    host.take_emitted();
+    CLOSED_LINKS.with_borrow_mut(|closed| closed.push(LINK));
+    publish(&host, HOLDER, PUBLISHED).unwrap();
+    assert_eq!(told_links(&host), [RELINKED]);
+    assert_eq!(subscribers(&host), [RELINKED]);
+}
+
+fn follows(host: &MockHost) -> Vec<(u64, Following)> {
+    let asked = Query::Follows {
+        page: Default::default(),
+    };
+    match Release::query(&host.query(base()), asked).unwrap() {
+        Reply::Follows(page) => page
+            .items
+            .into_iter()
+            .map(|follow| (follow.link, follow.state))
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_link_that_replaces_a_closed_one_takes_over_its_sources_and_the_old_follow_ends_here() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let first = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), first).unwrap();
+    CLOSED_LINKS.with_borrow_mut(|closed| closed.push(LINK));
+    let relinked = Op::Follow {
+        link: RELINKED,
+        channel: STABLE.into(),
+        auto: false,
+        ring: Some(RING),
+    };
+    run(&host, signed(HOLDER), relinked).unwrap();
+    assert_eq!(
+        follows(&host),
+        [(LINK, Following::LinkClosed), (RELINKED, Following::Asking)]
+    );
+    let next = released(STABLE, chat(OTHER, Params::Kept));
+    let taken = arrive(&host, &over(RELINKED), next);
+    assert_eq!(taken, Ok(Taken::Announced));
+    host.take_emitted();
+    let unfollow = Op::Unfollow {
+        link: LINK,
+        channel: STABLE.into(),
+    };
+    run(&host, signed(HOLDER), unfollow).unwrap();
+    assert!(told_links(&host).is_empty());
+    assert_eq!(follows(&host), [(RELINKED, Following::Asking)]);
+}
+
+fn answers(host: &MockHost) -> Vec<(u64, u64, Result<Took, String>)> {
+    let asked = Query::Answers {
+        channel: STABLE.into(),
+        page: Default::default(),
+    };
+    match Release::query(&host.query(base()), asked).unwrap() {
+        Reply::Answers(page) => page
+            .items
+            .into_iter()
+            .map(|answered| (answered.link, answered.n, answered.taken))
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn what_each_follower_made_of_a_release_is_kept_a_refusal_with_its_reason() {
+    let host = host();
+    for link in [LINK, RELINKED] {
+        followed(&host, &over(link)).unwrap();
+    }
+    host.take_emitted();
+    publish(&host, HOLDER, PUBLISHED).unwrap();
+    let results = [
+        Ok(abi::encode(&Answer::Arrival(Taken::NotSource))),
+        Err(abi::Refusal::new(code::NOT_YET, "no room for its bytes")),
+    ];
+    let sent = sent_to(&host.take_emitted(), CROSSPOND);
+    let tolds = sent
+        .iter()
+        .filter_map(|(_, payload)| match decoded(payload).unwrap() {
+            crosspond_contract::Op::SendAbout { to, told, .. } => Some((to, told)),
+            _ => None,
+        });
+    for ((to, told), result) in tolds.zip(results) {
+        let delivery = Delivery { to, seq: 1, result };
+        let bytes = [
+            told.expect("the answer is asked for"),
+            abi::encode(&delivery),
+        ]
+        .concat();
+        run(&host, from_crosspond(), abi::decode(&bytes).unwrap()).unwrap();
+    }
+    assert_eq!(
+        answers(&host),
+        [
+            (LINK, 1, Ok(Took::NotSource)),
+            (RELINKED, 1, Err("no room for its bytes".to_owned())),
+        ]
+    );
+}
+
+#[test]
+fn moving_a_subject_to_another_channel_asks_that_channel_for_its_newest_again() {
+    let host = host();
+    follow(&host, STABLE, false);
+    follow(&host, BETA, false);
+    let first = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), first).unwrap();
+    host.take_emitted();
+    let source = Op::Source {
+        subject: chat(NEW, Params::Kept).subject(),
+        link: LINK,
+        channel: BETA.into(),
+    };
+    run(&host, signed(HOLDER), source.clone()).unwrap();
+    assert_eq!(told_links(&host), [LINK]);
+    answer(&host, BETA, Answer::Following);
+    assert_eq!(
+        follows(&host),
+        [(LINK, Following::Following), (LINK, Following::Following)]
+    );
+    run(&host, signed(HOLDER), source).unwrap();
+    assert!(told_links(&host).is_empty());
 }
 
 #[test]
@@ -993,6 +1181,7 @@ fn a_web_app_is_told_to_each_follower_that_reads_one_and_holds_up_no_other() {
             .collect()
     };
     assert_eq!(told_links(&host.take_emitted()), [LINK, LINK]);
+    assert!(matches!(answers(&host)[..], [(OLDER_LINK, 1, Err(_))]));
     publish(&host, HOLDER, PUBLISHED).unwrap();
     assert_eq!(
         told_links(&host.take_emitted()),

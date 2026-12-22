@@ -75,6 +75,17 @@
       }
     ],
     [
+      "(u64, Refusal)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Refusal"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, u64)",
       {
         "tuple": {
@@ -2327,6 +2338,11 @@
               81,
               "NoteOpened",
               "Op__NoteOpened"
+            ],
+            [
+              82,
+              "WriteDelivered",
+              "Op__WriteDelivered"
             ]
           ]
         }
@@ -2887,6 +2903,29 @@
       }
     ],
     [
+      "Op__WriteDelivered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "write",
+                "SentWrite"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<Access>",
       {
         "enum": {
@@ -3350,6 +3389,29 @@
               [
                 "items",
                 "Vec<Room>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<UntakenWrite>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<UntakenWrite>"
               ],
               [
                 "next",
@@ -4048,6 +4110,11 @@
               71,
               "RoomsOf",
               "Query__RoomsOf"
+            ],
+            [
+              72,
+              "Untaken",
+              "Query__Untaken"
             ]
           ]
         }
@@ -4502,6 +4569,25 @@
       }
     ],
     [
+      "Query__Untaken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reaction",
       {
         "struct": {
@@ -4708,6 +4794,11 @@
               70,
               "RoomsOf",
               "Reply__RoomsOf"
+            ],
+            [
+              71,
+              "Untaken",
+              "Reply__Untaken"
             ]
           ]
         }
@@ -5002,6 +5093,18 @@
       }
     ],
     [
+      "Reply__Untaken",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<UntakenWrite>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Resource",
       {
         "struct": {
@@ -5176,6 +5279,117 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "SentWrite",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Edit",
+              "SentWrite__Edit"
+            ],
+            [
+              1,
+              "Delete",
+              "SentWrite__Delete"
+            ],
+            [
+              2,
+              "Reaction",
+              "SentWrite__Reaction"
+            ],
+            [
+              3,
+              "Seat",
+              "SentWrite__Seat"
+            ],
+            [
+              4,
+              "Seats",
+              "SentWrite__Seats"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SentWrite__Delete",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SentWrite__Edit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SentWrite__Reaction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "emoji",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SentWrite__Seat",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SentWrite__Seats",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -5536,6 +5750,10 @@
                 "u64"
               ],
               [
+                "untaken/",
+                "(u64, Refusal)"
+              ],
+              [
                 "head/",
                 "u64"
               ],
@@ -5614,6 +5832,14 @@
               [
                 "arriving-landed/",
                 "(String, [u8; 32])"
+              ],
+              [
+                "arriving-answers/",
+                "u64"
+              ],
+              [
+                "arriving-relayed/",
+                "u64"
               ]
             ]
           }
@@ -5676,6 +5902,29 @@
               [
                 "done",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UntakenWrite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "write",
+                "SentWrite"
+              ],
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "refusal",
+                "Refusal"
               ]
             ]
           }
@@ -5921,6 +6170,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UntakenWrite>",
+      {
+        "sequence": {
+          "elements": "UntakenWrite",
           "length_range": {
             "end": 4294967295,
             "start": 0

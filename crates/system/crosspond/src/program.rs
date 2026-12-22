@@ -7,17 +7,16 @@ use ::program::{Error, Program, QueryCtx};
 #[cfg(feature = "light")]
 use crate::admit::Joining;
 use crate::queries::{
-    cards, carriage, claimed, door as door_of, genesis, halos as halos_of, heard, hears, holder,
-    home, link_row, linked, low, offered, offers, open_carriages, outbound,
-    peer_reads as peer_reads_of, ports, receipts, record, relays, speaking, spoken, status, to,
-    trust_period, waiting,
+    cards, carriage, claimed, door as door_of, genesis, heard, hears, holder, home, link_row,
+    link_told, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
+    ports, receipts, record, relays, speaking, spoken, status, to, trust_period, waiting,
 };
 #[cfg(feature = "light")]
 use crate::rules::carriage::{Hearing, Requesting};
 #[cfg(feature = "light")]
 use crate::rules::{
-    Opening, Proving, Sending, acked, close, confirm, deliver, deliver_carded, deliver_pictures,
-    door, halos, hold, init, join, open, open_offered, peer_reads, period as set_period, port,
+    Opening, Proving, Sending, acked, confirm, deliver, deliver_carded, deliver_pictures, door,
+    halos, hold, init, join, open, open_offered, peer_reads, period as set_period, port,
     relays as set_relays, repin, replied, send, send_for, take_genesis, take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply};
@@ -64,7 +63,7 @@ impl Program for Crosspond {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::Link { link } => Ok(Reply::Link(link_row(ctx, link)?)),
+            Query::Link { link } => Ok(Reply::Link(link_told(ctx, link)?)),
             Query::Outbound { to, after, limit } => {
                 let (packets, next) = outbound(ctx, to, after, limit)?;
                 Ok(Reply::Outbound { packets, next })
@@ -92,7 +91,11 @@ impl Program for Crosspond {
             }
             Query::Low { to } => Ok(Reply::Low(low(ctx, to)?)),
             Query::Door => Ok(Reply::Door(door_of(ctx)?)),
-            Query::Halos => Ok(Reply::Halos(halos_of(ctx)?)),
+            Query::Halos => Ok(Reply::Halos(crate::hosts::named(ctx)?)),
+            Query::Hosts { after, limit } => {
+                let (hosts, next) = crate::hosts::hosts(ctx, after, limit)?;
+                Ok(Reply::Hosts { hosts, next })
+            }
             Query::Offered { after, limit } => {
                 let (offered, next) = offered(ctx, after, limit)?;
                 Ok(Reply::Offered { offered, next })
@@ -172,7 +175,7 @@ impl Awaiting for Crosspond {
                 kind,
                 validators,
             } => repin(&ctx, link, epoch, kind, validators),
-            Op::Close { link } => close(&ctx, link),
+            Op::Close { link } => crate::rules::closing::close(&ctx, link),
             Op::Port { role, from } => port(&ctx, role, from),
             Op::Send {
                 to,
@@ -404,6 +407,25 @@ impl Awaiting for Crosspond {
             Op::Unrecorded { link, version } => {
                 crate::rules::learning::unrecorded(&ctx, link, version)
             }
+            Op::Stands {
+                link,
+                height,
+                header,
+                rows,
+            } => crate::rules::standing::stands(&ctx, link, height, header, rows),
+            Op::Stand { link } => crate::rules::standing::raise(&ctx, link),
+            Op::Stuck { link, way, why } => crate::rules::carriage::stuck(&ctx, link, way, why),
+            Op::Closed {
+                link,
+                height,
+                header,
+                proof,
+            } => crate::rules::closing::closed_there(&ctx, link, height, header, proof),
+            Op::End { link } => crate::rules::closing::end(&ctx, link),
+            Op::Told { link, newest } => crate::rules::carriage::told(&ctx, link, newest),
+            Op::Later { message } => crate::rules::later::later(&ctx, message),
+            Op::Settle { message, result } => crate::rules::later::answer(&ctx, message, result),
+            Op::Watch { link, port, told } => crate::rules::closing::watch(&ctx, link, port, told),
         }
     }
 }

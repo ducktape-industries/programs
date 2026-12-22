@@ -70,6 +70,10 @@ pub fn taken_key(link: LinkId) -> Vec<u8> {
     [b"taken/".as_slice(), &link.to_be_bytes()].concat()
 }
 
+pub fn closed_key(link: LinkId) -> Vec<u8> {
+    [b"closed/".as_slice(), &link.to_be_bytes()].concat()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Taken {
     pub next_in: u64,
@@ -225,6 +229,35 @@ pub struct Welcome {
 pub struct Relay {
     pub key: Vec<u8>,
     pub at: String,
+}
+
+/// A row a network tells each link until the link's other end proves it took it: how it reads
+/// packets, where its nodes meet and which halos relay for it, proven under its crosspond root.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum StandingRow {
+    Reads {
+        level: u8,
+        proof: StateProof,
+    } = 0,
+    Meeting {
+        meeting: Coordinators,
+        proof: StateProof,
+    } = 1,
+    Halos {
+        halos: Vec<Relay>,
+        proof: StateProof,
+    } = 2,
+}
+
+/// Which of a link's letters did not get through: those this end writes or those it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Way {
+    Writing = 0,
+    Reading = 1,
 }
 
 /// One blob this network asked a linked network for: the link, the protocol role whose offer it
@@ -538,6 +571,45 @@ pub enum Op {
         link: LinkId,
         version: Version,
     } = 47,
+    Stands {
+        link: LinkId,
+        height: u64,
+        header: Option<Header>,
+        rows: Vec<StandingRow>,
+    } = 48,
+    Stand {
+        link: LinkId,
+    } = 49,
+    Stuck {
+        link: LinkId,
+        way: Way,
+        why: Option<String>,
+    } = 50,
+    Closed {
+        link: LinkId,
+        height: u64,
+        header: Option<Header>,
+        proof: StateProof,
+    } = 51,
+    End {
+        link: LinkId,
+    } = 52,
+    Told {
+        link: LinkId,
+        newest: Version,
+    } = 53,
+    Later {
+        message: u64,
+    } = 54,
+    Settle {
+        message: u64,
+        result: Result<Vec<u8>, Refusal>,
+    } = 55,
+    Watch {
+        link: LinkId,
+        port: String,
+        told: Vec<u8>,
+    } = 56,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -679,6 +751,10 @@ pub enum Query {
         role: String,
         version: Version,
     } = 36,
+    Hosts {
+        after: Option<Vec<u8>>,
+        limit: Option<u32>,
+    } = 37,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -737,6 +813,19 @@ pub enum Reply {
         next: Option<String>,
     } = 34,
     Record(Option<String>) = 35,
+    Hosts {
+        hosts: Vec<Host>,
+        next: Option<Vec<u8>>,
+    } = 36,
+}
+
+/// A halo that is named in `Halos`, that runs crosspond, or both: with both it speaks for this
+/// network on its links, and with one alone it does not.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Host {
+    pub key: Vec<u8>,
+    pub named: bool,
+    pub runs: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

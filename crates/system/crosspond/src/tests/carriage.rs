@@ -25,6 +25,9 @@ fn linked() -> MockChain {
         .collect();
     let chain = chain_with(roles);
     open(&chain, &[1, 2, 3, 4]);
+    for node in [FETCHER, OTHER_HALO] {
+        rig::place(&chain, node);
+    }
     let halos = Op::Halos {
         halos: vec![halo(FETCHER), halo(OTHER_HALO)],
     };
@@ -331,6 +334,24 @@ fn only_the_asker_cancels_and_a_halo_that_leaves_fails_what_it_claimed() {
     let ended = state_of(&chain, left);
     assert!(matches!(ended, Some(Carrying::Failed { .. })), "{ended:?}");
     assert_eq!(claimed(&chain, FETCHER), Vec::<u64>::new());
+}
+
+#[test]
+fn a_request_an_earlier_build_took_ends_with_its_link() {
+    let chain = linked();
+    let claimed = requested(&chain, unheld(), 4);
+    let unclaimed = requested(&chain, unheld(), 5);
+    claim(&chain, FETCHER, claimed).unwrap();
+    let crosspond = chain.host(PROGRAM);
+    crosspond
+        .borrow_mut()
+        .state
+        .retain(|key, _| !key.starts_with(b"asked/"));
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    for request in [claimed, unclaimed] {
+        let state = state_of(&chain, request);
+        assert!(matches!(state, Some(Carrying::Failed { .. })), "{state:?}");
+    }
 }
 
 #[test]

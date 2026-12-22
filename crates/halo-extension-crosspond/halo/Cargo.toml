@@ -25,4 +25,12 @@ protocol = { path = "../../sdk/protocol" }
 
 [dev-dependencies]
 founding = { path = "../../sdk/founding" }
+# two networks' relays run against each other, crosspond on a MockChain over core's own logs
+awaits = { path = "../../system/awaits" }
+crosspond-rig = { path = "../../lib/crosspond-rig" }
+identity = { path = "../../system/identity" }
+keyscheme = { workspace = true }
+scheduler = { path = "../../system/scheduler" }
 store = { path = "../../sdk/store" }
+valset = { path = "../../system/valset" }
+valset-contract = { path = "../../system/valset/contract" }

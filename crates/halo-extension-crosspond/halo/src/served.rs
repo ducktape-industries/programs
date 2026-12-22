@@ -310,7 +310,7 @@ async fn opened(ctx: &Ctx, link: LinkId) -> Result<Option<Paired>, Error> {
     }
 }
 
-pub(crate) const UNLANDABLE: &str = "a linked network lands only its own headers, deliveries, pictures, acks, standing, reads and meetings, what it speaks and the records asked of it, and nothing else";
+pub(crate) const UNLANDABLE: &str = "a linked network lands only its own headers, deliveries, pictures, acks, standing, reads, meetings, halos and closing, what it speaks and the records asked of it, and nothing else";
 
 pub fn landable(op: &Op, link: LinkId) -> bool {
     match op {
@@ -323,7 +323,9 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::PeerReads { link: to, .. }
         | Op::Meets { link: to, .. }
         | Op::Recorded { link: to, .. }
-        | Op::Reported { link: to, .. } => *to == link,
+        | Op::Reported { link: to, .. }
+        | Op::Stands { link: to, .. }
+        | Op::Closed { link: to, .. } => *to == link,
         Op::Open { .. }
         | Op::Repin { .. }
         | Op::Close { .. }
@@ -359,7 +361,14 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Letters { .. }
         | Op::Written { .. }
         | Op::Learn { .. }
-        | Op::Unrecorded { .. } => false,
+        | Op::Unrecorded { .. }
+        | Op::Stand { .. }
+        | Op::Stuck { .. }
+        | Op::End { .. }
+        | Op::Later { .. }
+        | Op::Settle { .. }
+        | Op::Watch { .. }
+        | Op::Told { .. } => false,
     }
 }
 

@@ -24,6 +24,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Part { n, .. } => format!("Add a part to pack {n}"),
         Op::Built { n } => format!("Pack {n} is built"),
         Op::Unpackable { n, .. } => format!("Pack {n} cannot be built"),
+        Op::Closed { link } => format!("End what waits on closed link {link}"),
         Op::Answered { local, .. } => format!("Answer to mirror {local}"),
         Op::Carried { local, .. } => format!("Part of mirror {local}'s pack fetched"),
     };

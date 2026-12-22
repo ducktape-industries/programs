@@ -16,7 +16,8 @@ use protocol::Peer;
 use store::{PageRequest, PageResponse};
 
 use super::{
-    exhausted, notice, own_account, port, refs_after, repo_of, role, tried_at_crosspond, untold,
+    book, exhausted, notice, own_account, port, refs_after, repo_of, role, tried_at_crosspond,
+    untold, watched,
 };
 use crate::state::{COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, WAITING};
 use crate::{Ahead, BlobId, HashKind, Mirror, Op, Syncing};
@@ -24,17 +25,6 @@ use crate::{Ahead, BlobId, HashKind, Mirror, Op, Syncing};
 fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
     let crosspond = role(ctx, abi::role::CROSSPOND)?;
     ctx.sent_by(&crosspond)
-}
-
-fn book(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
-    let scheduler = role(ctx, abi::role::SCHEDULER)?;
-    let booked = scheduler_contract::Op::Schedule {
-        height: ctx.env().height + 1,
-        target: ctx.env().program.clone(),
-        payload: abi::encode(op),
-    };
-    ctx.emit(scheduler, &booked, Wanted::None);
-    Ok(())
 }
 
 fn to_forge(ctx: &ExecCtx, op: &forge_contract::Op, pending: Option<Pending>) -> Result<(), Error> {
@@ -693,6 +683,7 @@ fn ask_pack(
         return failed(ctx, row, why);
     }
     WAITING.put(ctx, &(row.link, asked), &row.local);
+    watched(ctx, row.link)?;
     say(ctx, &row, asked, &op)?;
     let state = Syncing::Packing {
         ask: asked,
@@ -753,6 +744,15 @@ fn fetch(
         ahead,
     };
     moved(ctx, row, state)
+}
+
+pub(super) fn unanswered(ctx: &ExecCtx, local: &str, link: LinkId) -> Result<(), Error> {
+    let Some(row) = MIRRORS.get(ctx, &local.to_owned())? else {
+        return Ok(());
+    };
+    fetch_cancelled(ctx, &row)?;
+    let why = format!("link {link} closed before the other network's pack came");
+    failed(ctx, row, why)
 }
 
 pub(crate) fn unpackable(ctx: &ExecCtx, peer: &Peer, asked: u64, why: String) -> Result<(), Error> {

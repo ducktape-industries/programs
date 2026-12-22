@@ -13,14 +13,18 @@ use identity_contract::{FOREIGN, Kind, Profile};
 use messaging_protocol::{Chunk, File, Messaging, Named};
 use protocol::{Envelope, Protocol};
 
-use crate::{Op, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply};
+use crate::{
+    Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply, SentWrite,
+};
+
+mod waiting;
 
 fn copy_id(link: crate::LinkId, id: &str) -> String {
     crate::copy_id(crate::PROGRAM, link, id)
 }
 
-const ADA: &[u8] = b"ada-key";
-const BO: &[u8] = b"bo-key";
+const ADA: &[u8] = &[0xad; 32];
+const BO: &[u8] = &[0xb0; 32];
 const HERE: NetworkId = [0x11; 32];
 const THERE: NetworkId = [0x22; 32];
 const LINK: LinkId = 1;
@@ -49,17 +53,24 @@ fn roles() -> Roles {
         .collect()
 }
 
-fn chain() -> MockChain {
+fn without_accounts() -> MockChain {
     let mut chain = MockChain::founded(roles());
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
-    chain.seat_awaiting::<crosspond::Crosspond>(crosspond::PROGRAM);
+    let crosspond = chain.seat_awaiting::<crosspond::Crosspond>(crosspond::PROGRAM);
+    crosspond.borrow_mut().verifier = Some(Box::new(waiting::verify));
+    chain.seat::<crosspond_rig::halo::Halo>(MockHost::role(abi::role::HALO));
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<FilesHere>(files::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Attribution>(attribution::PROGRAM);
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    chain
+}
+
+fn chain() -> MockChain {
+    let chain = without_accounts();
     chain.register(crosspond::PROGRAM, 900);
     chain.register(crate::PROGRAM, 901);
     chain.register(attribution::PROGRAM, 902);
@@ -84,6 +95,10 @@ fn chain() -> MockChain {
             kind: Kind::Foreign { link, account },
         });
     }
+    opened(chain)
+}
+
+fn opened(chain: MockChain) -> MockChain {
     chain.init(crosspond::PROGRAM, &HERE).unwrap();
     let open = role::Op::Open {
         network: THERE,
@@ -91,7 +106,7 @@ fn chain() -> MockChain {
         epoch_length: 4,
         epoch: 0,
         kind: role::CertificateKind::Ed25519SimplexFinalize,
-        validators: vec![vec![1; 32]],
+        validators: crosspond_rig::seat_keys(&waiting::SEATED),
         peer: Some(THERE_LINK),
     };
     let validators = MockHost::role(abi::role::VALIDATORS);
@@ -621,8 +636,6 @@ fn only_whoever_may_rename_a_channel_links_it_and_only_to_an_open_link() {
         .unwrap();
     let closed = chain.submit(signed(ADA), crate::PROGRAM, &link("quiet", LINK));
     assert_eq!(code_of(closed), code::WRONG_STATE);
-    let refused = write(&chain, ADA, &post("general", "a1", "hi", None));
-    assert_eq!(code_of(refused), code::WRONG_STATE);
     let unlink = Op::Link {
         channel_id: "general".into(),
         peer: None,
@@ -835,6 +848,137 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
         delivered_over(&chain, &["hi-1", "hi-2", "never"]),
         [("hi-1".to_owned(), LINK), ("hi-2".to_owned(), LINK)]
     );
+}
+
+fn untaken(chain: &MockChain) -> Vec<(SentWrite, String)> {
+    let asked = Query::Untaken {
+        channel_id: "general".into(),
+        page: PageRequest::default(),
+    };
+    match chain.query(crate::PROGRAM, &asked).unwrap() {
+        Reply::Untaken(page) => (page.items.into_iter())
+            .map(|untaken| (untaken.write, untaken.refusal.sentence))
+            .collect(),
+        other => panic!("Untaken answered {other:?}"),
+    }
+}
+
+fn answer_all(chain: &MockChain, sent: usize, result: &Result<Vec<u8>, abi::Refusal>) -> usize {
+    let packets = outbound(chain);
+    for packet in &packets[sent..] {
+        let told = told_back(chain, packet.seq, result.clone());
+        let crosspond = Origin::Program(crosspond::PROGRAM.into());
+        chain.submit(crosspond, crate::PROGRAM, &told).unwrap();
+    }
+    packets.len()
+}
+
+fn deleting(chain: &MockChain, channel: &str, id: &str) -> conversations::Op {
+    conversations::Op::Delete {
+        resource: room(channel),
+        seq: by_id(chain, id).seq,
+    }
+}
+
+fn reacting(chain: &MockChain, id: &str, on: bool) -> conversations::Op {
+    conversations::Op::React {
+        resource: room("general"),
+        seq: by_id(chain, id).seq,
+        emoji: "👍".into(),
+        on,
+    }
+}
+
+#[test]
+fn every_write_to_the_peer_is_told_back_and_one_it_refused_shows_until_a_later_one_is_taken() {
+    let chain = chain();
+    write(&chain, ADA, &post("general", "hi-1", "hi", None)).unwrap();
+    let sent = answer_all(&chain, 0, &Ok(Vec::new()));
+    let edit = |text: &str| conversations::Op::Edit {
+        resource: room("general"),
+        seq: by_id(&chain, "hi-1").seq,
+        blocks: vec![Block::paragraph(text)],
+        base_rev: None,
+    };
+    let react = |on| reacting(&chain, "hi-1", on);
+    write(&chain, ADA, &edit("hello")).unwrap();
+    write(&chain, BO, &react(true)).unwrap();
+    let archived = abi::Refusal::new(code::UNAUTHORIZED, "the room is archived");
+    let sent = answer_all(&chain, sent, &Err(archived));
+    let edited = SentWrite::Edit {
+        message_id: "hi-1".into(),
+    };
+    let reacted = SentWrite::Reaction {
+        message_id: "hi-1".into(),
+        account: 2,
+        emoji: "👍".into(),
+    };
+    let why = "the room is archived".to_owned();
+    assert_eq!(
+        untaken(&chain),
+        [(edited, why.clone()), (reacted.clone(), why)]
+    );
+    let [(_, crate::PeerDelivery::Refused(shown))] = &deliveries(&chain, &["hi-1"])[..] else {
+        panic!("a message whose edit the peer refused says so");
+    };
+    assert!(shown.sentence.contains("an edit"), "{shown}");
+    assert!(shown.sentence.contains("the room is archived"), "{shown}");
+
+    write(&chain, ADA, &edit("hello again")).unwrap();
+    let sent = answer_all(&chain, sent, &Ok(Vec::new()));
+    assert_eq!(untaken(&chain).len(), 1);
+    assert_eq!(untaken(&chain)[0].0, reacted);
+    write(&chain, BO, &react(false)).unwrap();
+    let sent = answer_all(&chain, sent, &Ok(Vec::new()));
+    assert_eq!(untaken(&chain), []);
+    assert_eq!(
+        deliveries(&chain, &["hi-1"]),
+        [("hi-1".to_owned(), crate::PeerDelivery::Delivered)]
+    );
+
+    write(&chain, ADA, &edit("one more")).unwrap();
+    let gone = abi::Refusal::new(code::NOT_FOUND, "no message hi-1");
+    let sent = answer_all(&chain, sent, &Err(gone));
+    write(&chain, ADA, &deleting(&chain, "general", "hi-1")).unwrap();
+    answer_all(&chain, sent, &Ok(Vec::new()));
+    assert_eq!(untaken(&chain), []);
+}
+
+#[test]
+fn a_room_whose_link_closed_is_written_in_as_any_and_each_write_says_it_was_not_sent() {
+    let chain = chain();
+    let dm = "dm-1-18@1";
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &foreign_dm(CHIEF))
+        .unwrap();
+    write(&chain, ADA, &post(dm, "d1", "between us", None)).unwrap();
+    write(&chain, ADA, &post("general", "g1", "hi", None)).unwrap();
+    let sent = outbound(&chain).len();
+    let close = role::Op::Close { link: LINK };
+    let validators = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain
+        .submit(validators, crosspond::PROGRAM, &close)
+        .unwrap();
+    write(&chain, ADA, &deleting(&chain, dm, "d1")).unwrap();
+    write(&chain, ADA, &post("general", "g2", "still here", None)).unwrap();
+    write(&chain, BO, &reacting(&chain, "g1", true)).unwrap();
+    let join = Op::Join {
+        channel_id: "general".into(),
+        joined: true,
+    };
+    chain.submit(signed(BO), crate::PROGRAM, &join).unwrap();
+    assert!(outbound(&chain).len() <= sent, "nothing is sent any more");
+    let told = deliveries(&chain, &["g1", "g2"]);
+    for ((_, delivery), why) in told.into_iter().zip(["closed before", "is closed"]) {
+        let crate::PeerDelivery::Refused(refusal) = delivery else {
+            panic!("a write over a closed link says it was not sent: {delivery:?}");
+        };
+        assert!(refusal.sentence.contains(why), "{refusal}");
+    }
+    let kept: Vec<SentWrite> = (untaken(&chain).into_iter())
+        .map(|(write, _)| write)
+        .collect();
+    assert!(kept.contains(&SentWrite::Seat { account: 2 }), "{kept:?}");
 }
 
 #[test]

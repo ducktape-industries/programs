@@ -18,3 +18,6 @@ contract grows is a new format, appended: `002` is `001` with `Op::Written`. A r
 it in `001`, which carries every op that crosses a link, since `Written` never does. `003` is
 `002` with `Op::Learn`, `Op::Recorded` and `Op::Unrecorded` and the `Records` and `Unrecorded`
 letters, so a link whose ends both know only `002` or older asks for no records and lands none.
+`004` is `003` with `Op::Stands`, `Op::Closed` and the ops a network lands only for itself (`Stand`,
+`Stuck`, `End`, `Told`, `Later`, `Settle`, `Watch`): a link whose ends both know only `003` or older
+is told neither row, and its other end keeps the relays and the open link it has.

@@ -211,6 +211,20 @@ pub fn describe(op: &Op) -> Description {
                 fields: Vec::new(),
             };
         }
+        Op::WriteDelivered {
+            channel_id,
+            write,
+            delivery,
+        } => {
+            let became = match &delivery.result {
+                Ok(_) => "taken",
+                Err(_) => "not taken",
+            };
+            let mut fields = vec![field("by the peer", Value::text(became))];
+            let message = write.message_id();
+            fields.extend(message.map(|id| field("message", Value::text(id))));
+            ("Tell what became of a write sent on", channel_id, fields)
+        }
         Op::Fetched { request, .. } => {
             return Description {
                 title: "Hear what became of a chunk fetched for a write from afar".into(),

@@ -29,30 +29,33 @@ impl Program for Permissions {
     type Reply = halo::Reply;
 
     fn query(ctx: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        if let halo::Query::SlotOf { program, node } = query {
-            assert_eq!(program, PROGRAM);
-            let granted = grants(PERMITTED.get(ctx)?.unwrap_or_default());
-            let slot = (node == RELAY).then_some(halo::Placement {
-                id: 1,
-                node,
-                program,
-                code: abi::BlobId::Sha256([3; 32]),
-                grants: granted.grants,
-                folder: None,
-                by: SIGNER,
-                since: 1,
-            });
-            return Ok(halo::Reply::SlotOf(slot));
-        }
-        assert_eq!(
-            query,
-            halo::Query::Grants {
-                program: PROGRAM.into()
+        let granted = grants(PERMITTED.get(ctx)?.unwrap_or_default());
+        let slot = halo::Placement {
+            id: 1,
+            node: RELAY.to_vec(),
+            program: PROGRAM.into(),
+            code: abi::BlobId::Sha256([3; 32]),
+            grants: granted.grants.clone(),
+            folder: None,
+            by: SIGNER,
+            since: 1,
+        };
+        match query {
+            halo::Query::SlotOf { program, node } if program == PROGRAM => {
+                Ok(halo::Reply::SlotOf((node == RELAY).then_some(slot)))
             }
-        );
-        Ok(halo::Reply::Grants(Some(grants(
-            PERMITTED.get(ctx)?.unwrap_or_default(),
-        ))))
+            halo::Query::SlotsOf { program, .. } if program == PROGRAM => {
+                Ok(halo::Reply::SlotsOf {
+                    height: ctx.env().height,
+                    placements: vec![slot],
+                    next: None,
+                })
+            }
+            halo::Query::Grants { program } if program == PROGRAM => {
+                Ok(halo::Reply::Grants(Some(granted)))
+            }
+            other => panic!("crosspond asks halo no {other:?} here"),
+        }
     }
 }
 

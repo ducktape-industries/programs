@@ -1,6 +1,6 @@
 //! crosspond's placed code: on each head it writes each linked network's relay what that network
-//! lacks, as one-way letters it never waits on, keeps what its protocol roles speak and claims the
-//! blobs asked of links, and it takes the letters linked relays write to it.
+//! lacks, each link beside the others, as one-way letters it never waits on, keeps what its protocol
+//! roles speak and claims the blobs asked of links, and it takes the letters linked relays write it.
 mod carried;
 mod discovery;
 mod hosted;
@@ -16,7 +16,7 @@ pub mod versions {
     include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 }
 
-use abi::role::halo::{Arrived, Event, HOLD, Heads};
+use abi::role::halo::{Arrived, Event, Heads};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 pub const LANE: &str = "crosspond/relay";
@@ -57,13 +57,7 @@ impl Awaiting for CrosspondHalo {
                 discovery::requested(&ctx).await
             }
             Event::Cut { .. } => Ok(()),
-            Event::Head { .. } => {
-                ctx.call_raw(HOLD, Vec::new()).await?;
-                let spoke = carried::speak(&ctx).await;
-                let fetched = carried::carry(&ctx).await;
-                let relayed = relay::every_link(&ctx).await;
-                spoke.and(fetched).and(relayed)
-            }
+            Event::Head { .. } => relay::every_link(&ctx).await,
             Event::Lane {
                 lane,
                 arrived: came,

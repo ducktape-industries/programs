@@ -19,6 +19,37 @@
       }
     ],
     [
+      "Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "subject",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "taken",
+                "Result<Took, String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Arrival",
       {
         "struct": {
@@ -329,6 +360,11 @@
               2,
               "Refused",
               "Following__Refused"
+            ],
+            [
+              3,
+              "LinkClosed",
+              "Following__LinkClosed"
             ]
           ]
         }
@@ -344,6 +380,14 @@
     ],
     [
       "Following__Following",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Following__LinkClosed",
       {
         "struct": {
           "fields": "empty"
@@ -484,6 +528,16 @@
               11,
               "GoLatest",
               "Op__GoLatest"
+            ],
+            [
+              12,
+              "Settle",
+              "Op__Settle"
+            ],
+            [
+              13,
+              "Taken",
+              "Op__Taken"
             ]
           ]
         }
@@ -685,6 +739,21 @@
       }
     ],
     [
+      "Op__Settle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Source",
       {
         "struct": {
@@ -701,6 +770,33 @@
               [
                 "channel",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Taken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -874,6 +970,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Answered>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Answered>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1212,8 +1331,32 @@
               8,
               "Latest",
               "Query__Latest"
+            ],
+            [
+              9,
+              "Answers",
+              "Query__Answers"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Answers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1472,8 +1615,25 @@
               8,
               "Latest",
               "Reply__Latest"
+            ],
+            [
+              9,
+              "Answers",
+              "Reply__Answers"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Answers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Answered>"
+            ]
+          }
         }
       }
     ],
@@ -1582,6 +1742,26 @@
               "PageResponse<u64>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Result<Took, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Took"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
         }
       }
     ],
@@ -1702,6 +1882,16 @@
               9,
               "Review",
               "State__Review"
+            ],
+            [
+              10,
+              "Landed",
+              "State__Landed"
+            ],
+            [
+              11,
+              "NotLanded",
+              "State__NotLanded"
             ]
           ]
         }
@@ -1735,6 +1925,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Landed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__NotLanded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1898,6 +2111,10 @@
                 "Option<String>"
               ],
               [
+                "answers/",
+                "Answered"
+              ],
+              [
                 "follows/",
                 "Follow"
               ],
@@ -1931,6 +2148,81 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Took",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Announced",
+              "Took__Announced"
+            ],
+            [
+              1,
+              "AlreadyHave",
+              "Took__AlreadyHave"
+            ],
+            [
+              2,
+              "NotSource",
+              "Took__NotSource"
+            ],
+            [
+              3,
+              "NotRunning",
+              "Took__NotRunning"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Took__AlreadyHave",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Took__Announced",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Took__NotRunning",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Took__NotSource",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<Answered>",
+      {
+        "sequence": {
+          "elements": "Answered",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

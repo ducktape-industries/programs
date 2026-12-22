@@ -9,7 +9,6 @@ fn votes() -> [Op; 6] {
             kind: CertificateKind::Ed25519SimplexFinalize,
             validators: seat_keys(&[5, 6, 7, 8]),
         },
-        Op::Close { link: LINK },
         Op::Port {
             role: PORT.into(),
             from: vec![LINK],
@@ -25,6 +24,7 @@ fn votes() -> [Op; 6] {
             link: LINK,
             period: Some(1_000),
         },
+        Op::Close { link: LINK },
     ]
 }
 
@@ -91,9 +91,9 @@ fn the_holder_the_vote_names_opens_repins_closes_and_sets_ports_until_the_vote_t
     };
     assert_eq!(code_of(submit(&chain, USER, &back)), code::UNAUTHORIZED);
     vote(&chain, &back).unwrap();
-    let [.., port] = votes();
-    assert_eq!(code_of(submit(&chain, USER, &port)), code::UNAUTHORIZED);
-    vote(&chain, &port).unwrap();
+    let [.., close] = votes();
+    assert_eq!(code_of(submit(&chain, USER, &close)), code::UNAUTHORIZED);
+    vote(&chain, &close).unwrap();
 }
 
 #[test]

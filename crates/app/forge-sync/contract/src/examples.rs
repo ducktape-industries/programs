@@ -43,6 +43,10 @@ pub(crate) fn compare() -> Op {
     }
 }
 
+pub(crate) fn closed() -> Op {
+    Op::Closed { link: 1 }
+}
+
 pub(crate) fn begin() -> Op {
     Op::Begin { n: 1 }
 }

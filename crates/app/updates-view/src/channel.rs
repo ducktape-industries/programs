@@ -38,6 +38,7 @@ pub enum Stands {
     Setting,
     Lands(u64),
     Refused(String),
+    NotLanded(String),
     ReadyToSet,
     Review(String),
 }
@@ -118,9 +119,10 @@ fn stands(state: &release_contract::State) -> Option<Stands> {
         State::Held => Stands::Setting,
         State::Scheduled { at } => Stands::Lands(*at),
         State::SetRefused { why } => Stands::Refused(why.clone()),
+        State::NotLanded { why } => Stands::NotLanded(why.clone()),
         State::ReadyToSet => Stands::ReadyToSet,
         State::Review { why, .. } => Stands::Review(why.clone()),
-        State::Superseded => return None,
+        State::Landed | State::Superseded => return None,
     })
 }
 

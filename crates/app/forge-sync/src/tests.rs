@@ -323,6 +323,7 @@ struct Sent {
     crosspond: Vec<(u64, crosspond_contract::Op)>,
     forge: Vec<(u64, forge_contract::Op)>,
     booked: usize,
+    watched: Vec<crate::LinkId>,
 }
 
 fn sent(host: &MockHost) -> Sent {
@@ -330,11 +331,19 @@ fn sent(host: &MockHost) -> Sent {
         crosspond: Vec::new(),
         forge: Vec::new(),
         booked: 0,
+        watched: Vec::new(),
     };
     for (seq, emitted) in (0..).zip(host.take_emitted()) {
         let payload = &emitted.message.payload;
         match emitted.message.target.as_str() {
-            CROSSPOND => sent.crosspond.push((seq, decoded(payload).unwrap())),
+            CROSSPOND => match decoded(payload).unwrap() {
+                crosspond_contract::Op::Watch { link, port, told } => {
+                    assert_eq!(port, forge_sync_protocol::ForgeSync::ROLE);
+                    assert_eq!(decoded::<Op>(&told).unwrap(), Op::Closed { link });
+                    sent.watched.push(link);
+                }
+                op => sent.crosspond.push((seq, op)),
+            },
             FORGE => sent.forge.push((seq, decoded(payload).unwrap())),
             _ => sent.booked += 1,
         }
@@ -953,6 +962,28 @@ fn an_ended_mirror_leaves_an_archived_repository_a_later_one_of_its_name_takes_u
     sent(&host);
     answer(&host, 4, is(HashKind::Sha1));
     assert!(archives(&sent(&host), false));
+}
+
+#[test]
+fn a_closed_link_fails_the_mirror_that_waits_on_its_pack_and_lets_go_the_packs_it_asked() {
+    let (host, world) = host();
+    reading(&host);
+    answer(&host, 2, main_moved());
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    assert_eq!(sent(&host).watched, [LINK]);
+    answer(&host, 3, Answer::Packing { n: 9 });
+    let n = ask_pack(&host, REPO, 5).unwrap();
+    assert_eq!(sent(&host).watched, [LINK]);
+    build(&host, n, &[FIRST]);
+    let closed = || Op::Closed { link: LINK };
+    let early = run(&host, from_crosspond(), closed()).unwrap_err();
+    assert_eq!(early.code, code::WRONG_STATE);
+    world.borrow_mut().closed = true;
+    run(&host, from_crosspond(), closed()).unwrap();
+    failed_for(&host, "link 3 closed before the other network's pack came");
+    assert_eq!(pack_row(&host, n), None);
+    assert!(host.borrow().lines.is_empty(), "no part stays held");
+    run(&host, signed(STRANGER), closed()).unwrap();
 }
 
 #[test]

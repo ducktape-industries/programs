@@ -427,7 +427,7 @@ pub(crate) fn page(
                     .child(design::status("crosspond-refused", "", Tone::Danger, theme))
                     .child(
                         design::row_words(crate::ui::title(
-                            format!("Last relay refused: {refused}"),
+                            format!("Letters do not get through: {refused}"),
                             ladder,
                             theme,
                         ))

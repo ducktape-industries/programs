@@ -8,7 +8,9 @@ use crosspond_contract::LinkId;
 use forge_sync_protocol::{Code, ForgeSync, PAGE, Ref, RefsPage, RepoIs, asks_whole_packs};
 use protocol::Peer;
 
-use super::{exhausted, notice, port, refs_after, repo_of, role, tried_at_crosspond, untold};
+use super::{
+    exhausted, notice, port, refs_after, repo_of, role, tried_at_crosspond, untold, watched,
+};
 use crate::state::{LIVE, NEXT_PACK, OFFERED, OPEN, PACKS};
 use crate::{Pack, Packing};
 
@@ -99,6 +101,7 @@ pub(crate) fn pack(
         state: Packing::Open,
     };
     PACKS.put(ctx, &n, &row);
+    watched(ctx, peer.link)?;
     Ok(n)
 }
 
@@ -234,6 +237,10 @@ pub(crate) fn unbuilt(ctx: &ExecCtx, n: u64, why: String) -> Result<(), Error> {
     let told = forge_sync_protocol::Op::Unpackable { ask: row.ask, why };
     notice(ctx, row.link, &told)?;
     dropped(ctx, &row)
+}
+
+pub(super) fn unasked(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
+    dropped(ctx, &pack_of(ctx, n)?)
 }
 
 fn dropped(ctx: &ExecCtx, row: &Pack) -> Result<(), Error> {

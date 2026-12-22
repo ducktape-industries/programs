@@ -8,6 +8,7 @@ use std::task::{Context, Poll, Waker};
 
 use abi::prove::{Change, Changes};
 use abi::role::halo::KeptPeer;
+use crosspond::placed::Answered;
 use program::Error;
 
 use crate::letters::{behind, still};
@@ -17,6 +18,7 @@ use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
 mod discovery;
 mod fetched;
+mod linked;
 
 const HOME: LinkId = 1;
 const FAR: LinkId = 5;
@@ -245,21 +247,42 @@ fn a_relay_lands_only_its_own_links_headers_deliveries_and_acks() {
 }
 
 #[test]
-fn the_reads_and_meeting_a_letter_carries_are_landed_at_its_own_link_alone() {
-    use crate::letters::riding;
-    use crosspond_contract::{Coordinators, READS_CARDS};
-    let ridden = |value: Vec<u8>| riding(FAR, 9, None, &value, proof(1)).unwrap();
-    let reads = ridden(abi::encode(&READS_CARDS));
-    let meets = ridden(abi::encode(&Coordinators::default()));
-    assert!(matches!(
-        reads,
-        Op::PeerReads {
-            level: READS_CARDS,
-            ..
-        }
-    ));
-    assert!(matches!(meets, Op::Meets { .. }));
+fn the_reads_and_meeting_an_older_relays_letter_carries_are_landed_at_its_own_link_alone() {
+    let reads = Op::PeerReads {
+        link: FAR,
+        height: 9,
+        header: None,
+        level: crosspond_contract::READS_CARDS,
+        proof: proof(1),
+    };
+    let meets = Op::Meets {
+        link: FAR,
+        height: 9,
+        header: None,
+        meeting: crosspond_contract::Coordinators::default(),
+        proof: proof(1),
+    };
     for op in [reads, meets] {
+        assert!(landable(&op, FAR));
+        assert!(!landable(&op, HOME));
+    }
+}
+
+#[test]
+fn a_letter_tells_what_a_network_stands_as_and_that_it_closed_at_its_own_link_alone() {
+    let stands = Op::Stands {
+        link: FAR,
+        height: 9,
+        header: None,
+        rows: Vec::new(),
+    };
+    let closed = Op::Closed {
+        link: FAR,
+        height: 9,
+        header: None,
+        proof: proof(1),
+    };
+    for op in [stands, closed] {
         assert!(landable(&op, FAR));
         assert!(!landable(&op, HOME));
     }
@@ -463,21 +486,6 @@ fn a_placed_relay_asks_a_programs_answer_through_the_query_host_call_not_a_row_r
 }
 
 #[test]
-fn a_head_run_holds_the_placements_heads_before_it_asks_anything_else() {
-    let host = program::MockHost::placed();
-    let exec = host.exec(program::MockHost::env("crosspond"));
-    let head = abi::role::halo::Event::Head {
-        since: 9,
-        height: 10,
-    };
-    let step = program::awaiting::start::<crate::CrosspondHalo>(exec, &abi::encode(&head));
-    assert!(matches!(step, program::awaiting::Step::Parked(_)));
-    let calls = host.take_calls();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].target, abi::role::halo::HOLD);
-}
-
-#[test]
 fn a_cut_follow_ends_well_and_a_refused_one_is_answered_as_the_change_it_was_handed() {
     let id = 0;
     let began = |event: abi::role::halo::Event| {
@@ -593,8 +601,20 @@ fn a_letter_carries_this_ends_standing_until_the_other_end_proved_it_holds_the_n
 
 #[test]
 fn acks_go_only_for_what_the_other_end_still_owes() {
-    let theirs = taken(1, 4, 2, None);
-    assert_eq!(still(vec![2, 3, 4, 6], &theirs), vec![4, 6]);
+    let settled = |seqs: &[(u64, u64)]| -> Vec<Answered> {
+        let ack = |(seq, at): &(u64, u64)| Answered {
+            seq: *seq,
+            at: Some(*at),
+        };
+        seqs.iter().map(ack).collect()
+    };
+    let theirs = taken(1, 4, 2, Some(20));
+    let lacks_the_lowest = settled(&[(2, 9), (3, 9), (4, 9), (6, 9)]);
+    assert_eq!(still(&lacks_the_lowest, &theirs), [4, 6]);
+    let behind_one_that_waits = settled(&[(5, 19), (6, 20), (7, 21)]);
+    assert_eq!(still(&behind_one_that_waits, &theirs), [7]);
+    let of_no_known_height = [Answered { seq: 5, at: None }];
+    assert_eq!(still(&of_no_known_height, &theirs), [5]);
 }
 
 #[test]
@@ -648,7 +668,13 @@ impl program::Program for Takes {
 
 impl program::Awaiting for Takes {
     async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
-        crate::letters::taking(&ctx, 7, &[], FAR, false, crate::versions::VERSIONS[0]).await
+        let message = crate::letters::Message {
+            stream: crate::wire::Stream::new(7),
+            link: FAR,
+            collects: false,
+            version: crate::versions::VERSIONS[0],
+        };
+        crate::letters::taking(&ctx, message, &[]).await
     }
 }
 

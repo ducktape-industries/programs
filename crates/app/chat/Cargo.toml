@@ -46,6 +46,9 @@ awaits = { path = "../../system/awaits" }
 # the role the tests seat attribution at, so conversations reports there
 notifications-contract = { path = "../attribution/contract" }
 crosspond = { path = "../../system/crosspond", features = ["light"] }
+# another network's log, for the packets a linked room's peer proves
+crosspond-rig = { path = "../../lib/crosspond-rig" }
+keyscheme = { workspace = true }
 scheduler = { path = "../../system/scheduler" }
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 store = { path = "../../sdk/store" }

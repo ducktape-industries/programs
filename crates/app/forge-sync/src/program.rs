@@ -96,6 +96,7 @@ impl Program for ForgeSync {
             Op::Part { n, part } => rules::part(ctx, n, part),
             Op::Built { n } => rules::built(ctx, n),
             Op::Unpackable { n, why } => rules::unbuilt(ctx, n, why),
+            Op::Closed { link } => rules::closed(ctx, link),
             Op::Answered {
                 local,
                 ask,

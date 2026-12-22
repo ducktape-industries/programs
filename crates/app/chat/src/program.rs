@@ -9,6 +9,7 @@ use ::program::{
 use messaging_protocol::Messaging;
 use protocol::{Envelope, Protocol};
 
+use crate::delivery::Sent;
 use crate::ops::{
     create_channel, open_dm, open_foreign_dm, remove_meta, rename, set_archived, set_membership,
     set_meta,
@@ -96,13 +97,21 @@ impl Program for Chat {
                 channel_id,
                 message_id,
                 delivery,
-            } => crate::linked::delivered(ctx, channel_id, message_id, delivery),
+            } => crate::delivery::delivered(ctx, channel_id, Sent::Post(message_id), delivery),
             Op::SeatsDelivered {
                 channel_id,
                 account,
                 after,
                 delivery,
-            } => crate::linked::seats_delivered(ctx, &channel_id, account, after, delivery),
+            } => {
+                let page = Sent::SeatsPage { account, after };
+                crate::delivery::delivered(ctx, channel_id, page, delivery)
+            }
+            Op::WriteDelivered {
+                channel_id,
+                write,
+                delivery,
+            } => crate::delivery::delivered(ctx, channel_id, Sent::Write(write), delivery),
             Op::Pond { greeting, link } => crate::linked::pond(ctx, &sender, greeting, link),
             Op::Join { channel_id, joined } => {
                 crate::ops::join(ctx, sender.clone(), &channel_id, joined)
@@ -246,15 +255,19 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             message_ids,
         } => {
             reader.room(ctx, &channel_id)?;
-            Reply::Deliveries(crate::linked::deliveries(ctx, &channel_id, message_ids)?)
+            Reply::Deliveries(crate::delivery::deliveries(ctx, &channel_id, message_ids)?)
         }
         Query::DeliveredOver {
             channel_id,
             message_ids,
         } => {
             reader.room(ctx, &channel_id)?;
-            let over = crate::linked::delivered_over(ctx, &channel_id, message_ids)?;
+            let over = crate::delivery::delivered_over(ctx, &channel_id, message_ids)?;
             Reply::DeliveredOver(over)
+        }
+        Query::Untaken { channel_id, page } => {
+            reader.room(ctx, &channel_id)?;
+            Reply::Untaken(crate::delivery::untaken(ctx, &channel_id, &page)?)
         }
         Query::MemberCounts { channel_ids } => {
             let mut counts = Vec::new();

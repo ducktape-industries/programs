@@ -1,8 +1,10 @@
 //! What both sides of a mirror ask of the other programs by role: forge's repositories and refs,
 //! crosspond's links and sends, and forge-sync's own account.
+mod closed;
 mod mirror;
 mod pack;
 
+pub(crate) use closed::closed;
 pub(crate) use mirror::{
     answered, carried, compare, end, mirror, mirrors, parts, replied, repoint, sync, unpackable,
 };
@@ -65,6 +67,27 @@ fn notice(ctx: &ExecCtx, link: LinkId, op: &forge_sync_protocol::Op) -> Result<(
     }
     let account = own_account(ctx)?;
     forge_sync_protocol::send(ctx, link, op, account, None).map(drop)
+}
+
+fn book(ctx: &ExecCtx, op: &crate::Op) -> Result<(), Error> {
+    let scheduler = role(ctx, abi::role::SCHEDULER)?;
+    let booked = scheduler_contract::Op::Schedule {
+        height: ctx.env().height + 1,
+        target: ctx.env().program.clone(),
+        payload: abi::encode(op),
+    };
+    ctx.emit(scheduler, &booked, Wanted::None);
+    Ok(())
+}
+
+fn watched(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    let watch = crosspond_contract::Op::Watch {
+        link,
+        port: port(),
+        told: abi::encode(&crate::Op::Closed { link }),
+    };
+    ctx.emit(role(ctx, abi::role::CROSSPOND)?, &watch, Wanted::None);
+    Ok(())
 }
 
 fn tried_at_crosspond(ctx: &ExecCtx, op: &crosspond_contract::Op) -> Result<(), Error> {

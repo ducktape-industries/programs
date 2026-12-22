@@ -53,6 +53,7 @@ fn arrival_state(stands: &channel::Stands) -> (&'static str, Tone) {
         Stands::Failed(_) => ("Update failed", Tone::Danger),
         Stands::Fetching | Stands::Setting | Stands::Lands(_) => ("Updating", Tone::Warning),
         Stands::Refused(_) => ("Update refused", Tone::Danger),
+        Stands::NotLanded(_) => ("Update did not land", Tone::Danger),
         Stands::ReadyToSet => ("Update ready", Tone::Warning),
         Stands::Review(_) => ("In review", Tone::Warning),
     }
@@ -67,6 +68,7 @@ fn arrival_words(stands: &channel::Stands) -> String {
         Stands::Setting => "its Set is being scheduled".to_owned(),
         Stands::Lands(at) => format!("lands at block {}", design::grouped(*at)),
         Stands::Refused(why) => format!("programs refused its Set: {why}"),
+        Stands::NotLanded(why) => format!("its Set did not land: {why}"),
         Stands::ReadyToSet => "fetched; whoever holds its name sets it".to_owned(),
         Stands::Review(why) => format!("held for an agent's review, not applied: {why}"),
     }

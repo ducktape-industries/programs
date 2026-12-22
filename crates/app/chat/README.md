@@ -226,10 +226,20 @@ peer's reason. `Query::Deliveries { channel_id, message_ids }` answers each one'
 never sent to a peer is left out. Beside the result chat keeps the link crosspond says the packet
 went over (`Delivery.to`), since a channel linked again no longer names where an older post went:
 `Query::DeliveredOver { channel_id, message_ids }` answers it, leaving out a post still owed or
-told of before chat kept links, and the link's name is crosspond's `Link`. A write whose packet
-crosspond refuses
-(a closed link, a packet past its `max_packet`) is refused with it, so a message stands here only
-when its packet is committed. A notice is sent with no `concerns`, which name accounts of this
+told of before chat kept links, and the link's name is crosspond's `Link`.
+
+Every other write is told back too: an edit, a delete, a reaction and a change of one seat start
+`Op::WriteDelivered { channel_id, write, delivery }`, `write` a `SentWrite` naming which it was.
+One the peer refused is kept, with the link and the reason, until the peer takes a later one of
+the same kind on the same message (or its delete): `Query::Untaken { channel_id, page }` lists
+them, and `Deliveries` answers `Refused`, naming the write, for a message the peer took and whose
+later write it did not. The `delivery` module owns what became of each write.
+
+Once a link closed, its rooms are written in as any room of this network: the write stands, no
+packet is sent, and it is kept as not taken with the link's close as the reason, through the same
+place as a peer's refusal. So a direct room with a user there, which no one can unlink, still
+takes its people's deletes. A write whose packet crosspond refuses for another reason (one past
+its `max_packet`, a link not confirmed yet) is refused with it. A notice is sent with no `concerns`, which name accounts of this
 network. What a user of another network writes here is never sent on.
 
 `FromPeer { channel_id, write }` runs the peer's write here as its author, a user of the peer's
@@ -251,8 +261,8 @@ the start of `Op::SeatsDelivered { channel_id, account, after, delivery }` with 
 last account. The peer seats each account of `seated` its identity issued (from the card that rode
 beside the packet) and passes over any other, and unseats each of `risen` it issued. Once the ack
 lands, `SeatsDelivered`, which chat takes only from crosspond, sends the page after `after`: the
-cursor follows what was sent, not what the peer seated. A page the peer refused, or no seat left
-after the last page, ends the run. A page marked `first` also starts this side's own pages
+cursor follows what was sent, not what the peer seated. A page the peer refused, kept in `Untaken`
+as `Seats` until it takes one, or no seat left after the last page, ends the run. A page marked `first` also starts this side's own pages
 over, sent as the channel's owner and unmarked, so the side that linked second wakes the side that
 linked first, whose first page arrived before the peer was linked and was refused.
 
@@ -303,9 +313,13 @@ here, a folder named by the file's identity there (its link, path and snapshot) 
 two files of one name never share a path; it keeps, per link, which file there is which file here,
 and the write lands with each attachment naming this network's path and snapshot, then the next
 write in its line goes on. A file whose fetch failed, or whose commit was refused, stays named as
-its sender named it, so a reader shows it missing. A fetch crosspond never ends holds only its own
-write and the writes naming that message. A waiting write that conversations refuses is dropped
-and its line goes on.
+its sender named it, so a reader shows it missing. A fetch holds only its own write and the writes
+naming that message, and ends at the latest as its link closes.
+
+The packet a waiting write came in is not answered while the write waits: chat says so with
+crosspond's `Later` as it puts the write in its line, and sends `Settle` once conversations took
+the write or refused it. So the sender's network counts the write owed (`Owed` there) until it
+stands here, and hears the refusal when it does not. The line goes on either way.
 
 `Op::FromPeer` keeps tag 34 and the `PeerWrite` shapes, so a peer still writing `FromPeer` is read
 as before; a variant one side lacks, such as a `Mark` or `Block` appended on one network only,

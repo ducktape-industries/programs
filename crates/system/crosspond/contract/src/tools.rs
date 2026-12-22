@@ -4,7 +4,8 @@ use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
-    Acked, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query, Relay, StateProof,
+    Acked, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query, READS_CARDS, Relay,
+    StandingRow, StateProof, Way,
 };
 
 pub struct Ops;
@@ -210,7 +211,7 @@ impl Described for Ops {
             ),
             op(
                 "Halos",
-                "Name this network's own halos, the ones running its crosspond placement, each by its node key and the halo address it is reached at (empty for one reached only by a punch): a network that joins another proves this row there, and that network's relay reaches it at them. Sorted, once each by key. The validators' vote, or the holder it named.",
+                "Name the halos that may speak for this network on its links, each by its node key and the halo address it is reached at (empty for one reached only by a punch). A named halo speaks while halo's placements say it runs crosspond, and stops when it does not; Hosts lists both facts. Running crosspond is not enough to be one: a halo that speaks can end this network's fetches and stop a link's letters. Linked networks learn the ones that speak and reach this network there. Sorted, once each by key. The validators' vote, or the holder it named.",
                 Op::Halos {
                     halos: vec![Relay {
                         key: vec![3; 32],
@@ -544,6 +545,78 @@ impl Described for Ops {
                     version: [3; 32],
                 },
             ),
+            op(
+                "Stands",
+                "Keep what the other end of a link proves it told every link: how it reads packets (Reads), where its nodes meet (Meeting) and which halos relay for it (Halos, which then are the link's relays), each a row under its crosspond root at height. The other network's relay lands it once per change. Anyone: the proofs decide; an older row than the one kept changes nothing.",
+                Op::Stands {
+                    link: LINK,
+                    height: 96,
+                    header: None,
+                    rows: vec![StandingRow::Reads {
+                        level: READS_CARDS,
+                        proof: proof(),
+                    }],
+                },
+            ),
+            op(
+                "Stand",
+                "Write this network's standing row of a link again when what every link is told changed since, so the next letter carries it. Anyone: it says only what crosspond already holds, and writes nothing when nothing changed.",
+                Op::Stand { link: LINK },
+            ),
+            op(
+                "Stuck",
+                "Say why a link's letters do not get through, as Link then answers in refused: way is Writing for those this network writes and Reading for those it reads, and why the reason, or null once one got through. Only a halo this network names in Halos.",
+                Op::Stuck {
+                    link: LINK,
+                    way: Way::Writing,
+                    why: Some("no relay of the linked network answers: wss://halo.example".into()),
+                },
+            ),
+            op(
+                "Closed",
+                "Close this end of a link the other end closed: proof holds the other network's closed row of the link under its crosspond root at height. Ends all the link holds here, as Close does. Anyone: the proof decides.",
+                Op::Closed {
+                    link: LINK,
+                    height: 96,
+                    header: None,
+                    proof: proof(),
+                },
+            ),
+            op(
+                "End",
+                "End the next page of what a closed link still holds: packets owed, blobs asked for, offers, waiting cards and waits, each sender told. crosspond books it itself block by block after a Close until nothing is left. Anyone; the link must be closed.",
+                Op::End { link: LINK },
+            ),
+            op(
+                "Told",
+                "Keep that a link's other end was told the newest letter format this network's relay knows, so it is told once. Only a halo this network names in Halos.",
+                Op::Told {
+                    link: LINK,
+                    newest: [7; 32],
+                },
+            ),
+            op(
+                "Later",
+                "Say, while a packet runs in this program, that its outcome comes after the run: message is the message number of the run's own cause, the message crosspond handed the packet over in. The packet then settles, and the other network hears what became of it, only with the Settle that names the same number, however many blocks later; the packets after it go on. A run that fails settles with its refusal as any does. Only the program filling the packet's port, in that run.",
+                Op::Later { message: 41 },
+            ),
+            op(
+                "Settle",
+                "End the wait a Later opened: result is the packet's outcome, Ok with the answer in the port's own wire or the refusal, which the other network hears as if the run had just ended with it. Once the link is closed no one hears it and the wait only ends. Only the program filling the packet's port; not_found for a message no packet waits under.",
+                Op::Settle {
+                    message: 41,
+                    result: Ok(Vec::new()),
+                },
+            ),
+            op(
+                "Watch",
+                "Be told when a link closes, for work that waits on the other network with no packet or request outstanding here (those are told of their own ends): told, an op of the program filling port, is sent to it once, as the close ends the link's work, and a refusal of it holds nothing up. One watch a link and port; a newer one takes its place. Only the program filling port, a protocol role; the link must be open.",
+                Op::Watch {
+                    link: LINK,
+                    port: "crosspond/release".into(),
+                    told: vec![1, 0],
+                },
+            ),
         ]
     }
 }
@@ -627,8 +700,16 @@ impl Described for Queries {
             ),
             query(
                 "Halos",
-                "This network's own halos, as Halos named them; empty for none.",
+                "The halos the holder named to speak for this network on its links, as Halos named them; empty for none. Hosts says which of them run crosspond.",
                 Query::Halos,
+            ),
+            query(
+                "Hosts",
+                "Each halo that Halos names or that runs crosspond, by node key after `after`, at most `limit` (64 if omitted or larger): it speaks for this network on its links while both named and runs are true. named alone is one that lost its placement, which halo's PlaceOn gives back, or whose slot sits idle until its computer offers the grant it lacks; runs alone is one the holder has not named, which Halos does. next names the key to go on after, and a page can hold fewer than limit, or none, while it does.",
+                Query::Hosts {
+                    after: None,
+                    limit: Some(8),
+                },
             ),
             query(
                 "Low",

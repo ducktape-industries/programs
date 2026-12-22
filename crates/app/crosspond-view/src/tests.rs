@@ -89,7 +89,7 @@ fn it_shows_a_stuck_link_its_queue_and_a_packet_opened_beside_it() {
     assert!(has(&cx, "sealpond"));
     assert!(has(
         &cx,
-        "Last relay refused: no member node serves crosspond"
+        "Letters do not get through: no member node serves crosspond"
     ));
     assert!(has(&cx, "12,026"));
     assert!(has(

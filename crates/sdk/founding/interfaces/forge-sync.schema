@@ -315,6 +315,11 @@
               12,
               "Built",
               "Op__Built"
+            ],
+            [
+              13,
+              "Closed",
+              "Op__Closed"
             ]
           ]
         }
@@ -386,6 +391,21 @@
               [
                 "carried",
                 "Carried"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Closed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
               ]
             ]
           }

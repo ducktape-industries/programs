@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
 
 use crate::state::{
-    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, LINKED, LINKS,
-    LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RECORDING,
-    RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, WAITING,
+    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HEARD, HEARING, HOLDER, HOME, LINKED, LINKS, LOWS,
+    LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RECORDING, RECORDS,
+    RELAYS, SINCE, SPOKEN, STATUSES, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, WAITING,
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Door, Genesis, Hears, Holder, HomeCard, Link, LinkId,
@@ -279,6 +279,22 @@ pub(crate) fn link_row(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Err
     Ok(LINKS.get(ctx, &link)?.map(link_of))
 }
 
+pub(crate) fn link_told(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Error> {
+    let Some(mut row) = link_row(ctx, link)? else {
+        return Ok(None);
+    };
+    if row.closed {
+        return Ok(Some(row));
+    }
+    if let Some(silent) = crate::hosts::silent(ctx)? {
+        row.refused = Some(match row.refused {
+            Some(refused) => format!("{silent}; {refused}"),
+            None => silent,
+        });
+    }
+    Ok(Some(row))
+}
+
 pub(crate) fn trust_period(ctx: &QueryCtx, link: LinkId) -> Result<Option<TrustPeriod>, Error> {
     if LINKS.get(ctx, &link)?.is_none() {
         return Ok(None);
@@ -414,10 +430,6 @@ pub(crate) fn relays(
 pub(crate) fn low(ctx: &QueryCtx, to: LinkId) -> Result<Option<u64>, Error> {
     let newest = LOWS.scan(ctx, LOWS.prefix_of(&to).reverse().limit(1))?;
     Ok(newest.first().map(|(_, n)| *n))
-}
-
-pub(crate) fn halos(ctx: &QueryCtx) -> Result<Vec<Relay>, Error> {
-    Ok(HALOS.get(ctx)?.unwrap_or_default())
 }
 
 pub(crate) fn door(ctx: &QueryCtx) -> Result<Option<Door>, Error> {

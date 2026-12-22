@@ -136,20 +136,10 @@ fn answering(ctx: &QueryCtx, attempt: Attempt) -> Result<Introduction, Error> {
     if intro.discovery != Discovery::Requested(attempt) {
         return Err(wrong_state("no relay proof requested for this attempt"));
     }
-    let env = ctx.env();
-    let node = env.signer()?;
-    let program = env.program.clone();
-    let ask = halo::Query::SlotOf { program, node };
-    let answer: halo::Reply = ctx.query(env.role(abi::role::HALO)?, &ask)?;
-    match answer {
-        halo::Reply::SlotOf(Some(_)) => Ok(intro),
-        halo::Reply::SlotOf(None) => Err(unauthorized(
+    match crate::hosts::runs(ctx, &ctx.env().signer()?)? {
+        true => Ok(intro),
+        false => Err(unauthorized(
             "only a node running this relay can answer its request",
-        )),
-        other => Err(::program::unexpected_reply(
-            abi::role::HALO,
-            "SlotOf",
-            &other,
         )),
     }
 }

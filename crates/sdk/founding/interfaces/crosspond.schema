@@ -801,6 +801,29 @@
       }
     ],
     [
+      "Host",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "named",
+                "bool"
+              ],
+              [
+                "runs",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -1190,6 +1213,51 @@
               47,
               "Unrecorded",
               "Op__Unrecorded"
+            ],
+            [
+              48,
+              "Stands",
+              "Op__Stands"
+            ],
+            [
+              49,
+              "Stand",
+              "Op__Stand"
+            ],
+            [
+              50,
+              "Stuck",
+              "Op__Stuck"
+            ],
+            [
+              51,
+              "Closed",
+              "Op__Closed"
+            ],
+            [
+              52,
+              "End",
+              "Op__End"
+            ],
+            [
+              53,
+              "Told",
+              "Op__Told"
+            ],
+            [
+              54,
+              "Later",
+              "Op__Later"
+            ],
+            [
+              55,
+              "Settle",
+              "Op__Settle"
+            ],
+            [
+              56,
+              "Watch",
+              "Op__Watch"
             ]
           ]
         }
@@ -1253,6 +1321,33 @@
               [
                 "link",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Closed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "proof",
+                "StateProof"
               ]
             ]
           }
@@ -1444,6 +1539,21 @@
       }
     ],
     [
+      "Op__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Failed",
       {
         "struct": {
@@ -1621,6 +1731,21 @@
               [
                 "halos_proof",
                 "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Later",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message",
+                "u64"
               ]
             ]
           }
@@ -2148,6 +2273,25 @@
       }
     ],
     [
+      "Op__Settle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message",
+                "u64"
+              ],
+              [
+                "result",
+                "Result<Vec<u8>, Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Spoken",
       {
         "struct": {
@@ -2156,6 +2300,90 @@
               [
                 "role",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "rows",
+                "Vec<StandingRow>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stuck",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "way",
+                "Way"
+              ],
+              [
+                "why",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "newest",
+                "[u8; 32]"
               ]
             ]
           }
@@ -2194,6 +2422,29 @@
               [
                 "role",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Watch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "told",
+                "Vec<u8>"
               ]
             ]
           }
@@ -3006,6 +3257,11 @@
               36,
               "Record",
               "Query__Record"
+            ],
+            [
+              37,
+              "Hosts",
+              "Query__Hosts"
             ]
           ]
         }
@@ -3166,6 +3422,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Hosts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3748,6 +4023,11 @@
               35,
               "Record",
               "Reply__Record"
+            ],
+            [
+              36,
+              "Hosts",
+              "Reply__Hosts"
             ]
           ]
         }
@@ -3882,6 +4162,25 @@
           "fields": {
             "unnamed_fields": [
               "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hosts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hosts",
+                "Vec<Host>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
             ]
           }
         }
@@ -4273,6 +4572,88 @@
       }
     ],
     [
+      "StandingRow",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Reads",
+              "StandingRow__Reads"
+            ],
+            [
+              1,
+              "Meeting",
+              "StandingRow__Meeting"
+            ],
+            [
+              2,
+              "Halos",
+              "StandingRow__Halos"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "StandingRow__Halos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "halos",
+                "Vec<Relay>"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "StandingRow__Meeting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "meeting",
+                "Coordinators"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "StandingRow__Reads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "level",
+                "u8"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Standing__Active",
       {
         "struct": {
@@ -4603,6 +4984,19 @@
       }
     ],
     [
+      "Vec<Host>",
+      {
+        "sequence": {
+          "elements": "Host",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Packet>",
       {
         "sequence": {
@@ -4681,6 +5075,19 @@
       }
     ],
     [
+      "Vec<StandingRow>",
+      {
+        "sequence": {
+          "elements": "StandingRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<String>",
       {
         "sequence": {
@@ -4742,6 +5149,42 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Way",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Writing",
+              "Way__Writing"
+            ],
+            [
+              1,
+              "Reading",
+              "Way__Reading"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Way__Reading",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Way__Writing",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

@@ -1,7 +1,10 @@
 //! The rules: who may call each op, and what each op checks and writes.
 pub(crate) mod carriage;
+pub(crate) mod closing;
 pub(crate) mod introduction;
+pub(crate) mod later;
 pub(crate) mod learning;
+pub(crate) mod standing;
 
 use ::program::Principal;
 use ::program::{
@@ -14,18 +17,20 @@ use valset_contract as validators;
 
 use crate::Holder;
 use crate::admit::{Admitted, Held, Joining, admitted, hex, named, paired_already, pinned};
+use crate::hosts;
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK,
-    OFFERED, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS,
-    RELAYS, REPLIES, REPORTED, SETTLED, SINCE, STATUSES, Step, TAKEN, TO, TOLD, Trusted, WAITING,
+    CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LATER, LINKED, LINKS, LOWS, LinkRow, NAMED,
+    NEXT_LINK, OFFERED, OPENED, OUTBOX, PAIRED, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS,
+    RELAYS, REPLIES, REPORTED, SETTLED, SETTLED_AT, SINCE, STATUSES, Step, TAKEN, TO, TOLD,
+    Trusted, WAITING,
 };
 use crate::{
     AccountNumber, Acked, Anchor, BORSH_LENGTH, Carded, Cards, CertificateKind, Changed, Delivery,
-    Door, Founding, Genesis, Header, HomeCard, LinkId, MAX_PAGE, NetworkId, Opened, Packet,
-    Picture, Proven, ProvenLow, READS_CARDS, Relay, Settled, StateProof, Status, Taken, Welcome,
-    cards_room, max_packet,
+    Door, Founding, Genesis, Header, HomeCard, LinkId, NetworkId, Opened, Packet, Picture, Proven,
+    ProvenLow, READS_CARDS, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room,
+    max_packet,
 };
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -477,36 +482,6 @@ pub(crate) fn repin(
     Ok(())
 }
 
-pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
-    steward(ctx)?;
-    let mut row = link(ctx, id)?;
-    let closing_now = !row.closed;
-    if closing_now {
-        row.closed = true;
-        put_link(ctx, id, &row)?;
-        OPENED.remove(ctx, &id);
-    }
-    let lowest_owed = OUTBOX.prefix_of(&id).limit(u64::from(MAX_PAGE));
-    for (key, packet) in OUTBOX.scan(ctx, lowest_owed)? {
-        OUTBOX.remove(ctx, &key);
-        CARDS.remove(ctx, &key);
-        let closed = Refusal::new(
-            code::WRONG_STATE,
-            format!(
-                "link {id} to {} closed before packet {}'s ack came back",
-                row.name, packet.seq
-            ),
-        );
-        tell(ctx, &packet, Err(closed))?;
-        changed(ctx, id, packet.seq, Status::Closed);
-    }
-    let waiting = WAITING.prefix_of(&id).limit(u64::from(MAX_PAGE));
-    for (key, _) in WAITING.scan(ctx, waiting)? {
-        WAITING.remove(ctx, &key);
-    }
-    Ok(())
-}
-
 pub(crate) fn relays(ctx: &ExecCtx, id: LinkId, relays: Vec<Relay>) -> Result<(), Error> {
     steward(ctx)?;
     link(ctx, id)?;
@@ -520,10 +495,26 @@ pub(crate) fn relays(ctx: &ExecCtx, id: LinkId, relays: Vec<Relay>) -> Result<()
 
 pub(crate) fn halos(ctx: &ExecCtx, halos: Vec<Relay>) -> Result<(), Error> {
     steward(ctx)?;
-    let halos = named(halos)?;
+    NAMED.put(ctx, &named(halos)?);
+    hosted(ctx)
+}
+
+fn hosted(ctx: &ExecCtx) -> Result<(), Error> {
+    let named = hosts::named(ctx)?;
     let before = HALOS.get(ctx)?.unwrap_or_default();
-    carriage::left(ctx, &before, &halos)?;
-    HALOS.put(ctx, &halos);
+    let mut speaking = Vec::new();
+    for relay in &named {
+        if hosts::runs(ctx, &relay.key)? {
+            speaking.push(relay.clone());
+        }
+    }
+    if before == speaking {
+        return Ok(());
+    }
+    NAMED.put(ctx, &named);
+    carriage::left(ctx, &before, &speaking)?;
+    HALOS.put(ctx, &speaking);
+    standing::moved(ctx);
     Ok(())
 }
 
@@ -531,6 +522,14 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
     steward(ctx)?;
     from.sort();
     from.dedup();
+    for id in &from {
+        let closed = LINKS.get(ctx, id)?.is_some_and(|row| row.closed);
+        if closed {
+            return Err(wrong_state(format!(
+                "link {id} is closed: a port takes packets from open links"
+            )));
+        }
+    }
     let before = PORTS.get(ctx, &role)?.unwrap_or_default();
     carriage::ported(ctx, &role, &before, &from);
     match from.is_empty() {
@@ -592,6 +591,7 @@ fn advertise(ctx: &ExecCtx) -> Result<(), Error> {
     let read = READS.get(ctx)?.unwrap_or(0);
     if read < READS_CARDS {
         READS.put(ctx, &READS_CARDS);
+        standing::moved(ctx);
     }
     Ok(())
 }
@@ -824,12 +824,14 @@ fn stand_as(ctx: &ExecCtx, id: LinkId, row: &LinkRow, reported: Option<u64>) -> 
         reported,
     };
     if let Some(held) = held {
-        let unmoved = Taken {
-            at: held.at,
-            header: held.header,
-            reported: held.reported,
-            ..taken.clone()
-        } == held;
+        let told_anew = held.at < standing::told_from(ctx, id)?;
+        let unmoved = !told_anew
+            && Taken {
+                at: held.at,
+                header: held.header,
+                reported: held.reported,
+                ..taken.clone()
+            } == held;
         if unmoved {
             taken.at = held.at;
         }
@@ -1096,11 +1098,7 @@ pub(crate) fn peer_reads(
     light::reads(&root, level, &proof)?;
     put_link(ctx, id, &row)?;
     advertise(ctx)?;
-    let kept = PEER_READS.get(ctx, &id)?.unwrap_or(0);
-    if level > kept {
-        PEER_READS.put(ctx, &id, &level);
-    }
-    Ok(())
+    standing::reads(ctx, id, level)
 }
 
 pub(crate) fn meet(ctx: &ExecCtx) -> Result<(), Error> {
@@ -1113,8 +1111,9 @@ pub(crate) fn meet(ctx: &ExecCtx) -> Result<(), Error> {
     let kept = crate::state::MEETING.get(ctx)?.unwrap_or_default();
     if kept != named {
         crate::state::MEETING.put(ctx, &named);
+        standing::moved(ctx);
     }
-    Ok(())
+    hosted(ctx)
 }
 
 pub(crate) fn meets(
@@ -1129,12 +1128,7 @@ pub(crate) fn meets(
     let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
     light::meeting(&root, &meeting, &proof)?;
     put_link(ctx, id, &row)?;
-    let kept = crate::state::MEETS.get(ctx, &id)?;
-    let newer = kept.is_none_or(|kept| meeting.sequence > kept.sequence);
-    if newer {
-        crate::state::MEETS.put(ctx, &id, &meeting);
-    }
-    Ok(())
+    standing::met(ctx, id, meeting)
 }
 
 fn prune(ctx: &ExecCtx, id: LinkId, n: u64) -> Result<(), Error> {
@@ -1151,6 +1145,7 @@ fn prune(ctx: &ExecCtx, id: LinkId, n: u64) -> Result<(), Error> {
         }
         RECEIPTS.remove(ctx, &key);
         SETTLED.remove(ctx, &key);
+        SETTLED_AT.remove(ctx, &key);
     }
     PRUNED.put(ctx, &id, &n);
     Ok(())
@@ -1170,6 +1165,7 @@ pub(crate) fn settle(
         )));
     }
     RECEIPTS.put(ctx, key, &Some(result.clone()));
+    SETTLED_AT.put(ctx, key, &ctx.env().height);
     let settled = Settled {
         source,
         destination,
@@ -1178,6 +1174,21 @@ pub(crate) fn settle(
         result,
     };
     SETTLED.put(ctx, key, &settled);
+    Ok(())
+}
+
+pub(crate) fn settle_after(
+    ctx: &ExecCtx,
+    key: &(LinkId, u64),
+    source: LinkId,
+    packet: [u8; 32],
+    result: Result<Vec<u8>, Refusal>,
+) -> Result<(), Error> {
+    settle(ctx, key, source, packet, result)?;
+    if let Some(held) = TAKEN.get(ctx, &key.0)? {
+        let at = ctx.env().height;
+        TAKEN.put(ctx, &key.0, &Taken { at, ..held });
+    }
     Ok(())
 }
 
@@ -1277,12 +1288,17 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     let Some(Parked { key, packet, step }) = REPLIES.get(ctx, &message)? else {
         return Ok(());
     };
+    let answered_later = LATER.has(ctx, &id.seq);
+    if answered_later && matches!(outcome, Outcome::Applied { .. }) {
+        return Ok(());
+    }
+    LATER.remove(ctx, &id.seq);
     REPLIES.remove(ctx, &message);
     if !RECEIPTS.has(ctx, &key) {
         return Ok(());
     }
     let peer = peer_of(key.0, &link(ctx, key.0)?)?;
-    let settled = |result| settle(ctx, &key, peer, packet, result);
+    let settled = |result| settle_after(ctx, &key, peer, packet, result);
     let output = match outcome {
         Outcome::Applied { output } => output,
         Outcome::Rejected(error) => {
@@ -1290,9 +1306,11 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         }
     };
     let (port, op, running) = match step {
-        Step::Issuing { port, op } => (port, op, Step::Running),
+        Step::Issuing { port, op } => (port.clone(), op, Step::RunningAt { port }),
         Step::IssuingFor { port, op } => (port.clone(), op, Step::RunningFor { port }),
-        Step::Running | Step::RunningFor { .. } => return settled(Ok(output.clone())),
+        Step::Running | Step::RunningFor { .. } | Step::RunningAt { .. } => {
+            return settled(Ok(output.clone()));
+        }
     };
     let account = match abi::decode::<AccountNumber>(output) {
         Ok(account) => account,
