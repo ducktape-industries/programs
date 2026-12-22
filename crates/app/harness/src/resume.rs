@@ -15,9 +15,9 @@ use crate::conversations::conversation;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CALLS, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS, Flight,
-    MODEL_ASKS, MODEL_FAILURES, ModelAsk, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES,
-    RUNNING, Retry, STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
+    ASKED, AWAITED, Awaited, CALLS, CURRENT, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS,
+    Flight, MODEL_ASKS, MODEL_FAILURES, ModelAsk, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS,
+    RETRIES, RUNNING, Retry, STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
 };
 use crate::tools::Write;
 use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
@@ -898,6 +898,18 @@ pub(crate) fn queue_report(
     Ok(heard_by_an_agent)
 }
 
+pub(crate) fn queue_failure_report(
+    ctx: &ExecCtx,
+    row: &ThreadRow,
+    line: String,
+) -> Result<bool, Error> {
+    let manager_hears_in_it = CURRENT.get(ctx, &row.manager)? == Some(row.id);
+    if manager_hears_in_it {
+        return Ok(false);
+    }
+    queue_report(ctx, row.manager, row.id, line)
+}
+
 pub(crate) fn dropped(
     ctx: &ExecCtx,
     manager: AccountNumber,
@@ -935,7 +947,7 @@ async fn tell(ctx: &Ctx, row: &ThreadRow, line: String) -> Result<(), Error> {
         "thread {} ({}, agent {}): {line}",
         row.id, row.title, row.agent
     );
-    let queued = queue_report(ctx, row.manager, row.id, line)?;
+    let queued = queue_failure_report(ctx, row, line)?;
     let unbooked = queued && !REPORTING.has(ctx, &row.manager);
     if unbooked {
         let report = Op::Report {

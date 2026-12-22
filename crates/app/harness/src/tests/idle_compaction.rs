@@ -177,6 +177,58 @@ fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
     );
 }
 
+fn manages_itself(world: &World) {
+    let itself = identity::Op::SetManager {
+        account: world.agent,
+        manager: world.agent,
+    };
+    identity_op(&world.chain, ADA, itself).unwrap();
+}
+
+#[test]
+fn a_lost_idle_compaction_of_an_agent_that_manages_itself_asks_its_summary_again_and_no_turn() {
+    let world = schemed();
+    let chain = &world.chain;
+    manages_itself(&world);
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, _) = open_request(chain);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    let lost = "the halo restarted while this call was answered";
+    lost_after_an_event(chain, &request, lost);
+    chain.at(asked + 3, (asked + 3) * BLOCK_MS);
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    summarized(chain, "Waiting for block 100000.");
+    assert!(compacted(chain, thread));
+    assert_eq!(
+        first_ask(chain, asked + 4, asked + 200),
+        None,
+        "the lost call's own report is no input"
+    );
+}
+
+#[test]
+fn a_failed_idle_compaction_of_an_agent_that_manages_itself_wakes_nothing() {
+    let world = schemed();
+    let chain = &world.chain;
+    manages_itself(&world);
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad summary" } });
+    answer(chain, &request, Answer::Output(response(400, refused)));
+    assert_eq!(final_errors(&world).len(), 1);
+    assert_eq!(
+        first_ask(chain, asked + 2, asked + 400),
+        None,
+        "its own failure is no input: it asks no turn, and so no later compaction"
+    );
+    assert!(!compacted(chain, thread));
+}
+
 fn withdrawals_told(chain: &MockChain, thread: u64) -> usize {
     notices(chain, thread)
         .iter()

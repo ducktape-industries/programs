@@ -109,7 +109,7 @@ fn put(
         "thread {} ({}, agent {}): {}; inspect FinalErrors; {then}",
         thread.id, thread.title, thread.agent, error.text
     );
-    crate::resume::queue_report(ctx, thread.manager, thread.id, line)?;
+    crate::resume::queue_failure_report(ctx, thread, line)?;
     Ok(())
 }
 

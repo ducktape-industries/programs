@@ -349,8 +349,10 @@ conversation's context and pending input, and asks again every `DEFAULT_WAIT` bl
 before the model's own wait ends) with no further notice, and at once when a call for its
 provider answers, until the model answers. Each recorded `FinalErrors` entry also sends a
 manager harness runs a report identifying the conversation, the error and `Retry { thread }`, in
-its canonical conversation; a person who manages is sent nothing, reads `FinalErrors`, and no
-chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
+its canonical conversation, unless that is the conversation that failed (an agent that manages
+itself): its notice is there already, and a report would be input that asks again. The report of a
+model call or tool call answer that was lost follows the same rule. A person who
+manages is sent nothing, reads `FinalErrors`, and no chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
 before its next ceiling retry. A valid answered turn resets the allowance. A step that gives up (a final
 answer, a failed or cut summary, a configuration harness can't read) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation, an idle
