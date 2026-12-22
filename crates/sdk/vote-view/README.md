@@ -11,3 +11,8 @@ not the vote. Missing evidence is not success. The reader never sends a vote.
 one receipt per step, and the bulk is done only when each vote in it was counted or ran its change.
 A vote whose change was refused is still a step the network took, so a sender that wants every
 change or none ends its bulk with an op that refuses (crates/app/updates `Whole`).
+
+A refused bulk's receipt nests every step that ran, so what was refused is read there, never guessed
+from the frame's one sentence, which only the step it stopped at wrote. `Undone` carries that
+sentence and each change not taken with its own reason: the change the bulk stopped at, or, where
+the step that ends the bulk refused it, each change refused and each vote only counted.

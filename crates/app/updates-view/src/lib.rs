@@ -91,7 +91,7 @@ pub struct Updates {
     #[serde(skip)]
     busy: Option<Busy>,
     #[serde(skip)]
-    problem: Option<String>,
+    problem: Vec<String>,
 }
 
 impl View for Updates {
@@ -191,7 +191,7 @@ impl Updates {
 
     fn select(&mut self, id: String, cx: &mut Context<Self>) {
         self.opened = true;
-        self.problem = None;
+        self.problem.clear();
         self.selected = Some(id);
         cx.notify();
     }
@@ -222,17 +222,17 @@ impl Updates {
         }
         self.busy = Some(Busy::Checking);
         self.checked = None;
-        self.problem = None;
+        self.problem.clear();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move { pack::check(&host, &reader, &pack, &asked).await };
         cx.land(work, |view, answer: Result<Checked, Error>, cx| {
             view.busy = None;
             match answer {
                 Ok(checked) => view.checked = Some(checked),
-                Err(refusal) => view.problem = Some(design::sentence(&refusal)),
+                Err(refusal) => view.problem = vec![design::sentence(&refusal)],
             }
             if view.drop_a_stale_check() {
-                view.problem = Some(CHANGED.to_owned());
+                view.problem = vec![CHANGED.to_owned()];
             }
             cx.notify();
         })
@@ -249,11 +249,11 @@ impl Updates {
         let work = async move {
             let pack = read_pack(&host, &reader, offered).await?;
             if !pack.still_judged(&checked) {
-                return Ok(Some(CHANGED.to_owned()));
+                return Ok(vec![CHANGED.to_owned()]);
             }
             match pack.next(&checked) {
-                Next::Send { steps, .. } => Ok(send(&host, &pack, steps).await.err()),
-                _ => Ok(None),
+                Next::Send { steps, .. } => Ok(send(&host, &pack, steps).await),
+                _ => Ok(Vec::new()),
             }
         };
         self.act(Busy::Updating, work, cx);
@@ -268,34 +268,34 @@ impl Updates {
         let work = async move {
             let pack = read_pack(&host, &reader, offered).await?;
             let steps = pack.take_back(&reader);
-            Ok(send(&host, &pack, steps).await.err())
+            Ok(send(&host, &pack, steps).await)
         };
         self.act(Busy::TakingBack, work, cx);
     }
 
     fn update_all(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
-        let work = async move { channel::go_latest(&host).await };
+        let work = async move {
+            let problem = channel::go_latest(&host).await?;
+            Ok(problem.into_iter().collect())
+        };
         self.act(Busy::Updating, work, cx);
     }
 
     fn act(
         &mut self,
         busy: Busy,
-        work: impl Future<Output = Result<Option<String>, Error>> + 'static,
+        work: impl Future<Output = Result<Vec<String>, Error>> + 'static,
         cx: &mut Context<Self>,
     ) {
         if self.busy.is_some() {
             return;
         }
         self.busy = Some(busy);
-        self.problem = None;
-        cx.land(work, |view, answer: Result<Option<String>, Error>, cx| {
+        self.problem.clear();
+        cx.land(work, |view, answer: Result<Vec<String>, Error>, cx| {
             view.busy = None;
-            view.problem = match answer {
-                Ok(problem) => problem,
-                Err(refusal) => Some(design::sentence(&refusal)),
-            };
+            view.problem = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
             cx.notify();
             view.reread(cx);
         })
@@ -304,19 +304,23 @@ impl Updates {
     }
 }
 
-async fn send(host: &Host, pack: &Pack, mut steps: Vec<(Op, Way)>) -> Result<(), String> {
+async fn send(host: &Host, pack: &Pack, mut steps: Vec<(Op, Way)>) -> Vec<String> {
     if steps.len() > 1 {
         let last = BulkStep {
             target: updates::PROGRAM.to_owned(),
             body: abi::encode(&pack.whole(&steps)),
             fills: Vec::new(),
         };
-        return schedule_view::send_as_one(host, &steps, last).await;
+        return match schedule_view::send_as_one(host, &steps, last).await {
+            Ok(()) => Vec::new(),
+            Err(undone) => pack.why_undone(&steps, undone),
+        };
     }
-    match steps.pop() {
-        Some((op, way)) => schedule_view::send(host, op, way).await.map(drop),
-        None => Ok(()),
-    }
+    let Some((op, way)) = steps.pop() else {
+        return Vec::new();
+    };
+    let sent = schedule_view::send(host, op, way).await;
+    sent.err().into_iter().collect()
 }
 
 async fn roster(host: &Host) -> Result<(u64, BTreeMap<String, Runs>), Error> {

@@ -1,23 +1,27 @@
-//! Which of the changes named stand scheduled in programs, and the refusal where only some do.
+//! Which of the changes named stand scheduled in programs, and the refusal where only some do,
+//! naming the smaller part.
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply, wrong_state};
 use programs_contract::{PageRequest, Pending, Query as ProgramsQuery, Reply as ProgramsReply};
 
 use crate::Named;
 
 pub(crate) fn whole(ctx: &ExecCtx, changes: Vec<Named>) -> Result<(), Error> {
-    let sent = changes.len();
-    let standing = scheduled(ctx, changes)?;
-    let all_or_none = standing.is_empty() || standing.len() == sent;
+    let waiting = waiting(ctx)?;
+    let (standing, missing): (Vec<&Named>, Vec<&Named>) =
+        changes.iter().partition(|named| waiting.contains(named));
+    let all_or_none = standing.is_empty() || missing.is_empty();
     if all_or_none {
         return Ok(());
     }
-    let standing: Vec<&str> = standing
-        .iter()
-        .map(|named| named.program.as_str())
-        .collect();
+    let (fewer, stand) = match missing.len() <= standing.len() {
+        true => (missing, "every one but"),
+        false => (standing, "only"),
+    };
+    let fewer: Vec<&str> = fewer.iter().map(|named| named.program.as_str()).collect();
     Err(wrong_state(format!(
-        "of {sent} changes sent together only {} would stand scheduled, so none is kept: programs refused the rest, or votes for them are still being counted",
-        standing.join(", ")
+        "of {} changes sent together {stand} {} would stand scheduled, so none is kept: programs refused some of them, or votes for some are still being counted",
+        changes.len(),
+        fewer.join(", ")
     )))
 }
 

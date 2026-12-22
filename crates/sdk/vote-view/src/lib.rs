@@ -1,4 +1,5 @@
-//! A role vote's final tally and the result of the one operation it can dispatch.
+//! A role vote's final tally and the result of the one operation it can dispatch, and which changes
+//! of a bulk were not taken, each with its reason.
 use futures::StreamExt as _;
 use valset_contract::{Motion, Op, Voted};
 use view::methods::{
@@ -8,6 +9,13 @@ use view::prelude::{Error, Host, design};
 
 #[cfg(test)]
 mod tests;
+
+/// Why a bulk of changes was not kept: the frame's own words, and each change not taken, by its step.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Undone {
+    pub why: String,
+    pub untaken: Vec<(usize, String)>,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RoleVote {
@@ -46,36 +54,63 @@ pub async fn submitted(host: &Host, answer: Result<Submitted, Error>) -> Result<
     }
 }
 
-pub async fn bulked(host: &Host, answer: Result<Bulked, Error>) -> Result<(), String> {
-    let (frame, until) = match &answer {
-        Ok(Bulked::Applied { frame, until, .. }) => (*frame, *until),
-        _ => {
-            let answer = answer.map(Bulked::submitted);
-            return Err(design::failure(&answer).unwrap_or_else(|| RoleVote::Unknown.message()));
+pub async fn bulked(
+    host: &Host,
+    answer: Result<Bulked, Error>,
+    changes: usize,
+) -> Result<(), Undone> {
+    let ran = match &answer {
+        Ok(Bulked::Applied { frame, until, .. } | Bulked::Refused { frame, until, .. }) => {
+            Some((*frame, *until))
         }
+        _ => None,
     };
-    let receipt = landed(host, frame, until)
-        .await
-        .filter(|found| found.tx.hash == frame)
-        .and_then(|found| found.tx.receipt);
-    match receipt {
-        Some(receipt) => each_vote(&receipt),
-        None => Err(RoleVote::Unknown.message()),
-    }
+    let receipt = match ran {
+        Some((frame, until)) => landed(host, frame, until)
+            .await
+            .filter(|found| found.tx.hash == frame)
+            .and_then(|found| found.tx.receipt),
+        None => None,
+    };
+    let refused = design::failure(&answer.map(Bulked::submitted));
+    let untaken = receipt.map(|receipt| untaken(&receipt, changes));
+    let why = match (refused, &untaken) {
+        (Some(refused), _) => refused,
+        (None, Some(untaken)) if untaken.is_empty() => return Ok(()),
+        (None, Some(_)) => "Not every change was taken.".to_owned(),
+        (None, None) => RoleVote::Unknown.message(),
+    };
+    Err(Undone {
+        why,
+        untaken: untaken.unwrap_or_default(),
+    })
 }
 
-fn each_vote(bulk: &Receipt) -> Result<(), String> {
-    let votes = bulk
-        .nested
-        .iter()
-        .filter(|step| step.program == valset_contract::PROGRAM);
-    for step in votes {
-        let vote = outcome(valset_contract::PROGRAM, step);
-        if !matches!(vote, RoleVote::Counted { .. } | RoleVote::Applied) {
-            return Err(vote.message());
-        }
+fn untaken(bulk: &Receipt, changes: usize) -> Vec<(usize, String)> {
+    let undone = matches!(bulk.outcome, Outcome::Rejected(_));
+    let stopped_at_a_change = undone && bulk.nested.len() <= changes;
+    let from = match stopped_at_a_change {
+        true => bulk.nested.len().saturating_sub(1),
+        false => 0,
+    };
+    let steps = bulk.nested.iter().enumerate().take(changes).skip(from);
+    steps
+        .filter_map(|(at, step)| Some((at, why_untaken(step, undone)?)))
+        .collect()
+}
+
+fn why_untaken(step: &Receipt, undone: bool) -> Option<String> {
+    if step.program != valset_contract::PROGRAM {
+        return match &step.outcome {
+            Outcome::Applied { .. } => None,
+            Outcome::Rejected(error) => Some(design::sentence(error)),
+        };
     }
-    Ok(())
+    match outcome(valset_contract::PROGRAM, step) {
+        RoleVote::Applied => None,
+        RoleVote::Counted { .. } if !undone => None,
+        vote => Some(vote.message()),
+    }
 }
 
 pub async fn resolve(host: &Host, voter: &str, frame: [u8; 32], until: u64) -> RoleVote {

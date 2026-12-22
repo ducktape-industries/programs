@@ -1,5 +1,5 @@
-//! The page over a fake host: a pack whose identity calls the crosspond it was built with, on a
-//! network that runs the old of both, and release's arrivals on one that runs release.
+//! The page over a fake host: a pack whose programs calls its identity and that its crosspond, on a
+//! network that runs the old of them all, and release's arrivals on one that runs release.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -25,6 +25,10 @@ const HEIGHT: u64 = 10;
 const LIVE: u8 = 1;
 const IDENTITY: u8 = 11;
 const NEW_CROSSPOND: u8 = 12;
+const NEW_PROGRAMS: u8 = 13;
+const NEW_CHAT: u8 = 14;
+const CHAT: &str = "ducktape-industries/chat";
+const MESSAGING: &str = "crosspond/messaging";
 
 mod old {
     #[allow(dead_code)]
@@ -81,7 +85,7 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
     }
 }
 
-fn section(identity_calls: bool, code_asked: &str, name: &str) -> Vec<u8> {
+fn section(code_asked: &str, name: &str) -> Vec<u8> {
     let runs_the_old = code_asked == code(LIVE);
     if name != CALLS_SECTION {
         return match runs_the_old {
@@ -89,14 +93,12 @@ fn section(identity_calls: bool, code_asked: &str, name: &str) -> Vec<u8> {
             false => interface::<new::Op>(),
         };
     }
-    let mut calls = Calls::new();
-    let calls_crosspond = identity_calls && code_asked == code(IDENTITY);
-    if calls_crosspond {
-        calls.push((
-            Callee::Program(CROSSPOND.to_owned()),
-            interface::<new::Op>(),
-        ));
-    }
+    let calls = [(IDENTITY, CROSSPOND), (NEW_PROGRAMS, "identity")];
+    let calls: Calls = calls
+        .into_iter()
+        .filter(|(caller, _)| code_asked == code(*caller))
+        .map(|(_, callee)| (Callee::Program(callee.to_owned()), interface::<new::Op>()))
+        .collect();
     borsh::to_vec(&calls).unwrap()
 }
 
@@ -109,11 +111,14 @@ fn receipt(program: &str, outcome: Outcome, nested: Vec<Receipt>) -> Receipt {
     }
 }
 
-fn enacted() -> Receipt {
-    let done = || Outcome::Applied { output: vec![] };
+fn done() -> Outcome {
+    Outcome::Applied { output: vec![] }
+}
+
+fn enacted(change: Outcome) -> Receipt {
     let output = abi::encode(&valset::Voted::Enacted);
     let nested = vec![
-        receipt(programs::PROGRAM, done(), vec![]),
+        receipt(programs::PROGRAM, change, vec![]),
         receipt(valset::PROGRAM, done(), vec![]),
     ];
     receipt(valset::PROGRAM, Outcome::Applied { output }, nested)
@@ -130,6 +135,8 @@ fn landed(receipt: Receipt) -> Located {
     }
 }
 
+type Rule = fn(&Chain, &Change) -> Result<(), Error>;
+
 struct Network {
     height: Rc<Cell<u64>>,
     protocol: u64,
@@ -137,7 +144,8 @@ struct Network {
     needed: u64,
     motions: Vec<valset::Pending>,
     waiting: Vec<Pending>,
-    programs_refuses_one: bool,
+    programs_rule: Rule,
+    runs: Vec<(&'static str, u8)>,
     crosspond_offered: u8,
     touch: bool,
 }
@@ -151,26 +159,105 @@ impl Default for Network {
             needed: 1,
             motions: Vec::new(),
             waiting: Vec::new(),
-            programs_refuses_one: false,
+            programs_rule: |_, _| Ok(()),
+            runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
             crosspond_offered: NEW_CROSSPOND,
             touch: false,
         }
     }
 }
 
-type Waiting = Rc<RefCell<Vec<Pending>>>;
+#[derive(Default)]
+struct Chain {
+    runs: Vec<programs::Entry>,
+    waiting: Vec<Pending>,
+    before_the_frame: Vec<Pending>,
+    steps: Vec<Receipt>,
+}
 
-fn takes(waiting: &Waiting, op: Op, by: Option<u64>) {
-    match op {
-        Op::ScheduleOver { scheduled, .. } => waiting.borrow_mut().push(Pending {
-            height: scheduled.height,
-            change: scheduled.change,
-            by,
-        }),
-        Op::Cancel { program, .. } => waiting
-            .borrow_mut()
-            .retain(|pending| pending.change.program() != program),
-        other => panic!("unexpected op: {other:?}"),
+type Held = Rc<RefCell<Chain>>;
+
+impl Chain {
+    fn running(runs: &[(&'static str, u8)], waiting: Vec<Pending>) -> Held {
+        Rc::new(RefCell::new(Chain {
+            runs: runs.iter().map(|(id, params)| entry(id, *params)).collect(),
+            before_the_frame: waiting.clone(),
+            waiting,
+            steps: Vec::new(),
+        }))
+    }
+
+    fn takes(&mut self, op: Op, by: Option<u64>) {
+        match op {
+            Op::ScheduleOver { scheduled, .. } => self.waiting.push(Pending {
+                height: scheduled.height,
+                change: scheduled.change,
+                by,
+            }),
+            Op::Cancel { program, .. } => self
+                .waiting
+                .retain(|pending| pending.change.program() != program),
+            other => panic!("unexpected op: {other:?}"),
+        }
+    }
+
+    fn votes(&mut self, op: Op, rule: Rule) {
+        let taken = match &op {
+            Op::ScheduleOver { scheduled, .. } => rule(self, &scheduled.change),
+            _ => Ok(()),
+        };
+        let became = match taken {
+            Ok(()) => {
+                self.takes(op, None);
+                done()
+            }
+            Err(refusal) => Outcome::Rejected(refusal),
+        };
+        self.steps.push(enacted(became));
+    }
+
+    fn ends_whole(&mut self, changes: Vec<::updates::Named>) -> Result<(), Error> {
+        let stands = |named: &&::updates::Named| {
+            let mut waiting = self.waiting.iter();
+            waiting.any(|pending| pending.change.program() == named.program)
+        };
+        let standing = changes.iter().filter(stands).count();
+        let refusal = Error::new("wrong_state", "only some would stand scheduled");
+        let ended = match standing == 0 || standing == changes.len() {
+            true => Ok(()),
+            false => Err(refusal),
+        };
+        let outcome = match &ended {
+            Ok(()) => done(),
+            Err(refusal) => Outcome::Rejected(refusal.clone()),
+        };
+        self.steps
+            .push(receipt(::updates::PROGRAM, outcome, vec![]));
+        match ended.is_ok() {
+            true => self.before_the_frame = self.waiting.clone(),
+            false => self.waiting = self.before_the_frame.clone(),
+        }
+        ended
+    }
+
+    fn last_frame(&mut self) -> Receipt {
+        let mut steps = std::mem::take(&mut self.steps);
+        if steps.len() == 1 {
+            return steps.remove(0);
+        }
+        let outcome = steps.last().map_or_else(done, |last| last.outcome.clone());
+        receipt("$bulk", outcome, steps)
+    }
+
+    fn lands(&mut self) {
+        for pending in std::mem::take(&mut self.waiting) {
+            let (Change::Set(entry) | Change::Publish { entry, .. }) = pending.change else {
+                panic!("unexpected change: {:?}", pending.change);
+            };
+            self.runs.retain(|runs| runs.program != entry.program);
+            self.runs.push(entry);
+        }
+        self.before_the_frame.clear();
     }
 }
 
@@ -178,9 +265,14 @@ fn catalog(cx: &TestAppContext, crosspond_offered: u8) {
     cx.host().handle::<ChainCatalog>(move |_| {
         Ok(CatalogPage {
             offered: vec![
+                offered("programs", "Programs", NEW_PROGRAMS),
                 offered("identity", "Accounts", IDENTITY),
                 offered(CROSSPOND, "Crosspond", crosspond_offered),
                 offered("files", "Files", LIVE),
+                Offered {
+                    roles: vec!["chat".into(), MESSAGING.into()],
+                    ..offered(CHAT, "Chat", NEW_CHAT)
+                },
             ],
             next: None,
         })
@@ -195,26 +287,22 @@ fn entry(program: &str, params: u8) -> programs::Entry {
     }
 }
 
-fn programs_answer(
-    cx: &TestAppContext,
-    height: Rc<Cell<u64>>,
-    runs: Vec<programs::Entry>,
-    waiting: Waiting,
-) {
+fn programs_answer(cx: &TestAppContext, height: Rc<Cell<u64>>, chain: Held) {
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
                 height: height.get(),
-                programs: runs.clone(),
+                programs: chain.borrow().runs.clone(),
                 views: Vec::new(),
             },
             programs::Query::Scheduled { .. } => programs::Reply::Scheduled(PageResponse {
                 height: HEIGHT,
-                items: waiting.borrow().clone(),
+                items: chain.borrow().waiting.clone(),
                 next: None,
             }),
             programs::Query::Roles => {
-                programs::Reply::Roles([("identity", "identity")].into_iter().collect())
+                let filled = [("identity", "identity"), ("chat", CHAT)];
+                programs::Reply::Roles(filled.into_iter().collect())
             }
             programs::Query::Owner(name) => programs::Reply::Owner {
                 height: HEIGHT,
@@ -280,11 +368,14 @@ fn opened(cx: &mut TestAppContext, touch: bool) {
 }
 
 fn network(network: Network) -> TestAppContext {
+    on_chain(network).0
+}
+
+fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
-    let waiting = Rc::new(RefCell::new(network.waiting));
+    let chain = Chain::running(&network.runs, network.waiting);
     catalog(&cx, network.crosspond_offered);
-    let runs = vec![entry("identity", 5), entry(CROSSPOND, 6), entry("files", 7)];
-    programs_answer(&cx, network.height, runs, waiting.clone());
+    programs_answer(&cx, network.height, chain.clone());
     valset_answers(
         &cx,
         network.protocol,
@@ -295,39 +386,34 @@ fn network(network: Network) -> TestAppContext {
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     cx.host().handle::<BlobSection>(|ask| {
         Ok(Some(Sectioned {
-            section: Some(section(true, &ask.id, &ask.name)),
+            section: Some(section(&ask.id, &ask.name)),
         }))
     });
-    let held = waiting.clone();
+    let held = chain.clone();
     cx.host().handle::<Submit<Programs>>(move |op| {
-        takes(&held, op, Some(21));
+        held.borrow_mut().takes(op, Some(21));
         Ok(view::testing::applied(Vec::new()))
     });
-    let undone = network.programs_refuses_one;
+    let (voted, rule) = (chain.clone(), network.programs_rule);
     cx.host().handle::<Submit<Valset>>(move |op| {
         let valset::Op::Vote(Motion::Role { op, .. }) = op else {
             panic!("unexpected op: {op:?}");
         };
-        if !undone {
-            takes(&waiting, abi::decode(&op).unwrap(), None);
-        }
+        let op = abi::decode(&op).unwrap();
+        voted.borrow_mut().votes(op, rule);
         Ok(view::testing::applied(Vec::new()))
     });
+    let ended = chain.clone();
     cx.host()
-        .handle::<Submit<::updates::Updates>>(move |_| match undone {
-            true => Err(Error::new(
-                "wrong_state",
-                "of 2 changes sent together only identity would stand scheduled, so none is kept",
-            )),
-            false => Ok(view::testing::applied(Vec::new())),
+        .handle::<Submit<::updates::Updates>>(move |::updates::Op::Whole { changes }| {
+            ended.borrow_mut().ends_whole(changes)?;
+            Ok(view::testing::applied(Vec::new()))
         });
-    cx.host().handle::<ChainTx>(|_| {
-        let done = Outcome::Applied { output: vec![] };
-        let bulk = receipt("kernel/bulk", done, vec![enacted(), enacted()]);
-        Ok(Some(landed(bulk)))
-    });
+    let read = chain.clone();
+    cx.host()
+        .handle::<ChainTx>(move |_| Ok(Some(landed(read.borrow_mut().last_frame()))));
     opened(&mut cx, network.touch);
-    cx
+    (cx, chain)
 }
 
 fn press(cx: &mut TestAppContext, id: &str) {
@@ -392,9 +478,12 @@ fn a_network_without_bulks_is_told_the_protocol_comes_first_and_sends_nothing() 
 }
 
 #[test]
-fn a_set_programs_takes_only_in_part_is_undone_whole_and_says_so() {
-    let mut cx = network(Network {
-        programs_refuses_one: true,
+fn a_set_programs_takes_only_in_part_is_undone_whole_naming_each_app_refused_and_why() {
+    let (mut cx, chain) = on_chain(Network {
+        programs_rule: |_, change| match change.program() {
+            CROSSPOND => Err(Error::new("wrong_state", "its name is on hold")),
+            _ => Ok(()),
+        },
         ..Network::default()
     });
     press(&mut cx, "updates-check");
@@ -404,13 +493,123 @@ fn a_set_programs_takes_only_in_part_is_undone_whole_and_says_so() {
         cx.host().requests::<Submit<::updates::Updates>>(),
         vec![whole(at)]
     );
+    reads(
+        &cx,
+        &["Crosspond: Vote passed, change refused: wrong_state: its name is on hold"],
+    );
     let texts = cx.texts();
     let says_why = texts
         .iter()
-        .any(|text| text.contains("only identity would stand scheduled, so none is kept"));
+        .any(|text| text.contains("only some would stand scheduled"));
     assert!(says_why, "{texts:?}");
+    let blames_accounts = texts.iter().any(|text| text.starts_with("Accounts: "));
+    assert!(!blames_accounts, "{texts:?}");
+    assert!(chain.borrow().waiting.is_empty());
     assert!(cx.find("updates-take-back").is_none(), "{texts:?}");
     assert!(cx.find("updates-update").is_some(), "{texts:?}");
+}
+
+fn takes_no_role_with_a_slash_until_updated(chain: &Chain, change: &Change) -> Result<(), Error> {
+    let mut runs = chain.runs.iter();
+    let is_old = runs.any(|runs| runs.program == "programs" && runs.code == blob(LIVE));
+    let Change::Publish { roles, .. } = change else {
+        return Ok(());
+    };
+    let unknown = roles.iter().find(|role| role.contains('/'));
+    match unknown.filter(|_| is_old) {
+        Some(role) => Err(Error::new(
+            "invalid",
+            format!("{role:?} is not a role name: 1..=64 of [a-z0-9_-]"),
+        )),
+        None => Ok(()),
+    }
+}
+
+fn scheduled_by_vote(cx: &TestAppContext) -> Vec<Change> {
+    let votes = cx.host().requests::<Submit<Valset>>().into_iter();
+    votes
+        .map(|vote| match vote {
+            valset::Op::Vote(Motion::Role { op, .. }) => match abi::decode(&op).unwrap() {
+                Op::ScheduleOver { scheduled, .. } => scheduled.change,
+                other => panic!("unexpected op: {other:?}"),
+            },
+            other => panic!("unexpected vote: {other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn an_app_an_older_programs_may_refuse_waits_until_the_packs_programs_has_landed() {
+    let height = Rc::new(Cell::new(HEIGHT));
+    let (mut cx, chain) = on_chain(Network {
+        height: height.clone(),
+        programs_rule: takes_no_role_with_a_slash_until_updated,
+        runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        ..Network::default()
+    });
+    press(&mut cx, "update-ducktape-industries/chat");
+    press(&mut cx, "updates-check");
+    reads(
+        &cx,
+        &[
+            "Updates first",
+            "Update 3 apps",
+            "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Check Chat again once Programs has landed.",
+        ],
+    );
+    press(&mut cx, "updates-update");
+    let first = scheduled_by_vote(&cx);
+    let named: Vec<&str> = first.iter().map(Change::program).collect();
+    assert_eq!(named, ["programs", "identity", CROSSPOND]);
+    assert_eq!(chain.borrow().waiting.len(), 3, "{:?}", cx.texts());
+    assert!(cx.find("updates-check").is_none(), "{:?}", cx.texts());
+
+    let at = HEIGHT + 2 * NOTICE;
+    height.set(at);
+    chain.borrow_mut().lands();
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: at,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    press(&mut cx, "updates-check");
+    reads(&cx, &["Update Chat"]);
+    press(&mut cx, "updates-update");
+    let sent = scheduled_by_vote(&cx);
+    let Some(Change::Publish { entry, roles }) = sent.last() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!((entry.program.as_str(), sent.len()), (CHAT, 4));
+    assert_eq!(roles, &["chat", MESSAGING]);
+    assert_eq!(chain.borrow().waiting.len(), 1, "{:?}", cx.texts());
+}
+
+#[test]
+fn an_app_checked_while_the_packs_programs_is_landing_waits_for_it() {
+    let at = HEIGHT + 2 * NOTICE;
+    let Op::ScheduleOver { scheduled, .. } = over("programs", NEW_PROGRAMS, 4, at) else {
+        panic!("a change over the live code");
+    };
+    let mut cx = network(Network {
+        runs: vec![("programs", 4), (CHAT, 8)],
+        waiting: vec![Pending {
+            height: at,
+            change: scheduled.change,
+            by: None,
+        }],
+        ..Network::default()
+    });
+    press(&mut cx, "update-ducktape-industries/chat");
+    press(&mut cx, "updates-check");
+    reads(
+        &cx,
+        &[
+            "lands at block 130",
+            "waits",
+            "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Check Chat again once Programs has landed.",
+        ],
+    );
+    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -624,14 +823,14 @@ fn arrivals() -> Vec<(release::Arrival, bool)> {
 fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
     catalog(&cx, NEW_CROSSPOND);
-    let runs = vec![
-        entry("identity", 5),
-        entry(CROSSPOND, 6),
-        entry("files", 7),
-        entry(release::PROGRAM, 8),
+    let runs = [
+        ("identity", 5),
+        (CROSSPOND, 6),
+        ("files", 7),
+        (release::PROGRAM, 8),
     ];
     let height = Rc::new(Cell::new(HEIGHT));
-    programs_answer(&cx, height, runs, Waiting::default());
+    programs_answer(&cx, height, Chain::running(&runs, Vec::new()));
     cx.host().handle::<Asked<Release>>(move |query| {
         Ok(match query {
             release::Query::Latest { asker, .. } => {

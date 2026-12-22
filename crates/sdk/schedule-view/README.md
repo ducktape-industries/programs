@@ -24,5 +24,6 @@ at is the caller's.
 Several ops go out by `send_as_one`, one `op.bulk` the person confirms once and the network takes
 whole or not at all. A vote is taken as a step once valset counts it, even where programs then
 refuses the change it passed (vote-view), so the caller gives the step that ends the bulk and
-refuses it then (crates/app/updates `Whole`). A network runs a bulk from protocol
+refuses it then (crates/app/updates `Whole`). A set that was not kept answers `Undone`: the frame's
+refusal, and each op not taken, by its place in the set, with its own reason. A network runs a bulk from protocol
 `abi::bulk::VERSION`; `bulks` reads the protocol in force from valset (`ProtocolStart`, `Upgrades`).

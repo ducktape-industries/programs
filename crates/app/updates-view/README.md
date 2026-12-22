@@ -37,6 +37,28 @@ The set is judged as the network will run it, by the judgment release's review m
 
 If anything breaks, the page says why and offers no Update. A view has no interface to judge.
 
+### The pack's programs goes first
+
+The judgment above says the codes fit each other. Whether a change is taken is another program's to
+say: programs refuses or schedules it by the rules of the code it runs when the change is sent, never
+by those of the code the pack carries. A pack is made for its own programs, so an older one can refuse
+what the pack names: one built before a role name could hold a namespace refuses a chat that fills
+`crosspond/messaging`.
+
+A change that only puts new code under an app that runs, with its live params and the roles it fills,
+names nothing the running programs has not taken already. A change that adds an app, or fills a role
+nothing fills here, does. So where the set names something new and the programs that runs is not the
+pack's, Check answers the smallest set that puts the pack's programs on: programs, and what must
+update with it by the rules above. The page offers that, says which apps come after it
+(`Checked::after_programs`), and drops the check once programs has landed, so the next Check judges
+them under the pack's programs. While that programs is scheduled and has not landed, nothing is
+offered for them.
+
+That first set is judged by the older programs too, so nothing in it may name what only a newer one
+takes: programs calls no app that fills a role in a namespace (crates/sdk/founding/tests/updating.rs).
+
+### Sending the set
+
 What was judged is what lands, so every change of the set is scheduled for one block (programs
 `ScheduleOver`, expecting the code it replaces), in one frame. programs says which code that is, by who sends the
 change: a holder's change follows whatever is scheduled for the name, while a vote first removes
@@ -50,7 +72,9 @@ Who sends each change is schedule-view's to say. Where any of a set needs the va
 of it goes by the vote. A set of several apps goes as one `$bulk`, by one approval, and ends with
 updates `Whole` (crates/app/updates): core keeps the frame only where programs took every change of
 it, or none yet because votes are still being counted. So a set is scheduled whole or not at all, and
-a refusal leaves what runs and what is scheduled as they were.
+a refusal leaves what runs and what is scheduled as they were. The page then lists each app whose
+change was not taken with the reason programs gave for it, read from that change's own step in the
+refused frame's receipt (`vote_view::Undone`).
 
 Votes are counted for each change alone, so one frame can pass some of a set and only count the
 rest, which `Whole` refuses. The page therefore votes for a set only where every change of it holds

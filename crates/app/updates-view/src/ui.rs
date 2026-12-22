@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::channel::{self, Channels, Update};
-use crate::pack::{Checked, Next, Pack, Stands};
+use crate::pack::{Checked, Next, Pack, Stands, app_of};
 use crate::{Busy, Shelf, Updates};
 
 const BEFORE_THE_CHECK: &str = "Checking brings the new code onto the network and reads whether it fits what runs. Nothing changes until you update.";
@@ -133,6 +133,13 @@ fn danger(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div
         .child(words.into())
 }
 
+fn problem(view: &Updates, ladder: &Ladder, theme: &Theme) -> Vec<Div> {
+    let lines = view.problem.iter();
+    lines
+        .map(|line| danger(line.clone(), ladder, theme))
+        .collect()
+}
+
 fn warning(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .text_type(ladder.secondary)
@@ -226,11 +233,7 @@ fn channels_head(
         )),
     };
     head.children(reviewed.map(|words| design::quiet(words, theme)))
-        .children(
-            view.problem
-                .clone()
-                .map(|problem| danger(problem, ladder, theme)),
-        )
+        .children(problem(view, ladder, theme))
 }
 
 fn app_row(
@@ -361,13 +364,7 @@ fn who(pack: &Pack, shelf: &Shelf, checked: &Checked) -> Vec<(&'static str, Stri
 }
 
 fn sends(steps: &[(Op, Way)]) -> Vec<&str> {
-    steps
-        .iter()
-        .filter_map(|(op, _)| match op {
-            Op::ScheduleOver { scheduled, .. } => Some(scheduled.change.program()),
-            _ => None,
-        })
-        .collect()
+    steps.iter().filter_map(|(op, _)| app_of(op)).collect()
 }
 
 fn stands_words(pack: &Pack, app: &str, next: &Next) -> String {
@@ -442,7 +439,11 @@ fn pack_section(on: On, pack: &Pack, app: &str, cx: &mut Context<Updates>) -> Ve
     if let Some(checked) = checked.filter(|_| !started) {
         let others = together(pack, shelf, checked, app);
         if !others.is_empty() {
-            let mut list = design::section(theme).child(heading("Updates together", ladder));
+            let words = match checked.goes_after_programs(app) {
+                true => "Updates first",
+                false => "Updates together",
+            };
+            let mut list = design::section(theme).child(heading(words, ladder));
             for (name, pair) in others {
                 list = list.child(design::fact(name, pair, ladder, theme));
             }
@@ -484,6 +485,23 @@ fn cast_words(pack: &Pack) -> Option<String> {
         "A vote already cast cannot be withdrawn: it can still pass before block {}.",
         design::grouped(at)
     ))
+}
+
+fn after_programs_words(shelf: &Shelf, checked: &Checked) -> Option<String> {
+    let programs = title(shelf, programs::PROGRAM);
+    Some(match checked.after_programs.as_slice() {
+        [] => return None,
+        [app] => {
+            let app = title(shelf, app);
+            format!(
+                "{app} goes after {programs}: the {programs} this network runs now may refuse a change made for the new one. Check {app} again once {programs} has landed."
+            )
+        }
+        apps => format!(
+            "{} more apps go after {programs}: the {programs} this network runs now may refuse changes made for the new one. Check them again once {programs} has landed.",
+            design::grouped(apps.len() as u64)
+        ),
+    })
 }
 
 fn next_words(shelf: &Shelf, started: bool, next: &Next) -> Option<String> {
@@ -535,10 +553,8 @@ fn acts(
         theme,
     } = on;
     let free = view.busy.is_none();
-    let checked = view
-        .checked
-        .as_ref()
-        .is_some_and(|checked| checked.covers(app));
+    let judged = view.checked.as_ref().filter(|checked| checked.covers(app));
+    let checked = judged.is_some();
     let mine_to_vote = pack.offer(app).is_some_and(|offer| !pack.voted(offer));
     let unchecked = match pack.stands(app) {
         Stands::Differs => !checked,
@@ -555,13 +571,11 @@ fn acts(
         Next::NeedsBulk(_) | Next::Votes(_) => warning(words, ladder, theme),
         _ => design::quiet(words, theme),
     }));
+    let after_programs = judged.and_then(|checked| after_programs_words(shelf, checked));
+    section = section.children(after_programs.map(|words| design::quiet(words, theme)));
     let cast = cast_words(pack).filter(|_| started);
     section = section.children(cast.map(|words| design::quiet(words, theme)));
-    section = section.children(
-        view.problem
-            .clone()
-            .map(|problem| danger(problem, ladder, theme)),
-    );
+    section = section.children(problem(view, ladder, theme));
     let mut verbs = div().flex().flex_wrap().gap(design::space::SM);
     if unchecked {
         let asked = vec![app.to_owned()];

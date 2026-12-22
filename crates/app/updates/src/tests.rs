@@ -63,12 +63,19 @@ fn changes_that_all_stand_or_none_of_which_does_are_kept() {
 }
 
 #[test]
-fn one_change_programs_did_not_take_refuses_them_all_naming_what_stood() {
+fn one_change_programs_did_not_take_refuses_them_all_naming_it() {
     let sent = || vec![named("identity", 7), named("valset", 8)];
     let refused = |waiting| whole(waiting, sent()).unwrap_err();
     let missing = refused(vec![waits("identity", 7)]);
     assert_eq!(missing.code, code::WRONG_STATE);
-    assert!(missing.message.contains("only identity"), "{missing:?}");
+    let names_it = missing.message.contains("every one but valset");
+    assert!(names_it, "{missing:?}");
+    let sent_more = vec![named("identity", 7), named("valset", 8), named("chat", 3)];
+    let still_stands = whole(vec![waits("chat", 3)], sent_more).unwrap_err();
+    assert!(
+        still_stands.message.contains("only chat"),
+        "{still_stands:?}"
+    );
     let another_code = refused(vec![waits("identity", 7), waits("valset", 9)]);
     assert_eq!(another_code.code, code::WRONG_STATE);
     let mut another_block = waits("valset", 8);

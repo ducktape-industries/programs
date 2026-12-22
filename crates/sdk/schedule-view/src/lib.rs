@@ -9,6 +9,7 @@ use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{BulkStep, ChainCatalog, OpBulk, Session, Submit};
 use view::prelude::*;
 use vote_view::RoleVote;
+pub use vote_view::Undone;
 
 #[cfg(test)]
 mod tests;
@@ -213,7 +214,8 @@ pub async fn send_as_one(
     host: &Host,
     steps: &[(programs::Op, Way)],
     last: BulkStep,
-) -> Result<(), String> {
+) -> Result<(), Undone> {
+    let changes = steps.len();
     let steps = steps
         .iter()
         .map(|(op, way)| {
@@ -230,5 +232,5 @@ pub async fn send_as_one(
         .chain([last])
         .collect();
     let sent = host.ask::<OpBulk>(steps).await;
-    vote_view::bulked(host, sent).await
+    vote_view::bulked(host, sent, changes).await
 }
