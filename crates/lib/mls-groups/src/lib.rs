@@ -457,6 +457,12 @@ pub fn holds_leaf(ctx: &QueryCtx, device: &[u8], key: &str) -> bool {
     DEVICE_GROUPS.has(ctx, &(device.to_vec(), key.to_owned()))
 }
 
+pub fn groups_of(ctx: &QueryCtx, device: &[u8]) -> Result<Vec<String>, Error> {
+    let held = DEVICE_GROUPS.prefix_of(&device.to_vec());
+    let held = DEVICE_GROUPS.scan(ctx, held)?.into_iter();
+    Ok(held.map(|(_, key)| key).collect())
+}
+
 pub fn member<R: Registry>(ctx: &ExecCtx, key: &str, group: &Group) -> Result<Leaf, Error> {
     let device = ctx.env().signer()?;
     let account = ctx.sender()?.account();

@@ -4,6 +4,7 @@
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized};
 use store::{Item, Map, Set};
 
+use crate::groups::{Gone, departed};
 use crate::rules::{OF_KEY, account};
 use crate::{
     AccountNumber, DEVICE_ENTRY_PURPOSE, Device, DeviceEntry, DeviceKind, PageRequest,
@@ -89,7 +90,7 @@ pub(crate) fn publish(
         log(ctx, &key, number, Some(gone.clone()))?;
     }
     if !left.is_empty() {
-        crate::groups::departed(ctx, number, &key, left)?;
+        departed(ctx, number, &key, &Gone::EntriesOf(left))?;
     }
     device.kind = kind;
     device.entries = kept;
@@ -127,7 +128,7 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
     for name in &gone {
         log(ctx, &key, number, Some(name.clone()))?;
     }
-    crate::groups::departed(ctx, number, &key, gone)?;
+    departed(ctx, number, &key, &Gone::EntriesOf(gone))?;
     if device.entries.is_empty() {
         DEVICES.remove(ctx, &key);
         DEVICES_OF.remove(ctx, &(number, key));
@@ -140,13 +141,12 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
 pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {
     let key = key.to_vec();
     let Some(device) = DEVICES.get(ctx, &key)? else {
-        return crate::groups::departed(ctx, account, &key, []);
+        return departed(ctx, account, &key, &Gone::Key);
     };
     DEVICES.remove(ctx, &key);
     DEVICES_OF.remove(ctx, &(device.account, key.clone()));
     log(ctx, &key, device.account, None)?;
-    let programs = device.entries.into_iter().map(|entry| entry.program);
-    crate::groups::departed(ctx, account, &key, programs)
+    departed(ctx, account, &key, &Gone::Key)
 }
 
 fn log(

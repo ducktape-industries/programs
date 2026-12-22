@@ -100,7 +100,9 @@ used up by or replaced through another, even where a device carries one MLS key 
 A key or a device entry that leaves (`RemoveKey`, `Revoke`, `RevokeMany`, an entry replaced or
 retired) marks the group it held a leaf of behind and retires the account's MLS key in that same
 op, and raises the account's `Departed` count by one, whether or not the key held a device
-record. The devices that stay commit the leaf out and set a new account key.
+record. The group is found by the leaf the key holds, never by the name on its entry, so one
+founded before its program was renamed is marked too. The devices that stay commit the leaf out
+and set a new account key.
 
 `AccountLeaves { program, accounts, device }` answers a program in one read for every account it
 seats as a leaf: each one's group generation and epoch, whether it is behind, the account's live

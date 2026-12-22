@@ -16,10 +16,15 @@ fn group_id(place: &str) -> Vec<u8> {
 fn device(store: &MockHost, key: &[u8], account: u64) -> Handset {
     let unused = Shared::default();
     let held = handset(&unused, CHAT, b"net", group_id, account, key.to_vec());
+    publish(store, &held, key, account, CHAT);
+    held
+}
+
+fn publish(store: &MockHost, held: &Handset, key: &[u8], account: u64, program: &str) {
     let mls_signature_key: [u8; 32] = held.signer.public().try_into().unwrap();
     let agreement_key = [1; 32];
     let statement = device_entry_statement(
-        CHAT,
+        program,
         b"net",
         account,
         key,
@@ -28,13 +33,12 @@ fn device(store: &MockHost, key: &[u8], account: u64) -> Handset {
     );
     let entry = Op::PublishDeviceEntry {
         kind: DeviceKind::Person,
-        program: CHAT.into(),
+        program: program.into(),
         agreement_key,
         mls_signature_key,
         signature: proof(::program::view_sign::VIEW_SIGN.as_bytes(), &statement),
     };
     run(store, &signed(store, key), entry).unwrap();
-    held
 }
 
 fn add_second(store: &MockHost, alice: u64) {
@@ -354,6 +358,59 @@ fn a_key_that_leaves_marks_the_group_behind_and_retires_the_account_key_in_that_
         (held.behind, held.epoch, held.mls_signature_key),
         (false, 2, Some([9; 32]))
     );
+}
+
+#[test]
+fn a_device_that_leaves_retires_the_account_key_of_a_group_founded_before_a_rename() {
+    let removal = |account| Op::RemoveKey {
+        account,
+        key: SECOND.to_vec(),
+    };
+    let retire = |_| Op::RetireDeviceEntry {
+        program: "o/chat".into(),
+    };
+    let leaving: [&dyn Fn(u64) -> Op; 2] = [&removal, &retire];
+    for leaves in leaving {
+        let Pair {
+            store,
+            alice,
+            laptop,
+            phone,
+        } = two_devices();
+        run(&store, &signed(&store, ALICE), account_key(1, 7)).unwrap();
+        store.renamed(CHAT, "o/chat");
+        publish(&store, &laptop, ALICE, alice, "o/chat");
+        publish(&store, &phone, SECOND, alice, "o/chat");
+        let kept = group(&store, alice).unwrap();
+        assert!(
+            !kept.behind,
+            "the same keys under the new name left nothing"
+        );
+
+        run(&store, &signed(&store, SECOND), leaves(alice)).unwrap();
+        let kept = group(&store, alice).unwrap();
+        assert!(kept.behind);
+        assert!(kept.account_key.unwrap().retired);
+    }
+}
+
+#[test]
+fn an_entry_of_another_program_that_leaves_keeps_the_account_key() {
+    let Pair {
+        store,
+        alice,
+        phone,
+        ..
+    } = two_devices();
+    run(&store, &signed(&store, ALICE), account_key(1, 7)).unwrap();
+    publish(&store, &phone, SECOND, alice, "files");
+    let retire = Op::RetireDeviceEntry {
+        program: "files".into(),
+    };
+    run(&store, &signed(&store, SECOND), retire).unwrap();
+    let kept = group(&store, alice).unwrap();
+    assert!(!kept.behind);
+    assert!(!kept.account_key.unwrap().retired);
 }
 
 #[test]

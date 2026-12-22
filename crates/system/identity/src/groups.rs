@@ -10,7 +10,7 @@ use store::Map;
 use crate::rules::{ACCOUNTS, DEPARTED};
 use crate::{
     AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, Kind, Reply,
-    SharedSecret, device_group_id, device_group_key,
+    SharedSecret, device_group_id, device_group_key, device_group_of,
 };
 
 use identity_contract::tables::{
@@ -255,21 +255,43 @@ pub(crate) fn share_secret(
     Ok(())
 }
 
+pub(crate) enum Gone {
+    Key,
+    EntriesOf(Vec<ProgramId>),
+}
+
+impl Gone {
+    fn reaches(&self, ctx: &QueryCtx, program: &ProgramId) -> Result<bool, Error> {
+        let Gone::EntriesOf(names) = self else {
+            return Ok(true);
+        };
+        for name in names {
+            if ctx.same_program(name, program)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
 pub(crate) fn departed(
     ctx: &ExecCtx,
     account: AccountNumber,
     key: &[u8],
-    programs: impl IntoIterator<Item = ProgramId>,
+    gone: &Gone,
 ) -> Result<(), Error> {
     let count = DEPARTED.get(ctx, &account)?.unwrap_or(0);
     DEPARTED.put(ctx, &account, &(count + 1));
-    for program in programs {
-        let at = (program, account);
-        let Some(generation) = GENERATIONS.get(ctx, &at)? else {
+    for group in mls_groups::groups_of(ctx, key)? {
+        let Some((program, holder, generation)) = device_group_of(&group) else {
             continue;
         };
-        let group = device_group_key(&at.0, account, generation);
-        if !mls_groups::holds_leaf(ctx, key, &group) {
+        let at = (program, holder);
+        let current = holder == account && GENERATIONS.get(ctx, &at)? == Some(generation);
+        if !current {
+            continue;
+        }
+        if !gone.reaches(ctx, &at.0)? {
             continue;
         }
         mls_groups::mark_behind(ctx, &group)?;

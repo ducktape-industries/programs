@@ -239,6 +239,17 @@ pub fn device_group_key(program: &str, account: AccountNumber, generation: u64) 
     format!("devices/{program}/{account}/{generation}")
 }
 
+pub fn device_group_of(key: &str) -> Option<(ProgramId, AccountNumber, u64)> {
+    let (rest, generation) = key.strip_prefix("devices/")?.rsplit_once('/')?;
+    let (program, account) = rest.rsplit_once('/')?;
+    let read = (
+        program.to_owned(),
+        account.parse().ok()?,
+        generation.parse().ok()?,
+    );
+    (device_group_key(&read.0, read.1, read.2) == key).then_some(read)
+}
+
 pub fn device_group_id(
     chain_id: &[u8],
     program: &str,
