@@ -84,6 +84,15 @@ op's variant and arguments by the program's interface; for a vote, the op of the
 names), and the verbs approvals' `LinkActions` offers the reader. A request of several ops writes
 out every one of them, with runs of alike ones gathered.
 
+Under a link card that already wrote the request's title and how it stands (`Given::titled`, a
+conversation's card for a signer) the view leaves both out and draws who asked, the op and the
+verbs. That is for one op whose every value, whatever its kind, is one line no longer than a key or
+a digest in hex, which is the longest a description carries whole (`Value::WHOLE_BYTES`). A request
+of several ops, or one with a longer value (a text, a list, bytes given as a preview), is a
+summary with one button that opens the request in a pane. The summary carries no Approve, since it
+is not the full list of what Approve signs. Answered, the same frame loses its verbs and nothing
+else.
+
 ## What a verb sends
 
 `send.rs` is the one place that sends. The reader's own app signs.

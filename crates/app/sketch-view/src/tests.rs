@@ -208,7 +208,7 @@ fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
     cx.host().stream::<FrameGiven>().send(Framed {
         given: view::Given {
             inline,
-            still: false,
+            ..view::Given::default()
         }
         .to_bytes(),
         hears: true,
@@ -709,11 +709,7 @@ fn shown(state: &str) -> TestAppContext {
     });
     cx.run_until_parked();
     cx.host().stream::<FrameGiven>().send(Framed {
-        given: view::Given {
-            inline: false,
-            still: false,
-        }
-        .to_bytes(),
+        given: view::Given::default().to_bytes(),
         hears: true,
         flows: false,
     });

@@ -22,6 +22,12 @@ pub(crate) struct Linked {
     now: Option<u64>,
 }
 
+impl Linked {
+    pub(crate) fn asked(&self) -> &[String] {
+        &self.asked
+    }
+}
+
 /// The first page of a listing, and whether more follows it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Walked<T> {
@@ -91,6 +97,7 @@ impl Conversation {
         self.linked.asked = asked.into_iter().collect();
         self.stand_there(cx);
         self.read_waited_places(cx);
+        self.settle_offers(cx);
     }
 
     fn names_a_thing_here(&self, link: &str) -> bool {
@@ -278,6 +285,11 @@ impl Conversation {
             place: &|channel| self.waited_place(channel),
         };
         Line::of(stood, &mut names, self.linked.now)
+    }
+
+    pub(crate) fn waits_on(&self, link: &str, account: u64) -> bool {
+        self.stood(link)
+            .is_some_and(|stood| stood.waits_on(account))
     }
 
     pub(crate) fn linked_line(&self, link: &str) -> Option<Line> {

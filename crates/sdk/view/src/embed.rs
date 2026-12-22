@@ -27,6 +27,8 @@ pub struct Given {
     pub still: bool,
     #[serde(default)]
     pub inline: bool,
+    #[serde(default)]
+    pub titled: bool,
 }
 
 impl Given {
@@ -221,8 +223,8 @@ mod tests {
         }
         let earlier = Given::of(&crate::wire::encode(&Earlier { still: true }));
         assert!(
-            earlier.still && !earlier.inline,
-            "a given from before inline reads it unset"
+            earlier.still && !earlier.inline && !earlier.titled,
+            "a given from before a field reads it unset"
         );
         let still = Given {
             still: true,

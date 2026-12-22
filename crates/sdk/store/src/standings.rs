@@ -88,6 +88,8 @@ pub enum On {
     Account(u64),
     /// What its program says in words.
     Words(String),
+    /// The next move of any of these accounts, for a thing held by more than one.
+    Accounts(Vec<u64>),
 }
 
 impl Stage {
@@ -154,10 +156,10 @@ mod tests {
             .map(|stage| borsh::to_vec(stage).unwrap()[0])
             .collect();
         assert_eq!(tags, [0, 1, 2, 3]);
-        let held_by = [On::Account(1), On::Words(word())];
+        let held_by = [On::Account(1), On::Words(word()), On::Accounts(vec![1, 2])];
         let tags: Vec<u8> = (held_by.iter())
             .map(|on| borsh::to_vec(on).unwrap()[0])
             .collect();
-        assert_eq!(tags, [0, 1]);
+        assert_eq!(tags, [0, 1, 2]);
     }
 }

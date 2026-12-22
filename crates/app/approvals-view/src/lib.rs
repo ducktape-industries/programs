@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
+use view::Given;
 use view::methods::{ChainHeads, HostRoute};
 use view::prelude::*;
 
@@ -112,6 +113,8 @@ pub struct Requests {
     #[serde(skip)]
     reader: Option<u64>,
     #[serde(skip)]
+    titled: bool,
+    #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
     request: Reread<Option<Shown>>,
@@ -172,6 +175,14 @@ impl View for Requests {
                 view.go(Screen::at(place), cx)
             },
         );
+        cx.follow_framing(|view, framing, cx| match framing {
+            Ok(framing) => {
+                view.titled = Given::of(&framing.given).titled;
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("what the embedder hands", &refused),
+        })
+        .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
                 view.chain = Some(session.chain_id);
@@ -400,6 +411,12 @@ impl Requests {
         let chain = self.chain.as_deref()?;
         let n = self.shown()?.asked.n;
         Some(words::link(chain, approvals_contract::PROGRAM, n))
+    }
+
+    pub(crate) fn open_whole(&mut self, cx: &mut Context<Self>) {
+        if let Some(link) = self.link() {
+            cx.host().open_link_pane(&link);
+        }
     }
 
     pub(crate) fn act(&mut self, at: usize, cx: &mut Context<Self>) {

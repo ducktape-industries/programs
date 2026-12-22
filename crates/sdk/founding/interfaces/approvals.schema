@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Standing>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Standing>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -275,6 +286,25 @@
       }
     ],
     [
+      "LinkStandings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkStatus",
       {
         "struct": {
@@ -288,6 +318,67 @@
                 "tone",
                 "Tone"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "On__Account"
+            ],
+            [
+              1,
+              "Words",
+              "On__Words"
+            ],
+            [
+              2,
+              "Accounts",
+              "On__Accounts"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "On__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -540,6 +631,26 @@
       }
     ],
     [
+      "Option<Standing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Standing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -612,6 +723,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Standing>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Standing>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -875,6 +1009,11 @@
               7,
               "History",
               "Query__History"
+            ],
+            [
+              8,
+              "LinkStandings",
+              "Query__LinkStandings"
             ]
           ]
         }
@@ -984,6 +1123,18 @@
       }
     ],
     [
+      "Query__LinkStandings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkStandings"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkStatus",
       {
         "struct": {
@@ -1057,6 +1208,11 @@
               6,
               "History",
               "Reply__History"
+            ],
+            [
+              7,
+              "LinkStandings",
+              "Reply__LinkStandings"
             ]
           ]
         }
@@ -1135,6 +1291,18 @@
       }
     ],
     [
+      "Reply__LinkStandings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Standing>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkStatus",
       {
         "struct": {
@@ -1159,6 +1327,112 @@
               [
                 "IndexHistory",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unstarted",
+              "Stage__Unstarted"
+            ],
+            [
+              1,
+              "UnderWay",
+              "Stage__UnderWay"
+            ],
+            [
+              2,
+              "Waiting",
+              "Stage__Waiting"
+            ],
+            [
+              3,
+              "Over",
+              "Stage__Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stage__Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "tone",
+                "Tone"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__UnderWay",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Unstarted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "on",
+                "On"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "stage",
+                "Stage"
+              ],
+              [
+                "since",
+                "u64"
               ]
             ]
           }
@@ -1290,6 +1564,10 @@
               ],
               [
                 "choice/",
+                "u64"
+              ],
+              [
+                "moved/",
                 "u64"
               ]
             ]
@@ -1463,6 +1741,19 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<Standing>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Standing>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

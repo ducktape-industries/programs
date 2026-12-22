@@ -289,6 +289,33 @@ answered for a link, one its program says is under way shows its address and is 
 message keeps the message under its title, and a sealed conversation's threads have no foot, since the
 network reads no links there. A listing longer than a screen is asked again twice as long until it is whole.
 
+## A card the reader answers on
+
+A linked thing's card opens by itself when both hold (`offers.rs`): it waits on the reader
+(`link_standings`), and its program offers the reader something to do on it (`link_actions`). Neither alone
+is enough: a task waits on people and offers no answer on its card, and an asker may take back a request that
+waits on somebody else. The view names no program for it. Such a card stands whole: its label written out, its
+frame as tall as what it holds, with no scroll of its own, told by `Given::titled` that its label is already
+written over it.
+
+An answer may be a signature, so nothing may slide under a press:
+
+- Every card found wanting an answer when the room opens opens together, in one step.
+- One found later, because it arrived, was scrolled to or came to wait on the reader, comes folded while an open
+  card still wants its answer. It says it waits on the reader, and one press opens it.
+- A card neither folds nor opens because it was answered, here or by another signer. Its program takes its
+  buttons away and its line says how it ended. It is folded the next time the room opens.
+- The reader's own fold wins, and holds until they open it, though its thread closes or its rows leave.
+
+What a card shows of its offer is one value, `offer_stands`: whether it stands whole and whether it stands open.
+The card draws it and its message's row is drawn again on it (`Seen::offers`), so a press on the chevron shows.
+
+A read of `link_actions` that failed is not an answer of nothing: the card stays folded and the program is
+asked again once it changes.
+
+A card opening changes no row's key, so the list keeps what a scrolled reader has at the top, and a reader at
+the end stays there. A card inside a quoted message never opens by itself.
+
 ## Writing
 
 A post goes to `conversations_contract::Op::Post` at the open address, a reply at its root's thread

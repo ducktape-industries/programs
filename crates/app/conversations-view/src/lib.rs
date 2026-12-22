@@ -27,6 +27,7 @@ mod message;
 mod named;
 mod names;
 mod notes;
+mod offers;
 mod origins;
 mod peek;
 mod place;

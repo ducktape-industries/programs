@@ -98,3 +98,10 @@ pub(crate) fn link_status() -> Query {
         path: vec!["1".into()],
     }
 }
+
+pub(crate) fn link_standings() -> Query {
+    Query::LinkStandings(::store::standings::LinkStandings {
+        paths: vec![vec!["1".into()]],
+        page: PageRequest::default(),
+    })
+}

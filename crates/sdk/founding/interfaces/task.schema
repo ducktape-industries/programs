@@ -629,6 +629,11 @@
               1,
               "Words",
               "On__Words"
+            ],
+            [
+              2,
+              "Accounts",
+              "On__Accounts"
             ]
           ]
         }
@@ -641,6 +646,18 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }

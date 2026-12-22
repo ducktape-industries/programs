@@ -24,6 +24,7 @@ use super::*;
 
 mod lists;
 mod many;
+mod titled;
 
 const TECH: u64 = 21;
 const CHIEF: u64 = 17;
@@ -324,6 +325,7 @@ fn profile(number: u64) -> Option<identity::Profile> {
 
 fn hosting(book: &Book) -> TestAppContext {
     let cx = TestAppContext::new();
+    let _ = cx.host().stream::<view::methods::FramingGiven>();
     let read = book.clone();
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));

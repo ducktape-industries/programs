@@ -3342,13 +3342,15 @@ pub fn link(
 /// A link as a card: what it links, its label if known, the line under it (how what it links stands,
 /// else a caption, else the link itself), whether its frame is unfolded in place and the most it
 /// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
-/// in a pane.
+/// in a pane. A `whole` card stands as tall as what it holds once unfolded, its label written out
+/// and its frame told so (`Given::titled`).
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
     pub caption: Option<&'a str>,
     pub standing: Option<LinkStanding>,
     pub unfolded: bool,
+    pub whole: bool,
     pub frame_h: fn(gpui::Size<Pixels>) -> Pixels,
 }
 
@@ -3388,7 +3390,16 @@ pub fn link_card(
             (caption, opens_it)
         }
     };
-    let words = row_words(row_title(title.to_owned(), ladder, theme)).child(under);
+    let stands_whole = card.unfolded && card.whole;
+    let title = match stands_whole {
+        true => div()
+            .text_type(ladder.body)
+            .text_color(theme.foreground)
+            .font_weight(FontWeight::MEDIUM)
+            .child(title.to_owned()),
+        false => row_title(title.to_owned(), ladder, theme),
+    };
+    let words = row_words(title).child(under);
     let raised = theme.surface_raised;
     let opens = div()
         .id(format!("{id}-open"))
@@ -3408,20 +3419,32 @@ pub fn link_card(
     let head = div()
         .flex()
         .items_center()
+        .when(stands_whole, |head| head.items_start())
         .gap(space::SM)
         .p(space::XS)
         .child(unfold)
         .child(opens);
     let given = crate::Given {
         inline: true,
+        titled: stands_whole,
         ..crate::Given::default()
     };
     let frame = card.unfolded.then(|| {
         let frame = crate::embed(id.to_owned(), card.link.to_owned())
             .given(given.to_bytes())
             .w_full();
-        let tallest = card.frame_h;
-        fitted(frame, move |size, style| style.max_h(tallest(size)))
+        if !stands_whole {
+            let tallest = card.frame_h;
+            return fitted(frame, move |size, style| style.max_h(tallest(size))).into_any_element();
+        }
+        let under_the_words = (!ladder.touch).then(|| div().w(ladder.hit).flex_none());
+        div()
+            .flex()
+            .gap(space::SM)
+            .px(space::XS)
+            .children(under_the_words)
+            .child(div().flex_1().min_w_0().child(frame.flows()))
+            .into_any_element()
     });
     div()
         .id(format!("{id}-card"))

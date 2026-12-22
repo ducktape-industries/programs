@@ -26,6 +26,8 @@ pub enum Stands {
 pub enum Hold {
     /// This account's next move.
     Account(u64),
+    /// The next move of any of these accounts.
+    Accounts(Vec<u64>),
     /// A message in a channel or place, as harness names it, from this account if one is named.
     Message { channel: String, from: Option<u64> },
     /// What it is, in words.
@@ -76,12 +78,14 @@ impl Hold {
         match on {
             On::Account(account) => Hold::Account(*account),
             On::Words(words) => Hold::Words(words.clone()),
+            On::Accounts(accounts) => Hold::Accounts(accounts.clone()),
         }
     }
 
     pub fn is_on(&self, account: u64) -> bool {
         match self {
             Hold::Account(held_by) => *held_by == account,
+            Hold::Accounts(held_by) => held_by.contains(&account),
             Hold::Message { from, .. } => *from == Some(account),
             Hold::Words(_) => false,
         }
@@ -94,6 +98,11 @@ impl Hold {
     fn spans(&self, names: &mut Names) -> Vec<Span> {
         let (channel, from) = match self {
             Hold::Account(account) => return vec![Span::Strong((names.account)(*account))],
+            Hold::Accounts(accounts) => {
+                let named = accounts.iter().map(|account| (names.account)(*account));
+                let named: Vec<String> = named.collect();
+                return vec![Span::Strong(named.join(", "))];
+            }
             Hold::Words(words) => return vec![Span::Strong(words.clone())],
             Hold::Message { channel, from } => (channel, from),
         };

@@ -62,6 +62,7 @@ pub(crate) struct Seen {
     labels: Vec<Option<String>>,
     cards: Vec<Option<crate::cards::MessageCard>>,
     linked: Vec<Option<working_view::Line>>,
+    offers: Vec<crate::offers::Stands>,
     fold: crate::folds::Fold,
     note: Option<String>,
     accessories: Vec<crate::accessories::Held>,
@@ -169,6 +170,10 @@ impl Seen {
             linked: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
                 .into_iter()
                 .map(|link| chat.linked_line(&link))
+                .collect(),
+            offers: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
+                .into_iter()
+                .map(|link| chat.offer_stands(&link))
                 .collect(),
             fold: chat.fold_of(pane, message),
             note: chat.note_of(&message.id).map(str::to_owned),

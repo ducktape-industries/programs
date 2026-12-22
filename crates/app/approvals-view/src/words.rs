@@ -107,6 +107,21 @@ pub fn together(count: usize) -> String {
     }
 }
 
+pub fn review_whole(asks: &Asks) -> String {
+    match asks {
+        Asks::One(_) => "Review in full".to_owned(),
+        Asks::Several { ops, .. } => format!("Review all {}", ops.len()),
+    }
+}
+
+pub fn summed(count: usize, said: &Said, but: Option<usize>) -> String {
+    let line = said_line(said, but);
+    match said.program() {
+        Some(program) => format!("{count} × {line} · {program}"),
+        None => format!("{count} × {line}"),
+    }
+}
+
 pub fn operation_places(places: &[usize]) -> String {
     let named: Vec<String> = places.iter().map(|at| (at + 1).to_string()).collect();
     let runs_on = places.windows(2).all(|pair| pair[0] + 1 == pair[1]);

@@ -120,6 +120,13 @@ that:
   `program::preview::LinkStatus { word, tone }`: `Approved` (good) or `Declined`
   (danger), `Answered` (quiet) for a vote every signer answered, `Withdrawn` (quiet);
   null while it is open. A reader shows it as a badge.
+- `LinkStandings`: the contract by which a program says how what its links name stands
+  (`store::standings`), which a link's card and a thread's foot show. An open request waits on the
+  signers still to answer, as `On::Account` for one and `On::Accounts` for several; an ended one is
+  over in `LinkStatus`'s word. Its `since` is the time it was asked, last answered or withdrawn,
+  whichever came last, kept beside the request from the first op that moved it after approvals began keeping it. A request that has
+  not moved since stands as nothing. With `LinkActions` it is what lets a conversation open the
+  request's card by itself for a signer (`crates/app/conversations-view`).
 - `LinkActions { path, reader }`: what `reader` may do from the link now, as
   `program::preview::LinkAction { label, sends }`, the ops a reader sends in order, each once
   the one before it applied. For a signer still to answer an open request: Approve, which sends

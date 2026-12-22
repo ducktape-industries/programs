@@ -328,6 +328,7 @@ fn card(
         caption: None,
         standing: None,
         unfolded: view.unfolded.contains(link),
+        whole: false,
         frame_h,
     };
     design::link_card(&format!("link-{index}"), card, ladder, theme, toggle, open)

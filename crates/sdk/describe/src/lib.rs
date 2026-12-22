@@ -58,11 +58,14 @@ pub enum Value {
 }
 
 impl Value {
-    // Bytes as their length and a preview: all of them up to 32, else the
-    // first 8 and the last 2 (what `design::preview` shows).
+    /// How many bytes a description carries whole: a key's or a digest's.
+    pub const WHOLE_BYTES: usize = 32;
+
+    // Bytes as their length and a preview: all of them up to `WHOLE_BYTES`,
+    // else the first 8 and the last 2 (what `design::preview` shows).
     pub fn bytes(bytes: &[u8]) -> Value {
         let preview = match bytes.len() {
-            0..=32 => bytes.to_vec(),
+            0..=Self::WHOLE_BYTES => bytes.to_vec(),
             len => [&bytes[..8], &bytes[len - 2..]].concat(),
         };
         Value::Bytes {

@@ -7,7 +7,7 @@ use ::abi::bulk;
 pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use state::{ANSWERED, APPROVALS, ASKED, WAITING};
+pub use state::{ANSWERED, APPROVALS, ASKED, MOVED, WAITING};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/approvals";
@@ -228,6 +228,10 @@ pub enum Query {
         signer: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::LinkStandings(::store::standings::Standings))]
+    #[reads(state::APPROVALS, state::WAITING, state::MOVED)]
+    #[tool_query(description = "How the requests links name (each path [n]) stand now, a page at a time: waiting on the signers still to answer, or over in LinkStatus's word, and the time (ms) it was asked, last answered or withdrawn, whichever came last; null for a path that names none, or a request that has not moved since approvals keeps that time.", example = crate::examples::link_standings)]
+    LinkStandings(::store::standings::LinkStandings),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -239,6 +243,7 @@ pub enum Reply {
     LinkActions(Vec<LinkAction>),
     LinkStatus(Option<LinkStatus>),
     History(PageResponse<AnsweredRequest>),
+    LinkStandings(::store::standings::Standings),
 }
 
 pub struct Contract;

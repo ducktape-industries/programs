@@ -56,6 +56,28 @@ impl Asks {
             Asks::Several { ops, .. } => ops.iter().all(read),
         }
     }
+
+    pub(crate) fn is_told_whole_in_a_card(&self) -> bool {
+        match self {
+            Asks::One(Said::Described(told)) => told.fits_a_card(),
+            Asks::One(Said::Unread(raw)) => raw.payload.is_empty(),
+            Asks::Several { .. } => false,
+        }
+    }
+}
+
+impl Told {
+    fn fits_a_card(&self) -> bool {
+        let values = self.facts.iter().map(|fact| &fact.value);
+        let mut said = values.chain([&self.title]);
+        self.in_full.is_none() && said.all(|said| is_short(said))
+    }
+}
+
+/// One line no longer than a key or a digest in hex, the longest a description carries whole.
+fn is_short(said: &str) -> bool {
+    let no_longer_than_a_digest = said.chars().count() <= 2 * Value::WHOLE_BYTES;
+    no_longer_than_a_digest && !said.contains('\n')
 }
 
 impl Said {

@@ -4,9 +4,9 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
     actions, approval, approve, ask, asked, decline, history, index_history, label, preview, ran,
-    settle, status, waiting, withdraw, withdraw_choice,
+    settle, stands, status, waiting, withdraw, withdraw_choice,
 };
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, NEXT, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Approvals;
@@ -24,6 +24,7 @@ impl Program for Approvals {
         ASKED.table(),
         ANSWERED.table(),
         CHOICES.table(),
+        MOVED.table(),
     ];
 
     fn tools() -> Tools {
@@ -63,6 +64,11 @@ impl Program for Approvals {
                 Ok(Reply::LinkActions(actions(ctx, &path, reader)?))
             }
             Query::LinkStatus { path } => Ok(Reply::LinkStatus(status(ctx, &path)?)),
+            Query::LinkStandings(ask) => Ok(Reply::LinkStandings(::store::standings::answer(
+                ctx,
+                ask,
+                |path| stands(ctx, path),
+            )?)),
         }
     }
 }

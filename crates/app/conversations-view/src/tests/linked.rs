@@ -5,7 +5,8 @@ use ::store::standings::{LinkStandings, On, Stage, Standing, Standings, Tone};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, Span};
 use harness::{Asking, BoundConversation, WaitFor};
-use view::methods::{BlobSection, Call, NamedQuery, Sectioned};
+use program::preview::LinkAction;
+use view::methods::{BlobSection, Call, Change, Changes, NamedQuery, Sectioned};
 
 const TASK: &str = "ducktape-industries/task";
 const NOW: u64 = 1_800_000_000_000;
@@ -16,16 +17,20 @@ enum Nothing {
     Nothing,
 }
 
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 enum Asked {
     LinkPreviews(::store::labels::LinkPreviews),
     LinkStandings(LinkStandings),
+    LinkActions { path: Vec<String>, reader: u64 },
 }
 
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 enum Answered {
     LinkPreviews(::store::labels::Labels),
     LinkStandings(Standings),
+    LinkActions(Vec<LinkAction>),
 }
 
 struct Tasks;
@@ -45,6 +50,8 @@ impl program::Program for Tasks {
 #[derive(Clone, Default)]
 struct Works {
     standings: Rc<RefCell<Vec<(u64, Standing)>>>,
+    offers: Rc<RefCell<Vec<u64>>>,
+    offers_refused: Rc<std::cell::Cell<bool>>,
     there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
     turns: Rc<RefCell<Vec<harness::WorkingTurn>>>,
     harness_refuses: Rc<std::cell::Cell<bool>>,
@@ -104,6 +111,16 @@ impl Works {
                     .collect(),
                 next: None,
             }),
+            Asked::LinkActions { path, reader } => {
+                assert_eq!(reader, 7, "asked for the reader");
+                let offers = self.offers.borrow();
+                let offered = offers.iter().filter(|n| path == [n.to_string()]);
+                let offered = offered.map(|_| LinkAction {
+                    label: "Approve".into(),
+                    sends: Vec::new(),
+                });
+                Answered::LinkActions(offered.collect())
+            }
             Asked::LinkStandings(ask) => Answered::LinkStandings(Standings {
                 height: 1,
                 items: (ask.paths.into_iter())
@@ -142,7 +159,12 @@ impl Works {
         let works = self.clone();
         cx.host().handle::<NamedQuery>(move |call: Call| {
             let asked = abi::decode(&call.body).expect("a question of links");
-            Ok(abi::encode(&works.answer(asked)))
+            match asked {
+                Asked::LinkActions { .. } if works.offers_refused.get() => {
+                    Err(view::host::Error::new("unavailable", "the node is away"))
+                }
+                asked => Ok(abi::encode(&works.answer(asked))),
+            }
         });
         let there = self.there.clone();
         let turns = self.turns.clone();
@@ -383,4 +405,174 @@ fn pressing_a_line_of_the_foot_opens_its_work() {
     cx.run_until_parked();
     let opened = cx.host().requests::<view::methods::LinkPane>();
     assert_eq!(opened.len(), 1, "{opened:?}");
+}
+
+fn waits_on(account: u64) -> Standing {
+    standing(
+        Stage::Waiting {
+            on: On::Account(account),
+        },
+        5,
+    )
+}
+
+fn card(index: u64) -> String {
+    format!("chat-message-m{}-block-0-embed-0", 10 + index)
+}
+
+fn stands_whole(cx: &TestAppContext, index: u64) -> Option<bool> {
+    let card = card(index);
+    cx.find(&card)?;
+    let whole = matches!(cx.node(&card), view::wire::Node::Embed { flows: true, .. });
+    Some(whole)
+}
+
+fn tasks_wrote(cx: &mut TestAppContext) {
+    let change = Change {
+        height: 9,
+        keys: Vec::new(),
+    };
+    cx.host().stream::<Changes<Tasks>>().send(Some(change));
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_card_that_waits_for_the_readers_answer_opens_whole_by_itself() {
+    let works = Works::default();
+    works.offers.replace(vec![6, 8]);
+    works
+        .standings
+        .replace(vec![(6, waits_on(7)), (7, waits_on(7)), (8, waits_on(8))]);
+    let (cx, _view, _talk) = a_thread_linking(&[6, 7, 8], &works);
+    assert_eq!(stands_whole(&cx, 0), Some(true));
+    assert_eq!(stands_whole(&cx, 1), None, "its program offers no answer");
+    assert_eq!(stands_whole(&cx, 2), None, "it waits on another");
+}
+
+#[test]
+fn one_of_several_accounts_waited_on_is_waited_on() {
+    let works = Works::default();
+    works.offers.replace(vec![7]);
+    let on = On::Accounts(vec![8, 7]);
+    let standing = standing(Stage::Waiting { on }, 5);
+    works.standings.replace(vec![(7, standing)]);
+    let (cx, view, _talk) = a_thread_linking(&[7], &works);
+    assert_eq!(stands_whole(&cx, 0), Some(true));
+    let line = view.read(|chat| chat.linked_line(&task(7)).expect("a standing"));
+    assert_eq!(line.words(), "Waiting on ada, eddy");
+}
+
+#[test]
+fn an_answer_moves_no_card_and_a_later_one_comes_folded() {
+    let works = Works::default();
+    works.offers.replace(vec![7, 8]);
+    let stand = |seventh, eighth| {
+        works.standings.replace(vec![(7, seventh), (8, eighth)]);
+    };
+    stand(waits_on(7), waits_on(8));
+    let (mut cx, view, _talk) = a_thread_linking(&[7, 8], &works);
+    let keys = |view: &Entity<Conversation>| {
+        view.read(|chat| chat.drawn(Pane::Thread(2)).borrow().keys.clone())
+    };
+    let before = keys(&view);
+    stand(waits_on(7), waits_on(7));
+    tasks_wrote(&mut cx);
+    assert_eq!(stands_whole(&cx, 0), Some(true));
+    assert_eq!(stands_whole(&cx, 1), None, "the first wants its answer");
+
+    stand(standing(done(), 0), waits_on(7));
+    tasks_wrote(&mut cx);
+    assert_eq!(stands_whole(&cx, 0), Some(true), "answered, it stays");
+    assert_eq!(stands_whole(&cx, 1), None, "and the other does not open");
+    assert_eq!(keys(&view), before, "the list's rows are the same ones");
+
+    cx.simulate_click(&format!("{}-unfold", card(1)));
+    cx.run_until_parked();
+    assert_eq!(stands_whole(&cx, 1), Some(true), "one press opens it whole");
+}
+
+#[test]
+fn the_readers_own_fold_wins() {
+    let works = Works::default();
+    works.offers.replace(vec![7, 8]);
+    works
+        .standings
+        .replace(vec![(7, waits_on(7)), (8, waits_on(7))]);
+    let (mut cx, _view, _talk) = a_thread_linking(&[7, 8], &works);
+    assert_eq!(stands_whole(&cx, 0), Some(true));
+    assert_eq!(stands_whole(&cx, 1), Some(true), "both waited at the start");
+    let unfold = format!("{}-unfold", card(0));
+    cx.simulate_click(&unfold);
+    cx.run_until_parked();
+    assert_eq!(stands_whole(&cx, 0), None);
+    tasks_wrote(&mut cx);
+    assert_eq!(stands_whole(&cx, 0), None);
+    assert_eq!(stands_whole(&cx, 1), Some(true));
+    cx.simulate_click(&unfold);
+    cx.run_until_parked();
+    assert_eq!(stands_whole(&cx, 0), Some(true));
+}
+
+#[test]
+fn a_thing_already_over_is_folded_and_opens_as_any_card_does() {
+    let works = Works::default();
+    works.offers.replace(vec![7]);
+    works.standings.replace(vec![(7, standing(done(), 5))]);
+    let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
+    assert_eq!(stands_whole(&cx, 0), None);
+    cx.simulate_click(&format!("{}-unfold", card(0)));
+    cx.run_until_parked();
+    assert_eq!(stands_whole(&cx, 0), Some(false));
+}
+
+#[test]
+fn the_readers_fold_outlives_the_threads_rows() {
+    let works = Works::default();
+    works.offers.replace(vec![7]);
+    works.standings.replace(vec![(7, waits_on(7))]);
+    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
+    assert_eq!(stands_whole(&cx, 0), Some(true));
+    cx.simulate_click(&format!("{}-unfold", card(0)));
+    cx.run_until_parked();
+    assert_eq!(stands_whole(&cx, 0), None);
+    for _ in ["closed", "opened again"] {
+        cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+        cx.run_until_parked();
+    }
+    assert!(cx.has_text("Task 7"), "{:?}", cx.texts());
+    assert_eq!(stands_whole(&cx, 0), None);
+}
+
+#[test]
+fn a_card_the_reader_opened_holds_a_later_one_folded_too() {
+    let works = Works::default();
+    works.offers.replace(vec![6, 7, 8]);
+    let stand = |sixth, seventh, eighth| {
+        let standings = vec![(6, sixth), (7, seventh), (8, eighth)];
+        works.standings.replace(standings);
+    };
+    stand(waits_on(7), waits_on(8), waits_on(8));
+    let (mut cx, _view, _talk) = a_thread_linking(&[6, 7, 8], &works);
+    stand(waits_on(7), waits_on(7), waits_on(8));
+    tasks_wrote(&mut cx);
+    assert_eq!(stands_whole(&cx, 1), None);
+    cx.simulate_click(&format!("{}-unfold", card(1)));
+    cx.run_until_parked();
+    stand(standing(done(), 0), waits_on(7), waits_on(7));
+    tasks_wrote(&mut cx);
+    assert_eq!(stands_whole(&cx, 1), Some(true));
+    assert_eq!(stands_whole(&cx, 2), None, "the opened one waits");
+}
+
+#[test]
+fn an_offer_that_did_not_read_is_asked_again_once_its_program_changes() {
+    let works = Works::default();
+    works.offers.replace(vec![7]);
+    works.offers_refused.set(true);
+    works.standings.replace(vec![(7, waits_on(7))]);
+    let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
+    assert_eq!(stands_whole(&cx, 0), None);
+    works.offers_refused.set(false);
+    tasks_wrote(&mut cx);
+    assert_eq!(stands_whole(&cx, 0), Some(true));
 }

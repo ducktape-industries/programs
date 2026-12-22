@@ -1,6 +1,6 @@
 //! A link a view opens, under its block: the view SDK's link card, folded by this view's folds, at most
-//! a third of the pane tall. A link to a message is titled by its place, captioned by the message and
-//! opened at the place (`cards`); any other link's card says how what it links stands (`linked`).
+//! a third of the pane tall, or whole where its reader answers on it (`offers`). A link to a message is titled by
+//! its place, captioned by the message and opened there (`cards`); any other says how it stands (`linked`).
 use view::design::{Ladder, LinkCard, LinkStanding};
 use view::prelude::*;
 
@@ -14,9 +14,9 @@ pub(crate) fn view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let toggled = id.clone();
+    let (toggled, its_link) = (id.clone(), link.clone());
     let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
-        chat.toggle_opened(&toggled, cx)
+        chat.toggle_card(&toggled, &its_link, cx)
     });
     let message = chat.message_card(&link);
     let opens = (message.as_ref())
@@ -42,7 +42,8 @@ pub(crate) fn view(
         label,
         caption: message.as_ref().and_then(|card| card.caption.as_deref()),
         standing,
-        unfolded: chat.opened(&id),
+        unfolded: chat.card_open(&id, &link),
+        whole: chat.offer_stands(&link).whole,
         frame_h: crate::peek::embed_cap,
     };
     design::link_card(&id, card, ladder, theme, toggle, open).into_any_element()

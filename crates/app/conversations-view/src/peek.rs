@@ -9,7 +9,7 @@ use program::preview::{Preview, PreviewBody};
 use serde_json::json;
 use view::Task;
 use view::design::Ladder;
-use view::methods::{Call, NamedQuery, Pressed};
+use view::methods::Pressed;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, FontWeight, Point, Stateful};
 
@@ -166,17 +166,9 @@ fn web_host(link: &str) -> &str {
 }
 
 async fn read(host: view::Host, link: ducklink::Link, lines: u64) -> Option<Preview> {
-    let interface = crate::program_schema::read(&host, &link.program)
-        .await
-        .ok()?;
     let query = json!({"link_preview": {"path": link.tail, "lines": lines}});
-    let body = interface.encode_query(&query).ok()?;
-    let asked = Call {
-        target: link.program.clone(),
-        body,
-    };
-    let bytes = host.ask::<NamedQuery>(asked).await.ok()?;
-    let reply = interface.decode_reply(&bytes).ok()?;
+    let asked = crate::program_schema::ask(&host, &link.program, &query);
+    let reply = asked.await.ok()??;
     let preview = reply.get("link_preview")?.clone();
     serde_json::from_value::<Option<Preview>>(preview)
         .ok()

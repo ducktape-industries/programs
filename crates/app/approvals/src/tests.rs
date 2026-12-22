@@ -11,6 +11,7 @@ use crate::{
 
 mod history;
 mod several;
+mod standings;
 
 const ASKER: AccountNumber = 21;
 const ORTHORY: AccountNumber = 15;

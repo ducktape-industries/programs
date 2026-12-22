@@ -144,10 +144,93 @@ pub(crate) fn showing(
             theme,
         )
         .into_any_element(),
-        Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => {
-            card(view, shown, ladder, theme, cx)
-        }
+        Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => match view.titled {
+            true => under_its_title(view, shown, ladder, theme, cx),
+            false => card(view, shown, ladder, theme, cx),
+        },
     }
+}
+
+fn under_its_title(
+    view: &Requests,
+    shown: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> AnyElement {
+    let others = (shown.answers.iter()).filter(|(person, _)| Some(person.number) != view.reader);
+    let answered = others.map(|(person, answered)| words::answered_by(answered, &person.name));
+    let answered: String = answered.map(|said| format!(" · {said}")).collect();
+    let asks = &*shown.asked.asks;
+    let whole = asks.is_told_whole_in_a_card();
+    let (told, verbs) = match asks {
+        Asks::One(said) if whole => (
+            one_op(said, None, ladder, theme),
+            verbs(view, shown, ladder, theme, cx),
+        ),
+        _ => (
+            summed(asks, ladder, theme),
+            Some(review(asks, ladder, theme, cx)),
+        ),
+    };
+    div()
+        .id("approval")
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .px(space::XS)
+        .pb(space::MD)
+        .child(by(&shown.asked.asker, &answered, ladder, theme))
+        .child(boxed("approval-op", theme).child(told))
+        .children(stopped(view, shown, ladder, theme))
+        .children(verbs)
+        .into_any_element()
+}
+
+fn summed(asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let line = |said: String| div().min_w_0().truncate().child(said);
+    let (together, lines) = match asks {
+        Asks::One(said) => (None, vec![line(words::said_line(said, None))]),
+        Asks::Several { ops, groups } => {
+            let each = groups.iter().map(|group| {
+                let first = &ops[group.first()];
+                line(words::summed(group.members.len(), first, group.varies))
+            });
+            (Some(together(ops.len(), ladder)), each.collect())
+        }
+    };
+    div()
+        .id("approval-summed")
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .text_type(ladder.secondary)
+        .text_color(theme.foreground)
+        .children(together)
+        .children(lines)
+        .into_any_element()
+}
+
+fn review(asks: &Asks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Requests>) -> Div {
+    let press = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.open_whole(cx));
+    let label = words::review_whole(asks);
+    let button = design::button("approval-review", label, ladder, theme, press)
+        .kind(design::Kind::Primary)
+        .into_any_element();
+    verb_row(vec![button], ladder)
+}
+
+fn together(count: usize, ladder: &Ladder) -> Stateful<Div> {
+    div()
+        .id("approval-together")
+        .flex()
+        .items_center()
+        .gap(space::XS)
+        .text_type(ladder.secondary)
+        .font_weight(FontWeight::MEDIUM)
+        .child(design::icon("link", ladder.icon_row))
+        .child(div().min_w_0().child(words::together(count)))
 }
 
 fn card(
@@ -214,8 +297,12 @@ fn card(
         .border_color(theme.border)
         .child(head)
         .child(div().p(space::BLOCK).child(asks))
-        .children(stopped(view, shown, ladder, theme))
-        .children(verbs(view, shown, ladder, theme, cx))
+        .children(
+            stopped(view, shown, ladder, theme).map(|said| said.px(space::BLOCK).pb(space::BLOCK)),
+        )
+        .children(
+            verbs(view, shown, ladder, theme, cx).map(|row| row.px(space::BLOCK).pb(space::BLOCK)),
+        )
         .into_any_element()
 }
 
@@ -388,15 +475,6 @@ fn facts(said: &Said, but: Option<usize>, theme: &Theme) -> Div {
 }
 
 fn several(ops: &[Said], groups: &[Group], ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let together = div()
-        .id("approval-together")
-        .flex()
-        .items_center()
-        .gap(space::XS)
-        .text_type(ladder.secondary)
-        .font_weight(FontWeight::MEDIUM)
-        .child(design::icon("link", ladder.icon_row))
-        .child(div().min_w_0().child(words::together(ops.len())));
     let boxes = groups.iter().map(|group| {
         let first = group.first();
         let place = quiet(
@@ -426,7 +504,7 @@ fn several(ops: &[Said], groups: &[Group], ladder: &Ladder, theme: &Theme) -> An
         .flex()
         .flex_col()
         .gap(space::SM)
-        .child(together)
+        .child(together(ops.len(), ladder))
         .children(boxes)
         .into_any_element()
 }
@@ -460,11 +538,15 @@ pub(crate) fn columns(cells: Vec<AnyElement>, ladder: &Ladder) -> Div {
     div().flex().items_start().gap(space::MD).children(columns)
 }
 
-fn stopped(view: &Requests, shown: &Shown, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+fn stopped(
+    view: &Requests,
+    shown: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
     let stop = view.stopped.get(&shown.asked.n)?;
     let why = words::stopped(stop, &shown.asked.asks);
-    let said = refusal("approval-stopped", why, ladder, theme);
-    Some(said.px(space::BLOCK).pb(space::BLOCK).into_any_element())
+    Some(refusal("approval-stopped", why, ladder, theme))
 }
 
 pub(crate) fn refusal(
@@ -486,7 +568,7 @@ fn verbs(
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
-) -> Option<AnyElement> {
+) -> Option<Div> {
     if shown.actions.is_empty() {
         return None;
     }
@@ -511,8 +593,7 @@ fn verbs(
             .busy(acting == Some(at))
             .into_any_element()
     });
-    let row = verb_row(buttons.collect(), ladder);
-    Some(row.px(space::BLOCK).pb(space::BLOCK).into_any_element())
+    Some(verb_row(buttons.collect(), ladder))
 }
 
 pub(crate) fn verb_row(buttons: Vec<AnyElement>, ladder: &Ladder) -> Div {

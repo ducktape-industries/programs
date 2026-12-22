@@ -5,9 +5,10 @@ use ::program::preview::PreviewBody;
 use ::program::{
     Error, ExecCtx, Origin, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state,
 };
+use ::store::standings::{On, Stage, Standing};
 use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
 
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, NEXT, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, WAITING};
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
     LinkOp, LinkStatus, OBJECT, Op, PageRequest, PageResponse, Preview, ProgramId, ProgramOp,
@@ -205,9 +206,29 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
 }
 
 pub(crate) fn status(ctx: &QueryCtx, path: &[String]) -> Result<Option<LinkStatus>, Error> {
+    Ok(linked(ctx, path)?.as_ref().and_then(ended))
+}
+
+pub(crate) fn stands(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {
     let Some(approval) = linked(ctx, path)? else {
         return Ok(None);
     };
+    let Some(since) = MOVED.get(ctx, &approval.n)? else {
+        return Ok(None);
+    };
+    let stage = match ended(&approval) {
+        Some(LinkStatus { word, tone }) => Stage::Over { word, tone },
+        None => Stage::Waiting {
+            on: match still_to_answer(ctx, &approval).as_slice() {
+                [signer] => On::Account(*signer),
+                signers => On::Accounts(signers.to_vec()),
+            },
+        },
+    };
+    Ok(Some(Standing { stage, since }))
+}
+
+fn ended(approval: &Approval) -> Option<LinkStatus> {
     let status = |word: &str, tone| {
         Some(LinkStatus {
             word: word.to_owned(),
@@ -215,13 +236,20 @@ pub(crate) fn status(ctx: &QueryCtx, path: &[String]) -> Result<Option<LinkStatu
         })
     };
     let last = approval.answers.last().map(|answer| &answer.answered);
-    Ok(match (&approval.state, &approval.target, last) {
+    match (&approval.state, &approval.target, last) {
         (State::Open, _, _) => None,
         (State::Withdrawn, _, _) => status("Withdrawn", Tone::Quiet),
         (State::Closed, Target::Vote { .. }, _) => status("Answered", Tone::Quiet),
         (State::Closed, _, Some(Answered::Declined)) => status("Declined", Tone::Danger),
         (State::Closed, _, _) => status("Approved", Tone::Good),
-    })
+    }
+}
+
+fn still_to_answer(ctx: &QueryCtx, approval: &Approval) -> Vec<AccountNumber> {
+    let signers = approval.signers.iter().copied();
+    signers
+        .filter(|signer| WAITING.has(ctx, &(*signer, approval.n)))
+        .collect()
 }
 
 pub(crate) fn actions(
@@ -453,6 +481,7 @@ fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {
 
 fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), Error> {
     APPROVALS.put(ctx, &approval.n, approval);
+    MOVED.put(ctx, &approval.n, &ctx.env().time);
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
         return Ok(());
     };
@@ -482,11 +511,9 @@ fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
         reason,
         detail: Vec::new(),
     };
-    let still_to_answer = approval
-        .signers
-        .iter()
-        .filter(|signer| WAITING.has(ctx, &(**signer, approval.n)))
-        .map(|signer| relation(*signer, Reason::Mention));
+    let still_to_answer = still_to_answer(ctx, approval)
+        .into_iter()
+        .map(|signer| relation(signer, Reason::Mention));
     let closed_on_answers = approval.state == State::Closed && !approval.answers.is_empty();
     let outcome = closed_on_answers.then(|| Relation {
         recipient: approval.asker,
