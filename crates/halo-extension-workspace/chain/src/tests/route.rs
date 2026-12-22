@@ -1,7 +1,7 @@
-//! Route on a MockChain: harness's call for an agent waits queued until a placed node whose halo
-//! terms take its want and the agent, on a machine granting its tool, claims it, and its answer names
-//! that node; a claim by a node they do not take, or a call not made by the program the agent's
-//! script calls (a fake harness seated under the bare name "harness"), is refused.
+//! Route on a MockChain: harness's call for an agent goes to the one placed node whose halo terms take
+//! its want and the agent, on a machine granting its tool, or waits queued for one of several to claim,
+//! and its answer names that node; a claim by a node they do not take, or a call not made by the
+//! program the agent's script calls (a fake harness seated as "harness"), is refused.
 use ::program::{Env, Error, MockChain, MockHost, Origin, code};
 use abi::carrier::{self, halo as carried};
 
@@ -196,12 +196,6 @@ fn claimed(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>, Error> {
     chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &Op::Claim { id })
 }
 
-fn refused(chain: &MockChain, node: &[u8], id: u64) -> Error {
-    let refusal = claimed(chain, node, id).unwrap_err();
-    assert_eq!(refusal.code, code::WRONG_STATE, "{}", refusal.message);
-    refusal
-}
-
 fn pending(chain: &MockChain, node: &[u8]) -> Vec<Row> {
     let query = Query::Pending {
         node: node.to_vec(),
@@ -263,19 +257,17 @@ fn a_routed_call_waits_queued_until_a_node_that_takes_it_claims_it_and_its_answe
 }
 
 #[test]
-fn a_node_claims_a_want_only_when_its_terms_carry_every_label_it_names() {
+fn a_call_only_one_nodes_terms_carry_is_that_nodes_at_once_with_no_claim() {
     let World { chain, placed } = world();
     let scout = agent(&chain, "scout");
     terms(&chain, placed[1], &["host=b", "mac"], None);
     through_harness(&chain, scout, wanting(&["host=b"], read()));
-    let elsewhere = refused(&chain, &NODE_A, 1);
-    assert!(
-        elsewhere.message.contains("host=b"),
-        "{}",
-        elsewhere.message
-    );
-    claimed(&chain, &NODE_B, 1).unwrap();
+    assert!(pending(&chain, &NODE_A).is_empty());
     assert_eq!(pending(&chain, &NODE_B).len(), 1);
+    for node in [NODE_A, NODE_B] {
+        let unqueued = claimed(&chain, &node, 1).unwrap_err();
+        assert_eq!(unqueued.code, code::NOT_FOUND, "{}", unqueued.message);
+    }
     through_harness(&chain, scout, wanting(&["host=b", "linux"], read()));
     let answers: Answers = chain.query(HARNESS, &()).unwrap();
     let unoffered = answers.last().unwrap().clone().unwrap_err();
@@ -287,18 +279,11 @@ fn a_node_claims_a_want_only_when_its_terms_carry_every_label_it_names() {
 }
 
 #[test]
-fn a_node_claims_a_tool_only_when_its_machine_grants_it_and_one_no_machine_grants_is_refused() {
+fn a_tool_only_one_machine_grants_goes_to_its_node_and_one_no_machine_grants_is_refused() {
     let World { chain, .. } = world();
     let scout = agent(&chain, "scout");
     let shot = Tool::Screenshot { longest: None };
     through_harness(&chain, scout, wanting(&[], shot.clone()));
-    let unscreened = refused(&chain, &NODE_A, 1);
-    assert!(
-        unscreened.message.contains("screen"),
-        "{}",
-        unscreened.message
-    );
-    claimed(&chain, &NODE_B, 1).unwrap();
     let [row] = pending(&chain, &NODE_B).try_into().unwrap();
     let Calling { call, .. } = abi::decode(&row.ask).unwrap();
     assert_eq!(call.tool, shot);
@@ -313,7 +298,7 @@ fn a_node_claims_a_tool_only_when_its_machine_grants_it_and_one_no_machine_grant
 }
 
 #[test]
-fn terms_that_name_callers_let_a_node_claim_only_their_agents_calls() {
+fn terms_that_name_callers_give_a_node_only_their_agents_calls() {
     let World { chain, placed } = world();
     let scout = agent(&chain, "scout");
     let rover = agent(&chain, "rover");
@@ -327,11 +312,23 @@ fn terms_that_name_callers_let_a_node_claim_only_their_agents_calls() {
     assert!(untaken.message.contains(&named), "{}", untaken.message);
     terms(&chain, placed[1], &[], Some(vec![scout]));
     through_harness(&chain, scout, wanting(&[], read()));
-    refused(&chain, &NODE_A, 1);
-    claimed(&chain, &NODE_B, 1).unwrap();
+    assert!(pending(&chain, &NODE_A).is_empty());
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
     through_harness(&chain, rover, wanting(&[], read()));
-    claimed(&chain, &NODE_A, 2).unwrap();
     assert_eq!(pending(&chain, &NODE_A).len(), 1);
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+}
+
+#[test]
+fn a_node_whose_terms_moved_while_a_call_waited_does_not_claim_it() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    let rover = agent(&chain, "rover");
+    through_harness(&chain, scout, wanting(&[], read()));
+    terms(&chain, placed[0], &[], Some(vec![rover]));
+    let moved = claimed(&chain, &NODE_A, 1).unwrap_err();
+    assert_eq!(moved.code, code::WRONG_STATE, "{}", moved.message);
+    claimed(&chain, &NODE_B, 1).unwrap();
     assert_eq!(pending(&chain, &NODE_B).len(), 1);
 }
 
@@ -456,7 +453,7 @@ fn acted(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>, Error> {
 }
 
 #[test]
-fn a_call_routed_with_a_carry_hands_its_claiming_nodes_acts_to_harness_until_it_ends() {
+fn a_call_routed_with_a_carry_hands_its_nodes_acts_to_harness_until_it_ends() {
     let streamed = Delivery::Events {
         deliver: b"heard".to_vec(),
     };
@@ -465,6 +462,7 @@ fn a_call_routed_with_a_carry_hands_its_claiming_nodes_acts_to_harness_until_it_
         let scout = agent(&chain, "scout");
         through_harness(&chain, scout, carrying(read(), delivery));
         claimed(&chain, &NODE_B, 1).unwrap();
+        chain.at(2, 0);
         let other = acted(&chain, &NODE_A, 1).unwrap_err();
         assert_eq!(other.code, code::UNAUTHORIZED, "{}", other.message);
         let answer: CarriedAnswer = abi::decode(&acted(&chain, &NODE_B, 1).unwrap()).unwrap();
@@ -474,7 +472,6 @@ fn a_call_routed_with_a_carry_hands_its_claiming_nodes_acts_to_harness_until_it_
             id: 1,
             answer: Answer::Output(Vec::new()),
         };
-        chain.at(2, 0);
         chain
             .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &done)
             .unwrap();
@@ -484,11 +481,36 @@ fn a_call_routed_with_a_carry_hands_its_claiming_nodes_acts_to_harness_until_it_
 }
 
 #[test]
+fn an_act_starts_its_calls_wait_again() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, carrying(read(), Delivery::Whole));
+    claimed(&chain, &NODE_B, 1).unwrap();
+    let wait = halo_queue::DEFAULT_WAIT;
+    chain.at(wait, 0);
+    acted(&chain, &NODE_B, 1).unwrap();
+    chain.at(wait + 2, 0);
+    assert_eq!(
+        pending(&chain, &NODE_B).len(),
+        1,
+        "a node that acts under a call is alive, so the call outlives its first wait"
+    );
+    chain.at(wait + wait + 1, 0);
+    assert!(pending(&chain, &NODE_B).is_empty());
+}
+
+#[test]
 fn a_call_routed_without_a_carry_takes_no_act() {
     let World { chain, .. } = world();
     let scout = agent(&chain, "scout");
     through_harness(&chain, scout, wanting(&[], read()));
     claimed(&chain, &NODE_B, 1).unwrap();
+    chain.at(2, 0);
     let refused = acted(&chain, &NODE_B, 1).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE, "{}", refused.message);
+    assert!(
+        refused.message.contains("routed without a carry"),
+        "{}",
+        refused.message
+    );
 }

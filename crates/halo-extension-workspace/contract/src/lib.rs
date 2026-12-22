@@ -1,5 +1,5 @@
 //! The workspace extension's words: a tool call harness makes for an agent, routed by the labels it
-//! wants of a machine and claimed by a node that takes it, and how far each agent's shell reaches on
+//! wants of a machine to a node that takes it, and how far each agent's shell reaches on
 //! a node. A call answers its node and an http `Response` whole, or event-stream lines.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -205,7 +205,7 @@ pub enum Reach {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How an agent uses a real computer: a shell, files, screenshots, mouse and keyboard on a node that offers them. Use it for work no program op does, such as running a script or inspecting a machine; builds and tests go to compute. Tool calls harness makes for an agent (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key) on a node's workspace placement: queued for a node whose placement's halo terms take the labels it wants and the agent, on a machine that grants its tool (shell, screen or input), to claim. Answered whole or streamed."
+    "How an agent uses a real computer: a shell, files, screenshots, mouse and keyboard on a node that offers them. Use it for work no program op does, such as running a script or inspecting a machine; builds and tests go to compute. Tool calls harness makes for an agent (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key) on a node's workspace placement: handed at once to the only node whose placement's halo terms take the labels it wants and the agent, on a machine that grants its tool (shell, screen or input), or queued for the first of several to claim. Answered whole or streamed."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -218,7 +218,7 @@ pub enum Op {
     End { id: u64, events: u64, end: End },
     #[tool_op(description = "workspace's own scheduled run alone: a call unanswered for its whole wait expires, refusing harness.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, queued until a placed node claims it whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. Unclaimed for its whole wait, it expires; claimed, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait.", example = crate::examples::route)]
+    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, handed at once to the only placed node whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Where several nodes would take it, it is queued for the first of them to claim, so one that is off takes none. Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. Unclaimed for its whole wait, it expires; on a node, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait, which each beat and each Act starts again.", example = crate::examples::route)]
     Route {
         want: Want,
         call: Call,
@@ -243,7 +243,7 @@ pub enum Op {
         wait: Option<u64>,
         carry: Vec<u8>,
     } = 12,
-    #[tool_op(description = "The node that claimed a call routed with a carry, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers.", example = crate::examples::act)]
+    #[tool_op(description = "The node a call routed with a carry is on, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers. Each one starts the call's wait again.", example = crate::examples::act)]
     Act {
         id: u64,
         program: String,

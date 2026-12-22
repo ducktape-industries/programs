@@ -1002,8 +1002,7 @@ fn as_workspace(chain: &MockChain, op: &workspace::Op) {
         .unwrap();
 }
 
-fn claimed_row(chain: &MockChain) -> workspace::Row {
-    as_workspace(chain, &workspace::Op::Claim { id: 1 });
+fn handed_row(chain: &MockChain) -> workspace::Row {
     let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
     row
 }
@@ -1015,7 +1014,7 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     let thread = world.opened("m1", "read it", Some(WINDOW));
     turn(chain, 3, &[("r1", "read", json!({ "path": "/etc/hosts" }))]);
     chain.at(5, 0);
-    let row = claimed_row(chain);
+    let row = handed_row(chain);
     chain.at(6, 0);
     assert_eq!(row.requester, harness());
     assert_eq!(row.delivery, workspace::Delivery::Whole);
@@ -1062,7 +1061,7 @@ fn screen_png(width: u32, height: u32) -> Vec<u8> {
 fn screenshot_answered(chain: &MockChain) -> (workspace::Row, BlobId, Vec<u8>) {
     turn(chain, 3, &[("s1", "screenshot", json!({}))]);
     chain.at(5, 0);
-    let row = claimed_row(chain);
+    let row = handed_row(chain);
     chain.at(6, 0);
     let png = screen_png(64, 40);
     let blob = chain.put_blob("screenshot", png.clone()).unwrap();
@@ -1217,7 +1216,7 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
-    let row = claimed_row(chain);
+    let row = handed_row(chain);
     assert_eq!(
         row.delivery,
         workspace::Delivery::Events {
@@ -1259,7 +1258,7 @@ fn a_streamed_workspace_step_a_swap_cut_off_hears_an_end_that_sends_no_beat() {
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
-    let row = claimed_row(chain);
+    let row = handed_row(chain);
     super::stranded::updated(chain, 8);
     chain.cancel_parked(PROGRAM);
     chain

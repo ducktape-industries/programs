@@ -478,7 +478,7 @@ that is asking holds it until its turn settles. It is refused for another agent'
 (`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
 conversation by its number, not through a place.
 A workspace `bash` call is routed with `RouteCarrying`, whose carry is `carried_as(thread, call)`:
-while workspace holds the call open (its command still running on the node that claimed it, whole
+while workspace holds the call open (its command still running on the node it went to, whole
 or streamed), an op its command sends or a query it asks (`ducktape call`, `ducktape query`,
 `ducktape blob put` on the node) reaches harness from workspace as `Carried { thread, call,
 carried }`, never from anyone else, and only into a conversation that is the call's agent's.

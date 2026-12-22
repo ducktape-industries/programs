@@ -1153,6 +1153,30 @@ pub async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
     close(ctx, opened, answered, no_last_word)
 }
 
+pub async fn alive<O: BorshSerialize>(
+    ctx: &Ctx,
+    id: u64,
+    expire: impl Fn(u64) -> O,
+) -> Result<Call, Error> {
+    let opened = from_its_node(ctx, id)?;
+    if let Open::Timed(stored) = &opened {
+        kept_open(ctx, stored, expire).await?;
+    }
+    Ok(opened.call())
+}
+
+async fn kept_open<O: BorshSerialize>(
+    ctx: &Ctx,
+    stored: &Stored,
+    expire: impl Fn(u64) -> O,
+) -> Result<(), Error> {
+    let id = stored.row.id;
+    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+    let expiry = scheduled(ctx, id, stored.wait, expire).await?;
+    EXPIRIES.put(ctx, &id, &expiry);
+    Ok(())
+}
+
 pub async fn events<O: BorshSerialize>(
     ctx: &Ctx,
     events: Vec<Event>,
@@ -1180,11 +1204,7 @@ pub async fn events_saying<O: BorshSerialize>(
         let unmoved = stream.moved != height;
         if unmoved {
             if let Open::Timed(stored) = &opened {
-                let expires = expiry_height(height, stored.wait)?;
-                ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
-                let me = ctx.env().program.clone();
-                let expiry = ctx.schedule(expires, me, &expire(id)).await?;
-                EXPIRIES.put(ctx, &id, &expiry);
+                kept_open(ctx, stored, &expire).await?;
             }
             stream.moved = height;
         }

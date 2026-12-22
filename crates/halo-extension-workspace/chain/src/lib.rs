@@ -1,6 +1,6 @@
-//! The workspace extension's chain side: harness's tool call for an agent waits queued until a placed
-//! node whose placement's halo terms take its want and the agent, on a machine granting its tool,
-//! claims it, and its answer names that node; a node's owner sets how far each agent reaches there.
+//! The workspace extension's chain side: harness's tool call for an agent goes to the one placed node
+//! whose halo terms take its want and the agent, on a machine granting its tool, or waits queued for
+//! the first of several to claim it; its answer names the node, whose owner sets each agent's reach.
 #[cfg(test)]
 mod tests;
 
@@ -88,7 +88,10 @@ impl Awaiting for Workspace {
                 program,
                 request,
                 ask,
-            } => act(&ctx, id, program, request, ask).await,
+            } => {
+                let open = halo_queue::alive(&ctx, id, expiring).await?;
+                act(&ctx, open, program, request, ask).await
+            }
             Op::Claim { id } => claim(&ctx, id, expiring).await,
             Op::Answer { id, answer } => {
                 let answer = naming_its_node(&ctx, id, answer)?;
@@ -133,49 +136,47 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
         wait,
     } = routing;
     let calling = Calling { agent, call };
-    if !some_slot_takes(ctx, &want, &calling)? {
-        return Err(wrong_state(format!(
-            "no node on this network runs {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
-            want.labels.join(", "),
-            calling.agent,
-            calling.call.tool.grant().as_str()
-        )));
-    }
+    let mut nodes = takers(ctx, &want, &calling)?;
+    let only = match nodes.len() {
+        0 => {
+            return Err(wrong_state(format!(
+                "no node on this network runs {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
+                want.labels.join(", "),
+                calling.agent,
+                calling.call.tool.grant().as_str()
+            )));
+        }
+        1 => nodes.pop(),
+        _ => None,
+    };
+    let claimable = only.is_none();
     let queue = halo_queue::Queue {
         ask: abi::encode(&calling),
         delivery,
         wait,
         unclaimed: Some(wait.unwrap_or(halo_queue::DEFAULT_WAIT)),
     };
-    let id = halo_queue::queue(ctx, queue, expire).await?;
-    ROUTED.put(ctx, &id, &want);
+    let id = halo_queue::queue_to(ctx, queue, only, expire).await?;
+    if claimable {
+        ROUTED.put(ctx, &id, &want);
+    }
     Ok(id)
 }
 
 async fn act(
     ctx: &Ctx,
-    id: u64,
+    open: halo_queue::Call,
     program: String,
     request: CarriedRequest,
     ask: String,
 ) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    let row =
-        (halo_queue::row(ctx, id)?).ok_or_else(|| not_found(format!("call {id} is not open")))?;
-    let claimed_by_the_sender = row.node == node;
-    if !claimed_by_the_sender {
-        return Err(unauthorized(format!(
-            "call {id} is node {}'s, so node {} sends no op under it",
-            abi::hex(&row.node),
-            abi::hex(&node)
-        )));
-    }
+    let id = open.id;
     let carry = (CARRIES.get(ctx, &id)?).ok_or_else(|| {
         wrong_state(format!(
             "call {id} was routed without a carry, so its command sends no op as its agent"
         ))
     })?;
-    let calling: Calling = abi::decode(&row.ask).map_err(error_from)?;
+    let calling: Calling = abi::decode(&open.ask).map_err(error_from)?;
     let carried = Carried {
         call: id,
         agent: calling.agent,
@@ -185,7 +186,7 @@ async fn act(
     };
     let mut payload = carry;
     payload.extend(abi::encode(&carried));
-    let answer = ctx.call_raw(row.requester, payload).await?;
+    let answer = ctx.call_raw(open.requester, payload).await?;
     ctx.set_return_data(answer);
     Ok(())
 }
@@ -233,20 +234,22 @@ pub fn takes(
     carried & granted
 }
 
-fn some_slot_takes(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<bool, Error> {
+fn takers(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<Vec<Vec<u8>>, Error> {
+    let mut nodes = Vec::new();
     let mut after = None;
     loop {
         let (slots, next) = halo_queue::slots(ctx, after)?;
         for slot in slots {
             let terms = halo_queue::terms_of(ctx, slot.id)?;
             if takes(&terms, &slot.grants, want, calling) {
-                return Ok(true);
+                nodes.push(slot.node);
             }
         }
-        match next {
-            Some(next) => after = Some(next),
-            None => return Ok(false),
+        let several = nodes.len() > 1;
+        if several || next.is_none() {
+            return Ok(nodes);
         }
+        after = next;
     }
 }
 

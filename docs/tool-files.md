@@ -150,7 +150,7 @@ as = "read"
 ## A step that calls a workspace
 
 A step may name the labels it wants of a machine instead: harness sends program `ducktape-industries/workspace` a tool
-call as the agent, and workspace queues it until a placed node claims it whose workspace
+call as the agent, and workspace hands it to the only placed node whose workspace
 placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
 callers only theirs) and whose machine grants the tool: shell for bash, stop, read, write, edit,
@@ -158,8 +158,9 @@ grep and glob, screen for screenshot, input for move, click, drag, scroll, type 
 node's workspace placement runs it on that computer as far as the node's owner lets the agent
 reach (workspace `Reach`): by default confined to the agent's own folder under the placement's,
 which it writes, and the computer's system folders, which it reads, plus each path the owner opens
-to it, read-only or writable; or unconfined, as the halo's user. The answer names the node. A call
-no live node claims within its wait expires.
+to it, read-only or writable; or unconfined, as the halo's user. The answer names the node. Where
+several nodes would take a call, the first to claim it has it. A call no node claims, or whose node
+sends nothing for its whole wait, expires.
 
 ```toml
 [[step]]
