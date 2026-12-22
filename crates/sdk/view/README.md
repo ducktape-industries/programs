@@ -935,6 +935,12 @@ the whole of it.
 
 ## Exporting
 
+The packer (`founding::embed`) lifts a view's manifests out of its module and puts
+them beside `ducktape.view` in its program's code, under the same names. An app reads
+the programs role's section index and lists a program from its manifest alone: it
+fetches the view's code for a program opened on this device, or whose index names a
+`ducktape.notify.manifest`, since its notifier runs from the view's module.
+
 `export_view!(View)` (`src/lib.rs`) writes the five wasm exports and the
 manifest section `ducktape.view.manifest` from the trait's consts
 (`view-wire/src/manifest.rs`: header, `NAME`, `DESCRIPTION`,

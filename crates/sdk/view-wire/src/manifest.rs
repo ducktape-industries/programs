@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::methods::Capability;
 
-pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
-pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
+pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a

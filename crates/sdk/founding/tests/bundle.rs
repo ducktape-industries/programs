@@ -53,6 +53,35 @@ fn embedding_replaces_and_stripping_restores_the_program() {
 }
 
 #[test]
+fn a_views_manifests_ride_beside_it_and_go_with_it() {
+    use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
+    let program = module("program");
+    let view = |manifests: &[(&str, &str)]| {
+        let mut view = Module::new();
+        for (name, text) in manifests {
+            view.section(&CustomSection {
+                name: (*name).into(),
+                data: text.as_bytes().into(),
+            });
+        }
+        view.finish()
+    };
+    let notifying = view(&[
+        (MANIFEST_SECTION, "face"),
+        (NOTIFIER_MANIFEST_SECTION, "notices"),
+    ]);
+    let packed = founding::embed(&program, &notifying).unwrap();
+    assert_eq!(section(&packed, MANIFEST_SECTION), [b"face"]);
+    assert_eq!(section(&packed, NOTIFIER_MANIFEST_SECTION), [b"notices"]);
+    assert_eq!(founding::embed(&packed, &notifying).unwrap(), packed);
+    let quiet = view(&[(MANIFEST_SECTION, "later face")]);
+    let packed = founding::embed(&packed, &quiet).unwrap();
+    assert_eq!(section(&packed, founding::VIEW_SECTION), [quiet]);
+    assert_eq!(section(&packed, MANIFEST_SECTION), [b"later face"]);
+    assert!(section(&packed, NOTIFIER_MANIFEST_SECTION).is_empty());
+}
+
+#[test]
 fn a_describe_module_rides_beside_the_view_and_imports_nothing() {
     let program = Module::new().finish();
     let view = module("view");

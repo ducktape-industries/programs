@@ -19,6 +19,7 @@ use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use halo_contract::{Capability, Class, Founded, Genesis, Grants};
 use program::schema::roots;
+use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
 
@@ -392,7 +393,14 @@ pub fn strip_section(program: &[u8], name: &str) -> Result<Vec<u8>> {
 
 pub fn embed(program: &[u8], view: &[u8]) -> Result<Vec<u8>> {
     validate(view)?;
-    embed_section(program, VIEW_SECTION, view)
+    let mut packed = embed_section(program, VIEW_SECTION, view)?;
+    for manifest in [MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION] {
+        packed = match section(view, manifest)? {
+            Some(text) => embed_section(&packed, manifest, &text)?,
+            None => strip_section(&packed, manifest)?,
+        };
+    }
+    Ok(packed)
 }
 
 pub fn embed_describe(program: &[u8], module: &[u8]) -> Result<Vec<u8>> {
