@@ -4300,6 +4300,18 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
             other => panic!("Tidy asked identity {other:?}"),
         });
     cx.host()
+        .handle::<Asked<attribution::Attribution>>(|query| match query {
+            attribution::Query::Head => Ok(attribution::Reply::Head(0)),
+            attribution::Query::Notices { .. } => {
+                Ok(attribution::Reply::Notices(attribution::PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                }))
+            }
+            other => panic!("Tidy asked attribution {other:?}"),
+        });
+    cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host()
         .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&7u64))));

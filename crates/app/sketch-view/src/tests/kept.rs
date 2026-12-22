@@ -92,6 +92,7 @@ fn handled(held: &Held) -> TestAppContext {
     cx.host()
         .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
     cx.host().never::<Submit<sketch::Sketch>>();
+    cx.host().runs(&[quickchat::PROGRAM]);
     cx
 }
 
@@ -120,7 +121,6 @@ fn framed(cx: &mut TestAppContext) {
 
 fn on_board(held: &Held) -> TestAppContext {
     let mut cx = handled(held);
-    cx.host().runs(&[quickchat::PROGRAM]);
     cx.open::<Sketches>();
     go(&mut cx, "7");
     seat(&mut cx, 1);

@@ -89,7 +89,7 @@ fn huddle_asks(cx: &TestAppContext) -> usize {
 
 #[test]
 fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
-    const RENAMED: &str = "ducktape-industries/huddle";
+    const RENAMED: &str = "acme/huddle";
     let (mut cx, view) = opened();
     let (room, chain) = cx.update(&view, |chat, _, _| {
         let room = chat.room.as_ref().map(|room| room.id.clone()).unwrap();

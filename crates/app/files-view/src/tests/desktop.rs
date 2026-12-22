@@ -1610,7 +1610,7 @@ fn a_markdown_file_draws_as_its_document_and_a_relative_link_opens_its_file() {
 fn a_markdown_file_offers_edit_in_pages_only_while_pages_runs() {
     let net = with_guide();
     for touch in [false, true] {
-        let mut cx = opened_as(&net, net.session(), touch);
+        let mut cx = opened_as(&net, on_a_chain(&net), touch);
         (cx.host().stream::<HostRoute>()).send("home/dev/docs/guide.md".into());
         cx.run_until_parked();
         assert!(cx.find("files-markdown-0-h").is_some(), "{:?}", cx.texts());
@@ -1618,6 +1618,7 @@ fn a_markdown_file_offers_edit_in_pages_only_while_pages_runs() {
         cx.host().runs(&[crate::actions::PAGES]);
         cx.run_until_parked();
         cx.simulate_click("files-edit-in-pages");
+        cx.run_until_parked();
         assert_eq!(cx.host().requests::<methods::LinkOpen>().len(), 1);
         cx.host().runs(&[]);
         cx.run_until_parked();
