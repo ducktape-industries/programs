@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::host::{Error, Host, Subscription, malformed, unexpected_reply_variant};
 use crate::methods::{self, Method, Watch};
+use crate::root::settle;
 use crate::{Context, Reread, Task};
 
 /// One item of a standing question.
@@ -152,6 +153,50 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Live<T> {
     }
 }
 
+fn landing<V, A, T, S>(
+    at: impl Fn(&mut V) -> &mut Live<T> + 'static,
+    shows: impl Fn(&V) -> Option<S> + 'static,
+    land: impl Fn(A::Reply) -> Option<T> + 'static,
+    read: impl Fn(&mut V, &mut Context<V>) + 'static,
+    then: impl Fn(&mut V, &mut Context<V>) + 'static,
+    under: Option<Vec<Vec<u8>>>,
+) -> impl FnMut(&mut V, Pushed<A::Reply>, &mut Context<V>) + 'static
+where
+    V: 'static,
+    A: program::Ask + 'static,
+    A::Reply: 'static,
+    T: PartialEq + 'static,
+    S: PartialEq + 'static,
+{
+    let read = Rc::new(read);
+    move |view, pushed, cx| match pushed {
+        Pushed::Answer(reply) => match land(reply) {
+            Some(value) => {
+                settle(view, &shows, cx, |view| at(view).shown.pushed(Ok(value)));
+                then(view, cx);
+            }
+            None => read(view, cx),
+        },
+        Pushed::Refused(refusal) => {
+            settle(view, &shows, cx, |view| at(view).shown.pushed(Err(refusal)));
+        }
+        Pushed::Moved => read(view, cx),
+        Pushed::Ended(_) => {
+            let host = cx.host();
+            let name = <A::Program as program::Interface>::NAME;
+            let blocks = host.written_under(name, under.clone());
+            let read_again = read.clone();
+            let follow = cx.follow_items(
+                blocks,
+                move |view, _, cx| read_again(view, cx),
+                |_, _, _| {},
+            );
+            at(view).read_by_blocks = Some(follow);
+            read(view, cx);
+        }
+    }
+}
+
 impl<V: 'static> Context<'_, V> {
     pub fn watch<A>(
         &mut self,
@@ -194,47 +239,47 @@ impl<V: 'static> Context<'_, V> {
         T: PartialEq + 'static,
     {
         let under = ask.read_under(<A::Program as program::Interface>::NAME);
-        let asked = asked(ask);
         let slot = at(view);
+        let lands = landing::<V, A, T, ()>(at, |_| None, land, read, then, under);
+        self.stand_live(slot, ask, lands);
+    }
+
+    pub fn live_showing<A, T, S>(
+        &mut self,
+        view: &mut V,
+        at: impl Fn(&mut V) -> &mut Live<T> + 'static,
+        shows: impl Fn(&V) -> S + 'static,
+        ask: A,
+        land: impl Fn(A::Reply) -> Option<T> + 'static,
+        read: impl Fn(&mut V, &mut Context<V>) + 'static,
+    ) where
+        A: program::Ask + program::Reads + 'static,
+        A::Reply: 'static,
+        T: PartialEq + 'static,
+        S: PartialEq + 'static,
+    {
+        let under = ask.read_under(<A::Program as program::Interface>::NAME);
+        let slot = at(view);
+        let shows = move |view: &V| Some(shows(view));
+        let lands = landing::<V, A, T, S>(at, shows, land, read, |_, _| {}, under);
+        self.stand_live(slot, ask, lands);
+    }
+
+    fn stand_live<A, T>(
+        &mut self,
+        slot: &mut Live<T>,
+        ask: A,
+        lands: impl FnMut(&mut V, Pushed<A::Reply>, &mut Context<V>) + 'static,
+    ) where
+        A: program::Ask + 'static,
+        A::Reply: 'static,
+    {
+        let asked = asked(ask);
         let standing_already = (slot.standing.as_ref()).is_some_and(|held| held.asked == asked);
         if standing_already {
             return;
         }
-        let read = Rc::new(read);
-        let standing =
-            self.stand::<A::Program, A::Reply>(asked, A::answer, move |view, pushed, cx| {
-                match pushed {
-                    Pushed::Answer(reply) => match land(reply) {
-                        Some(value) => {
-                            if at(view).shown.pushed(Ok(value)) {
-                                cx.notify();
-                            }
-                            then(view, cx);
-                        }
-                        None => read(view, cx),
-                    },
-                    Pushed::Refused(refusal) => {
-                        if at(view).shown.pushed(Err(refusal)) {
-                            cx.notify();
-                        }
-                    }
-                    Pushed::Moved => read(view, cx),
-                    Pushed::Ended(_) => {
-                        let host = cx.host();
-                        let name = <A::Program as program::Interface>::NAME;
-                        let blocks = host.written_under(name, under.clone());
-                        let read_again = read.clone();
-                        let follow = cx.follow_items(
-                            blocks,
-                            move |view, _, cx| read_again(view, cx),
-                            |_, _, _| {},
-                        );
-                        at(view).read_by_blocks = Some(follow);
-                        read(view, cx);
-                    }
-                }
-            });
-        slot.standing = Some(standing);
+        slot.standing = Some(self.stand::<A::Program, A::Reply>(asked, A::answer, lands));
         slot.read_by_blocks = None;
     }
 

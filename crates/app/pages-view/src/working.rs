@@ -7,7 +7,7 @@ use harness_contract::{Mark, PageRequest, Place};
 use pages_contract::BlockId;
 use view::methods::Change;
 use view::prelude::*;
-use working_view::Shown;
+use working_view::{Doing, Shown};
 
 use crate::Pages;
 
@@ -31,7 +31,13 @@ impl Pages {
         let working: Vec<u64> = (self.working.ready().into_iter().flatten())
             .map(|work| work.conversation)
             .collect();
-        working_view::follow(self, |view| &mut view.turns, working, cx);
+        working_view::follow(self, |view| &mut view.turns, Self::doings, working, cx);
+    }
+
+    fn doings(&self) -> Vec<Doing> {
+        (self.working.ready().into_iter().flatten())
+            .map(|work| Doing::of(&work.state, self.turns.of(work.conversation)))
+            .collect()
     }
 
     pub(crate) fn harness_written(&mut self, change: &Change, cx: &mut Context<Self>) {

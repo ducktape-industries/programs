@@ -79,8 +79,8 @@ with these; the rest of this page is reference.
 | `cx.follow_reads::<P>(&[&ask, ..], \|view, change, cx\| ..).detach()` | 6/6 | The blocks of program `P` that wrote what those questions read ("Hearing a program's blocks"). |
 | `cx.log_refused(what, &refusal)` | 6/6 | A refusal nothing on screen waits for, to the host's log under the view's `NAME`. It asks `host.log`, so the view declares `Capability::Host`. |
 | `Loadable<T>`; `cx.load(self, work, \|view\| &mut view.slot)` | 6/6; 5/6 | An answer and its states, and the read that fills it. |
-| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again, and a value shown stays when its read again is refused (`slot.refused()` holds the refusal until a read lands). `cx.reread_then(.., then)` runs `then` each time an answer lands. |
-| `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer; where the host or node stands nothing, it runs again on each block that wrote what the question reads, so the view follows nothing for it. `cx.live_then(.., then)` runs `then` each time a pushed answer lands. |
+| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again, and a value shown stays when its read again is refused (`slot.refused()` holds the refusal until a read lands). `cx.reread_then(.., then)` runs `then` each time an answer lands; `cx.reread_showing(.., shows, ..)` draws only what `shows` says moved. |
+| `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer; where the host or node stands nothing, it runs again on each block that wrote what the question reads, so the view follows nothing for it. `cx.live_then(.., then)` runs `then` each time a pushed answer lands; `cx.live_showing(.., shows, ..)` draws only what `shows` says moved. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
@@ -869,7 +869,15 @@ with no test sending it one.
   as `Reread` does (`Failed` where nothing was shown), and runs `Self::read`, the
   slot's own `cx.reread`, on `Moved` and once it ended. Once it ended
   the slot itself reads again on each block that wrote what `ask` reads. Asking the same
-  question again keeps it standing; another one lets go of the old. A
+  question again keeps it standing; another one lets go of the old.
+  A view that draws only part of an answer says which part:
+  `cx.live_showing(self, |view| &mut view.slot, shows, ask, land, Self::read)`,
+  its `Self::read` a `cx.reread_showing(self, |view| &mut view.slot, shows,
+  work, Self::read)` of the same `shows`. Every answer is kept in the slot, and
+  the view is notified only when `shows(&view)` differs across the landing, a
+  refusal's and a first `Loading`'s included. The slot is `#[serde(skip)]`: the
+  test host fails a saved field that moves with no `cx.notify()`. A view never keeps such a slot by
+  hand: which of a read and a pushed answer stands is decided here alone. A
   listing is never stood: a view holds it in a `Paged` and reads only the
   rows a block wrote (`put`). In tests,
   `FakeHost` refuses `program.watch` `unsupported` unless the test calls

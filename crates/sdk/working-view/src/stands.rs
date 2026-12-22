@@ -174,7 +174,8 @@ fn by_its_program(standing: &Standing) -> Stood {
     }
 }
 
-fn doing(row: &BoundConversation, turns: &Turns) -> String {
+/// What the agent of a conversation at work is doing, as a line says it: the tool with no count.
+pub fn doing(row: &BoundConversation, turns: &Turns) -> String {
     let turn = turns.of(row.conversation);
     let state = match turn {
         Some(_) => ActivityState::Tools,

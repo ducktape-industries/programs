@@ -127,12 +127,62 @@ impl Counts {
     }
 }
 
-fn counted(counts: &Rc<Counts>) -> TestAppContext {
-    let cx = TestAppContext::new();
+fn answers(cx: &TestAppContext, counts: &Rc<Counts>) {
     let answering = counts.clone();
     cx.host()
         .handle::<Query<Tally>>(move |asked| answering.answer(asked));
+}
+
+fn counted(counts: &Rc<Counts>) -> TestAppContext {
+    let cx = TestAppContext::new();
+    answers(&cx, counts);
     cx
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Tens {
+    #[serde(skip)]
+    count: Live<u64>,
+}
+
+impl View for Tens {
+    const NAME: &'static str = "Tens";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.live_showing(
+            self,
+            |view| &mut view.count,
+            Self::tens,
+            ask::Count { of: "tea".into() },
+            Some,
+            Self::read,
+        );
+    }
+}
+
+impl Tens {
+    fn tens(&self) -> Option<u64> {
+        self.count.ready().map(|count| count / 10)
+    }
+
+    fn read(&mut self, cx: &mut Context<Self>) {
+        cx.reread_showing(
+            self,
+            |view| &mut *view.count,
+            Self::tens,
+            |_, cx| cx.host().query(ask::Count { of: "tea".into() }),
+            Self::read,
+        );
+    }
+}
+
+impl Render for Tens {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div().child(match self.tens() {
+            Some(tens) => format!("{tens} tens"),
+            None => "none".to_owned(),
+        })
+    }
 }
 
 fn reads(cx: &TestAppContext) -> usize {
@@ -303,6 +353,61 @@ fn a_new_question_stands_in_place_of_the_old_and_dropping_the_slot_lets_go() {
         "dropping the slot let go of its question"
     );
     assert_eq!(reads(&cx), 0);
+}
+
+#[test]
+fn an_answer_pushed_while_an_older_read_is_out_stands_over_it() {
+    let counts = Rc::new(Counts::default());
+    counts.set("tea", 5);
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    cx.host().never::<Query<Tally>>();
+    node.could_not_answer();
+    cx.run_until_parked();
+    assert_eq!(reads(&cx), 1, "a read is out");
+    answers(&cx, &counts);
+    counts.set("tea", 7);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("7"), "{:?}", cx.texts());
+    counts.set("tea", 6);
+    cx.host().answer_held::<Query<Tally>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("7"), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_answer_that_moves_nothing_shown_is_kept_and_draws_nothing() {
+    let counts = Rc::new(Counts::default());
+    counts.set("tea", 5);
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    let view = cx.open::<Tens>();
+    cx.run_until_parked();
+    assert!(cx.has_text("0 tens"), "{:?}", cx.texts());
+    let renders = cx.renders();
+    counts.set("tea", 6);
+    node.moved();
+    cx.run_until_parked();
+    view.read(|view| assert_eq!(view.count.ready(), Some(&6), "pushed and kept"));
+    counts.set("tea", 7);
+    node.could_not_answer();
+    cx.run_until_parked();
+    view.read(|view| assert_eq!(view.count.ready(), Some(&7), "read and kept"));
+    assert_eq!(cx.renders(), renders, "neither moved the tens");
+    counts.set("tea", 12);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("1 tens"), "{:?}", cx.texts());
+    assert_eq!(cx.renders(), renders + 1, "moved tens draw once");
+    counts.refuse(Some("tea"));
+    node.moved();
+    cx.run_until_parked();
+    view.read(|view| assert!(view.count.refused().is_some(), "the refusal is held"));
+    assert!(cx.has_text("1 tens"), "{:?}", cx.texts());
+    assert_eq!(cx.renders(), renders + 1, "and moves nothing shown");
 }
 
 #[test]

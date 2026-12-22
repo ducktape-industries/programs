@@ -46,6 +46,7 @@ impl program::Program for Tasks {
 struct Works {
     standings: Rc<RefCell<Vec<(u64, Standing)>>>,
     there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
+    turns: Rc<RefCell<Vec<harness::WorkingTurn>>>,
     harness_refuses: Rc<std::cell::Cell<bool>>,
 }
 
@@ -144,12 +145,15 @@ impl Works {
             Ok(abi::encode(&works.answer(asked)))
         });
         let there = self.there.clone();
+        let turns = self.turns.clone();
         let refuses = self.harness_refuses.clone();
         cx.host()
             .handle::<Ask<harness::Harness>>(move |asked| match asked {
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
-                harness::Query::WorkingTurns { .. } => Ok(harness::Reply::WorkingTurns(Vec::new())),
+                harness::Query::WorkingTurns { .. } => {
+                    Ok(harness::Reply::WorkingTurns(turns.borrow().clone()))
+                }
                 harness::Query::StandingAt { .. } if refuses.get() => Err(view::host::Error::new(
                     "unsupported",
                     "this harness has no such query",
@@ -223,6 +227,40 @@ fn a_threads_foot_says_who_works_at_the_task_it_links_until_the_task_is_over() {
     let (cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert!(cx.find(FOOT).is_none(), "nothing is left unfinished");
     assert!(cx.has_text("Done"), "its card says it is over");
+}
+
+#[test]
+fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
+    let works = Works::default();
+    works
+        .standings
+        .replace(vec![(7, standing(Stage::UnderWay, 30))]);
+    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    let used = |tools, latest: &str| {
+        vec![harness::WorkingTurn {
+            conversation: 41,
+            tools,
+            latest: latest.into(),
+        }]
+    };
+    works.turns.replace(used(1, "reading code"));
+    let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
+    assert_eq!(foot_says(&cx)[1], "ada · reading code");
+    let block = |cx: &mut TestAppContext| {
+        cx.host()
+            .stream::<view::methods::Changes<harness::Harness>>()
+            .send(None);
+        cx.run_until_parked();
+    };
+    let drawn = cx.renders();
+    for tools in 2..5 {
+        works.turns.replace(used(tools, "reading code"));
+        block(&mut cx);
+        assert_eq!(cx.renders(), drawn, "a count said nowhere drew");
+    }
+    works.turns.replace(used(5, "committing code"));
+    block(&mut cx);
+    assert_eq!(foot_says(&cx)[1], "ada · committing code");
 }
 
 #[test]

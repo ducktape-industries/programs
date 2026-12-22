@@ -4,7 +4,7 @@
 mod tests;
 
 mod stands;
-pub use stands::{Hold, Line, Names, Stands, Stood, line};
+pub use stands::{Hold, Line, Names, Stands, Stood, doing, line};
 
 use std::collections::BTreeSet;
 
@@ -96,10 +96,12 @@ impl std::fmt::Debug for Turns {
     }
 }
 
-/// Ask for the turns of exactly `working`, the conversations the view's Marks page holds.
-pub fn follow<V: 'static>(
+/// Ask for the turns of exactly `working`, the conversations the view's Marks page holds. `shows`
+/// is what the view draws from them: a turn that moves it notifies, any other is only kept.
+pub fn follow<V: 'static, S: PartialEq + 'static>(
     view: &mut V,
     at: fn(&mut V) -> &mut Turns,
+    shows: fn(&V) -> S,
     working: impl IntoIterator<Item = u64>,
     cx: &mut Context<V>,
 ) {
@@ -112,32 +114,39 @@ pub fn follow<V: 'static>(
         return;
     }
     turns.asked = asked.clone();
-    cx.live(
+    cx.live_showing(
         view,
         move |view| &mut at(view).answered,
+        shows,
         harness_contract::ask::WorkingTurns {
             conversations: asked,
         },
         Some,
-        move |view, cx| read(view, at, cx),
+        move |view, cx| read(view, at, shows, cx),
     );
 }
 
 /// Read the turns again: what a view does on a harness change it hears while nothing stands.
-pub fn read<V: 'static>(view: &mut V, at: fn(&mut V) -> &mut Turns, cx: &mut Context<V>) {
+pub fn read<V: 'static, S: PartialEq + 'static>(
+    view: &mut V,
+    at: fn(&mut V) -> &mut Turns,
+    shows: fn(&V) -> S,
+    cx: &mut Context<V>,
+) {
     let asked = at(view).asked.clone();
     if asked.is_empty() {
         return;
     }
-    cx.reread(
+    cx.reread_showing(
         view,
         move |view| &mut *at(view).answered,
+        shows,
         move |_, cx| {
             cx.host().query(harness_contract::ask::WorkingTurns {
                 conversations: asked,
             })
         },
-        move |view, cx| read(view, at, cx),
+        move |view, cx| read(view, at, shows, cx),
     );
 }
 

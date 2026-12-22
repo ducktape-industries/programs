@@ -200,3 +200,49 @@ fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
         assert_eq!(cx.memos_lowered(), ["chat-message-m2-drawn"]);
     }
 }
+
+#[test]
+fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
+    let state = std::rc::Rc::new(std::cell::RefCell::new(ActivityState::Preparing));
+    let turns = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (stands, answered) = (state.clone(), turns.clone());
+    let (mut cx, _view, _) = opened_with(move |cx| {
+        cx.host()
+            .handle::<Ask<harness::Harness>>(move |asked| match asked {
+                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(harness::PageResponse {
+                    height: 1,
+                    items: vec![work(41, Some(2), stands.borrow().clone())],
+                    next: None,
+                })),
+                harness::Query::WorkingTurns { .. } => {
+                    Ok(harness::Reply::WorkingTurns(answered.borrow().clone()))
+                }
+                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
+                _ => panic!("unexpected harness question"),
+            });
+    });
+    let node = cx.host().stand::<harness::Harness>();
+    let changes = cx
+        .host()
+        .stream::<view::methods::Changes<harness::Harness>>();
+    let block = |cx: &mut TestAppContext| {
+        node.moved();
+        changes.send(None);
+        cx.run_until_parked();
+    };
+    let drawn = cx.renders();
+    for tools in 1..4 {
+        *turns.borrow_mut() = vec![WorkingTurn {
+            conversation: 41,
+            tools,
+            latest: "reading code".into(),
+        }];
+        block(&mut cx);
+        assert!(cx.has_text("thinking"));
+        assert_eq!(cx.renders(), drawn, "a mark that says thinking drew");
+    }
+    *state.borrow_mut() = ActivityState::Tools;
+    block(&mut cx);
+    assert!(cx.has_text("reading code · tool 3"), "{:?}", cx.texts());
+    assert_eq!(cx.renders(), drawn + 1, "the tool stands at the first draw");
+}

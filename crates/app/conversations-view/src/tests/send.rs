@@ -312,3 +312,93 @@ fn a_message_written_to_the_open_room_is_drawn() {
         assert!(cx.has_text(&said), "{:?}", cx.texts());
     }
 }
+
+#[test]
+fn a_head_that_moves_nothing_shown_draws_nothing() {
+    use conversations::tables::HEADS;
+    let mut general = at();
+    general.anchor.clear();
+    let talk = Talk::new();
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = general.root_key();
+    }
+    let (mut cx, _view, talk) = open_on(talk, |_| {});
+    let route = conversations::link::path(&general, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    let drawn = cx.renders();
+    for seq in 4..7u64 {
+        talk.rows.borrow_mut().push(MsgRow {
+            root_key: general.root_key(),
+            ..row(seq, 8, "a reply")
+        });
+        cx.host()
+            .stream::<view::methods::Changes<conversations::Conversations>>()
+            .send(Some(view::methods::Change {
+                height: 10 + seq,
+                keys: vec![HEADS.key(&general.resource.key())],
+            }));
+        cx.run_until_parked();
+        assert_eq!(cx.renders(), drawn, "the head is drawn nowhere");
+    }
+}
+
+#[test]
+fn nobody_afar_to_name_draws_nothing_and_somebody_is_offered() {
+    use conversations::tables::HEADS;
+    let mut general = at();
+    general.anchor.clear();
+    let afar = chat::FOREIGN | 1;
+    let seated = Rc::new(RefCell::new(Vec::new()));
+    let (talk, answered) = (Talk::new(), seated.clone());
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = general.root_key();
+    }
+    let answering = talk.clone();
+    let (mut cx, view, _talk) = open_on(talk, move |cx| {
+        cx.host()
+            .handle::<Ask<conversations::Conversations>>(move |query| {
+                Ok(match query {
+                    conversations::Query::Nameable { .. } => {
+                        conversations::Reply::Nameable(answered.borrow().clone())
+                    }
+                    query => answering.answer(query),
+                })
+            });
+    });
+    let route = conversations::link::path(&general, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    let asked = |cx: &TestAppContext| {
+        (cx.host()
+            .requests::<Ask<conversations::Conversations>>()
+            .iter())
+        .filter(|query| matches!(query, conversations::Query::Nameable { .. }))
+        .count()
+    };
+    let mut chief = person(afar, "chief");
+    chief.control = identity::Control::Foreign {
+        link: 1,
+        account: 17,
+    };
+    let roster = [person(7, "eddy"), person(8, "ada"), chief];
+    cx.update(&view, |chat, _, _| {
+        chat.names = Loadable::Ready(conversations::view::Names::from_accounts(roster));
+    });
+    let hear = |cx: &mut TestAppContext, keys: Vec<Vec<u8>>| {
+        let (before, drawn) = (asked(cx), cx.renders());
+        cx.host()
+            .stream::<view::methods::Changes<conversations::Conversations>>()
+            .send(Some(view::methods::Change { height: 10, keys }));
+        cx.run_until_parked();
+        assert!(asked(cx) > before, "who may be named is asked");
+        cx.renders() - drawn
+    };
+    let a_block = vec![HEADS.key(&general.resource.key())];
+    assert_eq!(hear(&mut cx, a_block.clone()), 0, "nobody is offered");
+    seated.borrow_mut().push(afar);
+    cx.update(&view, |chat, _, _| {
+        crate::room::room_of(chat).afar = Loadable::Idle
+    });
+    assert_eq!(hear(&mut cx, a_block), 1, "somebody is offered");
+}

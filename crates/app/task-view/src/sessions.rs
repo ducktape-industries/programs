@@ -36,6 +36,14 @@ impl Sessions {
     }
 }
 
+fn doing(turn: Option<&WorkingTurn>) -> Doing {
+    let state = match turn {
+        Some(_) => ActivityState::Tools,
+        None => ActivityState::Preparing,
+    };
+    Doing::of(&state, turn)
+}
+
 enum Standing {
     Working(String),
     Waiting(String),
@@ -50,11 +58,7 @@ impl Standing {
     ) -> Standing {
         let asking = row.asking != Asking::Idle;
         if asking {
-            let state = match turn {
-                Some(_) => ActivityState::Tools,
-                None => ActivityState::Preparing,
-            };
-            return Standing::Working(Doing::of(&state, turn).words());
+            return Standing::Working(doing(turn).words());
         }
         match &row.waiting {
             Some(wait) => {
@@ -152,7 +156,14 @@ fn follow_turns(view: &mut Tasks, cx: &mut Context<Tasks>) {
         .filter(|row| row.asking != Asking::Idle)
         .map(|row| row.conversation)
         .collect();
-    working_view::follow(view, turns, working, cx);
+    working_view::follow(view, turns, doings, working, cx);
+}
+
+fn doings(view: &Tasks) -> Vec<Doing> {
+    (view.sessions.rows().iter())
+        .filter(|row| row.asking != Asking::Idle)
+        .map(|row| doing(view.sessions.turns.of(row.conversation)))
+        .collect()
 }
 
 impl Tasks {

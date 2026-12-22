@@ -243,7 +243,20 @@ impl Conversation {
             .filter(|(_, row)| row.asking != harness_contract::Asking::Idle)
             .map(|(_, row)| row.conversation)
             .collect();
-        working_view::follow(self, |chat| &mut chat.linked.turns, working, cx);
+        working_view::follow(
+            self,
+            |chat| &mut chat.linked.turns,
+            Self::linked_doings,
+            working,
+            cx,
+        );
+    }
+
+    fn linked_doings(&self) -> Vec<String> {
+        (self.there())
+            .filter(|(_, row)| row.asking != harness_contract::Asking::Idle)
+            .map(|(_, row)| working_view::doing(row, &self.linked.turns))
+            .collect()
     }
 
     fn there(&self) -> impl Iterator<Item = &(String, BoundConversation)> {

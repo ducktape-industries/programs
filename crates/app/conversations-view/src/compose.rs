@@ -83,10 +83,8 @@ impl Conversation {
         let Some(names) = self.names.ready() else {
             return Vec::new();
         };
-        let afar = (self.room.as_ref())
-            .and_then(|room| room.afar.ready().cloned())
-            .unwrap_or_default();
-        let people = crate::names::mention_choices(names, &afar)
+        let afar = (self.room.as_ref()).map_or(&[][..], |room| room.afar_offered());
+        let people = crate::names::mention_choices(names, afar)
             .into_iter()
             .map(|choice| MentionChoice {
                 token: mention_token(&choice.principal),

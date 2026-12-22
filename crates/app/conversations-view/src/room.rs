@@ -1805,7 +1805,15 @@ impl Conversation {
                     .map(chat_contract::Principal::Account)
                     .collect()
             });
-            keep(&mut room.afar, seated, "the room's people elsewhere", cx);
+            let offered = room.afar_offered().to_vec();
+            let refused = room.afar.keep(seated);
+            let offers_otherwise = room.afar_offered() != offered;
+            if offers_otherwise {
+                cx.notify();
+            }
+            if let Some(refusal) = refused {
+                cx.log_refused("the room's people elsewhere", &refusal);
+            }
         })
         .detach();
     }
@@ -1956,13 +1964,12 @@ impl Conversation {
 
     fn head_arrived(&mut self, head: Option<u64>, cx: &mut Context<Self>) {
         let fell_behind = self.window_fell_behind(head);
-        let moved = self.head != head;
         self.head = head;
         let landed_on_head = self.landed_on_head();
         if let Some(room) = self.room.as_mut().filter(|_| landed_on_head) {
             room.live();
         }
-        if moved || landed_on_head || fell_behind {
+        if landed_on_head {
             cx.notify();
         }
         if fell_behind {
@@ -2062,6 +2069,10 @@ impl Thread {
 }
 
 impl Room {
+    pub(crate) fn afar_offered(&self) -> &[chat_contract::Principal] {
+        self.afar.ready().map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn rows_held(&self) -> RowsHeld {
         self.messages.ready().into_iter().flatten().collect()
     }

@@ -252,10 +252,38 @@ impl<T: PartialEq> Reread<T> {
             result => self.shown.arrived(result) || before.is_some(),
         }
     }
+
     pub(crate) fn pushed(&mut self, result: Result<T, Error>) -> bool {
         self.again = false;
         self.out = None;
         self.landed(result)
+    }
+
+    fn landed_over_failure(&mut self, result: Result<T, Error>) -> bool {
+        self.out = None;
+        let lands = match (&self.shown, &result) {
+            (Loadable::Failed(shown), Err(refusal)) => shown != refusal,
+            (Loadable::Failed(_), Ok(_)) => true,
+            _ => false,
+        };
+        if lands {
+            self.shown = Loadable::from(result);
+        }
+        lands
+    }
+}
+
+pub(crate) fn settle<V: 'static, S: PartialEq>(
+    view: &mut V,
+    shows: &impl Fn(&V) -> Option<S>,
+    cx: &mut Context<'_, V>,
+    write: impl FnOnce(&mut V) -> bool,
+) {
+    let shown = shows(view);
+    let moved = write(view);
+    let draws = moved && (shown.is_none() || shows(view) != shown);
+    if draws {
+        cx.notify();
     }
 }
 
@@ -350,6 +378,38 @@ impl<V: 'static> Context<'_, V> {
         T: PartialEq + 'static,
         F: Future<Output = Result<T, Error>> + 'static,
     {
+        self.reread_landing(view, at, |_| None::<()>, work, read_again, then);
+    }
+
+    pub fn reread_showing<T, F, S>(
+        &mut self,
+        view: &mut V,
+        at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
+        shows: impl Fn(&V) -> S + 'static,
+        work: impl FnOnce(&mut V, &mut Context<V>) -> F,
+        read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+    ) where
+        T: PartialEq + 'static,
+        F: Future<Output = Result<T, Error>> + 'static,
+        S: PartialEq + 'static,
+    {
+        let shows = move |view: &V| Some(shows(view));
+        self.reread_landing(view, at, shows, work, read_again, |_, _| {});
+    }
+
+    fn reread_landing<T, F, S>(
+        &mut self,
+        view: &mut V,
+        at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
+        shows: impl Fn(&V) -> Option<S> + 'static,
+        work: impl FnOnce(&mut V, &mut Context<V>) -> F,
+        read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+        then: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+    ) where
+        T: PartialEq + 'static,
+        F: Future<Output = Result<T, Error>> + 'static,
+        S: PartialEq + 'static,
+    {
         let slot = at(view);
         let out = matches!(slot.shown, Loadable::Loading(_) | Loadable::Reloading(..));
         if out || slot.out.is_some() {
@@ -358,59 +418,42 @@ impl<V: 'static> Context<'_, V> {
         }
         slot.again = false;
         let failed = matches!(slot.shown, Loadable::Failed(_));
+        let lands: fn(&mut Reread<T>, Result<T, Error>) -> bool = if failed {
+            Reread::landed_over_failure
+        } else {
+            Reread::landed
+        };
         let work = work(view, self);
-        let at = Rc::new(at);
-        let land = at.clone();
-        if failed {
-            let task = self.spawn(async move |this, cx| {
-                let result = work.await;
-                let _ = this.update(cx, |view, cx| {
-                    let slot = land(view);
-                    slot.out = None;
-                    let kept = match (&slot.shown, &result) {
-                        (Loadable::Failed(shown), Err(refusal)) => shown != refusal,
-                        (Loadable::Failed(_), Ok(_)) => true,
-                        _ => false,
-                    };
-                    if kept {
-                        slot.shown = Loadable::from(result);
-                        cx.notify();
-                    }
-                    let again = std::mem::take(&mut slot.again);
-                    then(view, cx);
-                    if again {
-                        read_again(view, cx);
-                    }
-                });
-            });
-            at(view).out = Some(task);
-            return;
-        }
+        let (at, shows) = (Rc::new(at), Rc::new(shows));
+        let (land, showing) = (at.clone(), shows.clone());
         let task = self.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |view, cx| {
-                let slot = land(view);
-                if slot.landed(result) {
-                    cx.notify();
-                }
-                let again = std::mem::take(&mut slot.again);
+                settle(view, &*showing, cx, |view| lands(land(view), result));
+                let again = std::mem::take(&mut land(view).again);
                 then(view, cx);
                 if again {
                     read_again(view, cx);
                 }
             });
         });
-        let slot = at(view);
-        slot.shown = match slot.shown.take() {
-            Loadable::Ready(shown) | Loadable::Reloading(shown, _) => {
-                Loadable::Reloading(shown, task)
-            }
-            Loadable::Loading(_) => Loadable::Loading(task),
-            Loadable::Idle | Loadable::Failed(_) => {
-                self.notify();
-                Loadable::Loading(task)
-            }
-        };
+        if failed {
+            at(view).out = Some(task);
+            return;
+        }
+        settle(view, &*shows, self, |view| {
+            let slot = at(view);
+            let nothing_stood = matches!(slot.shown, Loadable::Idle | Loadable::Failed(_));
+            slot.shown = match slot.shown.take() {
+                Loadable::Ready(shown) | Loadable::Reloading(shown, _) => {
+                    Loadable::Reloading(shown, task)
+                }
+                Loadable::Idle | Loadable::Loading(_) | Loadable::Failed(_) => {
+                    Loadable::Loading(task)
+                }
+            };
+            nothing_stood
+        });
     }
 
     // `load`, and `then` once the answer has landed in the slot.

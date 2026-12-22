@@ -5,7 +5,7 @@ use crate::{Conversation, Pane};
 use harness_contract::{Mark, PageRequest, PageResponse};
 use view::design::Ladder;
 use view::prelude::*;
-use working_view::{Shown, Spot};
+use working_view::{Doing, Shown, Spot};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Work(pub(crate) PageResponse<Mark>);
@@ -91,6 +91,7 @@ impl Conversation {
         working_view::follow(
             self,
             |chat| &mut crate::room::room_of(chat).turns,
+            doings,
             working,
             cx,
         );
@@ -108,6 +109,13 @@ impl Conversation {
 fn works(chat: &Conversation) -> &[Mark] {
     let page = chat.room.as_ref().and_then(|room| room.working.ready());
     page.map_or(&[], |work| &work.0.items)
+}
+
+fn doings(chat: &Conversation) -> Vec<Doing> {
+    let turn = |work: &Mark| (chat.room.as_ref())?.turns.of(work.conversation);
+    (works(chat).iter())
+        .map(|work| Doing::of(&work.state, turn(work)))
+        .collect()
 }
 
 fn more(chat: &Conversation) -> bool {
