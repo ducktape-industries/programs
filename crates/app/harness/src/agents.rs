@@ -1100,63 +1100,67 @@ fn overheard(
     Ok((why, its_place))
 }
 
-// the first message after `seen` that a wait armed after it matches, judged as a post is, ends
-// that wait: the conversation it wakes
+pub(crate) enum LookedBack {
+    Ended { woke: Option<u64> },
+    ReadUpTo(u64),
+    ReadAll,
+}
+
+// a page of the messages after `seen`, each judged as a post is: the first that a wait armed after
+// it matches ends that wait
 pub(crate) fn said_since(
     ctx: &ExecCtx,
     wait: &crate::WaitRow,
     seen: u64,
-) -> Result<Option<u64>, Error> {
+) -> Result<LookedBack, Error> {
     let crate::WaitFor::Message { channel, .. } = &wait.event else {
-        return Ok(None);
+        return Ok(LookedBack::ReadAll);
     };
     let Some(agent) = running(ctx, wait.agent)? else {
-        return Ok(None);
+        return Ok(LookedBack::ReadAll);
     };
-    let at = crate::rooms::address_of(channel)?;
-    let mut from = seen.saturating_add(1);
-    loop {
-        let asked = conversations::Query::MessagesAroundAt {
-            at: at.clone(),
-            seq: from,
-            viewer: vec![Principal::Account(agent.number)],
-            page: store::PageRequest::every(),
-        };
-        let rows = match crate::reading::said_for(ctx, agent.number, &asked)? {
-            conversations::Reply::Messages(rows) => rows,
-            other => {
-                return Err(unexpected_reply(
-                    conversations::PROGRAM,
-                    "MessagesAroundAt",
-                    &other,
-                ));
-            }
-        };
-        let later: Vec<_> = rows.into_iter().filter(|row| row.seq >= from).collect();
-        let Some(last) = later.last() else {
-            return Ok(None);
-        };
-        from = last.seq.saturating_add(1);
-        for row in &later {
-            let by_itself = row.author == Principal::Account(agent.number);
-            if by_itself || row.deleted {
-                continue;
-            }
-            let (why, its_place) = overheard(ctx, &agent, row)?;
-            if takes(ctx, wait.id, &row.author, why, its_place)? {
-                let told = Told::Posted(row);
-                return ended_by(
-                    ctx,
-                    &agent,
-                    &told,
-                    &row.author,
-                    why,
-                    (wait.id, channel),
-                    None,
-                );
-            }
+    let from = seen.saturating_add(1);
+    let asked = conversations::Query::MessagesAroundAt {
+        at: crate::rooms::address_of(channel)?,
+        seq: from,
+        viewer: vec![Principal::Account(agent.number)],
+        page: store::PageRequest::default(),
+    };
+    let rows = match crate::reading::said_for(ctx, agent.number, &asked)? {
+        conversations::Reply::Messages(rows) => rows,
+        other => {
+            return Err(unexpected_reply(
+                conversations::PROGRAM,
+                "MessagesAroundAt",
+                &other,
+            ));
+        }
+    };
+    let later: Vec<_> = rows.into_iter().filter(|row| row.seq >= from).collect();
+    for row in &later {
+        let by_itself = row.author == Principal::Account(agent.number);
+        if by_itself || row.deleted {
+            continue;
+        }
+        let (why, its_place) = overheard(ctx, &agent, row)?;
+        if takes(ctx, wait.id, &row.author, why, its_place)? {
+            let told = Told::Posted(row);
+            let woke = ended_by(
+                ctx,
+                &agent,
+                &told,
+                &row.author,
+                why,
+                (wait.id, channel),
+                None,
+            )?;
+            return Ok(LookedBack::Ended { woke });
         }
     }
+    Ok(match later.last() {
+        Some(last) => LookedBack::ReadUpTo(last.seq),
+        None => LookedBack::ReadAll,
+    })
 }
 
 // what an agent hears, said in a post or by a program's change elsewhere

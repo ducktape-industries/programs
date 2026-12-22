@@ -5038,6 +5038,11 @@
               95,
               "WaitSince",
               "Op__WaitSince"
+            ],
+            [
+              96,
+              "LookBack",
+              "Op__LookBack"
             ]
           ]
         }
@@ -5593,6 +5598,25 @@
               [
                 "provider",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LookBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wait",
+                "u64"
+              ],
+              [
+                "seen",
+                "u64"
               ]
             ]
           }

@@ -261,6 +261,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Wait { .. }
         | Op::WaitSince { .. }
         | Op::Unwait { .. }
+        | Op::LookBack { .. }
         | Op::ClaimConversations { .. }
         | Op::AdoptOwners { .. }
         | Op::ListModels { .. }

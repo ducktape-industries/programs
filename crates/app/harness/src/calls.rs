@@ -745,19 +745,22 @@ async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled
     run_now(ctx, id, index, call).await
 }
 
+pub(crate) fn booked_by_harness(ctx: &Ctx) -> bool {
+    let env = ctx.env();
+    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
+    let by_harness = env
+        .sending_program()
+        .is_ok_and(|program| program == env.program);
+    scheduled && by_harness
+}
+
 pub(crate) async fn run_booked_call(
     ctx: &Ctx,
     id: u64,
     call: String,
     made: u64,
 ) -> Result<(), Error> {
-    let env = ctx.env();
-    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
-    let by_harness = env
-        .sending_program()
-        .is_ok_and(|program| program == env.program);
-    let booked_by_harness = scheduled && by_harness;
-    if !booked_by_harness {
+    if !booked_by_harness(ctx) {
         return Err(unauthorized(
             "a tool call runs only as harness's own scheduled run",
         ));

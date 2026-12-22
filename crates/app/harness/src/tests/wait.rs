@@ -412,6 +412,36 @@ fn a_message_written_between_the_last_read_and_the_wait_ends_it_at_once() {
 }
 
 #[test]
+fn a_wait_reads_what_came_since_a_page_a_block_and_ends_at_the_first_it_matches() {
+    let world = schemed();
+    let chain = &world.chain;
+    channel(&world, "random");
+    let thread = world.opened("m1", "wake me when Bo writes in random", Some(WINDOW));
+    world.post(ADA, "random", "r0", "read already");
+    let read = newest(chain, "random");
+    for n in 0..store::LISTED {
+        world.post(ADA, "random", &format!("a{n}"), "not Bo");
+    }
+    world.post(BO, "random", "b1", "Bo is here");
+    world.post(BO, "random", "b2", "and again");
+    let from_bo = message("random", json!({ "from": world.bo, "seen": read }));
+    turn(&world, 3, &[("w1", "wait_for", from_bo)]);
+    let wait = waited(chain, thread, "w1");
+    chain.at(12, 0);
+    let row = wait_row(chain, wait).unwrap();
+    let ended = row.ended.expect("what came since ends it");
+    assert!(
+        ended.height > row.made,
+        "the block that armed it read one page: made at {}, ended at {}",
+        row.made,
+        ended.height
+    );
+    let [wake] = wakes(chain, thread).try_into().expect("one wake");
+    assert!(wake.ends_with("Bo is here"), "the first later one: {wake}");
+    assert!(armed(chain, thread).is_empty());
+}
+
+#[test]
 fn a_wait_for_a_message_to_the_agent_is_ended_by_a_mention_heard_once() {
     let world = schemed();
     let chain = &world.chain;

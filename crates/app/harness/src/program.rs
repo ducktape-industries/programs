@@ -449,6 +449,7 @@ impl Awaiting for Harness {
                 seen,
             } => wait(&ctx, thread, event, Some(seen)).await,
             Op::Unwait { wait } => unwait(&ctx, wait).await,
+            Op::LookBack { wait, seen } => waits::look_further_back(&ctx, wait, seen).await,
             Op::ClaimConversations { agent } => crate::conversations::claim(&ctx, agent),
             Op::AdoptOwners { kind, after, limit } => {
                 crate::adopt::adopt_owners(&ctx, &kind, after, limit)

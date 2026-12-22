@@ -905,7 +905,8 @@ between the agent's last read of it and the arming, so `Op::WaitSince` names tha
 (a ref's commit, a change's source commit and newest review read, a path's files snapshot,
 a channel's newest seq read) and ends at once if it moved since: wake judges all but the
 message, which harness judges over the channel's later messages as it would have judged each
-post. `wait_for` takes `seen` for every event with no end of its own to be refused for, and
+post, a page a block (`Op::LookBack`), so neither a long channel nor an old `seen` holds a
+block; a post it matches meanwhile may end it before an older one is read. `wait_for` takes `seen` for every event with no end of its own to be refused for, and
 requires it for all of them but a message, so a new event of that kind needs a `seen` too. A chat message wait
 stays harness's, a filter on what harness already hears from chat; the message that ends it
 reaches the conversation as its heard input, marked `wait=N`. harness watches

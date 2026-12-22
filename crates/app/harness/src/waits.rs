@@ -11,7 +11,7 @@ use notifications_contract::Change;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
 
-use crate::agents::thread;
+use crate::agents::{LookedBack, thread};
 use crate::conversations::current;
 use crate::pictures::Picture;
 use crate::state::{
@@ -226,10 +226,34 @@ async fn said_already(ctx: &Ctx, row: &WaitRow, seen: Seen) -> Result<(), Error>
             what(&row.event)
         )));
     };
-    if let Some(thread) = crate::agents::said_since(ctx, row, seq)? {
-        converse(ctx, thread).await;
+    look_back(ctx, row, seq).await
+}
+
+async fn look_back(ctx: &Ctx, row: &WaitRow, seen: u64) -> Result<(), Error> {
+    match crate::agents::said_since(ctx, row, seen)? {
+        LookedBack::Ended { woke: Some(thread) } => {
+            converse(ctx, thread).await;
+        }
+        LookedBack::Ended { woke: None } | LookedBack::ReadAll => {}
+        LookedBack::ReadUpTo(seen) => {
+            let env = ctx.env();
+            let further = crate::Op::LookBack { wait: row.id, seen };
+            ctx.schedule(env.height + 1, &env.program, &further).await?;
+        }
     }
     Ok(())
+}
+
+pub(crate) async fn look_further_back(ctx: &Ctx, wait: u64, seen: u64) -> Result<(), Error> {
+    if !crate::calls::booked_by_harness(ctx) {
+        return Err(unauthorized(
+            "a wait looks back only as harness's own scheduled run",
+        ));
+    }
+    match open(ctx, wait)? {
+        Some(row) => look_back(ctx, &row, seen).await,
+        None => Ok(()),
+    }
 }
 
 pub(crate) async fn wait(

@@ -444,12 +444,16 @@ mod op {
             description = "Add the open conversations bound to each place before BoundHere began to keep them apart, at most limit conversations a block, continuing in later blocks until every conversation is read. Anyone may."
         )]
         FillOpenPlaces { limit: u64 },
-        #[tool_op(description = "Wait as Wait does, naming what was last read of the thing waited for, so nothing that happened between that read and this op is missed: if it moved since, the wait ends at once, saying what moved. seen is a Ref's commit, a Change's source commit and the number of the newest review read on it (0 for none), or the files snapshot a File's path was read at, each judged as wake's WakeSince does, or, for a Message, the seq of the newest message read in that channel, so the first later one the wait matches ends it. A seen of another kind than the event is refused. Returns the wait's id.", returns = u64, example = examples::wait_since)]
+        #[tool_op(description = "Wait as Wait does, naming what was last read of the thing waited for, so nothing that happened between that read and this op is missed: if it moved since, the wait ends at once, saying what moved. seen is a Ref's commit, a Change's source commit and the number of the newest review read on it (0 for none), or the files snapshot a File's path was read at, each judged as wake's WakeSince does, or, for a Message, the seq of the newest message read in that channel: the later ones are read a page a block, and the first read that the wait matches ends it, unless a match posted meanwhile ended it before. A seen of another kind than the event is refused. Returns the wait's id.", returns = u64, example = examples::wait_since)]
         WaitSince {
             thread: u64,
             event: WaitFor,
             seen: Seen,
         },
+        #[tool_op(
+            description = "Harness's own scheduled run only: reads the next page of the messages after seen in the channel a message wait waits in and ends the wait at the first it matches, continuing in later blocks until every one is read or the wait is over."
+        )]
+        LookBack { wait: u64, seen: u64 },
     }
 }
 pub use op::Op;
@@ -2714,6 +2718,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("by", Value::count(*by)),
             ],
         ),
+        Op::LookBack { wait, seen } => (
+            format!("Look back for wait {wait}"),
+            vec![field("seen", Value::count(*seen))],
+        ),
         Op::FillWaitsNotOver { limit } => (
             "Fill the waits not over".to_owned(),
             vec![field("limit", Value::count(*limit))],
@@ -2861,6 +2869,7 @@ fn op_variants_only_append() {
             "CloseQuiet",
             "FillOpenPlaces",
             "WaitSince",
+            "LookBack",
         ]
     );
 }
