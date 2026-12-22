@@ -1,5 +1,6 @@
 mod common;
 use common::story::*;
+use common::talk::{Talk, Told, heard, told};
 use common::*;
 use forge::{CheckState, CiCheck, CiNeed, CiOutput, CiState, CommitStatus, Principal, Watched};
 
@@ -1608,4 +1609,136 @@ fn a_workflow_both_sides_edit_that_does_not_merge_errs_its_run() {
         .find(|status| status.context == "ci.toml")
         .expect("the file's run reports its error");
     assert_eq!(status.state, CheckState::Errored);
+}
+
+const TESTED_AND_RELEASED: &str = r#"
+name = "tests"
+
+[on]
+push = ["main"]
+dispatch = ["release"]
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+"#;
+
+fn failed(check: u64) -> Op {
+    Op::Report {
+        check,
+        state: CiState::Failed,
+        summary: "exit code 101".into(),
+        log: Some("/home/runner/checks/log".into()),
+    }
+}
+
+fn end(rig: &mut Rig, commit: &str, report: fn(u64) -> Op) {
+    let build = check_of(rig, commit, "build").id;
+    as_runner(rig, &Op::Claim { check: build }).unwrap();
+    as_runner(rig, &report(build)).unwrap();
+}
+
+fn red_checks_told(rig: &Rig) -> Vec<Told> {
+    let mut notices = told(&heard(&rig.sandbox));
+    notices.retain(|told| told.notice.kind == "check");
+    notices
+}
+
+fn tested_main(rig: &mut Rig) -> (MemoryObjects, Oid) {
+    rig.sandbox.chain.seat::<Talk>(conversations::PROGRAM);
+    rig.sandbox.chain.register(conversations::PROGRAM, 905);
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = with_workflow(&mut store, &[], Some(TESTED_AND_RELEASED));
+    push(rig, &store, &[(zero(), base, "refs/heads/main")]);
+    (store, base)
+}
+
+fn lands_a_change(rig: &mut Rig, store: &mut MemoryObjects, base: Oid) -> String {
+    let edited = format!("{TESTED_AND_RELEASED}# edited\n");
+    let feature = with_workflow(store, &[base], Some(&edited));
+    push(rig, store, &[(zero(), feature, "refs/heads/feature")]);
+    rig.execute(&Op::ChangeOpen {
+        repo: REPO.into(),
+        from: reference("feature"),
+        into: MAIN.to_vec(),
+        title: "Feature".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    })
+    .unwrap();
+    rig.execute(&Op::MergeAsk {
+        repo: REPO.into(),
+        n: 1,
+        expected_from: feature.to_hex(),
+    })
+    .unwrap();
+    rig.sandbox
+        .heard()
+        .into_iter()
+        .find_map(|event| match event {
+            Watched::Merged { oid, .. } => Some(oid),
+            _ => None,
+        })
+        .expect("the change lands")
+}
+
+#[test]
+fn a_red_check_of_a_push_is_told_to_the_author_of_the_change_that_landed_it() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let (mut store, base) = tested_main(&mut rig);
+    end(&mut rig, &base.to_hex(), passed);
+    let landed = lands_a_change(&mut rig, &mut store, base);
+    end(&mut rig, &landed, failed);
+
+    let red = red_checks_told(&rig);
+    let [red] = &red[..] else {
+        panic!("one red check is told once, not {} times", red.len());
+    };
+    let its_change = forge::change_conversation(forge::PROGRAM, REPO, 1);
+    assert_eq!(red.at, conversations::Address::of(its_change));
+    assert_eq!(red.text.as_deref(), Some("<@1>"), "its author moves next");
+    assert_eq!(red.notice.concerns, [1]);
+    assert_eq!(red.notice.subject, format!("tests on {REPO} main"));
+    let log = ducklink::path(files::PROGRAM, &["home", "runner", "checks", "log"]);
+    assert_eq!(red.notice.link, log);
+    let build = check_of(&rig, &landed, "build").id;
+    let detail = format!(
+        "failed at {}: check {build} (job build, attempt 1). exit code 101. \
+         It last passed on main at {base}",
+        &landed[..12]
+    );
+    assert_eq!(red.notice.detail, detail);
+}
+
+#[test]
+fn a_red_check_that_never_passed_on_its_branch_names_no_commit_it_passed_at() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let (mut store, base) = tested_main(&mut rig);
+    let landed = lands_a_change(&mut rig, &mut store, base);
+    end(&mut rig, &landed, failed);
+    let red = red_checks_told(&rig);
+    let [red] = &red[..] else {
+        panic!("one red check is told once, not {} times", red.len());
+    };
+    assert!(red.notice.detail.ends_with(". exit code 101"));
+}
+
+#[test]
+fn a_red_check_no_change_landed_and_a_red_dispatch_are_told_in_no_change() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let (mut store, base) = tested_main(&mut rig);
+    end(&mut rig, &base.to_hex(), failed);
+    let landed = lands_a_change(&mut rig, &mut store, base);
+    end(&mut rig, &landed, passed);
+    rig.execute(&Op::Dispatch {
+        repo: REPO.into(),
+        event_type: "release".into(),
+        payload: Vec::new(),
+        at: forge::Revision::Oid(landed.clone()),
+    })
+    .unwrap();
+    end(&mut rig, &landed, failed);
+    assert!(red_checks_told(&rig).is_empty());
 }

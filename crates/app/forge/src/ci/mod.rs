@@ -1,6 +1,7 @@
 //! forge's CI: its own events start a commit's workflows, each job one check; forge asks compute
 //! for a check's run itself, or the accounts its job names claim and report it, and each check's
 //! state is its commit's status, reported by forge.
+mod red;
 pub(crate) mod workflow;
 
 use std::collections::BTreeMap;
@@ -15,8 +16,9 @@ use store::{Item, Listing};
 use crate::checks::Report;
 use crate::state::{
     CI_ASKING, CI_BY_COMMIT, CI_BY_EVENT, CI_BY_RUN, CI_CHECKS, CI_COMPUTE_RUNS, CI_FORGE_INPUTS,
-    CI_HOLDING, CI_KEEP_STARTED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET, CI_OUTPUTS,
-    CI_QUEUED_FOR, CI_RUNS, CI_TARGETS, PROTECTED, STATUS_REQUIRED, load_bounds, load_repo,
+    CI_HOLDING, CI_KEEP_STARTED, CI_LANDED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET,
+    CI_OUTPUTS, CI_QUEUED_FOR, CI_RUNS, CI_TARGETS, PROTECTED, STATUS_REQUIRED, load_bounds,
+    load_repo,
 };
 use crate::{ChangeState, CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
 use crate::{
@@ -127,7 +129,8 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
             supersede(ctx, repo, &change_line(*n), &why, None)?;
             keep_merge_outputs(ctx, repo, *n)
         }
-        Watched::Merged { repo, n, .. } => {
+        Watched::Merged { repo, n, oid, .. } => {
+            CI_LANDED.put(ctx, &(repo.clone(), oid.clone()), n);
             let why = format!("superseded: change {n} merged");
             supersede(ctx, repo, &change_line(*n), &why, None)?;
             keep_merge_outputs(ctx, repo, *n)
@@ -647,15 +650,16 @@ fn record(
             url: None,
         };
         crate::checks::status(ctx, &own(ctx)?, &run.repo, report)?;
-        let red = Red {
+        let red = red::Red {
             word: CiState::Errored.word(),
+            context: run.workflow.clone(),
             about: format!("run {}, before it queued a check", run.id),
             summary: error,
             log: None,
             message_id: format!("forge-run-{}", run.id),
             group: format!("run {}", run.id),
         };
-        tell_red(ctx, &run, red);
+        red::tell(ctx, &run, red)?;
     }
     Ok(run)
 }
@@ -1249,6 +1253,7 @@ fn finish(ctx: &ExecCtx, mut check: CiCheck, ending: Ending) -> Result<(), Error
     report_status(ctx, &check, ending.superseding_commit)?;
     if check.state == CiState::Passed {
         bring_back_skipped(ctx, &check)?;
+        red::passed(ctx, &check)?;
     }
     release(ctx, check.run)?;
     if passed_all(&of_run(ctx, check.run)?) {
@@ -1256,8 +1261,9 @@ fn finish(ctx: &ExecCtx, mut check: CiCheck, ending: Ending) -> Result<(), Error
     }
     if matches!(check.state, CiState::Failed | CiState::Errored) {
         let run = load_run(ctx, check.run)?;
-        let red = Red {
+        let red = red::Red {
             word: check.state.word(),
+            context: context(&check),
             about: format!(
                 "check {} (job {}, attempt {})",
                 check.id, check.job.id, check.attempt
@@ -1267,7 +1273,7 @@ fn finish(ctx: &ExecCtx, mut check: CiCheck, ending: Ending) -> Result<(), Error
             message_id: format!("forge-check-{}", check.id),
             group: format!("check {}", check.id),
         };
-        tell_red(ctx, &run, red);
+        red::tell(ctx, &run, red)?;
     }
     Ok(())
 }
@@ -1311,7 +1317,7 @@ fn report_status(
     };
     let report = Report {
         commit: check.commit.clone(),
-        context: format!("{}#{}", check.workflow, check.job.id),
+        context: context(check),
         state,
         url: check.log.clone(),
     };
@@ -1999,62 +2005,8 @@ fn answering_run(
     Ok(None)
 }
 
-struct Red<'a> {
-    word: &'a str,
-    about: String,
-    summary: &'a str,
-    log: Option<&'a str>,
-    message_id: String,
-    group: String,
-}
-
-fn tell_red(ctx: &ExecCtx, run: &CiRun, red: Red) {
-    let Some(channel) = &run.notify else {
-        return;
-    };
-    let place = match &run.event {
-        CiEvent::Push { reference } => branch(reference),
-        CiEvent::Dispatch { event_type } => format!("dispatch {event_type}"),
-        CiEvent::Opened { .. }
-        | CiEvent::Updated { .. }
-        | CiEvent::Merge { .. }
-        | CiEvent::Manual => {
-            return;
-        }
-    };
-    let workflow = run.name.as_deref().unwrap_or(&run.workflow);
-    let mut detail = format!("{} at {}: {}", red.word, short(&run.commit), red.about);
-    if !red.summary.is_empty() {
-        detail.push_str(&format!(". {}", red.summary));
-    }
-    let concerns = match &run.by {
-        Some(Principal::Account(account)) => vec![*account],
-        _ => Vec::new(),
-    };
-    let post = conversations::Op::Notify {
-        at: conversations::Address::of(chat::room(channel)),
-        message_id: red.message_id,
-        notice: conversations::Notice {
-            kind: "check".into(),
-            group: red.group,
-            subject: format!("{workflow} on {} {place}", run.repo),
-            link: red.log.and_then(log_link),
-            status: conversations::message::Status::Failed,
-            detail,
-            concerns,
-        },
-        by: None,
-        text: None,
-    };
-    ctx.emit(conversations::PROGRAM, &post, Reply::Wanted);
-}
-
-fn log_link(log: &str) -> Option<String> {
-    if log.contains("://") {
-        return Some(log.to_owned());
-    }
-    let path: Vec<&str> = log.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::path(files::PROGRAM, &path)
+fn context(check: &CiCheck) -> String {
+    format!("{}#{}", check.workflow, check.job.id)
 }
 
 pub(crate) fn own(ctx: &QueryCtx) -> Result<Principal, Error> {

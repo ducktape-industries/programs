@@ -2,38 +2,17 @@
 //! what each is called, and leaves each event's notice and follows at the change's own address.
 mod common;
 
+use common::talk::{Talk, heard, told};
 use common::*;
 use conversations::message::Status;
-use conversations::{Access, Address, Notice, Posting, Readers};
+use conversations::{Access, Address, Posting, Readers};
 use program::{Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted};
 use store::Item;
 use store::standings::{LinkStandings, On, Stage};
 
-const HEARD: Item<Vec<conversations::Op>> = Item::new("heard");
 const RUNNING: Item<Vec<ProgramId>> = Item::new("running");
 const WATCHER: &str = "watcher";
 const REPO: &str = "project";
-
-struct Talk;
-
-impl Program for Talk {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
-    type Query = ();
-    type Reply = Vec<conversations::Op>;
-
-    fn execute(ctx: &ExecCtx, op: conversations::Op) -> Result<(), Error> {
-        ctx.sent_by(forge::PROGRAM)?;
-        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
-        heard.push(op);
-        HEARD.put(ctx, &heard);
-        Ok(())
-    }
-
-    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<conversations::Op>, Error> {
-        Ok(HEARD.get(ctx)?.unwrap_or_default())
-    }
-}
 
 struct Deaf;
 
@@ -109,10 +88,6 @@ fn talked() -> MemorySandbox {
     sandbox
 }
 
-fn heard(sandbox: &MemorySandbox) -> Vec<conversations::Op> {
-    sandbox.chain.query(conversations::PROGRAM, &()).unwrap()
-}
-
 fn opened(sandbox: &MemorySandbox, reviewers: Vec<Principal>) -> Oid {
     opened_saying(sandbox, reviewers, "")
 }
@@ -142,34 +117,6 @@ fn opened_saying(sandbox: &MemorySandbox, reviewers: Vec<Principal>, body: &str)
 
 fn change_one() -> Address {
     Address::of(forge::change_conversation(forge::PROGRAM, REPO, 1))
-}
-
-struct Told {
-    at: Address,
-    message_id: String,
-    notice: Notice,
-    by: Option<Principal>,
-    text: Option<String>,
-}
-
-fn told(ops: &[conversations::Op]) -> Vec<Told> {
-    let notified = ops.iter().filter_map(|op| match op {
-        conversations::Op::Notify {
-            at,
-            message_id,
-            notice,
-            by,
-            text,
-        } => Some(Told {
-            at: at.clone(),
-            message_id: message_id.clone(),
-            notice: notice.clone(),
-            by: by.clone(),
-            text: text.clone(),
-        }),
-        _ => None,
-    });
-    notified.collect()
 }
 
 fn followed(ops: &[conversations::Op]) -> Vec<u64> {

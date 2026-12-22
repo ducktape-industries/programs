@@ -437,6 +437,60 @@ fn a_notice_outside_forges_namespace_does_not_create_a_reviewer_conversation() {
 }
 
 #[test]
+fn a_red_check_told_at_a_landed_change_opens_a_turn_once_its_conversation_closed() {
+    let world = forged(10_000);
+    let chain = &world.chain;
+    let main = founded(&world);
+    let (head, pack) = step(Some(main), "landed");
+    push(&world, pack, Hash::Sha1.zero(), head, "landed");
+    let made = forge::Op::ChangeOpen {
+        repo: REPO.into(),
+        from: forge::Revision::Ref(b"refs/heads/landed".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "Landed".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    };
+    chain.submit(signed(ADA), forge::PROGRAM, &made).unwrap();
+    let its_change = forge::change_conversation(forge::PROGRAM, REPO, 1);
+    let open = Op::OpenThread {
+        agent: world.agent,
+        place: Place::Resource {
+            resource: its_change.clone(),
+            root: None,
+        },
+    };
+    let made = chain.submit(signed(ADA), PROGRAM, &open).unwrap();
+    let builder: u64 = abi::decode(&made).unwrap();
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: builder })
+        .unwrap();
+    let red = ::conversations::Op::Notify {
+        at: ::conversations::Address::of(its_change),
+        message_id: "red".into(),
+        notice: ::conversations::Notice {
+            kind: "check".into(),
+            group: "check 9".into(),
+            subject: format!("tests on {REPO} main"),
+            link: None,
+            status: ::conversations::message::Status::Failed,
+            detail: "failed at 0123456789ab".into(),
+            concerns: vec![world.agent],
+        },
+        by: None,
+        text: Some(format!("<@{}>", world.agent)),
+    };
+    let asked_before = called(chain).len();
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &red)
+        .unwrap();
+    let told = notices_outside(&world, &[builder]);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("failed at 0123456789ab"), "{told:?}");
+    assert_eq!(called(chain).len(), asked_before + 1);
+}
+
+#[test]
 fn a_change_is_heard_in_the_conversation_that_opened_it() {
     let world = tooled();
     answering(

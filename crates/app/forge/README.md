@@ -57,8 +57,9 @@ only.
 - Each change has its own conversation in conversations, at kind `change` and id
   `<repo>:<n>` (see "A change's conversation"): forge registers its changes there and
   leaves each thing that happens to a change there as a notice. The same events go to
-  forge's watchers (see "Watchers"). The one chat forge writes itself is its CI telling a
-  red check in the room its workflow's `notify.channel` names (see "CI").
+  forge's watchers (see "Watchers"). Its CI tells a red check itself: in the conversation of the
+  change whose merge made the commit, and in the room its workflow's `notify.channel` names
+  (see "CI").
 - forge runs a repository's CI itself (see "CI"): each job of `.forge/workflows` is a check
   whose state is its commit's status `<file>#<job>` from forge's own account, run by compute
   or by the accounts the job names.
@@ -824,9 +825,19 @@ jobs the repository requires
 file or job that cannot run there reports `Errored` on its context, so the line takes the
 change out rather than waiting, and a changed requirement restages the line. `Rerun { check
 }` (any account) queues an ended check again, with the jobs that need it; a change's check
-whose job the change's workflow files, read as above, no longer define is refused. A red check or run
-of a push or dispatch is told to whoever pushed or dispatched, in the room `notify.channel`
-names. `AdoptRequired { from, after, limit }` (the validators' vote or an account holding
+whose job the change's workflow files, read as above, no longer define is refused.
+
+A red check or run of a push is told in the conversation of the change whose merge made the commit
+on that branch (`src/ci/red.rs`), as one notice of kind `check` that tags the change's author, so
+an agent that wrote it hears it as its turn: its detail names the commit, the job, how the check
+ended and the commit that check last passed at on the branch, and its link is the check's log. An
+older run may give way before it says anything, so what broke may be any change landed after that
+last pass. A commit no change's merge made is told in no change, and neither is a dispatch. A
+workflow that names a `notify.channel` has each red check or run of a push or dispatch told in that
+room too; that notice concerns whoever pushed or dispatched and tags no one, so it hands no agent
+its turn.
+
+`AdoptRequired { from, after, limit }` (the validators' vote or an account holding
 forge's name; forge's own next page) asks every required status the program `from`'s account
 reported of forge's account instead, `limit` rows a page, and restages each repository's
 lines. `Check`, `Checks`, `Run`, `Runs`, `Queued`, `Needs` and `CheckOutputs` read it, a page at a

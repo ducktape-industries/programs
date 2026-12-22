@@ -95,6 +95,10 @@ pub const CI_BY_RUN: Set<(u64, u64)> = Set::new("ci-by-run/");
 pub const CI_BY_EVENT: Set<(String, Vec<u8>, u64)> = Set::new("ci-by-event/");
 pub const CI_LINES: Set<(String, Vec<u8>, u64)> = Set::new("ci-lines/");
 pub const CI_KEEP_STARTED: Set<u64> = Set::new("ci-keep-started/");
+// The change whose merge made each commit, and the newest run a check passed in on each branch, by
+// repository, ref and context.
+pub const CI_LANDED: Map<(String, String), u64> = Map::new("ci-landed/");
+pub const CI_PASSED: Map<(String, Vec<u8>, String), u64> = Map::new("ci-passed/");
 pub const CI_QUEUED_FOR: Set<(u64, u64)> = Set::new("ci-queued-for/");
 pub const CI_MET: Map<u64, Vec<CiNeed>> = Map::new("ci-met/");
 pub const CI_OUTPUTS: Map<u64, CiOutputs> = Map::new("ci-outputs/");

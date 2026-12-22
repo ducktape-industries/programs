@@ -60,6 +60,11 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   new branch and open a new change.
 - A change is reviewed by someone other than its author, and lands at the head
   the reviewer approved.
+- A check that fails on a push to `main` is told in the conversation of the
+  change that made the commit, tagging its author, who reads the failing test in
+  the log. What the change broke, its author fixes forward in a new change. What
+  an earlier merge broke (the notice names the commit the check last passed at),
+  the author passes on in that change's conversation, tagging its author.
 - A checkout reaches forge through a remote `forge`, with git-remote-duck (a
   ducktape release carries it) on `PATH`:
   `git remote add forge duck://<network>/forge/programs` and
