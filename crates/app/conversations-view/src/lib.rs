@@ -98,6 +98,7 @@ impl View for Conversation {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        cx.follow_running(self, ::chat::PROGRAM, |view| &mut view.chat, |_, _| {});
         self.project(cx);
         self.follow_held(cx);
         self.check_deliveries(cx);

@@ -459,13 +459,15 @@ impl Sketches {
             cx,
             Self::share,
         );
-        let ask = div().bg(k.t.agent_soft).rounded_md().child(k.button(
-            "ask",
-            "Ask agent",
-            true,
-            cx,
-            Self::compose,
-        ));
+        let ask = self.quickchat.runs().then(|| {
+            div().bg(k.t.agent_soft).rounded_md().child(k.button(
+                "ask",
+                "Ask agent",
+                true,
+                cx,
+                Self::compose,
+            ))
+        });
         let mut corner = div()
             .absolute()
             .top(space::SM)
@@ -474,7 +476,7 @@ impl Sketches {
             .flex_col()
             .items_end()
             .gap(space::XXS)
-            .child(row().gap(space::XXS).child(share).child(ask));
+            .child(row().gap(space::XXS).child(share).children(ask));
         if !k.compact {
             corner = corner.child(self.styles(k, cx));
         }

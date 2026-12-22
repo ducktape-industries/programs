@@ -253,6 +253,7 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
         _ => {}
     }
     cx.set_global(if dark { Theme::dark() } else { Theme::light() });
+    cx.host().runs(&[crate::queries::HARNESS]);
     cx.open::<Settings>();
     props.send(Session {
         signer: if state == "empty" {
@@ -713,6 +714,7 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
         q => panic!("unexpected query: {q:?}"),
     });
     cx.set_global(Theme::light());
+    cx.host().runs(&[crate::queries::HARNESS]);
     cx.open::<Settings>();
     props.send(Session {
         signer: long_hex.clone(),
@@ -925,6 +927,18 @@ fn an_external_agent_takes_a_key_and_runs_on_harness_from_its_row() {
         "an agent that already existed: {:?}",
         cx.texts()
     );
+}
+
+#[test]
+fn an_agent_is_offered_to_harness_only_while_harness_runs() {
+    let mut cx = with_scout("ready", scout());
+    let offer = "settings/agents/12/harness";
+    assert!(cx.find(offer).is_some(), "{:?}", cx.texts());
+    cx.host().runs(&[]);
+    cx.run_until_parked();
+    assert!(cx.find(offer).is_none(), "{:?}", cx.texts());
+    let key = "settings/agents/12/key/open";
+    assert!(cx.find(key).is_some(), "{:?}", cx.texts());
 }
 
 #[test]

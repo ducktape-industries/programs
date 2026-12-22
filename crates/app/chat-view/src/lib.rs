@@ -83,6 +83,7 @@ impl View for Chat {
         self.take_viewport(window);
         self.room_menu = None;
         self.watch(cx);
+        self.follow_huddle(cx);
         cx.follow::<view::methods::WatchCreateAsks>((), |chat, ask, cx| match ask {
             Ok(ask) => chat.create_asked(ask, cx),
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}

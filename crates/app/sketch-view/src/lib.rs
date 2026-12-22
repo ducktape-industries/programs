@@ -120,6 +120,7 @@ pub struct Sketches {
     mine: Listing<Board>,
     creating: Option<String>,
     copied: Option<String>,
+    quickchat: view::Running,
 }
 #[derive(Default)]
 struct Session {
@@ -171,6 +172,7 @@ impl View for Sketches {
         })
         .detach();
         view::Visits::follow(cx, |v| &mut v.visits, |v, place, cx| v.return_to(place, cx));
+        cx.follow_running(self, quickchat::PROGRAM, |v| &mut v.quickchat, |_, _| {});
         cx.follow::<WatchItemAsks>((), |_, asked, cx| {
             if let Ok(a) = asked {
                 let item = Route::parse(&a.route)

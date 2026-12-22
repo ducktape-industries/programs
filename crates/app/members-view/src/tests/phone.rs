@@ -113,6 +113,7 @@ fn the_phone_roster_groups_people_agents_and_programs_and_says_what_each_is() {
 fn the_phone_roster_says_it_is_reading_until_the_roster_lands() {
     let mut cx = TestAppContext::new();
     cx.host().never::<Query<Identity>>();
+    cx.host().runs(&[]);
     cx.open::<Members>();
     on_a_phone(&mut cx);
     assert!(cx.has_text("Reading the roster"));
@@ -127,6 +128,7 @@ fn a_refused_phone_roster_says_why_and_retry_asks_again() {
     let mut cx = TestAppContext::new();
     cx.host()
         .refuse::<Query<Identity>>("unavailable", "identity is not running here");
+    cx.host().runs(&[]);
     cx.open::<Members>();
     on_a_phone(&mut cx);
     assert!(cx.has_text("identity is not running here"));
@@ -143,6 +145,7 @@ fn a_phone_roster_with_nobody_in_it_says_so() {
         .handle::<Query<Identity>>(|_| Ok(identity::Reply::Accounts(page(vec![]))));
     cx.host()
         .handle::<Query<Valset>>(|_| Ok(valset::Reply::Memberships(page(vec![]))));
+    cx.host().runs(&[]);
     cx.open::<Members>();
     on_a_phone(&mut cx);
     assert!(cx.has_text("No accounts"));
@@ -351,6 +354,7 @@ fn ada_before_the_roster(answer: impl FnOnce(&mut TestAppContext)) -> TestAppCon
     let mut cx = TestAppContext::new();
     answer(&mut cx);
     cx.host().never::<Query<ownership::Ownership>>();
+    cx.host().runs(&[]);
     let view = cx.open::<Members>();
     on_a_phone(&mut cx);
     cx.update(&view, |members, _, cx| members.open(11, cx));

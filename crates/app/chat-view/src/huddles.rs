@@ -1,9 +1,10 @@
 //! The huddles a room shows: the call live in the open room and in each of its open threads, and
 //! the rooms of the list holding one, as huddle says them, read again when the asked places
-//! change or huddle writes. On a network that does not run huddle, nothing of it shows.
+//! change or huddle writes. While the network does not run huddle, nothing of it shows.
 use std::collections::{BTreeMap, BTreeSet};
 
 use huddle::{Place, Placed};
+use view::Running;
 use view::methods::{LinkWindow, NamedChanges};
 use view::prelude::*;
 
@@ -14,25 +15,14 @@ pub(crate) struct Huddles {
     pub(crate) room: Option<Placed>,
     pub(crate) threads: BTreeMap<u64, Placed>,
     pub(crate) live: BTreeSet<String>,
-    program: Program,
+    program: Running,
     asked: Option<Asked>,
-    following: Option<Task<()>>,
-}
-
-/// Whether huddle runs on this network, as programs answers it.
-#[derive(Default, Clone, PartialEq)]
-enum Program {
-    #[default]
-    Unasked,
-    Asking,
-    Runs(String),
-    Absent,
-    Refused,
+    following: Option<(String, Task<()>)>,
 }
 
 impl Huddles {
     pub(crate) fn runs(&self) -> bool {
-        matches!(self.program, Program::Runs(_))
+        self.program.runs()
     }
 }
 
@@ -53,21 +43,43 @@ pub(crate) fn label(placed: Option<&Placed>) -> String {
 }
 
 impl Chat {
-    pub(crate) fn settle_huddles(&mut self, cx: &mut Context<Self>) {
-        let program = match &self.huddles.program {
-            Program::Unasked => return self.ask_whether_huddle_runs(cx),
-            Program::Asking | Program::Absent | Program::Refused => return,
-            Program::Runs(program) => program.clone(),
-        };
-        if self.huddles.following.is_none() {
-            let follow = cx.follow::<NamedChanges>(program, |chat, change, cx| {
+    pub(crate) fn follow_huddle(&mut self, cx: &mut Context<Self>) {
+        cx.follow_running(
+            self,
+            huddle::PROGRAM,
+            |chat| &mut chat.huddles.program,
+            Self::huddle_answered,
+        );
+    }
+
+    fn huddle_answered(&mut self, cx: &mut Context<Self>) {
+        let program = self.huddles.program.runs_as().map(str::to_owned);
+        let followed = self.huddles.following.as_ref().map(|(id, _)| id);
+        if program.as_ref() == followed {
+            return;
+        }
+        let following = program.map(|program| {
+            let follow = cx.follow::<NamedChanges>(program.clone(), |chat, change, cx| {
                 if change.is_ok() {
                     chat.huddles.asked = None;
                     chat.settle_huddles(cx);
                     cx.notify();
                 }
             });
-            self.huddles.following = Some(follow);
+            (program, follow)
+        });
+        self.huddles = Huddles {
+            program: std::mem::take(&mut self.huddles.program),
+            following,
+            ..Huddles::default()
+        };
+        self.settle_huddles(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn settle_huddles(&mut self, cx: &mut Context<Self>) {
+        if !self.huddles.runs() {
+            return;
         }
         let room = self.room.as_ref().map(|room| room.id.clone());
         let threads: Vec<u64> = self.room.iter().filter_map(|room| room.thread).collect();
@@ -144,36 +156,13 @@ impl Chat {
         .detach();
     }
 
-    fn ask_whether_huddle_runs(&mut self, cx: &mut Context<Self>) {
-        self.huddles.program = Program::Asking;
-        let asked = cx
-            .host()
-            .query(programs::ask::Program(huddle::PROGRAM.to_owned()));
-        cx.spawn(async move |chat, cx| {
-            let answered = asked.await;
-            let _ = chat.update(cx, |chat, cx| {
-                chat.huddles.program = match answered {
-                    Ok((_, Some(entry))) => Program::Runs(entry.program),
-                    Ok((_, None)) => Program::Absent,
-                    Err(refusal) => {
-                        cx.log_refused("whether huddle runs", &refusal);
-                        Program::Refused
-                    }
-                };
-                chat.settle_huddles(cx);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     /// The huddle of the open room, or of its thread under `root`, in a window of its own: huddle's
     /// view joins the call live there or starts one.
     pub(crate) fn open_huddle(&mut self, root: Option<u64>, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
             return;
         };
-        let Program::Runs(program) = &self.huddles.program else {
+        let Some(program) = self.huddles.program.runs_as() else {
             return;
         };
         let mut route = vec!["place".to_owned(), room.id.clone()];

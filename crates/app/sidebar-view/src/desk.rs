@@ -116,6 +116,7 @@ impl crate::Sidebar {
             return;
         }
         self.shared_seat = Some(seat.clone());
+        self.tidy.refused = None;
         if let Err(refusal) = Shared::open(self, PROGRAM, fields(), seat, cx) {
             cx.log_refused("opening the shared Desk", &refusal);
         }

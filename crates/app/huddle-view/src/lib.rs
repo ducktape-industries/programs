@@ -156,6 +156,8 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) agent_hosted: Option<bool>,
     #[serde(skip)]
+    pub(crate) speech: view::Running,
+    #[serde(skip)]
     pub(crate) sharing: bool,
     #[serde(skip)]
     pub(crate) sharing_trouble: Option<String>,
@@ -275,6 +277,7 @@ impl View for Huddle {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.watch_calls(cx);
+        cx.follow_running(self, speech::PROGRAM, |view| &mut view.speech, |_, _| {});
         let hosted = cx.host().hosted();
         cx.land(async move { Ok(hosted.await) }, |view, hosted, cx| {
             let level = hosted.ok().flatten().map_or(0, |hosted| hosted.level);

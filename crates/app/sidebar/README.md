@@ -210,7 +210,9 @@ rows this device kept under `open/<hex program>.<hex item>` before are offered o
 values, which never replace a row the account already holds. A row's dot is the centre's: it
 shows while `slot.unread` names the row's item.
 
-Tidy asks an agent to tidy Desk's unstarred rows. The agent is the one the person picks from the
+Tidy asks an agent to tidy Desk's unstarred rows. It asks through quickchat, which a network may
+not run, so Desk offers it only while the programs role says quickchat runs (`view::Running`), and
+from the block it is added. The agent is the one the person picks from the
 chevron beside Tidy, among harness's `Askable` agents, kept in the shared field `desk/tidier` (an
 account number); with none kept, pressing Tidy opens that picker first, and no agent is assumed.
 Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`'s `send`, once,
@@ -229,9 +231,12 @@ message there ends the ask either way, in one shared edit that clears the record
 ended in the shared text field `desk/tidied`: JSON of `agent`, `quickchat` (as the record named
 it; an end kept before this field reads as naming none) and `end`, which is the tidy applied
 with what Undo needs (`before`, the rows it changed as they were, and `left`, every row's place,
-star and group as it left Desk), a block that does not read, words with no block (Desk as it was),
-or a refused ask. Every device draws that end under Desk's head until the next ask or Undo clears
-it. Every device that reads the message reaches the same end, so one applying after another writes
+star and group as it left Desk), a block that does not read or words with no block (Desk as it
+was). Every device draws that end under Desk's head until the next ask or Undo clears it; while
+quickchat does not run, only a tidy Undo can still take back. A refused ask clears the record and
+is said under Desk's head of the sidebar that pressed Tidy alone, until the next ask: it answers
+one press, so no other device keeps it. Every device that reads the message reaches the same end,
+so one applying after another writes
 the same rows. An agent that never answers leaves the record until Tidy is pressed again.
 The quickchat a tidy was asked in is Tidy's channel, not a Desk row: the agent's answer there is a
 direct message to the person, and while `desk/tidying` or `desk/tidied` names that quickchat, a
@@ -275,7 +280,7 @@ pinned first, then the rest in the order they came, each group gathered under it
 where its first row comes. A row dragged onto another of its section takes its place and, when
 unstarred, that row's group (none when that row has none). A starred row draws outside its group
 and goes back into it when unstarred. Its head folds it (kept in the store) and, while an
-unstarred row is there, offers Tidy and Clear. Until its height is set it takes at most half the column's
+unstarred row is there, offers Clear and, while quickchat runs, Tidy. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
 move it a step; the wheel over it moves nothing. Each grows or shrinks

@@ -806,6 +806,12 @@ with no test sending it one.
   `host.stand::<P>()`, which answers each question from the `Query<P>`
   handler and again on `moved()`, sending only answers whose bytes changed,
   as the node does.
+- `Running` is whether the network runs a program this view can do without:
+  `cx.follow_running(self, PROGRAM, |view| &mut view.field, then)` in `attach`
+  asks the programs role and asks again on each of its changes, running `then`
+  as each answer lands. `field.runs()` is false until the role says the program
+  runs, and a refused read again keeps the last answer. A view offers what that
+  program does only while it holds.
 - `cx.land(work, |view, answer, cx| ..)` hands the answer, the value or the
   refusal, to the closure and does nothing else; the closure notifies if it
   moved anything: `if view.slot.arrived(answer) { cx.notify() }` lands it in a
@@ -1162,7 +1168,9 @@ its root.
 `FakeHost` (`src/testing/fake_host.rs`) that answers by a request's shape.
 An ask waits for its answer, so a test says what comes back:
 `handle::<Method>`, `refuse`, or `never` for one that stays out; an ask
-nothing answers fails the test, naming it. `answer_held::<Method>()` answers
+nothing answers fails the test, naming it. `runs(&[program])` answers which
+programs the network runs, for a view that asks through `Running`, and tells
+its followers when it is called again. `answer_held::<Method>()` answers
 the asks `never` held, with the handler given since: a host slow to answer. A subscription nothing feeds
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test; `end_refused(code, message)` ends every open subscription

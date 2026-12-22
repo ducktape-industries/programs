@@ -120,6 +120,7 @@ fn framed(cx: &mut TestAppContext) {
 
 fn on_board(held: &Held) -> TestAppContext {
     let mut cx = handled(held);
+    cx.host().runs(&[quickchat::PROGRAM]);
     cx.open::<Sketches>();
     go(&mut cx, "7");
     seat(&mut cx, 1);

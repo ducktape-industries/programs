@@ -47,6 +47,7 @@ impl View for Explorer {
             self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         }
         self.watch(cx);
+        cx.follow_running(self, chat::PROGRAM, |view| &mut view.chat, |_, _| {});
         self.read_all(cx);
     }
 }

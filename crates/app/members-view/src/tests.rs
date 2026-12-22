@@ -170,6 +170,7 @@ fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
 }
 
 fn respond(cx: &mut TestAppContext) {
+    cx.host().runs(&[chat::PROGRAM]);
     cx.host().handle::<Query<Identity>>(|query| {
         if matches!(query, identity::Query::Status { .. }) {
             return Ok(identity::Reply::Status(None));
@@ -377,6 +378,18 @@ fn a_program_has_no_devices_and_is_dmed_as_any_account() {
 }
 
 #[test]
+fn open_dm_is_offered_only_while_chat_runs() {
+    let (mut cx, _) = ready();
+    cx.simulate_click("members-row-9");
+    cx.run_until_parked();
+    assert!(cx.find("members-open-dm").is_some());
+    cx.host().runs(&[]);
+    cx.run_until_parked();
+    assert!(cx.find("members-open-dm").is_none(), "{:?}", cx.texts());
+    assert!(cx.has_text("scout's bio"));
+}
+
+#[test]
 fn a_suspended_agent_stays_listed_dimmed_and_a_revoked_agent_or_user_is_not_listed() {
     let (cx, _) = ready();
     let theme = Theme::light();
@@ -410,6 +423,7 @@ fn the_filter_and_the_chips_narrow_together_and_keep_the_choice() {
 fn loading_waits_for_the_host() {
     let mut cx = TestAppContext::new();
     cx.host().never::<Query<Identity>>();
+    cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
     assert!(cx.has_text("Reading the roster"));
@@ -422,6 +436,7 @@ fn a_roster_with_nobody_in_it_says_so() {
         .handle::<Query<Identity>>(|_| Ok(identity::Reply::Accounts(page(vec![]))));
     cx.host()
         .handle::<Query<Valset>>(|_| Ok(valset::Reply::Memberships(page(vec![]))));
+    cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
     assert!(cx.has_text("No accounts"));
@@ -432,6 +447,7 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
     let mut cx = TestAppContext::new();
     cx.host()
         .refuse::<Query<Identity>>("unavailable", "identity is not running here");
+    cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
     assert!(cx.has_text("identity is not running here"));
@@ -772,6 +788,7 @@ fn a_kind_with_no_one_in_it_says_so_without_quoting_an_empty_filter() {
     });
     cx.host()
         .handle::<Query<Valset>>(|_| Ok(valset::Reply::Memberships(page(vec![]))));
+    cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
     cx.simulate_click("members-chip-2");

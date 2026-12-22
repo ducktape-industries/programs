@@ -535,7 +535,7 @@ impl Huddle {
         };
         cx.land(thread, move |view, thread, cx| match thread {
             Ok(thread) => view.lend_room(id, channel, thread, cx),
-            Err(refusal) => view.agent_failed(&refusal.message, cx),
+            Err(refusal) => view.agent_failed(&design::sentence(&refusal), cx),
         })
         .detach();
     }
@@ -588,7 +588,7 @@ impl Huddle {
         let opened = cx.host().ask::<LinkPane>(lend.speech.clone());
         cx.land(opened, move |view, opened, cx| {
             if let Err(refusal) = opened {
-                view.lend_failed(&call, &refusal.message, cx);
+                view.lend_failed(&call, &design::sentence(&refusal), cx);
             }
         })
         .detach();
@@ -604,7 +604,7 @@ impl Huddle {
                 self.lend = None;
                 self.say(words::voice_ended(&reason));
             }
-            Err(refusal) => return self.lend_failed(call, &refusal.message, cx),
+            Err(refusal) => return self.lend_failed(call, &design::sentence(&refusal), cx),
         }
         cx.notify();
     }

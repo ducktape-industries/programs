@@ -2,6 +2,7 @@
 //! with that id until it is known whether it was posted, so no other words ever go under it.
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use view::design::sentence;
 use view::methods::{HostRandom, Submitted};
 use view::prelude::*;
 use view::{AsyncApp, WeakEntity};
@@ -88,7 +89,7 @@ pub fn ask<V: 'static>(
         let bytes = match host.ask::<HostRandom>(16).await {
             Ok(bytes) => bytes,
             Err(refused) => {
-                let refused = Asked::Refused(refused.message);
+                let refused = Asked::Refused(sentence(&refused));
                 let _ = this.update(cx, |view, cx| {
                     end(at(view), None, &refused);
                     landed(view, &text, refused, cx);
@@ -205,10 +206,10 @@ pub async fn send(host: Host, question: &Question) -> Asked {
         },
         Ok(Submitted::InDoubt { .. }) => None,
         Ok(Submitted::Refused { refusal, .. }) if refusal.code == "already_exists" => {
-            Some(refusal.message)
+            Some(sentence(&refusal))
         }
         Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-            return Asked::Refused(refusal.message);
+            return Asked::Refused(sentence(&refusal));
         }
     };
     match (posted(&host, question.message_id.clone()).await, taken) {

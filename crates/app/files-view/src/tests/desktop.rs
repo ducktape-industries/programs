@@ -1606,6 +1606,25 @@ fn a_markdown_file_draws_as_its_document_and_a_relative_link_opens_its_file() {
     assert!(cx.has_text(NOTES), "{:?}", cx.texts());
 }
 
+#[test]
+fn a_markdown_file_offers_edit_in_pages_only_while_pages_runs() {
+    let net = with_guide();
+    for touch in [false, true] {
+        let mut cx = opened_as(&net, net.session(), touch);
+        (cx.host().stream::<HostRoute>()).send("home/dev/docs/guide.md".into());
+        cx.run_until_parked();
+        assert!(cx.find("files-markdown-0-h").is_some(), "{:?}", cx.texts());
+        assert!(cx.find("files-edit-in-pages").is_none(), "{:?}", cx.texts());
+        cx.host().runs(&[crate::actions::PAGES]);
+        cx.run_until_parked();
+        cx.simulate_click("files-edit-in-pages");
+        assert_eq!(cx.host().requests::<methods::LinkOpen>().len(), 1);
+        cx.host().runs(&[]);
+        cx.run_until_parked();
+        assert!(cx.find("files-edit-in-pages").is_none(), "{:?}", cx.texts());
+    }
+}
+
 // A text file that is not markdown keeps its text as written.
 #[test]
 fn a_text_file_not_named_markdown_is_not_drawn_as_one() {

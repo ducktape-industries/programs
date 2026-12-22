@@ -209,6 +209,12 @@ fn the_record_reads_back_as_it_was_kept() {
         Some(None),
         "an end kept before it named its quickchat still reads, naming none"
     );
+    let refused = r#"{"agent": 17, "end": {"Refused": "ducktape-industries/quickchat"}}"#;
+    assert_eq!(
+        Tidied::read(refused),
+        None,
+        "a refusal an earlier sidebar kept is let go"
+    );
 }
 
 #[test]

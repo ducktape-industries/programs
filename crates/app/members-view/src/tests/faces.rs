@@ -39,6 +39,7 @@ fn faces(touch: bool) -> TestAppContext {
         ])))
     });
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
+    cx.host().runs(&[]);
     cx.open::<Members>();
     cx.host().stream::<HostSession>().send(Session {
         account: Some(7),

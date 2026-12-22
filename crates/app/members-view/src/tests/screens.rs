@@ -6,6 +6,7 @@ use view::testing::{Screen, export_screens};
 fn opened(answers: impl FnOnce(&mut TestAppContext)) -> TestAppContext {
     let mut cx = TestAppContext::new();
     answers(&mut cx);
+    cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
     cx

@@ -172,6 +172,31 @@ impl FakeHost {
             .insert(key::<C>(), answer::<C>(move |_| Some(Err(refusal.clone()))));
     }
 
+    pub fn runs(&self, programs: &[&str]) {
+        let runs: Vec<String> = programs.iter().map(|&program| program.to_owned()).collect();
+        self.handle::<methods::Query<programs_contract::Contract>>(move |asked| {
+            let programs_contract::Query::Program(program) = asked else {
+                panic!("only whether a program runs is known here: {asked:?}")
+            };
+            let entry = runs.contains(&program).then(|| programs_contract::Entry {
+                program,
+                code: abi::BlobId::Sha256([1; 32]),
+                params: Vec::new(),
+            });
+            Ok(programs_contract::Reply::Program { height: 1, entry })
+        });
+        let mut state = self.0.borrow_mut();
+        let role = Some(programs_contract::PROGRAM);
+        let following = find(&mut state.streams, methods::NamedChanges::KIND, role).cloned();
+        let Some(following) = following else { return };
+        let changed = following.borrow().ids.clone().into_iter();
+        state.events.extend(changed.map(|id| Event::Response {
+            id,
+            result: Ok(methods::NamedChanges::encode_reply(&None)),
+            done: false,
+        }));
+    }
+
     /// The feed of `C`'s subscriptions: every one the view opens, before or
     /// after this call, hears what it sends. One feed per method: a second
     /// call hands out the same one.

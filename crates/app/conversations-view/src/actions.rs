@@ -498,7 +498,7 @@ impl Conversation {
         let someone_else = (author.account())
             .zip(self.my_account())
             .is_some_and(|(account, mine)| account != mine);
-        listed && someone_else
+        listed && someone_else && self.chat.runs()
     }
 
     pub(crate) fn message_author(&mut self, author: Principal, cx: &mut Context<Self>) {

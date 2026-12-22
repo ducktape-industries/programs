@@ -16,6 +16,7 @@ fn browsing_never_requests_devices_or_places_capture_pieces() {
         let (mut cx, _) = hosted();
         cx.host().never::<CameraDevices>();
         cx.host().never::<MicrophoneDevices>();
+        cx.host().runs(&[speech::PROGRAM]);
         cx.open::<Huddle>();
         cx.simulate_touch(touch);
         cx.run_until_parked();
@@ -29,6 +30,7 @@ fn browsing_never_requests_devices_or_places_capture_pieces() {
 fn explicit_check_and_leave_return_to_capture_free_browsing() {
     for touch in [false, true] {
         let (mut cx, _) = hosted();
+        cx.host().runs(&[speech::PROGRAM]);
         cx.open::<Huddle>();
         cx.simulate_touch(touch);
         cx.run_until_parked();

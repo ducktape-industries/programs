@@ -105,7 +105,7 @@ pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
             };
             Some(line.child(dismiss))
         }
-        None if call.voices.is_empty() => Some(
+        None if call.voices.is_empty() & view.speech.runs() => Some(
             agent_button("huddle-call-agent", words::CALL_AGENT, theme).on_click(
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.call_agent(cx)),
             ),

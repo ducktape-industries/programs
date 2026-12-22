@@ -140,7 +140,8 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
     });
-    let edit = file.doc.is_some().then(|| {
+    let edits = file.doc.is_some() & view.edits_in.runs();
+    let edit = edits.then(|| {
         let path = file.path.clone();
         let edit = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));

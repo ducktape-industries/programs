@@ -345,11 +345,12 @@ fn actions(
         keyed,
     )
     .icon("key-round");
+    let unscripted = agent.script().is_none();
     let harness = opens(
         format!("settings/agents/{number}/harness"),
         words::RUN_ON_HARNESS.to_owned(),
         ducklink::mint(&chain, HARNESS, &["create", agent_id.as_str()])
-            .filter(|_| agent.script().is_none()),
+            .filter(|_| unscripted & view.harness.runs()),
         "bot",
     );
     column(format!("settings/agents/{number}/actions"))

@@ -1,11 +1,12 @@
 # The programs a founder picks from: each by its network id, with a title, one line, the programs
-# it needs (each one it or the view riding it reads without first asking programs whether that one
-# runs; picking it brings them, leaving one out leaves out what needs it) and, for one
-# founding.toml does not found, the roles it fills and its params file. founding.toml's programs
-# are the default pick, and their roles and params are founding.toml's. A founding founds them,
-# and a later add sets them, in this order: each after what its init calls. A program whose
-# params only a network can name (speech: its service and owner) is not offered. An id with no
-# owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later.
+# it needs (each one it or the view riding it reads, asks or links to, unless it first asks programs
+# whether that one runs, as `view::Running` does for whatever a view offers, or carries on where its
+# read is refused; picking it brings them, leaving one out leaves out what needs it) and, for one
+# founding.toml does not found, the roles it fills and its params file. founding.toml's programs are
+# the default pick, and their roles and params are founding.toml's. A founding founds them, and a
+# later add sets them, in this order: each after what its init calls. A program whose params only a
+# network can name (speech: its service and owner) is not offered. An id with no owner (no `/`) is
+# offered only if founding.toml founds it: programs refuses a new one later.
 
 [[programs]]
 id = "programs"
@@ -180,7 +181,12 @@ needs = ["ducktape-industries/sessions"]
 id = "ducktape-industries/town"
 title = "Town"
 summary = "a field members walk together"
-needs = ["ducktape-industries/sessions"]
+needs = [
+    "ducktape-industries/sessions",
+    "ducktape-industries/chat",
+    "ducktape-industries/files",
+    "ducktape-industries/harness",
+]
 
 [[programs]]
 id = "ducktape-industries/task"
@@ -226,6 +232,7 @@ id = "ducktape-industries/canvas"
 view = "canvas_view"
 title = "Canvas"
 summary = "a board to draw and lay things out on"
+needs = ["ducktape-industries/files"]
 
 [[programs]]
 id = "ducktape-industries/pages"

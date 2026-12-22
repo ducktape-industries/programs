@@ -435,6 +435,8 @@ pub struct Files {
     #[serde(skip)]
     pub(crate) watching: Option<crate::video::Watching>,
     #[serde(skip)]
+    pub(crate) edits_in: view::Running,
+    #[serde(skip)]
     pub(crate) watch_refused: Option<(BlobId, String)>,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
@@ -483,6 +485,7 @@ impl Default for Files {
             host_draws_videos: false,
             shows: Shows::default(),
             watching: None,
+            edits_in: Default::default(),
             watch_refused: None,
             labels: Default::default(),
             shared: Default::default(),

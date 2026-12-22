@@ -33,11 +33,7 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
     });
     assert!(cx.has_text("Huddle"), "{:?}", cx.texts());
     live_in(&cx, room.clone());
-    cx.update(&view, |chat, _, cx| {
-        chat.huddles = Default::default();
-        chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
-    });
+    (cx.host().stream::<view::methods::Changes<huddle::Huddle>>()).send(None);
     cx.run_until_parked();
     assert!(
         cx.has_text("A huddle is live \u{b7} 2 in it"),
@@ -63,50 +59,32 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
 }
 
 #[test]
-fn a_network_without_huddle_shows_no_huddle_control_and_never_asks_huddle() {
+fn huddles_show_and_are_asked_for_only_while_huddle_runs() {
     let (mut cx, view) = opened();
-    cx.host()
-        .handle::<Ask<programs::Programs>>(|asked| match asked {
-            programs::Query::Program(name) => Ok(programs::Reply::Program {
-                height: 1,
-                entry: (name != huddle::PROGRAM).then(|| programs::Entry {
-                    code: abi::BlobId::Sha256([41; 32]),
-                    program: name,
-                    params: vec![],
-                }),
-            }),
-            _ => panic!("unexpected programs question"),
-        });
+    let room = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()).unwrap());
+    live_in(&cx, room);
+    (cx.host().stream::<view::methods::Changes<huddle::Huddle>>()).send(None);
+    cx.run_until_parked();
+    assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
+    cx.host().runs(&[]);
+    cx.run_until_parked();
     let asked_before = huddle_asks(&cx);
     cx.update(&view, |chat, _, cx| {
-        chat.huddles = Default::default();
         chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
     });
     cx.run_until_parked();
     assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
     assert!(cx.find("chat-room-huddle-live").is_none());
     assert_eq!(huddle_asks(&cx), asked_before);
+    cx.host().runs(&[huddle::PROGRAM]);
+    cx.run_until_parked();
+    assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
 }
 
 fn huddle_asks(cx: &TestAppContext) -> usize {
     cx.host()
         .requests::<view::methods::Query<huddle::Huddle>>()
         .len()
-}
-
-#[test]
-fn a_refused_question_about_huddle_shows_no_huddle_control() {
-    let (mut cx, view) = opened();
-    cx.host()
-        .refuse::<Ask<programs::Programs>>("unavailable", "programs did not answer");
-    cx.update(&view, |chat, _, cx| {
-        chat.huddles = Default::default();
-        chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
-    });
-    cx.run_until_parked();
-    assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -132,11 +110,9 @@ fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
             }
             _ => Err(view::host::Error::new("unsupported", "No preview query")),
         });
-    cx.update(&view, |chat, _, cx| {
-        chat.huddles = Default::default();
-        chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
-    });
+    (cx.host()
+        .stream::<view::methods::Changes<programs::Programs>>())
+    .send(None);
     cx.run_until_parked();
     let followed = cx.host().requests::<view::methods::NamedChanges>();
     assert_eq!(followed.last().map(String::as_str), Some(RENAMED));

@@ -222,6 +222,9 @@ impl Explorer {
     }
 
     pub(crate) fn dm_link(&self, account: &identity::Account) -> Option<String> {
+        if !self.chat.runs() {
+            return None;
+        }
         let me = self.acting.account?;
         if me == account.number {
             return None;

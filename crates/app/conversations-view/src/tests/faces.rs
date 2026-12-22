@@ -23,3 +23,15 @@ fn an_authors_face_its_badge_and_a_follow_ups_face_column_are_one_width() {
         "a follow-up keeps the face's width empty"
     );
 }
+
+#[test]
+fn an_authors_card_offers_send_message_only_while_chat_runs() {
+    let (mut cx, _view, _) = opened();
+    cx.simulate_click("chat-message-m2-avatar");
+    cx.run_until_parked();
+    assert!(cx.has_text("Send message"), "{:?}", cx.texts());
+    cx.host().runs(&[]);
+    cx.run_until_parked();
+    assert!(!cx.has_text("Send message"), "{:?}", cx.texts());
+    assert!(cx.find("chat-card").is_some(), "the card stays open");
+}

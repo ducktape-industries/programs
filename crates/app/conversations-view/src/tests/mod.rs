@@ -259,6 +259,7 @@ fn quoted(source: &(conversations::Resource, u64)) -> Option<MsgRow> {
 }
 
 fn quiet_methods(cx: &mut TestAppContext) {
+    cx.host().runs(&[::chat::PROGRAM]);
     cx.host()
         .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
     let ids = std::cell::Cell::new(0);

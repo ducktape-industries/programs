@@ -468,6 +468,7 @@ impl View for Sidebar {
         )
         .detach();
         self.read_renames(cx);
+        self.follow_quickchat(cx);
         let hosted = cx.host().hosted();
         cx.land(
             async move { Ok::<_, Error>(hosted.await) },

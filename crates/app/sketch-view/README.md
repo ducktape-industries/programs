@@ -2,7 +2,7 @@
 
 Open Sketch, choose **New board** and draw. Everyone on the network can read and edit it. The title opens renaming. Copy the board link to share; in Pages paste just the link in a paragraph and choose Embed. Expand the card, then **Edit here**. Reading an expanded board does not take the document's wheel or keyboard. Finishing editing returns to reading; the document stores only the address.
 
-The board fills the view and its controls float over it where tldraw keeps them: the board's name and the quick actions (undo, redo, delete, duplicate, More) top left, the link and **Ask agent** top right with the style panel under them, the toolbar bottom centre and zoom bottom left. On a phone the actions sit above the toolbar, the styles open from its palette button, and the tools it has no room for are in More.
+The board fills the view and its controls float over it where tldraw keeps them: the board's name and the quick actions (undo, redo, delete, duplicate, More) top left, the link and, while the network runs quickchat, **Ask agent** top right with the style panel under them, the toolbar bottom centre and zoom bottom left. On a phone the actions sit above the toolbar, the styles open from its palette button, and the tools it has no room for are in More.
 
 The toolbar holds, in tldraw's order, select (V), hand (H), draw (D), eraser (E), arrow (A), text (T), note (N), rectangle (R), ellipse (O), diamond and line (L). Q keeps a tool selected; draw and eraser repeat without it. Drag or tap to place.
 

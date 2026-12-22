@@ -696,6 +696,10 @@ fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
                 }],
                 views: Vec::new(),
             },
+            programs::Query::Program(_) => programs::Reply::Program {
+                height: 10,
+                entry: None,
+            },
             programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
             other => panic!("unexpected query: {other:?}"),
         })
@@ -890,12 +894,12 @@ fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Asked<Programs>>().len(),
-        2,
-        "the roster once for the renames and once for the rail's icons"
+        3,
+        "the roster once for the renames and once for the rail's icons, and once whether quickchat runs"
     );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 2);
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 3);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 
@@ -1373,17 +1377,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     let tree = Rc::new(Tree::default());
     shared(&cx, &tree);
     let workspace = cx.host().stand::<Hierarchy>();
-    cx.host().handle::<Asked<Programs>>(|query| {
-        Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
-                height: 10,
-                programs: Vec::new(),
-                views: Vec::new(),
-            },
-            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
+    network_running(&cx, &[]);
     let record = Rc::new(RefCell::new(vec![notice(2, Strength::Alert, Kind::Added)]));
     let answering = record.clone();
     cx.host().handle::<Asked<Attribution>>(move |query| {
@@ -1498,17 +1492,7 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let _workspace = cx.host().stand::<Hierarchy>();
-    cx.host().handle::<Asked<Programs>>(|query| {
-        Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
-                height: 10,
-                programs: Vec::new(),
-                views: Vec::new(),
-            },
-            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
+    network_running(&cx, &[]);
     cx.host().handle::<Asked<Attribution>>(|query| {
         Ok(match query {
             attribution::Query::Notices {
@@ -2210,6 +2194,37 @@ fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
     cx.host()
         .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
     cx.host().never::<Asked<Programs>>();
+}
+
+fn network_running(cx: &TestAppContext, runs: &'static [&'static str]) {
+    cx.host().handle::<Asked<Programs>>(move |query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 10,
+                programs: Vec::new(),
+                views: Vec::new(),
+            },
+            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
+            programs::Query::Program(program) => {
+                let running = runs.iter().any(|name| *name == program);
+                programs::Reply::Program {
+                    height: 10,
+                    entry: running.then(|| programs::Entry {
+                        program,
+                        code: BlobId::Sha256([1; 32]),
+                        params: Vec::new(),
+                    }),
+                }
+            }
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+}
+
+fn now_running(cx: &mut TestAppContext, runs: &'static [&'static str]) {
+    network_running(cx, runs);
+    (cx.host().stream::<view::methods::Changes<Programs>>()).send(None);
+    cx.run_until_parked();
 }
 
 fn chat_rooms(rooms: &[&str]) -> view::methods::FolderListing {
@@ -3871,6 +3886,10 @@ fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lan
                 };
                 programs::Reply::Renames(renames)
             }
+            programs::Query::Program(_) => programs::Reply::Program {
+                height: 10,
+                entry: None,
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -4256,6 +4275,7 @@ fn posted(
 fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
     use view::methods::{HostRandom, Submit};
     shared(cx, &Rc::new(Tree::default()));
+    network_running(cx, &[quickchat::PROGRAM]);
     cx.host()
         .handle::<Asked<harness::Harness>>(|query| match query {
             harness::Query::Askable { .. } => Ok(harness::Reply::Askable(harness::PageResponse {
@@ -4444,6 +4464,13 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
         "the device that pressed Tidy shows the end another device read: {:?}",
         pressing.texts()
     );
+    now_running(&mut pressing, &[]);
+    assert!(pressing.find("desk-tidy").is_none());
+    assert!(
+        pressing.has_text("Tidied by chief · 1 removed"),
+        "Undo is Desk's own and needs no quickchat: {:?}",
+        pressing.texts()
+    );
     pressing.simulate_click("desk-tidy-undo");
     pressing.run_until_parked();
     assert!(on_desk(&pressing, "a"), "its Undo puts row 1 back");
@@ -4451,6 +4478,75 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
         !pressing.has_text("Tidied by chief · 1 removed"),
         "and ends the line on every device: {:?}",
         pressing.texts()
+    );
+}
+
+#[test]
+fn desk_offers_tidy_only_while_quickchat_runs() {
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &Quickchat::default());
+    network_running(&cx, &[]);
+    let openings = seated(&mut cx);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    cx.run_until_parked();
+    assert!(cx.find("desk-clear").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("desk-tidy").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("desk-tidier").is_none());
+    now_running(&mut cx, &[quickchat::PROGRAM]);
+    assert!(cx.find("desk-tidy").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("desk-tidier").is_some());
+    now_running(&mut cx, &[]);
+    assert!(cx.find("desk-tidy").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
+    use files_sealed::settings::Values;
+    use view::methods::{Submit, Submitted};
+    let quickchat = Quickchat::default();
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &quickchat);
+    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 1,
+            refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, quickchat::PROGRAM),
+        })
+    });
+    let openings = seated(&mut cx);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    cx.run_until_parked();
+    tidy_with_chief(&mut cx);
+    let said =
+        "chief was not asked: This network runs no program called ducktape-industries/quickchat.";
+    assert!(cx.has_text(said), "{:?}", cx.texts());
+    assert!(!cx.has_text("Tidying…"));
+
+    let record = (cx.host())
+        .kept::<Values>("files-settings/values")
+        .expect("the shared record is kept");
+    let mut other = TestAppContext::new();
+    tidy_host(&other, &quickchat);
+    other.host().keep("files-settings/values", &record);
+    let _ = seated(&mut other);
+    assert!(on_desk(&other, "a"));
+    assert!(
+        other.find("desk-tidy-status").is_none(),
+        "a refusal answers one press on one device: {:?}",
+        other.texts()
+    );
+
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&7u64))));
+    cx.simulate_click("desk-tidy");
+    cx.run_until_parked();
+    assert!(cx.has_text("chief is tidying in quickchat"));
+    cx.simulate_click("desk-tidy");
+    cx.run_until_parked();
+    assert!(
+        !cx.has_text(said),
+        "the next ask let it go: {:?}",
+        cx.texts()
     );
 }
 
@@ -4487,17 +4583,6 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     });
     let notices = cx.host().stand::<Attribution>();
     let _workspace = cx.host().stand::<Hierarchy>();
-    cx.host().handle::<Asked<Programs>>(|query| {
-        Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
-                height: 10,
-                programs: Vec::new(),
-                views: Vec::new(),
-            },
-            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
     let moved = cx
         .host()
         .stream::<view::methods::Changes<conversations::Conversations>>();

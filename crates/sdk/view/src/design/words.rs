@@ -6,13 +6,13 @@ use crate::host::Error;
 use crate::methods::{Submitted, refusal};
 
 /// A refusal as a person reads it: the program's or the node's own
-/// sentence, but a program the network does not run comes back as its bare
-/// name (`unknown_program` carries only that), so it is said in full
-/// (`crates/mobile-core/src/lib.rs:104-118`): "This network runs no program
-/// called activity."
+/// sentence, but a program off the roster comes back as its bare id, so it
+/// is said in full (`crates/mobile-core/src/lib.rs:104-118`): "This network
+/// runs no program called activity." One on the roster that does not run
+/// comes back under the same code as the node's own sentence.
 pub fn sentence(error: &Error) -> String {
     match error.code.as_str() {
-        ::error::code::UNKNOWN_PROGRAM => {
+        ::error::code::UNKNOWN_PROGRAM if program::is_id(&error.message) => {
             format!("This network runs no program called {}.", error.message)
         }
         _ => error.message.clone(),
@@ -72,6 +72,8 @@ mod tests {
             sentence(&error("unknown_program", "activity")),
             "This network runs no program called activity."
         );
+        let stopped = "activity is on the roster at code 0a but does not run: trap: no fuel";
+        assert_eq!(sentence(&error("unknown_program", stopped)), stopped);
     }
 
     #[test]

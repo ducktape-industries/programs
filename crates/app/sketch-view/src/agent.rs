@@ -136,7 +136,7 @@ impl Sketches {
                     }
                     q.agents = agents;
                 }
-                Err(e) => q.fault = Some(e.message),
+                Err(e) => q.fault = Some(design::sentence(&e)),
             }
             cx.notify();
         }));

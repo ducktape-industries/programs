@@ -61,6 +61,7 @@ impl View for Files {
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.watch(cx);
+        cx.follow_running(self, actions::PAGES, |view| &mut view.edits_in, |_, _| {});
         self.learn_hosted(cx);
         self.read_all(cx);
     }

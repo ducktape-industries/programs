@@ -196,6 +196,7 @@ fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
             until: 1,
         })
     });
+    cx.host().runs(&[quickchat::PROGRAM]);
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
@@ -269,6 +270,14 @@ fn a_frame_is_passive_until_chosen_and_an_older_phone_can_tap() {
     cx.simulate_click("paper");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 1);
+}
+#[test]
+fn ask_agent_is_offered_only_while_quickchat_runs() {
+    let (mut cx, _) = open(false, true);
+    assert!(cx.find("ask").is_some(), "{:?}", cx.texts());
+    cx.host().runs(&[]);
+    cx.run_until_parked();
+    assert!(cx.find("ask").is_none(), "{:?}", cx.texts());
 }
 #[test]
 fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
@@ -372,6 +381,7 @@ fn the_opening_cut_a_pushed_head_and_a_reconnect_each_replay_only_the_gap() {
             other => panic!("unexpected query {other:?}"),
         })
     });
+    cx.host().runs(&[quickchat::PROGRAM]);
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
@@ -467,6 +477,7 @@ fn a_board_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
+    cx.host().runs(&[quickchat::PROGRAM]);
     cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.run_until_parked();
@@ -688,6 +699,7 @@ fn shown(state: &str) -> TestAppContext {
             other => panic!("unexpected query {other:?}"),
         })
     });
+    cx.host().runs(&[quickchat::PROGRAM]);
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {

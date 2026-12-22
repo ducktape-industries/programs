@@ -307,7 +307,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let unfolded = !self.desk_folded;
-        let tidies = clears | self.tidying().is_some();
+        let tidies = (clears | self.tidying().is_some()) & self.tidy.quickchat.runs();
         let tidy = (tidies & unfolded).then(|| self.tidy_head(ladder, theme, cx));
         let clear = (clears & unfolded).then(|| {
             let clear = div()
@@ -374,8 +374,12 @@ impl Sidebar {
     }
 
     fn tidy_status(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let (words, undoes) = match (self.tidying(), self.tidied()) {
-            (Some(tidying), _) => {
+        let stands = self.tidy.quickchat.runs() | self.tidy.undoable;
+        if !stands {
+            return None;
+        }
+        let (words, undoes) = match (self.tidying(), self.tidied(), &self.tidy.refused) {
+            (Some(tidying), _, _) => {
                 let agent = self.agent_name(tidying.agent);
                 let words = match self.tidy.in_doubt {
                     true => format!("{agent}: not yet known whether the ask went through"),
@@ -383,7 +387,7 @@ impl Sidebar {
                 };
                 (words, false)
             }
-            (None, Some(tidied)) => {
+            (None, Some(tidied), _) => {
                 let agent = self.agent_name(tidied.agent);
                 match tidied.end {
                     End::Applied(undo) => {
@@ -395,10 +399,13 @@ impl Sidebar {
                     }
                     End::Unread(why) => (format!("{agent}'s tidy did not read: {why}"), false),
                     End::Said(words) => (format!("{agent} did not tidy: {words}"), false),
-                    End::Refused(why) => (format!("{agent} was not asked: {why}"), false),
                 }
             }
-            (None, None) => return None,
+            (None, None, Some((agent, why))) => {
+                let agent = self.agent_name(*agent);
+                (format!("{agent} was not asked: {why}"), false)
+            }
+            (None, None, None) => return None,
         };
         let undo = undoes.then(|| {
             let undo = div()

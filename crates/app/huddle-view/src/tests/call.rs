@@ -191,6 +191,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let sessions = cx.host().stream::<HostSession>();
     let changes = cx.host().stream::<Changes<Calls>>();
     let route = cx.host().stream::<HostRoute>();
+    cx.host().runs(&[speech::PROGRAM]);
     let view = cx.open::<Huddle>();
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
@@ -2277,6 +2278,19 @@ fn calling_an_agent_on_a_host_too_old_for_its_words_asks_for_an_update() {
         .cx
         .update(&line.view, |view, _, _| view.call_note.clone());
     assert_eq!(note.as_deref(), Some(crate::words::AGENT_NEEDS_UPDATE));
+}
+
+#[test]
+fn an_agent_is_called_into_a_huddle_only_while_speech_runs() {
+    let mut line = line(false);
+    line.route.send("place/lobby/7".into());
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-call-agent").is_some());
+    line.cx.host().runs(&[]);
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-call-agent").is_none());
 }
 
 #[test]

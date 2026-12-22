@@ -1,5 +1,5 @@
 //! Tidy: Desk's unstarred rows asked, in a new quickchat, of the agent the person picked; that
-//! agent's first message there ends the ask, and how it ended (its desk-tidy block applied as Desk's
+//! agent's first message there ends the ask, and what it said (its desk-tidy block applied as Desk's
 //! own remove and one group edit with Undo, or why not) is kept for every device.
 #[cfg(test)]
 mod tests;
@@ -10,9 +10,9 @@ use conversations::{Block, MsgRow, Principal, Resource};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, WriteMode};
 use quickchat_ask::{Asked, Question};
 use serde::{Deserialize, Serialize};
-use view::Task;
 use view::methods::{Change, HostRandom};
 use view::prelude::*;
+use view::{Running, Task};
 
 use crate::model::{self, OPEN, OpenItem, Rows, Writes};
 use crate::notifier::Filed;
@@ -60,7 +60,7 @@ fn encoded(record: &impl Serialize) -> Value {
         .map(|text| settings::encode(&text))
 }
 
-/// How the last ask ended, its agent and end, kept for every device until the next ask or Undo.
+/// How the last ask was answered, kept for every device until the next ask or Undo.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Tidied {
     pub(crate) agent: u64,
@@ -83,7 +83,7 @@ impl Tidied {
     }
 }
 
-/// One way an ask ends.
+/// One way an agent's answer ends an ask.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum End {
     /// The agent's tidy, applied, with what Undo writes back.
@@ -92,8 +92,6 @@ pub(crate) enum End {
     Unread(String),
     /// The agent answered without a desk-tidy block, as its first sentence.
     Said(String),
-    /// The ask was refused, with why.
-    Refused(String),
 }
 
 /// An agent's tidy: the rows to take off Desk and, if it names groups, every sent row's group.
@@ -340,6 +338,8 @@ async fn read_answer(
 /// What Tidy holds in this sidebar beside the shared record.
 #[derive(Default)]
 pub(crate) struct Tidy {
+    pub(crate) quickchat: Running,
+    pub(crate) refused: Option<(u64, String)>,
     pub(crate) agents: Vec<harness::AskableAgent>,
     reading_agents: Option<Task<()>>,
     asking: Option<Task<()>>,
@@ -353,6 +353,15 @@ pub(crate) struct Tidy {
 }
 
 impl Sidebar {
+    pub(crate) fn follow_quickchat(&mut self, cx: &mut Context<Self>) {
+        cx.follow_running(
+            self,
+            quickchat::PROGRAM,
+            |view| &mut view.tidy.quickchat,
+            |_, _| {},
+        );
+    }
+
     pub(crate) fn tidier(&self) -> Option<u64> {
         self.shared.value::<u64>(TIDIER)
     }
@@ -433,6 +442,7 @@ impl Sidebar {
 
     pub(crate) fn tidy_shared(&mut self, cx: &mut Context<Self>) {
         if let Some(tidied) = self.tidied() {
+            self.tidy.refused = None;
             self.name_agent(tidied.agent, cx);
         }
         match self.tidying() {
@@ -443,6 +453,7 @@ impl Sidebar {
                 self.tidy.in_doubt = false;
             }
             Some(tidying) => {
+                self.tidy.refused = None;
                 self.name_agent(tidying.agent, cx);
                 self.read_tidy(cx);
             }
@@ -522,7 +533,7 @@ impl Sidebar {
                     view.ask_tidy(tidying.clone(), cx);
                     view.keep_tidying(Some(&tidying), cx);
                 }
-                Err(refused) => view.end_tidy(agent, End::Refused(refused.message), cx),
+                Err(refused) => view.refuse_tidy(agent, design::sentence(&refused), cx),
             }
             cx.notify();
         }));
@@ -597,13 +608,13 @@ impl Sidebar {
         if !still_this_ask {
             return;
         }
-        match asked.unwrap_or_else(|refused| Asked::Refused(refused.message)) {
+        match asked.unwrap_or_else(|refused| Asked::Refused(design::sentence(&refused))) {
             Asked::Opened(quickchat) => self.tidy_opened(ask, quickchat, cx),
             Asked::InDoubt => {
                 self.tidy.in_doubt = true;
                 self.settle_ask(tidying, cx);
             }
-            Asked::Refused(why) => self.end_tidy(tidying.agent, End::Refused(why), cx),
+            Asked::Refused(why) => self.refuse_tidy(tidying.agent, why, cx),
         }
         cx.notify();
     }
@@ -676,6 +687,12 @@ impl Sidebar {
         for item in closed {
             self.close_item(item, cx);
         }
+    }
+
+    fn refuse_tidy(&mut self, agent: u64, why: String, cx: &mut Context<Self>) {
+        self.name_agent(agent, cx);
+        self.keep_tidying(None, cx);
+        self.tidy.refused = Some((agent, why));
     }
 
     fn end_tidy(&mut self, agent: u64, end: End, cx: &mut Context<Self>) {

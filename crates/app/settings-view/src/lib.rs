@@ -51,6 +51,7 @@ impl View for Settings {
         .detach();
         self.ask_hosted(cx);
         self.watch(cx);
+        cx.follow_running(self, queries::HARNESS, |view| &mut view.harness, |_, _| {});
     }
 }
 

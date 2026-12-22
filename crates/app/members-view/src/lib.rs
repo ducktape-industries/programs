@@ -60,6 +60,8 @@ pub struct Members {
     pages: Pages<Page>,
     #[serde(skip)]
     visits: view::Visits,
+    #[serde(skip)]
+    chat: view::Running,
     /// the phone's filter field is open in the title row, in the title's
     /// place
     filtering: bool,
@@ -116,6 +118,7 @@ impl Default for Members {
             only: None,
             pages: Pages::root(Page::Roster),
             visits: Default::default(),
+            chat: Default::default(),
             filtering: false,
             cursor: None,
             me: None,
@@ -468,6 +471,7 @@ impl View for Members {
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
         })
         .detach();
+        cx.follow_running(self, chat::PROGRAM, |view| &mut view.chat, |_, _| {});
         self.read(cx);
         self.read_activity(cx);
         self.read_status(cx);
@@ -751,8 +755,11 @@ impl Members {
             .map_or(self.chain.as_str(), |(label, _)| label)
     }
 
-    /// Open DM's link to `row`: any account but the reader.
+    /// Open DM's link to `row`: any account but the reader, while chat runs.
     fn dm_link(&self, row: &Row) -> Option<String> {
+        if !self.chat.runs() {
+            return None;
+        }
         let me = self.me.filter(|me| *me != row.number)?;
         ducklink::mint(
             &self.chain,

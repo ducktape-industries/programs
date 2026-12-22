@@ -58,6 +58,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) linked: crate::linked::Linked,
     #[serde(skip)]
+    pub(crate) chat: view::Running,
+    #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,

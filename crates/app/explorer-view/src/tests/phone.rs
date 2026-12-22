@@ -58,6 +58,13 @@ fn on_named_chain(cx: &TestAppContext, account: u64, signer: [u8; 32]) {
     });
 }
 
+fn running(cx: &mut TestAppContext, runs: &[&str]) {
+    let programs = runs.iter().map(|program| entry(program, 0xab)).collect();
+    programs_with(cx, programs, Vec::new(), Vec::new());
+    cx.host().stream::<Changes<Programs>>().send(None);
+    cx.run_until_parked();
+}
+
 fn clipboard(cx: &TestAppContext) -> Rc<RefCell<Vec<String>>> {
     let copied = Rc::new(RefCell::new(Vec::new()));
     let written = copied.clone();
@@ -488,6 +495,7 @@ fn an_account_page_shows_its_devices_the_programs_it_used_and_its_activity() {
 fn open_dm_opens_the_readers_room_with_another_account() {
     let mut cx = reader(Some(3), ADA, false, waiting());
     on_named_chain(&cx, 3, ADA);
+    running(&mut cx, &[chat::PROGRAM]);
     phone(&mut cx);
     click(&mut cx, "explorer-tab-accounts");
     for other in [5, 6] {
@@ -508,16 +516,18 @@ fn open_dm_opens_the_readers_room_with_another_account() {
 }
 
 #[test]
-fn a_revoked_accounts_page_offers_no_dm() {
+fn a_dm_is_offered_with_an_account_that_stands_only_while_chat_runs() {
     for (number, offered) in [(13, false), (5, true)] {
         let mut cx = opened(&format!("account/{number}"));
         on_named_chain(&cx, 3, ADA);
-        cx.run_until_parked();
+        running(&mut cx, &[chat::PROGRAM]);
         let page = format!("account {number} ");
         let opened = cx.texts().iter().any(|text| text.starts_with(&page));
         assert!(opened, "{:?}", cx.texts());
         let dm = cx.find("explorer-open-dm").is_some();
         assert_eq!(dm, offered, "account {number}: {:?}", cx.texts());
+        running(&mut cx, &[]);
+        assert!(cx.find("explorer-open-dm").is_none(), "{:?}", cx.texts());
     }
 }
 
