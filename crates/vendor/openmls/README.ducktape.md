@@ -5,7 +5,8 @@ chat's and mls-check's tests take it by path; no `[patch.crates-io]` names it.
 
 Source: https://static.crates.io/crates/openmls/openmls-0.9.2.crate
 Archive SHA-256: `ce4173f914cbc2dd28d9499f19e92f3e1bfebd9eea1607889924a77ca63d3ffc`.
-Published sources, license files and test vectors retained.
+Published sources and test vectors retained. The published crate has no license file, so `LICENSE` is upstream's, from the
+commit `.cargo_vcs_info.json` names.
 
 The published crate refuses wasm32-unknown-unknown without its `js` feature (wasm-bindgen and
 `web_time`), and a view host speaks view-wire, not JavaScript. The delta lets it build there and

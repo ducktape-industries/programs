@@ -2,6 +2,7 @@
 name = "actions-pods"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 scheduler-contract = { path = "../../system/scheduler/contract" }

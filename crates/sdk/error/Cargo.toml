@@ -5,6 +5,7 @@
 name = "error"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [features]
 # view-wire carries `Error` across its MessagePack layer.

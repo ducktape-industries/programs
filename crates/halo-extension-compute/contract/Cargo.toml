@@ -2,6 +2,7 @@
 name = "halo-extension-compute-contract"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # What a compute run asks, what a node's owner offers, and what the compute placements answer.
 [dependencies]

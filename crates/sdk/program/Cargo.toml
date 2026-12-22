@@ -2,6 +2,7 @@
 name = "program"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The program SDK: a program is written with this crate alone. On
 # wasm32 its contexts call the host through the `ducktape.*` imports; natively

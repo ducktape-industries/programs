@@ -2,6 +2,7 @@
 name = "model"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The model extension's chain side: the accounts each node holds, harness's calls waiting in the
 # queue until a node takes one under a ready account it holds, and limited accounts passed over.

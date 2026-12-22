@@ -2,6 +2,7 @@
 name = "rank"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The rank extension's chain side: one network pool of rankers, and a program's ask over its items
 # named to a ready ranker's node whose rank slot's terms take its params' labels.

@@ -2,6 +2,7 @@
 name = "symbols"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # Rust items of a source text by a token scan, with no parser and no

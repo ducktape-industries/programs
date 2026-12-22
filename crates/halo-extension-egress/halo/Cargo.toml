@@ -2,6 +2,7 @@
 name = "halo-extension-egress-halo"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # Egress's placed code: what a node's egress placement runs for the services whose endpoint it is.
 

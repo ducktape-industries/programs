@@ -2,6 +2,7 @@
 name = "blobs"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 valset-contract = { path = "../valset/contract" }

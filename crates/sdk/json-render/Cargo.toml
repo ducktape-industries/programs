@@ -2,6 +2,7 @@
 name = "json-render"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # json-render 0.24.0 drawn natively, for any view: a spec or the SpecStream patches that build

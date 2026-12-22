@@ -2,6 +2,7 @@
 name = "valset-contract"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 store = { path = "../../../sdk/store" }

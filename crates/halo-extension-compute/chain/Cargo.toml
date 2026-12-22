@@ -2,6 +2,7 @@
 name = "compute"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The compute extension's chain side: offers, runs handed to the nodes with room whose slot's terms
 # take them or queued until one has room, and what each run kept committed to files.

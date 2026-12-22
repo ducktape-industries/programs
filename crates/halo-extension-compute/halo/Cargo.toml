@@ -2,6 +2,7 @@
 name = "halo-extension-compute-halo"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The compute extension's placed code: claims queued runs and runs them confined on the computer
 # the halo node runs on.

@@ -2,6 +2,7 @@
 name = "mls-groups"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [features]
 # `testing`: openmls devices and an identity registry for the tests of the programs that link this

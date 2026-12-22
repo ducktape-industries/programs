@@ -2,6 +2,7 @@
 name = "halo-extension-model-contract"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # What a model call asks, which account a node's owner says it holds, and what the model placements answer.
 [dependencies]

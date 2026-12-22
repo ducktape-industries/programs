@@ -2,6 +2,7 @@
 name = "mls-view"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # The device side of a program's MLS groups, for every view or node that seals with one (chat-view,

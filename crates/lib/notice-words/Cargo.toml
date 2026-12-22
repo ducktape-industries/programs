@@ -2,6 +2,7 @@
 name = "notice-words"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 # the reasons a notice is told for

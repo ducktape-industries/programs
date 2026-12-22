@@ -10,7 +10,7 @@ patches). Views stop linking gpui's runtime, and the app links crates.io gpui-pr
 
 Source: https://static.crates.io/crates/gpui-pre/gpui-pre-0.3.10.crate
 Archive SHA-256: `df4b5f8d0c278308df2f11e0bfe0212dd77d7848ce1bdc4b9d513334414396f6`.
-Apache-2.0, as published. Its own dependencies (gpui-pre-collections, -macros,
+Apache-2.0, as published (`LICENSE-APACHE`). Its own dependencies (gpui-pre-collections, -macros,
 -refineable, -shared-string) come from crates.io at `=0.3.10`.
 
 Taken whole: `geometry.rs`, `color.rs`, `style.rs`, `styled.rs`, `interactive.rs`,

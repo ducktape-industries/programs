@@ -8,6 +8,7 @@
 name = "describe"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [features]
 # The method carries a `Description`; view-wire's golden writes it as JSON.

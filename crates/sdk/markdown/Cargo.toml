@@ -2,6 +2,7 @@
 name = "markdown"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # Markdown as a document every view draws the same way: the block model, the

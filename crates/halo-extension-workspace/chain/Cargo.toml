@@ -2,6 +2,7 @@
 name = "workspace"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The workspace extension's chain side: harness's tool calls for an agent, each handed to the one
 # placed node that takes it or queued for the first of several to claim.

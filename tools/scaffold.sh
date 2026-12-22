@@ -26,6 +26,7 @@ program() {
 name = "$name-program"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
@@ -43,6 +44,7 @@ EOF
 name = "$name-describe"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
@@ -60,6 +62,7 @@ EOF
 name = "$name"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 abi = { workspace = true }
@@ -238,6 +241,7 @@ view() {
 name = "$name"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # A Rust-authored view, exported as a dynamically loaded wasm module by

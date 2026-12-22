@@ -34,7 +34,8 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 ## Delivery
 
 - Forge's `main` is this repository's one branch of record. Its CI (`.forge/workflows`) runs the
-  interfaces check, rustfmt and clippy (`lint.toml`), the harness tests and the wasm build,
+  interfaces check, rustfmt, the license every crate states and clippy
+  (`lint.toml`), the harness tests and the wasm build,
   every program and view built and packed as the founding does but with the
   fast profile (`make WASM_PROFILE=fast wasm-founding`, `gates.toml`; release
   bytes are built once where they ship, by a deploy's `make wasm-program` and
@@ -85,8 +86,9 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 - `crates/vendor/<crate>` holds a third-party crate taken whole, as
   published, plus our delta; its `README.ducktape.md` names the archive, its
   SHA-256 and every file that differs. It keeps its own license, comments
-  and formatting: it is not a workspace member, `crates/vendor/rustfmt.toml`
-  turns formatting off, and the AGENTS lint does not read it. Change it
+  and formatting, the license as a `LICENSE` file, taken from upstream's
+  repository when the published crate has none (`tools/check-licenses.py`):
+  it is not a workspace member, `crates/vendor/rustfmt.toml` turns formatting off, and the AGENTS lint does not read it. Change it
   only to re-apply the delta on a new upstream release, and say so in its
   README.
 

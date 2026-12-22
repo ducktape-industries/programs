@@ -2,6 +2,7 @@
 name = "halo-extension-workspace-halo"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The workspace extension's placed code: an agent's tools on the computer a halo node runs on.
 

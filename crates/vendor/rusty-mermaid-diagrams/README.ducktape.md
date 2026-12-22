@@ -6,7 +6,8 @@ takes it by path; the workspace's `[patch.crates-io]` points its rusty-mermaid-c
 
 Source: https://static.crates.io/crates/rusty-mermaid-diagrams/rusty-mermaid-diagrams-0.2.0.crate
 Archive SHA-256: `a0e9e654d4f8738698f83a1258cf590334ec8de439fcffb486903d53875d2414`.
-Published sources and license file retained.
+Published sources retained. The published crate has no license file, so `LICENSE` is upstream's, from the
+commit `.cargo_vcs_info.json` names.
 
 The published crate measures text through a caller's `TextMeasure` only in the dagre bridges and
 sequence layout; every other kind calls the inherent monospace guess

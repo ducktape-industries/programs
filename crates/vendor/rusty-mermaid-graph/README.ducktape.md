@@ -5,4 +5,5 @@ Taken whole from crates.io, rusty-mermaid-graph 0.2.0 (MIT), with no delta. The 
 
 Source: https://static.crates.io/crates/rusty-mermaid-graph/rusty-mermaid-graph-0.2.0.crate
 Archive SHA-256: `7e443f9d7228eafea805c54d8eadd606613709d99ab7cdb3808d5600da96ecde`.
-Published sources and license file retained. No file differs.
+Published sources retained; no file differs. The published crate has no license file, so `LICENSE` is upstream's, from the
+commit `.cargo_vcs_info.json` names.

@@ -5,6 +5,7 @@ members = ["tally", "tally/program", "tally/describe", "tally-view"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
+license = "Apache-2.0"
 
 [workspace.dependencies]
 program = { path = "../crates/sdk/program" }

@@ -4,8 +4,8 @@
 name = "view"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
-license = "MIT"
 description = "The view half of the view wire: gpui-shaped contexts, elements and host methods for a wasm view"
 
 [features]

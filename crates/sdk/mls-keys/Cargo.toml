@@ -2,6 +2,7 @@
 name = "mls-keys"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # A device's MLS member behind one interface, whoever holds it: kept by the one who asks it, or by

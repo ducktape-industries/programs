@@ -2,6 +2,7 @@
 name = "conversations-sealed"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # A client's side of conversations' sealed conversations over mls-view and mls-keys: each place's

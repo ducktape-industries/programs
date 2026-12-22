@@ -1,6 +1,7 @@
-# rustfmt and workspace clippy, the checks a change most often fails: forge runs them on each change
-# opened or given a new head, so its author sees a red before asking to merge, and again in the merge
-# line on the change's squash, each a required status. A newer head ends the older head's run.
+# rustfmt, the license every crate states (tools/check-licenses.py) and workspace clippy, the checks a
+# change most often fails: forge runs them on each change opened or given a new head, so its author
+# sees a red before asking to merge, and again in the merge line on the change's squash, each a
+# required status. A newer head ends the older head's run.
 name = "lint"
 
 [on]
@@ -11,7 +12,8 @@ id = "fmt"
 runs-on = ["pods"]
 image = "rust-1.96.1"
 steps = ["""
-cargo fmt --all -- --check
+cargo fmt --all -- --check || exit 1
+python3 tools/check-licenses.py
 """]
 
 [[jobs]]

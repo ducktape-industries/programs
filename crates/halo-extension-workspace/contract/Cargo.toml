@@ -2,6 +2,7 @@
 name = "halo-extension-workspace-contract"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # What harness asks the workspace extension and what its placements answer.
 [dependencies]

@@ -2,6 +2,7 @@
 name = "halo-queue"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # One queue of requests a program's halo placements answer, linked by each extension's chain side.
 [dependencies]

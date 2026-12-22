@@ -2,6 +2,7 @@
 name = "halo-extension-speech-halo"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 # The speech extension's placed code: each session ask handed to this node opened, created at the
 # service and answered sealed to the app.

@@ -2,6 +2,7 @@
 name = "conversations"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [features]
 # `document`: the blocks read into the SDK's markdown document, for a view's build; it links

@@ -1,6 +1,6 @@
 //! Unicode 17.0's fully-qualified emoji, every one emoji-test.txt lists: the one set a reaction
 //! in a sealed room is checked against. Generated whole from https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt,
-//! sha256 1d8a944f88d7952f7ef7c5167fef3c67995bcae24543949710231b03a201acda.
+//! sha256 1d8a944f88d7952f7ef7c5167fef3c67995bcae24543949710231b03a201acda, under LICENSE-UNICODE.
 pub(crate) fn fully_qualified(emoji: &str) -> bool {
     FULLY_QUALIFIED.binary_search(&emoji).is_ok()
 }

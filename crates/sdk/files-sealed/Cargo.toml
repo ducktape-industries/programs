@@ -2,6 +2,7 @@
 name = "files-sealed"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # A sealed folder read on any device: its group, keys, names, bytes and search index, for

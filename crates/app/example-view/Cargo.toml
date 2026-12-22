@@ -2,6 +2,7 @@
 name = "example-view"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 # The wasm module the host loads.

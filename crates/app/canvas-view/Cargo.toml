@@ -2,6 +2,7 @@
 name = "canvas-view"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish = false
 
 [lib]

@@ -67,3 +67,9 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/lib/gitcore](crates/lib/gitcore/README.md)
 - [crates/lib/borsh-json](crates/lib/borsh-json/README.md)
 - [crates/lib/state-proof](crates/lib/state-proof/README.md)
+
+## License
+
+[Apache-2.0](LICENSE). What others made keeps its own license, beside it: each crate under `crates/vendor`,
+the typefaces in `crates/sdk/design/assets/fonts`, Phaser in `crates/app/town-view/web/vendor`, and
+Unicode's emoji list in `crates/app/conversations/src/emoji.rs`.

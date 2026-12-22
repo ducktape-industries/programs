@@ -2,6 +2,7 @@
 name = "push"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 delivery = { workspace = true }
