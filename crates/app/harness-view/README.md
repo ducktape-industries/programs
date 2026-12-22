@@ -16,3 +16,7 @@ The accounts agents are served with are the `model` program's, and they are show
 in its own view, Models (`crates/app/model-view`). This view only reads them:
 `src/read.rs` counts each provider's accounts and how many are ready now, and
 `src/ui/providers.rs` offers those providers where an agent's setup picks one.
+
+Picking a provider in the create form draws the models harness keeps for it and sends
+`ListModels`, so the provider is asked as someone chooses, every time; the models it changed
+redraw the form as harness writes them. The list only fills the Model field, which takes any name.

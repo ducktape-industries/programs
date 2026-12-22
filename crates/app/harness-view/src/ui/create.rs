@@ -12,7 +12,7 @@ use super::{back, caption, thinking_picker};
 use crate::Agents;
 use crate::create::{
     Answers, CREATE_INTRO, Changers, Draft, EDIT_INTRO, PROVIDER_PICK_HINT, VENDOR_HINT,
-    proposed_path,
+    off_the_list, proposed_path,
 };
 use harness_contract::Thinking;
 
@@ -306,7 +306,12 @@ pub(crate) fn offered(
             )
         })
         .collect();
-    let list = div().flex().flex_col().gap(space::XS).children(rows);
+    let list = div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(caption(off_the_list(picked), theme))
+        .children(rows);
     Some(list.into_any_element())
 }
 

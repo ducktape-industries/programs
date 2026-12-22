@@ -101,6 +101,10 @@ pub(crate) const PROVIDER_PICK_HINT: &str =
 pub(crate) const CREATE_INTRO: &str = "A new account you manage, handed to harness.";
 pub(crate) const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
 
+pub(crate) fn off_the_list(provider: &str) -> String {
+    format!("The models {provider} lists. You can also type one that isn’t here.")
+}
+
 pub(crate) fn proposed_path(name: &str) -> String {
     let slug: String = name
         .trim()

@@ -1,7 +1,9 @@
 //! A provider's own list of the models its accounts reach: the harness wire's `GET /models` asked
-//! of model for the provider, which picks a ready account, and kept per provider, replacing the
-//! list asked before.
-use ::program::{Ctx, Error, QueryCtx, wrong_state};
+//! of model for the provider, which picks a ready account, and kept per provider: only the models
+//! that changed since the list asked before are written.
+use std::collections::BTreeMap;
+
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
 use abi::role::halo::http;
 use model_wire::{LISTED, Offered};
 use store::{PageRequest, PageResponse};
@@ -21,7 +23,7 @@ pub(crate) fn listed(
 pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
     match asked(ctx, &provider).await {
         Ok(offered) => {
-            let count = kept(ctx, &provider, offered);
+            let count = kept(ctx, &provider, offered)?;
             ctx.set_return_data(abi::encode(&count));
             Ok(())
         }
@@ -56,12 +58,10 @@ async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
     serde_json::from_slice(&response.body).map_err(|error| error.to_string())
 }
 
-fn kept(ctx: &Ctx, provider: &str, offered: Vec<Offered>) -> u64 {
-    let held = PROVIDER_MODELS.scan(ctx, PROVIDER_MODELS.prefix_of(&provider.to_owned()));
-    for (key, _) in held.unwrap_or_default() {
-        PROVIDER_MODELS.remove(ctx, &key);
-    }
-    let mut count = 0;
+pub(crate) fn kept(ctx: &ExecCtx, provider: &str, offered: Vec<Offered>) -> Result<u64, Error> {
+    let held = PROVIDER_MODELS.scan(ctx, PROVIDER_MODELS.prefix_of(&provider.to_owned()))?;
+    let mut no_longer_listed: BTreeMap<_, _> = held.into_iter().collect();
+    let count = offered.len() as u64;
     for Offered { id, name, .. } in offered {
         let key = (provider.to_owned(), id.clone());
         let row = ProviderModel {
@@ -69,8 +69,13 @@ fn kept(ctx: &Ctx, provider: &str, offered: Vec<Offered>) -> u64 {
             id,
             name,
         };
-        PROVIDER_MODELS.put(ctx, &key, &row);
-        count += 1;
+        let held = no_longer_listed.remove(&key);
+        if held.as_ref() != Some(&row) {
+            PROVIDER_MODELS.put(ctx, &key, &row);
+        }
     }
-    count
+    for key in no_longer_listed.keys() {
+        PROVIDER_MODELS.remove(ctx, key);
+    }
+    Ok(count)
 }

@@ -1336,40 +1336,21 @@ pub(crate) async fn frames(
     Ok(host.query(asked).await?.items)
 }
 
-// a provider's own models as harness last listed them; picking the provider asks harness to list
-// them when it keeps none, and reading the screen only reads
+// a provider's own models as harness last listed them
 #[derive(PartialEq)]
 pub(crate) struct Offered {
     pub provider: String,
     pub models: Vec<ProviderModel>,
 }
 
-async fn kept_models(host: Host, provider: String) -> Result<Vec<ProviderModel>, Error> {
-    host.query_all(|after| harness_contract::ask::ProviderModels {
-        provider: provider.clone(),
-        page: page(after),
-    })
-    .await
-}
-
 pub(crate) async fn models(host: Host, provider: String) -> Result<Offered, Error> {
-    let models = kept_models(host, provider.clone()).await?;
+    let models = host
+        .query_all(|after| harness_contract::ask::ProviderModels {
+            provider: provider.clone(),
+            page: page(after),
+        })
+        .await?;
     Ok(Offered { provider, models })
-}
-
-pub(crate) async fn listed(host: Host, provider: String) -> Result<Offered, Error> {
-    let offered = models(host.clone(), provider).await?;
-    if !offered.models.is_empty() {
-        return Ok(offered);
-    }
-    let list = harness_contract::Op::ListModels {
-        provider: offered.provider.clone(),
-    };
-    let asked = host.ask::<Submit<harness_contract::Contract>>(list).await;
-    if crate::applied(asked).is_err() {
-        return Ok(offered);
-    }
-    models(host, offered.provider).await
 }
 
 // a provider model holds accounts for, which a setup form picks from: how many accounts it holds

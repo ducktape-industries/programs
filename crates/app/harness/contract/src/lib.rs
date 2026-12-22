@@ -1860,7 +1860,7 @@ pub enum Query {
     },
     #[ask(Reply::ProviderModels(PageResponse<ProviderModel>))]
     #[reads(state::PROVIDER_MODELS)]
-    #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks.", example = examples::provider_models)]
+    #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks. A provider never says when it takes a new model, so send ListModels first to choose from what it lists now; a configuration may name a model off the list.", example = examples::provider_models)]
     ProviderModels { provider: String, page: PageRequest } = 64,
     #[ask(Reply::ChannelTallies(PageResponse<InChannel>))]
     #[reads(

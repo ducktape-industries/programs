@@ -11,6 +11,7 @@ mod held;
 mod interval_usage;
 mod live_calls;
 mod model_labels;
+mod model_list;
 mod payload;
 mod phone;
 mod policies;
@@ -338,6 +339,8 @@ struct Net {
     rewritten: Vec<String>,
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
+    // the models harness keeps as each provider's list, by id
+    listed: Vec<&'static str>,
     // who starts any agent's conversations beside its manager
     starters: Vec<u64>,
 }
@@ -496,6 +499,7 @@ impl Default for Net {
             rewritten: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
+            listed: vec!["claude-listed"],
             starters: Vec::new(),
             runs_no_model: false,
             model_runs_as: model::PROGRAM,
@@ -1006,11 +1010,12 @@ fn harness_answers(cx: &TestAppContext, net: &Shared) {
                 },
             ]),
             harness::Query::ProviderModels { provider, .. } => {
-                harness::Reply::ProviderModels(page(vec![harness::ProviderModel {
-                    provider,
-                    id: "claude-listed".into(),
-                    name: "Claude Listed".into(),
-                }]))
+                let listed = net.listed.iter().map(|id| harness::ProviderModel {
+                    provider: provider.clone(),
+                    id: (*id).into(),
+                    name: (*id).into(),
+                });
+                harness::Reply::ProviderModels(page(listed.collect()))
             }
             other => panic!("unexpected harness query: {other:?}"),
         })
@@ -1051,6 +1056,8 @@ fn others_answer(cx: &TestAppContext, net: &Shared) {
         .handle::<Submit<access::Access>>(|_| Ok(applied(Vec::new())));
     cx.host()
         .handle::<Submit<model::Model>>(|_| Ok(applied(Vec::new())));
+    cx.host()
+        .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
     let shared = net.clone();
     cx.host()
         .handle::<Query<ownership::Ownership>>(move |query| {
@@ -1819,7 +1826,12 @@ fn the_create_flow_sends_its_ops_in_order() {
         ),
         "{owned:?}"
     );
-    assert!(cx.host().requests::<Submit<harness::Harness>>().is_empty());
+    assert_eq!(
+        cx.host().requests::<Submit<harness::Harness>>(),
+        [harness::Op::ListModels {
+            provider: ANTHROPIC.into()
+        }]
+    );
 }
 
 #[test]

@@ -254,9 +254,11 @@ matter), and any ready account of that provider in the network's one pool (progr
 answer it. harness keeps the context window it learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models as the harness
 wire's `GET /models`, answered by an account of the pool (the node asks Anthropic's
-`/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and the list replaces the
-one `Query::ProviderModels { provider, page }` read before (`provider-model/`), so a create form
-or a founding picks a model by its id. A configuration that names no provider
+`/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and what changed in the list
+is written over the rows `Query::ProviderModels { provider, page }` reads (`provider-model/`). A
+provider never says when it takes a new model, so whoever offers the choice (a create form as its
+provider is picked, a founding) sends `ListModels` at that moment. The list only offers: a
+configuration may name any model its provider takes. A configuration that names no provider
 (`Configured::Unprovided`, its configuration kept so its setup can name one) or a provider no
 ready account serves asks no model. The routes, pool switches, preferred services and
 passed-over services harness kept before the one pool, and the retired budget's per-service paces

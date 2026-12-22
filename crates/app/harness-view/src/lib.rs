@@ -1400,15 +1400,25 @@ impl Agents {
 
     pub(crate) fn pick_provider(&mut self, provider: String, cx: &mut Context<Self>) {
         self.draft.provider = Some(provider.clone());
-        let listed = self
-            .models
-            .ready()
-            .is_some_and(|offered| offered.provider == provider);
-        if !listed {
-            let host = cx.host();
-            cx.load(self, read::listed(host, provider), |view| &mut view.models);
-        }
+        self.list_models(provider, cx);
         cx.notify();
+    }
+
+    // the list harness keeps shows at once; the provider is asked for its list now, and the
+    // models it changes land as harness's own writes, which read the kept list again
+    fn list_models(&mut self, provider: String, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let kept = read::models(host.clone(), provider.clone());
+        cx.load(self, kept, |view| &mut view.models);
+        let list = harness_contract::Op::ListModels { provider };
+        let asking = async move { host.ask::<Submit<harness_contract::Contract>>(list).await };
+        cx.land(asking, |_, asked, cx| match asked {
+            Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
+                cx.log_refused("a provider's list of models", &refusal)
+            }
+            Ok(_) => {}
+        })
+        .detach();
     }
 
     pub(crate) fn begin_rename(&mut self, agent: u64, cx: &mut Context<Self>) {
