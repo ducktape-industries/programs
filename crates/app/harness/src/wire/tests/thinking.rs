@@ -31,6 +31,7 @@ fn the_anthropic_wire_maps_each_thinking_level() {
         (Thinking::Low, "low"),
         (Thinking::Medium, "medium"),
         (Thinking::High, "high"),
+        (Thinking::Xhigh, "xhigh"),
         (Thinking::Max, "max"),
     ] {
         let thinks = sent(Some(level));

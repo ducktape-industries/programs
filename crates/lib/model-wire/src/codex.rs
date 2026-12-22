@@ -139,7 +139,8 @@ fn effort(thinking: Thinking) -> &'static str {
         Thinking::Low => "low",
         Thinking::Medium => "medium",
         Thinking::High => "high",
-        Thinking::Max => "xhigh",
+        Thinking::Xhigh => "xhigh",
+        Thinking::Max => "max",
     }
 }
 

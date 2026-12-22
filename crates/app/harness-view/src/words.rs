@@ -260,6 +260,7 @@ pub(crate) fn thinking_words(thinking: Option<Thinking>) -> &'static str {
         Some(Thinking::Low) => "Low",
         Some(Thinking::Medium) => "Medium",
         Some(Thinking::High) => "High",
+        Some(Thinking::Xhigh) => "Xhigh",
         Some(Thinking::Max) => "Max",
     }
 }
@@ -268,6 +269,7 @@ pub(crate) fn thinking_short(thinking: Option<Thinking>) -> &'static str {
     match thinking {
         None => "Auto",
         Some(Thinking::Medium) => "Med",
+        Some(Thinking::Xhigh) => "Xhi",
         thinking => thinking_words(thinking),
     }
 }

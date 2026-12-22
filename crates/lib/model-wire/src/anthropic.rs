@@ -152,6 +152,7 @@ fn thought(body: &mut Map<String, Value>, thinking: Thinking) {
         Thinking::Low => "low",
         Thinking::Medium => "medium",
         Thinking::High => "high",
+        Thinking::Xhigh => "xhigh",
         Thinking::Max => "max",
     };
     body.insert("thinking".into(), json!({ "type": "adaptive" }));

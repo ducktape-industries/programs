@@ -1099,7 +1099,7 @@ beside it.
 - `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
   harness asks the model through. With none, the agent takes no turn and `Agent` answers
   `Configured::Unprovided`.
-- `thinking` (`off`, `low`, `medium`, `high` or `max`; default none, the model's own): the
+- `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
   reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
   thinking at that effort.
 - `compact_at` (tokens, at least 1; default none): once a conversation's measured context

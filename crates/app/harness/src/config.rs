@@ -75,6 +75,7 @@ pub enum Thinking {
     Medium,
     High,
     Max,
+    Xhigh,
 }
 
 impl Thinking {
@@ -83,6 +84,7 @@ impl Thinking {
         Thinking::Low,
         Thinking::Medium,
         Thinking::High,
+        Thinking::Xhigh,
         Thinking::Max,
     ];
 
@@ -93,6 +95,7 @@ impl Thinking {
             Thinking::Medium => "medium",
             Thinking::High => "high",
             Thinking::Max => "max",
+            Thinking::Xhigh => "xhigh",
         }
     }
 }

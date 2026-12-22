@@ -180,7 +180,7 @@ pub(crate) fn level(thinking: Thinking) -> &'static str {
     match thinking {
         Thinking::Off | Thinking::Low => "low",
         Thinking::Medium => "medium",
-        Thinking::High | Thinking::Max => "high",
+        Thinking::High | Thinking::Xhigh | Thinking::Max => "high",
     }
 }
 

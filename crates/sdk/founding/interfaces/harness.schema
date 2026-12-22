@@ -14654,6 +14654,11 @@
               4,
               "Max",
               "Thinking__Max"
+            ],
+            [
+              5,
+              "Xhigh",
+              "Thinking__Xhigh"
             ]
           ]
         }
@@ -14693,6 +14698,14 @@
     ],
     [
       "Thinking__Off",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Thinking__Xhigh",
       {
         "struct": {
           "fields": "empty"

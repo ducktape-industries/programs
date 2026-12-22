@@ -130,7 +130,9 @@ fn thought(request: &mut Map<String, Value>, thinking: Thinking) {
             request.insert("thinking".into(), json!({ "type": "disabled" }));
             return;
         }
-        Thinking::Low | Thinking::Medium | Thinking::High | Thinking::Max => thinking.word(),
+        Thinking::Low | Thinking::Medium | Thinking::High | Thinking::Xhigh | Thinking::Max => {
+            thinking.word()
+        }
     };
     request.insert("thinking".into(), json!({ "type": "adaptive" }));
     request.insert("output_config".into(), json!({ "effort": effort }));

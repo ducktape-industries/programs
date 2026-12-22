@@ -94,6 +94,7 @@ pub enum Thinking {
     Low,
     Medium,
     High,
+    Xhigh,
     Max,
 }
 

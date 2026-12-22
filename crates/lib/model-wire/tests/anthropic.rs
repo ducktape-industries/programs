@@ -648,6 +648,24 @@ fn a_turn_after_this_providers_compaction_asks_under_the_compaction_beta() {
 }
 
 #[test]
+fn each_thinking_level_goes_out_as_anthropics_effort_of_that_name() {
+    for (level, effort) in [
+        (Thinking::Low, "low"),
+        (Thinking::Medium, "medium"),
+        (Thinking::High, "high"),
+        (Thinking::Xhigh, "xhigh"),
+        (Thinking::Max, "max"),
+    ] {
+        let mut thinks = request(vec![user()]);
+        thinks.thinking = Some(level);
+        let body = anthropic::body(&thinks, Ask::Turn);
+        assert_eq!(body["thinking"], json!({ "type": "adaptive" }));
+        assert_eq!(body["output_config"], json!({ "effort": effort }));
+        assert_eq!(json!(level), effort);
+    }
+}
+
+#[test]
 fn thinking_off_asks_no_thinking_at_all() {
     let mut off = request(vec![user()]);
     off.thinking = Some(Thinking::Off);

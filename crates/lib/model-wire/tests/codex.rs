@@ -350,6 +350,25 @@ fn a_request_goes_out_under_the_codex_surfaces_rules() {
 }
 
 #[test]
+fn each_thinking_level_goes_out_as_openais_effort_of_that_name() {
+    for (level, effort) in [
+        (Thinking::Off, "minimal"),
+        (Thinking::Low, "low"),
+        (Thinking::Medium, "medium"),
+        (Thinking::High, "high"),
+        (Thinking::Xhigh, "xhigh"),
+        (Thinking::Max, "max"),
+    ] {
+        let request = Request {
+            model: MODEL.into(),
+            thinking: Some(level),
+            ..Request::default()
+        };
+        assert_eq!(codex::body(&request)["reasoning"]["effort"], effort);
+    }
+}
+
+#[test]
 fn a_keyed_request_names_its_key_in_each_header_the_codex_cli_sends_for_its_session() {
     let keyed = Request {
         model: MODEL.into(),

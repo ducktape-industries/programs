@@ -59,7 +59,10 @@ sides to it.
 
 ## The vocabulary
 
-- `Request`: model, max_tokens, thinking, system, tools (name, description, JSON schema), server
+- `Request`: model, max_tokens, thinking (`off`, `low`, `medium`, `high`, `xhigh` or `max`: each
+  adapter sends a level under its provider's own name for that level, and the nearest one
+  where the provider has none; a model that takes fewer levels than its provider refuses the
+  others itself), system, tools (name, description, JSON schema), server
   tools, messages, the `target` the call goes to (`pinned` to a service and account, `preferred`:
   that account first and any other if it can't answer, `unpinned`, or `unnamed` from a harness
   that names none; harness always names `unpinned`, leaving account
@@ -142,7 +145,7 @@ Anthropic adapter, which has no image tool, leaves `ImageGeneration` out of its 
 
 The `google` adapter speaks Gemini's `generateContent` for an API key from Google AI Studio. The
 system prompt rides as `systemInstruction`, `max_tokens` as `maxOutputTokens`, thinking as
-`thinkingLevel` (`off` and `low` ask `low`, `max` asks `high`; Gemini 4 thinks always) with
+`thinkingLevel` (`off` and `low` ask `low`, `xhigh` and `max` ask `high`; Gemini 4 thinks always) with
 `includeThoughts`, tools as `functionDeclarations` whose schema goes whole as
 `parametersJsonSchema`, `WebSearch` as `googleSearch` and `WebFetch` as `urlContext` (with
 `includeServerSideToolInvocations`), and a tool result as a `functionResponse` named for its call

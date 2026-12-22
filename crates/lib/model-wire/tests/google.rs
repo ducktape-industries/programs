@@ -224,6 +224,29 @@ fn a_call_goes_back_with_its_signature_on_its_own_part_and_its_result_by_name_an
 }
 
 #[test]
+fn a_thinking_level_gemini_lacks_goes_out_as_its_nearest() {
+    for (level, sent) in [
+        (Thinking::Off, "low"),
+        (Thinking::Low, "low"),
+        (Thinking::Medium, "medium"),
+        (Thinking::High, "high"),
+        (Thinking::Xhigh, "high"),
+        (Thinking::Max, "high"),
+    ] {
+        let request = Request {
+            model: MODEL.into(),
+            thinking: Some(level),
+            target: pinned(),
+            ..Request::default()
+        };
+        assert_eq!(
+            body(&request)["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+            sent
+        );
+    }
+}
+
+#[test]
 fn another_accounts_call_goes_with_the_skip_signature_and_without_its_seal() {
     let request = Request {
         model: MODEL.into(),
