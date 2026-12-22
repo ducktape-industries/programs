@@ -29,7 +29,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 92;
+pub const WIRE_LEVEL: u32 = 93;
+pub const VOICE_SPEAKER_LEVEL: u32 = 93;
 pub const RECOVERY_SEAL_LEVEL: u32 = 92;
 pub const MOTION_LEVEL: u32 = 88;
 pub const LOCALE_LEVEL: u32 = 87;

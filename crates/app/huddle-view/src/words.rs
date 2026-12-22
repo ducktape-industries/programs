@@ -61,6 +61,11 @@ pub(crate) fn test_failed(why: &str) -> String {
     format!("Test failed: {why}.")
 }
 
+/// Why the speaker did not play a recording or the live loop, as the host said.
+pub(crate) fn unheard(why: &str) -> String {
+    format!("Nothing played. {why}")
+}
+
 /// The live loop's control.
 pub(crate) const HEAR_MYSELF: &str = "Hear myself live";
 

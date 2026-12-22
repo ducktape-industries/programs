@@ -17,6 +17,9 @@ fn stage_status(voice: &Voice, theme: &Theme) -> Stateful<Div> {
         Stage::Offering => ("Calling".to_owned(), Tone::Quiet),
         Stage::Connecting => ("Connecting".to_owned(), Tone::Quiet),
         Stage::Live if voice.reconnecting => ("Reconnecting".to_owned(), Tone::Warning),
+        Stage::Live if !voice.speaker_problem.is_empty() => {
+            (voice.speaker_problem.clone(), Tone::Warning)
+        }
         Stage::Live => (live_line(voice), Tone::Good),
         Stage::Ending => ("Hanging up".to_owned(), Tone::Warning),
         Stage::Ended(_) => ("Ended".to_owned(), Tone::Quiet),
@@ -798,6 +801,7 @@ impl Render for Voice {
         }
         let caption = match &self.stage {
             Stage::Live if self.reconnecting => "Reconnecting".to_owned(),
+            Stage::Live if !self.speaker_problem.is_empty() => self.speaker_problem.clone(),
             Stage::Live => live_line(self),
             Stage::Ended(_) => "Ended".to_owned(),
             Stage::Idle => "Ready".to_owned(),

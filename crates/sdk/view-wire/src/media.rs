@@ -103,6 +103,13 @@ pub struct MediaState {
     /// `publish`. [`TrackState::None`] on every other piece.
     #[serde(default)]
     pub audio: TrackState,
+    /// What is wrong with the speaker the piece plays on, in the host's words, for as long as it
+    /// holds; else empty: one line, at most 200 bytes. A remote voice's: why no voice sounds, or
+    /// that they sound on the system's own speaker while the one the person picked is not there.
+    /// A microphone's: why its recording's playback or its monitor did not sound, until it plays,
+    /// records or monitors again. `status` and `detail` say nothing of the speaker.
+    #[serde(default)]
+    pub speaker_problem: String,
 }
 
 /// Where a piece's live track stands, as the node has it.

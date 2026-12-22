@@ -846,6 +846,26 @@ fn a_speaker_the_host_refuses_to_switch_to_is_a_problem_on_the_call() {
 }
 
 #[test]
+fn a_call_whose_speaker_went_says_so_where_it_says_live_until_it_is_back() {
+    let mut cx = rigged();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    let says_live = |cx: &TestAppContext| cx.texts().iter().any(|text| text.starts_with("Live ·"));
+    assert!(says_live(&cx), "{:?}", cx.texts());
+    call.send(VoiceItem::Speaker {
+        problem: "On the system's speaker.".into(),
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("On the system's speaker."), "{:?}", cx.texts());
+    assert!(!says_live(&cx), "{:?}", cx.texts());
+    call.send(VoiceItem::Speaker {
+        problem: String::new(),
+    });
+    cx.run_until_parked();
+    assert!(says_live(&cx), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_call_by_the_owner_leaves_the_setup_speech_holds_as_it_is() {
     let mut cx = rigged();
     live(&mut cx);

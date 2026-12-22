@@ -675,6 +675,34 @@ fn test_works_while_muted() {
     assert!(cx.has_text("Test failed: no such speaker."));
 }
 
+/// A recording the speaker did not play says why, until one plays.
+#[test]
+fn a_recording_that_did_not_sound_says_why() {
+    let (mut cx, ..) = opened();
+    let key = mic_key(&cx);
+    let unheard = MediaState {
+        speaker_problem: "The speaker went away.".into(),
+        ..live("Built-in Microphone")
+    };
+    cx.simulate_media_state(key.clone(), unheard.clone());
+    assert!(cx.has_text("Nothing played. The speaker went away."));
+    let playing = MediaState {
+        playback: Playback::Playing,
+        ..live("Built-in Microphone")
+    };
+    cx.simulate_media_state(key.clone(), playing);
+    assert!(cx.find("huddle-speaker-fault").is_none());
+    cx.simulate_media_state(key, unheard);
+    cx.simulate_click("huddle-mic");
+    cx.simulate_click("huddle-mic");
+    let again = mic_key(&cx);
+    cx.simulate_media_state(again, live("Built-in Microphone"));
+    assert!(
+        cx.find("huddle-speaker-fault").is_none(),
+        "the microphone opened anew has failed at nothing"
+    );
+}
+
 /// The live loop is off until switched on, only while the microphone is
 /// live, and its warning about headphones is always beside it. Mute on
 /// the check lets the microphone go (the piece leaves), and says what

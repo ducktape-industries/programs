@@ -805,6 +805,12 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<methods::VoiceConnect>(voice_open(), methods::VoiceItem::Reconnecting),
+        exchange::<methods::VoiceConnect>(
+            voice_open(),
+            methods::VoiceItem::Speaker {
+                problem: "No speaker found.".into(),
+            },
+        ),
         exchange::<methods::VoiceAnswerOffer>(
             methods::VoiceAnswer {
                 call: 1,

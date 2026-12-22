@@ -239,9 +239,8 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
             design::row_words(design::row_title(route, ladder, theme))
                 .child(under)
                 .children(
-                    view.speaker_fault
-                        .as_deref()
-                        .map(|why| design::row_caption(words::test_failed(why), ladder, theme)),
+                    view.speaker_line()
+                        .map(|why| design::row_caption(why, ladder, theme)),
                 ),
         )
         .child(design::chevron(ladder, theme));

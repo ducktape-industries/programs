@@ -322,6 +322,11 @@ pub(crate) fn trouble(state: &MediaState) -> bool {
     !matches!(state.status, MediaStatus::Starting | MediaStatus::Live)
 }
 
+/// The host's words where it has any.
+pub(crate) fn said(words: &str) -> Option<&str> {
+    (!words.is_empty()).then_some(words)
+}
+
 impl Huddle {
     /// The device lists, read again (the lists on screen stay meanwhile).
     pub(crate) fn list(&mut self, cx: &mut Context<Self>) {
@@ -921,6 +926,13 @@ impl Huddle {
         })
         .detach();
         cx.notify();
+    }
+
+    /// What the check says under the speaker: why the last test failed, or why a recording or the
+    /// live loop did not sound.
+    pub(crate) fn speaker_line(&self) -> Option<String> {
+        let failed = self.speaker_fault.as_deref().map(words::test_failed);
+        failed.or_else(|| said(&self.mic_state.speaker_problem).map(words::unheard))
     }
 
     /// The camera piece told its state; a call's track waiting asks for

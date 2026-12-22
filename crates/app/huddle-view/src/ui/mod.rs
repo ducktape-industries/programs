@@ -558,12 +558,12 @@ fn settings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<
                     .child(speaker_test(view, cx, &theme)),
                 &theme,
             )
-            .children(view.speaker_fault.as_ref().map(|why| {
+            .children(view.speaker_line().map(|why| {
                 div()
                     .id("huddle-speaker-fault")
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
-                    .child(words::test_failed(why))
+                    .child(why)
             })),
         )
         .child(div().h(px(1.)).flex_none().bg(theme.border))

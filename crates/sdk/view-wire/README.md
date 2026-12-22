@@ -142,7 +142,16 @@ is a subscription of `VoiceItem`s: first the host's `Offer {sdp}`, then
 `Connected` once `voice.answer {call, sdp}` handed it the peer's answer and
 media flows, then each text message the peer sends on the data channel named
 `channel` as `Event`, `Microphone {problem}` when the microphone fails or is
-refused (the call stays up), and last `Closed {reason}`. Dropping the
+refused, `Speaker {problem}` (level 93; an older view hears it as a
+`Microphone` problem that names the speaker) when nothing sounds on the
+speaker, or when the one picked is not there and the call plays on the
+system's own, and with an empty `problem` once neither holds (the call stays
+up through all of them), and last
+`Closed {reason}`. The app has one choice of microphone and speaker for every
+call it plays, which these, a `Node::Microphone` that publishes and a
+`RemoteMedia::Audio` all pick alike: `input` or `output` left `None` keeps the
+device a call already up is on (else the system's own), so that a call that
+names none moves nobody off a headset, and an id moves them all. Dropping the
 subscription hangs up. `voice.send {call, event}` puts one text message on
 the data channel and answers once it was taken. `voice.mute {call, muted}`
 stops or starts sending the microphone. `voice.output {call, output}` (level

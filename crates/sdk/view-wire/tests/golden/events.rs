@@ -398,6 +398,7 @@ pub fn every_event() -> Vec<Event> {
                 monitor_stopped: true,
                 track: TrackState::Up { subscribers: 2 },
                 audio: TrackState::Waiting,
+                speaker_problem: "No speaker found.".into(),
             },
         },
         Event::Media {

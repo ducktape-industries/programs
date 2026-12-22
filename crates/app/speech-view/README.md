@@ -63,7 +63,8 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   neither while a headset plays it), read again once the call is live and
   after each pick. A pick asks `voice.output` unless the call plays there
   already, and a refusal is a Problem row. A host that lists no earpiece shows
-  no choice.
+  no choice. What is wrong with the speaker (`VoiceItem::Speaker`) is a Problem
+  row, and stands where the call says Live for as long as it holds.
 - **Setup:** the program's, which its owner alone writes (speech `SetSetup`);
   the view reads and sends none. What every setup keeps to is in
   `crates/halo-extension-speech/chain/README.md`, "The setup".

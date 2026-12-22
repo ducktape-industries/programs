@@ -187,6 +187,9 @@ pub struct Voice {
     chat_feed: Option<Task<()>>,
     #[serde(skip)]
     reconnecting: bool,
+    /// What is wrong with the speaker now, as the host says it.
+    #[serde(skip)]
+    speaker_problem: String,
     #[serde(skip)]
     outputs: Option<Outputs>,
 }
@@ -710,6 +713,7 @@ impl Voice {
         self.muted = false;
         self.outputs = None;
         self.reconnecting = false;
+        self.speaker_problem.clear();
         self.scrolled_up = false;
         self.timeline = None;
         self.stage = Stage::Offering;
@@ -812,6 +816,12 @@ impl Voice {
             }) => self.room_heard(here, speaking, at_ms, cx),
             Ok(VoiceItem::Event(event)) => self.event(&event, cx),
             Ok(VoiceItem::Microphone { problem }) => self.talk.problem("Microphone", problem),
+            Ok(VoiceItem::Speaker { problem }) => {
+                if !problem.is_empty() {
+                    self.talk.problem("Speaker", problem.as_str());
+                }
+                self.speaker_problem = problem;
+            }
             Ok(VoiceItem::Closed { reason }) => self.finish(reason, cx),
             Err(refusal) => self.finish(sentence(&refusal), cx),
         }

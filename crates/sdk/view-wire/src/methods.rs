@@ -1820,7 +1820,9 @@ pub struct LaneCall {
     pub body: Vec<u8>,
 }
 
-/// `voice.open`'s ask: call `call` of this view, on the app's one voice I/O.
+/// `voice.open`'s ask: call `call` of this view, on the app's one voice I/O. `input` and `output`
+/// pick its microphone and speaker for every call the app plays; `None` keeps the one a call
+/// already up is on, else the system's own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct VoiceOpen {
@@ -1852,6 +1854,12 @@ pub enum VoiceItem {
         speaking: Vec<u64>,
         at_ms: u64,
     },
+    /// What is wrong with the speaker, in the host's words, until another says otherwise: why
+    /// nothing sounds, or that the call plays on the system's own while the one picked is not
+    /// there; empty once nothing is. The call stays up. To a view that reads it
+    /// ([`crate::VOICE_SPEAKER_LEVEL`] on); an older one hears a problem as a `Microphone` one that
+    /// names the speaker.
+    Speaker { problem: String },
 }
 
 /// `voice.answer`'s ask: the peer's answer to call `call`'s offer.

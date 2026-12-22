@@ -937,6 +937,44 @@ fn a_slow_track_says_reconnecting() {
 }
 
 #[test]
+fn a_call_says_what_is_wrong_with_your_speaker_for_as_long_as_it_holds() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    let key = mic(&line);
+    line.tell(&key, up());
+    let tracks = line.tracks();
+    line.arrives(&tracks, ADA);
+    line.tell("huddle-voice-2", speaking(false));
+    assert!(line.cx.find("huddle-network").is_none());
+    let muted_and_back = MediaState {
+        status: MediaStatus::Gone,
+        detail: "publisher_gone".into(),
+        ..up()
+    };
+    line.tell("huddle-voice-2", muted_and_back);
+    assert!(
+        line.cx.find("huddle-network").is_none(),
+        "what a person's track says is not said of your speaker"
+    );
+    let elsewhere = MediaState {
+        speaker_problem: "On the system's speaker.".into(),
+        ..speaking(false)
+    };
+    line.tell("huddle-voice-2", elsewhere);
+    assert!(line.cx.has_text("On the system's speaker."));
+    line.tell("huddle-voice-2", speaking(false));
+    assert!(line.cx.find("huddle-network").is_none());
+}
+
+#[test]
 fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
     let mut line = line(false);
     line.block(

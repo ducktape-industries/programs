@@ -11,7 +11,7 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::{DoorStage, Huddle, Screen, words};
+use crate::{DoorStage, Huddle, Screen, said, words};
 
 #[derive(Clone)]
 pub(crate) struct StartRequest {
@@ -161,6 +161,12 @@ impl Person {
 }
 
 impl Call {
+    /// What is wrong with your speaker, as the host says it with every voice while it holds.
+    fn speaker_problem(&self) -> Option<&str> {
+        let mut voices = self.people.values().map(|person| &person.voice);
+        voices.find_map(|voice| said(&voice.speaker_problem))
+    }
+
     pub(crate) fn shown_screen(&self) -> Option<u64> {
         self.screens
             .iter()
@@ -1460,6 +1466,9 @@ impl Huddle {
         }
         if let Some(trouble) = &self.sharing_trouble {
             return Some(trouble.clone());
+        }
+        if let Some(problem) = self.call.as_ref().and_then(Call::speaker_problem) {
+            return Some(problem.to_owned());
         }
         let camera = &self.camera_state;
         (self.call.is_some()

@@ -453,6 +453,8 @@ pub enum Node {
     /// when a frame no longer has the node; a view mutes by not placing
     /// it. `output` is the speaker (an output `microphone.devices` listed;
     /// `None`: the default) a recording plays on and the monitor loops to.
+    /// With `publish`, both pick the app's one microphone and speaker as
+    /// [`RemoteMedia::Audio`]'s `output` does.
     /// `monitor` plays what the microphone hears straight back while set:
     /// through a speaker ([`crate::methods::AudioKind::Speaker`]) it howls,
     /// so a view sets it only on the person's explicit choice, with
@@ -499,10 +501,9 @@ pub enum Node {
     /// `Starting` until the first object, `Live` while they flow, `Gone`
     /// when the track ended, `Unsupported` where this build decodes no
     /// video (a voice still plays); [`crate::MediaState::track`] says why,
-    /// and a voice's `speaking` says the person speaks.
-    ///
-    /// The host keeps its own cap on how many remote pieces one view
-    /// places, apart from its own devices'.
+    /// and a voice's `speaking` says the person speaks. What is wrong with
+    /// the speaker is its [`crate::MediaState::speaker_problem`], never its
+    /// `status`. The host plays every remote piece a view places.
     Remote {
         id: ElementIdWire,
         style: StyleId,
@@ -578,9 +579,11 @@ pub enum RemoteMedia {
     /// A picture, fitting the node's box as an image's does by
     /// `object_fit`.
     Video { object_fit: ImageObjectFit },
-    /// A voice, mixed with the room's others on `output` (an output
-    /// `microphone.devices` listed; `None`: the default). It draws
-    /// nothing.
+    /// A voice, mixed with the room's others. It draws nothing. `output`
+    /// (an output `microphone.devices` listed) picks the app's one speaker,
+    /// for every call it plays: a voice placed with `None` keeps the one a
+    /// call already up is on (else the system's own), and one whose `output`
+    /// turns to `None` moves them all to the system's own.
     Audio { output: Option<String> },
 }
 

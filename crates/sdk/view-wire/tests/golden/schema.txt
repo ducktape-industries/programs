@@ -647,7 +647,7 @@ ViewCost = Struct { fields: NamedFields([("seat", "Seat"), ("memory", "Option<u6
 VoiceAccept = Struct { fields: NamedFields([("call", "u64"), ("sealed", "Vec<u8>")]) }
 VoiceAnswer = Struct { fields: NamedFields([("call", "u64"), ("sdp", "String")]) }
 VoiceFarewell = Struct { fields: NamedFields([("call", "u64"), ("event", "String")]) }
-VoiceItem = Enum { tag_width: 1, variants: [(0, "Offer", "VoiceItem__Offer"), (1, "Connected", "VoiceItem__Connected"), (2, "Event", "VoiceItem__Event"), (3, "Microphone", "VoiceItem__Microphone"), (4, "Closed", "VoiceItem__Closed"), (5, "Reconnecting", "VoiceItem__Reconnecting"), (6, "Room", "VoiceItem__Room")] }
+VoiceItem = Enum { tag_width: 1, variants: [(0, "Offer", "VoiceItem__Offer"), (1, "Connected", "VoiceItem__Connected"), (2, "Event", "VoiceItem__Event"), (3, "Microphone", "VoiceItem__Microphone"), (4, "Closed", "VoiceItem__Closed"), (5, "Reconnecting", "VoiceItem__Reconnecting"), (6, "Room", "VoiceItem__Room"), (7, "Speaker", "VoiceItem__Speaker")] }
 VoiceItem__Closed = Struct { fields: NamedFields([("reason", "String")]) }
 VoiceItem__Connected = Struct { fields: Empty }
 VoiceItem__Event = Struct { fields: UnnamedFields(["String"]) }
@@ -655,6 +655,7 @@ VoiceItem__Microphone = Struct { fields: NamedFields([("problem", "String")]) }
 VoiceItem__Offer = Struct { fields: NamedFields([("sdp", "String")]) }
 VoiceItem__Reconnecting = Struct { fields: Empty }
 VoiceItem__Room = Struct { fields: NamedFields([("here", "Vec<u64>"), ("speaking", "Vec<u64>"), ("at_ms", "u64")]) }
+VoiceItem__Speaker = Struct { fields: NamedFields([("problem", "String")]) }
 VoiceJoin = Struct { fields: NamedFields([("call", "u64"), ("channel", "String"), ("program", "String"), ("room", "String")]) }
 VoiceLend = Struct { fields: NamedFields([("room", "String"), ("track", "String"), ("to", "String"), ("hears", "Vec<String>"), ("tracks", "Vec<String>")]) }
 VoiceLent = Enum { tag_width: 1, variants: [(0, "Claimed", "VoiceLent__Claimed"), (1, "Ended", "VoiceLent__Ended")] }
@@ -1327,6 +1328,7 @@ MediaState struct
   monitor_stopped: Bool
   track: TypeName("TrackState")
   audio: TypeName("TrackState")
+  speaker_problem: Str
 MediaStatus enum
   0 Starting: Unit
   1 Live: Unit
