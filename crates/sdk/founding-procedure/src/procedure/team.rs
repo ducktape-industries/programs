@@ -55,12 +55,12 @@ pub fn room() -> &'static str {
     ONBOARDING.room
 }
 
+fn first_rooms() -> impl Iterator<Item = &'static str> {
+    std::iter::once(ONBOARDING.room).chain(ONBOARDING.rooms.iter().copied())
+}
+
 pub fn rooms() -> String {
-    let rooms: Vec<String> = ONBOARDING
-        .rooms
-        .iter()
-        .map(|room| format!("#{room}"))
-        .collect();
+    let rooms: Vec<String> = first_rooms().map(|room| format!("#{room}")).collect();
     rooms.join(", ")
 }
 
@@ -365,7 +365,7 @@ async fn open_room(port: &impl Port, room: &str) -> Result<(), Refused> {
 }
 
 pub async fn open_rooms(port: &impl Port) -> Result<(), Refused> {
-    for room in ONBOARDING.rooms {
+    for room in first_rooms() {
         open_room(port, room).await?;
     }
     Ok(())
@@ -384,7 +384,6 @@ pub async fn greet(
     chief: &Member,
     action: &Action,
 ) -> Result<(), Refused> {
-    open_room(port, ONBOARDING.room).await?;
     let agent = chief.account;
     let current = greeting(port, agent).await?;
     let previous = match (&current, action) {

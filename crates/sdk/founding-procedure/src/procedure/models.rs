@@ -1,6 +1,6 @@
-//! The team's model, chosen once the network runs: a pool with no account first takes one the
-//! founder signs in to here by a way model's Ways lists, made by the model node, then the founder
-//! picks a model its ready providers list, as model-wire names them (each family's newest first).
+//! The team's model, chosen once the network runs: with no account in the pool the founder signs
+//! one in by a way model's Ways lists, made by the model node, or leaves it for later and gets no
+//! team; then picks a model its ready providers list, as model-wire names them (newest first).
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
 use model::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
@@ -9,6 +9,9 @@ use model_wire::naming::{self, Model};
 
 use super::call;
 use crate::port::{Port, Refused};
+
+const LATER: &str = "later";
+pub(super) const WITHOUT_AGENTS: &str = "The network opens without agents. Add a model account in Models, then make agents in Agents, whenever you like.";
 
 pub struct Selected {
     pub provider: String,
@@ -66,14 +69,23 @@ async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
     }
 }
 
-async fn given(port: &impl Port) -> Result<Given, Refused> {
+async fn given(port: &impl Port) -> Result<Option<Given>, Refused> {
     let ways = ways(port).await?;
-    let choices = ways.iter().map(|offered| Choice {
-        id: format!("{}/{}", offered.provider, offered.way),
-        title: offered.name.clone(),
-        caption: offered.provider_name.clone(),
+    let later = Choice {
+        id: LATER.to_owned(),
+        title: "Later".to_owned(),
+        caption: WITHOUT_AGENTS.to_owned(),
         chosen: false,
-    });
+    };
+    let choices = ways
+        .iter()
+        .map(|offered| Choice {
+            id: format!("{}/{}", offered.provider, offered.way),
+            title: offered.name.clone(),
+            caption: offered.provider_name.clone(),
+            chosen: false,
+        })
+        .chain([later]);
     let input = Input {
         title: "A model account".to_owned(),
         caption: "Your network has no model account yet. Choose how it signs in.".to_owned(),
@@ -85,7 +97,11 @@ async fn given(port: &impl Port) -> Result<Given, Refused> {
     let Reply::Chosen(ids) = call::answered(port, input).await? else {
         return Err("Choose one of the ways listed.".to_owned());
     };
-    let picked = ids.first().and_then(|id| id.split_once('/'));
+    let answer = ids.first().map(String::as_str);
+    if answer == Some(LATER) {
+        return Ok(None);
+    }
+    let picked = answer.and_then(|id| id.split_once('/'));
     let chosen = picked.and_then(|(provider, way)| {
         ways.iter()
             .find(|offered| offered.provider == provider && offered.way == way)
@@ -100,12 +116,12 @@ async fn given(port: &impl Port) -> Result<Given, Refused> {
             caption: "The node that holds the account keeps it sealed.".to_owned(),
             kind: InputKind::Secret,
         };
-        return Ok(Given::Key {
+        return Ok(Some(Given::Key {
             provider: provider.to_owned(),
             way: way.to_owned(),
             name: way.to_owned(),
             key: text(port, input).await?,
-        });
+        }));
     }
     let begun = Begun::new(&call::random(port, DRAWN).await?)?;
     let ask = model::ask::SignIn {
@@ -127,11 +143,13 @@ async fn given(port: &impl Port) -> Result<Given, Refused> {
         },
     };
     let returned = text(port, input).await?;
-    begun.given(provider, way, way, &returned)
+    begun.given(provider, way, way, &returned).map(Some)
 }
 
-async fn signed_in(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
-    let given = given(port).await?;
+async fn signed_in(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
+    let Some(given) = given(port).await? else {
+        return Ok(false);
+    };
     let name = match &given {
         Given::Key { name, .. } | Given::Code { name, .. } => name.clone(),
     };
@@ -151,7 +169,8 @@ async fn signed_in(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
         kind,
         sealed,
     };
-    call::send(port, PROGRAM, &op).await.map(drop)
+    call::send(port, PROGRAM, &op).await?;
+    Ok(true)
 }
 
 async fn usage(port: &impl Port, provider: &str, since: u64) -> Result<Availability, Refused> {
@@ -280,10 +299,12 @@ pub async fn team_model(
     port: &impl Port,
     node: &[u8],
     action: &Action,
-) -> Result<Selected, Refused> {
+) -> Result<Option<Selected>, Refused> {
     let mut providers = pooled(port).await?;
     if providers.is_empty() {
-        signed_in(port, node).await?;
+        if !signed_in(port, node).await? {
+            return Ok(None);
+        }
         providers = pooled(port).await?;
     }
     let mut models = Vec::new();
@@ -297,5 +318,5 @@ pub async fn team_model(
     if models.is_empty() && !refused.is_empty() {
         return Err(refused.join(" "));
     }
-    chosen(port, &models).await
+    chosen(port, &models).await.map(Some)
 }

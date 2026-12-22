@@ -197,7 +197,10 @@ founding's generic inputs: it asks the founder to `Choose` one of model-wire's w
 as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the client to `Open`
 the page and hand back the address it returns to or the pasted code, seals what was given to the
 model node with model's `sign_in::request`, has that node make the account over its
-`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. It then waits until a
+`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. The last choice is
+`later`: the procedure then opens the first rooms and ends, with no team and no greeting; the
+model stays placed, so an account can be added at any time. Every question the procedure asks a
+founder must have such a way on. With an account it waits until a
 pooled provider answers, lists its models through harness (`ListModels`, `ProviderModels`),
 orders them by model-wire's naming (each family's latest release first) and asks the founder to
 `Choose` the team's model, the first one chosen. A client holds no fact of any provider.

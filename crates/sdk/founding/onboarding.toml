@@ -1,6 +1,6 @@
-# What the app seeds a new network with once its model account is connected: the team, each
-# member's prompt, rooms and whether it keeps a single conversation, the room it greets in, the
-# other rooms it opens, and the workspace tools chief hands each member once a node runs them.
+# What a new network is seeded with: the rooms it opens, the greeting room among them, and once
+# it has a model account the team, each member's prompt, rooms and whether it keeps a single
+# conversation, and the workspace tools chief hands each member once a node runs them.
 room = "founders"
 rooms = ["qa"]
 max_tokens = 32000

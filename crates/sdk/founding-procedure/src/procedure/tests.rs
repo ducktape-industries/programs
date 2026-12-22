@@ -835,6 +835,40 @@ fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
 }
 
 #[test]
+fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_team() {
+    let fake = Fake {
+        unpooled: true,
+        way: "later",
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    assert_eq!(asked.len(), 1);
+    let InputKind::Choose { choices, .. } = &asked[0].kind else {
+        panic!("the model question is a choice");
+    };
+    assert_eq!(
+        choices.last().map(|choice| choice.id.as_str()),
+        Some("later")
+    );
+    assert!(choices.iter().all(|choice| !choice.chosen));
+    let shown = fake.shown.borrow();
+    let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
+    assert_eq!(stages, ["The network", "Your team"]);
+    assert!(shown.iter().all(|step| step.progress == Progress::Done));
+    assert!(shown[1].about.contains("without agents"));
+    let opened = 1 + super::pack::ONBOARDING.rooms.len();
+    assert_eq!(ops(&fake, chat::PROGRAM).len(), opened);
+    assert!(ops(&fake, model::PROGRAM).is_empty());
+    assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
+    let chain = fake.chain.borrow();
+    let team = super::team::names();
+    let of_team = |(name, ..): &(String, u64, u64)| team.contains(&name.as_str());
+    assert!(!chain.agents.iter().any(of_team));
+    assert!(chain.placed.contains(&model::PROGRAM.to_owned()));
+}
+
+#[test]
 fn a_plan_sign_in_opens_its_page_and_takes_back_the_address_it_returns_to() {
     let fake = Fake {
         unpooled: true,
@@ -877,6 +911,7 @@ fn the_founder_picks_the_team_model_from_the_list() {
     assert_eq!(agents, 1 + super::team::names().len());
     let selected =
         futures::executor::block_on(super::models::team_model(&fake, &HALO, &Action::Continue))
+            .unwrap()
             .unwrap();
     assert_eq!(
         (selected.provider.as_str(), selected.id.as_str()),

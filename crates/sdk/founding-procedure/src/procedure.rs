@@ -74,6 +74,12 @@ impl<'a, P: Port> Stages<'a, P> {
         self.show();
     }
 
+    fn teamless(&mut self) {
+        self.steps.truncate(self.current + 1);
+        self.steps[self.current].about = models::WITHOUT_AGENTS.to_owned();
+        self.show();
+    }
+
     async fn run<T>(
         &mut self,
         caption: impl Into<String>,
@@ -184,6 +190,12 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         .run("Checking the team's model account", selected)
         .await
         .map_err(Stop::Recover)?;
+    let Some(model) = model else {
+        stages.teamless();
+        stages.run(team::rooms(), team::open_rooms(port)).await?;
+        stages.complete();
+        return Ok(());
+    };
     let caption = format!("Creating {}", team::names().join(", "));
     let members = stages.run(caption, team::accounts(port, number)).await?;
     let at = team::Where {
