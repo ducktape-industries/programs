@@ -29,11 +29,7 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     CAP.put(ctx, &genesis.member_cap);
     QUERIES.put(ctx, &genesis.queries);
     for member in genesis.validators {
-        if member.halo.is_empty() {
-            HALOLESS.insert(ctx, &member.key);
-        } else {
-            registered(&member.halo)?;
-        }
+        reached(&member.halo)?.mark(ctx, &member.key);
         let membership = Membership {
             key: member.key,
             address: member.address,
@@ -97,7 +93,7 @@ fn enroll(
     halo: String,
     invite: Option<Invite>,
 ) -> Result<(), Error> {
-    registered(&halo)?;
+    let reached = reached(&halo)?;
     if let Some(held) = MEMBERS.get(ctx, &key)? {
         let membership = Membership {
             address,
@@ -105,7 +101,7 @@ fn enroll(
             ..held
         };
         MEMBERS.put(ctx, &key, &membership);
-        HALOLESS.remove(ctx, &key);
+        reached.mark(ctx, &key);
         return Ok(());
     }
     fits(ctx, &key)?;
@@ -117,7 +113,30 @@ fn enroll(
         role: Role::Resident,
     };
     MEMBERS.put(ctx, &membership.key, &membership);
+    reached.mark(ctx, &membership.key);
     Ok(())
+}
+
+enum Reached {
+    Directly,
+    Introduced,
+}
+
+fn reached(halo: &str) -> Result<Reached, Error> {
+    if halo.is_empty() {
+        return Ok(Reached::Introduced);
+    }
+    registered(halo)?;
+    Ok(Reached::Directly)
+}
+
+impl Reached {
+    fn mark(self, ctx: &ExecCtx, key: &Vec<u8>) {
+        match self {
+            Reached::Directly => HALOLESS.remove(ctx, key),
+            Reached::Introduced => HALOLESS.insert(ctx, key),
+        }
+    }
 }
 
 fn fits(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {

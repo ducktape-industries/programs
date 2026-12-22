@@ -124,6 +124,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Name the op that tells a program a node stopped running it".to_owned(),
             vec![field("op", Value::count(u64::from(*lost)))],
         ),
+        Op::Lacks { grants } => (
+            "Say why this computer cannot take a grant".to_owned(),
+            grants
+                .iter()
+                .map(|(grant, why)| field(grant.as_str(), Value::text(why.clone())))
+                .collect(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -153,7 +160,8 @@ fn op_variants_only_append() {
             "PlacersOf",
             "Unlist",
             "Coordinators",
-            "Hears"
+            "Hears",
+            "Lacks"
         ]
     );
 }

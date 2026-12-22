@@ -3,7 +3,7 @@
 halo is what every halo runs, as chain state:
 - the lanes halo carries, each a name with its wire id, the class its streams are served at most, whether it is served and whether the founding pinned it;
 - the nodes that list themselves by their own key (`register`), naming the account they ask to be owned by, a peer hint and never a seat, and the owner each has once that account claims it (`claim`). A claim gives the node's key an account of its own: halo, acting as itself, sends identity `NodeAccount { key, active: true }`, and identity makes a program account halo manages for a key that never held one, so a claimed node writes with no step of its own; the owner claims it again to give a node listed before then its account. Once the node is off the list halo sends `active: false` and the account stops acting, so its key signs nothing more and the node comes back only under a new key. identity's answer never fails a claim, a leave or an unlist. A node leaves the list by its own key (`leave`), or its owner or the validators' vote take it off (`unlist`), so one whose key is lost leaves too; its slots go with it, a page at a time;
-- what each node's computer can do, as the node tells it (`describe`), and what its owner rules for it: the grants it takes (`allow`) and whether the chain places on it (`attach`), read together by `hosting`;
+- what each node's computer can do, as the node tells it (`describe`), why it can do none of another grant (`lacks`), which a refused `place_on` repeats, and what its owner rules for it: the grants it takes (`allow`) and whether the chain places on it (`attach`), read together by `hosting`;
 - each program's grants row, which the validators' vote sets (`grants`): the capabilities its node code is handed and the other programs its node signature may reach besides its own. A program's node code rides the program's own wasm as its `halo_call` entry, and a node runs it from the program's live code in programs, so one programs Set moves chain and node code at one height;
 - the optional grants the vote names for a program (`optional`), handed beyond its row on each node that takes them;
 - each program's placers (`placers_of`): the ownership policy whose admitted accounts place that program on attached nodes;
@@ -19,7 +19,7 @@ A lane opens, changes or closes by the validators' vote, or by the program its n
 ## Who may call each op
 
 - `open`, `set`, `close`: the validators' vote, or the program the lane's name is namespaced under, or under a name it had before a rename.
-- `register`, `leave`, `describe` (carrier): the node's own key.
+- `register`, `leave`, `lacks`, `describe` (carrier): the node's own key.
 - `unlist`: the node's owner or the validators' vote. It takes away what `leave` does, by the same path.
 - `claim`: the account the node's own `register` asks, or the node's owner again, which only gives the node's key its account.
 - `allow`, `attach`: the node's owner. Turning `attach` off puts every slot on the node back on the owner's terms, so no label, reservation or caller the chain ruled there stays.

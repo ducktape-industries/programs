@@ -28,6 +28,7 @@ const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
 pub(crate) const GRANTS_COPIED_KEY: &str = "rc";
 const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
+const LACKS: Map<Vec<u8>, Vec<(Capability, String)>> = Map::new("lacks/");
 const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 const LISTEN_AS_WRITTEN: u8 = 7;
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
@@ -420,6 +421,7 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     accepted.dedup();
     let before = takes(ctx, &key)?;
     ACCEPTS.put(ctx, &key, &accepted);
+    LACKS.remove(ctx, &key);
     let now = takes(ctx, &key)?;
     for (_, program, needs) in needs_on(ctx, &key)? {
         let stopped = runs(&needs, &before) && !runs(&needs, &now);
@@ -428,6 +430,36 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
         }
     }
     Ok(())
+}
+
+pub(crate) fn lacks(ctx: &ExecCtx, mut grants: Vec<(Capability, String)>) -> Result<(), Error> {
+    let key = ctx.env().signer()?;
+    listed_node(ctx, &key)?;
+    let can = accepts(ctx, &key)?;
+    let did_it = grants.iter().find(|(grant, _)| can.contains(grant));
+    if let Some((grant, _)) = did_it {
+        return Err(invalid(format!(
+            "node {}'s computer can do {}, as it told: a node says why only of what it cannot",
+            abi::hex(&key),
+            grant.as_str()
+        )));
+    }
+    grants.sort();
+    grants.dedup_by_key(|(grant, _)| *grant);
+    match grants.is_empty() {
+        true => LACKS.remove(ctx, &key),
+        false => LACKS.put(ctx, &key, &grants),
+    }
+    Ok(())
+}
+
+fn why_lacking(ctx: &QueryCtx, node: &Vec<u8>, missing: &[Capability]) -> Result<String, Error> {
+    let told = LACKS.get(ctx, node)?.unwrap_or_default();
+    let why = told
+        .iter()
+        .filter(|(grant, _)| missing.contains(grant))
+        .map(|(grant, why)| format!("; its computer says of {}: {why}", grant.as_str()));
+    Ok(why.collect())
 }
 
 pub(crate) fn allow(
@@ -497,6 +529,7 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
         OWNED.remove(ctx, &(owner, key.clone()));
     }
     ACCEPTS.remove(ctx, &key);
+    LACKS.remove(ctx, &key);
     OWNER_GRANTS.remove(ctx, &key);
     CHAIN_PLACES.remove(ctx, &key);
     NODES.remove(ctx, &key);
@@ -521,9 +554,10 @@ pub(crate) fn place_on(
     let missing = missing(&row.grants, &takes(ctx, &node)?);
     if !missing.is_empty() {
         return Err(invalid(format!(
-            "node {} takes no {} (its owner's grants within what its computer can do), which {program}'s grants row names",
+            "node {} takes no {} (its owner's grants within what its computer can do), which {program}'s grants row names{}",
             abi::hex(&node),
-            names(&missing)
+            names(&missing),
+            why_lacking(ctx, &node, &missing)?
         )));
     }
     let held = PLACED_AS.get(ctx, &(node.clone(), program.clone()))?;

@@ -114,6 +114,10 @@ pub enum Op {
     Hears {
         lost: u8,
     } = 20,
+    /// The signing node says why its computer can do none of a grant, the whole list.
+    Lacks {
+        grants: Vec<(Capability, String)>,
+    } = 21,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of

@@ -594,6 +594,30 @@ fn only_explicit_member_action_clears_a_registered_direct_halo() {
 }
 
 #[test]
+fn a_computer_behind_a_router_enrolls_with_no_halo_address() {
+    let store = founded();
+    let behind_a_router = |nonce| Op::Enroll {
+        address: None,
+        halo: String::new(),
+        invite: Some(invite(1, nonce)),
+    };
+    run(&store, 3, behind_a_router(1)).unwrap();
+    let held = held(&store, 3).unwrap();
+    assert_eq!((held.role, held.halo.as_str()), (Role::Resident, ""));
+    assert_eq!(halo_cleared(&store), [key(3)]);
+    run(&store, 3, enroll(3, None)).unwrap();
+    assert!(halo_cleared(&store).is_empty());
+    run(&store, 3, behind_a_router(2)).unwrap();
+    assert_eq!(halo_cleared(&store), [key(3)]);
+    let misspelled = Op::Enroll {
+        address: None,
+        halo: "nowhere".into(),
+        invite: None,
+    };
+    assert_eq!(refused(&store, 3, misspelled), code::INVALID_INPUT);
+}
+
+#[test]
 fn leaving_or_removal_erases_a_members_explicit_halo_choice() {
     let store = founded();
     run(&store, 3, enroll(3, Some(invite(1, 1)))).unwrap();

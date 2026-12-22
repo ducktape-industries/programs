@@ -82,9 +82,10 @@ id as the programs roster names it, the one this guide was read under.
    when the check passed and files holds the check's `log`, with what the job wrote to `$OUT`
    in the `out` folder beside it.
 
-| The halo's log or a run's end says | Fix |
+| The halo's log, a refused `place_on` or a run's end says | Fix |
 |---|---|
 | `bwrap is not on this computer's PATH` | install bubblewrap |
+| `this kernel's Landlock is ABI …, below ABI 6 (Linux 6.12), …` or `this kernel offers no Landlock …` | run a kernel from Linux 6.12 on |
 | `bwrap gives a run no /proc of its own: …` | let the sandbox mount `/proc`: in a container, unmask `/proc` |
 | `start it where systemd's user manager runs, or as its service with Delegate=yes and DelegateSubgroup=halo` | start the node from the app or a desktop session's shell, where the user's systemd runs, or run the halo as the service step 2 installs |
 | `confined runs need Linux or macOS, …` | use a Linux computer or a Mac |

@@ -8,11 +8,11 @@ fills a role (`Motion::Role`: programs changes, which include publishing a progr
 the roles it fills, and halo's lanes).
 
 `HaloCleared` names members with no direct halo address in key order for node and
-egress seating. A founding validator may start without an address: only in genesis,
-an empty `Member.halo` means none was supplied. Every supplied address is validated.
-After genesis only a member's own signed `ClearHalo` clears its direct address,
-preserving any previous registration and its membership. `SetHalo`, re-enrollment,
-leaving and removal erase the mark. A core pin or program Set opts no member in.
+egress seating. A founding validator and a member that enrolls may have no address, as a
+computer behind a router has none: an empty `halo` in genesis or in `Enroll` says so, and
+the member is listed there. Every supplied address is validated. A member's own signed
+`ClearHalo` clears its direct address later, preserving any previous registration and its
+membership. `SetHalo`, re-enrollment with an address, leaving and removal erase the mark. A core pin or program Set opts no member in.
 
 A member's own signed `Declare { speaks }` records the node-wire extensions its node
 reads, replacing what it declared before; an empty list clears it, and leaving or

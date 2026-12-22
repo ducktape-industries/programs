@@ -294,6 +294,41 @@ fn on_an_attached_node_a_programs_placers_or_the_vote_place_and_unplace_and_the_
 }
 
 #[test]
+fn a_refused_place_says_why_the_nodes_computer_cannot_until_it_tells_what_it_can_do_again() {
+    let chain = placed();
+    hosted(&chain, 20);
+    let row = Grants {
+        grants: vec![Capability::Process],
+        targets: Vec::new(),
+    };
+    enacted(&chain, &granting("compute", Some(row))).unwrap();
+    describe(&chain, 20, vec![Capability::Http, Capability::Lane]).unwrap();
+    let lacks = |grant: Capability| {
+        let op = Op::Lacks {
+            grants: vec![(grant, "its kernel is older than 6.12".into())],
+        };
+        chain.submit(as_key(20), PROGRAM, &op).map(drop)
+    };
+    let refused = || place(&chain, DEPLOYER, 20, "compute").unwrap_err().message;
+    let why = "its computer says of process: its kernel is older than 6.12";
+    assert!(!refused().contains("its computer says"));
+    lacks(Capability::Process).unwrap();
+    assert!(refused().contains(why), "{}", refused());
+    assert_eq!(
+        lacks(Capability::Http).unwrap_err().code,
+        code::INVALID_INPUT
+    );
+    let stranger = Op::Lacks { grants: Vec::new() };
+    let unlisted = chain.submit(as_key(21), PROGRAM, &stranger);
+    assert_eq!(unlisted.unwrap_err().code, code::NOT_FOUND);
+    describe(&chain, 20, vec![Capability::Http]).unwrap();
+    assert!(!refused().contains("its computer says"));
+    lacks(Capability::Process).unwrap();
+    describe(&chain, 20, vec![Capability::Process]).unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+}
+
+#[test]
 fn a_new_node_takes_every_default_grant_but_shell_and_only_its_owner_places_until_it_attaches() {
     let chain = placed();
     owned_by(&chain, 20, OPERATOR);

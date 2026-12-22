@@ -336,7 +336,7 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             Ok(halo::Op::Close { name }) => format!("Close lane {name}"),
             Ok(halo::Op::PlaceOn { program, .. }) => format!("Place {program} on a node"),
             Ok(halo::Op::Unplace { id }) => format!("Take placement {id} away"),
-            Ok(halo::Op::Register { .. } | halo::Op::Leave) => {
+            Ok(halo::Op::Register { .. } | halo::Op::Leave | halo::Op::Lacks { .. }) => {
                 "A node op only the node's own key makes".into()
             }
             Ok(halo::Op::Claim { .. }) => "A claim only the account a node asks makes".into(),

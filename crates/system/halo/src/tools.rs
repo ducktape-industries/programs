@@ -96,7 +96,7 @@ impl Described for Ops {
             ),
             op(
                 "PlaceOn",
-                "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do). A second PlaceOn of the same program on that node keeps its id and terms. Where the sender both owns the node and is admitted by the chain there, it places for the chain.",
+                "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do), saying why where the computer told (Lacks). A second PlaceOn of the same program on that node keeps its id and terms. Where the sender both owns the node and is admitted by the chain there, it places for the chain.",
                 Op::PlaceOn {
                     node: node_key(),
                     program: "ducktape-industries/compute".into(),
@@ -187,6 +187,16 @@ impl Described for Ops {
                 "Hears",
                 "A program names, for itself, the op of its own it hears its lost nodes by, as that op's tag: its place among the program's ops. The op's fields are the node's key and a limit, a u64. Each time a node stops running the program, because its slot was taken away or its computer no longer offers a grant the program needs, the scheduler runs that op on the program in the next block with the node's key and a page's limit, so the program gives back what it handed that node. It comes from halo, not from the program itself, so the op must take halo as its sender. The last name stands.",
                 Op::Hears { lost: 13 },
+            ),
+            op(
+                "Lacks",
+                "Say why the signing node's computer can do none of a grant, one sentence for each, the whole list: PlaceOn's refusal then says it to whoever places there. The node's own halo sends it after it tells what its computer can do, which clears what was said before. Refused for a grant the computer can do.",
+                Op::Lacks {
+                    grants: vec![(
+                        Capability::Process,
+                        "bwrap is not on this computer's PATH".into(),
+                    )],
+                },
             ),
         ]
     }

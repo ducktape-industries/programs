@@ -490,14 +490,15 @@ key (`env.signer()`); every other origin is refused.
 - `Enroll { address, halo, invite }`: `address` is where peers dial the
   node, or none for a node that only dials out; `halo` is the host:port
   other members dial it at over QUIC, refused as `invalid_input` when its
-  host is unspecified (`0.0.0.0`, `::`) or loopback. A member enrolling
+  host is unspecified (`0.0.0.0`, `::`) or loopback, or empty for a node with
+  no address of its own, which `HaloCleared` then lists. A member enrolling
   again only moves its addresses. A new key joins as a Resident while the door is open, or with an
   `Invite`: a `Grant { network, nonce, expires }` that names this network,
   has not expired, and is signed under `INVITE_NAMESPACE` over
   `grant.preimage()` by a current validator. Each (issuer, nonce) admits
   once. The door starts closed, and the member cap holds.
 - `SetHalo { halo }`: a member registers its first halo address or moves it, under the same rule. Either removes the member from `HaloCleared`.
-- `ClearHalo`: the signing enrolled member marks no direct halo, preserving its role and any previous `Member.halo` registration. `HaloCleared` lists it until `SetHalo`, re-enrollment, leaving or removal. Current core seats it without a direct dial address and uses its existing relay/punch paths. The op has no target-key argument: a member cannot clear another member.
+- `ClearHalo`: the signing enrolled member marks no direct halo, preserving its role and any previous `Member.halo` registration. `HaloCleared` lists it until `SetHalo`, re-enrollment with an address, leaving or removal. Current core seats it without a direct dial address and uses its existing relay/punch paths. The op has no target-key argument: a member cannot clear another member.
 - `Leave`: the signer leaves; the last validator cannot.
 - `Vote(motion)`: a validator votes for `Promote` (a resident),
   `Demote` (a validator), `Remove` (a member), `Door { open }` (the other

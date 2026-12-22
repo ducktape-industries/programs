@@ -27,7 +27,7 @@ impl Described for Ops {
         vec![
             told(
                 "Enroll",
-                "Enroll the signing key as a resident, with the address its node answers at and its halo, the host:port other members dial (no loopback or unspecified host); a member that enrolls again replaces its address and halo. While the door is closed it takes an invite a validator signed for this network, unexpired and not yet redeemed; refused once the network holds its founding cap of members.",
+                "Enroll the signing key as a resident, with the address its node answers at, if it has one, and its halo, the host:port other members dial (no loopback or unspecified host). A node with no address others can dial, such as one behind a home router, gives an empty halo: members then meet it by its key, as after ClearHalo, through the network's coordinators. A member that enrolls again replaces its address and halo. While the door is closed it takes an invite a validator signed for this network, unexpired and not yet redeemed; refused once the network holds its founding cap of members.",
                 Op::Enroll {
                     address: Some("wss://node.example:443".into()),
                     halo: "node.example:9100".into(),
@@ -53,7 +53,7 @@ impl Described for Ops {
             ),
             told(
                 "ClearHalo",
-                "The signing enrolled member explicitly has no direct halo address. Its registered address and membership stay unchanged; SetHalo or enrolling again undoes this, as do leaving or removal. Other members reach it through the existing relay or punch path.",
+                "The signing enrolled member explicitly has no direct halo address. Its registered address and membership stay unchanged; SetHalo, or enrolling again with a halo address, undoes this, as do leaving or removal; enrolling again with an empty halo leaves it so. Other members reach it through the existing relay or punch path.",
                 Op::ClearHalo,
             ),
             told(

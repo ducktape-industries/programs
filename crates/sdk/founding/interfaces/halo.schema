@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Capability, String)",
+      {
+        "tuple": {
+          "elements": [
+            "Capability",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -590,6 +601,11 @@
               20,
               "Hears",
               "Op__Hears"
+            ],
+            [
+              21,
+              "Lacks",
+              "Op__Lacks"
             ]
           ]
         }
@@ -706,6 +722,21 @@
               [
                 "lost",
                 "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Lacks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "grants",
+                "Vec<(Capability, String)>"
               ]
             ]
           }
@@ -1999,6 +2030,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<(Capability, String)>",
+      {
+        "sequence": {
+          "elements": "(Capability, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

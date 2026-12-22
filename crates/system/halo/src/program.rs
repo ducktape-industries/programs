@@ -6,10 +6,10 @@ use abi::carrier;
 
 use crate::coordinators::{coordinators, found, name};
 use crate::placements::{
-    allow, attach, claim, describe, grants, grants_of, hears, hosting, leave, machine, migrate,
-    node, nodes, nodes_of, optional, place_on, placement, placements, placers, register, renamed,
-    retired_placers, set_grants, set_optional, set_placers_of, set_terms, slot_of, slots, slots_of,
-    terms, unlist, unplace,
+    allow, attach, claim, describe, grants, grants_of, hears, hosting, lacks, leave, machine,
+    migrate, node, nodes, nodes_of, optional, place_on, placement, placements, placers, register,
+    renamed, retired_placers, set_grants, set_optional, set_placers_of, set_terms, slot_of, slots,
+    slots_of, terms, unlist, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
@@ -81,6 +81,7 @@ impl Program for Halo {
             Op::Unlist { node } => unlist(ctx, node),
             Op::Coordinators { list } => name(ctx, list),
             Op::Hears { lost } => hears(ctx, lost),
+            Op::Lacks { grants } => lacks(ctx, grants),
         }
     }
 

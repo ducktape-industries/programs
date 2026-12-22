@@ -152,7 +152,7 @@ pub enum Query {
     QueryPolicy,
     /// The keys of the members that have no direct halo address.
     #[ask(Reply::HaloCleared(Vec<Vec<u8>>))]
-    #[tool_query(description = "The keys of members with no direct halo address, whether founded without one or cleared by the member, in key order.", example = crate::tools::halo_cleared)]
+    #[tool_query(description = "The keys of members with no direct halo address, whether founded or enrolled without one or cleared by the member, in key order.", example = crate::tools::halo_cleared)]
     HaloCleared,
     #[ask(Reply::ProtocolStart(Option<Start>))]
     #[tool_query(description = "The first protocol record, made at founding or by the first import vote; absent on a ledger still awaiting import.", example = crate::tools::protocol_start)]
