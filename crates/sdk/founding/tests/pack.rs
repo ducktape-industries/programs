@@ -134,6 +134,27 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
 }
 
 #[test]
+fn pack_embeds_the_warning_module_it_is_given_and_none_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    built(dir.path());
+    let out = dir.path().join("packed.wasm");
+    let mut plain = parts(dir.path());
+    let mut warned = plain.clone();
+    let warning = dir.path().join("chat.warning.wasm");
+    fs::write(&warning, module("chat.warning")).unwrap();
+    warned.extend(["--warning".into(), warning.into_os_string()]);
+    plain.push(out.clone().into_os_string());
+    warned.push(out.clone().into_os_string());
+    for (args, embedded) in [(plain, None), (warned, Some(module("chat.warning")))] {
+        let (packed, stderr) = pack(&args);
+        assert!(packed, "{stderr}");
+        let written = fs::read(&out).unwrap();
+        let section = founding::section(&written, founding::WARNING_SECTION).unwrap();
+        assert_eq!(section, embedded);
+    }
+}
+
+#[test]
 fn a_program_crate_writes_the_schema_and_tools_a_founding_writes_for_it() {
     let dir = tempfile::tempdir().unwrap();
     founding::write_schemas(dir.path(), &["chat"]).unwrap();

@@ -1,5 +1,5 @@
-//! `pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--view WASM]
-//! [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--commit ID --repo NAME] OUT`: one
+//! `pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--warning WASM]
+//! [--view WASM] [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--commit ID --repo NAME] OUT`: one
 //! program's code with every section a founding embeds, for a program built outside this repository (`tools/pack.sh`), and its code id.
 
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use founding::{Parts, Source};
 
-const USAGE: &str = "usage: pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--view WASM] [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--commit ID --repo NAME] OUT";
+const USAGE: &str = "usage: pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--warning WASM] [--view WASM] [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--commit ID --repo NAME] OUT";
 
 fn main() -> ExitCode {
     let args: Result<Vec<String>, _> = std::env::args_os()
@@ -35,6 +35,10 @@ fn run(args: &[String]) -> founding::Result<()> {
     let schema = read(&required(&mut flags, "schema")?)?;
     let tools = read(&required(&mut flags, "tools")?)?;
     let flushes = read(&required(&mut flags, "flushes")?)?;
+    let warning = flags
+        .remove("warning")
+        .map(|path| read(&path))
+        .transpose()?;
     let view = flags.remove("view").map(|path| read(&path)).transpose()?;
     let protocols = flags
         .remove("protocols")
@@ -64,6 +68,7 @@ fn run(args: &[String]) -> founding::Result<()> {
         code: &code,
         view: view.as_deref(),
         describe: &describe,
+        warning: warning.as_deref(),
         schema: &schema,
         tools: &tools,
         flushes: &flushes,

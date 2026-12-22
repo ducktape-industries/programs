@@ -19,6 +19,7 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 borsh-json = { path = "../../lib/borsh-json" }
+describe = { path = "../describe" }
 program = { path = "../program" }
 # a protocol record's baseline, which an interface's shares
 protocol = { path = "../protocol" }

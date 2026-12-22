@@ -242,7 +242,7 @@ store = { workspace = true }
 borsh-json = { workspace = true }
 ```
 
-The crate is a plain library, so a view and other programs link it with no exports in it. Beside it are its two wasm crates, each one line: [`tally/program`](../examples/tally/program/src/lib.rs) (`tally-program`) holds the two wasm exports (`program::export!(tally::Tally);`), and [`tally/describe`](../examples/tally/describe/src/lib.rs) (`tally-describe`) is the `ducktape.describe` module (`describe::export!(tally::Op, tally::describe);`): an op's bytes in, what a person reads out. `tools/pack.sh` builds both in one cargo invocation. The whole program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
+The crate is a plain library, so a view and other programs link it with no exports in it. Beside it are its two wasm crates, each one line: [`tally/program`](../examples/tally/program/src/lib.rs) (`tally-program`) holds the two wasm exports (`program::export!(tally::Tally);`), and [`tally/describe`](../examples/tally/describe/src/lib.rs) (`tally-describe`) is the `ducktape.describe` module (`describe::export!(tally::Op, tally::describe);`): an op's bytes in, what a person reads out. A program whose ops can take something away adds a third, `warning/`, that says what ([the programs guide](../crates/system/programs/README.md) §7). `tools/pack.sh` builds both in one cargo invocation. The whole program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
 
 - **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally::ask::Total` and gets a `u64`. `#[reads(TOTAL)]` names the tables it reads, so a view asks again only after a block that wrote one. ([the programs guide](../crates/system/programs/README.md) §2)
 - **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. A program that leaves them out reads as undescribed. ([the programs guide](../crates/system/programs/README.md) §2)
@@ -250,7 +250,7 @@ The crate is a plain library, so a view and other programs link it with no expor
 - **Rules.** Check, then write. A refusal is an `Error` whose code tells the caller what to do (`invalid`, `not_found`, `unauthorized`, …). ([the programs guide](../crates/system/programs/README.md) §4)
 - **Who.** `ctx.sender_account()` is the account the frame acts as, and refuses a key that holds none. ([the programs guide](../crates/system/programs/README.md) §5)
 - **Others.** `ctx.query` reads another program, `ctx.emit` writes to one in the same frame, and an `Awaiting` program's `ctx.call(..).await` waits for an answer, across blocks if it must. ([the programs guide](../crates/system/programs/README.md) §6)
-- **Describe.** `describe(&Op)` and `describe::export!`: the title and fields an explorer shows for an op. ([the programs guide](../crates/system/programs/README.md) §7)
+- **Describe.** `describe(&Op)` and `describe::export!`: the title and fields an explorer shows for an op. `warning(&Op)`, where an op can take something away: the sentence the app asks the person with before their key signs it. ([the programs guide](../crates/system/programs/README.md) §7)
 
 ## 5. Test it natively
 
@@ -382,7 +382,7 @@ code id: <64 hex digits> /…/tally.wasm
 
 Run it from your program's own checkout, with the programs checkout at the commit your SDK pin names. In order, `tools/pack.sh`:
 
-1. builds the program's two wasm crates, `<name>-program` and `<name>-describe` (its folder's `program/` and `describe/`, as [`examples/tally`](../examples/tally) holds them), in one cargo invocation, and checks the describe module's ABI;
+1. builds the program's two wasm crates, `<name>-program` and `<name>-describe` (its folder's `program/` and `describe/`, as [`examples/tally`](../examples/tally) holds them) and `<name>-warning` where its folder holds a `warning/`, in one cargo invocation, and checks the describe and warning modules' ABI;
 2. writes the interface: `cargo run --example interface`, whose whole `main` is `borsh_json::tools::interface_main::<tally::Tally>()` ([`examples/tally/examples/interface.rs`](../examples/tally/examples/interface.rs));
 3. builds the view, with its notifier when the view crate exports one (`export_notifier!`), and puts it through the view gate (wasm-opt, then the ABI check);
 4. embeds every part as a founding embeds it (founding's `pack`);
@@ -454,7 +454,7 @@ This is the same check a founding makes (core's `docs/found-a-network.md` §1). 
 6. A refusal undoes the frame. Messages a program emits run in the same frame, depth first, and a call that has to wait parks the frame across blocks.
 7. Code, files' bytes and git objects are blobs. A blob's id is the sha256 of its framed bytes, and code runs only once the blobs role holds it.
 8. The programs role holds the schedule: `Set`, `SetView`, `Remove` and `Publish` land at a height, each scheduled over the code it expects to replace (`ScheduleOver`). An id has one holder, and a role program changes only by the validators' vote.
-9. A program's code carries its schema, its tools, its describe module, its view and its source commit as sections. Agents and clients read them from the code that runs.
+9. A program's code carries its schema, its tools, its describe module, its warning module where it ships one, its view and its source commit as sections. Agents and clients read them from the code that runs.
 10. A view is wasm on a device. It reads through queries and writes through ops the reader signs, and hears changes as each block lands.
 11. The egress role is the one way out: a program asks it, an elected node answers in a later block.
 12. harness is the program that runs agents: a model call per turn through egress, and each tool call as a frame as the agent.

@@ -2,7 +2,7 @@
 //! `src/network/words.ts`, mobile dev 266633c). A form's words live in `acting.rs`, and why a
 //! program page lists no capability in `state.rs` (`Unlisted::sentence`).
 use ::programs::{Change, NOTICE, Pending};
-use view::methods::{Capability, Manifested};
+use view::methods::Manifested;
 
 use crate::decode::{ago, grouped, plural, scheme, short, size};
 use crate::state::blob_kind;
@@ -313,67 +313,6 @@ pub(crate) fn note(note: &Note) -> String {
         Note::Unlinked(route) => format!("This link names nothing the Explorer shows: {route}"),
         Note::Copied(what) => format!("Copied {what}."),
         Note::Sent(words) | Note::Refused(words) => words.clone(),
-    }
-}
-
-pub(crate) fn allows(capability: Capability) -> &'static str {
-    match capability {
-        Capability::Chain => "reads the chain: blocks, transactions and the node's status",
-        Capability::Program => "asks programs questions and follows what they change",
-        Capability::Op => "sends operations to the chain in your name",
-        Capability::Invite => "mints invites with the node's key",
-        Capability::Link => "opens links in a view or the browser; reads duck links as you",
-        Capability::Blob => "reads blobs the node holds",
-        Capability::Host => "knows the session: who you are, which chain, when it is on screen",
-        Capability::Clock => "wakes on a timer",
-        Capability::Clipboard => "reads and writes the clipboard",
-        Capability::Notify => "posts notifications",
-        Capability::Store => "keeps its own data on this device",
-        Capability::Web => "shows web pages",
-        Capability::Browse => "takes the web links the app opens",
-        Capability::Live => {
-            "sends and hears live streams in its program's rooms, as the program grants"
-        }
-        Capability::Camera => {
-            "shows your camera's picture: the app draws it, the view never sees it"
-        }
-        Capability::Microphone => {
-            "uses your microphone and speakers: the app records and plays, the view never hears it"
-        }
-        Capability::File => {
-            "lets you pick files on this device: it sees their names and sizes, never where they are"
-        }
-        Capability::Artifact => "shows pages kept on the network, which the app draws",
-        Capability::Socket => {
-            "connects from this device to the hosts it names, once you said yes: nothing passes through the network"
-        }
-        Capability::Key => {
-            "signs what it asks in your name, apart from any operation, when you press for it"
-        }
-        Capability::Voice => {
-            "makes voice calls with your microphone and speakers: the app records and plays, the view never hears it"
-        }
-        Capability::Sound => "plays sound files on your speakers",
-        Capability::Perf => {
-            "sees what every open view costs this device: memory, work, bytes and calls"
-        }
-        Capability::Screen => {
-            "shares your screen when you ask it to: the app captures and sends it, the view never sees it"
-        }
-        Capability::Recipient => {
-            "on a server that carries many people's notices, tells each their own, reading only as each"
-        }
-        Capability::Session => {
-            "plays live in its program's rooms: sends your moves and sees the room as the node running it signs it"
-        }
-        Capability::Lane => {
-            "asks a node directly over its program's lanes, off the chain: what it asks and hears passes through no block"
-        }
-        Capability::Code => "hands the app texts to colour as code, a line at a time",
-        Capability::Slot => {
-            "fills the app's sidebar: sees which items your windows show and which notices you got"
-        }
-        Capability::Text => "asks the app how big runs of text draw, to lay out what it draws",
     }
 }
 

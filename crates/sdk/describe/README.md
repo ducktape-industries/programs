@@ -22,6 +22,43 @@ no op of its. A program writes `describe(&Op) -> Description`, and its
 `Value` is a small vocabulary, so a reader (Explorer) can show an account
 as a name, a program as a link, a hash short.
 
+## What an op takes away
+
+A program whose ops can take something away from a person (a key, an agent, a
+document) says so itself, in a second module of the same shape: `warning(&Op) ->
+Description` in its crate, its `warning/` crate (`<name>-warning`) holding the
+one `export!` line, packed as the custom section `ducktape.warning`
+(`WARNING_SECTION`). An op that takes nothing away answers the empty
+description; one that does answers `Description::warning`: for each language, by
+its tag and with `en` among them, a first line that says what happens and lines
+that say what follows from it. An account, a key or a program in a line is a
+part of its own (`say!`), and the app shows it by the name it knows it by.
+
+```rust
+Description::warning(&[
+    ("en", &[
+        say![Value::Account(12), " stops for good"],
+        say!["Every key is dropped, and nothing brings it back."],
+    ]),
+    ("ko", &[
+        say![Value::Account(12), " 계정이 영구히 멈춥니다"],
+        say!["키가 모두 지워지고, 되돌릴 수 없습니다."],
+    ]),
+])
+```
+
+An app reads it before its key signs an op a view asked for. Warned, the person
+sees those lines first on the app's own card, in the language the app is in,
+with whose words they are beneath, and nothing is signed until they approve. A
+section that is there but cannot be read, or a module that fails on the op, asks
+as well: the app cannot tell what the op takes away. A program with no such
+section marks nothing, save the one that fills the identity role: accounts and
+keys are lost there, so the app asks before each of its ops until it ships one.
+So a warning holds an op back; it never lets one through, and the app keeps no
+list of which ops are dangerous.
+
+Match the ops exhaustively, with no `_` arm, so whoever adds an op decides.
+
 ## Versions
 
 A host describes with the program's current code, whatever height the op
@@ -36,4 +73,5 @@ tag among them, is `None`, and the reader falls back to its bytes.
 ## Repository overview
 
 what an op means to a person: the pure wasm module a program ships in its
-`ducktape.describe` section, and the sandbox that runs it
+`ducktape.describe` section, the one that says what an op takes away
+(`ducktape.warning`), and the sandbox that runs them

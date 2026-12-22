@@ -130,7 +130,7 @@ fn capabilities(view: &Explorer, listed: bool, cx: Cx, k: &Look) -> Vec<AnyEleme
                 key_value(
                     format!("explorer-capability-{}", capability.as_str()),
                     capability.as_str(),
-                    div().child(words::allows(*capability)),
+                    div().child(capability.allows().english),
                     k,
                 )
                 .into_any_element()

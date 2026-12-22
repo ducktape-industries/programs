@@ -56,6 +56,7 @@ members = [
     "crates/halo-extension-*/*",
     "crates/halo-extension-*/chain/program",
     "crates/halo-extension-*/chain/describe",
+    "crates/*/*/warning",
 ]
 # Third-party crates taken whole (crates/vendor/<crate>/README.ducktape.md
 # says from where and what differs). Path dependencies, not members: the

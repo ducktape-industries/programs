@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a describe module's contract: no imports at all, and exactly the
+"""Check a describe or a warning module's contract: no imports at all, and exactly the
 `alloc` and `describe` functions exported (crates/sdk/describe)."""
 import pathlib
 import re

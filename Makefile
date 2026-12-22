@@ -11,13 +11,16 @@ crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' cra
 # each extension's chain crate (crates/halo-extension-<name>/chain, named <name>), whose folder
 # holds its two wasm crates: program/ (`<name>-program`: the `alloc`/`call` exports, and for an
 # extension with node code (crates/halo-extension-<name>/halo) its `halo_call` too) and describe/
-# (`<name>-describe`: its `ducktape.describe` module). The program crate itself builds one shape,
-# a library, which other programs, views and founding link as it is; founding's build script
-# reads the same list and refuses a program crate whose wasm crates are missing or misnamed.
+# (`<name>-describe`: its `ducktape.describe` module). A program whose ops can take something away
+# holds a third, warning/ (`<name>-warning`: its `ducktape.warning` module). The program crate
+# itself builds one shape, a library, which other programs, views and founding link as it is;
+# founding's build script reads the same list and refuses a program crate whose wasm crates are
+# missing or misnamed.
 PROGRAM_ENTRIES := $(wildcard crates/system/*/program/Cargo.toml crates/app/*/program/Cargo.toml crates/halo-extension-*/chain/program/Cargo.toml)
-program_names = $(foreach m,$1,$(if $(filter crates/halo-extension-%,$m),$(patsubst crates/halo-extension-%/chain/program/Cargo.toml,%,$m),$(notdir $(patsubst %/program/Cargo.toml,%,$m))))
+program_names = $(foreach m,$(patsubst %/,%,$(dir $(patsubst %/Cargo.toml,%,$1))),$(if $(filter crates/halo-extension-%,$m),$(patsubst crates/halo-extension-%/chain,%,$m),$(notdir $m)))
 ALL_PROGRAMS := $(sort $(call program_names,$(PROGRAM_ENTRIES)))
 PROGRAMS := $(ALL_PROGRAMS)
+WARNED_PROGRAMS := $(sort $(call program_names,$(wildcard $(PROGRAM_ENTRIES:/program/Cargo.toml=/warning/Cargo.toml))))
 # A program whose wasm supplies getrandom's custom backends says `host_random = true` in its
 # program crate, as a view does in its own.
 HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_random = true' $(PROGRAM_ENTRIES))))
@@ -55,7 +58,7 @@ BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 WASM_PROFILE = release
 WASM_OUT = $(BUILD_TARGET)/wasm32-unknown-unknown/$(WASM_PROFILE)
 # The artifacts wasm-modules leaves there (the target dir may hold others).
-ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools)
+ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(filter $(WARNED_PROGRAMS),$(PROGRAMS)),$(subst -,_,$(p)).warning.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools)
 
 # A wasm artifact is the same bytes from any checkout on any machine of one
 # host triple: panic locations would otherwise carry this checkout's, cargo's
@@ -86,23 +89,25 @@ HOST_RANDOM_BUILD = $(HOST_RANDOM_CARGO) --profile $(WASM_PROFILE)
 # any profile but release (tools/view-gate.sh).
 VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 
-# Every program's two wasm crates and the founding procedure build in one cargo invocation, in one
+# Every program's wasm crates and the founding procedure build in one cargo invocation, in one
 # target dir, so each library they link builds once for all of them. A program in
 # HOST_RANDOM_PROGRAMS builds its program crate in a second invocation with getrandom's custom
-# cfg, in a target dir of its own, since one invocation has one RUSTFLAGS; its describe crate
-# builds with the rest. Both build every program whatever PROGRAMS names, and `make dev` builds
+# cfg, in a target dir of its own, since one invocation has one RUSTFLAGS; its describe
+# and warning crates build with the rest. Both build every program whatever PROGRAMS names, and `make dev` builds
 # the same package sets, so a program's bytes never depend on what a command narrowed to. A `+` recipe hands cargo make's jobserver, so the views' invocations under
 # `make -j` share its -j with this one.
 PROGRAMS_TARGET = $(BUILD_TARGET)/programs
 HOST_RANDOM_TARGET = $(BUILD_TARGET)/programs-host-random
 built_in = $1/wasm32-unknown-unknown/$(WASM_PROFILE)
 program_built = $(call built_in,$(if $(filter $1,$(HOST_RANDOM_PROGRAMS)),$(HOST_RANDOM_TARGET),$(PROGRAMS_TARGET)))/$(subst -,_,$1)_program.wasm
-describe_built = $(call built_in,$(PROGRAMS_TARGET))/$(subst -,_,$1)_describe.wasm
-PROGRAMS_PACKAGES = $(addprefix -p ,$(addsuffix -program,$(filter-out $(HOST_RANDOM_PROGRAMS),$(ALL_PROGRAMS))) $(addsuffix -describe,$(ALL_PROGRAMS))) -p founding-procedure
+pure_built = $(call built_in,$(PROGRAMS_TARGET))/$(subst -,_,$1)_$2.wasm
+PROGRAMS_PACKAGES = $(addprefix -p ,$(addsuffix -program,$(filter-out $(HOST_RANDOM_PROGRAMS),$(ALL_PROGRAMS))) $(addsuffix -describe,$(ALL_PROGRAMS)) $(addsuffix -warning,$(WARNED_PROGRAMS))) -p founding-procedure
 HOST_RANDOM_PROGRAMS_PACKAGES = $(addprefix -p ,$(addsuffix -program,$(HOST_RANDOM_PROGRAMS)))
 # place FROM,TO: an artifact lands under a temporary name and is renamed into place,
 # so a reader of $(WASM_OUT) never sees half of one.
 place = cp $1 $2.part && mv -f $2.part $2
+# place_pure NAME,SHAPE: a program's describe or warning module, placed and ABI-checked.
+place_pure = $(call place,$(call pure_built,$1,$2),$(WASM_OUT)/$(subst -,_,$1).$2.wasm) && python3 tools/check-describe-abi.py $(WASM_OUT)/$(subst -,_,$1).$2.wasm
 export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RANDOM_BUILD WASM_OPT
 export HOST_RANDOM_PROGRAMS PROGRAMS_TARGET HOST_RANDOM_TARGET VIEWS_TARGET HOST_RANDOM_VIEWS_TARGET
 export ALL_PROGRAMS SHIPPING_VIEWS PROGRAMS_PACKAGES HOST_RANDOM_PROGRAMS_PACKAGES VIEWS_PACKAGES HOST_RANDOM_VIEWS_PACKAGES
@@ -161,18 +166,18 @@ program-wasm-check:
 
 ## builds every program's code into $(WASM_OUT)/<name>.wasm and its describe
 ## module (the `alloc`/`describe` exports over its `describe` fn, no imports) into
-## $(WASM_OUT)/<name>.describe.wasm, ABI-checked, and the founding procedure
-## (crates/sdk/founding-procedure) into $(WASM_OUT)/founding_procedure.wasm, which a
+## $(WASM_OUT)/<name>.describe.wasm, the same module over `warning` for a program that
+## holds a warning/ crate into $(WASM_OUT)/<name>.warning.wasm, both ABI-checked, and the
+## founding procedure (crates/sdk/founding-procedure) into $(WASM_OUT)/founding_procedure.wasm, which a
 ## founding packs as founding.wasm: one cargo invocation, and one more for
-## HOST_RANDOM_PROGRAMS. qa's pack embeds each describe module as the
-## `ducktape.describe` section of its program.
+## HOST_RANDOM_PROGRAMS. qa's pack embeds them as the
+## `ducktape.describe` and `ducktape.warning` sections of their program.
 wasm-programs:
 	@mkdir -p $(WASM_OUT)
 	+@$(WASM_BUILD) --target-dir $(PROGRAMS_TARGET) $(PROGRAMS_PACKAGES)
 	+@$(if $(HOST_RANDOM_PROGRAMS_PACKAGES),$(HOST_RANDOM_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(HOST_RANDOM_PROGRAMS_PACKAGES),true)
 	@$(foreach p,$(PROGRAMS),$(call place,$(call program_built,$p),$(WASM_OUT)/$(subst -,_,$p).wasm) && \
-	  $(call place,$(call describe_built,$p),$(WASM_OUT)/$(subst -,_,$p).describe.wasm) && \
-	  python3 tools/check-describe-abi.py $(WASM_OUT)/$(subst -,_,$p).describe.wasm && ) \
+	  $(call place_pure,$p,describe) && $(if $(filter $p,$(WARNED_PROGRAMS)),$(call place_pure,$p,warning) && )) \
 	  $(call place,$(call built_in,$(PROGRAMS_TARGET))/founding_procedure.wasm,$(WASM_OUT)/founding_procedure.wasm)
 
 ## the whole suite.

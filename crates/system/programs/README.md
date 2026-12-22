@@ -98,6 +98,9 @@ Each wasm the program ships is a crate of its own beside the `poll` crate:
   runs the real `execute` and `query`.
 - `describe/` (`poll-describe`) is the `ducktape.describe` module: the
   `describe` export alone, no program, no imports (section 7).
+- `warning/` (`poll-warning`) is the `ducktape.warning` module, for a program
+  whose ops can take something away; a program without one leaves it out
+  (section 7).
 
 The exports are global symbols and a wasm crate has one `export!`, so they sit
 in a crate no other crate links: forge links chat, poll links chat, and each
@@ -1003,6 +1006,43 @@ describe::export!(poll::Op, poll::describe);
 `Time` (ms since the epoch), `Bytes` (`Value::bytes(..)` keeps a preview),
 `List`. Title first, as a sentence a person would say ("Post in #design").
 
+A program whose ops can take something away from a person says which and what,
+in `warning(&Op) -> describe::Description` and a `warning/` crate of the same
+one line:
+
+```rust
+use describe::say;
+
+pub fn warning(op: &Op) -> describe::Description {
+    match op {
+        Op::Close { poll_id } => describe::Description::warning(&[
+            ("en", &[
+                say![format!("Poll {poll_id} closes for good")],
+                say!["Nobody can vote in it again."],
+            ]),
+            ("ko", &[
+                say![format!("투표 {poll_id}번이 끝납니다")],
+                say!["다시는 투표할 수 없습니다."],
+            ]),
+        ]),
+        Op::Open { .. } | Op::Vote { .. } => describe::Description::default(),
+    }
+}
+```
+
+```rust
+// warning/src/lib.rs, the poll-warning crate
+describe::export!(poll::Op, poll::warning);
+```
+
+When a view asks the person's key to sign such an op, the app shows the
+lines on a card of its own and signs nothing until they approve. The app
+knows no op of yours: an op you do not mark, or a program with no `warning/`,
+goes as any other op does. Match every op, with no `_` arm, so a new one is
+decided when it is written. `identity` is the one to read
+(`crates/system/identity/src/warning.rs`), and
+[describe's README](../../sdk/describe/README.md) has the module's contract.
+
 ## 8. Native tests
 
 A program's tests run its real `execute` and `query` natively. There are two
@@ -1115,13 +1155,13 @@ first `make dev`. Its Cargo.toml says it ships and rides poll
 `make wasm-views` finds it and a founding packs it into poll. Where a view's bytes go: `make wasm-why V=poll-view`
 (`twiggy top` over a build that keeps its names; `cargo install twiggy`).
 
-`make wasm-modules` builds every program, its describe module and schema and every
+`make wasm-modules` builds every program, its describe and warning modules, its schema and every
 view under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`, unpacked;
 nothing built is committed.
 
 ## 10. Founding
 
-`crates/sdk/founding` packs each program with its view, describe module and schema,
+`crates/sdk/founding` packs each program with its view, describe and warning modules and schema,
 and `make wasm-founding` writes the result as `founding.tar.gz`, which
 `ducktape init` founds once its `founding.toml` is filled. The bundle's `founding.wasm`
 (`crates/sdk/founding-procedure`) is the procedure a node runs to found from it. A ducktape

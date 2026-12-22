@@ -18,12 +18,14 @@ mod rules;
 #[cfg(test)]
 mod tests;
 pub mod view;
+mod warning;
 
 pub use ::program::{AccountNumber, Ownership, Party};
 pub use crosspond_contract::LinkId;
 pub use identity_contract::*;
 pub use program::Identity;
 pub use rules::account_key;
+pub use warning::warning;
 
 pub use store::{PageRequest, PageResponse};
 

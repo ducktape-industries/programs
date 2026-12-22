@@ -175,7 +175,7 @@ a founding is packed from a build made there, and a Mac's build
 is a development build.
 
 `make wasm-founding` packs a founding, `founding.tar.gz`: each program with its describe module,
-its schema and any view embedded (`crates/sdk/founding`), stamped with the commit it was built
+its warning module (`warning`) where it ships one, its schema and any view embedded (`crates/sdk/founding`), stamped with the commit it was built
 from (`ducktape.source`, which the programs role's `Sources` reads back; a checkout with changes
 git sees stamps none), `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
@@ -245,7 +245,8 @@ validator-only changes to chief's standing and manager, before opting in.
 A program built outside this repository packs to code the same way:
 `tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT`, run from a
 checkout of the program's own repository, builds the program (`program`), its
-describe module (`describe`), its interface and any view (with its notifier,
+describe module (`describe`) and, where its folder holds one, its warning
+module (`warning`), its interface and any view (with its notifier,
 when the view crate exports one), embeds
 each as a founding does (`founding::pack_parts`, through founding's `pack`
 bin), stamps the checkout's HEAD as built from the forge repository `REPO`

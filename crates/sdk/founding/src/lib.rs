@@ -1,5 +1,5 @@
 //! Packs what `make wasm-modules` builds into a founding: each program with its describe module,
-//! its schema and any view embedded, its programs' params, a founding file `ducktape init` reads,
+//! its warning module if it ships one, its schema and any view embedded, its programs' params, a founding file `ducktape init` reads,
 //! the founding procedure a node runs (founding.wasm) and the onboarding it seeds a network with.
 
 pub mod agents;
@@ -30,7 +30,8 @@ pub use schema::{baseline, schema, tools, write_schemas};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub const VIEW_SECTION: &str = "ducktape.view";
-pub const DESCRIBE_SECTION: &str = "ducktape.describe";
+pub const DESCRIBE_SECTION: &str = describe::SECTION;
+pub const WARNING_SECTION: &str = describe::WARNING_SECTION;
 pub const SCHEMA_SECTION: &str = program::schema::SECTION;
 pub const SOURCE_SECTION: &str = program::source::SECTION;
 pub const TOOLS_SECTION: &str = program::tools::SECTION;
@@ -266,17 +267,22 @@ pub fn modules(program: &str) -> Option<Option<&'static str>> {
 }
 
 // One program's code as the bundle writes it: what `make wasm-modules` built for it under
-// `release`, with its view, describe module, schema and tools embedded, and stamped with
+// `release`, with its view, describe module, warning module, schema and tools embedded, and stamped with
 // `source` when the build names the commit it ran at.
 pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Vec<u8>> {
     let view =
         modules(program).ok_or_else(|| format!("{program} is not a program a founding packs"))?;
     let stem = program.replace('-', "_");
     let view = view.map(|view| read(release, view, "wasm")).transpose()?;
+    let warning = WARNED
+        .contains(&program)
+        .then(|| read(release, &format!("{stem}.warning"), "wasm"))
+        .transpose()?;
     pack_parts(&Parts {
         code: &read(release, &stem, "wasm")?,
         view: view.as_deref(),
         describe: &read(release, &format!("{stem}.describe"), "wasm")?,
+        warning: warning.as_deref(),
         schema: &read(release, program, "schema")?,
         tools: &read(release, program, "tools")?,
         flushes: &read(release, program, "flushes")?,
@@ -302,6 +308,7 @@ pub struct Parts<'a> {
     pub code: &'a [u8],
     pub view: Option<&'a [u8]>,
     pub describe: &'a [u8],
+    pub warning: Option<&'a [u8]>,
     pub schema: &'a [u8],
     pub tools: &'a [u8],
     pub flushes: &'a [u8],
@@ -318,6 +325,9 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
         packed = embed(&packed, view)?;
     }
     packed = embed_describe(&packed, parts.describe)?;
+    if let Some(warning) = parts.warning {
+        packed = embed_warning(&packed, warning)?;
+    }
     packed = embed_schema(&packed, parts.schema)?;
     packed = embed_tools(&packed, parts.tools)?;
     let flushes_any = !parts.flushes.is_empty();
@@ -399,15 +409,25 @@ pub fn embed(program: &[u8], view: &[u8]) -> Result<Vec<u8>> {
 }
 
 pub fn embed_describe(program: &[u8], module: &[u8]) -> Result<Vec<u8>> {
+    pure(module, "describe")?;
+    embed_section(program, DESCRIBE_SECTION, module)
+}
+
+pub fn embed_warning(program: &[u8], module: &[u8]) -> Result<Vec<u8>> {
+    pure(module, "warning")?;
+    embed_section(program, WARNING_SECTION, module)
+}
+
+fn pure(module: &[u8], shape: &str) -> Result<()> {
     validate(module)?;
     for payload in Parser::new(0).parse_all(module) {
         if let Payload::ImportSection(imports) = payload?
             && imports.count() > 0
         {
-            return Err("a describe module imports nothing".into());
+            return Err(format!("a {shape} module imports nothing").into());
         }
     }
-    embed_section(program, DESCRIBE_SECTION, module)
+    Ok(())
 }
 
 pub fn embed_schema(program: &[u8], schema: &[u8]) -> Result<Vec<u8>> {

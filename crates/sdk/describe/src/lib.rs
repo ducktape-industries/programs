@@ -7,6 +7,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 /// The custom section of a program's code blob that carries the module.
 pub const SECTION: &str = "ducktape.describe";
 
+/// The custom section that carries the module saying what an op takes away ([`Description::warning`]).
+pub const WARNING_SECTION: &str = "ducktape.warning";
+
 /// An op as a person reads it: what it does, and its parts.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -82,6 +85,27 @@ impl Value {
     }
 }
 
+impl From<&str> for Value {
+    fn from(text: &str) -> Value {
+        Value::text(text)
+    }
+}
+
+impl From<String> for Value {
+    fn from(text: String) -> Value {
+        Value::Text(text)
+    }
+}
+
+/// A line of a [`Description::warning`]: its words, and among them the accounts, keys and programs
+/// an app shows by the names it knows them by.
+#[macro_export]
+macro_rules! say {
+    ($($part:expr),+ $(,)?) => {
+        vec![$($crate::Value::from($part)),+]
+    };
+}
+
 pub fn field(label: &str, value: Value) -> Field {
     Field {
         label: label.into(),
@@ -126,6 +150,22 @@ fn shallow<R: std::io::Read>(reader: &mut R) -> std::io::Result<Vec<Value>> {
 }
 
 impl Description {
+    /// What an op takes away, said in each language by its tag, `en` among them: the first line is
+    /// what happens, the others what follows from it ([`say!`]). An op that takes nothing away
+    /// answers the empty description.
+    pub fn warning(said: &[(&str, &[Vec<Value>])]) -> Description {
+        let lines = |lines: &[Vec<Value>]| {
+            Value::List(lines.iter().map(|line| Value::List(line.clone())).collect())
+        };
+        Description {
+            title: String::new(),
+            fields: said
+                .iter()
+                .map(|(language, said)| field(language, lines(said)))
+                .collect(),
+        }
+    }
+
     /// Exactly one description, nothing after it, lists at most
     /// [`MAX_DEPTH`] deep.
     pub fn decode(bytes: &[u8]) -> Option<Description> {
@@ -176,7 +216,7 @@ pub mod exports {
 
 /// The module's `alloc` and `describe` exports over `describe(&Op) ->
 /// Description`, in a wasm build. A program's describe crate holds this one
-/// line, so no wasm that has an `alloc` of its own links them.
+/// line, and its warning crate the same line over `warning(&Op)`, so no wasm that has an `alloc` of its own links them.
 #[macro_export]
 macro_rules! export {
     ($op:ty, $describe:path) => {
@@ -216,20 +256,20 @@ pub fn variants<T: BorshSchema>() -> Vec<String> {
     named
 }
 
-/// The payload of the describe section of a program's code blob, if it has
+/// The payload of the custom section `name` of a program's code blob, if it has
 /// one. Walks the section headers only; a malformed module has none. Feature-free:
 /// a host with no wasm runtime of its own (one that runs the module elsewhere)
 /// still reads the section here.
-pub fn section(module: &[u8]) -> Option<&[u8]> {
+pub fn section<'a>(module: &'a [u8], name: &str) -> Option<&'a [u8]> {
     let mut rest = module.strip_prefix(b"\0asm\x01\0\0\0")?;
     while let Some((&id, after)) = rest.split_first() {
         let (size, after) = read_leb128_u32(after)?;
         let body = after.get(..size)?;
         rest = &after[size..];
         if id == 0 {
-            let (len, name) = read_leb128_u32(body)?;
-            if name.get(..len)? == SECTION.as_bytes() {
-                return Some(&name[len..]);
+            let (len, named) = read_leb128_u32(body)?;
+            if named.get(..len)? == name.as_bytes() {
+                return Some(&named[len..]);
             }
         }
     }

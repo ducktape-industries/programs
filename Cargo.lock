@@ -3214,6 +3214,7 @@ dependencies = [
  "connect",
  "conversations",
  "crosspond",
+ "describe",
  "egress",
  "files",
  "forge",
@@ -4550,6 +4551,14 @@ version = "0.1.0"
 dependencies = [
  "identity",
  "program 0.1.0",
+]
+
+[[package]]
+name = "identity-warning"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "identity",
 ]
 
 [[package]]

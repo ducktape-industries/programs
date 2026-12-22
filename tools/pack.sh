@@ -3,7 +3,8 @@
 # prints its code id. Run it from a checkout of the program's repository.
 #   tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT
 # PROGRAM_CRATE's folder holds its program/ and describe/ crates (<name>-program and <name>-describe),
-# as a program crate of this repository does; one cargo invocation builds both.
+# as a program crate of this repository does, and its warning/ crate (<name>-warning) where its ops
+# can take something away; one cargo invocation builds them.
 set -eu
 usage() { echo "usage: tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT" >&2; exit 2; }
 view_crate=
@@ -48,12 +49,15 @@ wasm() {
     (cd "$root" && RUSTFLAGS="$wasm_rustflags" "$CARGO" "$@")
 }
 
-wasm build --locked --target wasm32-unknown-unknown --release --target-dir "$target/wasm" -p "$program-program" -p "$program-describe"
-python3 "$sdk/tools/check-describe-abi.py" "$target/wasm/$release/${stem}_describe.wasm"
+warned=
+[ -f "$program_crate/warning/Cargo.toml" ] && warned=yes
+wasm build --locked --target wasm32-unknown-unknown --release --target-dir "$target/wasm" -p "$program-program" -p "$program-describe" ${warned:+-p "$program-warning"}
+python3 "$sdk/tools/check-describe-abi.py" "$target/wasm/$release/${stem}_describe.wasm" ${warned:+"$target/wasm/$release/${stem}_warning.wasm"}
 (cd "$root" && "$CARGO" run --locked -q --target-dir "$target/native" -p "$program" --example interface -- "$target/interface")
 set -- --code "$target/wasm/$release/${stem}_program.wasm" --describe "$target/wasm/$release/${stem}_describe.wasm" \
     --schema "$target/interface/interface.schema" --tools "$target/interface/interface.tools" \
-    --flushes "$target/interface/interface.flushes"
+    --flushes "$target/interface/interface.flushes" \
+    ${warned:+--warning "$target/wasm/$release/${stem}_warning.wasm"}
 
 if [ -n "$view_crate" ]; then
     described=$(package_and_root "$view_crate")

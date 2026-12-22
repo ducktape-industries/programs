@@ -105,7 +105,13 @@ fn a_describe_module_rides_beside_the_view_and_imports_nothing() {
     let mut imports = wasm_encoder::ImportSection::new();
     imports.import("env", "f", wasm_encoder::EntityType::Function(0));
     importing.section(&imports);
-    assert!(founding::embed_describe(&program, &importing.finish()).is_err());
+    let importing = importing.finish();
+    assert!(founding::embed_describe(&program, &importing).is_err());
+    assert!(founding::embed_warning(&program, &importing).is_err());
+    let warning = module("warning");
+    let warned = founding::embed_warning(&both, &warning).unwrap();
+    assert_eq!(section(&warned, founding::WARNING_SECTION), [warning]);
+    assert_eq!(section(&warned, founding::DESCRIBE_SECTION), [describe]);
 }
 
 #[test]
@@ -138,6 +144,10 @@ fn release(dir: &Path) {
         if let Some(view) = founding::modules(program).unwrap() {
             fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
         }
+    }
+    for program in founding::WARNED {
+        let warning = format!("{}.warning", program.replace('-', "_"));
+        fs::write(dir.join(format!("{warning}.wasm")), module(&warning)).unwrap();
     }
     for view in founding::VIEWS {
         fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();

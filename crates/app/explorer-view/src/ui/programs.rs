@@ -439,7 +439,7 @@ fn capabilities(
                     .w(design::widths::LABEL)
                     .flex_shrink_0(),
             )
-            .child(div().child(words::allows(*capability)))
+            .child(div().child(capability.allows().english))
             .into_any_element()
         })
         .collect()

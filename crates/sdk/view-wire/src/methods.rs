@@ -1965,8 +1965,8 @@ pub struct CodeSource {
     pub text: String,
     pub language: String,
 }
-/// What `link.read` asks: the bytes of a link's content (a `duck://` file or blob, or an `http(s)`
-/// page the host fetches itself) from `offset`, at most `limit`.
+/// What `link.read` asks: the bytes of what a `duck://` link names (a file, a blob, a shared
+/// service's answer) from `offset`, at most `limit`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct LinkAsk {
@@ -2083,7 +2083,8 @@ methods! {
     /// the blob, so the rest of its bytes never reach the view.
     BlobSection, "blob.section", SectionAsk, Option<Sectioned>;
     /// `link.read`: what a `duck://` link names, read off chain from the node that serves it
-    /// (an egress link: a shared service's `GET`); refused for a link nothing serves so.
+    /// (an egress link: a shared service's `GET`); refused for a link nothing serves so. A web
+    /// address is no such link: `link` never fetches one, so what a view read cannot leave by it.
     LinkRead, "link.read", LinkAsk, LinkContent;
     /// `host.session`: a subscription to [`Session`], an item per change.
     HostSession, "host.session", (), Session;
@@ -3564,6 +3565,14 @@ pub enum Capability {
     Text,
 }
 
+/// What a capability lets a view do, as a person reads it before they open one, in each language
+/// an app speaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Allows {
+    pub english: &'static str,
+    pub korean: &'static str,
+}
+
 impl Capability {
     pub const ALL: [Self; 30] = [
         Self::Chain,
@@ -3632,6 +3641,119 @@ impl Capability {
             Self::Slot => "slot",
             Self::Text => "text",
         }
+    }
+
+    /// The one wording every app and view shows. A method that lets a view do more under a
+    /// capability changes its words here, in the same change.
+    pub const fn allows(self) -> Allows {
+        let (english, korean) = match self {
+            Self::Chain => (
+                "reads the chain: blocks, transactions and the node's status",
+                "체인을 읽습니다. 블록과 트랜잭션, 노드의 상태입니다",
+            ),
+            Self::Program => (
+                "asks programs questions and follows what they change",
+                "프로그램에 묻고, 무엇이 바뀌는지 따라갑니다",
+            ),
+            Self::Op => (
+                "sends operations to the chain in your name",
+                "내 이름으로 체인에 작업을 보냅니다",
+            ),
+            Self::Invite => (
+                "mints invites with the node's key",
+                "노드의 키로 초대장을 만듭니다",
+            ),
+            Self::Link => (
+                "opens links in a view or the browser when you press, and hears where the browser came back; reads duck links as you",
+                "누르면 링크를 뷰나 브라우저로 열고, 브라우저가 돌아온 주소를 받습니다. duck 링크의 내용은 나로서 읽습니다",
+            ),
+            Self::Blob => ("reads blobs the node holds", "노드가 가진 블롭을 읽습니다"),
+            Self::Host => (
+                "knows the session: who you are, which chain, when it is on screen",
+                "내가 누구인지, 어느 체인인지, 언제 화면에 있는지 압니다",
+            ),
+            Self::Clock => ("wakes on a timer", "정해진 간격마다 깨어납니다"),
+            Self::Clipboard => ("reads and writes the clipboard", "클립보드를 읽고 씁니다"),
+            Self::Notify => ("posts notifications", "알림을 띄웁니다"),
+            Self::Store => (
+                "keeps its own data on this device",
+                "자기 데이터를 이 기기에 보관합니다",
+            ),
+            Self::Web => ("shows web pages", "웹 페이지를 보여 줍니다"),
+            Self::Browse => (
+                "asks for web links, which this app opens in your browser instead",
+                "웹 링크를 받겠다고 하지만, 이 앱은 대신 브라우저로 엽니다",
+            ),
+            Self::Live => (
+                "sends and hears live streams in its program's rooms, as the program grants",
+                "프로그램이 허락하는 만큼, 그 방의 실시간 스트림을 보내고 듣습니다",
+            ),
+            Self::Camera => (
+                "shows your camera's picture: the app draws it, the view never sees it",
+                "카메라 화면을 보여 줍니다. 그리는 것은 앱이고, 뷰는 보지 못합니다",
+            ),
+            Self::Microphone => (
+                "uses your microphone and speakers: the app records and plays, the view never hears it",
+                "마이크와 스피커를 씁니다. 녹음과 재생은 앱이 하고, 뷰는 듣지 못합니다",
+            ),
+            Self::File => (
+                "reads the files on this device you pick for it, never where they are, and saves one where you choose",
+                "내가 고른 이 기기의 파일을 읽지만 어디에 있는지는 모르고, 내가 정한 곳에 파일을 저장합니다",
+            ),
+            Self::Artifact => (
+                "shows pages kept on the network, which the app draws",
+                "네트워크에 보관된 페이지를 보여 줍니다. 그리는 것은 앱입니다",
+            ),
+            Self::Socket => (
+                "connects from this device to the hosts it names, once you said yes: nothing passes through the network",
+                "내가 허락하면, 이 기기에서 뷰가 말한 서버로 바로 연결합니다. 네트워크를 거치지 않습니다",
+            ),
+            Self::Key => (
+                "signs messages in your name, apart from any operation, when you press; opens and seals its program's encrypted groups with this device's key",
+                "누르면 작업과 별개로 내 이름으로 메시지에 서명하고, 이 기기의 키로 그 프로그램의 암호화된 그룹을 열고 잠급니다",
+            ),
+            Self::Voice => (
+                "makes voice calls with your microphone and speakers: the app records and plays, the view never hears it",
+                "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱이 하고, 뷰는 듣지 못합니다",
+            ),
+            Self::Sound => (
+                "plays sound files on your speakers",
+                "스피커로 소리 파일을 재생합니다",
+            ),
+            Self::Perf => (
+                "sees what every open view costs this device: memory, work, bytes and calls",
+                "열려 있는 뷰마다 이 기기에서 무엇을 쓰는지 봅니다. 메모리와 작업, 바이트, 호출입니다",
+            ),
+            Self::Screen => (
+                "shares your screen when you ask it to: the app captures and sends it, the view never sees it",
+                "내가 시키면 화면을 공유합니다. 담고 보내는 것은 앱이고, 뷰는 보지 못합니다",
+            ),
+            Self::Recipient => (
+                "on a server that carries many people's notices, tells each their own, reading only as each",
+                "여러 사람의 알림을 나르는 서버에서, 저마다 그 사람으로서만 읽어 자기 알림을 전합니다",
+            ),
+            Self::Session => (
+                "joins live sessions in its program's rooms: sees what happens there and sends what you do",
+                "프로그램의 방에서 열린 실시간 세션에 들어가, 그곳의 일을 보고 내가 하는 것을 보냅니다",
+            ),
+            Self::Lane => (
+                "asks a node directly over its program's lanes, through your node: nothing it asks or hears lands on the chain",
+                "내 노드를 거쳐 프로그램의 전용 통로로 다른 노드에 바로 묻습니다. 묻고 들은 것은 체인에 남지 않습니다",
+            ),
+            Self::Code => (
+                "hands the app texts to colour as code, a line at a time",
+                "코드로 색을 입힐 글을 한 줄씩 앱에 건넵니다",
+            ),
+            Self::Slot => (
+                "fills the sidebar: sees which items your windows show and which notices you got, and opens them",
+                "사이드바를 채웁니다. 창에 무엇이 보이는지, 어떤 알림이 왔는지 보고 그것을 엽니다",
+            ),
+            Self::Text => (
+                "asks the app how big its text draws",
+                "자기 글이 얼마나 크게 그려지는지 앱에 묻습니다",
+            ),
+        };
+        Allows { english, korean }
     }
 
     pub fn parse(name: &str) -> Option<Self> {

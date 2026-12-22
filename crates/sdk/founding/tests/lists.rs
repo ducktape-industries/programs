@@ -60,6 +60,13 @@ fn make_finds_the_programs_founding_finds() {
 }
 
 #[test]
+fn make_finds_the_programs_that_mark_what_their_ops_take_away() {
+    let warned = founding::WARNED.iter().copied();
+    assert_eq!(make("WARNED_PROGRAMS"), crates(warned));
+    assert!(founding::WARNED.contains(&"identity"));
+}
+
+#[test]
 fn make_finds_the_views_founding_packs() {
     let views = founding::RIDES
         .iter()

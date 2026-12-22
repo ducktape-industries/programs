@@ -176,13 +176,44 @@ fn a_section_is_read_out_of_a_program_and_run() {
     }
     program.push(size as u8);
     program.extend_from_slice(&body);
-    assert_eq!(crate::section(&program), Some(&section[..]));
-    assert_eq!(crate::section(&module("(module)")), None);
-    assert_eq!(crate::section(b"not wasm"), None);
+    assert_eq!(crate::section(&program, SECTION), Some(&section[..]));
+    assert_eq!(crate::section(&program, WARNING_SECTION), None);
+    assert_eq!(crate::section(&module("(module)"), SECTION), None);
+    assert_eq!(crate::section(b"not wasm", SECTION), None);
 
     let compiled = host::compile(&engine, &section).unwrap();
     let description = host::run(&engine, &compiled, &[1, 2, 3]).unwrap();
     assert_eq!(description.title, "hi");
+}
+
+#[test]
+fn a_warning_says_what_happens_then_what_follows_in_each_language_by_its_tag() {
+    let warned = Description::warning(&[
+        ("en", &[say![Value::Account(7), " goes"], say!["For good."]]),
+        ("ko", &[say![Value::Account(7), " 계정이 사라집니다"]]),
+    ]);
+    let line = |parts: Vec<Value>| Value::List(parts);
+    assert_eq!(
+        warned.fields,
+        [
+            field(
+                "en",
+                Value::List(vec![
+                    line(vec![Value::Account(7), Value::text(" goes")]),
+                    line(vec![Value::text("For good.")]),
+                ])
+            ),
+            field(
+                "ko",
+                Value::List(vec![line(vec![
+                    Value::Account(7),
+                    Value::text(" 계정이 사라집니다"),
+                ])])
+            ),
+        ]
+    );
+    let sent = borsh::to_vec(&warned).unwrap();
+    assert_eq!(borsh::from_slice::<Description>(&sent).unwrap(), warned);
 }
 
 #[test]

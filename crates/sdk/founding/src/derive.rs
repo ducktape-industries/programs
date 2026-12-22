@@ -1,6 +1,7 @@
 //! Founding's program lists, from the crates' own folders: a crate under crates/system, crates/app
 //! or an extension's chain (crates/halo-extension-<name>/chain, named <name>) whose folder holds its
-//! program/ and describe/ crates is a program; a view that ships says so (`ships`, `rides`).
+//! program/ and describe/ crates is a program, and one with a warning/ crate marks what its ops
+//! take away; a view that ships says so (`ships`, `rides`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -14,6 +15,7 @@ pub const EXTENSION: &str = "halo-extension-";
 #[derive(Debug, Default)]
 pub struct Crates {
     pub programs: BTreeSet<String>,
+    pub warned: BTreeSet<String>,
     pub rides: BTreeMap<String, String>,
     pub alone: BTreeSet<String>,
     pub manifests: Vec<PathBuf>,
@@ -26,6 +28,7 @@ pub struct Lists {
     pub viewed: Vec<(String, String)>,
     pub unviewed: Vec<String>,
     pub unfounded: Vec<String>,
+    pub warned: Vec<String>,
     pub rides: Vec<(String, String)>,
     pub alone: Vec<String>,
 }
@@ -96,8 +99,12 @@ impl Crates {
             .and_then(|ducktape| ducktape.get("rides"))
             .and_then(Value::as_str);
         self.manifests.push(manifest.to_path_buf());
-        if shapes(manifest, &name).map_err(at)? {
+        let shapes = shapes(manifest, &name).map_err(at)?;
+        if let Some(shapes) = shapes {
             self.programs.insert(name.clone());
+            if shapes.warns {
+                self.warned.insert(name.clone());
+            }
             self.homes.insert(name.clone(), manifest.to_path_buf());
             let readme = manifest.with_file_name("README.md");
             if readme.is_file() {
@@ -119,35 +126,40 @@ impl Crates {
     }
 }
 
-const SHAPES: [&str; 2] = ["program", "describe"];
+struct Shapes {
+    warns: bool,
+}
 
-fn shapes(manifest: &Path, name: &str) -> Result<bool, String> {
-    let mut held = 0;
-    for shape in SHAPES {
-        let wasm = manifest.with_file_name(shape).join("Cargo.toml");
-        if !wasm.is_file() {
-            continue;
-        }
-        let at = |why: String| format!("{}: {why}", wasm.display());
-        let text = fs::read_to_string(&wasm).map_err(|why| at(why.to_string()))?;
-        let table: Table = toml::from_str(&text).map_err(|why| at(why.to_string()))?;
-        let named = table
-            .get("package")
-            .and_then(|package| package.get("name"))
-            .and_then(Value::as_str);
-        let wanted = format!("{name}-{shape}");
-        if named != Some(wanted.as_str()) {
-            return Err(format!("its {shape}/ crate is named {wanted}"));
-        }
-        held += 1;
-    }
-    match held {
-        0 => Ok(false),
-        2 => Ok(true),
+fn shapes(manifest: &Path, name: &str) -> Result<Option<Shapes>, String> {
+    let program = shape(manifest, name, "program")?;
+    let describe = shape(manifest, name, "describe")?;
+    let warns = shape(manifest, name, "warning")?;
+    match (program, describe, warns) {
+        (true, true, warns) => Ok(Some(Shapes { warns })),
+        (false, false, false) => Ok(None),
         _ => {
             Err("a program's folder holds both its wasm crates, program/ and describe/".to_owned())
         }
     }
+}
+
+fn shape(manifest: &Path, name: &str, shape: &str) -> Result<bool, String> {
+    let wasm = manifest.with_file_name(shape).join("Cargo.toml");
+    if !wasm.is_file() {
+        return Ok(false);
+    }
+    let at = |why: String| format!("{}: {why}", wasm.display());
+    let text = fs::read_to_string(&wasm).map_err(|why| at(why.to_string()))?;
+    let table: Table = toml::from_str(&text).map_err(|why| at(why.to_string()))?;
+    let named = table
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(Value::as_str);
+    let wanted = format!("{name}-{shape}");
+    if named != Some(wanted.as_str()) {
+        return Err(format!("its {shape}/ crate is named {wanted}"));
+    }
+    Ok(true)
 }
 
 pub fn calls(
@@ -272,6 +284,7 @@ pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
         .iter()
         .filter(|program| !founded.contains(*program));
     lists.unfounded = unfounded.cloned().collect();
+    lists.warned = crates.warned.iter().cloned().collect();
     lists.rides = view_of
         .iter()
         .map(|(program, view)| ((*program).to_owned(), module(view)))
@@ -317,6 +330,7 @@ pub fn rust(lists: &Lists) -> String {
             "pub const UNFOUNDED: &[&str] = &[{}];\n",
             names(&lists.unfounded)
         ),
+        format!("pub const WARNED: &[&str] = &[{}];\n", names(&lists.warned)),
         format!(
             "pub const RIDES: &[(&str, &str)] = &[{}];\n",
             pairs(&lists.rides)
@@ -406,7 +420,7 @@ mod tests {
 
     fn program(root: &Path, at: &str, name: &str) {
         write(root, at, name, "");
-        for shape in SHAPES {
+        for shape in ["program", "describe"] {
             write(
                 root,
                 &format!("{at}/{shape}"),
@@ -464,6 +478,32 @@ mod tests {
         assert_eq!(lists.unfounded, ["lone"]);
         assert_eq!(lists.rides, [pair("chat", "chat_view")]);
         assert_eq!(lists.alone, ["explorer_view"]);
+    }
+
+    #[test]
+    fn a_program_that_marks_what_its_ops_take_away_holds_a_warning_crate() {
+        let root = tree();
+        assert!(derived(root.path()).unwrap().warned.is_empty());
+        write(root.path(), "app/chat/warning", "chat-warning", "");
+        let lists = derived(root.path()).unwrap();
+        assert_eq!(lists.warned, ["chat"]);
+        assert!(rust(&lists).contains("pub const WARNED: &[&str] = &[\"chat\", ];"));
+        write(root.path(), "app/chat/warning", "chat-danger", "");
+        let refused = read(root.path()).unwrap_err();
+        assert!(
+            refused.ends_with("its warning/ crate is named chat-warning"),
+            "{refused}"
+        );
+        write(root.path(), "app/chat/warning", "chat-warning", "");
+        write(
+            root.path(),
+            "app/chat-view/warning",
+            "chat-view-warning",
+            "",
+        );
+        let refused = read(root.path()).unwrap_err();
+        let why = "a program's folder holds both its wasm crates, program/ and describe/";
+        assert!(refused.ends_with(why), "{refused}");
     }
 
     #[test]
