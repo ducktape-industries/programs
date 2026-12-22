@@ -87,12 +87,12 @@ comment anchors remain separate from the document body.
   lets them. The access list itself (Grant, Revoke) stays its owner's to set.
 
 ## Follows
-`HostSession`, `HostRoute`, `HostVisible`, and the live heads of forge (the
-reads on screen), chat (change conversations), identity (names), access (the
-writers list) and ownership (who can edit what is held). Out of sight
-(`HostVisible` false) it reads nothing, and shows again by reading what is on
-screen once. A refused read stays on screen, saying why, until a block writes a
-table it reads or the reader retries. The Refs tab reads every branch's
+`HostSession`, `HostRoute`, and the tables this view reads of forge (the
+reads on screen), conversations (change conversations), identity (names) and
+ownership (who can edit what is held) (`follow_blocks`, `sync.rs`). It reads what a block
+wrote alone, over what it still shows, behind another pane as in front of it. A value once shown stays when its read again is refused; a read
+that never landed one says why, until a block writes a table it reads or the
+reader retries. The Refs tab reads every branch's
 standing in one `Compares`. A change's conversation carries its checks: forge's
 `Statuses` of its head, and, while it is open, of its latest `Preview`'s squash,
 marked stale when either head that Preview read (the change's or its target's)

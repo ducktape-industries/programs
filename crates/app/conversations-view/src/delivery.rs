@@ -531,6 +531,16 @@ impl Conversation {
         }
     }
 
+    /// A block landed: what became of a post still unknown may be told in it, unless the last look
+    /// said which block to wait for.
+    pub(crate) fn deliveries_ticked(&mut self, height: u64, cx: &mut Context<Self>) {
+        let waits = self.due.is_some_and(|until| height <= until);
+        if !waits {
+            self.due = None;
+            self.check_deliveries(cx);
+        }
+    }
+
     pub(crate) fn check_deliveries(&mut self, cx: &mut Context<Self>) {
         if !self.session.connected {
             return;

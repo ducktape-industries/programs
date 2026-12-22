@@ -269,7 +269,9 @@ fn the_list_groups_people_then_agents_then_programs_and_chooses_no_one() {
         assert!(cx.has_text(text), "{text}: {texts:?}");
     }
     assert!(cx.host().requests::<Query<Activity>>().is_empty());
-    assert_eq!(cx.host().requests::<Changes<Identity>>().len(), 1);
+    let followed = cx.host().requests::<NamedChanges>().into_iter();
+    let of_identity = followed.filter(|program| program == <Identity as Program>::NAME);
+    assert_eq!(of_identity.count(), 1);
 }
 
 #[test]
@@ -531,7 +533,7 @@ fn a_live_bump_that_lands_the_same_roster_draws_nothing() {
     let (asked, renders) = (cx.host().requests::<Query<Identity>>().len(), cx.renders());
     feed.send(Some(Change {
         height: 13,
-        keys: Vec::new(),
+        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
     }));
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Query<Identity>>().len(), asked + 2);
@@ -581,6 +583,19 @@ fn an_activity_read_anew_that_lands_the_same_draws_nothing() {
         "read anew"
     );
     assert_eq!(cx.renders(), renders, "the same activity drew nothing");
+}
+
+#[test]
+fn an_activity_read_anew_that_is_refused_leaves_the_activity_shown() {
+    let (mut cx, view) = ready();
+    cx.simulate_click("members-row-7");
+    cx.run_until_parked();
+    assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
+    cx.host()
+        .refuse::<Query<Activity>>("unreachable", "the node is away");
+    cx.update(&view, |members, _, cx| members.read_activity(cx));
+    cx.run_until_parked();
+    assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
 }
 
 #[test]

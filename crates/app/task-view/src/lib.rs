@@ -17,6 +17,7 @@ mod words;
 
 use std::collections::{BTreeSet, HashMap};
 
+use ::task::tables::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS};
 use conversations::frame::{LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use serde::{Deserialize, Serialize};
 use view::Paged;
@@ -332,10 +333,21 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow::<Changes<::task::Task>>((), |view, change, cx| match change {
-            Ok(change) => view.task_moved(change, cx),
-            Err(refused) => cx.log_refused("task's changes", &refused),
-        })
+        cx.follow_reads::<::task::Task>(
+            &[
+                &TASKS,
+                &COUNTS,
+                &BRIEFS,
+                &LINKS,
+                &LINK_KINDS,
+                &STEPS,
+                &PARTICIPANTS,
+            ],
+            |view, change, cx| match change {
+                Ok(change) => view.task_moved(change, cx),
+                Err(refused) => cx.log_refused("task's changes", &refused),
+            },
+        )
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.ticked(head.time, cx),

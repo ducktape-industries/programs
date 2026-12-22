@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use conversations::Resource;
 use program::Reads;
 use view::Task;
-use view::methods::{Change, NamedChanges};
+use view::methods::Change;
 use view::prelude::*;
 
 use crate::{Chat, words};
@@ -89,14 +89,18 @@ impl Chat {
                 continue;
             }
             let heard = writer.to_owned();
+            let label = conversations::ask::Label {
+                resource: Resource {
+                    program: owner.into(),
+                    kind: String::new(),
+                    id: String::new(),
+                },
+            };
             let follow =
-                cx.follow::<NamedChanges>(
-                    writer.to_owned(),
-                    move |chat, change, cx| match change {
-                        Ok(change) => chat.titles_touched(&heard, change.as_ref(), cx),
-                        Err(refused) => cx.log_refused("the changes a title follows", &refused),
-                    },
-                );
+                cx.follow_reads_of(writer, &[&label], move |chat, change, cx| match change {
+                    Ok(change) => chat.titles_touched(&heard, change.as_ref(), cx),
+                    Err(refused) => cx.log_refused("the changes a title follows", &refused),
+                });
             self.titles.followed.insert(writer.to_owned(), follow);
         }
     }

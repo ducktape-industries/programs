@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use attribution::{Actor, Cause, Object, PageResponse, Source, Strength};
-use view::methods::{HostSession, Query as Ask, Session, StoreGet, StoreSet};
+use view::methods::{Changes, HostSession, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::TestNotifier;
 
 const READER: u64 = 7;

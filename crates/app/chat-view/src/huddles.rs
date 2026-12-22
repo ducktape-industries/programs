@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use huddle::{Place, Placed};
 use view::Running;
-use view::methods::{LinkWindow, NamedChanges};
+use view::methods::LinkWindow;
 use view::prelude::*;
 
 use crate::{Chat, words};
@@ -59,7 +59,16 @@ impl Chat {
             return;
         }
         let following = program.map(|program| {
-            let follow = cx.follow::<NamedChanges>(program.clone(), |chat, change, cx| {
+            let placed = huddle::ask::InPlace {
+                place: Place {
+                    channel: String::new(),
+                    thread: None,
+                },
+            };
+            let live = huddle::ask::InChannels {
+                channels: Vec::new(),
+            };
+            let follow = cx.follow_reads_of(&program, &[&placed, &live], |chat, change, cx| {
                 if change.is_ok() {
                     chat.huddles.asked = None;
                     chat.settle_huddles(cx);

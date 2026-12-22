@@ -57,7 +57,6 @@ impl Huddle {
     pub(crate) fn read_public(&mut self, reset: bool, cx: &mut Context<Self>) {
         if reset {
             self.entry.generation += 1;
-            self.entry.rooms.clear();
             self.entry.next = None;
             self.entry.status = DirectoryStatus::Idle;
         } else {
@@ -85,6 +84,9 @@ impl Huddle {
             }
             match result {
                 Ok(page) => {
+                    if reset {
+                        view.entry.rooms.clear();
+                    }
                     view.entry.rooms.extend(page.items);
                     view.entry.next = page.next;
                     view.entry.status = DirectoryStatus::Ready;
@@ -99,7 +101,6 @@ impl Huddle {
 
     pub(crate) fn read_active(&mut self, cx: &mut Context<Self>) {
         self.entry.active_generation += 1;
-        self.entry.active.clear();
         let generation = self.entry.active_generation;
         if !self.session.connected {
             return;
@@ -112,12 +113,14 @@ impl Huddle {
             if view.entry.active_generation != generation {
                 return;
             }
-            if let Ok(calls) = result {
-                view.entry.active = calls
-                    .into_iter()
-                    .filter(|listed| listed.call.joined.contains(&account))
-                    .collect();
-            }
+            let calls = match result {
+                Ok(calls) => calls,
+                Err(refusal) => return cx.log_refused("the calls you joined", &refusal),
+            };
+            view.entry.active = calls
+                .into_iter()
+                .filter(|listed| listed.call.joined.contains(&account))
+                .collect();
             cx.notify();
         })
         .detach();

@@ -78,15 +78,12 @@ fn desk_with(
             _ => None,
         })
     });
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms())),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms())),
+            query => chat_reply(query),
+        })
+    });
     let pane = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();
@@ -475,15 +472,12 @@ fn a_message_in_a_listed_room_draws_nothing_until_its_notice_marks_the_room() {
     for room in listed.iter_mut().filter(|room| room.channel.id == "infra") {
         room.head_seq = Some(5);
     }
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(listed.clone())),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(listed.clone())),
+            query => chat_reply(query),
+        })
+    });
     let mark = "chat-sidebar-channel-infra-unread";
     assert!(cx.find("chat-sidebar-channel-infra").is_some());
     assert!(cx.find(mark).is_none());

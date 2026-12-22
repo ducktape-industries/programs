@@ -3,6 +3,7 @@
 //! `notify.items_of`, the task each asked address belongs to.
 use std::collections::{BTreeMap, BTreeSet};
 
+use ::task::tables::{COUNTS, TASKS};
 use view::Notifier;
 use view::methods::{
     AnswerItemsOf, AnswerTitles, Change, ItemsOfAnswer, TitleAsked, TitleAsks, WatchItemsOfAsks,
@@ -54,7 +55,7 @@ impl Notifier for TaskTitles {
             Err(refused) => log_refused(cx, "the list asks", &refused),
         })
         .detach();
-        cx.follow::<Changes<::task::Task>>((), |titles, change, cx| match change {
+        cx.follow_reads::<::task::Task>(&[&TASKS, &COUNTS], |titles, change, cx| match change {
             Ok(change) => titles.task_moved(change, cx),
             Err(refused) => log_refused(cx, "task's changes", &refused),
         })
@@ -91,7 +92,7 @@ impl TaskTitles {
             Some(change) => {
                 let rows = change.keys.iter();
                 let tasks: BTreeSet<u32> =
-                    (rows.filter_map(|key| ::task::tables::TASKS.key_of(key).ok())).collect();
+                    (rows.filter_map(|key| TASKS.key_of(key).ok())).collect();
                 let named =
                     |item: &String| route_of(item).is_some_and(|task| tasks.contains(&task));
                 asked_now.into_iter().filter(named).collect()

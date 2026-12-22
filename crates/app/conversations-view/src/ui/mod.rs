@@ -120,6 +120,9 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             cx.notify();
         }
     });
+    let nothing_held = chat.room.is_none();
+    let offline = chat.session_heard && !chat.session.connected && nothing_held;
+    let draws_the_room = !offline;
     let screen = div()
         .id("chat-root")
         .relative()
@@ -135,7 +138,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .when(chat.holds(), |screen| screen.consumes_keys(["escape"]))
         .on_any_mouse_down(press)
         // until the host hands a session, the panes draw their placeholders
-        .child(if chat.session.connected || !chat.session_heard {
+        .child(if draws_the_room {
             connected(chat, cx, &theme, ladder).into_any_element()
         } else {
             let offline = empty_state(

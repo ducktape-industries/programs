@@ -26,9 +26,9 @@ use view::methods::{ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
 use create::Draft;
-use harness::{Asking, ThreadRow, Written};
+use harness::{Asking, Rows, ThreadRow, Written};
 use identity::Identity;
-use read::{Detail, Roster, Shown, Touched, Transcript};
+use read::{Detail, Parts, Roster, Shown, Touched, Transcript};
 use setup::SetupDraft;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -58,8 +58,18 @@ pub struct Agents {
     cards_moved: read::Moved,
     #[serde(skip)]
     reading_cards: Option<Task<()>>,
+    // the rows of the page shown, and the feed that names them
+    #[serde(skip)]
+    page_feed: Option<(Rows, Task<()>)>,
     #[serde(skip)]
     detail: Reread<Detail>,
+    #[serde(skip)]
+    parts: Parts,
+    #[serde(skip)]
+    reading_parts: Option<Task<()>>,
+    // the conversations written while the agent was read, which that read may lack
+    #[serde(skip)]
+    missed: BTreeSet<u64>,
     #[serde(default)]
     usage: usage::State,
     #[serde(default)]
@@ -73,7 +83,7 @@ pub struct Agents {
     #[serde(skip)]
     transcript: Loadable<Option<Transcript>>,
     #[serde(skip)]
-    providers: Loadable<Vec<read::Provided>>,
+    providers: Reread<Vec<read::Provided>>,
     #[serde(skip)]
     models: Loadable<read::Offered>,
     #[serde(skip)]
@@ -101,8 +111,9 @@ pub struct Agents {
     reading_frames: Option<Task<()>>,
     #[serde(skip)]
     shown: Shown,
+    // the list whose next page is asked for, by its agent and whether it holds the closed ones
     #[serde(skip)]
-    more: Option<Task<()>>,
+    more: Option<(u64, bool)>,
     #[serde(skip)]
     wanted: RefCell<Wanted>,
     #[serde(skip)]
@@ -263,6 +274,11 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
     }
 }
 
+fn written_in(change: &Change) -> Vec<Written> {
+    let keys = change.keys.iter();
+    keys.filter_map(|key| harness::written(key)).collect()
+}
+
 fn shown_mut(slot: &mut Loadable<Option<Transcript>>) -> Option<&mut Transcript> {
     match slot {
         Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => Some(shown),
@@ -270,25 +286,7 @@ fn shown_mut(slot: &mut Loadable<Option<Transcript>>) -> Option<&mut Transcript>
     }
 }
 
-fn moves_detail(detail: &Loadable<Detail>, agent: u64, wrote: &Written) -> bool {
-    match wrote {
-        Written::Agent(number) => *number == agent,
-        Written::Route => true,
-        Written::Thread(id) | Written::Tally(id) | Written::Topic(id) => match detail.ready() {
-            Some(detail) => detail.threads.iter().any(|(thread, _)| thread.id == *id),
-            None => true,
-        },
-        Written::Frame { .. }
-        | Written::Call { .. }
-        | Written::Held(_)
-        | Written::Withheld(_)
-        | Written::Partial(_)
-        | Written::Armed(_) => false,
-        Written::FinalError { agent: number, .. } => *number == agent,
-    }
-}
-
-fn touched_of(thread: u64, agent: Option<u64>, written: &[Written]) -> Touched {
+fn touched_of(thread: u64, written: &[Written]) -> Touched {
     let mut touched = Touched::default();
     for wrote in written {
         match wrote {
@@ -304,10 +302,16 @@ fn touched_of(thread: u64, agent: Option<u64>, written: &[Written]) -> Touched {
             Written::Partial(id) => touched.partial |= *id == thread,
             Written::Topic(id) => touched.topic |= *id == thread,
             Written::Tally(id) => touched.tally |= *id == thread,
-            Written::Agent(number) => touched.setup |= agent == Some(*number),
+            Written::Kept(id) => touched.setup |= *id == thread,
             Written::Route => touched.setup = true,
             Written::Armed(id) => touched.armed |= *id == thread,
             Written::FinalError { thread: id, .. } => touched.failing |= *id == thread,
+            Written::Agent(_)
+            | Written::Heard(_)
+            | Written::Listed(_)
+            | Written::Bound(_)
+            | Written::Usage { .. }
+            | Written::Record { .. } => {}
         }
     }
     touched
@@ -385,18 +389,16 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<harness::Harness>>((), |view, change, cx| match change {
-            Ok(Some(change)) => view.heard(&change, cx),
-            Ok(None) => view.refresh(cx),
+        cx.follow_reads::<harness::Harness>(&[&Rows::Agents], |view, change, cx| match change {
+            Ok(Some(change)) => view.agents_written(&change, cx),
+            Ok(None) => view.read_roster(cx),
             Err(refusal) => cx.log_refused("harness's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<Identity>>((), |view, change, cx| match change {
-            Ok(Some(change)) => {
-                view.accounts_moved(&change);
-                view.reread_cards(cx);
-                view.elsewhere(cx);
-            }
+        let accounts = identity::tables::ACCOUNTS;
+        let answers = identity::tables::ANSWERS;
+        cx.follow_reads::<Identity>(&[&accounts, &answers], |view, change, cx| match change {
+            Ok(Some(change)) => view.accounts_moved(&change, cx),
             Ok(None) => {
                 view.read_roster(cx);
                 view.elsewhere(cx);
@@ -404,17 +406,27 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<model::Model>>((), |view, change, cx| match change {
-            Ok(change) => {
-                view.providers_moved(change.as_ref());
+        let pool = read::pool(None);
+        let answered = model::ask::Usage {
+            page: read::page(None),
+        };
+        cx.follow_reads::<model::Model>(&[&pool, &answered], |view, change, cx| match change {
+            Ok(Some(_)) => view.pool_moved(cx),
+            Ok(None) => {
+                view.cards_moved.pool = true;
                 view.reread_cards(cx);
                 view.elsewhere(cx);
             }
             Err(refusal) => cx.log_refused("model's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
-            Ok(_) => {
+        let guarded = files::ask::Guarded {
+            path: String::new(),
+        };
+        let head = files::tables::HEAD;
+        cx.follow_reads::<files::Files>(&[&head, &guarded], |view, change, cx| match change {
+            Ok(Some(change)) => view.files_moved(&change, cx),
+            Ok(None) => {
                 view.cards_moved.files = true;
                 view.reread_cards(cx);
                 view.elsewhere(cx);
@@ -422,7 +434,7 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("files's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<ownership::Ownership>>((), |view, change, cx| match change {
+        policy_view::item::follow(cx, |view, change, cx| match change {
             Ok(change) => view.ownership_moved(change, cx),
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
         })
@@ -463,54 +475,61 @@ impl Agents {
         self.read_screen(cx);
     }
 
-    fn heard(&mut self, change: &Change, cx: &mut Context<Self>) {
-        let written: Vec<Written> = change
-            .keys
-            .iter()
-            .filter_map(|key| harness::written(key.as_slice()))
-            .collect();
-        self.cards_written(&written);
-        self.reread_cards(cx);
-        let spent = written
-            .iter()
-            .any(|wrote| matches!(wrote, Written::Tally(_)));
-        if spent {
-            self.read_tokens(cx);
+    // the page shown, followed by its own rows from before it is read
+    fn follow_page(&mut self, cx: &mut Context<Self>) {
+        let shown = match self.active_screen() {
+            Screen::List => None,
+            Screen::Create => Some(Rows::Models),
+            Screen::Stats => Some(Rows::Spending),
+            Screen::Agent(agent) | Screen::Part(agent, _) => Some(Rows::Agent(agent)),
+            Screen::Thread(thread) | Screen::Usage(thread) => Some(Rows::Conversation(thread)),
+        };
+        if self.page_feed.as_ref().map(|(rows, _)| *rows) == shown {
+            return;
         }
+        self.page_feed = shown.map(|rows| {
+            let feed =
+                cx.follow_reads::<harness::Harness>(&[&rows], |view, change, cx| match change {
+                    Ok(Some(change)) => view.page_written(&change, cx),
+                    Ok(None) => view.read_screen(cx),
+                    Err(refusal) => cx.log_refused("the page's live heads", &refusal),
+                });
+            (rows, feed)
+        });
+    }
+
+    fn agents_written(&mut self, change: &Change, cx: &mut Context<Self>) {
+        let written = written_in(change);
+        self.cards_written(&written);
+        if self.screen.agent().is_some() {
+            self.sessions_written(&written);
+        }
+        self.reread_cards(cx);
+    }
+
+    fn page_written(&mut self, change: &Change, cx: &mut Context<Self>) {
+        let written = written_in(change);
         match self.active_screen() {
             Screen::Agent(agent) | Screen::Part(agent, _) => {
-                let moved = written
-                    .iter()
-                    .any(|wrote| moves_detail(&self.detail, agent, wrote));
-                if moved {
-                    self.read_detail(agent, cx);
-                }
+                let account = self.me.unwrap_or_default();
+                let starts = harness::ask::MayStart { agent, account };
+                self.parts.writers |= change.touches::<harness::Harness, _>(&starts);
+                self.detail_written(&written);
+                self.read_parts(cx);
+                self.usage_written(agent, &written, cx);
             }
             Screen::Thread(thread) | Screen::Usage(thread) => {
-                let agent = self
-                    .transcript
-                    .ready()
-                    .and_then(Option::as_ref)
-                    .map(|shown| shown.thread.agent);
-                self.follow_transcript(touched_of(thread, agent, &written), cx);
+                self.follow_transcript(touched_of(thread, &written), cx);
             }
             Screen::Create => {
-                if written.contains(&Written::Route) {
-                    self.read_screen(cx);
-                }
+                self.read_models(cx);
             }
-            Screen::Stats => {
-                let spent_or_failed = written
-                    .iter()
-                    .any(|wrote| matches!(wrote, Written::Tally(_) | Written::FinalError { .. }));
-                if spent_or_failed {
-                    self.read_stats(cx);
-                }
-            }
+            Screen::Stats => self.stats_written(&written, cx),
             Screen::List => {}
         }
     }
 
+    // another program's link was reopened: what is read from it is read again
     fn elsewhere(&mut self, cx: &mut Context<Self>) {
         match self.screen {
             Screen::Thread(_) | Screen::Usage(_) => {
@@ -561,41 +580,94 @@ impl Agents {
     }
 
     fn cards_written(&mut self, written: &[Written]) {
-        let served = self.roster.ready().map(Roster::serving).unwrap_or_default();
         let moved = &mut self.cards_moved;
         for wrote in written {
             match wrote {
-                Written::Agent(agent) | Written::FinalError { agent, .. } => {
+                Written::Agent(agent) | Written::Listed(agent) => {
                     moved.agents.insert(*agent);
                 }
-                Written::Thread(thread) | Written::Topic(thread) | Written::Armed(thread) => {
+                Written::Thread(thread)
+                | Written::Topic(thread)
+                | Written::FinalError { thread, .. } => {
                     moved.threads.insert(*thread);
                 }
-                Written::Route => moved.agents.extend(served.iter().map(|(agent, ..)| *agent)),
+                Written::Armed(thread) => {
+                    moved.armed.insert(*thread);
+                }
+                Written::Route => moved.windows = true,
                 _ => {}
             }
         }
     }
 
-    fn accounts_moved(&mut self, change: &Change) {
-        if self.roster.ready().is_some() {
-            let written = identity::written::accounts(&change.keys);
-            self.cards_moved.accounts.extend(written);
+    // a write that moves which conversations the page lists reads the list
+    fn detail_written(&mut self, written: &[Written]) {
+        self.parts.list |= written.iter().any(|wrote| {
+            matches!(
+                wrote,
+                Written::Listed(_) | Written::Bound(_) | Written::Route
+            )
+        });
+    }
+
+    // each conversation the page lists is read alone, with the cards' own
+    fn sessions_written(&mut self, written: &[Written]) {
+        let being_read = self.detail_being_read();
+        for wrote in written {
+            let (Written::Tally(thread) | Written::Kept(thread)) = wrote else {
+                continue;
+            };
+            let held = (self.detail.ready()).is_some_and(|detail| detail.holds(*thread));
+            match (held, being_read) {
+                (true, _) => self.cards_moved.threads.insert(*thread),
+                (false, true) => self.missed.insert(*thread),
+                (false, false) => false,
+            };
         }
     }
 
-    fn providers_moved(&mut self, change: Option<&Change>) {
-        let Some(roster) = self.roster.ready() else {
-            return;
-        };
-        for (_, provider, _) in roster.serving() {
-            let ready = model::ask::Ready {
-                provider: provider.clone(),
-            };
-            let touched = change.is_none_or(|change| change.touches::<model::Model, _>(&ready));
-            if touched {
-                self.cards_moved.providers.insert(provider);
-            }
+    fn detail_being_read(&self) -> bool {
+        let whole = matches!(
+            &*self.detail,
+            Loadable::Loading(_) | Loadable::Reloading(..)
+        );
+        whole || self.reading_parts.is_some()
+    }
+
+    fn accounts_moved(&mut self, change: &Change, cx: &mut Context<Self>) {
+        let written = identity::written::accounts(&change.keys);
+        self.cards_moved.accounts.extend(written);
+        self.reread_cards(cx);
+        let answers = identity::written::answers(&change.keys);
+        let shown = self.screen.agent();
+        if shown.is_some_and(|agent| answers.contains(&agent)) {
+            self.parts.answers = true;
+            self.read_parts(cx);
+        }
+    }
+
+    // a limit that ends frees its account with no write, so each call an account answers asks how
+    // many are ready
+    fn pool_moved(&mut self, cx: &mut Context<Self>) {
+        self.cards_moved.pool = true;
+        self.reread_cards(cx);
+        if self.active_screen() == Screen::Create {
+            self.read_providers(cx);
+        }
+    }
+
+    fn files_moved(&mut self, change: &Change, cx: &mut Context<Self>) {
+        self.cards_moved.files = true;
+        self.reread_cards(cx);
+        let detail = self.detail.ready();
+        let setup = detail.and_then(|detail| detail.setup.as_ref());
+        let guarded = setup.is_some_and(|setup| {
+            let path = setup.path.clone();
+            change.touches::<files::Files, _>(&files::ask::Guarded { path })
+        });
+        if guarded {
+            self.parts.writers = true;
+            self.read_parts(cx);
         }
     }
 
@@ -604,9 +676,10 @@ impl Agents {
         if nothing_to_read_now {
             return;
         }
-        let Some(roster) = self.roster.ready() else {
-            self.cards_moved = read::Moved::default();
-            return self.read_roster(cx);
+        let roster = match &*self.roster {
+            Loadable::Ready(roster) => roster,
+            Loadable::Loading(_) | Loadable::Reloading(..) => return,
+            Loadable::Idle | Loadable::Failed(_) => return self.read_roster(cx),
         };
         let (configs, serving) = (roster.configs(), roster.serving());
         let moved = std::mem::take(&mut self.cards_moved);
@@ -638,44 +711,169 @@ impl Agents {
                 return cx.log_refused("an agent's card", &refusal);
             }
         };
+        if self.detail_being_read() {
+            let read = landed.sessions.iter().map(|row| row.session.row.id);
+            self.missed.extend(read);
+        }
+        let mut moved = false;
+        if let Some(detail) = self.detail.ready_mut() {
+            moved |= detail.moved(&landed.sessions);
+        }
+        let mut setups = BTreeSet::new();
         if let Some(roster) = self.roster.ready_mut() {
-            let (moved, stale) = roster.put(landed);
-            self.cards_moved.agents.extend(stale);
-            if moved {
-                cx.notify();
-            }
+            let changed = roster.put(landed);
+            moved |= changed.moved;
+            setups = changed.setups;
+        }
+        if moved {
+            cx.notify();
+        }
+        if self
+            .shown_agent()
+            .is_some_and(|agent| setups.contains(&agent))
+        {
+            self.setup_moved(cx);
         }
         self.reread_cards(cx);
     }
 
-    // a change heard while the roster or the agent is read reads it once more when
-    // that read lands
+    fn shown_agent(&self) -> Option<u64> {
+        let shown = || Some(self.transcript.ready()?.as_ref()?.thread.agent);
+        self.screen.agent().or_else(shown)
+    }
+
+    fn setup_moved(&mut self, cx: &mut Context<Self>) {
+        match self.active_screen() {
+            Screen::Agent(_) | Screen::Part(..) => {
+                self.parts.setup = true;
+                self.read_parts(cx);
+            }
+            Screen::Thread(_) | Screen::Usage(_) => {
+                let touched = Touched {
+                    setup: true,
+                    ..Touched::default()
+                };
+                self.follow_transcript(touched, cx);
+            }
+            Screen::List | Screen::Stats | Screen::Create => {}
+        }
+    }
+
+    // a change heard while the roster or the agent is read is kept, and read when that read lands
     fn read_roster(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.roster,
             |view, cx| read::roster(cx.host(), view.rooms.clone(), view.now.clone()),
             Self::read_roster,
+            Self::roster_landed,
         );
     }
 
+    // a setup written while the roster was read may be in the roster and not on the page
+    fn roster_landed(&mut self, cx: &mut Context<Self>) {
+        let landed = matches!(&*self.roster, Loadable::Ready(_));
+        if !landed {
+            return;
+        }
+        if self.cards_moved.names_a_setup() {
+            self.setup_moved(cx);
+        }
+        self.reread_cards(cx);
+    }
+
     fn read_detail(&mut self, agent: u64, cx: &mut Context<Self>) {
-        cx.reread(
+        self.forget_parts();
+        cx.reread_then(
             self,
             |view| &mut view.detail,
-            move |view, cx| {
-                let shown = view.shown_of(agent);
-                read::detail(cx.host(), agent, view.me, view.rooms.clone(), shown)
-            },
+            move |view, cx| read::detail(cx.host(), view.rooms.clone(), view.shown_of(agent)),
             Self::read_screen,
+            Self::detail_landed,
         );
+    }
+
+    fn forget_parts(&mut self) {
+        self.parts = Parts::default();
+        self.reading_parts = None;
+        self.missed.clear();
+    }
+
+    fn detail_landed(&mut self, cx: &mut Context<Self>) {
+        if self.detail_being_read() {
+            return;
+        }
+        self.cards_moved.threads.append(&mut self.missed);
+        self.reread_cards(cx);
+        self.read_parts(cx);
+    }
+
+    // the parts of the agent's page that moved, read alone: what moves meanwhile is kept and
+    // read when they land
+    pub(crate) fn read_parts(&mut self, cx: &mut Context<Self>) {
+        let nothing_asked = !self.parts.any() && self.more.is_none();
+        let nothing_to_read_now = self.reading_parts.is_some() || nothing_asked;
+        if nothing_to_read_now {
+            return;
+        }
+        let Some(agent) = self.screen.agent() else {
+            self.parts = Parts::default();
+            self.more = None;
+            return;
+        };
+        let (setup, next) = match &*self.detail {
+            Loadable::Ready(detail) if detail.agent == agent => {
+                (detail.setup.clone(), detail.next.clone())
+            }
+            Loadable::Loading(_) | Loadable::Reloading(..) => return,
+            Loadable::Ready(_) | Loadable::Idle | Loadable::Failed(_) => {
+                return self.read_detail(agent, cx);
+            }
+        };
+        let moved = std::mem::take(&mut self.parts);
+        let shown = self.shown_of(agent);
+        let more = self.more == Some((agent, shown.closed));
+        if !more {
+            self.more = None;
+        }
+        let held = read::Held { setup, next, more };
+        let read = read::parts(cx.host(), self.rooms.clone(), shown, moved, held);
+        self.reading_parts = Some(cx.land(read, move |view, read, cx| {
+            view.reading_parts = None;
+            if more {
+                view.more = None;
+            }
+            let read = match read {
+                Ok(read) => read,
+                Err(refusal) => {
+                    view.parts.add(moved);
+                    return cx.log_refused("the agent's changes", &refusal);
+                }
+            };
+            let grew = read.more.is_some();
+            if let Some(detail) = view.detail.ready_mut() {
+                detail.apply(read);
+                if grew {
+                    view.shown = Shown {
+                        asked: Some(detail.threads.len() as u64),
+                        ..shown
+                    };
+                }
+                cx.notify();
+            }
+            view.detail_landed(cx);
+        }));
     }
 
     fn shown_of(&self, agent: u64) -> Shown {
         match self.shown.agent == agent {
-            true => self.shown,
+            true => Shown {
+                reader: self.me,
+                ..self.shown
+            },
             false => Shown {
                 agent,
+                reader: self.me,
                 ..Shown::default()
             },
         }
@@ -684,6 +882,7 @@ impl Agents {
     fn show_sessions(&mut self, agent: u64, closed: bool, cx: &mut Context<Self>) {
         self.shown = Shown {
             agent,
+            reader: self.me,
             closed,
             asked: None,
         };
@@ -692,51 +891,38 @@ impl Agents {
     }
 
     fn read_more(&mut self, agent: u64, cx: &mut Context<Self>) {
-        if self.more.is_some() {
-            return;
+        let detail = self.detail.ready().filter(|detail| detail.agent == agent);
+        self.more = detail.map(|detail| (agent, detail.closed));
+        self.read_parts(cx);
+    }
+
+    fn read_models(&mut self, cx: &mut Context<Self>) {
+        if let Some(provider) = self.draft.provider.clone() {
+            let models = read::models(cx.host(), provider);
+            cx.load(self, models, |view| &mut view.models);
         }
-        let Some(detail) = self.detail.ready() else {
-            return;
-        };
-        let Some(after) = detail.next.clone() else {
-            return;
-        };
-        let closed = detail.closed;
-        let read = read::more(cx.host(), agent, closed, after, self.rooms.clone());
-        self.more = Some(cx.land(read, move |view, page, cx| {
-            view.more = None;
-            match page {
-                Ok(page) => {
-                    let landed = view
-                        .detail
-                        .ready_mut()
-                        .filter(|detail| detail.agent == agent && detail.closed == closed);
-                    if let Some(detail) = landed {
-                        detail.took(page);
-                        view.shown = Shown {
-                            agent,
-                            closed,
-                            asked: Some(detail.threads.len() as u64),
-                        };
-                    }
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("the agent's next conversations", &refusal),
-            }
-        }));
+    }
+
+    pub(crate) fn read_providers(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.providers,
+            |_, cx| read::providers(cx.host()),
+            Self::read_providers,
+        );
     }
 
     fn read_screen(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
+        self.follow_page(cx);
         match self.active_screen() {
             Screen::List => {}
-            Screen::Stats => self.read_stats(cx),
+            Screen::Stats => {
+                self.read_stats(cx);
+                self.read_tokens(cx);
+            }
             Screen::Create => {
-                if let Some(provider) = self.draft.provider.clone() {
-                    let models = read::models(host.clone(), provider);
-                    cx.load(self, models, |view| &mut view.models);
-                }
-                cx.load(self, read::providers(host), |view| &mut view.providers)
+                self.read_models(cx);
+                self.read_providers(cx);
             }
             Screen::Agent(agent) | Screen::Part(agent, _) => {
                 self.read_detail(agent, cx);
@@ -751,7 +937,9 @@ impl Agents {
         let open = read::transcript(cx.host(), thread, self.rooms.clone());
         let task = cx.land(open, |view, opened, cx| {
             let held = shown_mut(&mut view.transcript).map(Transcript::release_run);
-            view.transcript = Loadable::from(opened);
+            if let Some(refusal) = view.transcript.keep(opened) {
+                cx.log_refused("the conversation", &refusal);
+            }
             if let Some((shown, held)) = shown_mut(&mut view.transcript).zip(held) {
                 shown.hold_run(held);
             }
@@ -935,6 +1123,7 @@ impl Agents {
     pub(crate) fn go(&mut self, screen: Screen, cx: &mut Context<Self>) {
         if screen.agent() != self.screen.agent() {
             *self.detail = Loadable::Idle;
+            self.forget_parts();
             self.setup_draft = SetupDraft::default();
         }
         let another_agent = screen

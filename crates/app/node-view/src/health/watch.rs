@@ -40,26 +40,26 @@ impl Nodes {
             if view.health.wanted != Some(request) {
                 return;
             }
-            view.health.data = match answer {
-                Ok((page, processing)) => {
-                    let points: Vec<_> = samples(&page.blocks)
-                        .into_iter()
-                        .filter(|point| (range.first..=range.last).contains(&point.height))
-                        .collect();
-                    if !points
-                        .iter()
-                        .any(|point| Some(point.height) == view.health.selected)
-                    {
-                        view.health.selected = points.last().map(|point| point.height);
-                    }
-                    Loadable::Ready(Series {
-                        range,
-                        points,
-                        processing: Some(processing),
-                    })
+            let series = answer.map(|(page, processing)| {
+                let points: Vec<_> = samples(&page.blocks)
+                    .into_iter()
+                    .filter(|point| (range.first..=range.last).contains(&point.height))
+                    .collect();
+                if !points
+                    .iter()
+                    .any(|point| Some(point.height) == view.health.selected)
+                {
+                    view.health.selected = points.last().map(|point| point.height);
                 }
-                Err(refusal) => Loadable::Failed(refusal),
-            };
+                Series {
+                    range,
+                    points,
+                    processing: Some(processing),
+                }
+            });
+            if let Some(refusal) = view.health.data.keep(series) {
+                cx.log_refused("the blocks of the node's health", &refusal);
+            }
             view.read_health(cx);
             cx.notify();
         });

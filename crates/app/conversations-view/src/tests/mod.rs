@@ -20,6 +20,7 @@ mod debug;
 mod faces;
 mod frame;
 mod gates;
+mod hearing;
 mod held;
 mod linear;
 mod linked;

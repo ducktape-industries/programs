@@ -177,12 +177,19 @@ impl Nodes {
 
     fn status_landed(&mut self, answer: Result<NodeStatus, Error>, cx: &mut Context<Self>) {
         let pending = std::mem::replace(&mut self.asking.status, Read::Idle);
-        if self.status.arrived(answer) {
-            cx.notify();
-        }
-        if self.status.ready().is_some() {
-            self.read_health(cx);
-            self.pick_here(cx);
+        match answer {
+            Err(refusal) if self.status.ready().is_some() => {
+                cx.log_refused("the node's status", &refusal);
+            }
+            answer => {
+                if self.status.arrived(answer) {
+                    cx.notify();
+                }
+                if self.status.ready().is_some() {
+                    self.read_health(cx);
+                    self.pick_here(cx);
+                }
+            }
         }
         match pending {
             Read::PendingAgain => self.read_status(cx),

@@ -33,7 +33,7 @@ pub struct Settings {
     #[serde(default)]
     pub(crate) agent: AgentPick,
     pub(crate) answering: BTreeMap<u64, Answering>,
-    pub(crate) holdings: Loadable<policy_view::Holdings>,
+    pub(crate) holdings: Reread<policy_view::Holdings>,
     pub(crate) policy_sheet: Option<PolicySheet>,
     pub(crate) policy_form: PolicyForm,
     pub(crate) policy_items: Loadable<usize>,

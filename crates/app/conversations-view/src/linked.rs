@@ -160,7 +160,7 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn read_unstood_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
+    fn read_unstood_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
         if !thread_of(self, root).links.written.stands() {
             self.read_thread_links(root, cx);
         }
@@ -236,15 +236,6 @@ impl Conversation {
             .map(|(_, row)| row.conversation)
             .collect();
         working_view::follow(self, |chat| &mut chat.linked.turns, working, cx);
-    }
-
-    pub(crate) fn harness_wrote_for_linked(&mut self, cx: &mut Context<Self>) {
-        if !self.linked.there.stands() {
-            self.read_there(cx);
-        }
-        if !self.linked.turns.stands() {
-            working_view::read(self, |chat| &mut chat.linked.turns, cx);
-        }
     }
 
     fn there(&self) -> impl Iterator<Item = &(String, BoundConversation)> {

@@ -1,6 +1,8 @@
 //! What chat follows while it is open: the session, routes opened into it, whether it is on
 //! screen, the read positions another pane keeps, and the live heads of chat, conversations,
 //! identity, ownership and the workspace.
+use chat::PageRequest;
+use program::Reads;
 use view::prelude::*;
 
 use crate::{Chat, heard::Heard, links};
@@ -20,20 +22,55 @@ impl Chat {
             }
         })
         .detach();
-        cx.follow::<Changes<::chat::Chat>>((), |chat, change, cx| match change {
-            Ok(change) => chat.changed(Heard::chat(change.as_ref()), cx),
+        let rooms = ::chat::ask::Rooms {
+            reader: None,
+            page: PageRequest::every(),
+            heads: true,
+        };
+        let member_counts = ::chat::ask::MemberCounts {
+            channel_ids: Vec::new(),
+        };
+        let peer = ::chat::ask::Peer {
+            channel_id: String::new(),
+        };
+        let deliveries = ::chat::ask::Deliveries {
+            channel_id: String::new(),
+            message_ids: Vec::new(),
+        };
+        let of_chat: &[&dyn Reads] = &[&rooms, &member_counts, &peer, &deliveries];
+        cx.follow_reads::<::chat::Chat>(of_chat, |chat, change, cx| match change {
+            Ok(change) => chat.changed(Heard::Chat(change.as_ref()), cx),
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<hierarchy::Hierarchy>>((), |chat, change, cx| match change {
+        let of_workspace: &[&dyn Reads] = &[&crate::filed::top_level(None)];
+        cx.follow_reads::<hierarchy::Hierarchy>(of_workspace, |chat, change, cx| match change {
             Ok(change) => chat.workspace_changed(change.as_ref(), cx),
             Err(refusal) => cx.log_refused("the workspace's changes", &refusal),
         })
         .detach();
-        cx.follow::<Changes<::conversations::Conversations>>((), |chat, change, cx| match change {
-            Ok(change) => chat.changed(Heard::talk(change.as_ref()), cx),
-            Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
-        })
+        let renamed = conversations::ask::Renamed {
+            page: PageRequest::every(),
+        };
+        let of_talk: &[&dyn Reads] = &[
+            &rooms,
+            &renamed,
+            &conversations::tables::LISTENING,
+            &conversations::tables::NOTICES,
+            &conversations::tables::POSTED_IN,
+            &conversations::tables::ROOM_EPOCHS,
+            &conversations::tables::GROUPS,
+            &conversations::tables::WRAPS,
+            &conversations::tables::COMMITS,
+            &conversations::tables::KEY_PACKAGES,
+        ];
+        cx.follow_reads::<::conversations::Conversations>(
+            of_talk,
+            |chat, change, cx| match change {
+                Ok(change) => chat.changed(Heard::Talk(change.as_ref()), cx),
+                Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
+            },
+        )
         .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
@@ -89,12 +126,27 @@ impl Chat {
             Err(refusal) => cx.log_refused("visibility", &refusal),
         })
         .detach();
-        cx.follow::<Changes<identity::Identity>>((), |chat, change, cx| match change {
+        let accounts = identity::ask::List {
+            page: identity::PageRequest::every(),
+        };
+        let narrowed = identity::ask::Narrowed {
+            page: identity::PageRequest::every(),
+        };
+        let of_identity: &[&dyn Reads] = &[
+            &accounts,
+            &narrowed,
+            &identity_contract::tables::ACCOUNT_MLS_KEYS,
+            &identity_contract::tables::DEPARTED,
+            &identity_contract::tables::DEVICE_GROUP_CHAINS,
+            &identity_contract::tables::DEVICE_GROUP_GENERATIONS,
+            &identity_contract::tables::DEVICE_OFFERS,
+        ];
+        cx.follow_reads::<identity::Identity>(of_identity, |chat, change, cx| match change {
             Ok(change) => chat.identity_moved(change.as_ref(), cx),
             Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<ownership::Ownership>>((), |chat, head, cx| match head {
+        policy_view::item::follow(cx, |chat, head, cx| match head {
             Ok(change) => chat.ownership_moved(change, cx),
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
         })

@@ -1,14 +1,12 @@
 //! Chat's notifier: the names and rooms read once and again as they move, for the sidebar's
 //! `notify.lists`, `notify.folder_lists` and `notify.titles` (`lists.rs`). Chat's notices are
 //! sidebar's, from attribution's changes, and where each room was read is the host's (README).
-use crate::heard::Heard;
-use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use crate::ChannelInfo;
-use crate::listed::{same_room, same_rooms};
-use chat::PageRequest;
-use conversations::view::Names;
+use crate::heard::Heard;
+use crate::listed::{self, Beside, ChannelInfo, Moved};
+use chat::{PageRequest, Principal};
+use conversations::view::{Accounts, Names};
 use view::Notifier;
 use view::prelude::*;
 
@@ -21,12 +19,13 @@ pub struct ChatNotices {
     session: Session,
     run: u64,
     names: Option<Rc<Names>>,
-    accounts: Vec<identity::Account>,
-    linked: BTreeMap<conversations::LinkId, String>,
+    accounts: Accounts,
     rooms: Option<Vec<ChannelInfo>>,
+    beside: Beside,
+    reading: Option<Task<()>>,
     moved: Moved,
     stored: conversations::view::Stored,
-    reading_rooms: bool,
+    begun: bool,
     lists: lists::Lists,
 }
 
@@ -46,20 +45,31 @@ impl Notifier for ChatNotices {
             Err(refusal) => log_refused(cx, "the session", &refusal),
         })
         .detach();
-        cx.follow::<Changes<chat::Chat>>((), |notices, change, cx| match change {
-            Ok(change) => notices.chat_changed(Heard::chat(change.as_ref()), cx),
+        let rooms = chat::ask::Rooms {
+            reader: None,
+            page: PageRequest::every(),
+            heads: true,
+        };
+        cx.follow_reads::<chat::Chat>(&[&rooms], |notices, change, cx| match change {
+            Ok(change) => notices.chat_changed(Heard::Chat(change.as_ref()), cx),
             Err(refusal) => log_refused(cx, "chat's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<identity::Identity>>((), |notices, change, cx| match change {
+        let accounts = identity::ask::List {
+            page: identity::PageRequest::every(),
+        };
+        cx.follow_reads::<identity::Identity>(&[&accounts], |notices, change, cx| match change {
             Ok(change) => notices.identity_moved(change.as_ref(), cx),
             Err(refusal) => log_refused(cx, "identity's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<::conversations::Conversations>>(
-            (),
+        let renamed = conversations::ask::Renamed {
+            page: PageRequest::every(),
+        };
+        cx.follow_reads::<::conversations::Conversations>(
+            &[&rooms, &renamed],
             |notices, change, cx| match change {
-                Ok(change) => notices.chat_changed(Heard::talk(change.as_ref()), cx),
+                Ok(change) => notices.chat_changed(Heard::Talk(change.as_ref()), cx),
                 Err(refusal) => log_refused(cx, "conversations' live heads", &refusal),
             },
         )
@@ -76,28 +86,32 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refusal: &Error) {
 
 impl ChatNotices {
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
-        let network = (&next.chain_id, next.connected);
-        let was = (&self.session.chain_id, self.session.connected);
-        let moved_network = network != was;
-        let moved_seat =
+        let network_changed = next.chain_id != self.session.chain_id;
+        let reader_changed =
             (&next.signer, next.account) != (&self.session.signer, self.session.account);
         self.session = next.clone();
-        if moved_network {
+        if network_changed {
             *self = Self {
                 session: next,
                 run: self.run + 1,
                 lists: std::mem::take(&mut self.lists).kept(),
                 ..Self::default()
             };
-            if self.session.connected {
-                self.load_stored(cx);
-                self.load_names(cx);
-                self.load_rooms(cx);
-            }
-        } else if moved_seat {
+        } else if reader_changed {
+            self.rooms = None;
+            self.beside = Beside::default();
+            self.reading = None;
+            self.moved = Moved::default();
             self.lists = std::mem::take(&mut self.lists).kept();
             self.lists_moved(cx);
         }
+        let begins = self.session.connected && !self.begun;
+        if begins {
+            self.begun = true;
+            self.load_stored(cx);
+            self.load_names(cx);
+        }
+        self.load_rooms(cx);
     }
 
     fn chat_changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
@@ -107,13 +121,9 @@ impl ChatNotices {
         if heard.touches(&renamed) {
             self.load_stored(cx);
         }
-        self.moved.heard(heard, &self.stored);
+        let reader = self.reader();
+        (self.moved).heard(heard, reader.as_ref(), &self.stored);
         self.load_rooms(cx);
-        let reader = chat::Principal::writer(self.session.account);
-        let seats_moved = reader.is_some_and(|reader| heard.seats_moved(reader));
-        if seats_moved {
-            self.seats_moved(cx);
-        }
         if self.names.is_none() {
             self.load_names(cx);
         }
@@ -157,7 +167,7 @@ impl ChatNotices {
                 read,
                 move |notices, read, cx| match read {
                     Ok(account) => {
-                        if crate::queries::account_put(&mut notices.accounts, number, account) {
+                        if notices.accounts.put(number, account) {
                             notices.accounts_named(cx);
                         }
                     }
@@ -169,45 +179,28 @@ impl ChatNotices {
     }
 
     fn read_accounts(&mut self, cx: &mut Context<Self>) {
-        let read = crate::queries::accounts(cx.host());
+        let read = crate::queries::accounts(cx.host(), Some(self.accounts.clone()));
         self.load(read, Self::accounts_landed, cx);
     }
 
-    fn accounts_landed(
-        &mut self,
-        rows: Result<Vec<identity::Account>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        match rows {
-            Ok(rows) => self.accounts = rows,
+    fn accounts_landed(&mut self, read: Result<Accounts, Error>, cx: &mut Context<Self>) {
+        match read {
+            Ok(accounts) => self.accounts = accounts,
             Err(refusal) => return self.names_refused(&refusal, cx),
         };
         self.accounts_named(cx);
     }
 
     fn accounts_named(&mut self, cx: &mut Context<Self>) {
-        let names = Names::from_accounts(self.accounts.clone());
-        let links = names.links();
-        if links.iter().all(|link| self.linked.contains_key(link)) {
-            self.names_landed(names, cx);
-            return;
+        if self.accounts.unnamed().is_empty() {
+            self.names_landed(cx);
+        } else {
+            self.read_accounts(cx);
         }
-        let read = crate::queries::link_names(cx.host(), links);
-        self.load(
-            read,
-            move |notices, read, cx| match read {
-                Ok(linked) => {
-                    notices.linked = linked;
-                    notices.names_landed(names, cx);
-                }
-                Err(refusal) => notices.names_refused(&refusal, cx),
-            },
-            cx,
-        );
     }
 
-    fn names_landed(&mut self, names: Names, cx: &mut Context<Self>) {
-        let names = Rc::new(names.with_links(&self.linked));
+    fn names_landed(&mut self, cx: &mut Context<Self>) {
+        let names = Rc::new(self.accounts.names());
         if self.names.as_deref() == Some(&*names) {
             return;
         }
@@ -220,181 +213,55 @@ impl ChatNotices {
         self.lists_refused("the names", refusal, cx);
     }
 
+    fn reader(&self) -> Option<Principal> {
+        Principal::writer(self.session.account)
+    }
+
+    fn room(&self, id: &str) -> Option<&ChannelInfo> {
+        let mut listed = self.rooms.iter().flatten();
+        listed
+            .find(|info| info.channel.id == id)
+            .or_else(|| self.beside.get(id))
+    }
+
+    // the rooms the open asks name that the list leaves out
+    fn read_beside(&mut self, cx: &mut Context<Self>) {
+        let Some(list) = &self.rooms else { return };
+        let unread = self.beside.want(list, self.lists.rooms_named());
+        if self.moved.ask(unread) {
+            self.load_rooms(cx);
+        }
+    }
+
     fn load_rooms(&mut self, cx: &mut Context<Self>) {
-        if self.reading_rooms {
+        let asks = self.session.connected && self.reading.is_none();
+        if !asks {
             return;
         }
-        let Some(moved) = self.moved.take(self.rooms.is_some()) else {
+        let Some(asked) = self.moved.take(self.rooms.as_deref(), &self.beside) else {
             return;
         };
-        self.reading_rooms = true;
-        let read = read_list(cx.host(), moved.clone());
-        self.load(
-            read,
-            move |notices, read, cx| {
-                notices.reading_rooms = false;
-                match read {
-                    Ok(read) => {
-                        let first = notices.rooms.is_none();
-                        let rooms = notices.rooms.get_or_insert_default();
-                        let moved = landed(rooms, read) || first;
-                        notices.rooms_landed(moved, cx);
-                    }
-                    Err(refusal) => {
-                        notices.moved.put_back(moved);
-                        log_refused(cx, "the rooms", &refusal);
-                        notices.lists_refused("the rooms", &refusal, cx);
-                        return;
-                    }
+        let read = listed::read(cx.host(), self.reader(), asked.clone());
+        self.reading = Some(cx.land(read, move |notices, read, cx| {
+            notices.reading = None;
+            match read {
+                Ok(read) => {
+                    let first = notices.rooms.is_none();
+                    let rooms = notices.rooms.get_or_insert_default();
+                    let moved = listed::landed(rooms, &mut notices.beside, read) || first;
+                    notices.rooms_landed(moved, cx);
+                    notices.load_rooms(cx);
                 }
-                notices.load_rooms(cx);
-            },
-            cx,
-        );
+                Err(refusal) => {
+                    notices.moved.put_back(asked);
+                    log_refused(cx, "the rooms", &refusal);
+                    notices.lists_refused("the rooms", &refusal, cx);
+                }
+            }
+        }));
     }
 }
 
 mod lists;
 #[cfg(test)]
 mod tests;
-
-#[derive(Clone, Default)]
-pub(crate) struct Moved {
-    every: bool,
-    rooms: BTreeSet<String>,
-    heads: BTreeSet<String>,
-}
-
-pub(crate) enum ListRead {
-    Every(Vec<ChannelInfo>),
-    Rooms(Vec<(String, Option<ChannelInfo>)>, BTreeMap<String, u64>),
-}
-
-impl Moved {
-    pub(crate) fn heard(&mut self, heard: Heard<'_>, stored: &conversations::view::Stored) {
-        match heard {
-            Heard::Whole => self.every = true,
-            heard => {
-                self.rooms
-                    .extend(chat::view::channels_written(heard.chat_keys()));
-                let heads = conversations::view::heads_written(heard.talk_keys(), stored);
-                (self.heads).extend(heads.iter().filter_map(|room| chat::room_of(&room.key())));
-            }
-        }
-    }
-
-    pub(crate) fn every(&mut self) {
-        self.every = true;
-    }
-
-    pub(crate) fn take(&mut self, held: bool) -> Option<Moved> {
-        let moved = std::mem::take(self);
-        let every = moved.every || !held;
-        (every || !moved.rooms.is_empty() || !moved.heads.is_empty()).then_some(Moved {
-            every,
-            rooms: moved.rooms,
-            heads: moved.heads,
-        })
-    }
-
-    pub(crate) fn put_back(&mut self, moved: Moved) {
-        self.every |= moved.every;
-        self.rooms.extend(moved.rooms);
-        self.heads.extend(moved.heads);
-    }
-}
-
-pub(crate) async fn read_list(host: Host, moved: Moved) -> Result<ListRead, Error> {
-    if moved.every {
-        let every = host
-            .query_all(|after| chat::ask::Channels {
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-            })
-            .await?;
-        return Ok(ListRead::Every(listed(&host, every).await?));
-    }
-    let heads_alone: Vec<String> = moved.heads.difference(&moved.rooms).cloned().collect();
-    let mut found = Vec::new();
-    for room in moved.rooms {
-        let asked = chat::ask::Channel {
-            channel_id: room.clone(),
-        };
-        found.push((room, host.query(asked).await?));
-    }
-    let held = found.iter().filter_map(|(_, info)| info.clone()).collect();
-    let mut listed = listed(&host, held).await?.into_iter();
-    let rooms = (found.into_iter())
-        .map(|(room, info)| (room, info.and_then(|_| listed.next())))
-        .collect();
-    Ok(ListRead::Rooms(rooms, heads_of(&host, &heads_alone).await?))
-}
-
-async fn heads_of(
-    host: &Host,
-    rooms: impl IntoIterator<Item = &String>,
-) -> Result<BTreeMap<String, u64>, Error> {
-    let resources: Vec<_> = rooms
-        .into_iter()
-        .map(|room| crate::place::resource(room))
-        .collect();
-    if resources.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    Ok((host.query(conversations::ask::Heads { resources }).await?)
-        .into_iter()
-        .filter_map(|(room, head)| Some((chat::room_of(&room.key())?, head)))
-        .collect())
-}
-
-pub(crate) async fn listed(
-    host: &Host,
-    rooms: Vec<::chat::ChannelInfo>,
-) -> Result<Vec<ChannelInfo>, Error> {
-    let heads = heads_of(host, rooms.iter().map(|info| &info.channel.id)).await?;
-    Ok((rooms.into_iter())
-        .map(|info| {
-            let head = heads.get(&info.channel.id).copied().unwrap_or_default();
-            ChannelInfo::of(info, head)
-        })
-        .collect())
-}
-
-pub(crate) fn landed(list: &mut Vec<ChannelInfo>, read: ListRead) -> bool {
-    let (rooms, heads) = match read {
-        ListRead::Every(every) => {
-            let moved = !same_rooms(list, &every);
-            *list = every;
-            return moved;
-        }
-        ListRead::Rooms(rooms, heads) => (rooms, heads),
-    };
-    let mut moved = false;
-    for (room, head) in heads {
-        if let Some(held) = list.iter_mut().find(|held| held.channel.id == room) {
-            moved |= held.head_seq.replace(head).is_none();
-        }
-    }
-    for (room, info) in rooms {
-        let at = list.iter().position(|held| held.channel.id == room);
-        match (at, info) {
-            (Some(at), Some(info)) => {
-                moved |= !same_room(&list[at], &info);
-                list[at] = info;
-            }
-            (Some(at), None) => {
-                moved = true;
-                list.remove(at);
-            }
-            (None, Some(info)) => {
-                moved = true;
-                let after = list.iter().position(|held| held.channel.id > room);
-                list.insert(after.unwrap_or(list.len()), info);
-            }
-            (None, None) => {}
-        }
-    }
-    moved
-}

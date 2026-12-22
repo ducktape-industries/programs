@@ -15,6 +15,7 @@ mod gate;
 mod held;
 mod joined;
 mod linked;
+mod opened;
 mod ops;
 mod origin;
 mod previews;
@@ -196,6 +197,8 @@ pub enum Op {
         blob: BlobId,
         state: crosspond_contract::Carrying,
     } = 80,
+    #[tool_op(description = "Note which of the rooms opened before chat kept them are not archived, for Rooms to answer from: limit rooms a run, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Until then Rooms reads every room. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::note_opened)]
+    NoteOpened { limit: u64 } = 81,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -334,6 +337,29 @@ pub enum Query {
         id: String,
         accounts: Vec<AccountNumber>,
     } = 69,
+    #[ask(Reply::Rooms(PageResponse<Room>))]
+    #[reads(
+        state::OPENED,
+        state::OPENED_NOTED,
+        state::CHANNELS,
+        state::CHANNEL_META,
+        state::MEMBERS
+    )]
+    #[reads(conversations::Conversations: conversations::tables::HEADS)]
+    #[tool_query(description = "The list a reader's chat shows from, a page at a time: each room that is not archived, a direct room only where reader sits in it, each with its row and meta, whether reader holds a seat there (false for a null reader) and, where heads asks for it, the seq of its newest message (0 with none). With heads false head is null and no message is read, so a question that stands moves only as the rooms do.", example = examples::rooms)]
+    Rooms {
+        reader: Option<Principal>,
+        page: PageRequest,
+        heads: bool,
+    } = 70,
+    #[ask(Reply::RoomsOf(Vec<Room>))]
+    #[reads(state::CHANNELS, state::CHANNEL_META, state::MEMBERS)]
+    #[reads(conversations::Conversations: conversations::tables::HEADS)]
+    #[tool_query(description = "The rooms ids names as Rooms lists each with its head, archived or not, in the order asked; an id no room has is left out.", example = examples::rooms_of)]
+    RoomsOf {
+        reader: Option<Principal>,
+        ids: Vec<String>,
+    } = 71,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -362,6 +388,8 @@ pub enum Reply {
     DeliveredOver(Vec<(String, LinkId)>) = 66,
     InRoom(Vec<AccountNumber>) = 67,
     Nameable(Vec<AccountNumber>) = 68,
+    Rooms(PageResponse<Room>) = 69,
+    RoomsOf(Vec<Room>) = 70,
 }
 
 #[derive(
@@ -426,6 +454,23 @@ pub struct ChannelInfo {
     pub channel: ChannelRow,
     #[serde(default)]
     pub meta: BTreeMap<String, String>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Room {
+    pub info: ChannelInfo,
+    pub head: Option<u64>,
+    pub seated: bool,
 }
 
 #[derive(
@@ -659,6 +704,7 @@ fn op_variants_only_append() {
             "SeatsDelivered",
             "RegisterExisting",
             "Fetched",
+            "NoteOpened",
         ]
     );
 }

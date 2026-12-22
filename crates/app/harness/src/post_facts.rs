@@ -69,7 +69,12 @@ pub fn post_facts_written<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> Fa
                 Some(Written::Thread(thread) | Written::Topic(thread)) => {
                     written.conversations.insert(thread);
                 }
-                Some(Written::Agent(agent)) => {
+                Some(
+                    Written::Agent(agent)
+                    | Written::Heard(agent)
+                    | Written::Listed(agent)
+                    | Written::Bound(agent),
+                ) => {
                     written.agents.insert(agent);
                 }
                 _ => {}

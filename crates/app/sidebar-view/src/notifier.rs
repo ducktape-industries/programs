@@ -7,8 +7,7 @@ use attribution::{Attribution, Change, Kind, Notice, PageRequest, Reason};
 use conversations::{Conversations, Resource};
 use huddle::told::{KNOCK, LET_IN, RING};
 use view::methods::{
-    Change as Heads, Changes, NoticeOfChange, Notification, NotifyChange, Program, RecipientList,
-    refusal,
+    Change as Heads, NoticeOfChange, Notification, NotifyChange, Program, RecipientList, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, store};
@@ -95,9 +94,11 @@ impl Notifier for SidebarNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        cx.follow::<Changes<Attribution>>((), |notices, heads, cx| match heads {
-            Ok(heads) => notices.heads_moved(heads, cx),
-            Err(refused) => log_refused(cx, "attribution's live heads", &refused),
+        cx.follow_reads::<Attribution>(&[&attribution::tables::NOTICES], |notices, heads, cx| {
+            match heads {
+                Ok(heads) => notices.heads_moved(heads, cx),
+                Err(refused) => log_refused(cx, "attribution's live heads", &refused),
+            }
         })
         .detach();
         Self::default()
@@ -106,6 +107,10 @@ impl Notifier for SidebarNotices {
 
 impl SidebarNotices {
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        let dropped_link = (session.account == self.session) & !session.connected;
+        if dropped_link {
+            return;
+        }
         self.session = session.account.filter(|_| session.connected);
         self.seat_readers(cx);
     }

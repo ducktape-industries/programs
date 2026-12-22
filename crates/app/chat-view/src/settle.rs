@@ -47,6 +47,7 @@ impl Chat {
         use Moved as M;
         let at = |inputs: Moved| moved.meets(inputs);
         if at(M::PLACE | M::CHANNELS) {
+            self.read_beside(cx);
             self.settle_huddles(cx);
         }
         if at(M::PLACE | M::CHANNELS | M::NAMES | M::SESSION) {
@@ -77,9 +78,6 @@ impl Chat {
         }
         if at(M::CHANNELS | M::NAMES) {
             self.settle_inbox(cx);
-        }
-        if at(M::CHANNELS | M::SESSION) {
-            self.load_seated(false, cx);
         }
         if at(M::SESSION) && !self.listening_asked {
             self.load_listening(cx);

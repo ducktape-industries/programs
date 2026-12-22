@@ -21,6 +21,17 @@ pub fn channels_written<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTre
         .collect()
 }
 
+pub fn seats_written<'a>(
+    keys: impl IntoIterator<Item = &'a Vec<u8>>,
+    holder: &Principal,
+) -> BTreeSet<String> {
+    (keys.into_iter())
+        .filter_map(|key| MEMBERS.key_of(key).ok())
+        .filter(|(_, seated)| seated == holder)
+        .map(|(room, _)| room)
+        .collect()
+}
+
 pub fn members_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
     channel_id: &str,

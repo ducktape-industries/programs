@@ -118,7 +118,15 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the frame it is drawn in", &refusal),
         })
         .detach();
-        cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
+        let stat = files::ask::Stat {
+            path: String::new(),
+            at: None,
+        };
+        let shelf = files::ask::FindByExtension {
+            extension: EXTENSION.into(),
+            page: files::PageRequest::every(),
+        };
+        cx.follow_reads::<files::Files>(&[&stat, &shelf], |view, change, cx| match change {
             Ok(_) => view.files_changed(cx),
             Err(refusal) => cx.log_refused("the files' changes", &refusal),
         })

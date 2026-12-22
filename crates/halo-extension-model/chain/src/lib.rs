@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use store::{Item, KeyCodec, Map, Set};
 
 pub use contract::*;
-pub use halo_queue::Queued;
+pub use halo_queue::{OpenCall, Queued};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Held {
@@ -172,6 +172,13 @@ pub enum Query {
         state: String,
         nonce: String,
     },
+    #[ask(Reply::DeliveringCalls(PageResponse<halo_queue::OpenCall>))]
+    #[tool_query(description = "The calls a program asked with this streaming delivery that are still open, a page at a time: each call's id, the node it is named to (null while it waits in the queue) and the height it was named to that node or began to wait at. Read by the delivery, so it costs the same however many calls other requesters have open; Delivering says only whether there is one, and Calls and Queued answer every requester's calls whole.", example = crate::examples::delivering_calls)]
+    DeliveringCalls {
+        requester: ProgramId,
+        delivery: Delivery,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -198,6 +205,7 @@ pub enum Reply {
     AvailabilityFor(Availability),
     Ways(PageResponse<crate::sign_in::Offered>),
     SignIn(Option<crate::sign_in::Opening>),
+    DeliveringCalls(PageResponse<halo_queue::OpenCall>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -395,6 +403,9 @@ impl Program for Model {
         Ok(pool.availability(ctx.env().height))
     },
     Delivering(ctx, request) => halo_queue::delivering(ctx, &request.requester, &request.delivery),
+    DeliveringCalls(ctx, request) => {
+        halo_queue::open_calls(ctx, &request.requester, &request.delivery, &request.page)
+    },
     Call(ctx, request) => halo_queue::row(ctx, request.id),
     Usage(ctx, request) => usage_of(ctx, &request.page),
     Limits(ctx, request) => limits_of(ctx, &request.page),

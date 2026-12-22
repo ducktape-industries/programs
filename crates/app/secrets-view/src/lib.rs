@@ -97,9 +97,23 @@ impl View for Secrets {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow::<Changes<secrets::Secrets>>((), |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refused) => cx.log_refused("secrets' changes", &refused),
+        let refs = secrets::ask::Refs {
+            owner: 0,
+            page: secrets::PageRequest::every(),
+        };
+        let holder = secrets::ask::Holder {
+            owner: 0,
+            name: String::new(),
+        };
+        let asks = secrets::ask::Asks {
+            owner: 0,
+            page: secrets::PageRequest::every(),
+        };
+        cx.follow_reads::<secrets::Secrets>(&[&refs, &holder, &asks], |view, change, cx| {
+            match change {
+                Ok(_) => view.reread(cx),
+                Err(refused) => cx.log_refused("secrets' changes", &refused),
+            }
         })
         .detach();
         self.reread(cx);

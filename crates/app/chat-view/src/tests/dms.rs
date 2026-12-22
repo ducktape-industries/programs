@@ -14,34 +14,31 @@ fn dm_id(peer: u64) -> String {
 }
 
 fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>) {
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
-                Asked::Talk(conversations::Query::MessagesAroundAt {
-                    at:
-                        conversations::Address {
-                            resource: conversations::Resource { id: channel_id, .. },
-                            ..
-                        },
-                    seq,
-                    ..
-                }) => {
-                    let time = newest
-                        .iter()
-                        .find(|(peer, _)| dm_id(*peer) == channel_id)
-                        .map_or(0, |(_, time)| *time);
-                    Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
-                        root_key: ::chat::room(&channel_id).key(),
-                        time,
-                        ..row(seq, 8, "said")
-                    }]))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.clone())),
+            Asked::Talk(conversations::Query::MessagesAroundAt {
+                at:
+                    conversations::Address {
+                        resource: conversations::Resource { id: channel_id, .. },
+                        ..
+                    },
+                seq,
+                ..
+            }) => {
+                let time = newest
+                    .iter()
+                    .find(|(peer, _)| dm_id(*peer) == channel_id)
+                    .map_or(0, |(_, time)| *time);
+                Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
+                    root_key: ::chat::room(&channel_id).key(),
+                    time,
+                    ..row(seq, 8, "said")
+                }]))
+            }
+            query => chat_reply(query),
+        })
+    });
 }
 
 fn desk(rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>) -> (TestAppContext, Entity<Chat>) {

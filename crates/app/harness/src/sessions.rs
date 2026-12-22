@@ -1,12 +1,15 @@
 //! An agent's conversations of one status, a page at a time: `OPEN_BY_AGENT` keeps the open ones
 //! apart, newest first, so a page of live, running, stuck or idle ones never reads closed ones.
+//! `rows` answers them, or conversations named by number, each with whether it is bound and failing.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, Set};
 
-use crate::state::{BY_AGENT, MODEL_KEPT, OPEN_BY_AGENT, TALLIES, THREADS, TOPICS, newest_first};
+use crate::state::{
+    BY_AGENT, FINAL_ERRORS, MODEL_KEPT, OPEN_BY_AGENT, TALLIES, THREADS, TOPICS, newest_first,
+};
 use crate::tools::LISTED;
-use crate::{Asking, Session, SessionStatus, ThreadRow, Window};
+use crate::{Asking, Session, SessionRow, SessionStatus, SessionsOf, ThreadRow, Window};
 
 impl SessionStatus {
     pub fn admits(self, row: &ThreadRow) -> bool {
@@ -80,6 +83,41 @@ pub(crate) fn sessions(
         }
     }
     listing.reply(admitted).try_map(|row| session(ctx, row))
+}
+
+pub(crate) fn rows(
+    ctx: &QueryCtx,
+    of: SessionsOf,
+    page: &PageRequest,
+) -> Result<PageResponse<SessionRow>, Error> {
+    let conversations = match of {
+        SessionsOf::Listed { agent, status } => {
+            return sessions(ctx, agent, status, page)?.try_map(|session| standing(ctx, session));
+        }
+        SessionsOf::Named { conversations } => conversations,
+    };
+    let listing = page.listing(ctx, PageRequest::scope_of(&conversations))?;
+    let selected = listing.slice(&conversations)?;
+    let mut items = Vec::new();
+    for id in selected.items {
+        if let Some(row) = THREADS.get(ctx, &id)? {
+            items.push(standing(ctx, session(ctx, row)?)?);
+        }
+    }
+    Ok(PageResponse {
+        height: selected.height,
+        items,
+        next: selected.next,
+    })
+}
+
+fn standing(ctx: &QueryCtx, session: Session) -> Result<SessionRow, Error> {
+    let row = &session.row;
+    Ok(SessionRow {
+        bound: crate::conversations::is_bound(ctx, row)?,
+        error: FINAL_ERRORS.get(ctx, &(row.agent, row.id))?,
+        session,
+    })
 }
 
 fn named(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {

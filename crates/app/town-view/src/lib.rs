@@ -189,8 +189,6 @@ impl Town {
             return;
         }
         self.runtime.visible = visible;
-        self.watch_village(cx);
-        self.watch_residents(cx);
         if !visible {
             self.runtime.proximity.clear();
         }

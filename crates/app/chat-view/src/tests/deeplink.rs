@@ -48,36 +48,33 @@ fn export_deeplink_screens() {
         for theme in [view::Theme::light(), view::Theme::dark()] {
             let (mut cx, _) = boot(touch);
             cx.set_global(theme);
-            answer_both(
-                &cx.host(),
-                rooms_alone(|query| {
-                    Ok(match query {
-                        Asked::Talk(conversations::Query::MessagesAroundAt {
-                            seq: 150, ..
-                        }) => Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
+            answer_both(&cx.host(), |query| {
+                Ok(match query {
+                    Asked::Talk(conversations::Query::MessagesAroundAt { seq: 150, .. }) => {
+                        Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
                             thread: Some(10),
                             ..row(150, 7, "This is the linked message.")
-                        }])),
-                        Asked::Talk(conversations::Query::MessagesAroundAt { seq: 10, .. }) => {
-                            Answer::Talk(conversations::Reply::Messages(vec![row(
-                                10,
-                                7,
-                                "The thread root.",
-                            )]))
-                        }
-                        Asked::Talk(conversations::Query::Thread { .. }) => {
-                            Answer::Talk(conversations::Reply::Thread {
-                                root: Some(row(10, 7, "The thread root.")),
-                                replies: page(vec![MsgRow {
-                                    thread: Some(10),
-                                    ..row(150, 7, "This is the linked message.")
-                                }]),
-                            })
-                        }
-                        query => chat_reply(query),
-                    })
-                }),
-            );
+                        }]))
+                    }
+                    Asked::Talk(conversations::Query::MessagesAroundAt { seq: 10, .. }) => {
+                        Answer::Talk(conversations::Reply::Messages(vec![row(
+                            10,
+                            7,
+                            "The thread root.",
+                        )]))
+                    }
+                    Asked::Talk(conversations::Query::Thread { .. }) => {
+                        Answer::Talk(conversations::Reply::Thread {
+                            root: Some(row(10, 7, "The thread root.")),
+                            replies: page(vec![MsgRow {
+                                thread: Some(10),
+                                ..row(150, 7, "This is the linked message.")
+                            }]),
+                        })
+                    }
+                    query => chat_reply(query),
+                })
+            });
             route(&mut cx, 150);
             assert_eq!(background(&cx, touch, 150), Some(theme.accent_soft));
             let shell = if touch { "phone" } else { "desktop" };

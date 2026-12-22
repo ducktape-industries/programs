@@ -264,12 +264,9 @@ impl Chat {
         let submit = cx.host().ask::<Submit<O::To>>(op);
         cx.land(submit, |chat, result, cx| {
             cx.notify();
-            match design::failure(&result) {
-                None => chat.refresh(cx),
-                Some(said) => {
-                    chat.notice = said;
-                    undo(chat, cx);
-                }
+            if let Some(said) = design::failure(&result) {
+                chat.notice = said;
+                undo(chat, cx);
             }
         })
         .detach();
@@ -318,7 +315,6 @@ impl Chat {
                         asked.made(id.clone());
                     }
                     chat.file_made(&id, folders, cx);
-                    chat.reread_channels(cx);
                     chat.choose(id, cx);
                     return;
                 }

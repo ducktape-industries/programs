@@ -56,7 +56,7 @@ fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let listed = asked
         .iter()
-        .filter(|query| matches!(query, harness::Query::Sessions { agent: SCOUT, .. }));
+        .filter(|query| matches!(query, harness::Query::SessionRows { .. }));
     assert!(listed.count() > 0, "{asked:?}");
     let each = asked.iter().filter(|query| {
         matches!(
@@ -143,8 +143,8 @@ fn a_block_that_writes_another_conversation_reads_nothing() {
 }
 
 #[test]
-fn a_block_of_another_program_reads_the_setup_and_no_frames() {
-    let (mut cx, _) = seated(Net::default(), EDDY);
+fn a_configuration_file_that_moved_reads_the_setup_and_no_frames() {
+    let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stream::<Changes<files::Files>>();
     open_thread(&mut cx);
     let frames = frames_asked(&cx).len();
@@ -154,13 +154,21 @@ fn a_block_of_another_program_reads_the_setup_and_no_frames() {
         asked.iter().filter(|query| **query == setup).count()
     };
     let read = setups(&cx);
-    changes.send(Some(Change {
-        height: 10,
-        keys: Vec::new(),
-    }));
+    let block = |height| {
+        Some(Change {
+            height,
+            keys: vec![files::tables::HEAD.key()],
+        })
+    };
+    changes.send(block(10));
+    cx.run_until_parked();
+    assert_eq!(setups(&cx), read, "the configuration file stayed");
+    let path = shared.borrow().setups[0].path.clone();
+    shared.borrow_mut().rewritten.push(path);
+    changes.send(block(11));
     cx.run_until_parked();
     assert_eq!(frames_asked(&cx).len(), frames);
-    assert!(setups(&cx) > read, "the configuration file may have moved");
+    assert_eq!(setups(&cx), read + 1, "the configuration file moved");
 }
 
 #[test]
@@ -170,7 +178,7 @@ fn a_files_block_stats_each_config_and_reads_no_card_whose_file_stayed() {
     let changes = cx.host().stream::<Changes<files::Files>>();
     changes.send(Some(Change {
         height: 10,
-        keys: Vec::new(),
+        keys: vec![files::tables::HEAD.key()],
     }));
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
@@ -195,7 +203,7 @@ fn the_list_reads_three_things_and_a_write_one_card() {
     assert_eq!(asked.last(), Some(&names), "{asked:?}");
     let cold = roster_reads(&cx);
     shared.borrow_mut().threads[0].closed = true;
-    changes.send(wrote(10, &[Written::Thread(7)]));
+    changes.send(wrote(10, &[Written::Thread(7), Written::Listed(SCOUT)]));
     cx.run_until_parked();
     assert!(cx.has_text("0 open · 2 closed"), "{:?}", cx.texts());
     let warm = roster_reads(&cx);
@@ -259,7 +267,7 @@ fn agent_queries_do_not_wait_for_the_setup_answer() {
     assert!(
         asked
             .iter()
-            .any(|q| matches!(q, harness::Query::Sessions { agent: 12, .. }))
+            .any(|q| matches!(q, harness::Query::SessionRows { .. }))
     );
     assert!(asked.iter().any(|q| matches!(q, harness::Query::Tools)));
 }

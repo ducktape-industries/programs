@@ -1,9 +1,9 @@
 //! A conversation whose inputs end in final errors wears a quiet Failing badge, on its row and in
-//! its header, on desktop and phone, from harness's `FinalErrors`; a closed one never does, and an
+//! its header, on desktop and phone, from harness's `SessionRows`; a closed one never does, and an
 //! answered turn takes it off. Its agent reads Stuck while one does; held input alone never says so.
 use super::*;
 
-fn failing(thread: u64, count: u64) -> harness::FinalError {
+pub(super) fn failing(thread: u64, count: u64) -> harness::FinalError {
     harness::FinalError {
         thread,
         text: "invalid_request_error: prompt is too long".into(),

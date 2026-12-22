@@ -453,7 +453,11 @@ impl View for Members {
             |view, place, cx| view.return_to(&place, cx),
         );
         // the roster joins two programs: a block of either re-reads it
-        cx.follow::<Changes<Identity>>((), |view, bump, cx| match bump {
+        let accounts = identity::ask::List {
+            page: identity::PageRequest::every(),
+        };
+        let status = identity::ask::Status { account: 0 };
+        cx.follow_reads::<Identity>(&[&accounts, &status], |view, bump, cx| match bump {
             Ok(_) => {
                 view.read(cx);
                 view.read_status(cx);
@@ -466,7 +470,7 @@ impl View for Members {
             Err(refusal) => cx.log_refused("valset's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<ownership::Ownership>>((), |view, change, cx| match change {
+        owned::follow(cx, |view, change, cx| match change {
             Ok(change) => view.ownership_moved(change, cx),
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
         })
@@ -669,6 +673,9 @@ impl Members {
             match result {
                 // read anew and the same: nothing to draw
                 Ok(recent) if view.activity.ready() == Some(&recent) => {}
+                Err(refusal) if view.activity.ready().is_some() => {
+                    cx.log_refused("the recent activity", &refusal);
+                }
                 result => {
                     view.activity = Loadable::from(result);
                     cx.notify();

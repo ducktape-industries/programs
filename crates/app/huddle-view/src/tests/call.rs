@@ -453,6 +453,47 @@ fn a_ring_is_a_card_on_the_check_and_answer_joins_at_once() {
     assert!(!line.cx.has_text("ada is calling"));
 }
 
+#[test]
+fn a_ring_and_the_public_rooms_stay_while_the_node_cannot_be_read() {
+    let mut line = line(false);
+    line.cx
+        .update(&line.view, |view, _, cx| view.leave_room(cx));
+    line.block(
+        ADA,
+        Op::StartPublic {
+            call: "open-room".into(),
+            title: Some("Open room".into()),
+        },
+    );
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    let shown = |line: &Line| {
+        let ringing = line.cx.has_text("ada is calling");
+        (ringing, line.cx.has_text("Open room"))
+    };
+    line.cx.update(&line.view, |view, _, cx| {
+        view.read_public(true, cx);
+        view.read_calls(cx);
+    });
+    line.cx.run_until_parked();
+    assert_eq!(shown(&line), (true, true), "{:?}", line.cx.texts());
+    line.cx
+        .host()
+        .refuse::<Ask<Calls>>("unreachable", "the node is away");
+    line.wrote();
+    line.cx.update(&line.view, |view, _, cx| {
+        view.read_public(true, cx);
+        view.read_calls(cx);
+    });
+    line.cx.run_until_parked();
+    assert_eq!(shown(&line), (true, true), "{:?}", line.cx.texts());
+}
+
 /// Decline takes the ring away at once and tells the program.
 #[test]
 fn decline_takes_the_ring_away() {

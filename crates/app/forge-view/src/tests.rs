@@ -8,7 +8,7 @@ use super::*;
 use crate::api::{Ask, SubmitForge};
 use crate::state::{ChangeTab, Filter, RepoTab};
 use forge::{ChangeFilter, ChangeState, Op, PageRequest, PageResponse, Query, Reply};
-use view::methods::{HostId, HostSession, HostVisible, Session};
+use view::methods::{HostId, HostSession, Session};
 use view::methods::{Query as ProgramQuery, Submit};
 use view::testing::{StreamSender, TestAppContext};
 use view::{Entity, Theme, wire};
@@ -548,6 +548,15 @@ fn member_key(channel: &str) -> Vec<u8> {
     chat::tables::MEMBERS.key(&(channel.to_owned(), forge::Principal::Account(2)))
 }
 
+fn account_key() -> Vec<u8> {
+    let accounts = identity::ask::List {
+        page: PageRequest::every(),
+    };
+    program::Reads::read_under(&accounts, identity::PROGRAM)
+        .expect("a declared table")
+        .concat()
+}
+
 fn answered_key(channel: &str) -> Vec<u8> {
     conversations::tables::ANSWERED.key(&(channel.to_owned(), forge::Principal::Account(2), 0u64))
 }
@@ -577,7 +586,6 @@ struct Heads {
     forge: StreamSender<Changes<forge::Forge>>,
     chat: StreamSender<Changes<::conversations::Conversations>>,
     identity: StreamSender<Changes<Identity>>,
-    visible: StreamSender<HostVisible>,
 }
 
 fn followed(mode: &'static str) -> (TestAppContext, Heads) {
@@ -587,7 +595,6 @@ fn followed(mode: &'static str) -> (TestAppContext, Heads) {
         forge: cx.host().stream(),
         chat: cx.host().stream(),
         identity: cx.host().stream(),
-        visible: cx.host().stream(),
     };
     let props = cx.host().stream::<HostSession>();
     cx.open::<Forge>();
@@ -611,7 +618,7 @@ fn a_block_whose_rereads_land_the_same_replies_draws_nothing() {
     );
     let asked = cx.host().requests::<Ask>().len();
     heads.chat.send(block(101, vec![root_key("general")]));
-    heads.identity.send(block(102, Vec::new()));
+    heads.identity.send(block(102, vec![account_key()]));
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Ask>().len(),
@@ -3040,7 +3047,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
     assert!(chat.is_empty(), "{chat:?}");
     let names = costed.cx.host().requests::<ProgramQuery<Identity>>().len();
     let identity = costs(&mut costed, "Readme tab, one Changes<identity> item", |c| {
-        c.heads.identity.send(block(104, Vec::new()))
+        c.heads.identity.send(block(104, vec![account_key()]))
     });
     assert!(identity.is_empty(), "{identity:?}");
     assert!(
@@ -3379,28 +3386,6 @@ fn a_refused_read_is_asked_again_only_when_what_it_reads_moves() {
     heads.forge.send(block(102, vec![ref_key()]));
     cx.run_until_parked();
     assert_eq!(compares(&cx), 2, "a ref moved");
-}
-
-// A pane out of sight asks nothing: blocks of every program it follows land and none is read,
-// until it shows again, when what is on screen is read once.
-#[test]
-fn a_hidden_pane_reads_nothing_until_it_shows_again() {
-    let (mut cx, heads) = followed("default");
-    heads.visible.send(false);
-    cx.run_until_parked();
-    let asked = cx.host().requests::<Ask>().len();
-    heads.forge.send(block(100, vec![ref_key()]));
-    cx.run_until_parked();
-    heads.forge.send(None);
-    cx.run_until_parked();
-    heads
-        .chat
-        .send(block(101, vec![answered_key(&change_root(1))]));
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Ask>().len(), asked);
-    heads.visible.send(true);
-    cx.run_until_parked();
-    assert!(cx.host().requests::<Ask>().len() > asked);
 }
 
 #[test]

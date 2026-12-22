@@ -13,16 +13,12 @@ impl Town {
 
     pub(crate) fn watch_residents(&mut self, cx: &mut Context<Self>) {
         let session = &self.runtime.session;
-        let wanted = self.runtime.visible
-            && !self.runtime.failed
+        let wanted = !self.runtime.failed
             && session.connected
             && session.account.is_some_and(|a| a != 0)
             && !session.chain_id.trim().is_empty()
             && self.runtime.controller.as_ref().is_some_and(|c| c.ready());
         if !wanted {
-            if self.runtime.resident_scope.is_some() {
-                self.clear_residents();
-            }
             return;
         }
         let scope = Scope {
@@ -38,8 +34,9 @@ impl Town {
         if self.runtime.resident_watch.is_none() {
             self.runtime.village.resident_updates_error = None;
             let epoch = self.runtime.resident_epoch;
-            self.runtime.resident_watch = Some(cx.follow::<Changes<files::Files>>(
-                (),
+            use files::tables::{CHANGED, GUARDED, HEAD, TOUCHED};
+            self.runtime.resident_watch = Some(cx.follow_reads::<files::Files>(
+                &[&HEAD, &TOUCHED, &CHANGED, &GUARDED],
                 move |this, item, cx| {
                     if this.runtime.resident_epoch != epoch {
                         return;

@@ -9,15 +9,12 @@ fn a_pond_room_is_listed_like_any_room_its_reader_sits_in() {
     ];
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.clone())),
+            query => chat_reply(query),
+        })
+    });
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();

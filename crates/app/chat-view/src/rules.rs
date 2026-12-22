@@ -78,10 +78,15 @@ impl Chat {
             self.read_rules(cx);
         }
         if self.rules.following.is_none() {
-            let follow = cx.follow::<Changes<files::Files>>((), |chat, change, cx| match change {
-                Ok(_) => chat.read_rules(cx),
-                Err(refusal) => cx.log_refused(words::RULES_FILES, &refusal),
-            });
+            let stat = files::ask::Stat {
+                path: String::new(),
+                at: None,
+            };
+            let follow =
+                cx.follow_reads::<files::Files>(&[&stat], |chat, change, cx| match change {
+                    Ok(_) => chat.read_rules(cx),
+                    Err(refusal) => cx.log_refused(words::RULES_FILES, &refusal),
+                });
             self.rules.following = Some(follow);
         }
     }
@@ -98,6 +103,11 @@ impl Chat {
     fn rules_landed(&mut self, path: &str, landed: Landed, cx: &mut Context<Self>) {
         let Some((file, read)) = landed else { return };
         if self.rules.path != path {
+            return;
+        }
+        let held = matches!(self.rules.read, Some(Ok(_)));
+        let refused_again = held && read.is_err();
+        if refused_again {
             return;
         }
         let rules_moved = self.rules.file != file || self.rules.read.as_ref() != Some(&read);

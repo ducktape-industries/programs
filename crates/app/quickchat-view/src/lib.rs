@@ -137,7 +137,7 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow::<Changes<quickchat::Quickchat>>((), |view, change, cx| match change {
+        cx.follow_reads::<quickchat::Quickchat>(&[&mine()], |view, change, cx| match change {
             Ok(change) => view.heard(change, cx),
             Err(refused) => cx.log_refused("quickchat's changes", &refused),
         })
@@ -148,6 +148,14 @@ impl View for Quickchats {
 }
 
 export_view!(Quickchats);
+
+/// The query whose tables hold every row this view and its notifier show.
+pub(crate) fn mine() -> quickchat::ask::Mine {
+    quickchat::ask::Mine {
+        account: 0,
+        page: quickchat::PageRequest::every(),
+    }
+}
 
 impl Quickchats {
     fn reread(&mut self, cx: &mut Context<Self>) {
@@ -236,8 +244,10 @@ impl Quickchats {
     fn heard(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
         self.look(cx);
         let Some(change) = change else {
-            self.reread(cx);
-            return self.read_list(cx);
+            if let Some(listed) = &mut self.listed {
+                listed.reread(cx);
+            }
+            return self.reread(cx);
         };
         let written = quickchat::view::written(&change.keys, self.account);
         if self

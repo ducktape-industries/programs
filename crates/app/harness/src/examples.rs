@@ -698,3 +698,25 @@ pub(crate) fn may_start() -> Query {
         account: 15,
     }
 }
+
+pub(crate) fn session_rows() -> Query {
+    Query::SessionRows {
+        of: crate::SessionsOf::Named {
+            conversations: vec![2585],
+        },
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_sums() -> Query {
+    Query::UsageSums {
+        sums: vec![crate::UsageSum {
+            agent: 21,
+            facet: crate::UsageFacet::Whole,
+            from: 1_797_897_600_000,
+            to: 1_797_901_200_000,
+        }],
+        spreads: None,
+        page: page(),
+    }
+}

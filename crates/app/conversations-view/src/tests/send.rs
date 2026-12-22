@@ -187,14 +187,7 @@ fn a_block_that_moves_nothing_shown_redraws_nothing() {
             .stream::<view::methods::Changes<conversations::Conversations>>()
             .send(Some(view::methods::Change {
                 height: 10 + round,
-                keys: Vec::new(),
-            }));
-        cx.run_until_parked();
-        cx.host()
-            .stream::<view::methods::Changes<chat::Chat>>()
-            .send(Some(view::methods::Change {
-                height: 10 + round,
-                keys: Vec::new(),
+                keys: vec![conversations::tables::MESSAGES.key(&general.root_key())],
             }));
         cx.run_until_parked();
         assert_eq!(

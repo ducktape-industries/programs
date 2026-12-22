@@ -85,6 +85,6 @@ pub(crate) fn choices_moved(heard: Heard<'_>, me: u64) -> bool {
         conversations::tables::LISTENING.key(&me),
         conversations::tables::NOTICES.key(&me),
     ];
-    heard.whole()
+    heard.talk_missed()
         || (heard.talk_keys().iter()).any(|key| mine.iter().any(|head| key.starts_with(head)))
 }

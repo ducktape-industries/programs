@@ -225,3 +225,58 @@ fn new_harness_code_reads_every_conversation_once_and_then_only_the_open_ones() 
         "new code on a network not yet read whole reads every conversation"
     );
 }
+
+fn rows(world: &World, of: SessionsOf, request: PageRequest) -> PageResponse<SessionRow> {
+    let asked = Query::SessionRows { of, page: request };
+    let Reply::SessionRows(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("session rows answer as a page")
+    };
+    page
+}
+
+#[test]
+fn session_rows_answer_a_list_as_sessions_do_with_what_is_bound_and_failing() {
+    let world = world();
+    let unbound = world.opened("m1", "hello", Some(WINDOW));
+    let (failing, closed) = (bind(&world, "a"), bind(&world, "b"));
+    close(&world, closed);
+    let error = FinalError {
+        thread: failing,
+        text: "overloaded".into(),
+        frame: 1,
+        height: 2,
+        time: 0,
+        since: 1,
+        count: 2,
+    };
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    crate::state::FINAL_ERRORS.put(&ctx, &(world.agent, failing), &error);
+    let live = SessionsOf::Listed {
+        agent: world.agent,
+        status: SessionStatus::Live,
+    };
+    let first = rows(&world, live.clone(), PageRequest::first(1));
+    let sessions = page(&world, Some(SessionStatus::Live), PageRequest::every()).items;
+    let expected = |session: &Session| SessionRow {
+        session: session.clone(),
+        bound: session.row.id != unbound,
+        error: (session.row.id == failing).then(|| error.clone()),
+    };
+    assert_eq!(first.items, [expected(&sessions[0])]);
+    let rest = rows(&world, live, PageRequest::resume(first.next, 5));
+    assert_eq!(rest.items, [expected(&sessions[1])]);
+
+    let named = SessionsOf::Named {
+        conversations: vec![closed, 9_999, unbound],
+    };
+    let named = rows(&world, named, PageRequest::every()).items;
+    let read: Vec<(u64, bool)> = (named.iter())
+        .map(|named| (named.session.row.id, named.bound))
+        .collect();
+    assert_eq!(
+        read,
+        [(closed, false), (unbound, false)],
+        "in the order named, a closed one bound nowhere, one that is not there left out"
+    );
+}

@@ -235,10 +235,13 @@ impl Pages {
         if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
             return;
         }
-        self.editing = match editors {
-            Ok(editors) => Loadable::Ready(editors),
-            Err(refusal) => Loadable::Failed(refusal),
-        };
+        match editors {
+            Ok(editors) => self.editing = Loadable::Ready(editors),
+            Err(refusal) if self.editing.ready().is_some() => {
+                return cx.log_refused("the blocks being edited", &refusal);
+            }
+            Err(refusal) => self.editing = Loadable::Failed(refusal),
+        }
         cx.notify();
     }
 
@@ -348,10 +351,13 @@ impl Pages {
         if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
             return;
         }
-        self.talk.parts = match parts {
-            Ok(parts) => Loadable::Ready(parts),
-            Err(refusal) => Loadable::Failed(refusal),
-        };
+        match parts {
+            Ok(parts) => self.talk.parts = Loadable::Ready(parts),
+            Err(refusal) if self.talk.parts.ready().is_some() => {
+                return cx.log_refused("the page's threads", &refusal);
+            }
+            Err(refusal) => self.talk.parts = Loadable::Failed(refusal),
+        }
         self.read_commenters(cx);
         cx.notify();
     }

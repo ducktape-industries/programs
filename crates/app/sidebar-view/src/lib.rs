@@ -427,6 +427,7 @@ impl View for Sidebar {
                 let moved = !view.chain.is_empty() && view.chain != session.chain_id;
                 view.chain = session.chain_id;
                 if moved {
+                    view.rows.heard_renames = false;
                     view.read_renames(cx);
                 }
                 view.seated(session.signer, session.account, cx);
@@ -456,8 +457,8 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("programs' changes", &refusal),
         })
         .detach();
-        cx.follow::<view::methods::Changes<conversations::Conversations>>(
-            (),
+        cx.follow_reads::<conversations::Conversations>(
+            &[&conversations::tables::HEADS],
             |view, change, cx| match change {
                 Ok(change) => {
                     view.tidy_heard(change.as_ref(), cx);
@@ -618,7 +619,6 @@ impl Sidebar {
 
     fn read_renames(&mut self, cx: &mut Context<Self>) {
         self.renames_asked += 1;
-        self.rows.heard_renames = false;
         let asked = self.renames_asked;
         let host = cx.host().clone();
         let read = async move {

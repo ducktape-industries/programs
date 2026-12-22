@@ -152,7 +152,7 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
     };
     let editing: Editing<()> = Editing {
         item: Some(item.clone()),
-        standing: view::Loadable::Ready(standing(false)),
+        standing: view::Loadable::Ready(standing(false)).into(),
         ..Editing::default()
     };
     assert_eq!(editing.admits(&item), Some(true));

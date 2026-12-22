@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use conversations::{Address, Resource};
 use program::Reads;
 use view::Task;
-use view::methods::{Change, NamedChanges};
+use view::methods::Change;
 use view::prelude::*;
 
 use crate::{Conversation, words};
@@ -87,7 +87,7 @@ impl Conversation {
         if self.titles.by_resource.contains_key(&key) {
             return;
         }
-        self.follow_name_writers(&resource.program, cx);
+        self.follow_name_writers(&Address::of(resource.clone()), cx);
         (self.titles.by_resource).insert(key.clone(), Held::unread(resource));
         self.read_title(key, cx);
     }
@@ -137,7 +137,7 @@ impl Conversation {
             return;
         }
         let at = crate::place::address(place);
-        self.follow_name_writers(&at.resource.program, cx);
+        self.follow_name_writers(&at, cx);
         (self.titles.by_place).insert(place.to_owned(), Held::unread(at));
         self.ask_place_name(place.to_owned(), cx);
     }
@@ -178,16 +178,22 @@ impl Conversation {
         held.reading = Some(read);
     }
 
-    fn follow_name_writers(&mut self, owner: &str, cx: &mut Context<Self>) {
+    fn follow_name_writers(&mut self, at: &Address, cx: &mut Context<Self>) {
         let conversations = <conversations::Conversations as program::Interface>::NAME;
+        let owner = at.resource.program.as_str();
+        let title = conversations::ask::Label {
+            resource: at.resource.clone(),
+        };
+        let place = conversations::ask::PlaceLabel { at: at.clone() };
         for writer in [owner, conversations] {
             if self.titles.followed.contains_key(writer) {
                 continue;
             }
             let heard = writer.to_owned();
             let follow =
-                cx.follow::<NamedChanges>(
-                    writer.to_owned(),
+                cx.follow_reads_of(
+                    writer,
+                    &[&title, &place],
                     move |chat, change, cx| match change {
                         Ok(change) => chat.names_touched(&heard, change.as_ref(), cx),
                         Err(refused) => cx.log_refused("the changes a name follows", &refused),

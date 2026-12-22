@@ -254,7 +254,7 @@ fn a_change_in_files_asks_the_list_again_only_while_it_shows() {
     let changed = || {
         Some(Changed {
             height: 4,
-            keys: Vec::new(),
+            keys: vec![files::tables::HEAD.key()],
         })
     };
     changes.send(changed());
@@ -275,7 +275,7 @@ fn a_change_in_files_keeps_the_pages_more_loaded() {
     let changes = cx.host().stream::<Changes<files::Files>>();
     changes.send(Some(Changed {
         height: 4,
-        keys: Vec::new(),
+        keys: vec![files::tables::HEAD.key()],
     }));
     cx.run_until_parked();
     let older = PageRequest {

@@ -24,10 +24,6 @@ pub(super) struct Lists {
     folder_asks: FolderAsks,
     title_asks: TitleAsks,
     ending_asks: EndingAsks,
-    era: u64,
-    seated: Option<BTreeSet<String>>,
-    seats_asked: bool,
-    seating: bool,
     heads: DmHeads,
     failed: BTreeMap<&'static str, String>,
 }
@@ -40,14 +36,26 @@ impl Lists {
             folder_asks: self.folder_asks,
             title_asks: self.title_asks,
             ending_asks: self.ending_asks,
-            era: self.era + 1,
             ..Self::default()
         }
+    }
+
+    pub(super) fn rooms_named(&self) -> Vec<String> {
+        let mut items = self.title_asks.items();
+        items.extend(self.ending_asks.items());
+        (items.iter())
+            .map(|item| room_of(item).to_owned())
+            .filter(|room| crate::place::is_room(room))
+            .collect()
     }
 
     fn asked(&self) -> bool {
         !self.asks.is_empty() || !self.folder_asks.is_empty()
     }
+}
+
+fn room_of(item: &str) -> &str {
+    item.split('/').next().unwrap_or(item)
 }
 
 /// The list read whole: flat for `notify.lists`, and as its one level for `notify.folder_lists`,
@@ -90,6 +98,7 @@ impl ChatNotices {
         cx.follow::<WatchTitleAsks>((), |notices, asked, cx| match asked {
             Ok(asked) => {
                 notices.lists.title_asks.heard(asked);
+                notices.read_beside(cx);
                 notices.answer_titles(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -109,6 +118,7 @@ impl ChatNotices {
         cx.follow::<WatchEndingAsks>((), |notices, asked, cx| match asked {
             Ok(asked) => {
                 notices.lists.ending_asks.heard(asked);
+                notices.read_beside(cx);
                 notices.answer_endings(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -124,9 +134,6 @@ impl ChatNotices {
 
     pub(super) fn rooms_landed(&mut self, moved: bool, cx: &mut Context<Self>) {
         let answers_again = self.lists.failed.remove("the rooms").is_some();
-        if moved {
-            self.lists.seats_asked = false;
-        }
         if moved || answers_again {
             self.lists_moved(cx);
         } else if self.lists.asked() {
@@ -145,30 +152,14 @@ impl ChatNotices {
     }
 
     pub(super) fn lists_moved(&mut self, cx: &mut Context<Self>) {
+        self.read_beside(cx);
         self.answer_titles(cx);
         self.answer_endings(cx);
         if !self.lists.asked() {
             return;
         }
-        self.read_seated(cx);
         self.read_dm_heads(cx);
         self.answer_lists(cx);
-    }
-
-    // A read of this era's list: what lands after the seat or network moved is dropped.
-    fn load_list<T: 'static>(
-        &self,
-        work: impl Future<Output = Result<T, Error>> + 'static,
-        land: impl FnOnce(&mut Self, Result<T, Error>, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) {
-        let era = self.lists.era;
-        let land = move |notices: &mut Self, answer, cx: &mut Context<Self>| {
-            if notices.lists.era == era {
-                land(notices, answer, cx);
-            }
-        };
-        self.load(work, land, cx);
     }
 
     fn answer_lists(&mut self, cx: &mut Context<Self>) {
@@ -197,16 +188,21 @@ impl ChatNotices {
     }
 
     fn answer_titles(&mut self, cx: &mut Context<Self>) {
-        let (Some(names), Some(rooms)) = (&self.names, &self.rooms) else {
+        if self.rooms.is_none() {
+            return;
+        }
+        let Some(names) = self.names.clone() else {
             return;
         };
         let me = self.session.account;
+        let named: BTreeMap<String, String> = (self.lists.title_asks.items().iter())
+            .filter_map(|item| self.room(room_of(item)))
+            .map(|info| (info.channel.id.clone(), info.channel.name.clone()))
+            .collect();
         let title = |item: &str| {
-            let room = item.split('/').next().unwrap_or(item);
-            let name = (rooms.iter())
-                .find(|info| info.channel.id == room)
-                .map(|info| info.channel.name.as_str());
-            room_title(Some(&**names), me, room, name)
+            let room = room_of(item);
+            let name = named.get(room).map(String::as_str);
+            room_title(Some(&*names), me, room, name)
         };
         let answers = self.lists.title_asks.answers(&title);
         let host = cx.host();
@@ -216,13 +212,13 @@ impl ChatNotices {
     }
 
     fn answer_endings(&mut self, cx: &mut Context<Self>) {
-        let Some(rooms) = &self.rooms else {
-            return;
-        };
-        let has_ended = |item: &str| {
-            let room = item.split('/').next().unwrap_or(item);
-            (rooms.iter()).any(|info| (info.channel.id == room) & info.channel.archived)
-        };
+        let ended: BTreeSet<String> = (self.lists.ending_asks.items().into_iter())
+            .filter(|item| {
+                let room = self.room(room_of(item));
+                room.is_some_and(|info| info.channel.archived)
+            })
+            .collect();
+        let has_ended = |item: &str| ended.contains(item);
         let answers = self.lists.ending_asks.answers(&has_ended);
         let host = cx.host();
         for answer in answers {
@@ -236,11 +232,10 @@ impl ChatNotices {
             return Some(Ok(Levels::default()));
         };
         let lists = &self.lists;
-        let (Some(names), Some(rooms), Some(seated)) = (&self.names, &self.rooms, &lists.seated)
-        else {
+        let (Some(names), Some(rooms)) = (&self.names, &self.rooms) else {
             return lists.failed.values().next().cloned().map(Err);
         };
-        let listed = |info: &ChannelInfo| seated.contains(&info.channel.id);
+        let listed = |info: &ChannelInfo| info.seated;
         let mut list = held(rooms.iter(), listed, Some(me), names);
         lists.heads.newest_first(&mut list.dms);
         let row = |info: &ChannelInfo| ListRow {
@@ -253,62 +248,6 @@ impl ChatNotices {
             .collect();
         let top = flat.iter().cloned().map(FolderRow::Item).collect();
         Some(Ok(Levels { flat, top }))
-    }
-
-    pub(super) fn seats_moved(&mut self, cx: &mut Context<Self>) {
-        self.lists.seats_asked = false;
-        if self.lists.asked() {
-            self.read_seated(cx);
-        }
-    }
-
-    // The seats of the account among the rooms, read again once a room or a seat moves.
-    fn read_seated(&mut self, cx: &mut Context<Self>) {
-        let Some(rooms) = &self.rooms else {
-            return;
-        };
-        if self.lists.seating || self.lists.seats_asked {
-            return;
-        }
-        let Some(principal) = Principal::writer(self.session.account) else {
-            return;
-        };
-        self.lists.seating = true;
-        self.lists.seats_asked = true;
-        let channel_ids: Vec<String> = (rooms.iter())
-            .filter(|info| !chat::is_direct(&info.channel.id))
-            .map(|info| info.channel.id.clone())
-            .collect();
-        let host = cx.host();
-        let read = async move {
-            match channel_ids.is_empty() {
-                true => Ok(Vec::new()),
-                false => {
-                    (host.query(chat::ask::Seated {
-                        principal,
-                        channel_ids,
-                    }))
-                    .await
-                }
-            }
-        };
-        self.load_list(
-            read,
-            |notices, seated, cx| {
-                notices.lists.seating = false;
-                match seated {
-                    Ok(seated) => {
-                        notices.lists.seated = Some(seated.into_iter().collect());
-                        notices.lists_landed("the seats", cx);
-                    }
-                    Err(refused) => {
-                        notices.lists.seats_asked = false;
-                        notices.lists_refused("the seats", &refused, cx);
-                    }
-                }
-            },
-            cx,
-        );
     }
 
     fn read_dm_heads(&mut self, cx: &mut Context<Self>) {

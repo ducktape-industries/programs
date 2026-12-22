@@ -1,6 +1,6 @@
 //! Standing questions: a view asks a program once (`program.watch`) and the node answers again
 //! on each block that moves the answer, until the view lets go. A host or node that stands none
-//! ends the question, and the view reads it where the program's changes say, as before.
+//! ends the question, and a `Live` slot is then read on each block that wrote what it reads.
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::host::{Error, Host, Subscription, malformed, unexpected_reply_variant};
 use crate::methods::{self, Method, Watch};
-use crate::{Context, Loadable, Reread, Task};
+use crate::{Context, Reread, Task};
 
 /// One item of a standing question.
 #[derive(Debug)]
@@ -95,6 +95,7 @@ async fn next_pushed<P: program::Interface, R>(
 pub struct Live<T> {
     shown: Reread<T>,
     standing: Option<Standing>,
+    read_by_blocks: Option<Task<()>>,
 }
 
 impl<T> Live<T> {
@@ -108,6 +109,7 @@ impl<T> Default for Live<T> {
         Self {
             shown: Reread::default(),
             standing: None,
+            read_by_blocks: None,
         }
     }
 }
@@ -136,6 +138,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Live<T> {
         Ok(Self {
             shown: Reread::deserialize(deserializer)?,
             standing: None,
+            read_by_blocks: None,
         })
     }
 }
@@ -146,18 +149,6 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Live<T> {
             .field("shown", &self.shown)
             .field("stands", &self.stands())
             .finish()
-    }
-}
-
-fn land_pushed<T: PartialEq, V: 'static>(slot: &mut Live<T>, value: T, cx: &mut Context<V>) {
-    let moved = slot.shown.ready() != Some(&value);
-    let reading = matches!(&*slot.shown, Loadable::Loading(_) | Loadable::Reloading(..));
-    if moved {
-        cx.notify();
-    }
-    let replaced = moved || reading;
-    if replaced {
-        slot.shown = Reread::from(Loadable::Ready(value));
     }
 }
 
@@ -182,7 +173,7 @@ impl<V: 'static> Context<'_, V> {
         land: impl Fn(A::Reply) -> Option<T> + 'static,
         read: impl Fn(&mut V, &mut Context<V>) + 'static,
     ) where
-        A: program::Ask + 'static,
+        A: program::Ask + program::Reads + 'static,
         A::Reply: 'static,
         T: PartialEq + 'static,
     {
@@ -198,34 +189,53 @@ impl<V: 'static> Context<'_, V> {
         read: impl Fn(&mut V, &mut Context<V>) + 'static,
         then: impl Fn(&mut V, &mut Context<V>) + 'static,
     ) where
-        A: program::Ask + 'static,
+        A: program::Ask + program::Reads + 'static,
         A::Reply: 'static,
         T: PartialEq + 'static,
     {
+        let under = ask.read_under(<A::Program as program::Interface>::NAME);
         let asked = asked(ask);
         let slot = at(view);
         let standing_already = (slot.standing.as_ref()).is_some_and(|held| held.asked == asked);
         if standing_already {
             return;
         }
+        let read = Rc::new(read);
         let standing =
             self.stand::<A::Program, A::Reply>(asked, A::answer, move |view, pushed, cx| {
                 match pushed {
                     Pushed::Answer(reply) => match land(reply) {
                         Some(value) => {
-                            land_pushed(at(view), value, cx);
+                            if at(view).shown.pushed(Ok(value)) {
+                                cx.notify();
+                            }
                             then(view, cx);
                         }
                         None => read(view, cx),
                     },
                     Pushed::Refused(refusal) => {
-                        at(view).shown = Reread::from(Loadable::Failed(refusal));
-                        cx.notify();
+                        if at(view).shown.pushed(Err(refusal)) {
+                            cx.notify();
+                        }
                     }
-                    Pushed::Moved | Pushed::Ended(_) => read(view, cx),
+                    Pushed::Moved => read(view, cx),
+                    Pushed::Ended(_) => {
+                        let host = cx.host();
+                        let name = <A::Program as program::Interface>::NAME;
+                        let blocks = host.written_under(name, under.clone());
+                        let read_again = read.clone();
+                        let follow = cx.follow_items(
+                            blocks,
+                            move |view, _, cx| read_again(view, cx),
+                            |_, _, _| {},
+                        );
+                        at(view).read_by_blocks = Some(follow);
+                        read(view, cx);
+                    }
                 }
             });
         slot.standing = Some(standing);
+        slot.read_by_blocks = None;
     }
 
     fn stand<P: program::Interface + 'static, R: 'static>(

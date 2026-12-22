@@ -17,15 +17,12 @@ fn general_with(rules: Option<&str>) -> Vec<ChannelInfo> {
 }
 
 fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.clone())),
+            query => chat_reply(query),
+        })
+    });
 }
 
 fn serve_file(cx: &TestAppContext, held: Rc<RefCell<(u8, String)>>) {
@@ -110,6 +107,7 @@ fn details_set_the_rules_and_clear_them() {
     cx.simulate_input("chat-details-rules", " Be brief. ");
     cx.simulate_click("chat-details-set-rules");
     cx.run_until_parked();
+    meta_written(&mut cx, "general");
     assert!(matches!(
         last_submitted(&cx),
         Some(Op::SetChannelMeta { channel_id, key, value })
@@ -122,6 +120,7 @@ fn details_set_the_rules_and_clear_them() {
     answer(&cx, general_with(None));
     cx.simulate_click("chat-details-clear-rules");
     cx.run_until_parked();
+    meta_written(&mut cx, "general");
     assert!(matches!(
         last_submitted(&cx),
         Some(Op::RemoveChannelMeta { channel_id, key })
@@ -146,7 +145,7 @@ fn a_path_shows_its_files_content_and_reads_it_again_once_it_moves() {
     assert!(cx.has_text("From /shared/rules.md"));
     *held.borrow_mut() = (2, "Be briefer.".to_owned());
     let files = cx.host().stream::<Changes<files::Files>>();
-    files.send(block(10, Vec::new()));
+    files.send(block(10, vec![files::tables::HEAD.key()]));
     cx.run_until_parked();
     assert!(cx.has_text("Be briefer."), "{:?}", cx.texts());
 }

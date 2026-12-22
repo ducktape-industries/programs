@@ -74,6 +74,8 @@ mod resumed_lines;
 mod room_rules;
 mod rooms;
 mod routes;
+mod rows;
+pub use rows::Rows;
 mod schema;
 mod sessions;
 mod state;
@@ -89,7 +91,7 @@ mod usage;
 pub use usage::{
     AgentUsageStat, Summed, ThreadHour, Timing, UsageByAgent, UsageCause, UsageEgress, UsageFacet,
     UsageFacets, UsageHour, UsageKind, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats,
-    UsageTool,
+    UsageSum, UsageTool,
 };
 mod owed;
 mod posted;
@@ -1276,6 +1278,27 @@ pub struct Session {
     pub window: Window,
 }
 
+/// Which conversations `SessionRows` answers.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum SessionsOf {
+    /// an agent's of one status, newest first
+    Listed {
+        agent: AccountNumber,
+        status: SessionStatus,
+    },
+    /// those named by number, in the order named
+    Named { conversations: Vec<u64> },
+}
+
+/// A conversation as a list draws it: its session, whether it is bound to a place, and the error
+/// its model asks go unanswered with.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SessionRow {
+    pub session: Session,
+    pub bound: bool,
+    pub error: Option<FinalError>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct FinalError {
     pub thread: u64,
@@ -2219,6 +2242,29 @@ pub enum Query {
         agent: AccountNumber,
         account: AccountNumber,
     },
+    #[ask(Reply::SessionRows(PageResponse<SessionRow>))]
+    #[reads(
+        state::BY_AGENT,
+        state::OPEN_BY_AGENT,
+        state::THREADS,
+        state::TOPICS,
+        state::TALLIES,
+        state::MODEL_KEPT,
+        state::PROVIDER_WINDOWS,
+        state::BOUND,
+        state::ALSO,
+        state::FINAL_ERRORS
+    )]
+    #[tool_query(description = "Conversations as a list draws them: each row Sessions answers, with whether the conversation is bound to a place and the error its model asks go unanswered with, null while they are answered. Listed answers an agent's conversations of one status, newest first, 20 a page unless the page names a limit. Named answers the ones named by number, of any agent, in the order named, a page at a time; one that does not exist is left out. A reader that holds a list reads by number only the conversations a block wrote. Anyone may.", example = examples::session_rows)]
+    SessionRows { of: SessionsOf, page: PageRequest },
+    #[ask(Reply::UsageStats(UsageStats))]
+    #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
+    #[tool_query(description = "Usage sums named one by one: for each, an agent, one facet (all its records, or those of one model, tool, egress service and method, failure reason or conversation) and the milliseconds since Unix epoch [from,to) whose UTC hours it is summed over. Answers one row for each sum in the order asked, equal to the row UsageStats answers for that facet over those hours; a facet with no records there answers a stat of zeros. spreads and complete read as UsageStats reads them, a page at a time. A reader that holds usage sums reads again only the ones a block wrote. Anyone may.", example = examples::usage_sums)]
+    UsageSums {
+        sums: Vec<UsageSum>,
+        spreads: Option<bool>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2293,6 +2339,7 @@ pub enum Reply {
     BoundHere(PageResponse<BoundConversation>),
     StandingAt(PageResponse<(String, BoundConversation)>),
     MayStart(bool),
+    SessionRows(PageResponse<SessionRow>),
 }
 
 pub use owed::Owed;
@@ -2977,6 +3024,8 @@ fn query_variants_only_append() {
             "StandingOf",
             "StandingAt",
             "MayStart",
+            "SessionRows",
+            "UsageSums",
         ]
     );
 }

@@ -148,7 +148,10 @@ impl Nodes {
                     false
                 }
                 Err(refusal) => {
-                    view.storage.latest = Loadable::Failed(refusal);
+                    match view.storage.latest.ready() {
+                        Some(_) => cx.log_refused("the node's storage", &refusal),
+                        None => view.storage.latest = Loadable::Failed(refusal),
+                    }
                     ask.namespace_limit > 0
                 }
             };

@@ -1,11 +1,14 @@
 //! The open page against the pages program: follows the session, links and the program; lists each
 //! place's pages, opens, makes and removes them. What is typed in them is `unsent.rs`.
+use conversations::tables::PART_HEADS;
+use pages::tables::{OPEN_BLOCK, PAGES, REMOVED};
 use pages::{PageId, Place};
 use view::methods::Submitted;
 use view::prelude::*;
 
 use crate::doc::Doc;
 use crate::edit::{Landing, Target};
+use crate::places::{self, Asked, Held};
 use crate::store::{self, Found};
 use crate::{Pages, words};
 
@@ -41,25 +44,37 @@ impl Pages {
             Err(refused) => cx.log_refused("the host's create asks", &refused),
         })
         .detach();
-        cx.follow::<Changes<pages::Pages>>((), |view, change, cx| match change {
-            Ok(Some(change)) => view.pages_written(&change, cx),
-            Ok(None) => {
-                view.read_tree(cx);
-                view.read_editing(cx);
+        cx.follow_reads::<pages::Pages>(&[&PAGES, &REMOVED, &OPEN_BLOCK], |view, change, cx| {
+            match change {
+                Ok(Some(change)) => view.pages_written(&change, cx),
+                Ok(None) => {
+                    view.read_tree(cx);
+                    view.read_editing(cx);
+                }
+                Err(refusal) => cx.log_refused("pages' changes", &refusal),
             }
-            Err(refusal) => cx.log_refused("pages' changes", &refusal),
         })
         .detach();
-        cx.follow::<Changes<conversations::Conversations>>((), |view, change, cx| match change {
-            Ok(Some(change)) => {
-                view.renames_written(&change, cx);
-                view.parts_written(&change, cx)
-            }
-            Ok(None) => view.read_parts(cx),
-            Err(refusal) => cx.log_refused("conversations' changes", &refusal),
-        })
+        let renamed = conversations::ask::Renamed {
+            page: conversations::PageRequest::every(),
+        };
+        cx.follow_reads::<conversations::Conversations>(
+            &[&renamed, &PART_HEADS],
+            |view, change, cx| match change {
+                Ok(Some(change)) => {
+                    view.renames_written(&change, cx);
+                    view.parts_written(&change, cx)
+                }
+                Ok(None) => view.read_parts(cx),
+                Err(refusal) => cx.log_refused("conversations' changes", &refusal),
+            },
+        )
         .detach();
-        cx.follow::<Changes<harness::Harness>>((), |view, change, cx| match change {
+        let working = harness::ask::MarksInParts {
+            resource: pages::discussed::resource(0),
+            page: harness::PageRequest::every(),
+        };
+        cx.follow_reads::<harness::Harness>(&[&working], |view, change, cx| match change {
             Ok(Some(change)) => view.harness_written(&change, cx),
             Ok(None) => view.read_working(cx),
             Err(refusal) => cx.log_refused("harness' changes", &refusal),
@@ -94,34 +109,26 @@ impl Pages {
     }
 
     pub(crate) fn read_tree(&mut self, cx: &mut Context<Self>) {
-        self.read_place(Place::Shared, cx);
-        self.places.1 = None;
-        if let Some(home) = self.home() {
-            self.read_place(home, cx);
+        let home = self.home();
+        let home_held = self.places.1.as_ref().map(|held| &held.place);
+        if home_held != home.as_ref() {
+            self.places.1 = home.map(Held::new);
+            self.mine = Loadable::Idle;
+        }
+        self.read_places(Held::every, cx);
+    }
+
+    fn read_places(&mut self, next: impl Fn(&mut Held) -> Option<Asked>, cx: &mut Context<Self>) {
+        let held = std::iter::once(&mut self.places.0).chain(self.places.1.as_mut());
+        let asks: Vec<(Place, Asked)> = held
+            .filter_map(|held| Some((held.place.clone(), next(held)?)))
+            .collect();
+        for (place, asked) in asks {
+            self.read_place(place, asked, cx);
         }
     }
 
-    fn read_place(&mut self, place: Place, cx: &mut Context<Self>) {
-        let held = crate::places::Held::new(place.clone());
-        match place {
-            Place::Shared => self.places.0 = held,
-            Place::Home(_) => self.places.1 = Some(held),
-        }
-        let read = crate::places::whole(cx.host(), place.clone());
-        cx.land(read, move |view, read, cx| {
-            let Some(held) = view.place_mut(&place) else {
-                return;
-            };
-            let next = held.whole(read);
-            view.place_moved(&place, cx);
-            if let Some(next) = next {
-                view.read_spots(place, next, cx);
-            }
-        })
-        .detach();
-    }
-
-    fn place_mut(&mut self, place: &Place) -> Option<&mut crate::places::Held> {
+    fn place_mut(&mut self, place: &Place) -> Option<&mut Held> {
         let held = match place {
             Place::Shared => Some(&mut self.places.0),
             Place::Home(_) => self.places.1.as_mut(),
@@ -132,22 +139,16 @@ impl Pages {
     pub(crate) fn pages_written(&mut self, change: &view::methods::Change, cx: &mut Context<Self>) {
         let pages = pages::written::pages(&change.keys);
         if !pages.is_empty() {
-            let home = self.places.1.as_ref().map(|held| held.place.clone());
-            for place in std::iter::once(self.places.0.place.clone()).chain(home) {
-                let next = self.place_mut(&place).and_then(|held| held.heard(&pages));
-                if let Some(next) = next {
-                    self.read_spots(place, next, cx);
-                }
-            }
+            self.read_places(|held| held.heard(&pages), cx);
         }
         self.editing_written(change, cx);
     }
 
-    fn read_spots(&mut self, place: Place, asked: Vec<PageId>, cx: &mut Context<Self>) {
-        let read = crate::places::listed_of(cx.host(), place.clone(), asked.clone());
+    fn read_place(&mut self, place: Place, asked: Asked, cx: &mut Context<Self>) {
+        let read = places::read(cx.host(), place.clone(), asked.clone());
         cx.land(read, move |view, read, cx| {
             if let Err(refusal) = &read {
-                cx.log_refused("the pages a block wrote", refusal);
+                cx.log_refused("a place's pages", refusal);
             }
             let Some(held) = view.place_mut(&place) else {
                 return;
@@ -157,7 +158,7 @@ impl Pages {
                 view.place_moved(&place, cx);
             }
             if let Some(next) = next {
-                view.read_spots(place, next, cx);
+                view.read_place(place, next, cx);
             }
         })
         .detach();
@@ -182,7 +183,7 @@ impl Pages {
         cx.notify();
     }
 
-    fn tree_of(&self, held: &crate::places::Held) -> Option<Loadable<Vec<store::Found>>> {
+    fn tree_of(&self, held: &Held) -> Option<Loadable<Vec<store::Found>>> {
         Some(match held.listed()? {
             Ok(listed) => Loadable::Ready(store::in_reading_order(
                 listed,
@@ -331,6 +332,7 @@ impl Pages {
         self.page_menu = None;
         self.selected.clear();
         self.talk = Default::default();
+        self.editing = Loadable::Idle;
         self.history = Default::default();
         match left {
             Some(doc) => self.show(doc, cx),
@@ -376,6 +378,7 @@ impl Pages {
         self.page_menu = None;
         self.side = crate::Side::None;
         self.talk = Default::default();
+        self.editing = Loadable::Idle;
         self.history = Default::default();
         self.stand_pages(cx);
         self.cursor = None;

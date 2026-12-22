@@ -26,7 +26,7 @@ fn identity_moves(cx: &mut TestAppContext, height: u64) {
     let heads = cx.host().stream::<Changes<Identity>>();
     heads.send(Some(Change {
         height,
-        keys: Vec::new(),
+        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
     }));
     cx.run_until_parked();
 }

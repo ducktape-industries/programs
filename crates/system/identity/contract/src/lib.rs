@@ -711,6 +711,7 @@ pub enum Query {
     #[tool_query(description = "Every account's whole record, a page at a time.", example = examples::list)]
     List { page: PageRequest },
     #[ask(Reply::Accounts(PageResponse<Account>))]
+    #[reads(tables::MANAGED, tables::ACCOUNTS)]
     #[tool_query(description = "The program accounts an account manages, a page at a time.", example = examples::managed)]
     Managed {
         by: AccountNumber,
@@ -731,9 +732,11 @@ pub enum Query {
     #[tool_query(description = "Every program account that narrowed whom it answers, with what Answers says for it, in number order a page at a time; an account not listed answers Anyone.", example = examples::narrowed)]
     Narrowed { page: PageRequest },
     #[ask(Reply::Status(Option<Status>))]
+    #[reads(tables::STATUSES)]
     #[tool_query(description = "An account's custom status and who set it, or null when unset. Anyone may read it.", example = examples::status)]
     Status { account: AccountNumber },
     #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
+    #[reads(tables::REMOVAL_AGREEMENTS)]
     #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
     RemovalAgreements { account: AccountNumber },
     #[ask(Reply::Number(Option<AccountNumber>))]
@@ -857,6 +860,7 @@ pub enum Query {
     #[tool_query(description = "The account that made the invite key names, while it stands; null once it is used or withdrawn, or if it was never made.", example = examples::invite_of)]
     Invite { key: Vec<u8> },
     #[ask(Reply::Invites(PageResponse<Vec<u8>>))]
+    #[reads(tables::INVITES_OF)]
     #[tool_query(description = "The keys of the invites maker made that still stand, a page at a time: what its maker lists to withdraw one.", example = examples::invites)]
     Invites {
         maker: AccountNumber,
@@ -1098,10 +1102,10 @@ mod tests {
 
 pub mod tables {
     use abi::ProgramId;
-    use store::Map;
+    use store::{Map, Set};
 
     use crate::{
-        Account, AccountMlsKey, AccountNumber, Home, Ownership, RecoveryKey, RecoverySeal,
+        Account, AccountMlsKey, AccountNumber, Home, Ownership, RecoveryKey, RecoverySeal, Status,
     };
 
     pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
@@ -1115,6 +1119,10 @@ pub mod tables {
         Map::new("account-mls-key/");
     pub const DEVICE_OFFERS: Map<(ProgramId, AccountNumber), u64> = Map::new("device-offers/");
     pub const INVITES: Map<Vec<u8>, AccountNumber> = Map::new("invite/");
+    pub const INVITES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("invites-of/");
+    pub const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
+    pub const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
+    pub const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
     pub const RECOVERY_KEYS: Map<(AccountNumber, Vec<u8>), RecoveryKey> = Map::new("recovery-key/");
     pub const RECOVERY_SEALS: Map<(Vec<u8>, ProgramId, u64), RecoverySeal> =
         Map::new("recovery-seal/");

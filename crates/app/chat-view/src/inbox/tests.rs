@@ -30,6 +30,7 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
         },
         head_seq: Some(head_seq),
         meta: Default::default(),
+        seated: true,
     }
 }
 
@@ -88,7 +89,7 @@ fn desk_with(saved: Vec<conversations::SavedMessage>) -> (TestAppContext, Entity
     let rooms = [channel("general", "General", 9)];
     cx.update(&view, |desk, _, cx| {
         desk.take_from_chat(
-            &rooms,
+            &rooms.iter().collect::<Vec<_>>(),
             Some(&names),
             Faces::default(),
             &Default::default(),

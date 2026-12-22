@@ -82,6 +82,21 @@ walks the rooms from chat's own cursor, a run a block, and marks itself done.
 it held to keyed users gave user accounts holding no key (identity's revoked users): each such
 seat taken in a block `since..=until` in an open, unarchived room, the owner's left.
 
+## The list a reader's chat shows
+
+`Query::Rooms { reader, page, heads }` answers it in one read: each room that is not archived, a
+direct room only where `reader` sits in it, each with its row and meta, whether `reader` holds a
+seat there and, with `heads`, the seq of its newest message (0 with none). Without `heads` that is
+null and conversations is not asked, so a list left standing is not sent again for every message.
+`Query::RoomsOf { reader, ids }` answers the rooms named, archived ones too, each with its head,
+which is how a view reads again what a block moved.
+
+`open/<room>` notes each room that is not archived, kept by the one function that writes a room's
+row (`opened.rs`), so the archive costs `Rooms` nothing. The rooms of a network from before it are
+noted by `NoteOpened { limit }` (anyone): it notes `limit` rooms a run, from where the last run
+stopped, a run a block, and then marks itself done (`open-noted`). Until it has, `Rooms` reads
+every room's row and answers the same.
+
 ## Room names
 
 A room's name is any text that is not blank: `CreateChannel`, `CreateChannelWithMeta`,

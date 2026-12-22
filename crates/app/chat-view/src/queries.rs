@@ -1,9 +1,8 @@
 //! Typed reads of the chat program. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
-use crate::ChannelInfo;
 use chat::{LinkId, MemberRow, PageRequest, Principal, ask};
 use conversations::MsgRow;
-use conversations::view::Names;
+use conversations::view::{Accounts, Names};
 use identity::Ownership;
 use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
@@ -23,13 +22,6 @@ fn every(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-pub(crate) async fn channels(host: Host) -> Result<Vec<ChannelInfo>, Error> {
-    let every = host
-        .query_all(|after| ask::Channels { page: every(after) })
-        .await?;
-    crate::notifier::listed(&host, every).await
-}
-
 pub(crate) async fn stored(host: Host) -> Result<conversations::view::Stored, Error> {
     let names = host
         .query_all(|after| conversations::ask::Renamed { page: every(after) })
@@ -42,13 +34,13 @@ pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
     ::conversations::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
 }
 
-pub(crate) async fn accounts(host: Host) -> Result<Vec<identity::Account>, Error> {
-    host.query_all(|after| identity::ask::List {
-        page: identity::PageRequest {
-            after,
-            ..identity::PageRequest::every()
-        },
-    })
+pub(crate) async fn accounts(host: Host, held: Option<Accounts>) -> Result<Accounts, Error> {
+    let links = host.clone();
+    Accounts::read(
+        move |ask| host.query(ask),
+        move |ask| links.query(ask),
+        held,
+    )
     .await
 }
 
@@ -73,37 +65,6 @@ pub(crate) async fn link_names(
         }
     }
     Ok(named)
-}
-
-#[derive(Clone, Default, PartialEq)]
-pub(crate) struct Accounts {
-    pub(crate) accounts: Vec<identity::Account>,
-    pub(crate) linked: BTreeMap<::conversations::LinkId, String>,
-}
-
-impl Accounts {
-    pub(crate) fn links_known(&self) -> bool {
-        let names = Names::from_accounts(self.accounts.iter().cloned());
-        names
-            .links()
-            .iter()
-            .all(|link| self.linked.contains_key(link))
-    }
-}
-
-pub(crate) async fn named_accounts(
-    host: Host,
-    mut linked: BTreeMap<::conversations::LinkId, String>,
-) -> Result<Accounts, Error> {
-    let accounts = accounts(host.clone()).await?;
-    let links = Names::from_accounts(accounts.iter().cloned()).links();
-    linked.retain(|link, _| links.contains(link));
-    let unknown = links
-        .into_iter()
-        .filter(|link| !linked.contains_key(link))
-        .collect();
-    linked.extend(link_names(host, unknown).await?);
-    Ok(Accounts { accounts, linked })
 }
 
 /// The posts a linked room sent on: what became of each, the link it went over, new links' names.
@@ -176,18 +137,6 @@ pub(crate) async fn posted_in(host: Host, account: u64) -> Result<Vec<String>, E
     Ok(rooms_of(rooms))
 }
 
-pub(crate) async fn seated(
-    host: Host,
-    principal: Principal,
-    channel_ids: Vec<String>,
-) -> Result<Vec<String>, Error> {
-    host.query(ask::Seated {
-        principal,
-        channel_ids,
-    })
-    .await
-}
-
 pub(crate) async fn member_counts(host: Host, channel_ids: Vec<String>) -> Result<Vec<u64>, Error> {
     host.query(ask::MemberCounts { channel_ids }).await
 }
@@ -240,27 +189,4 @@ fn rooms_of(resources: Vec<conversations::Resource>) -> Vec<String> {
     (resources.iter())
         .filter_map(|room| chat::room_of(&room.key()))
         .collect()
-}
-
-pub(crate) fn account_put(
-    rows: &mut Vec<identity::Account>,
-    number: u64,
-    read: Option<identity::Account>,
-) -> bool {
-    match (rows.binary_search_by_key(&number, |row| row.number), read) {
-        (Ok(at), Some(read)) if rows[at] == read => false,
-        (Ok(at), Some(read)) => {
-            rows[at] = read;
-            true
-        }
-        (Ok(at), None) => {
-            rows.remove(at);
-            true
-        }
-        (Err(at), Some(read)) => {
-            rows.insert(at, read);
-            true
-        }
-        (Err(_), None) => false,
-    }
 }

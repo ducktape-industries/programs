@@ -1,56 +1,49 @@
-//! A block of chat or of conversations, or a reopened link that moved everything (`Whole`):
-//! each read asks it whether it wrote what the read reads, as its own program declares it.
+//! A block of chat or of conversations, or `None` when any may have been missed: each read asks it
+//! whether it wrote what the read reads, as its own program declares it.
+use program::Program;
 use view::methods::Change;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Heard<'a> {
-    Whole,
-    Chat(&'a Change),
-    Talk(&'a Change),
+    Chat(Option<&'a Change>),
+    Talk(Option<&'a Change>),
 }
 
 impl<'a> Heard<'a> {
-    pub(crate) fn chat(change: Option<&'a Change>) -> Self {
-        change.map_or(Heard::Whole, Heard::Chat)
+    pub(crate) fn chat_missed(self) -> bool {
+        matches!(self, Heard::Chat(None))
     }
 
-    pub(crate) fn talk(change: Option<&'a Change>) -> Self {
-        change.map_or(Heard::Whole, Heard::Talk)
-    }
-
-    pub(crate) fn whole(self) -> bool {
-        matches!(self, Heard::Whole)
+    pub(crate) fn talk_missed(self) -> bool {
+        matches!(self, Heard::Talk(None))
     }
 
     pub(crate) fn chat_keys(self) -> &'a [Vec<u8>] {
         match self {
-            Heard::Chat(change) => &change.keys,
-            Heard::Whole | Heard::Talk(_) => &[],
+            Heard::Chat(Some(change)) => &change.keys,
+            Heard::Chat(None) | Heard::Talk(_) => &[],
         }
     }
 
     pub(crate) fn talk_keys(self) -> &'a [Vec<u8>] {
         match self {
-            Heard::Talk(change) => &change.keys,
-            Heard::Whole | Heard::Chat(_) => &[],
+            Heard::Talk(Some(change)) => &change.keys,
+            Heard::Talk(None) | Heard::Chat(_) => &[],
         }
     }
 }
 
 impl Heard<'_> {
     pub(crate) fn touches(self, read: &dyn program::Reads) -> bool {
-        match self {
-            Heard::Whole => true,
-            Heard::Chat(change) => change.touches::<::chat::Chat, _>(read),
-            Heard::Talk(change) => change.touches::<::conversations::Conversations, _>(read),
-        }
-    }
-
-    pub(crate) fn seats_moved(self, reader: ::chat::Principal) -> bool {
-        let seats = ::chat::ask::Seated {
-            principal: reader,
-            channel_ids: Vec::new(),
+        let reads = |program: &str| {
+            let under = read.read_under(program);
+            under.is_none_or(|under| !under.is_empty())
         };
-        self.touches(&seats)
+        match self {
+            Heard::Chat(Some(change)) => change.touches::<::chat::Chat, _>(read),
+            Heard::Talk(Some(change)) => change.touches::<::conversations::Conversations, _>(read),
+            Heard::Chat(None) => reads(::chat::Chat::NAME),
+            Heard::Talk(None) => reads(::conversations::Conversations::NAME),
+        }
     }
 }

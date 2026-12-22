@@ -2,7 +2,7 @@
 use crate::host::Error;
 use crate::methods::Method;
 use crate::{Context, IntoElement, Task, Window};
-use futures::StreamExt;
+use futures::{Stream, StreamExt};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -119,6 +119,19 @@ impl<T> Loadable<T> {
     pub fn take(&mut self) -> Self {
         std::mem::replace(self, Self::Idle)
     }
+    /// Lands a read of what is already shown: a refused one leaves it and is handed back.
+    pub fn keep(&mut self, result: Result<T, Error>) -> Option<Error> {
+        match (self.take(), result) {
+            (Self::Ready(shown) | Self::Reloading(shown, _), Err(refusal)) => {
+                *self = Self::Ready(shown);
+                Some(refusal)
+            }
+            (_, result) => {
+                *self = Self::from(result);
+                None
+            }
+        }
+    }
 }
 
 impl<T: PartialEq> Loadable<T> {
@@ -230,25 +243,19 @@ impl<T> Reread<T> {
 
 impl<T: PartialEq> Reread<T> {
     fn landed(&mut self, result: Result<T, Error>) -> bool {
-        match (self.shown.take(), result) {
-            (Loadable::Reloading(shown, _), Ok(value)) => {
-                let moved = shown != value || self.refused.is_some();
-                self.shown = Loadable::Ready(value);
-                self.refused = None;
-                moved
+        let before = self.refused.take();
+        match result {
+            Err(refusal) if self.shown.ready().is_some() => {
+                self.refused = self.shown.keep(Err(refusal));
+                self.refused != before
             }
-            (Loadable::Reloading(shown, _), Err(refusal)) => {
-                let moved = self.refused.as_ref() != Some(&refusal);
-                self.shown = Loadable::Ready(shown);
-                self.refused = Some(refusal);
-                moved
-            }
-            (_, result) => {
-                self.shown = Loadable::from(result);
-                self.refused = None;
-                true
-            }
+            result => self.shown.arrived(result) || before.is_some(),
         }
+    }
+    pub(crate) fn pushed(&mut self, result: Result<T, Error>) -> bool {
+        self.again = false;
+        self.out = None;
+        self.landed(result)
     }
 }
 
@@ -460,13 +467,22 @@ impl<V: 'static> Context<'_, V> {
     pub fn follow_then<D: Method>(
         &mut self,
         request: D::Request,
-        mut each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
+        each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
         ended: impl FnOnce(&mut V, Option<Error>, &mut Context<V>) + 'static,
     ) -> Task<()> {
-        let mut stream = self.host().subscribe::<D>(request);
+        let items = self.host().subscribe::<D>(request);
+        self.follow_items(items, each, ended)
+    }
+
+    pub fn follow_items<T>(
+        &mut self,
+        mut items: impl Stream<Item = Result<T, Error>> + Unpin + 'static,
+        mut each: impl FnMut(&mut V, Result<T, Error>, &mut Context<V>) + 'static,
+        ended: impl FnOnce(&mut V, Option<Error>, &mut Context<V>) + 'static,
+    ) -> Task<()> {
         self.spawn(async move |this, cx| {
             let mut ended_on = None;
-            while let Some(item) = stream.next().await {
+            while let Some(item) = items.next().await {
                 ended_on = item.as_ref().err().cloned();
                 if this.update(cx, |view, cx| each(view, item, cx)).is_err() {
                     return;
@@ -776,6 +792,19 @@ mod follow_tests {
         cx.tick(vec![answer(id, 5)]);
         assert!(cx.has_text("5"), "{:?}", cx.texts());
         assert_eq!(cx.renders(), renders + 2, "and its answer once");
+    }
+
+    #[test]
+    fn a_kept_value_outlives_a_refused_read_and_an_empty_slot_shows_why() {
+        let refusal = || crate::host::Error::new("unreachable", "the node is away");
+        let mut held = Loadable::Ready(5);
+        assert_eq!(held.keep(Err(refusal())), Some(refusal()));
+        assert_eq!(held.ready(), Some(&5));
+        assert_eq!(held.keep(Ok(6)), None);
+        assert_eq!(held.ready(), Some(&6));
+        let mut empty = Loadable::<u64>::Idle;
+        assert_eq!(empty.keep(Err(refusal())), None);
+        assert_eq!(empty.failed(), Some(&refusal()));
     }
 
     #[test]

@@ -301,7 +301,7 @@ pub struct Explorer {
     /// a phone's Activity rows: the transactions behind the account page's
     /// newest frames, read by their place (`read_rows`)
     #[serde(skip)]
-    pub(crate) acted_rows: Loadable<Vec<TxRow>>,
+    pub(crate) acted_rows: Reread<Vec<TxRow>>,
     /// the account and the places of the frames `acted_rows` was read for
     #[serde(skip)]
     pub(crate) rows_of: Option<(u64, Vec<(u64, u32)>)>,

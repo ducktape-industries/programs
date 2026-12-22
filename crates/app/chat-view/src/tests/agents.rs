@@ -22,36 +22,31 @@ fn agent(number: u64, name: &str, calls: Option<&str>) -> chat::Profile {
 fn agents() -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
-                    channel("general", "General", 4),
-                    channel("dm-7-11", "dm", 0),
-                    channel("dm-7-12", "dm", 0),
-                    channel("dm-7-13", "dm", 0),
-                ])),
-                Asked::Talk(conversations::Query::Roots {
-                    at:
-                        conversations::Address {
-                            resource: conversations::Resource { id: channel_id, .. },
-                            ..
-                        },
-                    ..
-                }) if channel_id == "general" => {
-                    Answer::Talk(conversations::Reply::Roots(page(vec![
-                        row(1, 7, "hello"),
-                        row(2, 11, "on it"),
-                        row(3, 12, "done"),
-                        row(4, 13, "idle"),
-                        row(5, 14, "hi"),
-                    ])))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
+                channel("general", "General", 4),
+                channel("dm-7-11", "dm", 0),
+                channel("dm-7-12", "dm", 0),
+                channel("dm-7-13", "dm", 0),
+            ])),
+            Asked::Talk(conversations::Query::Roots {
+                at:
+                    conversations::Address {
+                        resource: conversations::Resource { id: channel_id, .. },
+                        ..
+                    },
+                ..
+            }) if channel_id == "general" => Answer::Talk(conversations::Reply::Roots(page(vec![
+                row(1, 7, "hello"),
+                row(2, 11, "on it"),
+                row(3, 12, "done"),
+                row(4, 13, "idle"),
+                row(5, 14, "hi"),
+            ]))),
+            query => chat_reply(query),
+        })
+    });
     cx.host().handle::<Ask<Identity>>(|query| {
         Ok(match query {
             identity::Query::List { .. } => accounts(

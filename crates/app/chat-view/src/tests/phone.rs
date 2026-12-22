@@ -23,15 +23,12 @@ fn in_general() -> (TestAppContext, Entity<Chat>) {
 }
 
 fn channels_answer(cx: &TestAppContext, reply: fn() -> Result<Vec<ChannelInfo>, String>) {
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| match query {
-            Asked::Chat(Query::Channels { .. }) => reply()
-                .map(|rooms| Answer::Rooms(page(rooms)))
-                .map_err(|why| view::host::Error::new("refused", &why)),
-            query => Ok(chat_reply(query)),
-        }),
-    );
+    answer_both(&cx.host(), move |query| match query {
+        Asked::Chat(Query::Rooms { .. }) => reply()
+            .map(|rooms| Answer::Rooms(page(rooms)))
+            .map_err(|why| view::host::Error::new("refused", &why)),
+        query => Ok(chat_reply(query)),
+    });
 }
 
 fn chat_sent(cx: &TestAppContext) -> Vec<Op> {
@@ -207,29 +204,26 @@ fn a_row_opens_its_room_and_back_returns_to_the_rooms() {
 #[test]
 fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
     let (mut cx, _) = phone();
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::MessagesAroundAt {
-                    at:
-                        conversations::Address {
-                            resource: conversations::Resource { id: channel_id, .. },
-                            ..
-                        },
-                    seq,
-                    ..
-                }) => {
-                    assert_eq!((channel_id.as_str(), seq), ("general", 1));
-                    Answer::Talk(conversations::Reply::Messages(vec![
-                        row(1, 7, "hello"),
-                        row(2, 8, "**hi** there"),
-                    ]))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::MessagesAroundAt {
+                at:
+                    conversations::Address {
+                        resource: conversations::Resource { id: channel_id, .. },
+                        ..
+                    },
+                seq,
+                ..
+            }) => {
+                assert_eq!((channel_id.as_str(), seq), ("general", 1));
+                Answer::Talk(conversations::Reply::Messages(vec![
+                    row(1, 7, "hello"),
+                    row(2, 8, "**hi** there"),
+                ]))
+            }
+            query => chat_reply(query),
+        })
+    });
     cx.simulate_click("Search");
     assert!(cx.find("chat-search-page").is_some());
     assert!(cx.has_text("All rooms"));
@@ -280,15 +274,12 @@ fn clear_empties_the_field_and_the_hits() {
 #[test]
 fn a_refused_search_says_why_and_retry_asks_again() {
     let (mut cx, _) = phone();
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| match query {
-            Asked::Talk(conversations::Query::TextSearch { .. }) => {
-                Err(view::host::Error::new("refused", "too many words"))
-            }
-            query => Ok(chat_reply(query)),
-        }),
-    );
+    answer_both(&cx.host(), |query| match query {
+        Asked::Talk(conversations::Query::TextSearch { .. }) => {
+            Err(view::host::Error::new("refused", "too many words"))
+        }
+        query => Ok(chat_reply(query)),
+    });
     cx.simulate_click("Search");
     cx.simulate_input("search", "hello");
     cx.simulate_submit("search");
@@ -548,7 +539,7 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
     let (mut cx, view) = in_general();
     cx.simulate_click("Channel details");
     cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().expect("a room is open").members = Loadable::Idle;
+        *chat.room.as_mut().expect("a room is open").members = Loadable::Idle;
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
@@ -567,7 +558,7 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
 fn the_owner_removes_a_member_from_their_sheet() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
+        *chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
             principal: Principal::Account(10),
             height: 1,
             time: 0,
@@ -591,7 +582,7 @@ fn the_owner_removes_a_member_from_their_sheet() {
 fn the_owner_removes_themselves_from_their_own_row() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
+        *chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
             principal: Principal::Account(7),
             height: 1,
             time: 0,

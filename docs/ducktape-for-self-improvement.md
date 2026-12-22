@@ -88,7 +88,7 @@ impl View for Counter {
         &[Capability::Host, Capability::Program, Capability::Op];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<Tally>>((), |view, change, cx| match change {
+        cx.follow_reads::<Tally>(&[&tally::ask::Total], |view, change, cx| match change {
             Ok(_) => view.reread(cx),
             Err(refusal) => cx.log_refused("the changes", &refusal),
         })
@@ -123,7 +123,7 @@ async fn total(host: Host) -> Result<u64, Error> {
 | Updated by | programs `Set` under the same id: state, account and id stay | packed into its program's code, or listed alone with `SetView` |
 | Wrong here | a clock, randomness, a network call (egress answers in a later block) | a fetch, a timer, a direct read of a node |
 
-**How they talk.** The view links the program's crate, a plain library, so it gets the program's types and nothing else. `Query<Tally>` and `Submit<Tally>` are typed by them. A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. `Changes<Tally>` tells the view each block that wrote tally's keys, and the view reads again (`Reread` makes sure a read in flight still lands).
+**How they talk.** The view links the program's crate, a plain library, so it gets the program's types and nothing else. `Query<Tally>` and `Submit<Tally>` are typed by them. A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. `follow_reads::<Tally>` tells the view each block that wrote a table its question reads, and the view reads again (`Reread` makes sure a read in flight still lands).
 
 **When to write which.**
 
@@ -331,7 +331,7 @@ A view is a wasm cdylib on `view`. It keeps serde state (the host saves it acros
 
 What the example uses, and where each is explained in the [view README](../crates/sdk/view/README.md):
 
-- `cx.follow::<Changes<Tally>>(..)`: a stream, one item per block that wrote tally ("What a view is made of").
+- `cx.follow_reads::<Tally>(&[&tally::ask::Total], ..)`: a stream, one item per block that wrote what `Total` reads ("Hearing a program's blocks").
 - `Reread<u64>` and `cx.reread(..)`: a read that lands even while blocks keep arriving, then reads once more.
 - `cx.host().ask::<Submit<Tally>>(op)` and `cx.land(..)`: a write and its answer. `design::failure` words a refusal the way every screen does.
 - `design::button`, `design::refused`, `design::quiet`, `design::space`, `Theme`: the design kit. Use it and every screen reads the same on a desktop and under a finger.
@@ -491,7 +491,7 @@ MockHost::default()    .exec(env)   .query(env)   .refused(|| ..)
 
 impl View for V { const NAME; const DESCRIPTION; const CAPABILITIES; fn attach(&mut self, &mut Window, &mut Context<Self>); }
 export_view!(V);
-cx.follow::<Changes<P>>((), |view, change, cx| ..).detach()
+cx.follow_reads::<P>(&[&p::ask::Variant { .. }], |view, change, cx| ..).detach()
 cx.reread(self, |view| &mut view.slot, |view, cx| work, Self::reread)
 cx.host().query(p::ask::Variant { .. }).await -> Result<Reply, Error>
 cx.host().ask::<Submit<P>>(op)   cx.land(work, |view, answer, cx| ..)

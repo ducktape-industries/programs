@@ -1394,6 +1394,45 @@ fn a_call_withdrawn_while_it_waits_in_the_queue_ends_withdrawn_and_no_node_takes
 }
 
 #[test]
+fn the_open_calls_of_one_delivery_say_the_node_each_is_named_to_or_that_it_waits() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    let open = |requester: &str, delivery: Delivery| {
+        let asked = Query::DeliveringCalls {
+            requester: requester.into(),
+            delivery,
+            page: PageRequest::every(),
+        };
+        let Reply::DeliveringCalls(page) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("DeliveringCalls answers DeliveringCalls");
+        };
+        page.items
+    };
+    request(&chain, HARNESS, None, streamed(), None);
+    ask(&chain, HARNESS, None);
+    let named = pending(&chain, NODE);
+    let mine = open(HARNESS, streamed());
+    assert_eq!(
+        mine.len(),
+        1,
+        "the call delivered whole is another: {mine:?}"
+    );
+    assert!(named.iter().any(|(id, _)| *id == mine[0].id), "{named:?}");
+    assert_eq!(mine[0].node.as_deref(), Some(&NODE[..]));
+    let other = Delivery::Events {
+        deliver: b"other".to_vec(),
+    };
+    assert!(open(HARNESS, other.clone()).is_empty());
+    assert!(open("another", streamed()).is_empty());
+
+    unmatched(&chain, "a");
+    request(&chain, HARNESS, None, other.clone(), None);
+    let waits = open(HARNESS, other);
+    assert_eq!(queued(&chain), [waits[0].id]);
+    assert_eq!(waits[0].node, None);
+}
+
+#[test]
 fn a_node_is_shown_the_calls_of_every_provider_it_holds_an_account_of() {
     let chain = chain();
     for held in 0..MAX_PAGE {
@@ -1673,6 +1712,7 @@ fn query_and_reply_variants_only_append() {
         "AvailabilityFor",
         "Ways",
         "SignIn",
+        "DeliveringCalls",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

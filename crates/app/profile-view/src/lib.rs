@@ -68,40 +68,50 @@ impl View for Editor {
             Err(error) => editor.failed(error, cx),
         })
         .detach();
-        cx.follow::<Changes<Profile>>((), |editor, change, cx| match change {
-            Ok(change) => {
-                if change
-                    .as_ref()
-                    .is_none_or(|change| change.touches::<Profile, _>(&profile::Query::Owners))
-                {
-                    editor.permissions(cx);
+        let logo = profile::ask::Entries { names: Vec::new() };
+        cx.follow_reads::<Profile>(&[&logo, &profile::ask::Owners], |editor, change, cx| {
+            match change {
+                Ok(change) => {
+                    if change
+                        .as_ref()
+                        .is_none_or(|change| change.touches::<Profile, _>(&profile::Query::Owners))
+                    {
+                        editor.permissions(cx);
+                    }
+                    editor.read(cx);
                 }
-                editor.read(cx);
+                Err(error) => editor.failed(error, cx),
             }
-            Err(error) => editor.failed(error, cx),
         })
         .detach();
-        cx.follow::<Changes<ownership::Ownership>>((), |editor, change, cx| match change {
-            Ok(change) => {
-                let changed = match editor.access.ready() {
-                    Some(Access::Membership { group, account, .. }) => {
-                        let membership = ownership::Query::InGroup {
-                            group: *group,
-                            account: *account,
-                        };
-                        change.as_ref().is_none_or(|change| {
-                            change.touches::<ownership::Ownership, _>(&membership)
-                        })
+        let membership = ownership::ask::InGroup {
+            group: Default::default(),
+            account: 0,
+        };
+        cx.follow_reads::<ownership::Ownership>(
+            &[&membership],
+            |editor, change, cx| match change {
+                Ok(change) => {
+                    let changed = match editor.access.ready() {
+                        Some(Access::Membership { group, account, .. }) => {
+                            let membership = ownership::Query::InGroup {
+                                group: *group,
+                                account: *account,
+                            };
+                            change.as_ref().is_none_or(|change| {
+                                change.touches::<ownership::Ownership, _>(&membership)
+                            })
+                        }
+                        None => true,
+                        _ => false,
+                    };
+                    if changed {
+                        editor.permissions(cx);
                     }
-                    None => true,
-                    _ => false,
-                };
-                if changed {
-                    editor.permissions(cx);
                 }
-            }
-            Err(error) => editor.failed(error, cx),
-        })
+                Err(error) => editor.failed(error, cx),
+            },
+        )
         .detach();
     }
 }
@@ -110,8 +120,12 @@ export_view!(Editor);
 
 impl Editor {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
-        let same = self.session == session;
-        if same {
+        let same_reader = (
+            &self.session.chain_id,
+            &self.session.signer,
+            self.session.account,
+        ) == (&session.chain_id, &session.signer, session.account);
+        if same_reader {
             return;
         }
         *self = Self {

@@ -205,6 +205,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: Vec::new(),
             };
         }
+        Op::NoteOpened { .. } => {
+            return Description {
+                title: "Note which rooms are not archived".into(),
+                fields: Vec::new(),
+            };
+        }
         Op::Fetched { request, .. } => {
             return Description {
                 title: "Hear what became of a chunk fetched for a write from afar".into(),

@@ -148,9 +148,6 @@ impl Forge {
     }
 
     pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        if self.hidden {
-            return;
-        }
         if let Some(repo) = self.repo_item() {
             let effective = ownership::Query::Effective {
                 program: repo.program,

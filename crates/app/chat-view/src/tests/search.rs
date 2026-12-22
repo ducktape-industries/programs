@@ -5,33 +5,28 @@ use super::*;
 
 // Three hits in two pages: the first answers a cursor, the page after it none.
 fn two_pages(cx: &TestAppContext) {
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::TextSearch {
-                    text, page: asked, ..
-                }) => {
-                    assert_eq!(text, "hello");
-                    match asked.after {
-                        None => {
-                            Answer::Talk(conversations::Reply::TextHits(::chat::PageResponse {
-                                next: Some(b"two".to_vec()),
-                                ..page(vec![row(3, 7, "hello again"), row(2, 8, "hello there")])
-                            }))
-                        }
-                        Some(cursor) => {
-                            assert_eq!(cursor, b"two", "the cursor the first page answered");
-                            Answer::Talk(conversations::Reply::TextHits(page(vec![row(
-                                1, 7, "hello",
-                            )])))
-                        }
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::TextSearch {
+                text, page: asked, ..
+            }) => {
+                assert_eq!(text, "hello");
+                match asked.after {
+                    None => Answer::Talk(conversations::Reply::TextHits(::chat::PageResponse {
+                        next: Some(b"two".to_vec()),
+                        ..page(vec![row(3, 7, "hello again"), row(2, 8, "hello there")])
+                    })),
+                    Some(cursor) => {
+                        assert_eq!(cursor, b"two", "the cursor the first page answered");
+                        Answer::Talk(conversations::Reply::TextHits(page(vec![row(
+                            1, 7, "hello",
+                        )])))
                     }
                 }
-                query => chat_reply(query),
-            })
-        }),
-    );
+            }
+            query => chat_reply(query),
+        })
+    });
 }
 
 fn shown(cx: &TestAppContext) -> Vec<u64> {
@@ -69,24 +64,21 @@ fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
     cx.host().never::<Ask<::conversations::Conversations>>();
     cx.simulate_click("chat-search-more");
     cx.run_until_parked();
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::TextSearch { page: asked, .. })
-                    if asked.after.is_some() =>
-                {
-                    Answer::Talk(conversations::Reply::TextHits(page(vec![row(
-                        1, 7, "hello",
-                    )])))
-                }
-                Asked::Talk(conversations::Query::TextSearch { .. }) => {
-                    Answer::Talk(conversations::Reply::TextHits(page(vec![row(5, 7, "bye")])))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::TextSearch { page: asked, .. })
+                if asked.after.is_some() =>
+            {
+                Answer::Talk(conversations::Reply::TextHits(page(vec![row(
+                    1, 7, "hello",
+                )])))
+            }
+            Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                Answer::Talk(conversations::Reply::TextHits(page(vec![row(5, 7, "bye")])))
+            }
+            query => chat_reply(query),
+        })
+    });
     home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "bye");
     cx.simulate_submit("chat-sidebar-search");
@@ -103,20 +95,17 @@ fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
 }
 
 fn searched_again(cx: &mut TestAppContext, first: Vec<conversations::MsgRow>) {
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::TextSearch { .. }) => {
-                    Answer::Talk(conversations::Reply::TextHits(::chat::PageResponse {
-                        next: (!first.is_empty()).then(|| b"two".to_vec()),
-                        ..page(first.clone())
-                    }))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                Answer::Talk(conversations::Reply::TextHits(::chat::PageResponse {
+                    next: (!first.is_empty()).then(|| b"two".to_vec()),
+                    ..page(first.clone())
+                }))
+            }
+            query => chat_reply(query),
+        })
+    });
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -211,17 +200,14 @@ fn hits_at_one_seq_in_different_places_are_each_a_row_that_opens_its_place() {
         },
         row(2, 7, "hello"),
     ];
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::TextSearch { .. }) => {
-                    Answer::Talk(conversations::Reply::TextHits(page(hits.clone())))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                Answer::Talk(conversations::Reply::TextHits(page(hits.clone())))
+            }
+            query => chat_reply(query),
+        })
+    });
     home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");

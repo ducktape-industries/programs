@@ -96,7 +96,11 @@ impl Notifier for ForgeNotices {
             Err(refused) => log_refused(cx, "the item asks", &refused),
         })
         .detach();
-        cx.follow::<Changes<forge::Forge>>((), |notices, change, cx| match change {
+        let requests = forge::ask::ReviewRequests {
+            principal: Principal::Account(0),
+            page: PageRequest::every(),
+        };
+        cx.follow_reads::<forge::Forge>(&[&requests], |notices, change, cx| match change {
             Ok(change) => {
                 let change = change.as_ref();
                 notices.each_reader(cx, |reader, cx| {
@@ -191,15 +195,7 @@ impl Reader {
     }
 
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
-        let reader = (&next.signer, &next.chain_id, next.account, next.connected);
-        let was = (
-            &self.session.signer,
-            &self.session.chain_id,
-            self.session.account,
-            self.session.connected,
-        );
-        if reader == was {
-            self.session = next;
+        if !next.begins_after(&self.session) {
             return;
         }
         *self = Self {

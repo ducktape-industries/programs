@@ -1,4 +1,5 @@
 mod armed;
+mod blocks;
 mod busy;
 mod compact_at;
 mod context;
@@ -333,6 +334,8 @@ struct Net {
     armed: Vec<harness::WaitRow>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
+    // configuration files written again since the view opened, by path
+    rewritten: Vec<String>,
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
     // who starts any agent's conversations beside its manager
@@ -376,15 +379,15 @@ fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -
     }
 }
 
-// Thread `thread`'s turn, asking for its reply as events.
+// Thread `thread`'s turn, asking for its reply in batches of events.
 fn turn_request(id: u64, thread: u64, made: u64) -> model::Call {
     let head = model::Head {
         method: abi::role::halo::http::Method::Post,
         target: "/v1/messages".into(),
         headers: Vec::new(),
     };
-    let deliver = harness::streamed_as(thread);
-    requested(id, head, model::Delivery::Events { deliver }, made)
+    let deliver = harness::streamed_batch_as(thread);
+    requested(id, head, model::Delivery::Batches { deliver }, made)
 }
 
 impl Default for Net {
@@ -490,6 +493,7 @@ impl Default for Net {
             queued: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
+            rewritten: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
             starters: Vec::new(),
@@ -518,12 +522,21 @@ fn session_of(net: &Net, row: &ThreadRow) -> harness::Session {
     }
 }
 
+fn session_row(net: &Net, row: &ThreadRow) -> harness::SessionRow {
+    let error = net.failing.iter().find(|error| error.thread == row.id);
+    harness::SessionRow {
+        session: session_of(net, row),
+        bound: net.bound.contains(&row.id),
+        error: error.cloned(),
+    }
+}
+
 fn sessions_of(
     net: &Net,
     agent: u64,
     status: harness::SessionStatus,
     asked: &harness::PageRequest,
-) -> harness::PageResponse<harness::Session> {
+) -> harness::PageResponse<harness::SessionRow> {
     let mut rows: Vec<&ThreadRow> = net
         .threads
         .iter()
@@ -531,7 +544,8 @@ fn sessions_of(
         .collect();
     rows.sort_by_key(|row| u64::MAX - row.id);
     let start = asked.after.as_ref().map_or(0, |after| {
-        u64::from_be_bytes(after[..].try_into().expect("an 8-byte offset")) as usize
+        let last = u64::from_be_bytes(after[..].try_into().expect("the last row's number"));
+        rows.partition_point(|row| row.id >= last)
     });
     let limit = asked.limit.map_or(HARNESS_LISTED, |limit| limit as usize);
     let end = start.saturating_add(limit).min(rows.len());
@@ -539,9 +553,9 @@ fn sessions_of(
         height: 1,
         items: rows[start..end]
             .iter()
-            .map(|row| session_of(net, row))
+            .map(|row| session_row(net, row))
             .collect(),
-        next: (end < rows.len()).then(|| (end as u64).to_be_bytes().to_vec()),
+        next: (end < rows.len()).then(|| rows[end - 1].id.to_be_bytes().to_vec()),
     }
 }
 
@@ -608,6 +622,19 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     // each card's picture, as the node holds it: a PNG's first bytes
     cx.host()
         .handle::<view::methods::BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
+    harness_answers(&cx, &net);
+    others_answer(&cx, &net);
+    cx.open::<Agents>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(me),
+        chain_id: "garage#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    (cx, net)
+}
+
+fn harness_answers(cx: &TestAppContext, net: &Shared) {
     let shared = net.clone();
     cx.host().handle::<Query<harness::Harness>>(move |query| {
         let net = shared.borrow();
@@ -704,13 +731,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .find(|(id, _)| *id == thread)
                     .map(|(_, topic)| topic.clone()),
             ),
-            harness::Query::Bound { agent, .. } => harness::Reply::Threads(page(
-                net.threads
-                    .iter()
-                    .filter(|row| row.agent == agent && net.bound.contains(&row.id))
-                    .cloned()
-                    .collect(),
-            )),
             harness::Query::Usage {
                 agent, from, to, ..
             } => harness::Reply::Usage(harness::UsagePage {
@@ -823,16 +843,43 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                 rows.sort_by_key(|row| u64::MAX - row.thread);
                 harness::Reply::ConversationModels(page(rows))
             }
-            harness::Query::Sessions {
-                agent,
-                status,
-                page: asked,
-            } => harness::Reply::Sessions(sessions_of(
-                &net,
-                agent,
-                status.unwrap_or(harness::SessionStatus::Live),
-                &asked,
-            )),
+            harness::Query::SessionRows { of, page: asked } => {
+                harness::Reply::SessionRows(match of {
+                    harness::SessionsOf::Listed { agent, status } => {
+                        sessions_of(&net, agent, status, &asked)
+                    }
+                    harness::SessionsOf::Named { conversations } => {
+                        let rows = (conversations.iter())
+                            .filter_map(|id| net.threads.iter().find(|row| row.id == *id));
+                        page(rows.map(|row| session_row(&net, row)).collect())
+                    }
+                })
+            }
+            harness::Query::UsageSums { sums, .. } => {
+                let rows = sums.into_iter().map(|sum| {
+                    let facets = [
+                        harness::UsageFacets::Whole,
+                        harness::UsageFacets::Models,
+                        harness::UsageFacets::Tools,
+                        harness::UsageFacets::Egress,
+                        harness::UsageFacets::Reasons,
+                        harness::UsageFacets::Conversations,
+                    ];
+                    let of = facets.into_iter().find(|of| sum.facet.is_in(*of));
+                    let of = of.expect("a facet is of one kind");
+                    let rows = usage_stats(&net.usage, sum.agent, sum.from, sum.to, of, None);
+                    let row = rows.into_iter().find(|row| row.facet == sum.facet);
+                    row.unwrap_or(harness::UsageStatRow {
+                        start: sum.from / STATS_HOUR * STATS_HOUR,
+                        facet: sum.facet,
+                        stat: harness::UsageStat::default(),
+                    })
+                });
+                harness::Reply::UsageStats(harness::UsageStats {
+                    rows: page(rows.collect()),
+                    complete: true,
+                })
+            }
             harness::Query::Waits { agent, .. } => harness::Reply::Waits(page(
                 net.armed
                     .iter()
@@ -968,6 +1015,9 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
             other => panic!("unexpected harness query: {other:?}"),
         })
     });
+}
+
+fn others_answer(cx: &TestAppContext, net: &Shared) {
     let shared = net.clone();
     cx.host().handle::<Query<Identity>>(move |query| {
         let net = shared.borrow();
@@ -1088,6 +1138,27 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .collect(),
             )),
             model::Query::Queued { .. } => model::Reply::Queued(page(net.queued.clone())),
+            model::Query::DeliveringCalls {
+                requester,
+                delivery,
+                ..
+            } => {
+                let named = (net.pending.iter())
+                    .filter(|call| call.requester == requester && call.delivery == delivery)
+                    .map(|call| model::OpenCall {
+                        id: call.id,
+                        node: Some(call.node.clone()),
+                        since: call.assigned,
+                    });
+                let waiting = (net.queued.iter())
+                    .filter(|call| call.requester == requester && call.delivery == delivery)
+                    .map(|call| model::OpenCall {
+                        id: call.id,
+                        node: None,
+                        since: call.made,
+                    });
+                model::Reply::DeliveringCalls(page(named.chain(waiting).collect()))
+            }
             other => panic!("unexpected model query: {other:?}"),
         })
     });
@@ -1139,13 +1210,16 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     eof: true,
                 })
             }
-            files::Query::Stat { path, .. } => files::Reply::Stat {
+            files::Query::Stat { path, at } => files::Reply::Stat {
                 snapshot: Some(SNAPSHOT),
                 entry: net.setups.iter().any(|setup| setup.path == path).then(|| {
                     files::EntryInfo {
                         path: path.clone(),
                         node: files::Node::File {
-                            file: object_of(&path),
+                            file: match at.is_none() && net.rewritten.contains(&path) {
+                                true => chunk_of(&path),
+                                false => object_of(&path),
+                            },
                             size: 0,
                             exec: false,
                         },
@@ -1174,14 +1248,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         });
         Ok(held.or_else(|| Some(b"\x89PNG\r\n\x1a\nface".to_vec())))
     });
-    cx.open::<Agents>();
-    cx.host().stream::<HostSession>().send(Session {
-        account: Some(me),
-        chain_id: "garage#0a1b2c3d".into(),
-        ..Session::default()
-    });
-    cx.run_until_parked();
-    (cx, net)
 }
 
 #[test]
@@ -2366,7 +2432,7 @@ fn a_suspended_agent_resumes_and_a_revoked_one_takes_no_standing_action() {
     shared.borrow_mut().setups[0].standing = Standing::Revoked;
     cx.host().stream::<Changes<Identity>>().send(Some(Change {
         height: 9011,
-        keys: Vec::new(),
+        keys: vec![identity::tables::ACCOUNTS.key(&SCOUT)],
     }));
     cx.run_until_parked();
     assert!(cx.find("agent-rename").is_none(), "{:?}", cx.texts());
@@ -2860,7 +2926,10 @@ fn usage_stats(
         }
     }
     if step.is_none() {
-        rows.sort_by_key(|row| std::cmp::Reverse((row.stat.tokens(), row.stat.calls())));
+        rows.sort_by_key(|row| {
+            let most = std::cmp::Reverse((row.stat.tokens(), row.stat.calls()));
+            (most, row.facet.clone())
+        });
     }
     rows
 }

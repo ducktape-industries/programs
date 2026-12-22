@@ -73,7 +73,7 @@ impl Conversation {
         );
     }
 
-    pub(crate) fn read_post_facts(&mut self, cx: &mut Context<Self>) {
+    fn read_post_facts(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = self.post_facts_ask() else {
             return;
         };

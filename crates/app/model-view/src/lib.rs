@@ -144,10 +144,19 @@ impl View for Models {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        cx.follow::<Changes<model::Model>>((), |view, change, cx| match change {
-            Ok(_) => view.read_held(cx),
-            Err(refusal) => cx.log_refused("model's live heads", &refusal),
-        })
+        let status = model::ask::Status { page: page(None) };
+        let limits = model::ask::Limits { page: page(None) };
+        let order = model::ask::Order {
+            provider: String::new(),
+        };
+        let owners = model::ask::Owners;
+        cx.follow_reads::<model::Model>(
+            &[&status, &limits, &order, &owners],
+            |view, change, cx| match change {
+                Ok(_) => view.read_held(cx),
+                Err(refusal) => cx.log_refused("model's live heads", &refusal),
+            },
+        )
         .detach();
         self.read_accounts(cx);
     }

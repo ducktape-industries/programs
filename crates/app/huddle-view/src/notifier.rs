@@ -109,17 +109,22 @@ impl Notifier for HuddleNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        cx.follow::<Changes<huddle::Huddle>>((), |notices, change, cx| match change {
-            Ok(change) => {
-                for reader in notices.readers.values() {
-                    reader.update(cx, |reader, cx| {
-                        if reader.touched(change.as_ref()) {
-                            reader.ask(cx);
-                        }
-                    });
+        let ringing = huddle::ask::Ringing { account: 0 };
+        let doors = huddle::ask::Doors { account: 0 };
+        let let_in = huddle::ask::LetIn { account: 0 };
+        cx.follow_reads::<huddle::Huddle>(&[&ringing, &doors, &let_in], |notices, change, cx| {
+            match change {
+                Ok(change) => {
+                    for reader in notices.readers.values() {
+                        reader.update(cx, |reader, cx| {
+                            if reader.touched(change.as_ref()) {
+                                reader.ask(cx);
+                            }
+                        });
+                    }
                 }
+                Err(refusal) => log_refused(cx, "huddle's blocks", &refusal),
             }
-            Err(refusal) => log_refused(cx, "huddle's blocks", &refusal),
         })
         .detach();
         Self::default()
@@ -166,15 +171,7 @@ impl HuddleNotices {
 
 impl Reader {
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
-        let reader = (&next.signer, &next.chain_id, next.account, next.connected);
-        let was = (
-            &self.session.signer,
-            &self.session.chain_id,
-            self.session.account,
-            self.session.connected,
-        );
-        if reader == was {
-            self.session = next;
+        if !next.begins_after(&self.session) {
             return;
         }
         *self = Self {

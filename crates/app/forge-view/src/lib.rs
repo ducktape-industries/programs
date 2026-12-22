@@ -49,7 +49,6 @@ mod ui;
 
 use view::prelude::*;
 
-use identity::Identity;
 pub(crate) use select::Stage;
 pub use state::Forge;
 
@@ -112,40 +111,9 @@ impl View for Forge {
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
-        cx.follow::<Changes<forge::Forge>>((), |forge, change, cx| match change {
-            Ok(change) => forge.reconcile(change.as_ref(), cx),
-            Err(refusal) => cx.log_refused("forge's live heads", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<::conversations::Conversations>>(
-            (),
-            |forge, change, cx| match change {
-                Ok(change) => forge.chat_changed(change.as_ref(), cx),
-                Err(refusal) => cx.log_refused("chat's live heads", &refusal),
-            },
-        )
-        .detach();
-        cx.follow::<Changes<Identity>>((), |forge, change, cx| match change {
-            Ok(_) => forge.reread_names(cx),
-            Err(refusal) => cx.log_refused("identity's live heads", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<ownership::Ownership>>((), |forge, change, cx| match change {
-            Ok(change) => forge.ownership_moved(change, cx),
-            Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
-        })
-        .detach();
-        cx.follow::<HostVisible>((), |forge, shown, cx| match shown {
-            Ok(true) => {
-                forge.hidden = false;
-                forge.refresh(cx)
-            }
-            Ok(false) => forge.hidden = true,
-            Err(refusal) => cx.log_refused("visibility", &refusal),
-        })
-        .detach();
+        self.follow_blocks(cx);
         if self.names.is_idle() {
-            cx.load(self, queries::roster(cx.host()), |forge| &mut forge.names);
+            self.read_names(cx);
         }
         self.read_avatars(cx);
         self.sync(cx);

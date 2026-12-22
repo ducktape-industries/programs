@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use view::methods::{
-    AnswerItemsOf, AnswerList, AnswerTitles, HostSession, ItemsOfAnswer, ListAsks, ListRow,
+    AnswerItemsOf, AnswerList, AnswerTitles, Change, HostSession, ItemsOfAnswer, ListAsks, ListRow,
     TitleAsks, WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
@@ -79,18 +79,31 @@ impl Notifier for QuickchatLists {
                 .log(format!("Quickchat: the item asks refused: {refused}")),
         })
         .detach();
-        cx.follow::<Changes<quickchat::Quickchat>>((), |lists, change, cx| match change {
-            Ok(_) => lists.read(cx),
-            Err(refused) => cx
-                .host()
-                .log(format!("Quickchat: quickchat's changes refused: {refused}")),
-        })
+        cx.follow_reads::<quickchat::Quickchat>(
+            &[&crate::mine()],
+            |lists, change, cx| match change {
+                Ok(Some(change)) if !lists.moved(&change) => {}
+                Ok(_) => lists.read(cx),
+                Err(refused) => cx
+                    .host()
+                    .log(format!("Quickchat: quickchat's changes refused: {refused}")),
+            },
+        )
         .detach();
         Self::default()
     }
 }
 
 impl QuickchatLists {
+    fn moved(&self, change: &Change) -> bool {
+        let account = self.account.flatten();
+        let written = quickchat::view::written(&change.keys, account);
+        let listed = self.rows.iter().flatten().flatten().map(|row| &row.item);
+        let titled = self.title_asks.items();
+        let mut held = listed.chain(&titled).filter_map(|item| item.parse().ok());
+        !written.listed.is_empty() | held.any(|quickchat: u64| written.rows.contains(&quickchat))
+    }
+
     fn read(&mut self, cx: &mut Context<Self>) {
         if self.reading.is_some() {
             self.again = true;
@@ -116,8 +129,9 @@ impl QuickchatLists {
     fn landed(&mut self, read: Result<Read, Error>, cx: &mut Context<Self>) {
         self.reading = None;
         let (rows, titles) = read.unwrap_or_default();
-        if let Some(rows) = rows {
-            self.rows = Some(rows);
+        let refused_over_held = matches!((&rows, &self.rows), (Some(Err(_)), Some(Ok(_))));
+        if !refused_over_held {
+            self.rows = rows.or(self.rows.take());
         }
         if let Some(Ok(titles)) = titles {
             for (quickchat, title) in titles {

@@ -5,13 +5,15 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Item, Kind, Map, Owned};
+use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{ChannelRow, MemberRow, Peer, Principal};
 
 type ChannelId = String;
 
 pub const CHANNELS: Map<ChannelId, Owned<ChannelRow>> = Map::new("channel/");
+pub const OPENED: Set<ChannelId> = Set::new("open/");
+pub const OPENED_NOTED: Item<JoinWalk> = Item::new("open-noted");
 pub const CHANNEL_META: Map<ChannelId, BTreeMap<String, String>> = Map::new("channel-meta/");
 pub const MEMBERS: Map<(ChannelId, Principal), MemberRow> = Map::new("member/");
 pub const SEAT_COUNTS: Map<ChannelId, u64> = Map::new("seat-count/");
@@ -40,6 +42,8 @@ pub const DELIVERED_OVER: Map<(ChannelId, String), crate::LinkId> = Map::new("de
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
+    OPENED.table(),
+    OPENED_NOTED.table(),
     CHANNEL_META.table(),
     MEMBERS.table(),
     SEAT_COUNTS.table(),

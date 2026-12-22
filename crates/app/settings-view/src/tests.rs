@@ -1121,7 +1121,7 @@ fn an_identity_head_re_reads_the_account_in_place() {
     let head = || {
         Some(Change {
             height: 43,
-            keys: Vec::new(),
+            keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
         })
     };
     cx.host().never::<Query<Identity>>();
@@ -1313,7 +1313,7 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
     let heads = cx.host().stream::<Changes<Identity>>();
     heads.send(Some(Change {
         height: 43,
-        keys: Vec::new(),
+        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
     }));
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
@@ -1427,7 +1427,7 @@ fn the_people_every_agent_answers_are_named_by_one_read() {
     let heads = cx.host().stream::<Changes<Identity>>();
     heads.send(Some(Change {
         height: 43,
-        keys: Vec::new(),
+        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
     }));
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();

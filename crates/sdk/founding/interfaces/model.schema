@@ -1957,6 +1957,29 @@
       }
     ],
     [
+      "OpenCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Opening",
       {
         "struct": {
@@ -2362,6 +2385,29 @@
       }
     ],
     [
+      "PageResponse<OpenCall>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<OpenCall>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Queued>",
       {
         "struct": {
@@ -2558,6 +2604,11 @@
               21,
               "SignIn",
               "Query__SignIn"
+            ],
+            [
+              22,
+              "DeliveringCalls",
+              "Query__DeliveringCalls"
             ]
           ]
         }
@@ -2682,6 +2733,29 @@
               [
                 "delivery",
                 "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DeliveringCalls",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3153,6 +3227,11 @@
               21,
               "SignIn",
               "Reply__SignIn"
+            ],
+            [
+              22,
+              "DeliveringCalls",
+              "Reply__DeliveringCalls"
             ]
           ]
         }
@@ -3237,6 +3316,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__DeliveringCalls",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<OpenCall>"
             ]
           }
         }
@@ -4210,6 +4301,19 @@
       {
         "sequence": {
           "elements": "Offered",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<OpenCall>",
+      {
+        "sequence": {
+          "elements": "OpenCall",
           "length_range": {
             "end": 4294967295,
             "start": 0

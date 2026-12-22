@@ -222,7 +222,15 @@ impl View for Sketches {
         })
         .detach();
         self.seed(cx);
-        cx.follow::<Changes<sketch::Sketch>>((), |v, event, cx| {
+        let board = sketch::ask::Board {
+            board: 0,
+            account: 0,
+        };
+        let mine = sketch::ask::Mine {
+            account: 0,
+            page: sketch::PageRequest::every(),
+        };
+        cx.follow_reads::<sketch::Sketch>(&[&board, &mine], |v, event, cx| {
             let Ok(change) = event else { return };
             let wrote = |board| {
                 let keys = change.as_ref().map(|c| &c.keys);

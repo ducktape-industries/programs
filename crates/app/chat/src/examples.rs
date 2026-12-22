@@ -383,3 +383,22 @@ pub(crate) fn fetched() -> Op {
         state: ::crosspond_contract::Carrying::Received,
     }
 }
+
+pub(crate) fn note_opened() -> Op {
+    Op::NoteOpened { limit: 200 }
+}
+
+pub(crate) fn rooms() -> Query {
+    Query::Rooms {
+        reader: Some(Principal::Account(15)),
+        page: PageRequest::every(),
+        heads: false,
+    }
+}
+
+pub(crate) fn rooms_of() -> Query {
+    Query::RoomsOf {
+        reader: Some(Principal::Account(15)),
+        ids: vec![room()],
+    }
+}

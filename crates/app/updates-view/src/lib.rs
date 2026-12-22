@@ -126,7 +126,14 @@ impl View for Updates {
             Err(refusal) => cx.log_refused("valset's changes", &refusal),
         })
         .detach();
-        cx.follow::<Changes<Release>>((), |view, change, cx| match change {
+        let follows = release::ask::Follows {
+            page: release::PageRequest::every(),
+        };
+        let latest = release::ask::Latest {
+            asker: None,
+            page: release::PageRequest::every(),
+        };
+        cx.follow_reads::<Release>(&[&follows, &latest], |view, change, cx| match change {
             Ok(_) => view.reread(cx),
             Err(refusal) => cx.log_refused("release's changes", &refusal),
         })

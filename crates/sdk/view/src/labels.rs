@@ -266,12 +266,14 @@ impl<Q: Question> Links<Q> {
         }
         source.reading = None;
         let answers = match read {
-            Ok(Read::Answered(answers)) => answers,
-            Ok(Read::Unasked) => unasked::<Q>(&program, &source.paths),
-            Ok(Read::Failed) | Err(_) => BTreeMap::new(),
+            Ok(Read::Answered(answers)) => Some(answers),
+            Ok(Read::Unasked) => Some(unasked::<Q>(&program, &source.paths)),
+            Ok(Read::Failed) | Err(_) => None,
         };
-        let answers_moved = source.answers != answers;
-        source.answers = answers;
+        let answers_moved = (answers.as_ref()).is_some_and(|answers| source.answers != *answers);
+        if let Some(answers) = answers {
+            source.answers = answers;
+        }
         let written_while_reading = source.refresh;
         if written_while_reading {
             self.read(program, cx, of);

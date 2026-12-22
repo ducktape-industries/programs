@@ -7,9 +7,17 @@ use view::prelude::*;
 
 use crate::Chat;
 use crate::choices::{Choice, choices};
-use crate::queries::{channels, named_accounts, narrowed, roster};
+use crate::queries::{accounts, narrowed};
 
 const KEPT_ROSTER: &str = "roster";
+
+/// The network and the reader this view has asked for since it opened: each is asked for whole
+/// once, and from then on what moved is the feeds' to say.
+#[derive(Default)]
+pub(crate) struct Begun {
+    network: Option<String>,
+    reader: Option<(String, Option<u64>)>,
+}
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,57 +53,67 @@ impl Chat {
         }
         cx.notify();
         let prev = std::mem::replace(&mut self.session, next);
-        let reader_changed = self.session.signer != prev.signer
-            || self.session.endpoint != prev.endpoint
-            || self.session.chain_id != prev.chain_id;
+        let network_changed = self.session.chain_id != prev.chain_id;
         let account_changed = self.session.account != prev.account;
-        if self.session.chain_id != prev.chain_id {
+        let reader_changed = self.session.signer != prev.signer || account_changed;
+        if network_changed {
+            self.begun.network = None;
+            self.roster = Reread::default();
+        }
+        if network_changed || reader_changed {
+            self.begun.reader = None;
+            self.reader_replaced();
             self.rooms_moved(cx);
         }
-        let reader_replaced = reader_changed || account_changed;
-        if reader_replaced {
-            self.frames.forget_stood();
-            let account = self.session.account;
-            if let Some(room) = &mut self.room {
-                room.reader = account;
-            }
-            self.listening.clear();
-            self.posted.clear();
-            self.seated = Loadable::Idle;
-            self.seated_asked.clear();
-            self.listening_asked = false;
+        self.begin_reads(cx);
+        self.settle(crate::settle::Moved::SESSION, cx);
+    }
+
+    fn reader_replaced(&mut self) {
+        self.frames.forget_stood();
+        let account = self.session.account;
+        if let Some(room) = &mut self.room {
+            room.reader = account;
         }
-        let disconnected = prev.connected && !self.session.connected;
-        let reset = reader_replaced || disconnected;
-        if reset {
-            self.rereading_channels = None;
-            self.reads.boundary = 0;
-            self.reads.entering = self.reads.visible;
-            self.reads.places = Default::default();
-            self.create = None;
+        self.listening.clear();
+        self.posted.clear();
+        self.listening_asked = false;
+        *self.choices = Loadable::Idle;
+        *self.managed_choices = Loadable::Idle;
+        self.channels = Loadable::Idle;
+        self.beside = Default::default();
+        self.reading_channels = None;
+        self.moved_channels = Default::default();
+        self.reads.boundary = 0;
+        self.reads.entering = self.reads.visible;
+        self.reads.places = Default::default();
+        self.create = None;
+    }
+
+    /// Asks for what this view has not asked for yet of the session's network and reader, once
+    /// connected.
+    pub(crate) fn begin_reads(&mut self, cx: &mut Context<Self>) {
+        if !self.session.connected {
+            return;
         }
-        let arrived = self.session.connected && (reader_replaced || !prev.connected);
-        if arrived {
-            self.read_device(cx);
-        }
-        if reader_changed {
-            self.roster = Reread::default();
+        let network = Some(self.session.chain_id.clone());
+        if self.begun.network != network {
+            self.begun.network = network;
             self.load_names(cx);
             self.load_stored(cx);
-            self.choices = Loadable::Idle;
-            self.managed_choices = Loadable::Idle;
+        }
+        let reader = Some((self.session.signer.clone(), self.session.account));
+        if self.begun.reader != reader {
+            self.begun.reader = reader;
+            self.read_device(cx);
+            self.load_kept(cx);
+            self.load_channels(cx);
+            self.read_room(cx);
             if self.details.is_some() {
                 self.load_choices(cx);
             }
+            self.load_member_counts(cx);
         }
-        if self.session.connected && (reader_changed || !prev.connected) {
-            self.load_kept(cx);
-        }
-        if arrived {
-            self.load_channels(cx);
-            self.refresh(cx);
-        }
-        self.settle(crate::settle::Moved::SESSION, cx);
     }
 
     pub(crate) fn visibility_changed(&mut self, visible: bool, cx: &mut Context<Self>) {
@@ -108,21 +126,14 @@ impl Chat {
         self.reads.visible = visible;
         self.reads.entering = visible;
         self.settle(crate::settle::Moved::PLACE, cx);
-        if visible && self.session.connected {
-            self.reread_channels(cx);
-        }
     }
 
     pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
-        if self.faces.pictures.is_none() {
-            self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
-        }
-        self.seed_names(cx);
         self.read_roster(cx);
         self.read_narrowed(cx);
     }
 
-    fn seed_names(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn seed_names(&mut self, cx: &mut Context<Self>) {
         if self.names.ready().is_some() {
             return;
         }
@@ -161,10 +172,10 @@ impl Chat {
                     let Some(roster) = chat.roster.ready_mut() else {
                         return chat.read_roster(cx);
                     };
-                    if !crate::queries::account_put(&mut roster.accounts, number, account) {
+                    if !roster.put(number, account) {
                         return;
                     }
-                    if roster.links_known() {
+                    if roster.unnamed().is_empty() {
                         chat.roster_landed(cx);
                     } else {
                         chat.read_roster(cx);
@@ -210,8 +221,8 @@ impl Chat {
             self,
             |chat| &mut chat.roster,
             |chat, cx| {
-                let linked = chat.roster.ready().map(|roster| roster.linked.clone());
-                named_accounts(cx.host(), linked.unwrap_or_default())
+                let held = chat.roster.ready().cloned();
+                accounts(cx.host(), held)
             },
             Self::read_roster,
             Self::roster_landed,
@@ -223,28 +234,19 @@ impl Chat {
     }
 
     fn roster_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(refusal) = self.roster.refused() {
+        if let Some(refusal) = self.roster.refused().or(self.roster.failed()) {
             cx.log_refused("the names", refusal);
         }
         let Some(roster) = self.roster.ready() else {
-            let names_shown = !self.names.is_idle();
-            if names_shown {
-                self.names = Loadable::Idle;
-                cx.notify();
-            }
             return;
         };
-        let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (roster.accounts.iter())
-            .filter_map(|account| Some((account.number, account.card.avatar?)))
-            .collect();
-        let names =
-            Names::from_accounts(roster.accounts.iter().cloned()).with_links(&roster.linked);
+        let (names, avatars) = (roster.names(), roster.avatars());
         if *self.faces.avatars != avatars {
             self.faces.avatars = std::rc::Rc::new(avatars);
             cx.notify();
         }
         if self.names.ready() != Some(&names) {
-            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.accounts));
+            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.rows().to_vec()));
             self.names = Loadable::Ready(names);
             cx.notify();
             self.settle(crate::settle::Moved::NAMES, cx);
@@ -259,7 +261,10 @@ impl Chat {
         let rows = match rows {
             Ok(rows) => rows,
             Err(refusal) => {
-                self.ownerships = Loadable::Failed(refusal);
+                cx.log_refused("whom each agent answers", &refusal);
+                if self.ownerships.ready().is_none() {
+                    self.ownerships = Loadable::Failed(refusal);
+                }
                 return cx.notify();
             }
         };
@@ -283,31 +288,25 @@ impl Chat {
     /// What the reader chose for each room's notices, read again.
     pub(crate) fn load_choices(&mut self, cx: &mut Context<Self>) {
         let Some(me) = self.my_account() else {
-            self.choices = Loadable::Idle;
-            self.managed_choices = Loadable::Idle;
+            *self.choices = Loadable::Idle;
+            *self.managed_choices = Loadable::Idle;
             return;
         };
-        cx.load(self, choices(cx.host(), me), |chat| &mut chat.choices);
-        let room = self.room_id();
-        let known = self.names.ready().map(|names| managed_by(names, me));
-        let managed = managed_choices(cx.host(), me, room, known);
-        cx.load(self, managed, |chat| &mut chat.managed_choices);
-    }
-
-    pub(crate) fn load_channels(&mut self, cx: &mut Context<Self>) {
-        // a link that came back: the sidebar says the rooms are loading
-        self.channels = Loadable::Idle;
-        cx.load_then(
+        cx.reread(
             self,
-            channels(cx.host()),
-            |chat| &mut chat.channels,
-            |chat, cx| {
-                chat.rooms_moved(cx);
-                chat.settle(crate::settle::Moved::CHANNELS, cx);
-            },
+            |chat| &mut chat.choices,
+            move |_, cx| choices(cx.host(), me),
+            Self::load_choices,
         );
-        self.listening_asked = false;
-        self.settle(crate::settle::Moved::SESSION, cx);
+        cx.reread(
+            self,
+            |chat| &mut chat.managed_choices,
+            move |chat, cx| {
+                let known = chat.names.ready().map(|names| managed_by(names, me));
+                managed_choices(cx.host(), me, chat.room_id(), known)
+            },
+            Self::load_choices,
+        );
     }
 
     pub(crate) fn load_listening(&mut self, cx: &mut Context<Self>) {
@@ -389,45 +388,6 @@ impl Chat {
             })
             .detach();
         }
-    }
-
-    pub(crate) fn load_seated(&mut self, again: bool, cx: &mut Context<Self>) {
-        let Some(me) = self.me() else {
-            return;
-        };
-        let Some(channels) = self.channels.ready() else {
-            self.seated_asked.clear();
-            return;
-        };
-        let asked: Vec<String> = (channels.iter())
-            .filter(|info| !chat::is_direct(&info.channel.id))
-            .map(|info| info.channel.id.clone())
-            .collect();
-        let settled = !again && asked == self.seated_asked;
-        if settled {
-            return;
-        }
-        self.seated_asked = asked.clone();
-        if asked.is_empty() {
-            self.seated = Loadable::Ready(Default::default());
-            return;
-        }
-        let read = crate::queries::seated(cx.host(), me, asked.clone());
-        let read = async move {
-            let held = read.await?;
-            Ok(crate::joining::Seats::answered(asked, held))
-        };
-        cx.load_then(
-            self,
-            read,
-            |chat| &mut chat.seated,
-            |chat, cx| {
-                if let Loadable::Failed(refusal) = &chat.seated {
-                    cx.log_refused("the rooms the reader is seated in", refusal);
-                }
-                chat.settle_filed(cx);
-            },
-        );
     }
 
     /// The network the session is on, by its label (`<label>#<salt>`).
@@ -517,7 +477,7 @@ async fn managed_choices(
     }
     let accounts = match known {
         Some(accounts) => accounts,
-        None => managed_by(&roster(host.clone()).await?, reader),
+        None => managed_by(&crate::queries::roster(host.clone()).await?, reader),
     };
     if accounts.is_empty() {
         return Ok(Vec::new());

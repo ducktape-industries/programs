@@ -200,7 +200,7 @@ fn writes(cx: &TestAppContext) -> impl Fn(&mut TestAppContext) + use<> {
     move |cx: &mut TestAppContext| {
         writes.send(Some(view::methods::Change {
             height: 5_000,
-            keys: Vec::new(),
+            keys: vec![b"a/".to_vec(), b"u/".to_vec()],
         }));
         cx.run_until_parked();
     }

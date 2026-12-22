@@ -45,8 +45,6 @@ impl Pages {
         let Some(held) = self.working.ready() else {
             return;
         };
-        let turns_moved_unstood = !self.turns.stands()
-            && (held.iter()).any(|work| written.own.contains(&work.conversation));
         let held_at = held
             .iter()
             .filter(|work| written.own.contains(&work.conversation))
@@ -62,9 +60,6 @@ impl Pages {
         }
         for (at, conversations) in parts {
             self.working_of(at, conversations, cx);
-        }
-        if turns_moved_unstood {
-            working_view::read(self, |view| &mut view.turns, cx);
         }
     }
 

@@ -8,9 +8,10 @@ use notifications_contract::Source;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
+use crate::usage::{RECORDS, stats};
 use crate::{
     Body, Booking, CallRow, Extension, FinalError, Frame, Gateway, Partial, Place, ProviderModel,
-    Sealed, SealedAnswer, Tally, ThreadRow, WaitRow, Window,
+    Sealed, SealedAnswer, Tally, ThreadRow, UsageFacet, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -312,17 +313,46 @@ pub(crate) fn newest_first(id: u64) -> u64 {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Written {
     Thread(u64),
-    Frame { thread: u64, seq: u64 },
-    Call { thread: u64, call: String },
+    Frame {
+        thread: u64,
+        seq: u64,
+    },
+    Call {
+        thread: u64,
+        call: String,
+    },
     Held(u64),
     Withheld(u64),
     Partial(u64),
     Topic(u64),
     Tally(u64),
+    /// the conversation an agent is current in, or that it keeps its own
     Agent(AccountNumber),
+    /// what an agent last heard, and the conversation a place goes to
+    Heard(AccountNumber),
+    /// an agent's conversations, all or open
+    Listed(AccountNumber),
+    /// the conversations bound to an agent's places
+    Bound(AccountNumber),
+    /// the model a conversation keeps
+    Kept(u64),
+    /// one hour's sum of an agent's usage under one facet
+    Usage {
+        agent: AccountNumber,
+        facet: UsageFacet,
+        hour: u64,
+    },
+    /// one usage record, by the time it is kept at
+    Record {
+        agent: AccountNumber,
+        time: u64,
+    },
     Route,
     Armed(u64),
-    FinalError { agent: AccountNumber, thread: u64 },
+    FinalError {
+        agent: AccountNumber,
+        thread: u64,
+    },
 }
 
 impl Written {
@@ -335,10 +365,17 @@ impl Written {
             | Written::Topic(thread)
             | Written::Tally(thread)
             | Written::Armed(thread)
+            | Written::Kept(thread)
             | Written::Frame { thread, .. }
             | Written::Call { thread, .. }
             | Written::FinalError { thread, .. } => Some(*thread),
-            Written::Agent(_) | Written::Route => None,
+            Written::Agent(_)
+            | Written::Heard(_)
+            | Written::Listed(_)
+            | Written::Bound(_)
+            | Written::Usage { .. }
+            | Written::Record { .. }
+            | Written::Route => None,
         }
     }
 
@@ -354,6 +391,12 @@ impl Written {
             Written::Topic(thread) => TOPICS.key(thread),
             Written::Tally(thread) => TALLIES.key(thread),
             Written::Agent(agent) => CURRENT.key(agent),
+            Written::Heard(agent) => LAST.key(agent),
+            Written::Listed(agent) => OPEN_BY_AGENT.key(agent),
+            Written::Bound(agent) => BOUND.key(agent),
+            Written::Kept(thread) => MODEL_KEPT.key(thread),
+            Written::Usage { agent, facet, hour } => stats::hour_key(*agent, facet, *hour),
+            Written::Record { agent, time } => RECORDS.key(&(*agent, *time)),
             Written::Route => PROVIDER_WINDOWS.key(&()),
             Written::Armed(thread) => ARMED.key(thread),
             Written::FinalError { agent, thread } => FINAL_ERRORS.key(&(*agent, *thread)),
@@ -368,6 +411,8 @@ fn under<K: KeyCodec>(prefix: &[u8], key: &[u8]) -> Option<K> {
 
 // what a key of a table keyed by thread names
 type OfThread = fn(u64) -> Written;
+// what a key of a table keyed by agent names
+type OfAgent = fn(AccountNumber) -> Written;
 
 pub fn written(key: &[u8]) -> Option<Written> {
     if let Some((thread, seq)) = under::<(u64, u64)>(b"frame/", key) {
@@ -385,7 +430,13 @@ pub fn written(key: &[u8]) -> Option<Written> {
     if let Some((agent, thread)) = under::<(AccountNumber, u64)>(&FINAL_ERRORS.key(&()), key) {
         return Some(Written::FinalError { agent, thread });
     }
-    let threads: [(Vec<u8>, OfThread); 11] = [
+    if let Some((agent, facet, hour)) = stats::hour_of(key) {
+        return Some(Written::Usage { agent, facet, hour });
+    }
+    if let Some((agent, time)) = under::<(AccountNumber, u64)>(&RECORDS.key(&()), key) {
+        return Some(Written::Record { agent, time });
+    }
+    let threads: [(Vec<u8>, OfThread); 12] = [
         (THREADS.key(&()), Written::Thread),
         (crate::external::EXTERNAL.key(&()), Written::Thread),
         (HELD.key(&()), Written::Held),
@@ -397,24 +448,25 @@ pub fn written(key: &[u8]) -> Option<Written> {
         (TALLIES.key(&()), Written::Tally),
         (ARMED.key(&()), Written::Armed),
         (SEALED_ANSWERS.key(&()), Written::Thread),
+        (MODEL_KEPT.key(&()), Written::Kept),
     ];
     for (prefix, wrote) in threads {
         if let Some(thread) = under::<u64>(&prefix, key) {
             return Some(wrote(thread));
         }
     }
-    let agents = [
-        CURRENT.key(&()),
-        LAST.key(&()),
-        BY_AGENT.key(&()),
-        OPEN_BY_AGENT.key(&()),
-        PLACES.key(&()),
-        BOUND.key(&()),
-        crate::external::EXTERNAL_AGENTS.key(&()),
+    let agents: [(Vec<u8>, OfAgent); 7] = [
+        (CURRENT.key(&()), Written::Agent),
+        (crate::external::EXTERNAL_AGENTS.key(&()), Written::Agent),
+        (LAST.key(&()), Written::Heard),
+        (PLACES.key(&()), Written::Heard),
+        (BY_AGENT.key(&()), Written::Listed),
+        (OPEN_BY_AGENT.key(&()), Written::Listed),
+        (BOUND.key(&()), Written::Bound),
     ];
-    for prefix in agents {
+    for (prefix, wrote) in agents {
         if let Some(agent) = under::<AccountNumber>(&prefix, key) {
-            return Some(Written::Agent(agent));
+            return Some(wrote(agent));
         }
     }
     let routes = [

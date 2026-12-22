@@ -498,6 +498,27 @@ mod tests {
     }
 
     #[test]
+    fn shown_again_the_directory_reads_nothing_and_follows_what_it_followed() {
+        let (mut cx, _town) = joined(26);
+        let read = |cx: &TestAppContext| {
+            let host = cx.host();
+            (
+                host.requests::<Query<identity::Identity>>().len(),
+                host.requests::<Query<harness::Harness>>().len(),
+                host.requests::<Query<compute::Compute>>().len(),
+                host.requests::<view::methods::Changes<files::Files>>()
+                    .len(),
+            )
+        };
+        let shown = read(&cx);
+        for visible in [false, true] {
+            cx.host().stream::<HostVisible>().send(visible);
+            cx.run_until_parked();
+        }
+        assert_eq!(read(&cx), shown);
+    }
+
+    #[test]
     fn page_choice_opens_own_conversation_only_while_current() {
         let (mut cx, town) = joined(26);
         crate::tests::residents_at(&mut cx, &town, &[(17, 960, 700)]);

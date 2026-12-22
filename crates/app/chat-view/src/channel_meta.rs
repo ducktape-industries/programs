@@ -80,9 +80,8 @@ impl Chat {
                     text.draft_mut(details).reset("");
                 }
             }
-            match design::failure(&result) {
-                None => chat.refresh(cx),
-                Some(said) => chat.notice = said,
+            if let Some(said) = design::failure(&result) {
+                chat.notice = said;
             }
             cx.notify();
         })

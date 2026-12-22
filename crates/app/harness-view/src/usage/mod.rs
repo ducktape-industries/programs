@@ -1,10 +1,12 @@
 //! The agent's dashboard reads: its range, the usage stats of the range and the range before it,
 //! the calls behind what was pressed, and the controls both agent layouts share.
 mod display;
+mod moved;
 use crate::Agents;
 use chrono::NaiveDate;
 pub(crate) use display::{calls, metrics, tabs};
 use harness::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow};
+pub(crate) use moved::sums;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use view::prelude::*;
@@ -167,6 +169,15 @@ pub(crate) struct State {
     pub data: Reread<Dashboard>,
     #[serde(skip)]
     pub calls: Reread<Calls>,
+    #[serde(skip)]
+    pub moved: moved::Moved,
+    #[serde(skip)]
+    pub reading: Option<Task<()>>,
+    // the times of the records written since the calls were read, from the first to the last
+    #[serde(skip)]
+    pub recorded: Option<(u64, u64)>,
+    #[serde(skip)]
+    pub reading_calls: Option<Task<()>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -239,11 +250,15 @@ impl State {
     }
 
     pub fn shown(&self, table: Table) -> u64 {
-        self.shown
-            .iter()
-            .find(|(each, _)| *each == table)
-            .map_or(TABLE_ROWS, |(_, rows)| *rows)
+        rows_of(&self.shown, table)
     }
+}
+
+fn rows_of(shown: &[(Table, u64)], table: Table) -> u64 {
+    shown
+        .iter()
+        .find(|(each, _)| *each == table)
+        .map_or(TABLE_ROWS, |(_, rows)| *rows)
 }
 
 async fn stats(
@@ -289,15 +304,9 @@ async fn load(
 ) -> Result<Dashboard, Error> {
     let step = interval.step();
     let buckets = (interval.to - interval.from).div_ceil(step) + 1;
-    let limit = |table: Table| {
-        shown
-            .iter()
-            .find(|(each, _)| *each == table)
-            .map_or(TABLE_ROWS, |(_, rows)| *rows)
-    };
     let tables = futures::future::try_join_all(Table::ALL.map(|table| {
         let host = &host;
-        let rows = limit(table);
+        let rows = rows_of(&shown, table);
         async move {
             let (ranked, _) = stats(host, agent, interval, table.facets(), None, rows).await?;
             Ok::<_, Error>((table, ranked))
@@ -382,11 +391,14 @@ impl Agents {
             return;
         };
         let shown = self.usage.shown.clone();
-        cx.reread(
+        self.usage.reading = None;
+        self.usage.moved = moved::Moved::default();
+        cx.reread_then(
             self,
             |view| &mut view.usage.data,
-            move |_, cx| load(cx.host(), agent, interval, shown.clone()),
+            move |_, cx| load(cx.host(), agent, interval, shown),
             Self::read_usage,
+            Self::read_usage_moved,
         );
         if self.usage.tab == Tab::Calls {
             self.read_calls(cx);
@@ -402,11 +414,14 @@ impl Agents {
         };
         let filter = self.usage.filter.clone();
         let after = self.usage.walked.last().cloned().flatten();
-        cx.reread(
+        self.usage.reading_calls = None;
+        self.usage.recorded = None;
+        cx.reread_then(
             self,
             |view| &mut view.usage.calls,
-            move |_, cx| walk(cx.host(), agent, filter.clone(), interval, after.clone()),
+            move |_, cx| walk(cx.host(), agent, filter, interval, after),
             Self::read_calls,
+            Self::read_calls_moved,
         );
     }
 

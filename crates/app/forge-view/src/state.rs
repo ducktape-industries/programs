@@ -11,7 +11,7 @@ use view::prelude::*;
 use crate::drafts::DraftKey;
 use forge::{CommitInfo, LineComment, Query, Reply, ReviewDraft, Revision, Side, Verdict};
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Talk {
     pub(crate) repo: String,
     pub(crate) n: u64,
@@ -58,11 +58,11 @@ pub struct Forge {
     pub(crate) layout: Layout,
     pub(crate) editor: crate::editor::Editor,
     #[serde(skip)]
-    pub(crate) data: BTreeMap<Query, Loadable<Rc<Reply>>>,
+    pub(crate) data: BTreeMap<Query, Reread<Rc<Reply>>>,
     #[serde(skip)]
     pub(crate) logs: BTreeMap<Query, Paged<CommitInfo, Forge>>,
     #[serde(skip)]
-    pub(crate) names: Loadable<conversations::view::Names>,
+    pub(crate) names: Reread<conversations::view::Names>,
     // each account's picture by its card's blob (identity's), re-read on
     // identity's heads, and the pictures read so far
     #[serde(skip)]
@@ -70,24 +70,14 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
-    pub(crate) writers: BTreeMap<String, Loadable<Option<identity::Ownership>>>,
+    pub(crate) writers: BTreeMap<String, Reread<Option<identity::Ownership>>>,
     #[serde(skip)]
     // each change conversation's rows, by where it is read
-    pub(crate) messages: BTreeMap<Talk, Loadable<Conversation>>,
-    /// a refusal on screen, read again with the block: the read lives
-    /// here because the slot holds the refusal, and a newer block's read
-    /// stored in its place cancels it
-    #[serde(skip)]
-    pub(crate) rereading: BTreeMap<Query, Task<()>>,
-    #[serde(skip)]
-    pub(crate) rereading_messages: BTreeMap<Talk, Task<()>>,
+    pub(crate) messages: BTreeMap<Talk, Reread<Conversation>>,
     #[serde(skip)]
     pub(crate) pending: Vec<Pending>,
     #[serde(skip)]
     pub(crate) block: u64,
-    // out of sight (`host.visible` false): nothing is read until it shows again
-    #[serde(skip)]
-    pub(crate) hidden: bool,
     #[serde(skip)]
     pub(crate) diff_scroll: UniformListScrollHandle,
     #[serde(skip)]

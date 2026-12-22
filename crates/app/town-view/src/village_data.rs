@@ -1,8 +1,8 @@
 //! Render-independent town roster and compute objects, read only from public queries.
 //!
 //! `read` is finite and does not poll, create conversations, send prompts or infer presence.
-//! The caller owns refresh/coalescing on Changes<Harness>, Changes<Identity> and
-//! Changes<Compute>, and must discard a pending read when the host session/chain changes.
+//! The caller owns refresh/coalescing on the rows harness, identity and compute
+//! answer it from, and must discard a pending read when the host session/chain changes.
 //! Keep the previous snapshot visibly stale on error; an error is not an empty village.
 //!
 //! Harness supplies exact open conversations and bindings, not a grouping policy.

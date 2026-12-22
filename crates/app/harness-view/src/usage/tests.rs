@@ -65,3 +65,42 @@ fn figures_read_short() {
     assert_eq!(took(39_400), "39.4s");
     assert_eq!(took(29 * 60_000), "29m");
 }
+
+fn spent(tokens: u64, conversation: u64) -> UsageStatRow {
+    let mut stat = UsageStat::default();
+    stat.usage.input = tokens;
+    UsageStatRow {
+        start: 0,
+        facet: UsageFacet::Conversation { conversation },
+        stat,
+    }
+}
+
+fn shown(ranked: &Ranked) -> Vec<(u64, u64)> {
+    let rows = ranked.rows.iter().map(|row| match row.facet {
+        UsageFacet::Conversation { conversation } => (conversation, row.stat.tokens()),
+        _ => panic!("a conversation's row"),
+    });
+    rows.collect()
+}
+
+#[test]
+fn a_sum_that_moved_takes_its_rank_and_asks_for_the_table_when_a_row_not_shown_may() {
+    let mut ranked = Ranked {
+        rows: vec![spent(50, 1), spent(40, 2)],
+        more: false,
+    };
+    assert!(!ranked.rank(spent(45, 3), 3));
+    assert_eq!(shown(&ranked), [(1, 50), (3, 45), (2, 40)]);
+    assert!(!ranked.rank(spent(60, 4), 3));
+    assert_eq!(shown(&ranked), [(4, 60), (1, 50), (3, 45)]);
+    assert!(ranked.more, "the row that left is one more to show");
+    assert!(!ranked.rank(spent(44, 5), 3), "it ranks below those shown");
+    assert_eq!(shown(&ranked), [(4, 60), (1, 50), (3, 45)]);
+    assert!(!ranked.rank(spent(70, 3), 3));
+    assert_eq!(shown(&ranked), [(3, 70), (4, 60), (1, 50)]);
+    assert!(
+        ranked.rank(spent(0, 4), 3),
+        "a row that went leaves its place to one not shown"
+    );
+}

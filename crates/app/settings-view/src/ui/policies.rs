@@ -36,7 +36,7 @@ pub(crate) fn pane(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    match &view.holdings {
+    match &*view.holdings {
         Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => {
             listed(holdings, cx, ladder, theme).into_any_element()
         }

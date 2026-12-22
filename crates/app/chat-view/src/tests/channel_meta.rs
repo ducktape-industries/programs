@@ -10,17 +10,12 @@ fn details(touch: bool, owner: u64) -> (TestAppContext, Entity<Chat>, Rc<RefCell
     info.channel.owner = Principal::Account(owner);
     let held = Rc::new(RefCell::new(info));
     let read = held.clone();
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => {
-                    Answer::Rooms(page(vec![read.borrow().clone()]))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![read.borrow().clone()])),
+            query => chat_reply(query),
+        })
+    });
     let write = held.clone();
     cx.host().handle::<Submit<::chat::Chat>>(move |op| {
         match op {
@@ -66,6 +61,7 @@ fn separate_description_and_instructions_can_be_set_and_cleared_on_both_shells()
         cx.simulate_input("chat-details-description", " Project discussion ");
         cx.simulate_click("chat-details-set-description");
         cx.run_until_parked();
+        meta_written(&mut cx, "general");
         assert_eq!(
             held.borrow().meta.get("description").map(String::as_str),
             Some("Project discussion")
@@ -73,6 +69,7 @@ fn separate_description_and_instructions_can_be_set_and_cleared_on_both_shells()
         cx.simulate_input("chat-details-rules", "Be brief.\nReport evidence.");
         cx.simulate_click("chat-details-set-rules");
         cx.run_until_parked();
+        meta_written(&mut cx, "general");
         assert_eq!(
             held.borrow().meta.get("rules").map(String::as_str),
             Some("Be brief.\nReport evidence.")
@@ -80,10 +77,12 @@ fn separate_description_and_instructions_can_be_set_and_cleared_on_both_shells()
         assert!(cx.has_text("Project discussion"));
         cx.simulate_click("chat-details-clear-description");
         cx.run_until_parked();
+        meta_written(&mut cx, "general");
         assert!(!held.borrow().meta.contains_key("description"));
         assert!(held.borrow().meta.contains_key("rules"));
         cx.simulate_click("chat-details-clear-rules");
         cx.run_until_parked();
+        meta_written(&mut cx, "general");
         assert!(!held.borrow().meta.contains_key("rules"));
     }
 }
@@ -98,10 +97,12 @@ fn the_room_header_shows_the_descriptions_first_line_under_the_title() {
     );
     cx.simulate_click("chat-details-set-description");
     cx.run_until_parked();
+    meta_written(&mut cx, "general");
     assert!(cx.find("chat-room-description").is_some());
     assert!(cx.has_text("Project discussion"));
     cx.simulate_click("chat-details-clear-description");
     cx.run_until_parked();
+    meta_written(&mut cx, "general");
     assert!(cx.find("chat-room-description").is_none());
 }
 
@@ -194,6 +195,7 @@ fn pending_metadata_saves_cannot_be_duplicated_and_a_refused_clear_keeps_the_val
         });
         cx.host().answer_held::<Submit<::chat::Chat>>();
         cx.run_until_parked();
+        meta_written(&mut cx, "general");
         assert!(cx.has_text("Purpose"));
         cx.host().handle::<Submit<::chat::Chat>>(|_| {
             Err(view::host::Error::new("refused", "Not permitted"))

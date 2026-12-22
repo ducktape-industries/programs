@@ -16,15 +16,19 @@ impl Settings {
 
     pub(crate) fn refresh_policies(&mut self, cx: &mut Context<Self>) {
         let Some(owner) = self.owner() else {
-            self.holdings = Loadable::Idle;
+            *self.holdings = Loadable::Idle;
             return;
         };
-        let work = policy_view::holdings(cx.host(), owner);
-        cx.load(self, work, |view| &mut view.holdings);
+        cx.reread(
+            self,
+            |view| &mut view.holdings,
+            move |_, cx| policy_view::holdings(cx.host(), owner),
+            Self::refresh_policies,
+        );
     }
 
     pub(crate) fn policies_reseated(&mut self, cx: &mut Context<Self>) {
-        self.holdings = Loadable::Idle;
+        *self.holdings = Loadable::Idle;
         self.policy_sheet = None;
         if self.section == Section::Policies {
             self.refresh_policies(cx);

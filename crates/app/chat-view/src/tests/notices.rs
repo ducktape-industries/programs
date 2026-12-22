@@ -28,44 +28,34 @@ fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
         cx.host().requests::<HostShowing>().last().unwrap(),
         "general"
     );
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::Roots {
-                    at:
-                        conversations::Address {
-                            resource: conversations::Resource { id: channel_id, .. },
-                            ..
-                        },
-                    ..
-                }) => Answer::Talk(conversations::Reply::Roots(page(
-                    (1..=2)
-                        .map(|seq| MsgRow {
-                            root_key: ::chat::room(&channel_id).key(),
-                            ..row(seq, 8, "a message")
-                        })
-                        .collect(),
-                ))),
-                Asked::Chat(Query::Members { .. }) => {
-                    Answer::Chat(Reply::Members(page(Vec::new())))
-                }
-                query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
-                    chat_reply(query)
-                }
-                Asked::Chat(Query::Seated { channel_ids, .. }) => {
-                    Answer::Chat(Reply::Seated(channel_ids))
-                }
-                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                query => ambient(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::Roots {
+                at:
+                    conversations::Address {
+                        resource: conversations::Resource { id: channel_id, .. },
+                        ..
+                    },
+                ..
+            }) => Answer::Talk(conversations::Reply::Roots(page(
+                (1..=2)
+                    .map(|seq| MsgRow {
+                        root_key: ::chat::room(&channel_id).key(),
+                        ..row(seq, 8, "a message")
+                    })
+                    .collect(),
+            ))),
+            Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
+            query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => chat_reply(query),
+            Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+            query => ambient(query),
+        })
+    });
     cx.update(&view, |chat, _, cx| {
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         let rooms = vec![channel("general", "General", 3), channel("dm-7-8", "dm", 2)];
-        chat.channels_landed(crate::notifier::ListRead::Every(rooms), cx);
+        chat.channels_landed(crate::listed::Read::Every(rooms), cx);
     });
     cx.run_until_parked();
     assert!(cx.host().requests::<NotifyPost>().is_empty());
@@ -107,37 +97,27 @@ fn kept_cursors_are_carried_to_the_host_once_and_not_advanced_on_entry() {
             ]))
         }))
     });
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
-                    channel("general", "General", 3),
-                    channel("dm-7-8", "dm", 1),
-                ])),
-                Asked::Talk(conversations::Query::Roots { .. }) => Answer::Talk(
-                    conversations::Reply::Roots(page(vec![row(3, 8, "a message")])),
-                ),
-                Asked::Chat(Query::Members { .. }) => {
-                    Answer::Chat(Reply::Members(page(Vec::new())))
-                }
-                query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
-                    chat_reply(query)
-                }
-                Asked::Chat(Query::Seated { channel_ids, .. }) => {
-                    Answer::Chat(Reply::Seated(channel_ids))
-                }
-                Asked::Talk(conversations::Query::PostedIn { .. }) => {
-                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
-                }
-                Asked::Talk(conversations::Query::Listening { .. }) => {
-                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
-                }
-                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                query => ambient(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
+                channel("general", "General", 3),
+                channel("dm-7-8", "dm", 1),
+            ])),
+            Asked::Talk(conversations::Query::Roots { .. }) => Answer::Talk(
+                conversations::Reply::Roots(page(vec![row(3, 8, "a message")])),
+            ),
+            Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
+            query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => chat_reply(query),
+            Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+            }
+            Asked::Talk(conversations::Query::Listening { .. }) => {
+                Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+            }
+            Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+            query => ambient(query),
+        })
+    });
     let _view = cx.open::<Chat>();
     seat(&mut cx);
 
@@ -215,33 +195,25 @@ fn a_refused_store_read_does_not_overwrite_kept_positions() {
         "reads/0102" => Err(malformed("the store is unavailable".into())),
         _ => Ok(None),
     });
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => {
-                    Answer::Rooms(page(vec![channel("general", "General", 3)]))
-                }
-                Asked::Talk(conversations::Query::Roots { .. }) => {
-                    Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
-                }
-                Asked::Chat(Query::Members { .. }) => {
-                    Answer::Chat(Reply::Members(page(Vec::new())))
-                }
-                Asked::Chat(Query::Seated { channel_ids, .. }) => {
-                    Answer::Chat(Reply::Seated(channel_ids))
-                }
-                Asked::Talk(conversations::Query::PostedIn { .. }) => {
-                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
-                }
-                Asked::Talk(conversations::Query::Listening { .. }) => {
-                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
-                }
-                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                query => ambient(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => {
+                Answer::Rooms(page(vec![channel("general", "General", 3)]))
+            }
+            Asked::Talk(conversations::Query::Roots { .. }) => {
+                Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
+            }
+            Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
+            Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+            }
+            Asked::Talk(conversations::Query::Listening { .. }) => {
+                Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+            }
+            Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+            query => ambient(query),
+        })
+    });
     cx.open::<Chat>();
     seat(&mut cx);
     let asked = cx.host().requests::<StoreGet>();
@@ -271,33 +243,25 @@ fn carried_reads_read_away_the_old_notifiers_rows_once() {
         "reads/0102" => Ok(Some(kept.clone())),
         _ => Ok(None),
     });
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => {
-                    Answer::Rooms(page(vec![channel("general", "General", 3)]))
-                }
-                Asked::Talk(conversations::Query::Roots { .. }) => {
-                    Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
-                }
-                Asked::Chat(Query::Members { .. }) => {
-                    Answer::Chat(Reply::Members(page(Vec::new())))
-                }
-                Asked::Chat(Query::Seated { channel_ids, .. }) => {
-                    Answer::Chat(Reply::Seated(channel_ids))
-                }
-                Asked::Talk(conversations::Query::PostedIn { .. }) => {
-                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
-                }
-                Asked::Talk(conversations::Query::Listening { .. }) => {
-                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
-                }
-                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                query => ambient(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => {
+                Answer::Rooms(page(vec![channel("general", "General", 3)]))
+            }
+            Asked::Talk(conversations::Query::Roots { .. }) => {
+                Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
+            }
+            Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
+            Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+            }
+            Asked::Talk(conversations::Query::Listening { .. }) => {
+                Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+            }
+            Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+            query => ambient(query),
+        })
+    });
     cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();
@@ -308,20 +272,17 @@ fn carried_reads_read_away_the_old_notifiers_rows_once() {
 fn the_details_choose_a_rooms_notices() {
     use view::methods::Submit;
     let (mut cx, _view) = opened();
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::Notices { .. }) => {
-                    Answer::Talk(conversations::Reply::Notices(page(vec![(
-                        ::chat::room("general"),
-                        conversations::Notices::Mentions,
-                    )])))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::Notices { .. }) => {
+                Answer::Talk(conversations::Reply::Notices(page(vec![(
+                    ::chat::room("general"),
+                    conversations::Notices::Mentions,
+                )])))
+            }
+            query => chat_reply(query),
+        })
+    });
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     let group = cx.interactivity("chat-details-notices").role;
@@ -392,31 +353,28 @@ fn eddys_agents(cx: &TestAppContext) {
         agent(12, "retired", chat::Standing::Revoked),
     ];
     knowing(cx, roster.into_iter().map(account));
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Talk(conversations::Query::ChosenBy {
-                    resource: conversations::Resource { id: channel_id, .. },
-                    accounts,
-                }) => {
-                    assert_eq!(channel_id, "general");
-                    assert_eq!(accounts, [8, 11], "the agents that act, in one read");
-                    Answer::Talk(conversations::Reply::ChosenBy(
-                        accounts
-                            .into_iter()
-                            .map(|account| conversations::AccountChoice {
-                                account,
-                                listening: false,
-                                notices: (account == 8).then_some(conversations::Notices::Off),
-                            })
-                            .collect(),
-                    ))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::ChosenBy {
+                resource: conversations::Resource { id: channel_id, .. },
+                accounts,
+            }) => {
+                assert_eq!(channel_id, "general");
+                assert_eq!(accounts, [8, 11], "the agents that act, in one read");
+                Answer::Talk(conversations::Reply::ChosenBy(
+                    accounts
+                        .into_iter()
+                        .map(|account| conversations::AccountChoice {
+                            account,
+                            listening: false,
+                            notices: (account == 8).then_some(conversations::Notices::Off),
+                        })
+                        .collect(),
+                ))
+            }
+            query => chat_reply(query),
+        })
+    });
     cx.host().handle::<Ask<access::Access>>(|query| {
         Ok(match query {
             access::Query::List { .. } => access::Reply::List(None),
@@ -572,23 +530,20 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     cx.host().never::<StoreGet>();
     let places = cx.host().stream::<WatchReadPlaces>();
     places.unhold();
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => {
-                    Answer::Rooms(page(vec![channel("general", "General", 4)]))
-                }
-                Asked::Talk(conversations::Query::Roots { .. }) => {
-                    let mut root = row(3, 7, "a topic");
-                    root.reply_count = 1;
-                    root.last_reply_seq = Some(4);
-                    Answer::Talk(conversations::Reply::Roots(page(vec![root])))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => {
+                Answer::Rooms(page(vec![channel("general", "General", 4)]))
+            }
+            Asked::Talk(conversations::Query::Roots { .. }) => {
+                let mut root = row(3, 7, "a topic");
+                root.reply_count = 1;
+                root.last_reply_seq = Some(4);
+                Answer::Talk(conversations::Reply::Roots(page(vec![root])))
+            }
+            query => chat_reply(query),
+        })
+    });
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");

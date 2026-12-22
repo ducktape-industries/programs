@@ -92,7 +92,8 @@ impl Agents {
                 _ => false,
             });
         if conversations || config {
-            self.read_screen(cx);
+            self.parts.writers = true;
+            self.read_parts(cx);
         }
     }
 }

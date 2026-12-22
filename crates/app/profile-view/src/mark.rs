@@ -44,7 +44,8 @@ impl Notifier for Mark {
 
 impl Mark {
     fn follow(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<Changes<Profile>>((), |mark, change, cx| match change {
+        let logo = profile::ask::Entries { names: Vec::new() };
+        cx.follow_reads::<Profile>(&[&logo], |mark, change, cx| match change {
             Ok(_) => mark.read(cx),
             Err(error) => cx.host().log(format!("Profile changes: {error}")),
         })

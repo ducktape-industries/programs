@@ -9,10 +9,54 @@ use view::prelude::*;
 
 use crate::queries::{self, PAGE};
 use crate::state::{ChangeTab, Filter, Forge, Progress, RepoTab, Talk};
-use forge::{ChangeFilter, ChangeState, PageRequest, Query, Reply};
+use forge::{ChangeFilter, ChangeState, PageRequest, Principal, Query, Reply};
 use view::methods::HostBadge;
 
 impl Forge {
+    pub(crate) fn follow_blocks(&mut self, cx: &mut Context<Self>) {
+        let cards = forge::ask::RepoCards { page: PAGE };
+        let requests = forge::ask::ReviewRequests {
+            principal: Principal::Account(0),
+            page: PAGE,
+        };
+        let archived = forge::ask::Archived {
+            repo: String::new(),
+        };
+        cx.follow_reads::<forge::Forge>(&[&cards, &requests, &archived], |forge, change, cx| {
+            match change {
+                Ok(change) => forge.reconcile(change.as_ref(), cx),
+                Err(refusal) => cx.log_refused("forge's live heads", &refusal),
+            }
+        })
+        .detach();
+        let talk = conversations::ask::Roots {
+            at: queries::change_conversation(&Talk::default()),
+            viewer: Vec::new(),
+            page: PageRequest::every(),
+        };
+        cx.follow_reads::<::conversations::Conversations>(
+            &[&talk],
+            |forge, change, cx| match change {
+                Ok(change) => forge.chat_changed(change.as_ref(), cx),
+                Err(refusal) => cx.log_refused("chat's live heads", &refusal),
+            },
+        )
+        .detach();
+        let accounts = identity::ask::List {
+            page: PageRequest::every(),
+        };
+        cx.follow_reads::<identity::Identity>(&[&accounts], |forge, change, cx| match change {
+            Ok(_) => forge.reread_names(cx),
+            Err(refusal) => cx.log_refused("identity's live heads", &refusal),
+        })
+        .detach();
+        policy_view::item::follow(cx, |forge, change, cx| match change {
+            Ok(change) => forge.ownership_moved(change, cx),
+            Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
+        })
+        .detach();
+    }
+
     pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
         if next == self.session {
             return;
@@ -20,12 +64,11 @@ impl Forge {
         let reader_changed = next.signer != self.session.signer;
         self.session = next;
         if reader_changed {
-            self.names = Loadable::Idle;
-            cx.load(self, queries::roster(cx.host()), |forge| &mut forge.names);
+            *self.names = Loadable::Idle;
+            self.read_names(cx);
             self.data.clear();
             self.writers.clear();
             self.logs.clear();
-            self.rereading.clear();
         }
         cx.notify();
         self.sync(cx);
@@ -44,38 +87,50 @@ impl Forge {
             self.logs.insert(query, log);
             return;
         }
-        let landing = query.clone();
-        let asked = query.clone();
-        let fetch = queries::fetch(cx.host(), asked);
-        let task = cx.land(fetch, move |forge, result, cx| {
-            forge.data.insert(landing, Loadable::from(result));
-            cx.notify();
-            forge.sync(cx);
-        });
-        self.data.insert(query, Loadable::Loading(task));
+        self.ask(query, cx);
     }
 
-    pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.reread(|_| true, cx);
-        self.reread_conversations(None, cx);
-        self.reread_writers(cx);
+    // What is there stays until the fresh answer lands; a read still out is left to land, and
+    // asked once more after it. The read lives in its slot: a screen the reader leaves drops it.
+    fn ask(&mut self, query: Query, cx: &mut Context<Self>) {
+        let (at, again) = (query.clone(), query.clone());
+        cx.reread_then(
+            self,
+            move |forge| forge.data.entry(at.clone()).or_default(),
+            move |_, cx| queries::fetch(cx.host(), query),
+            move |forge, cx| {
+                if forge.data.contains_key(&again) {
+                    forge.ask(again, cx);
+                }
+            },
+            Self::sync,
+        );
+    }
+
+    fn ask_writers(&mut self, repo: String, cx: &mut Context<Self>) {
+        let (at, again) = (repo.clone(), repo.clone());
+        cx.reread(
+            self,
+            move |forge| forge.writers.entry(at.clone()).or_default(),
+            move |_, cx| queries::writers(cx.host(), repo),
+            move |forge, cx| forge.ask_writers(again, cx),
+        );
+    }
+
+    fn ask_conversation(&mut self, talk: Talk, cx: &mut Context<Self>) {
+        let (at, again) = (talk.clone(), talk.clone());
+        cx.reread(
+            self,
+            move |forge| forge.messages.entry(at.clone()).or_default(),
+            move |forge, cx| queries::conversation(cx.host(), talk, forge.viewer()),
+            move |forge, cx| forge.ask_conversation(again, cx),
+        );
     }
 
     pub(crate) fn reread_writers(&mut self, cx: &mut Context<Self>) {
-        if self.hidden {
-            return;
-        }
-        let again: Vec<String> = self
-            .writers
-            .iter()
-            .filter(|(_, slot)| !matches!(slot, Loadable::Idle | Loadable::Loading(_)))
-            .map(|(repo, _)| repo.clone())
-            .collect();
+        let again: Vec<String> = self.writers.keys().cloned().collect();
         for repo in again {
-            let list = queries::writers(cx.host(), repo.clone());
-            cx.load(self, list, move |forge| {
-                forge.writers.entry(repo.clone()).or_default()
-            });
+            self.ask_writers(repo, cx);
         }
     }
 
@@ -101,118 +156,61 @@ impl Forge {
         );
     }
 
-    pub(crate) fn chat_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        self.reread(
-            |query| {
-                change
-                    .is_none_or(|change| change.touches::<::conversations::Conversations, _>(query))
-            },
-            cx,
-        );
-        self.reread_conversations(change, cx);
-    }
-
-    // Asks again for the reads on screen that `touched` names, keeping what is there until the
-    // fresh answer lands; a read that lands what is there draws nothing. Each read lives in its
-    // slot, or beside the refusal it shows, so a screen the reader leaves drops its reads with it.
-    // A read still out is left to land: its landing runs `sync`, and the next block asks it again.
-    // A refusal stays on screen, saying why, until a block writes what it reads or the reader
-    // retries: a block that wrote elsewhere does not ask it again. Out of sight nothing is asked.
-    // A log reads the pages it holds again, not its whole history.
+    // Asks again for the reads on screen that `touched` names. A log reads the pages it holds
+    // again, not its whole history.
     fn reread(&mut self, touched: impl Fn(&Query) -> bool, cx: &mut Context<Self>) {
-        if self.hidden {
-            return;
-        }
         for (query, log) in &mut self.logs {
-            let out = log.is_loading();
-            if !out && touched(query) {
+            if touched(query) {
                 log.reread(cx);
             }
         }
-        let again: Vec<(Query, bool)> = self
-            .data
-            .iter()
-            .filter_map(|(query, slot)| match slot {
-                Loadable::Idle | Loadable::Loading(_) => None,
-                Loadable::Failed(_) => touched(query).then(|| (query.clone(), true)),
-                Loadable::Ready(_) | Loadable::Reloading(..) => {
-                    touched(query).then(|| (query.clone(), false))
-                }
-            })
+        let again: Vec<Query> = (self.data.keys())
+            .filter(|query| touched(query))
+            .cloned()
             .collect();
-        for (query, refused) in again {
-            let work = queries::fetch(cx.host(), query.clone());
-            let landing = query.clone();
-            if refused {
-                let task = cx.land(work, move |forge, result, cx| {
-                    if replaces_refusal(forge.data.get_mut(&landing), result) {
-                        cx.notify();
-                        forge.sync(cx);
-                    }
-                });
-                self.rereading.insert(query, task);
-            } else {
-                cx.load(self, work, move |forge| {
-                    forge.data.entry(landing.clone()).or_insert(Loadable::Idle)
-                });
-            }
+        for query in again {
+            self.ask(query, cx);
         }
         self.sync(cx);
     }
 
-    pub(crate) fn reread_conversations(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        if self.hidden {
-            return;
-        }
-        let (host, viewer) = (cx.host(), self.viewer());
-        let touched = |at: &conversations::Address| {
+    pub(crate) fn chat_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+        let viewer = self.viewer();
+        let touched = |at: conversations::Address| {
             change.is_none_or(|change| {
                 change.touches::<::conversations::Conversations, _>(&conversations::ask::Roots {
-                    at: at.clone(),
+                    at,
                     viewer: viewer.clone(),
                     page: PageRequest::every(),
                 })
             })
         };
-        // named before any is asked, as in `reread`
-        let again: Vec<(Talk, bool)> = self
-            .messages
-            .iter()
-            .filter_map(|(channel, slot)| match slot {
-                Loadable::Idle | Loadable::Loading(_) => None,
-                Loadable::Failed(_) => {
-                    let at = queries::change_conversation(channel);
-                    touched(&at).then(|| (channel.clone(), true))
-                }
-                Loadable::Ready(talked) | Loadable::Reloading(talked, _) => {
-                    touched(&talked.at).then(|| (channel.clone(), false))
-                }
+        let again: Vec<Talk> = (self.messages.iter())
+            .filter(|(talk, slot)| {
+                touched(match slot.ready() {
+                    Some(talked) => talked.at.clone(),
+                    None => queries::change_conversation(talk),
+                })
             })
+            .map(|(talk, _)| talk.clone())
             .collect();
-        for (channel, refused) in again {
-            let rows = queries::conversation(host.clone(), channel.clone(), viewer.clone());
-            let landing = channel.clone();
-            if refused {
-                let task = cx.land(rows, move |forge, result, cx| {
-                    if replaces_refusal(forge.messages.get_mut(&landing), result) {
-                        cx.notify();
-                    }
-                });
-                self.rereading_messages.insert(channel, task);
-            } else {
-                cx.load(self, rows, move |forge| {
-                    forge.messages.entry(landing.clone()).or_default()
-                });
-            }
+        for talk in again {
+            self.ask_conversation(talk, cx);
         }
     }
 
     pub(crate) fn reread_names(&mut self, cx: &mut Context<Self>) {
-        if self.hidden {
-            return;
-        }
-        cx.load(self, queries::roster(cx.host()), |forge| &mut forge.names);
+        self.read_names(cx);
         self.read_avatars(cx);
+    }
+
+    pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |forge| &mut forge.names,
+            |_, cx| queries::roster(cx.host()),
+            Self::read_names,
+        );
     }
 
     // Each account's picture, read again; what is on screen stays until a
@@ -237,7 +235,6 @@ impl Forge {
 
     pub(crate) fn retry_conversation(&mut self, cx: &mut Context<Self>) {
         if let Some(channel) = self.open_talk() {
-            self.rereading_messages.remove(&channel);
             self.messages.remove(&channel);
         }
         self.sync(cx);
@@ -245,7 +242,6 @@ impl Forge {
     }
 
     pub(crate) fn retry(&mut self, query: Query, cx: &mut Context<Self>) {
-        self.rereading.remove(&query);
         self.data.remove(&query);
         self.logs.remove(&query);
         self.read(query, cx);
@@ -253,9 +249,6 @@ impl Forge {
     }
 
     pub(crate) fn sync(&mut self, cx: &mut Context<Self>) {
-        if self.hidden {
-            return;
-        }
         self.land_link(cx);
         self.land_goto();
         self.land_reveal();
@@ -265,7 +258,6 @@ impl Forge {
         self.data.retain(|query, _| keys.contains(query));
         self.diff_cache.drop_unshared();
         self.logs.retain(|query, _| keys.contains(query));
-        self.rereading.retain(|query, _| keys.contains(query));
         for query in needed {
             self.read(query, cx);
         }
@@ -273,15 +265,10 @@ impl Forge {
         self.sync_writers(cx);
         let Some(channel) = self.open_talk() else {
             self.messages.clear();
-            self.rereading_messages.clear();
             return;
         };
         if !self.messages.contains_key(&channel) {
-            let conversation = queries::conversation(cx.host(), channel.clone(), self.viewer());
-            let landing = channel.clone();
-            cx.load(self, conversation, move |forge| {
-                forge.messages.entry(landing.clone()).or_default()
-            });
+            self.ask_conversation(channel, cx);
         }
     }
 
@@ -294,10 +281,7 @@ impl Forge {
         if self.writers.contains_key(&repo) {
             return;
         }
-        let list = queries::writers(cx.host(), repo.clone());
-        cx.load(self, list, move |forge| {
-            forge.writers.entry(repo.clone()).or_default()
-        });
+        self.ask_writers(repo, cx);
     }
 
     fn settle_badge(&mut self, cx: &mut Context<Self>) {
@@ -427,15 +411,4 @@ impl Forge {
             page: PAGE,
         })
     }
-}
-
-fn replaces_refusal<T>(slot: Option<&mut Loadable<T>>, result: Result<T, Error>) -> bool {
-    let Some(slot) = slot.filter(|slot| slot.failed().is_some()) else {
-        return false;
-    };
-    if slot.failed() == result.as_ref().err() {
-        return false;
-    }
-    *slot = Loadable::from(result);
-    true
 }

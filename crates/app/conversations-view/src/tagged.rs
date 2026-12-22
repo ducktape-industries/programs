@@ -73,7 +73,7 @@ impl Conversation {
         };
         let written = (!heard.whole()).then(|| {
             conversations::view::messages_written(
-                heard.talk_keys(),
+                heard.keys(),
                 &crate::place::address(&room.id),
                 &self.stored,
             )

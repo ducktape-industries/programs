@@ -326,6 +326,16 @@ impl Program for Harness {
             Query::MayStart { agent, account } => Ok(Reply::MayStart(crate::gate::may_start(
                 ctx, account, agent,
             )?)),
+            Query::SessionRows { of, page } => {
+                Ok(Reply::SessionRows(crate::sessions::rows(ctx, of, &page)?))
+            }
+            Query::UsageSums {
+                sums,
+                spreads,
+                page,
+            } => Ok(Reply::UsageStats(
+                crate::usage::stats::asked(ctx, &sums, &page)?.kept(spreads.unwrap_or(false)),
+            )),
             Query::Tool { .. } | Query::Replied { .. } | Query::Look { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
                 "harness answers Tool, Replied and Look with bytes of their own, not with a Reply",

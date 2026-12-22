@@ -14,16 +14,8 @@ fn a_room_the_reader_has_not_joined_offers_join_and_join_takes_a_seat() {
         cx.find("chat-room-join").is_none(),
         "seated: nothing to join"
     );
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::Seated { .. }) => Answer::Chat(Reply::Seated(Vec::new())),
-                query => chat_reply(query),
-            })
-        }),
-    );
-    cx.update(&view, |chat, _, cx| chat.load_seated(true, cx));
+    seats(&cx, &[]);
+    cx.update(&view, |chat, _, cx| chat.load_channels(cx));
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
     cx.simulate_click("chat-room-join");
@@ -36,25 +28,32 @@ fn a_room_the_reader_has_not_joined_offers_join_and_join_takes_a_seat() {
 }
 
 fn seats(cx: &TestAppContext, seated: &'static [&'static str]) {
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Seated { channel_ids, .. }) => Answer::Chat(Reply::Seated(
-                    (channel_ids.into_iter())
-                        .filter(|id| seated.contains(&id.as_str()))
-                        .collect(),
-                )),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    rooms_seated(cx, &["general"], seated);
+}
+
+fn rooms_seated(
+    cx: &TestAppContext,
+    rooms: &'static [&'static str],
+    seated: &'static [&'static str],
+) {
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => {
+                let rooms = rooms.iter().map(|id| ChannelInfo {
+                    seated: seated.contains(id),
+                    ..channel(id, id, 3)
+                });
+                Answer::Rooms(page(rooms.collect()))
+            }
+            query => chat_reply(query),
+        })
+    });
 }
 
 fn unjoined() -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = opened();
     seats(&cx, &[]);
-    cx.update(&view, |chat, _, cx| chat.load_seated(true, cx));
+    cx.update(&view, |chat, _, cx| chat.load_channels(cx));
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
     (cx, view)
@@ -82,46 +81,23 @@ fn a_seat_taken_while_the_view_was_away_takes_join_away_when_it_comes_back() {
 }
 
 #[test]
-fn a_joined_room_shows_no_join_while_the_room_list_and_its_seats_are_read_again() {
+fn a_joined_room_shows_no_join_while_the_room_list_is_read_again() {
     let (mut cx, view) = opened();
-    assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
     cx.host().never::<Ask<::chat::Chat>>();
     cx.update(&view, |chat, _, cx| chat.load_channels(cx));
     cx.run_until_parked();
-    answer_both(&cx.host(), |query| Ok(chat_reply(query)));
-    cx.host().answer_held::<Ask<::chat::Chat>>();
-    cx.host().never::<Ask<::chat::Chat>>();
-    cx.run_until_parked();
-    let listed = cx.update(&view, |chat, _, _| chat.channels.ready().is_some());
-    assert!(listed, "the room list is read again: {:?}", cx.texts());
-    assert!(
-        cx.find("chat-room-reading").is_none(),
-        "the list is back and its seats are out: {:?}",
-        cx.texts()
-    );
-    answer_both(&cx.host(), |query| Ok(chat_reply(query)));
-    cx.host().answer_held::<Ask<::chat::Chat>>();
-    cx.run_until_parked();
+    assert!(cx.has_text("#General"), "{:?}", cx.texts());
     assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_room_listed_since_the_seats_were_read_shows_no_join_until_its_seat_is_read() {
+fn a_room_opened_before_it_is_listed_shows_no_join_until_it_is_read() {
     let (mut cx, view) = opened();
     cx.host().never::<Ask<::chat::Chat>>();
-    cx.update(&view, |chat, _, cx| {
-        let mut rooms = chat.channels.ready().cloned().expect("the rooms are read");
-        rooms.push(channel("launch", "Launch", 1));
-        chat.channels_landed(crate::notifier::ListRead::Every(rooms), cx);
-        chat.open("launch".into(), cx);
-    });
+    cx.update(&view, |chat, _, cx| chat.open("launch".into(), cx));
     cx.run_until_parked();
-    assert!(
-        cx.find("chat-room-reading").is_none(),
-        "launch's seat is out: {:?}",
-        cx.texts()
-    );
-    seats(&cx, &[]);
+    assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
+    rooms_seated(&cx, &["general", "launch"], &["general"]);
     cx.host().answer_held::<Ask<::chat::Chat>>();
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
@@ -144,17 +120,14 @@ fn details_offer_leave_where_the_reader_sits() {
 #[test]
 fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
     let (mut cx, view) = opened();
-    answer_both(
-        &cx.host(),
-        rooms_alone(|query| {
-            Ok(match query {
-                Asked::Chat(Query::MemberCounts { channel_ids }) => {
-                    Answer::Chat(Reply::MemberCounts(channel_ids.iter().map(|_| 4).collect()))
-                }
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::MemberCounts { channel_ids }) => {
+                Answer::Chat(Reply::MemberCounts(channel_ids.iter().map(|_| 4).collect()))
+            }
+            query => chat_reply(query),
+        })
+    });
     cx.update(&view, |chat, _, cx| {
         cx.notify();
         chat.begin_browse(cx)

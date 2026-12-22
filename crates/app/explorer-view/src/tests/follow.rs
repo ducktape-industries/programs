@@ -27,7 +27,7 @@ fn an_identity_head_re_reads_the_accounts() {
     });
     heads.send(Some(view::methods::Change {
         height: 13,
-        keys: Vec::new(),
+        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
     }));
     cx.run_until_parked();
     assert!(cx.has_text("Program · chess"), "{:?}", cx.texts());
@@ -402,7 +402,7 @@ fn an_accounts_activity_past_the_window_lists_its_frames_and_reads_no_transactio
     let asked = cx.host().requests::<Query<Activity>>().len();
     heads.send(Some(view::methods::Change {
         height: *tip.borrow() + 1,
-        keys: Vec::new(),
+        keys: vec![b"a/".to_vec(), b"u/".to_vec()],
     }));
     cx.run_until_parked();
     assert_eq!(

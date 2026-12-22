@@ -76,10 +76,11 @@ with these; the rest of this page is reference.
 |---|---|---|
 | `impl View`: `NAME`, `CAPABILITIES`, `attach` | 6/6 | What the host reads before the view runs, and where what it follows starts ("The `View` trait"). |
 | `cx.follow::<D>(request, \|view, item, cx\| ..).detach()` | 6/6 | A host stream: the session, a program's blocks, the clock. One call a stream, in `attach`. |
+| `cx.follow_reads::<P>(&[&ask, ..], \|view, change, cx\| ..).detach()` | 6/6 | The blocks of program `P` that wrote what those questions read ("Hearing a program's blocks"). |
 | `cx.log_refused(what, &refusal)` | 6/6 | A refusal nothing on screen waits for, to the host's log under the view's `NAME`. It asks `host.log`, so the view declares `Capability::Host`. |
 | `Loadable<T>`; `cx.load(self, work, \|view\| &mut view.slot)` | 6/6; 5/6 | An answer and its states, and the read that fills it. |
 | `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again, and a value shown stays when its read again is refused (`slot.refused()` holds the refusal until a read lands). `cx.reread_then(.., then)` runs `then` each time an answer lands. |
-| `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer or stands nothing. `cx.live_then(.., then)` runs `then` each time a pushed answer lands. |
+| `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer; where the host or node stands nothing, it runs again on each block that wrote what the question reads, so the view follows nothing for it. `cx.live_then(.., then)` runs `then` each time a pushed answer lands. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
@@ -456,15 +457,57 @@ says whether a read moved, from the tables the program's `Query` declares
 with `#[reads(..)]` (`program::Reads`; another program's tables it reads are
 declared with that program named first, and the program a field names when it
 is asked, a hook's, with `#[reads_every_block_of(field.program)]`), so a view re-reads what the block
-touched and maps no key itself (`None` is a reopened link, or the view back
-on screen or its app back in front: read everything again). The host follows
-the node only for a view on screen, a notifier always, of an app in front;
-off screen or behind another app a view hears no blocks, and nothing is
-asked of the node for its `Changes<P>` or `ChainHeads`. Every refusal is the program SDK's `Error`
+touched and maps no key itself (`None`: a block may have been missed, so read
+everything again; "Hearing a program's blocks"). Every refusal is the program SDK's `Error`
 (`code` token, `message`), one type end to end: a program's codes are
 `error::code`, the host's own are `methods::refusal`. `Loadable<T>` + `cx.load`
 (`src/root.rs`) hold an ask's states and snapshot `Loading`
 as `Idle`.
+
+#### Hearing a program's blocks
+
+A view hears a program by the questions it asks of it:
+
+```rust
+let room = chat::ask::Channel { channel_id: String::new() };
+let counts = chat::ask::MemberCounts { channel_ids: Vec::new() };
+cx.follow_reads::<chat::Chat>(&[&room, &counts], |view, change, cx| match change {
+    Ok(change) => view.chat_moved(change.as_ref(), cx),
+    Err(refusal) => cx.log_refused("chat's changes", &refusal),
+})
+.detach();
+```
+
+What those questions declare with `#[reads(..)]` becomes the tables the view
+hears of, so the list is never written twice. A
+`Map`, `Set` or `Item` of the program names itself the same way, for a read of
+its rows. A question stands for the whole of its tables, whatever its fields
+hold. Where a table is keyed by what the view shows, such as the open room, name
+those rows alone (`TABLE.under(&key)`), and follow again when that changes: of a
+whole table the view would hear everyone's. An item comes only for a block that wrote what is named, and carries
+those keys alone. What is left out is never heard, so name all that a read on
+screen stands on.
+`cx.follow_reads_of(program, ..)` takes the program by name, and `host.changes`
+is the stream itself.
+
+`cx.follow::<Changes<P>>` hears every key of every block that wrote `P`. The host
+hands a view all of them either way, and `follow_reads` drops the blocks that
+wrote nothing named before the view's code runs. Follow every key for a view that
+reads all a program holds, or a program that writes seldom. A question that
+declares no tables can be moved by any key, so it is heard this way too.
+
+A view hears the node as long as it is open, seen or not: a pane behind another
+keeps what it shows true, so what it names is also what it costs. Coming back on
+screen is therefore no reason to read (`host.visible` never is). Where the app
+itself had to stop a feed and start it again (its link reopened, a phone app back
+in front), the feed's first item is `None`, and that alone says to read again.
+
+`None` says what is on screen may be old, not that it is wrong. Read it again and
+replace it when the answer lands; never blank it first. The same holds for a
+session that says the link dropped or came back: `session.begins_after(&held)`
+is true only for another network, signer or account, or the first link, and
+only then does what is held belong to someone else. Nor does a view read again
+after its own op: the block that carried it is heard like any other.
 
 A program the view knows only by name when it runs (a chat widget's source)
 is asked with `NamedQuery`, a `Call { target, body }` answered with the
@@ -796,9 +839,10 @@ with no test sending it one.
   session, and every later question ends at once without asking. `Live<T>` is
   the slot form: `cx.live(self, |view| &mut view.slot, ask, land, Self::read)`
   lands each answer `land` maps (`None`: the answer is not the whole value,
-  read it), lands a refused run as `Failed`, and runs `Self::read`, the
-  slot's own `cx.reread`, on `Moved` and once it ended. The view's change
-  handler re-reads a slot only while `!slot.stands()`. Asking the same
+  read it), leaves what is shown on a refused run
+  as `Reread` does (`Failed` where nothing was shown), and runs `Self::read`, the
+  slot's own `cx.reread`, on `Moved` and once it ended. Once it ended
+  the slot itself reads again on each block that wrote what `ask` reads. Asking the same
   question again keeps it standing; another one lets go of the old. A
   listing is never stood: a view holds it in a `Paged` and reads only the
   rows a block wrote (`put`). In tests,
@@ -815,7 +859,9 @@ with no test sending it one.
 - `cx.land(work, |view, answer, cx| ..)` hands the answer, the value or the
   refusal, to the closure and does nothing else; the closure notifies if it
   moved anything: `if view.slot.arrived(answer) { cx.notify() }` lands it in a
-  `Loadable` and says whether the slot shows anything else for it. It is for
+  `Loadable` and says whether the slot shows anything else for it. A read of
+  what the slot already shows lands with `view.slot.keep(answer)`: a refusal
+  leaves the value and comes back to be logged. It is for
   a write, or a read that does more than fill a slot: in gpui's words,
   `cx.spawn(async move |this, cx| { let answer = work.await;
   this.update(cx, |view, cx| ..) })` in one line. `.detach()` the
@@ -823,8 +869,9 @@ with no test sending it one.
   place cancels the older.
 - A list the host scrolls renders when it needs rows it does not hold.
 - A `Paged` notifies its view, and runs its `on_moved`, when a page lands, and
-  when a re-read lands rows that differ from the ones held or a refusal, and
-  when a `put` moves its rows.
+  when a re-read lands rows that differ from the ones held, and when a `put`
+  moves its rows. A refused re-read leaves the rows held and is logged; only a
+  listing with no rows yet shows its refusal.
 
 Native tests catch the one-way mistake: a change to the view's serialized
 state without `cx.notify()` panics (debug builds). They cannot see a

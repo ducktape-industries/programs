@@ -4,7 +4,7 @@
 use std::marker::PhantomData;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::{Error, Range};
+use program::{Error, Range, Reads};
 use program::{ExecCtx, QueryCtx, corrupt};
 
 use crate::key::KeyCodec;
@@ -91,6 +91,11 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         let mut bytes = self.prefix.as_bytes().to_vec();
         head.encode_key(&mut bytes);
         bytes
+    }
+
+    /// The rows whose leading elements are `head`, for a follower of those alone.
+    pub fn under<H: KeyCodec>(&self, head: &H) -> Under {
+        Under(self.key(head))
     }
 
     /// Every key whose leading elements are `head` (a tuple key's prefix).
@@ -272,6 +277,10 @@ impl<K: KeyCodec> Set<K> {
         self.map.key(head)
     }
 
+    pub fn under<H: KeyCodec>(&self, head: &H) -> Under {
+        self.map.under(head)
+    }
+
     pub fn prefix_of<H: KeyCodec>(&self, head: &H) -> Range {
         self.map.prefix_of(head)
     }
@@ -422,6 +431,10 @@ impl<T: Row> Item<T> {
         Ok(value)
     }
 
+    pub fn prefix(&self) -> &'static str {
+        self.key
+    }
+
     /// Whether `key`, as a block's writes list it, is this item.
     pub fn owns(&self, key: &[u8]) -> bool {
         key == self.key.as_bytes()
@@ -430,6 +443,49 @@ impl<T: Row> Item<T> {
     /// The one key this item is, as a block's writes list it.
     pub fn key(&self) -> Vec<u8> {
         self.key.as_bytes().to_vec()
+    }
+}
+
+impl<K: KeyCodec, V: Row> Reads for Map<K, V> {
+    fn touched_by(&self, _: &str, keys: &[Vec<u8>]) -> bool {
+        keys.iter().any(|key| self.owns(key))
+    }
+
+    fn read_under(&self, _: &str) -> Option<Vec<Vec<u8>>> {
+        Some(vec![self.prefix().as_bytes().to_vec()])
+    }
+}
+
+impl<K: KeyCodec> Reads for Set<K> {
+    fn touched_by(&self, program: &str, keys: &[Vec<u8>]) -> bool {
+        self.map.touched_by(program, keys)
+    }
+
+    fn read_under(&self, program: &str) -> Option<Vec<Vec<u8>>> {
+        self.map.read_under(program)
+    }
+}
+
+/// The rows of one table under the start of their keys (`Map::under`).
+pub struct Under(Vec<u8>);
+
+impl Reads for Under {
+    fn touched_by(&self, _: &str, keys: &[Vec<u8>]) -> bool {
+        keys.iter().any(|key| key.starts_with(&self.0))
+    }
+
+    fn read_under(&self, _: &str) -> Option<Vec<Vec<u8>>> {
+        Some(vec![self.0.clone()])
+    }
+}
+
+impl<T: Row> Reads for Item<T> {
+    fn touched_by(&self, _: &str, keys: &[Vec<u8>]) -> bool {
+        keys.iter().any(|key| self.owns(key))
+    }
+
+    fn read_under(&self, _: &str) -> Option<Vec<Vec<u8>>> {
+        Some(vec![self.key()])
     }
 }
 
@@ -511,6 +567,14 @@ mod tests {
             Some(8),
             "what it writes is the row type alone"
         );
+    }
+
+    #[test]
+    fn rows_under_the_start_of_a_key_are_heard_and_no_other() {
+        let ones = PAIRS.under(&1u64);
+        assert_eq!(ones.read_under("test"), Some(vec![PAIRS.key(&1u64)]));
+        assert!(ones.touched_by("test", &[PAIRS.key(&(1u64, "a".to_owned()))]));
+        assert!(!ones.touched_by("test", &[PAIRS.key(&(2u64, "a".to_owned()))]));
     }
 
     #[test]

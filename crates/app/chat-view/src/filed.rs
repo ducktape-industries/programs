@@ -21,7 +21,7 @@ pub(crate) enum Place<'a> {
     Folder(u64),
 }
 
-fn top_level(after: Option<Vec<u8>>) -> ask::Level {
+pub(crate) fn top_level(after: Option<Vec<u8>>) -> ask::Level {
     ask::Level {
         parent: Parent::Top,
         page: hierarchy::PageRequest { after, limit: None },
@@ -146,22 +146,9 @@ impl Chat {
         let touches = |read: &dyn program::Reads| {
             change.is_none_or(|change| change.touches::<Hierarchy, _>(read))
         };
-        if !touches(&top_level(None)) {
-            return;
-        }
-        if self.filed.stands() {
+        let top_moved = self.filed.stands() && touches(&top_level(None));
+        if top_moved {
             self.read_top(cx);
-        } else {
-            self.read_filed(cx);
-        }
-        let moved: Vec<_> = self
-            .folders
-            .iter()
-            .filter(|(id, slot)| !slot.stands() && touches(&ask::Folder { folder: **id }))
-            .map(|(id, _)| *id)
-            .collect();
-        for folder in moved {
-            self.read_folder(folder, cx);
         }
     }
 

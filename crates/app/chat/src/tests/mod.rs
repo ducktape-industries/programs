@@ -16,6 +16,7 @@ mod joined;
 mod labels;
 mod linked;
 mod message_labels;
+mod opened;
 mod origin;
 mod readers;
 mod room_names;

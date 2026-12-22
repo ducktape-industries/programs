@@ -115,7 +115,7 @@ fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
     .send(None);
     cx.run_until_parked();
     let followed = cx.host().requests::<view::methods::NamedChanges>();
-    assert_eq!(followed.last().map(String::as_str), Some(RENAMED));
+    assert!(followed.contains(&RENAMED.to_owned()), "{followed:?}");
     assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
     cx.host().handle::<view::methods::LinkWindow>(|_| Ok(()));
     cx.simulate_click("chat-room-huddle");

@@ -59,7 +59,11 @@ impl Notifier for VoiceNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        cx.follow::<Changes<Speech>>((), |notices, change, cx| match change {
+        let ringing = speech::ask::Ringing {
+            account: 0,
+            page: speech::PageRequest::first(RINGS_PAGE),
+        };
+        cx.follow_reads::<Speech>(&[&ringing], |notices, change, cx| match change {
             Ok(change) => {
                 let change = change.as_ref();
                 for reader in notices.readers.values() {

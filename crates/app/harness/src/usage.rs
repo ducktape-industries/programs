@@ -10,7 +10,7 @@ pub use hours::{Summed, ThreadHour, UsageHour};
 use scheduler_contract::Schedule as _;
 pub use stats::{
     AgentUsageStat, Timing, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageStat,
-    UsageStatRow, UsageStats,
+    UsageStatRow, UsageStats, UsageSum,
 };
 #[cfg(test)]
 mod hours_tests;

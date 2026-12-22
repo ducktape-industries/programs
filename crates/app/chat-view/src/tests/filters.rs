@@ -13,15 +13,12 @@ fn tagged_general() -> Vec<ChannelInfo> {
 
 fn serve(cx: &TestAppContext) {
     let rooms = tagged_general();
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.clone())),
+            query => chat_reply(query),
+        })
+    });
 }
 
 fn desk() -> (TestAppContext, Entity<Chat>) {
@@ -106,7 +103,7 @@ fn a_picked_tag_the_meta_drops_goes_back_to_all() {
     general.meta.insert("filters".into(), "node".into());
     cx.update(&view, |chat, _, cx| {
         let rooms = vec![general, channel("dm-7-8", "dm", 1)];
-        chat.channels_arrived(crate::notifier::ListRead::Every(rooms), cx)
+        chat.channels_arrived(crate::listed::Read::Every(rooms), cx)
     });
     cx.run_until_parked();
     assert!(view.read(|chat| chat.filtered().is_none()));

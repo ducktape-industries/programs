@@ -372,3 +372,57 @@ fn calls_walk_newest_first_and_keep_one_facet() {
         "a page walks limit records and resumes after them"
     );
 }
+
+#[test]
+fn a_sum_named_alone_equals_the_row_of_its_range_and_a_written_hour_names_it() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    for (conversation, time) in [
+        (7, HOUR),
+        (7, DAY - 1),
+        (8, DAY + HOUR),
+        (7, 2 * DAY + 3 * HOUR),
+        (9, 5 * DAY),
+    ] {
+        insert(&ctx, model(21, conversation, time, time / HOUR + 1, None)).unwrap();
+    }
+    let (from, to) = (HOUR / 2, 5 * DAY + 2 * HOUR);
+    let named = |facet: UsageFacet| UsageSum {
+        agent: 21,
+        facet,
+        from,
+        to,
+    };
+    let conversation = |conversation| UsageFacet::Conversation { conversation };
+    let nothing = conversation(12);
+    let mut expected = Vec::new();
+    for facets in [UsageFacets::Whole, UsageFacets::Conversations] {
+        expected.extend(sums(&ctx, from, to, facets));
+    }
+    let mut asks: Vec<UsageSum> = (expected.iter())
+        .map(|row| named(row.facet.clone()))
+        .collect();
+    asks.push(named(nothing.clone()));
+    expected.push(UsageStatRow {
+        start: 0,
+        facet: nothing,
+        stat: UsageStat::default(),
+    });
+    let (mut read, mut after) = (Vec::new(), None);
+    loop {
+        let page = asked(&ctx, &asks, &PageRequest::resume(after, 2)).unwrap();
+        read.extend(page.rows.items);
+        match page.rows.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(read, expected);
+
+    let key = hour_key(21, &conversation(7), HOUR);
+    assert!(STATS.scan(&ctx, Range::prefix(key.clone())).unwrap().len() == 1);
+    assert_eq!(hour_of(&key), Some((21, conversation(7), HOUR)));
+    let (family, name) = super::named(&UsageFacet::Whole);
+    let day = STATS.key(&(21u64, (DAILY, family.family()), 0u64, name));
+    assert_eq!(hour_of(&day), None, "a day's sum moves with its hours'");
+}

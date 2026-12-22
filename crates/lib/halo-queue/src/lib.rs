@@ -912,6 +912,38 @@ pub fn delivering_calls(
         .try_map(|(_, id)| Ok(id))
 }
 
+/// One open call: the node it is named to, none while it waits in the queue, and the height it
+/// was named to that node or began to wait at.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OpenCall {
+    pub id: u64,
+    pub node: Option<Vec<u8>>,
+    pub since: u64,
+}
+
+pub fn open_calls(
+    ctx: &QueryCtx,
+    requester: &ProgramId,
+    delivery: &Delivery,
+    page: &PageRequest,
+) -> Result<PageResponse<OpenCall>, Error> {
+    delivering_calls(ctx, requester, delivery, page)?.try_map(|id| {
+        if let Some(queued) = waiting(ctx, id)? {
+            return Ok(OpenCall {
+                id,
+                node: None,
+                since: queued.made,
+            });
+        }
+        let call = opened(ctx, id)?.call();
+        Ok(OpenCall {
+            id,
+            node: Some(call.node),
+            since: call.assigned,
+        })
+    })
+}
+
 pub fn rejoin(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
     let requester = called(ctx)?;
     let open = delivering_calls(ctx, &requester, delivery, &PageRequest::first(2))?.items;

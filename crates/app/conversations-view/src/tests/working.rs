@@ -182,12 +182,17 @@ fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
     let changes = cx
         .host()
         .stream::<view::methods::Changes<harness::Harness>>();
+    let turns_read = harness::ask::WorkingTurns {
+        conversations: vec![41],
+    };
+    let moved =
+        program::Reads::read_under(&turns_read, harness::PROGRAM).expect("it names its rows");
     for tools in 2..5 {
         turns.borrow_mut()[0].tools = tools;
         node.moved();
         changes.send(Some(view::methods::Change {
             height: tools,
-            keys: Vec::new(),
+            keys: moved.clone(),
         }));
         cx.run_until_parked();
         let shown = format!("reading code · tool {tools}");

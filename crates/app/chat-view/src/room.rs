@@ -1,8 +1,7 @@
 //! The open room: opening it (on a message a link names), its roster, the thread beside it, and
 //! what the channel list says the reader has read. Its messages are conversations-view's.
-use crate::ChannelInfo;
 use crate::heard::Heard;
-use crate::notifier::{ListRead, landed};
+use crate::listed::{self, ChannelInfo};
 use chat::{PageRequest, Principal, ask};
 use view::prelude::*;
 
@@ -31,12 +30,6 @@ impl Chat {
 
     pub(crate) fn open(&mut self, id: String, cx: &mut Context<Self>) {
         self.open_at(id, 0, cx);
-    }
-
-    /// Everything chat shows, read again: the channel list and the open
-    /// room, after this reader's own op or a session change.
-    pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.changed(Heard::Whole, cx);
     }
 
     /// The room at its live tail (`land` 0) or on the message a link names, where
@@ -136,13 +129,18 @@ impl Chat {
     /// What a block wrote to the open room: its roster, read again where the block seated or
     /// unseated someone, its seal when a members-only room's seats moved, and the delivery lines
     /// conversations-view asks for again while the room may be linked to another network.
+    /// The open room read whole.
+    pub(crate) fn read_room(&mut self, cx: &mut Context<Self>) {
+        self.refresh_room(Heard::Chat(None), cx);
+    }
+
     fn refresh_room(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
         let touched = |read: &dyn program::Reads| heard.touches(read);
         let Some(room) = &self.room else { return };
         let id = room.id.clone();
         let seats = chat::view::members_written(heard.chat_keys(), &id);
         let unheld = room.members.ready().is_none();
-        let members_whole = heard.whole() || (!seats.is_empty() && unheld);
+        let members_whole = heard.chat_missed() || (!seats.is_empty() && unheld);
         if members_whole {
             self.read_members(cx);
         } else {
@@ -188,9 +186,15 @@ impl Chat {
     }
 
     pub(crate) fn read_members(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let roster = queries::members(cx.host(), room.id.clone());
-        cx.load(self, roster, |chat| &mut room_of(chat).members);
+        if self.room.is_none() {
+            return;
+        }
+        cx.reread(
+            self,
+            |chat| &mut room_of(chat).members,
+            |chat, cx| queries::members(cx.host(), chat.room_id()),
+            Self::read_members,
+        );
     }
 
     fn read_member(&mut self, principal: chat::Principal, cx: &mut Context<Self>) {
@@ -244,8 +248,8 @@ impl Chat {
         if roster_unsettled {
             self.read_roster(cx);
         }
-        // the rooms it wrote the row, head or meta of, each read alone; `None`, every room
-        self.moved_channels.heard(heard, &self.stored);
+        let reader = self.me();
+        (self.moved_channels).heard(heard, reader.as_ref(), &self.stored);
         self.active_heard(heard);
         self.reread_moved(cx);
         // the reader's choices, and those of the accounts it manages, show in the details alone
@@ -279,14 +283,10 @@ impl Chat {
             self.read_seal(id, cx);
         }
         if let Some(me) = self.my_account().filter(|_| self.listening_asked) {
-            match heard {
-                Heard::Whole => self.load_listening(cx),
-                Heard::Chat(_) | Heard::Talk(_) => self.lists_written(me, heard.talk_keys(), cx),
+            match heard.talk_missed() {
+                true => self.load_listening(cx),
+                false => self.lists_written(me, heard.talk_keys(), cx),
             }
-        }
-        let seats_moved = self.me().is_some_and(|reader| heard.seats_moved(reader));
-        if seats_moved {
-            self.load_seated(true, cx);
         }
         let counted = ask::MemberCounts {
             channel_ids: Vec::new(),
@@ -318,52 +318,80 @@ impl Chat {
         .detach();
     }
 
-    // every room read again, in place of a read under way
-    pub(crate) fn reread_channels(&mut self, cx: &mut Context<Self>) {
-        self.rereading_channels = None;
+    /// Every room read again; the ones held stay shown meanwhile.
+    pub(crate) fn load_channels(&mut self, cx: &mut Context<Self>) {
+        if self.channels.failed().is_some() {
+            self.channels = Loadable::Idle;
+        }
         self.moved_channels.every();
         self.reread_moved(cx);
     }
 
-    // the rooms that moved, read one read at a time: what moves during a read is the next one's
+    // the rooms that moved, one read at a time: what moves during a read is the next one's
     fn reread_moved(&mut self, cx: &mut Context<Self>) {
-        if self.rereading_channels.is_some() {
+        let asks = self.session.connected && self.reading_channels.is_none();
+        if !asks {
             return;
         }
-        let held = self.channels.ready().is_some();
-        let Some(moved) = self.moved_channels.take(held) else {
+        let held = self.channels.ready().map(Vec::as_slice);
+        let Some(asked) = self.moved_channels.take(held, &self.beside) else {
             return;
         };
-        let read = crate::notifier::read_list(cx.host(), moved.clone());
-        self.rereading_channels = Some(cx.land(read, move |chat, read, cx| {
-            chat.rereading_channels = None;
+        let read = listed::read(cx.host(), self.me(), asked.clone());
+        self.reading_channels = Some(cx.land(read, move |chat, read, cx| {
+            chat.reading_channels = None;
             match read {
                 Ok(read) => {
                     chat.channels_landed(read, cx);
                     chat.reread_moved(cx);
                 }
                 Err(refusal) => {
-                    chat.moved_channels.put_back(moved);
+                    chat.moved_channels.put_back(asked);
                     cx.log_refused("the channel list", &refusal);
+                    if chat.channels.ready().is_none() {
+                        chat.channels = Loadable::Failed(refusal);
+                        chat.settle(Moved::CHANNELS, cx);
+                        cx.notify();
+                    }
                 }
             }
         }));
     }
 
+    // the open room, and the ones the inbox names, where the list leaves them out
+    pub(crate) fn read_beside(&mut self, cx: &mut Context<Self>) {
+        let Some(list) = self.channels.ready() else {
+            return;
+        };
+        let open = (self.room.iter()).map(|room| room.id.clone());
+        let named = (self.inbox.iter())
+            .filter(|_| self.inbox_open)
+            .flat_map(|inbox| inbox.read(|inbox| inbox.saved_rooms()));
+        let rooms: Vec<String> = (open.chain(named))
+            .filter(|id| crate::place::is_room(id))
+            .collect();
+        let unread = self.beside.want(list, rooms);
+        if self.moved_channels.ask(unread) {
+            self.reread_moved(cx);
+        }
+    }
+
     // The rooms a block posted in, at its height: what `#` offers first.
     fn active_heard(&mut self, heard: Heard<'_>) {
-        let Heard::Talk(change) = heard else { return };
+        let Heard::Talk(Some(change)) = heard else {
+            return;
+        };
         let heads = conversations::view::heads_written(&change.keys, &self.stored);
         let rooms = (heads.iter()).filter_map(|room| chat::room_of(&room.key()));
         self.active.extend(rooms.map(|room| (room, change.height)));
     }
 
-    pub(crate) fn channels_arrived(&mut self, read: ListRead, cx: &mut Context<Self>) -> Moved {
+    pub(crate) fn channels_arrived(&mut self, read: listed::Read, cx: &mut Context<Self>) -> Moved {
         let (mut rooms, first) = match self.channels.take() {
             Loadable::Ready(rooms) | Loadable::Reloading(rooms, _) => (rooms, false),
             _ => (Vec::new(), true),
         };
-        let moved = landed(&mut rooms, read) || first;
+        let moved = listed::landed(&mut rooms, &mut self.beside, read) || first;
         self.channels = Loadable::Ready(rooms);
         if !moved {
             return Moved::HEADS;
@@ -391,6 +419,7 @@ impl Chat {
             .ready()?
             .iter()
             .find(|info| info.channel.id == id)
+            .or_else(|| self.beside.get(id))
     }
 
     /// The window's title: the open room as its header names it, `#name`

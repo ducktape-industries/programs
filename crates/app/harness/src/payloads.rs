@@ -1,5 +1,5 @@
 //! Transcript payloads are held blobs; committed rows contain only their content identities.
-use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, Range, corrupt};
+use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, Range, Reads, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{KeyCodec, Map, PageRequest, PageResponse};
 
@@ -32,6 +32,11 @@ impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
     pub(crate) fn key<K: KeyCodec>(&self, key: &K) -> Vec<u8> {
         self.rows.key(key)
     }
+    // where every row of `key` is kept, as an id or inline
+    pub(crate) fn under<K: KeyCodec>(&self, key: &K) -> [Vec<u8>; 2] {
+        [self.rows.key(key), self.inline.key(key)]
+    }
+
     pub(crate) fn owns(&self, key: &[u8]) -> bool {
         self.rows.owns(key) || self.inline.owns(key)
     }
@@ -163,4 +168,16 @@ pub(crate) fn store_transcripts(
     let next = if remaining == 0 { last } else { None };
     ctx.set_return_data(abi::encode(&next));
     Ok(())
+}
+
+impl<V: BorshSerialize + BorshDeserialize> Reads for Payloads<V> {
+    fn touched_by(&self, _: &str, keys: &[Vec<u8>]) -> bool {
+        keys.iter().any(|key| self.owns(key))
+    }
+
+    fn read_under(&self, program: &str) -> Option<Vec<Vec<u8>>> {
+        let mut under = self.rows.read_under(program)?;
+        under.extend(self.inline.read_under(program)?);
+        Some(under)
+    }
 }

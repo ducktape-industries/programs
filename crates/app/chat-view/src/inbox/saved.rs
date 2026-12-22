@@ -222,6 +222,9 @@ impl Inbox {
             Ok(saved) => Loadable::Ready(saved.into_iter().filter(in_a_room).collect()),
             Err(refusal) => {
                 cx.log_refused("the messages the reader saved", &refusal);
+                if self.saved.ready().is_some() {
+                    return;
+                }
                 Loadable::Failed(refusal)
             }
         };
@@ -233,6 +236,12 @@ impl Inbox {
         let last = self.saved_shown().len().saturating_sub(1);
         self.saved_cursor = self.saved_cursor.min(last);
         cx.notify();
+    }
+
+    pub(crate) fn saved_rooms(&self) -> Vec<String> {
+        (self.saved_shown().iter())
+            .map(|(Shown::Kept(saved) | Shown::Removed(saved))| crate::place::of(&saved.message))
+            .collect()
     }
 
     pub(crate) fn saved_shown(&self) -> Vec<Shown<'_>> {

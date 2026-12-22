@@ -455,7 +455,7 @@ impl Conversation {
         let on = target.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let mut moved = host.subscribe::<Changes<files::Files>>(());
+            let mut moved = host.changes(files::Files::NAME, &[&files::tables::HEAD]);
             let landed = async {
                 let answer = ask.await;
                 let until = match &answer {
@@ -754,7 +754,8 @@ impl Conversation {
         if self.files_moved.is_some() {
             return;
         }
-        let follow = cx.follow::<Changes<files::Files>>((), |chat, change, cx| match change {
+        let commits: &[&dyn program::Reads] = &[&files::tables::HEAD];
+        let follow = cx.follow_reads::<files::Files>(commits, |chat, change, cx| match change {
             Ok(Some(_)) => chat.files_block(cx),
             Ok(None) => chat.files_reopened(cx),
             Err(refusal) => cx.log_refused(words::FILES_MOVED, &refusal),

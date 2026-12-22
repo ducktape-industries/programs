@@ -174,9 +174,7 @@ impl Agents {
             Then::Stay => {}
             Then::Opened => {
                 let host = cx.host();
-                cx.load(self, read::providers(host.clone()), |view| {
-                    &mut view.providers
-                });
+                self.read_providers(cx);
                 let named = read::every_room(host, self.rooms.clone());
                 cx.land(named, |_, named, cx| match named {
                     Ok(()) => cx.notify(),

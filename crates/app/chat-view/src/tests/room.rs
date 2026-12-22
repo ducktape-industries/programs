@@ -126,7 +126,7 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     };
     let seat_both = |cx: &mut TestAppContext| {
         cx.update(&view, |chat, _, cx| {
-            chat.room.as_mut().unwrap().members = Loadable::Ready(vec![seat(7), seat(8)]);
+            *chat.room.as_mut().unwrap().members = Loadable::Ready(vec![seat(7), seat(8)]);
             chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
@@ -165,37 +165,31 @@ fn a_room_lists_every_member_past_the_first_page() {
         height: 1,
         time: 1,
     };
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => {
-                    Answer::Rooms(page(vec![channel("general", "General", 0)]))
-                }
-                Asked::Talk(conversations::Query::Roots { .. }) => {
-                    Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
-                }
-                Asked::Chat(Query::Members { page: asked, .. }) => {
-                    Answer::Chat(Reply::Members(match asked.after.as_deref() {
-                        None => ::chat::PageResponse {
-                            next: Some(vec![1]),
-                            ..page((1..=256).map(member).collect())
-                        },
-                        Some([1]) => page((257..=300).map(member).collect()),
-                        Some(after) => panic!("a cursor no page named: {after:?}"),
-                    }))
-                }
-                query @ (Asked::Talk(conversations::Query::Listening { .. })
-                | Asked::Talk(conversations::Query::Notices { .. })
-                | Asked::Talk(conversations::Query::PostedIn { .. })) => chat_reply(query),
-                Asked::Chat(Query::Seated { channel_ids, .. }) => {
-                    Answer::Chat(Reply::Seated(channel_ids))
-                }
-                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                query => ambient(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => {
+                Answer::Rooms(page(vec![channel("general", "General", 0)]))
+            }
+            Asked::Talk(conversations::Query::Roots { .. }) => {
+                Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
+            }
+            Asked::Chat(Query::Members { page: asked, .. }) => {
+                Answer::Chat(Reply::Members(match asked.after.as_deref() {
+                    None => ::chat::PageResponse {
+                        next: Some(vec![1]),
+                        ..page((1..=256).map(member).collect())
+                    },
+                    Some([1]) => page((257..=300).map(member).collect()),
+                    Some(after) => panic!("a cursor no page named: {after:?}"),
+                }))
+            }
+            query @ (Asked::Talk(conversations::Query::Listening { .. })
+            | Asked::Talk(conversations::Query::Notices { .. })
+            | Asked::Talk(conversations::Query::PostedIn { .. })) => chat_reply(query),
+            Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+            query => ambient(query),
+        })
+    });
     cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -250,29 +244,6 @@ pub(super) fn claims(cx: &TestAppContext, key: &str) -> bool {
 }
 
 #[test]
-fn a_reconnect_shows_the_rooms_loading() {
-    let (mut cx, view) = opened();
-    let props = cx.host().stream::<HostSession>();
-    let session = view.read(|chat| chat.session.clone());
-    props.send(Session {
-        connected: false,
-        ..session.clone()
-    });
-    cx.run_until_parked();
-    cx.host().never::<Ask<::chat::Chat>>();
-    cx.host().never::<Ask<::conversations::Conversations>>();
-    props.send(session);
-    cx.run_until_parked();
-    view.read(|chat| assert!(chat.channels.is_loading(), "{:?}", chat.channels));
-    home(&mut cx, &view);
-    assert!(cx.interactivity("chat-sidebar-loading").aria.busy);
-    assert!(
-        cx.find("chat-sidebar-channel-general").is_none(),
-        "the list from before the drop is not shown as the node's"
-    );
-}
-
-#[test]
 fn the_window_is_named_for_the_open_room() {
     use view::methods::HostTitle;
     let (mut cx, view) = opened();
@@ -312,10 +283,26 @@ fn names_shown_stay_and_no_banner_shows_when_reading_them_again_is_refused() {
     });
     assert!(cx.find("chat-names-unread").is_none());
     knowing(&cx, roster());
-    cx.update(&view, |chat, _, cx| chat.refresh(cx));
+    (cx.host().stream::<Changes<::chat::Chat>>()).send(None);
     cx.run_until_parked();
     view.read(|chat| assert!(chat.roster.refused().is_none()));
     assert!(cx.find("chat-names-unread").is_none());
+}
+
+#[test]
+fn names_kept_on_the_device_stay_when_the_first_read_of_them_is_refused() {
+    let (mut cx, view) = opened();
+    cx.host()
+        .refuse::<Ask<Identity>>("unreachable", "error sending request");
+    cx.update(&view, |chat, _, cx| {
+        chat.roster = Default::default();
+        chat.load_names(cx);
+    });
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(chat.roster.failed().is_some());
+        assert!(chat.names.ready().is_some(), "{:?}", chat.names);
+    });
 }
 
 #[test]
@@ -404,19 +391,16 @@ fn a_message_in_another_room_draws_nothing_and_a_renamed_room_is_named_again() {
     let mut review = review_room();
     let id = review.channel.id.clone();
     let lists = |cx: &TestAppContext, general: &'static str, review: ChannelInfo| {
-        answer_both(
-            &cx.host(),
-            rooms_alone(move |query| {
-                Ok(match query {
-                    Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
-                        channel("general", general, 3),
-                        channel("dm-7-8", "dm", 1),
-                        review.clone(),
-                    ])),
-                    query => chat_reply(query),
-                })
-            }),
-        );
+        answer_both(&cx.host(), move |query| {
+            Ok(match query {
+                Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
+                    channel("general", general, 3),
+                    channel("dm-7-8", "dm", 1),
+                    review.clone(),
+                ])),
+                query => chat_reply(query),
+            })
+        });
     };
     let talk = cx
         .host()

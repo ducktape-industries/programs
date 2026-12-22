@@ -20,7 +20,7 @@ type Topped<T> = (Vec<T>, Option<Vec<u8>>, usize);
 /// A cursored listing held a page at a time in a slot of the view `V` that shows it, which `at`
 /// finds: it reads into that slot, notifies the view when its rows move, and replacing or
 /// dropping the slot cancels the read on its way. A `stale` cursor reads the listing again from
-/// its first page; any other refusal lands in place of the rows.
+/// its first page; any other refusal lands in place of the rows only while none are held.
 pub struct Paged<T, V> {
     ask: Ask<T>,
     order: Option<Order<T>>,
@@ -67,7 +67,7 @@ impl<T, V> Paged<T, V> {
         (self.reading.as_ref()).is_some_and(|(pages, _, _)| *pages > self.pages)
     }
 
-    /// The refusal in place of the rows: the listing was refused, and is
+    /// The refusal in place of the rows: the first read was refused, and is
     /// read again by [`reread`](Self::reread).
     pub fn failed(&self) -> Option<&Error> {
         self.failed.as_ref()
@@ -141,8 +141,8 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
     /// Reads the listing again from its start, as far as it was read (the
     /// page on its way included): what a view does when a
     /// [`Change`](crate::methods::Change) touches it. The rows held stay
-    /// until the answer lands, and rows that land the same draw nothing; a
-    /// refusal lands in their place ([`failed`](Self::failed)).
+    /// until the answer lands, and stay when it is a refusal, which is
+    /// logged; rows that land the same draw nothing.
     pub fn reread(&mut self, cx: &mut Context<V>) {
         let reading = self.reading.as_ref().map_or(0, |(pages, _, _)| *pages);
         self.read(self.pages.max(reading).max(1), None, cx);
@@ -208,7 +208,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             let _ = view.update(cx, |view, cx| {
                 let Some(paged) = at(view) else { return };
                 let moved = paged.moved.clone();
-                if paged.land(landed) {
+                if paged.land(landed, cx) {
                     tell_moved(view, moved, cx);
                 }
             });
@@ -216,7 +216,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         self.reading = Some((pages, from, task));
     }
 
-    fn land(&mut self, landed: Result<Landed<T>, Error>) -> bool {
+    fn land(&mut self, landed: Result<Landed<T>, Error>, cx: &Context<V>) -> bool {
         self.reading = None;
         match landed {
             Ok(Landed::Next((rows, next))) => {
@@ -233,7 +233,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
                 let was_refused = self.failed.take().is_some();
                 was_refused || !same
             }
-            Err(refusal) => self.refused(refusal),
+            Err(refusal) => self.refused(refusal, cx),
         }
     }
 
@@ -246,9 +246,13 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         }
     }
 
-    fn refused(&mut self, refusal: Error) -> bool {
+    fn refused(&mut self, refusal: Error, cx: &Context<V>) -> bool {
+        if self.pages > 0 {
+            cx.host()
+                .log(format!("a listing read again was refused: {refusal}"));
+            return false;
+        }
         let moved = self.failed.as_ref() != Some(&refusal);
-        (self.rows, self.next, self.pages) = (Vec::new(), None, 0);
         self.failed = Some(refusal);
         moved
     }
@@ -310,7 +314,7 @@ impl<T: Clone + PartialEq + 'static, V: 'static> Paged<T, V> {
         self.topping = None;
         let moved = match landed {
             Ok(top) => self.take_top(top, &order),
-            Err(refusal) => self.refused(refusal),
+            Err(refusal) => self.refused(refusal, cx),
         };
         if let Some(bottom) = self.top_again.take() {
             self.top(bottom, order, cx);
@@ -434,7 +438,7 @@ mod tests {
     }
     impl View for History {
         const NAME: &'static str = "History";
-        const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+        const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Host];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
             self.read(cx);
         }
@@ -630,10 +634,9 @@ mod tests {
     fn a_refused_listing_shows_its_refusal_until_a_reread_answers() {
         let mut cx = TestAppContext::new();
         let listing = serve(&cx, 500);
-        let view = cx.open::<History>();
         cx.host()
             .refuse::<Query<Numbers>>("not_found", "no such listing");
-        cx.simulate_range("history", 50..64);
+        let view = cx.open::<History>();
         assert!(cx.has_text("no such listing"), "{:?}", cx.texts());
         rows(&view, |rows| assert_eq!(rows.count(), 0));
         cx.host()
@@ -641,6 +644,23 @@ mod tests {
         reread(&mut cx, &view);
         cx.run_until_parked();
         assert!(cx.has_text("row 0"), "{:?}", cx.texts());
+    }
+
+    #[test]
+    fn a_listing_read_again_and_refused_keeps_the_rows_it_holds() {
+        let mut cx = TestAppContext::new();
+        let listing = serve(&cx, 500);
+        let view = cx.open::<History>();
+        cx.host()
+            .refuse::<Query<Numbers>>("unreachable", "the link is down");
+        reread(&mut cx, &view);
+        cx.run_until_parked();
+        assert!(cx.has_text("row 0"), "{:?}", cx.texts());
+        rows(&view, |rows| assert!(rows.failed().is_none()));
+        cx.host()
+            .handle::<Query<Numbers>>(move |after| listing.page(after));
+        cx.simulate_range("history", 50..64);
+        assert!(cx.has_text("row 63"), "{:?}", cx.texts());
     }
 
     #[test]
@@ -712,7 +732,7 @@ mod tests {
     }
     impl View for Newest {
         const NAME: &'static str = "Newest";
-        const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+        const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Host];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
             let host = cx.host();
             let page = move |after| host.ask::<Query<Feed>>(after);
@@ -978,7 +998,7 @@ mod tests {
             [None, None],
             "the read asked meanwhile ran after the refusal"
         );
-        feed(&view, |rows| assert!(rows.failed().is_some()));
+        feed(&view, |rows| assert!(rows.failed().is_none()));
     }
 
     #[test]

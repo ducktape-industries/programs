@@ -1,11 +1,20 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
 use chat::Principal;
+use conversations::view::Names;
 use view::methods::KeyState;
 use view::prelude::*;
 
 use crate::Conversation;
-use crate::queries::{KEPT_ROSTER, ownerships, roster};
+use crate::queries::{KEPT_ROSTER, accounts, ownerships};
+
+/// The network and the reader this view has asked for since it opened: each is asked for whole
+/// once, and from then on what moved is the feeds' to say.
+#[derive(Default)]
+pub(crate) struct Begun {
+    network: Option<String>,
+    reader: Option<(String, Option<u64>)>,
+}
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,53 +58,65 @@ impl Conversation {
         cx.notify();
         let prev = std::mem::replace(&mut self.session, next);
         self.previews.forget_refused();
-        let reader_changed = self.session.signer != prev.signer
-            || self.session.endpoint != prev.endpoint
-            || self.session.chain_id != prev.chain_id;
-        let account_changed = self.session.account != prev.account;
-        let reader_replaced = reader_changed || account_changed;
-        if reader_replaced {
-            self.reads.reset();
-            self.origins.facts = Default::default();
-            self.quotes.clear();
-            self.forget_files();
-            self.previews = Default::default();
-            self.left.clear();
-            for draft in self.drafts.values_mut() {
-                draft.quote_preview = None;
-            }
-        }
-        if reader_changed || account_changed {
-            let account = self.session.account;
-            if let Some(room) = &mut self.room {
-                room.reader = account;
-                room.closed.clear();
-            }
-            if prev.connected && self.session.connected {
-                self.refresh(cx);
-            }
-        }
-        if reader_replaced {
-            self.typing = Default::default();
+        let network_changed = self.session.chain_id != prev.chain_id;
+        let reader_changed = network_changed
+            || self.session.signer != prev.signer
+            || self.session.account != prev.account;
+        if network_changed {
+            self.begun.network = None;
+            self.roster = Reread::default();
+            self.specs = Default::default();
         }
         if reader_changed {
+            self.begun.reader = None;
+            self.reader_replaced(cx);
+        }
+        let begins = self.begin_reads(cx);
+        if begins {
+            self.follow_room(cx);
+            self.refresh(cx);
+        }
+    }
+
+    fn reader_replaced(&mut self, cx: &mut Context<Self>) {
+        self.reads.reset();
+        self.origins.facts = Default::default();
+        self.quotes.clear();
+        self.forget_files();
+        self.previews = Default::default();
+        self.left.clear();
+        for draft in self.drafts.values_mut() {
+            draft.quote_preview = None;
+        }
+        let account = self.session.account;
+        if let Some(room) = &mut self.room {
+            room.reader = account;
+            room.closed.clear();
+        }
+        self.typing = Default::default();
+        self.reader_changed(cx);
+    }
+
+    /// Asks for what this view has not asked for yet of the session's network and reader, once
+    /// connected; whether it began for another reader.
+    pub(crate) fn begin_reads(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.session.connected {
+            return false;
+        }
+        let network = Some(self.session.chain_id.clone());
+        if self.begun.network != network {
+            self.begun.network = network;
             self.load_names(cx);
-            self.load_avatars(cx);
             self.load_emojis(cx);
             self.load_stored(cx);
         }
-        if reader_replaced {
-            self.reader_changed(cx);
-        }
-        if reader_changed {
-            self.specs = Default::default();
-        }
-        if self.session.connected && (reader_changed || !prev.connected) {
+        let reader = Some((self.session.signer.clone(), self.session.account));
+        let begins = self.begun.reader != reader;
+        if begins {
+            self.begun.reader = reader;
             self.load_kept(cx);
         }
-        if !prev.connected && self.session.connected {
-            self.refresh(cx);
-        }
+        begins
     }
 
     pub(crate) fn visibility_changed(&mut self, visible: bool, cx: &mut Context<Self>) {
@@ -110,53 +131,132 @@ impl Conversation {
             self.reads.reset();
         }
         cx.notify();
-        if visible && self.session.connected {
-            self.read_head(cx);
-        }
     }
 
-    // The roster's names and every agent that narrowed whom it answers,
-    // read again with the ones on screen kept.
     pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
-        if self.names.ready().is_none() {
-            let kept = view::store::get::<Vec<identity::Account>>(&host, KEPT_ROSTER);
-            cx.land(kept, |chat, kept, cx| {
-                let Ok(Some(accounts)) = kept else {
-                    return;
-                };
-                let seeded = conversations::view::Names::from_accounts(accounts);
-                chat.names = match std::mem::take(&mut chat.names) {
-                    Loadable::Loading(read) => Loadable::Reloading(seeded, read),
-                    Loadable::Idle | Loadable::Failed(_) => Loadable::Ready(seeded),
-                    shown => shown,
-                };
+        self.read_roster(cx);
+        self.read_narrowed(cx);
+    }
+
+    // The names as this device last held them, until the roster lands.
+    pub(crate) fn seed_names(&mut self, cx: &mut Context<Self>) {
+        if self.names.ready().is_some() {
+            return;
+        }
+        let kept = view::store::get::<Vec<identity::Account>>(&cx.host(), KEPT_ROSTER);
+        cx.land(kept, |chat, kept, cx| {
+            let Ok(Some(accounts)) = kept else {
+                return;
+            };
+            if chat.names.ready().is_none() {
+                chat.names = Loadable::Ready(Names::from_accounts(accounts));
                 cx.notify();
+            }
+        })
+        .detach();
+    }
+
+    /// Identity's block: the accounts it wrote are read alone, each put in its place.
+    pub(crate) fn identity_moved(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+        let Some(change) = change else {
+            return self.load_names(cx);
+        };
+        for number in identity::written::accounts(&change.keys) {
+            let read = cx.host().query(identity::ask::Get { number });
+            cx.land(read, move |chat, read, cx| match read {
+                Ok(account) => chat.account_landed(number, account, cx),
+                Err(refusal) => cx.log_refused("an account", &refusal),
             })
             .detach();
         }
-        cx.load(self, roster(host.clone()), |chat| &mut chat.names);
-        cx.load(self, ownerships(host), |chat| &mut chat.ownerships);
+        for account in identity::written::answers(&change.keys) {
+            let read = cx.host().query(identity::ask::Answers { account });
+            cx.land(read, move |chat, read, cx| match read {
+                Ok(answers) => chat.answers_landed(account, answers, cx),
+                Err(refusal) => cx.log_refused("whom an agent answers", &refusal),
+            })
+            .detach();
+        }
     }
 
-    // Each account's picture, read again; what is on screen stays until a
-    // different set lands.
-    pub(crate) fn load_avatars(&mut self, cx: &mut Context<Self>) {
-        if self.faces.pictures.is_none() {
-            self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+    fn account_landed(
+        &mut self,
+        number: u64,
+        account: Option<identity::Account>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(roster) = self.roster.ready_mut() else {
+            return self.read_roster(cx);
+        };
+        if !roster.put(number, account) {
+            return;
         }
-        let host = cx.host();
-        let read = identity::view::avatars(move |ask| host.query(ask));
-        cx.land(read, |chat, read, cx| match read {
-            Ok(avatars) => {
-                if *chat.faces.avatars != avatars {
-                    chat.faces.avatars = std::rc::Rc::new(avatars);
-                    cx.notify();
-                }
+        if roster.unnamed().is_empty() {
+            self.roster_landed(cx);
+        } else {
+            self.read_roster(cx);
+        }
+    }
+
+    fn answers_landed(
+        &mut self,
+        account: u64,
+        answers: Option<identity::Ownership>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ownerships) = self.ownerships.ready_mut() else {
+            return self.read_narrowed(cx);
+        };
+        match answers {
+            None | Some(identity::Ownership::Anyone) => ownerships.remove(&account),
+            Some(ownership) => ownerships.insert(account, ownership),
+        };
+        cx.notify();
+    }
+
+    fn read_roster(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |chat| &mut chat.roster,
+            |chat, cx| accounts(cx.host(), chat.roster.ready().cloned()),
+            Self::read_roster,
+            Self::roster_landed,
+        );
+    }
+
+    // Whom each agent of the roster answers, read again with what is on screen kept.
+    fn read_narrowed(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |chat| &mut chat.ownerships,
+            |_, cx| ownerships(cx.host()),
+            Self::read_narrowed,
+        );
+    }
+
+    fn roster_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refusal) = self.roster.refused().or(self.roster.failed()) {
+            cx.log_refused("the names", refusal);
+        }
+        let Some(roster) = self.roster.ready() else {
+            let refused = self.roster.failed().cloned();
+            if let (Some(refusal), None) = (refused, self.names.ready()) {
+                self.names = Loadable::Failed(refusal);
+                cx.notify();
             }
-            Err(refusal) => cx.log_refused("the pictures", &refusal),
-        })
-        .detach();
+            return;
+        };
+        let (names, avatars) = (roster.names(), roster.avatars());
+        if *self.faces.avatars != avatars {
+            self.faces.avatars = std::rc::Rc::new(avatars);
+            cx.notify();
+        }
+        if self.names.ready() != Some(&names) {
+            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.rows().to_vec()));
+            self.names = Loadable::Ready(names);
+            cx.notify();
+            self.names_moved(cx);
+        }
     }
 
     /// The reader's account number, as the host resolved it.

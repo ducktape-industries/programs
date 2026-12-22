@@ -2,7 +2,7 @@
 //! `PageResponse`; `next` is the cursor of the page after it.
 use chat::{PageRequest, PageResponse, Principal};
 use conversations::reread::RowsHeld;
-use conversations::view::Names;
+use conversations::view::Accounts;
 use conversations::{MsgRow, RowNow, Rows};
 use identity::Ownership;
 use std::collections::BTreeMap;
@@ -101,18 +101,14 @@ pub(crate) async fn roots(
 
 pub(crate) const KEPT_ROSTER: &str = "roster";
 
-pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
-    let accounts = host
-        .query_all(|after| identity::ask::List {
-            page: identity::PageRequest {
-                after,
-                ..identity::PageRequest::every()
-            },
-        })
-        .await?;
-    view::store::set(&host, KEPT_ROSTER, Some(&accounts));
+pub(crate) async fn accounts(host: Host, held: Option<Accounts>) -> Result<Accounts, Error> {
     let links = host.clone();
-    ::conversations::view::named(accounts, move |ask| links.query(ask)).await
+    Accounts::read(
+        move |ask| host.query(ask),
+        move |ask| links.query(ask),
+        held,
+    )
+    .await
 }
 
 pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, Error> {

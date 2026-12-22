@@ -590,6 +590,14 @@ mod ask_tests {
     }
 
     struct Table(&'static str);
+    impl ::program::Reads for Table {
+        fn read_under(&self, _: &str) -> Option<Vec<Vec<u8>>> {
+            Some(vec![self.0.as_bytes().to_vec()])
+        }
+        fn touched_by(&self, _: &str, keys: &[Vec<u8>]) -> bool {
+            keys.iter().any(|key| self.owns(key))
+        }
+    }
     impl Table {
         fn owns(&self, key: &[u8]) -> bool {
             key.starts_with(self.0.as_bytes())

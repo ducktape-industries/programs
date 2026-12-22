@@ -8,6 +8,7 @@ use ::program::Error;
 
 use store::KeyCodec;
 
+pub use crate::roster::Accounts;
 use crate::tables::{HEADS, LISTENING, MESSAGES, POSTED_IN, REACTIONS, REPLIES, ROOTS, SAVED};
 use crate::{
     Address, Kind, LinkId, MsgRow, Name, PageRequest, PageResponse, Principal, Profile, Resource,
@@ -22,23 +23,7 @@ where
     F: Future<Output = Result<PageResponse<identity::Account>, Error>>,
     G: Future<Output = Result<Option<crosspond::Link>, Error>>,
 {
-    let mut rows = Vec::new();
-    let mut after = None;
-    loop {
-        let page = accounts(identity::ask::List {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
-        rows.extend(page.items);
-        after = page.next;
-        if after.is_none() {
-            break;
-        }
-    }
-    named(rows, link).await
+    Ok(Accounts::read(accounts, link, None).await?.names())
 }
 
 pub async fn named<G>(
@@ -48,14 +33,7 @@ pub async fn named<G>(
 where
     G: Future<Output = Result<Option<crosspond::Link>, Error>>,
 {
-    let names = Names::from_accounts(accounts);
-    let mut links = BTreeMap::new();
-    for held in names.links() {
-        if let Some(row) = link(crosspond::ask::Link { link: held }).await? {
-            links.insert(held, row.name);
-        }
-    }
-    Ok(names.with_links(&links))
+    Ok(Accounts::of(accounts).linked(link).await?.names())
 }
 
 pub async fn roots<F: Future<Output = Result<PageResponse<MsgRow>, Error>>>(

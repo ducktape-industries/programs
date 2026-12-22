@@ -633,8 +633,15 @@ impl Voice {
     }
 
     fn hear_chat(&mut self, cx: &mut Context<Self>) {
-        let feed = cx.follow_then::<Changes<conversations::Conversations>>(
-            (),
+        let thread = conversations::ask::Thread {
+            resource: chat::room(""),
+            root_seq: 0,
+            viewer: Vec::new(),
+            page: PageRequest::every(),
+        };
+        let replies = (cx.host()).changes(conversations::Conversations::NAME, &[&thread]);
+        let feed = cx.follow_items(
+            replies,
             |view, change, cx| match change {
                 Ok(change) => {
                     let touched = view.thread_ask().is_some_and(|ask| {

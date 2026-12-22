@@ -22,6 +22,14 @@ fn a_turn_says_which_model_call_it_waits_on() {
     let (cx, _) = opened(Net::default());
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
     assert!(!cx.has_text(LOST), "{:?}", cx.texts());
+    let asked = cx.host().requests::<Query<model::Model>>();
+    let every_call = |query: &model::Query| {
+        matches!(
+            query,
+            model::Query::Calls { .. } | model::Query::Queued { .. }
+        )
+    };
+    assert!(!asked.iter().any(every_call), "its own alone: {asked:?}");
 }
 
 #[test]

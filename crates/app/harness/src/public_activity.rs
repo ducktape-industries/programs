@@ -803,7 +803,9 @@ fn marked_row(key: &[u8]) -> Option<u64> {
     let moved = crate::state::written(key).filter(|written| {
         !matches!(
             written,
-            crate::state::Written::Partial(_) | crate::state::Written::Frame { .. }
+            crate::state::Written::Partial(_)
+                | crate::state::Written::Kept(_)
+                | crate::state::Written::Frame { .. }
         )
     });
     if let Some(thread) = moved.and_then(|written| written.thread()) {

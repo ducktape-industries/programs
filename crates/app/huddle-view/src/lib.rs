@@ -200,7 +200,7 @@ pub struct Huddle {
     /// The calls ringing you, as the program lists them: the rings shown
     /// on the check.
     #[serde(skip)]
-    pub(crate) ringing: Loadable<Vec<huddle::Listed>>,
+    pub(crate) ringing: Reread<Vec<huddle::Listed>>,
     /// What identity calls each account the view has shown.
     #[serde(skip)]
     pub(crate) names: BTreeMap<u64, String>,

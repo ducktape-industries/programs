@@ -81,14 +81,21 @@ pub struct Conversation {
     pub(crate) key: Option<view::methods::KeyState>,
     #[serde(skip)]
     pub(crate) names: Loadable<Names>,
+    #[serde(skip)]
+    pub(crate) begun: crate::session::Begun,
+    #[serde(skip)]
+    pub(crate) roster: Reread<conversations::view::Accounts>,
     /// whom each agent of the roster answers besides its manager, by
     /// number, as identity keeps it
     #[serde(skip)]
-    pub(crate) ownerships: Loadable<BTreeMap<u64, identity::Ownership>>,
+    pub(crate) ownerships: Reread<BTreeMap<u64, identity::Ownership>>,
     // each account's picture, read again on identity's heads
     #[serde(skip)]
     pub(crate) faces: Faces,
     pub(crate) room: Option<Room>,
+    /// the blocks that write the open room
+    #[serde(skip)]
+    pub(crate) room_feed: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) left: BTreeMap<String, LeftRoom>,
     #[serde(skip)]

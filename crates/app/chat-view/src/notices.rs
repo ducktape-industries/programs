@@ -1,10 +1,10 @@
 //! The pane names the place it shows to the host, on screen or not (`host.showing`, and its visit
 //! in the window's history, `history.rs`). Neither that nor listing a room reads its messages.
-use crate::{Chat, notifier::ListRead, state::Page};
+use crate::{Chat, listed, state::Page};
 use view::prelude::*;
 
 impl Chat {
-    pub(crate) fn channels_landed(&mut self, read: ListRead, cx: &mut Context<Self>) {
+    pub(crate) fn channels_landed(&mut self, read: listed::Read, cx: &mut Context<Self>) {
         let moved = self.channels_arrived(read, cx);
         self.settle(moved, cx);
     }

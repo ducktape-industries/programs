@@ -32,6 +32,7 @@ fn room(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             archived: false,
         },
         head_seq: Some(head_seq),
+        seated: false,
         meta: Default::default(),
     }
 }
@@ -63,7 +64,7 @@ fn session() -> Session {
 struct World {
     rooms: Rc<RefCell<Vec<ChannelInfo>>>,
     refuse_accounts: Rc<Cell<bool>>,
-    kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
+    kept: Rc<RefCell<std::collections::BTreeMap<String, Vec<u8>>>>,
     seats: Rc<RefCell<Vec<String>>>,
 }
 
@@ -107,19 +108,13 @@ impl World {
         let world = self.clone();
         answer_both(host, move |query| {
             Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => {
-                    Answer::Rooms(page(world.rooms.borrow().clone()))
+                Asked::Chat(Query::Rooms { .. }) => {
+                    let mut rooms = world.rooms.borrow().clone();
+                    for room in &mut rooms {
+                        room.seated = world.seats.borrow().contains(&room.channel.id);
+                    }
+                    Answer::Rooms(page(rooms))
                 }
-                Asked::Chat(Query::Channel { channel_id }) => {
-                    let rooms = world.rooms.borrow();
-                    let room = rooms.iter().find(|room| room.channel.id == channel_id);
-                    Answer::Room(room.cloned())
-                }
-                Asked::Chat(Query::Seated { channel_ids, .. }) => Answer::Chat(Reply::Seated(
-                    (channel_ids.into_iter())
-                        .filter(|room| world.seats.borrow().contains(room))
-                        .collect(),
-                )),
                 Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
                 query => panic!("unexpected query: {query:?}"),
             })
@@ -232,7 +227,7 @@ fn a_seat_a_block_writes_alone_is_listed_without_a_post() {
 }
 
 #[test]
-fn a_message_in_a_room_asks_for_no_seat_and_answers_no_list_again() {
+fn a_message_in_a_room_asks_for_that_room_alone_and_answers_no_list_again() {
     let world = World::default();
     *world.rooms.borrow_mut() = vec![room("general", "General", 1), room("random", "Random", 0)];
     *world.seats.borrow_mut() = vec!["general".into()];
@@ -243,8 +238,8 @@ fn a_message_in_a_room_asks_for_no_seat_and_answers_no_list_again() {
     notifier.run_until_parked();
     let asked = |notifier: &TestNotifier<ChatNotices>| {
         let chat = notifier.host().requests::<Ask<chat::Chat>>();
-        let seats = (chat.iter()).filter(|query| matches!(query, Query::Seated { .. }));
-        (seats.count(), answered(notifier).len())
+        let lists = (chat.iter()).filter(|query| matches!(query, Query::Rooms { .. }));
+        (lists.count(), answered(notifier).len())
     };
     let before = asked(&notifier);
     assert_eq!(before, (1, 1));

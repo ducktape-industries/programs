@@ -84,7 +84,11 @@ impl Notifier for FilesLists {
                 .log(format!("Files: the title asks refused: {refused}")),
         })
         .detach();
-        cx.follow::<Changes<files::Files>>((), |lists, change, cx| match change {
+        let stat = files::ask::Stat {
+            path: String::new(),
+            at: None,
+        };
+        cx.follow_reads::<files::Files>(&[&stat], |lists, change, cx| match change {
             Ok(_) => lists.read_titles(cx),
             Err(refused) => cx
                 .host()
@@ -115,7 +119,10 @@ impl FilesLists {
             lists.reading = false;
             let current = lists.account == Some(account);
             if current {
-                lists.rows = Some(read.map_err(|refusal| refusal.to_string()));
+                let refused_over_held = read.is_err() & matches!(lists.rows, Some(Ok(_)));
+                if !refused_over_held {
+                    lists.rows = Some(read.map_err(|refusal| refusal.to_string()));
+                }
                 lists.answer(cx);
             }
             if std::mem::take(&mut lists.again) || !current {

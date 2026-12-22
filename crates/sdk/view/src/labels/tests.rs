@@ -8,7 +8,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use super::{Labels, Standings};
-use crate::methods::{BlobSection, Call, Capability, NamedQuery, Query as Ask, Sectioned};
+use crate::methods::{
+    BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned,
+};
 use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, Render, View, Window};
 
@@ -214,6 +216,7 @@ fn labelled_unlabelled_and_failed_reads() {
     let mut cx = TestAppContext::new();
     let titled_answers = Rc::new(Cell::new(true));
     host_with_programs(&mut cx, titled_answers.clone());
+    let blocks = cx.host().stream::<NamedChanges>();
     let view = cx.open::<Linked>();
     cx.run_until_parked();
     view.read(|linked| {
@@ -233,6 +236,16 @@ fn labelled_unlabelled_and_failed_reads() {
         assert_eq!(standing("7"), Some(held_by_a_person()));
         assert_eq!(standing("8"), Some(over()));
         assert_eq!(standings.answer(&link("plain", &["a", "b"])), None);
+    });
+    titled_answers.set(false);
+    let asked = cx.host().requests::<NamedQuery>().len();
+    blocks.send(None);
+    cx.run_until_parked();
+    assert!(cx.host().requests::<NamedQuery>().len() > asked);
+    view.read(|linked| {
+        let title = link("titled", &["7"]);
+        assert_eq!(linked.labels.label(&title), Some("Roadmap"));
+        assert_eq!(linked.standings.answer(&title), Some(&held_by_a_person()));
     });
 
     let mut cx = TestAppContext::new();

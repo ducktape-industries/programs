@@ -449,6 +449,7 @@ impl Conversation {
             false => self.come_to(&id),
         };
         if !same {
+            self.follow_room(cx);
             self.stand_foot_busy(cx);
             self.read_place_title(&id, cx);
             self.read_head(cx);
@@ -700,19 +701,16 @@ impl Conversation {
         !held
     }
 
-    /// Everything chat shows, read again: the channel list and the open
-    /// room, after this reader's own op or a session change.
+    /// The open room, read again after this reader's own op or for another reader.
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.changed(Heard::Whole, cx);
     }
 
-    /// A chat block landed: the channel list and what the open room shows
-    /// are read again where the block wrote to what they read, as the
-    /// program declares it; `None`, a reopened node link, reads everything
-    /// again.
+    /// A block wrote the open room: what it shows is read again where the
+    /// block wrote what it reads, as the program declares it; `Whole`, a
+    /// reopened node link, reads everything again.
     pub(crate) fn changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
         self.check_deliveries(cx);
-        self.quotes_changed(heard, cx);
         if self.names.failed().is_some() {
             self.load_names(cx);
         }
@@ -737,18 +735,6 @@ impl Conversation {
                 }
             }
         }
-        let emojis = conversations::ask::Emojis {
-            page: PageRequest::every(),
-        };
-        if heard.touches(&emojis) {
-            self.load_emojis(cx);
-        }
-        let renamed = conversations::ask::Renamed {
-            page: PageRequest::every(),
-        };
-        if heard.touches(&renamed) {
-            self.load_stored(cx);
-        }
     }
 
     pub(crate) fn load_stored(&mut self, cx: &mut Context<Self>) {
@@ -756,13 +742,33 @@ impl Conversation {
         cx.land(read, |chat, read, cx| match read {
             Ok(stored) => {
                 if chat.stored != stored {
-                    chat.stored = stored;
-                    cx.notify();
+                    chat.stored_landed(stored, cx);
                 }
             }
             Err(refusal) => cx.log_refused("the renamed programs", &refusal),
         })
         .detach();
+    }
+
+    // The names moved: a room kept under another name than it was followed under is followed and
+    // read again.
+    fn stored_landed(&mut self, stored: conversations::view::Stored, cx: &mut Context<Self>) {
+        let kept = |chat: &Self| {
+            let at = chat
+                .room
+                .as_ref()
+                .map(|room| crate::place::address(&room.id));
+            at.map(|at| chat.stored.address(&at))
+        };
+        let was = kept(self);
+        self.stored = stored;
+        cx.notify();
+        self.follow_quotes(cx);
+        let moved = kept(self) != was;
+        if moved {
+            self.follow_room(cx);
+            self.refresh(cx);
+        }
     }
 
     /// Re-read what the room shows that `change` wrote to (`None`: all of
@@ -777,7 +783,7 @@ impl Conversation {
         let landed = room.landed;
         let written = (!heard.whole()).then(|| {
             conversations::view::messages_written(
-                heard.talk_keys(),
+                heard.keys(),
                 &crate::place::address(&id),
                 &self.stored,
             )
@@ -786,11 +792,6 @@ impl Conversation {
         let rows_answered = told && room.rows_relied_on();
         let threads_answered: BTreeSet<u64> = (room.threads.values())
             .filter(|thread| told && thread.relied_on())
-            .map(|thread| thread.root)
-            .collect();
-        let foot_busy_answered = told && room.busy.stands();
-        let threads_busy_answered: BTreeSet<u64> = (room.threads.values())
-            .filter(|thread| told && thread.busy.stands())
             .map(|thread| thread.root)
             .collect();
         let page = PageRequest::every();
@@ -834,38 +835,14 @@ impl Conversation {
             conversations::tables::SAVED_AT.key(&(me, kept.key()))
         });
         let saved_again = saved.is_some_and(|saved| {
-            heard.whole() || heard.talk_keys().iter().any(|key| key.starts_with(&saved))
+            heard.whole() || heard.keys().iter().any(|key| key.starts_with(&saved))
         });
         if saved_again {
             self.read_saved(cx);
         }
-        let busy_moved = self.my_account().is_some_and(|me| {
-            touched(&conversations::ask::Busy {
-                resource: crate::place::resource(&id),
-                thread: None,
-                for_account: me,
-            })
-        });
-        let foot_busy_again = busy_moved && !foot_busy_answered;
-        if foot_busy_again {
-            self.read_foot_busy(cx);
-        }
         let open: Vec<u64> = (self.room.iter())
             .flat_map(|room| room.threads.keys().copied())
             .collect();
-        for root in open.iter().copied() {
-            let thread_busy_again = busy_moved && !threads_busy_answered.contains(&root);
-            if thread_busy_again {
-                self.read_thread_busy(root, cx);
-            }
-            let links = conversations::ask::ThreadLinks {
-                at: crate::place::in_thread(&id, Some(root)),
-                page: PageRequest::every(),
-            };
-            if touched(&links) {
-                self.read_unstood_thread_links(root, cx);
-            }
-        }
         if let Some(written) = catch_up {
             self.catch_up(written, cx);
         }
@@ -1791,9 +1768,7 @@ impl Conversation {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
             };
-            if room.access.arrived(read) {
-                cx.notify();
-            }
+            keep(&mut room.access, read, "who may read and post here", cx);
         })
         .detach();
     }
@@ -1825,11 +1800,17 @@ impl Conversation {
                     .map(chat::Principal::Account)
                     .collect()
             });
-            if room.afar.arrived(seated) {
-                cx.notify();
-            }
+            keep(&mut room.afar, seated, "the room's people elsewhere", cx);
         })
         .detach();
+    }
+
+    /// The names landed: who of another network may be named here is asked by them.
+    pub(crate) fn names_moved(&mut self, cx: &mut Context<Self>) {
+        let unread = self.room.as_ref().is_some_and(|room| room.afar.is_idle());
+        if unread {
+            self.read_afar(cx);
+        }
     }
 
     fn reread_afar(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
@@ -1867,9 +1848,7 @@ impl Conversation {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
             };
-            if room.switches.arrived(read) {
-                cx.notify();
-            }
+            keep(&mut room.switches, read, "the program's switches", cx);
         })
         .detach();
     }
@@ -1925,9 +1904,7 @@ impl Conversation {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
             };
-            if room.sealed.arrived(read) {
-                cx.notify();
-            }
+            keep(&mut room.sealed, read, "whether the room is sealed", cx);
         })
         .detach();
     }
@@ -2653,4 +2630,21 @@ pub(crate) struct RouteLanding {
     place: String,
     seq: u64,
     told: bool,
+}
+
+// What a read of the room answered; a refused one leaves what is held.
+fn keep<T: PartialEq>(
+    held: &mut Loadable<T>,
+    read: Result<T, Error>,
+    what: &str,
+    cx: &mut Context<Conversation>,
+) {
+    match read {
+        Err(refusal) if held.ready().is_some() => cx.log_refused(what, &refusal),
+        read => {
+            if held.arrived(read) {
+                cx.notify();
+            }
+        }
+    }
 }

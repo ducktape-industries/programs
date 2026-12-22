@@ -58,6 +58,16 @@ pub(crate) fn delivering() -> Query {
     }
 }
 
+pub(crate) fn delivering_calls() -> Query {
+    Query::DeliveringCalls {
+        requester: "harness".into(),
+        delivery: crate::Delivery::Events {
+            deliver: vec![4, 7, 0, 0, 0, 0, 0, 0, 0],
+        },
+        page: page(),
+    }
+}
+
 pub(crate) fn call() -> Query {
     Query::Call { id: 7 }
 }

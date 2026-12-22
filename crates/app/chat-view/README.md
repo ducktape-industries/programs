@@ -30,16 +30,17 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree: every
-  channel the reader joined (chat's `Seated`, one read for every room, read again whenever a chat
-  block writes a seat or the node feed reopens: `Heard::seats_moved`), a channel they have not
+  channel the reader joined, a channel they have not
   joined while the host holds an unread notice for them in it (`host.notice_counts`) or while it is
   open, then their direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header and a strip under
-  its conversation (`ui/join.rs`). A seat is known only for the rooms chat's last `Seated` answer
-  covered (`Seats`, `joining.rs`): a room it did not cover, such as one listed since or every
-  room while the list itself is read again, shows neither Join nor Leave and stays listed. `Chat::lines` shows listed top-level rooms and folders together
+  its conversation (`ui/join.rs`). `listed.rs` holds the rooms, for the view and its notifier: chat's
+  `Rooms` whole, each room with its head and the reader's seat, then `RoomsOf` for the rooms a block
+  wrote. The rooms the list leaves out that the screen still names (the open one, the inbox's) are
+  read by id beside it. The list is read whole again only where a block may have been missed, and it
+  stays on screen until that read lands. `Chat::lines` shows listed top-level rooms and folders together
   in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
   Nested folders follow the top level in their existing position order. Rooms under entries and
   unfiled rooms follow in chat's order. Direct rooms stay separate.
@@ -184,7 +185,7 @@ rooms and freezes the divider on entry, not on each update. Existing read positi
 an older common lower bound, stand. A display origin can suppress an old activity mark, never an
 outstanding notification. `host.notice_counts` alone supplies room marks, their numbers and the
 rooms counted in closed folders. A new message without a notification does not light a room.
-`Heads` includes replies: it orders direct rooms and supplies the initial display boundary, not
+A room's head includes replies: it orders direct rooms and supplies the initial display boundary, not
 an unread test against a timeline cursor. Clearing a notice does not advance that cursor.
 
 On earlier hosts Chat follows `host.read_places` and joins the returned cursors in memory. Only
@@ -219,9 +220,7 @@ message with no readable text (a sealed one) shows the sender and why it reached
 notifier keeps the names and rooms, read once and
 again as chat's and conversations' heads move, and from them answers the sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
-rooms (chat's `Seated`, read again when a room is made, removed or changed, when a chat block writes a
-seat and when the node feed reopens) in chat's order, then its direct rooms newest first, as one level
-with no folders, since
+rooms (`listed.rs`, as the view holds them) in chat's order, then its direct rooms newest first, as one level with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
 from the same rooms: an asked room whose channel row is archived, and each of its threads, is told
 ended once (`notify.ended`), so the sidebar lets its row go. A newer message in a room moves only where

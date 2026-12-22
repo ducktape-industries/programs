@@ -68,7 +68,10 @@ impl TaskTitles {
             }
             Err(refused) => {
                 log_refused(cx, "the open tasks", &refused);
-                self.open.rows = Some(Err(refused.to_string()));
+                let nothing_held = !matches!(self.open.rows, Some(Ok(_)));
+                if nothing_held {
+                    self.open.rows = Some(Err(refused.to_string()));
+                }
             }
         }
         self.answer_open(cx);

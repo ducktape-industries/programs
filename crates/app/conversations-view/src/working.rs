@@ -94,10 +94,6 @@ impl Conversation {
         );
     }
 
-    pub(crate) fn read_turns(&mut self, cx: &mut Context<Self>) {
-        working_view::read(self, |chat| &mut crate::room::room_of(chat).turns, cx);
-    }
-
     pub(crate) fn open_work(&mut self, agent: u64, conversation: u64, cx: &mut Context<Self>) {
         let Some(link) = working_view::work_link(&self.session.chain_id, agent, conversation)
         else {

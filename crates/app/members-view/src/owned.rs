@@ -18,9 +18,33 @@ use crate::{Members, Page, name_or_number, words};
 pub(crate) struct Owned {
     shown: Option<Page>,
     policies: Option<Paged<Policy, Members>>,
-    group: Loadable<Option<ownership::Group>>,
+    group: Reread<Option<ownership::Group>>,
     members: Option<Paged<u64, Members>>,
     policy: PolicyPage<Members>,
+}
+
+pub(crate) fn follow(
+    cx: &mut Context<Members>,
+    each: impl FnMut(&mut Members, Result<Option<Change>, Error>, &mut Context<Members>) + 'static,
+) -> Task<()> {
+    let governing = ownership::ask::Effective {
+        program: String::new(),
+        key: Vec::new(),
+    };
+    let policies = ownership::ask::Policies {
+        owner: Party::Vote,
+        page: PageRequest::every(),
+    };
+    let linked = ownership::ask::Linked {
+        policy: Default::default(),
+        page: PageRequest::every(),
+    };
+    let group = ownership::ask::Group { id: 0 };
+    let joined = ownership::ask::Members {
+        group: 0,
+        page: PageRequest::every(),
+    };
+    cx.follow_reads::<Ownership>(&[&governing, &policies, &linked, &group, &joined], each)
 }
 
 fn policy_page(view: &mut Members) -> &mut PolicyPage<Members> {
@@ -52,8 +76,16 @@ impl Members {
     }
 
     fn read_group(&mut self, group: u64, cx: &mut Context<Self>) {
-        let work = read_group(cx.host(), group);
-        cx.load(self, work, |view| &mut view.owned.group);
+        cx.reread(
+            self,
+            |view| &mut view.owned.group,
+            move |_, cx| read_group(cx.host(), group),
+            move |view, cx| {
+                if view.owned.shown == Some(Page::Group(group)) {
+                    view.read_group(group, cx);
+                }
+            },
+        );
     }
 
     pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
@@ -376,7 +408,7 @@ pub(crate) fn group_page(
     let title = found
         .as_ref()
         .map_or_else(|| words::group_title(group), |found| found.name.clone());
-    let about = match (&view.owned.group, &found) {
+    let about = match (&*view.owned.group, &found) {
         (_, Some(found)) => manager(view, &found.manager, cx, ladder, theme),
         (Loadable::Failed(refusal), None) => {
             quiet("members-group-reading", design::sentence(refusal), theme)

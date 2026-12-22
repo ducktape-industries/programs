@@ -2,7 +2,7 @@
 //! and a host that stands none reads as before.
 use super::Live;
 use crate::host::Error;
-use crate::methods::{Capability, Query, Watch};
+use crate::methods::{Capability, Change, Changes, Query, Watch};
 use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, ParentElement, Render, View, Window};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -230,23 +230,42 @@ fn an_answer_the_node_could_not_run_is_read_once_and_the_question_stands() {
 }
 
 #[test]
-fn a_refused_run_lands_its_refusal_and_the_next_answer_lands_over_it() {
+fn a_refused_run_leaves_the_answer_shown_and_the_next_answer_lands_over_it() {
     let counts = Rc::new(Counts::default());
     counts.set("tea", 5);
     let mut cx = counted(&counts);
     let node = cx.host().stand::<Tally>();
-    cx.open::<Counted>();
+    let view = cx.open::<Counted>();
     cx.run_until_parked();
     counts.refuse(Some("tea"));
     node.moved();
     cx.run_until_parked();
-    assert!(cx.has_text("no tea counted"), "{:?}", cx.texts());
+    assert!(cx.has_text("5"), "{:?}", cx.texts());
+    let said = |view: &Counted| view.count.refused().map(|refusal| refusal.message.clone());
+    assert_eq!(view.read(said).as_deref(), Some("no tea counted"));
     counts.refuse(None);
     counts.set("tea", 6);
     node.moved();
     cx.run_until_parked();
     assert!(cx.has_text("6"), "{:?}", cx.texts());
+    assert_eq!(view.read(said), None);
     assert_eq!((watches(&cx), reads(&cx)), (1, 0));
+}
+
+#[test]
+fn a_question_refused_before_any_answer_shows_why() {
+    let counts = Rc::new(Counts::default());
+    counts.refuse(Some("tea"));
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    assert!(cx.has_text("no tea counted"), "{:?}", cx.texts());
+    counts.refuse(None);
+    counts.set("tea", 5);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("5"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -281,4 +300,22 @@ fn a_new_question_stands_in_place_of_the_old_and_dropping_the_slot_lets_go() {
         "dropping the slot let go of its question"
     );
     assert_eq!(reads(&cx), 0);
+}
+
+#[test]
+fn a_question_nothing_stands_for_is_read_again_on_each_block_of_its_program() {
+    let counts = Rc::new(Counts::default());
+    counts.set("tea", 5);
+    let mut cx = counted(&counts);
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    assert!(cx.has_text("5"), "{:?}", cx.texts());
+    counts.set("tea", 6);
+    cx.host().stream::<Changes<Tally>>().send(Some(Change {
+        height: 2,
+        keys: vec![b"tea".to_vec()],
+    }));
+    cx.run_until_parked();
+    assert!(cx.has_text("6"), "{:?}", cx.texts());
+    assert_eq!((watches(&cx), reads(&cx)), (1, 2));
 }

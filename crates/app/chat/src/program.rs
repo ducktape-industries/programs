@@ -42,6 +42,7 @@ impl Program for Chat {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::discussed::register(ctx);
+        crate::opened::noted_from_the_start(ctx);
         Ok(())
     }
 
@@ -136,6 +137,7 @@ impl Program for Chat {
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),
             Op::OpenPond { link } => crate::linked::open_pond(ctx, link),
             Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
+            Op::NoteOpened { limit } => crate::opened::note_existing(ctx, limit),
             Op::Fetched {
                 link,
                 request: _,
@@ -206,6 +208,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::LinkPreview(crate::previews::preview(ctx, reader, &path, lines)?)
         }
         Query::Channels { page } => Reply::Channels(channels(ctx, &page)?),
+        Query::Rooms {
+            reader,
+            page,
+            heads,
+        } => Reply::Rooms(crate::opened::rooms(ctx, reader.as_ref(), &page, heads)?),
+        Query::RoomsOf { reader, ids } => {
+            Reply::RoomsOf(crate::opened::rooms_of(ctx, reader.as_ref(), ids)?)
+        }
         Query::Channel { channel_id } => Reply::Channel(channel(ctx, &channel_id)?),
         Query::Members { channel_id, page } => {
             reader.room(ctx, &channel_id)?;

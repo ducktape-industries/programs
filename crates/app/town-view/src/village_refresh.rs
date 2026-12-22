@@ -3,28 +3,6 @@ use crate::{Town, village_data as data};
 use view::prelude::*;
 
 // Membership, bindings and topics invalidate the roster, not per-turn payloads.
-fn harness_affects_directory(key: &[u8]) -> bool {
-    match harness::written(key) {
-        Some(harness::Written::Agent(_)) => [
-            b"current/".as_slice(),
-            b"by-agent/",
-            b"open-by-agent/",
-            b"place/",
-            b"bound/",
-            b"external-agent/",
-        ]
-        .iter()
-        .any(|prefix| key.starts_with(prefix)),
-        Some(harness::Written::Topic(_)) => true,
-        _ => false,
-    }
-}
-
-// The namespace compute's Offers reads.
-fn compute_affects_directory(key: &[u8]) -> bool {
-    key.starts_with(b"offer/")
-}
-
 struct Domain<T> {
     value: Option<T>,
     read: Option<Task<()>>,
@@ -136,32 +114,22 @@ impl Town {
         self.runtime.proximity.clear();
     }
     pub(crate) fn watch_village(&mut self, cx: &mut Context<Self>) {
-        let wanted = self.runtime.visible
-            && self.runtime.session.connected
-            && self.runtime.session.account.is_some();
-        if !wanted {
-            self.runtime.village.cancel_reads();
-            self.runtime.village.status = "Village directory paused · last read retained".into();
-            return;
-        }
-        if !self.runtime.village.watches.is_empty() {
+        let session = &self.runtime.session;
+        let joined = session.connected && session.account.is_some();
+        let followed = !self.runtime.village.watches.is_empty();
+        if followed || !joined {
             return;
         }
         self.runtime.village.updates_error = None;
         macro_rules! follow {
-            ($program:ty, $filter:expr, $read:ident) => {{
+            ($program:ty, $reads:expr, $read:ident) => {{
                 let epoch = self.runtime.village.epoch;
-                cx.follow::<Changes<$program>>((), move |this, item, cx| {
+                cx.follow_reads::<$program>(&[$reads], move |this, item, cx| {
                     if this.runtime.village.epoch != epoch {
                         return;
                     }
                     match item {
-                        Ok(Some(change)) => {
-                            if change.keys.iter().any($filter) {
-                                this.$read(cx);
-                            }
-                        }
-                        Ok(None) => this.$read(cx),
+                        Ok(_) => this.$read(cx),
                         Err(error) => {
                             this.runtime.village.updates_error = Some(error.to_string());
                             this.runtime.village.describe();
@@ -174,19 +142,14 @@ impl Town {
         self.runtime.village.watches = vec![
             follow!(
                 harness::Harness,
-                |key| harness_affects_directory(key),
+                &harness::Rows::Places,
                 read_village_agents
             ),
-            follow!(
-                compute::Compute,
-                |key| compute_affects_directory(key),
-                read_village_objects
-            ),
-            // No public identity Written classifier: rare writes stay
-            // conservative and coalesced, not pinned to private account keys.
+            follow!(compute::Compute, &compute::OFFERS, read_village_objects),
             {
                 let epoch = self.runtime.village.epoch;
-                cx.follow::<Changes<identity::Identity>>((), move |this, item, cx| {
+                let people = identity::tables::ACCOUNTS;
+                cx.follow_reads::<identity::Identity>(&[&people], move |this, item, cx| {
                     if this.runtime.village.epoch != epoch {
                         return;
                     }
@@ -301,62 +264,5 @@ impl Town {
         self.runtime.village.describe();
         self.refresh_proximity();
         cx.notify();
-    }
-}
-
-#[cfg(test)]
-mod invalidation_tests {
-    use super::*;
-
-    #[test]
-    fn offer_rows_refresh_but_runs_and_the_queue_do_not() {
-        assert!(compute_affects_directory(b"offer/node"));
-        for key in ["stopping/a", "run/a", "queue/a", "offer", "xoffer/a"] {
-            assert!(!compute_affects_directory(key.as_bytes()), "{key}");
-        }
-    }
-
-    #[test]
-    fn model_payload_stream_does_not_refresh_the_directory() {
-        for write in [
-            harness::Written::Partial(7),
-            harness::Written::Tally(7),
-            harness::Written::Thread(7),
-            harness::Written::Held(7),
-            harness::Written::Withheld(7),
-            harness::Written::Armed(7),
-            harness::Written::Route,
-        ] {
-            assert!(!harness_affects_directory(&write.key()));
-        }
-        for prefix in [
-            b"last/".as_slice(),
-            b"last-turn/",
-            b"external/",
-            b"provider-window/",
-        ] {
-            let mut key = prefix.to_vec();
-            key.extend_from_slice(&7u64.to_be_bytes());
-            assert!(!harness_affects_directory(&key));
-        }
-        for write in [harness::Written::Agent(17), harness::Written::Topic(7)] {
-            assert!(harness_affects_directory(&write.key()));
-        }
-    }
-
-    #[test]
-    fn membership_and_binding_keys_remain_observable() {
-        for prefix in [
-            b"current/".as_slice(),
-            b"by-agent/",
-            b"open-by-agent/",
-            b"place/",
-            b"bound/",
-            b"external-agent/",
-        ] {
-            let mut key = prefix.to_vec();
-            key.extend_from_slice(&17u64.to_be_bytes());
-            assert!(harness_affects_directory(&key));
-        }
     }
 }

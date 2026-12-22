@@ -40,19 +40,29 @@ impl View for Agents {
     // here; `detach` keeps it running as long as the view does.
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) if session.account != view.me => {
-                view.me = session.account;
-                *view.agents = Loadable::Idle;
-                view.reread(cx);
+            Ok(session) => {
+                if session.account != view.me {
+                    view.me = session.account;
+                    *view.agents = Loadable::Idle;
+                }
+                if view.agents.is_idle() {
+                    view.reread(cx);
+                }
             }
-            Ok(_) => view.reread(cx),
+            Err(refusal) if view.agents.ready().is_some() => {
+                cx.log_refused("the session", &refusal);
+            }
             Err(refusal) => {
                 *view.agents = Loadable::Failed(refusal);
                 cx.notify();
             }
         })
         .detach();
-        cx.follow::<Changes<Identity>>((), |view, change, cx| match change {
+        let managed = identity::ask::Managed {
+            by: 0,
+            page: PageRequest::every(),
+        };
+        cx.follow_reads::<Identity>(&[&managed], |view, change, cx| match change {
             Ok(_) => view.reread(cx),
             Err(refusal) => cx.log_refused("the changes", &refusal),
         })

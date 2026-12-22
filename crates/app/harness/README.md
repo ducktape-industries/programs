@@ -113,6 +113,13 @@ It reads `open-at/`, which a binding adds to beside `by-channel/` and a close ta
 conversations however many closed before. `FillOpenPlaces { limit }` (anyone) adds the open
 conversations bound before it was kept, at most `limit` a block, booking itself until done. A reader lists every session working or resting
 at a place from it, and asks `Working` for the live line of the ones at work.
+`SessionRows { of, page }` answers the same conversations as a list draws them, each `Sessions` row with
+whether the conversation is bound to a place and its `FinalError`, if any: `Listed { agent, status }` pages
+as `Sessions` does, `Named { conversations }` answers the ones named by number, of any agent. A reader that
+holds a list names the conversations whose keys a block wrote (`harness::written`: `Thread`, `Topic`,
+`Tally`, `Kept`, `FinalError`) and reads the list again when its membership or a binding moved (`Listed`,
+`Bound`). It names what it shows as `Rows` (every agent, one agent, one conversation, the spending, the
+models, the places agents are bound to) and follows those keys alone, so a conversation nobody has open is never owed its frames.
 `StandingOf { conversations, page }` answers the same rows for the open conversations named by number,
 wherever they are bound, for a reader that holds them by their `<agent>/~<conversation>` links.
 `StandingAt { links, page }` answers them for many places at once, each row beside the duck:// link
@@ -236,8 +243,8 @@ and filled for those already open as new harness code first runs on a network wh
 conversations it has not yet read whole: `every-thread-swept` marks that read, after which
 new code's first run reads only the open ones and those still asking, listening, awaiting a
 write or holding an open call (`with-open-calls/`)), so a page of open
-ones never reads the closed history. harness-view draws an agent's conversations, their
-models, meters and window waits from it.
+ones never reads the closed history. harness-view draws an agent's conversations from
+`SessionRows`, which pages the same rows.
 `Query::LastTurn { thread }` answers the block of a conversation's newest turn, its
 model's own output (a heard post, a tool result, a notice or a summary never moves it),
 or null for one with no turn since harness began keeping it, so a reader tells an owner's
@@ -1252,6 +1259,10 @@ number of hours), one row per facet and bucket of `step` from the hour of `from`
 bucket read as a range is and a page holding at most its limit of buckets, so its work follows the
 limit however long the range.
 `complete` says the records saved before the stats began are in them and the usage index is done.
+`UsageSums { sums, spreads, page }` answers sums named one by one, each an agent, one facet and a range,
+as `UsageStats` answers that facet over it, or zeros where it has no records. A write to a stat's hour
+names the agent, the facet and the hour (`harness::written`: `Usage`), so a reader that holds sums reads
+again only those. An hour that has passed still moves when a tool run that began in it ends.
 `UsageByAgent { from, to, page }` answers every agent's overall sum of the same range, one row per
 agent by account number; a page walks at most its limit of agents, leaving out one with nothing in
 the range, so it may hold fewer and still have `next`. Its timings carry no spread.
@@ -1261,7 +1272,7 @@ percentiles); left out, every spread is empty and its count and total stand.
 of one facet or all; a page walks at most its limit of records, so it may hold fewer and still have
 `next`. The stats start at the first record saved by code that keeps them; `FillUsageStats { limit }`
 (open, nonzero limit, resumable) adds the records saved before that, at most `limit` a block,
-scheduling the next block until every record is walked. All four are open to anyone.
+scheduling the next block until every record is walked. All five are open to anyone.
 
 ## Hourly meter
 

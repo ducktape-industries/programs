@@ -187,9 +187,19 @@ impl View for Requests {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow::<Changes<approvals::Approvals>>((), |view, change, cx| match change {
-            Ok(_) => view.changed(cx),
-            Err(refused) => cx.log_refused("approvals' changes", &refused),
+        let waiting = approvals::ask::Waiting {
+            signer: 0,
+            page: approvals::PageRequest::every(),
+        };
+        let history = approvals::ask::History {
+            signer: 0,
+            page: approvals::PageRequest::every(),
+        };
+        cx.follow_reads::<approvals::Approvals>(&[&waiting, &history], |view, change, cx| {
+            match change {
+                Ok(_) => view.changed(cx),
+                Err(refused) => cx.log_refused("approvals' changes", &refused),
+            }
         })
         .detach();
         self.reread(cx);

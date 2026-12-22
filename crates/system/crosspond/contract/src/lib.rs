@@ -807,6 +807,10 @@ pub mod ask {
         fn touched_by(&self, program: &str, _: &[Vec<u8>]) -> bool {
             program == PROGRAM
         }
+
+        fn read_under(&self, program: &str) -> Option<Vec<Vec<u8>>> {
+            (program != PROGRAM).then(Vec::new)
+        }
     }
 }
 

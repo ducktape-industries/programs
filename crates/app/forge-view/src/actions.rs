@@ -104,7 +104,6 @@ impl Forge {
             cx.notify();
             if forge.settle(id, answer) {
                 applied(forge, id);
-                forge.refresh(cx);
             }
         })
         .detach();
@@ -535,7 +534,6 @@ impl Forge {
             if let Some(reply) = reply.filter(|reply| reply.text().trim() == sent) {
                 reply.reset("");
             }
-            forge.refresh(cx);
         })
         .detach();
     }

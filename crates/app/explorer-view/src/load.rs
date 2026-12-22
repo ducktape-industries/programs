@@ -392,7 +392,10 @@ impl Explorer {
         if self.rows_of == of {
             return;
         }
-        self.rows_of = of;
+        let another = (self.rows_of.as_ref()).is_none_or(|(account, _)| *account != number);
+        if another {
+            self.acted_rows = Reread::default();
+        }
         let host = cx.host();
         let read = async move {
             let mut rows = Vec::with_capacity(places.len());
@@ -407,8 +410,15 @@ impl Explorer {
             }
             Ok::<_, Error>(rows)
         };
-        self.acted_rows = Loadable::Idle;
-        cx.load(self, read, |view| &mut view.acted_rows);
+        cx.reread(
+            self,
+            |view| &mut view.acted_rows,
+            move |view, _| {
+                view.rows_of = of;
+                read
+            },
+            Self::read_rows,
+        );
     }
 
     pub(crate) fn read_page(&mut self, cx: &mut Context<Self>) {

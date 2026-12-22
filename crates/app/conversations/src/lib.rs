@@ -60,6 +60,7 @@ pub use quoted::this_chain;
 mod reader;
 pub mod reread;
 mod retired;
+mod roster;
 mod rules;
 mod saved;
 pub use saved::SavedMessage;
@@ -101,7 +102,10 @@ pub mod tables {
         POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SAVED, SAVED_AT,
         SEALED_BODIES, SWEPT, TAKING_PART, WELCOMES, WORDS, WRAPS,
     };
-    pub use crate::state::{ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, PART_HEADS, SEATS};
+    pub use crate::state::{
+        ARCHIVE, ARCHIVE_CHAINS, DEVICE_GENERATIONS, NAMES, NAMING, PART_HEADS, SEATS, SWITCHES,
+    };
+    pub use crate::thread_links::THREAD_LINKS;
 }
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";

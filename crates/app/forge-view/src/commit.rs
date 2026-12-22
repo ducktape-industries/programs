@@ -380,7 +380,6 @@ impl Forge {
                         self.open_in_tab(&path, &blob, true);
                         self.nav.blob = Some((path, blob));
                     }
-                    self.refresh(cx);
                     return;
                 }
                 let title = message.lines().next().unwrap_or_default().to_owned();

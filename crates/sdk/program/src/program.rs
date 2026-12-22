@@ -176,6 +176,9 @@ pub trait Reads {
     /// Whether a block of `program` (its [`Program::NAME`]) that wrote
     /// `keys` can have changed this query's answer.
     fn touched_by(&self, program: &str, keys: &[Vec<u8>]) -> bool;
+
+    /// The prefixes of the keys of `program` that can touch this query; `None` when any key can.
+    fn read_under(&self, program: &str) -> Option<Vec<Vec<u8>>>;
 }
 
 pub const fn is_name(name: &str) -> bool {

@@ -1,31 +1,10 @@
-//! Joining: the reader's seat in each room, known only for the rooms chat's Seated answered, and
-//! Browse channels' rooms and their member counts.
+//! Joining: the reader's seat in each room, as chat answers it with the room, and Browse channels'
+//! rooms and their member counts.
 use crate::ChannelInfo;
 use chat::Op;
-use std::collections::BTreeSet;
 use view::prelude::*;
 
 use crate::Chat;
-
-#[derive(Debug, Default, PartialEq)]
-pub(crate) struct Seats {
-    asked: BTreeSet<String>,
-    held: BTreeSet<String>,
-}
-
-impl Seats {
-    pub(crate) fn answered(asked: Vec<String>, held: Vec<String>) -> Self {
-        Seats {
-            asked: asked.into_iter().collect(),
-            held: held.into_iter().collect(),
-        }
-    }
-
-    fn of(&self, channel_id: &str) -> Option<bool> {
-        let answered = self.asked.contains(channel_id);
-        answered.then(|| self.held.contains(channel_id))
-    }
-}
 
 pub(crate) struct Browsed<'a> {
     pub(crate) info: &'a ChannelInfo,
@@ -39,7 +18,8 @@ fn browsable(info: &ChannelInfo) -> bool {
 
 impl Chat {
     pub(crate) fn seat(&self, channel_id: &str) -> Option<bool> {
-        self.seated.ready()?.of(channel_id)
+        self.me()?;
+        Some(self.info(channel_id)?.seated)
     }
 
     fn sits_in(&self, channel_id: &str) -> bool {

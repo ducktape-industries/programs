@@ -70,10 +70,10 @@ pub struct Editing<V> {
     pub item: Option<Item>,
     // whom `standing` was read for
     pub reader: Option<Party>,
-    pub standing: Loadable<Standing>,
+    pub standing: Reread<Standing>,
     pub sheet: Option<Sheet>,
     // the owner's policies, read when Change policy… opens
-    pub holdings: Loadable<Holdings>,
+    pub holdings: Reread<Holdings>,
     pub person: TextField,
     // whom a transfer goes to, found by what was typed, with their name
     pub found: Option<(Party, String)>,
@@ -87,9 +87,9 @@ impl<V> Default for Editing<V> {
         Editing {
             item: None,
             reader: None,
-            standing: Loadable::Idle,
+            standing: Reread::default(),
             sheet: None,
-            holdings: Loadable::Idle,
+            holdings: Reread::default(),
             person: TextField::default(),
             found: None,
             busy: false,
@@ -152,12 +152,44 @@ pub fn reread<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
     let Some(item) = editing.item.clone() else {
         return;
     };
-    let work = standing(cx.host(), item, editing.reader.clone());
-    cx.load(view, work, move |view| &mut lens(view).standing);
+    let reader = editing.reader.clone();
+    cx.reread(
+        view,
+        move |view| &mut lens(view).standing,
+        move |_, cx| standing(cx.host(), item, reader),
+        move |view, cx| reread(view, lens, cx),
+    );
 }
 
 // Ownership wrote: the held item is read again where the block touched its record or policy, and
 // the owner's policies where the Relink sheet shows them.
+/// Follows what an item's policy and its page are read from; `each` hands the change to [`moved`].
+pub fn follow<V: 'static>(
+    cx: &mut Context<V>,
+    each: impl FnMut(&mut V, Result<Option<Change>, Error>, &mut Context<V>) + 'static,
+) -> Task<()> {
+    let record = ownership::ask::Record {
+        program: "".into(),
+        key: Vec::new(),
+    };
+    let effective = ownership::ask::Effective {
+        program: "".into(),
+        key: Vec::new(),
+    };
+    let policy = ownership::ask::Policy {
+        id: Default::default(),
+    };
+    let policies = ownership::ask::Policies {
+        owner: Party::Vote,
+        page: ownership::PageRequest::every(),
+    };
+    let linked = ownership::ask::Linked {
+        policy: Default::default(),
+        page: ownership::PageRequest::every(),
+    };
+    cx.follow_reads::<Ownership>(&[&record, &effective, &policy, &policies, &linked], each)
+}
+
 pub fn moved<V: 'static>(
     view: &mut V,
     lens: Lens<V>,
@@ -383,8 +415,12 @@ fn read_holdings<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
     let Some(owner) = owner else {
         return;
     };
-    let work = holdings(cx.host(), owner);
-    cx.load(view, work, move |view| &mut lens(view).holdings);
+    cx.reread(
+        view,
+        move |view| &mut lens(view).holdings,
+        move |_, cx| holdings(cx.host(), owner),
+        move |view, cx| read_holdings(view, lens, cx),
+    );
 }
 
 // The held item is linked to the owner's policy `policy`.
@@ -537,7 +573,7 @@ fn governed<V>(editing: &Editing<V>) -> bool {
 }
 
 pub(crate) fn said<V>(editing: &Editing<V>) -> String {
-    match &editing.standing {
+    match &*editing.standing {
         Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
             about(standing, editing.reader.as_ref())
         }
@@ -569,7 +605,7 @@ pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> 
 }
 
 fn told<V>(editing: &Editing<V>) -> Vec<String> {
-    match &editing.standing {
+    match &*editing.standing {
         Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
             facts(standing, editing.reader.as_ref())
         }
@@ -720,7 +756,7 @@ fn relinking<V: 'static>(
         .ready()
         .and_then(|standing| standing.record.as_ref())
         .map(|record| record.policy);
-    let rows: Vec<AnyElement> = match &editing.holdings {
+    let rows: Vec<AnyElement> = match &*editing.holdings {
         Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => {
             relink_rows(holdings, linked, id, lens, cx, ladder, theme)
         }

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, already_exists, invalid, unauthorized};
 
+use crate::opened::keep;
 use crate::rules;
 use crate::state::{CHANNEL_META, CHANNELS, MEMBERS, PEERS, SEAT_COUNTS, channel};
 use crate::{
@@ -40,7 +41,7 @@ fn open_room(
     meta: BTreeMap<String, String>,
 ) {
     let id = id.to_owned();
-    CHANNELS.put(ctx, &id, &room(ctx, owner, &id, name, post_policy));
+    keep(ctx, &room(ctx, owner, &id, name, post_policy));
     if !meta.is_empty() {
         CHANNEL_META.put(ctx, &id, &meta);
     }
@@ -98,7 +99,7 @@ pub(crate) fn open_dm(
     ctx.require_account(counterpart)?;
     rules::name(&name)?;
     let channel = room(ctx, sender, &id, name, PostPolicy::MembersOnly);
-    CHANNELS.put(ctx, &id, &channel);
+    keep(ctx, &channel);
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
@@ -137,7 +138,7 @@ pub(crate) fn open_pond(
                 post_policy: PostPolicy::Open,
                 ..open
             };
-            CHANNELS.put(ctx, &reshaped.id, &reshaped);
+            keep(ctx, &reshaped);
             crate::discussed::retell(ctx, id);
         }
         None => {
@@ -174,7 +175,7 @@ fn open_direct(
     afar: AccountNumber,
     peer: Peer,
 ) -> Result<(), Error> {
-    CHANNELS.put(ctx, &channel.id, &channel);
+    keep(ctx, &channel);
     seat(ctx, &channel.id, Principal::Account(account))?;
     seat(ctx, &channel.id, Principal::Account(afar))?;
     PEERS.put(ctx, &channel.id, &peer);
@@ -186,7 +187,7 @@ pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error>
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
     channel.name = name;
-    CHANNELS.put(ctx, &channel.id, &channel);
+    keep(ctx, &channel);
     Ok(())
 }
 
@@ -194,7 +195,7 @@ pub(crate) fn set_archived(ctx: &ExecCtx, id: &str, archived: bool) -> Result<()
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
     channel.archived = archived;
-    CHANNELS.put(ctx, &channel.id, &channel);
+    keep(ctx, &channel);
     crate::discussed::retell(ctx, id);
     Ok(())
 }
@@ -207,13 +208,13 @@ pub(crate) fn set_post_policy(
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
     channel.post_policy = post_policy;
-    CHANNELS.put(ctx, &channel.id, &channel);
+    keep(ctx, &channel);
     crate::discussed::retell(ctx, id);
     Ok(())
 }
 
 pub(crate) fn touch_channel_for_policy(ctx: &ExecCtx, channel: &ChannelRow) {
-    CHANNELS.put(ctx, &channel.id, channel);
+    keep(ctx, channel);
 }
 
 pub(crate) fn set_meta(ctx: &ExecCtx, id: &str, key: String, value: String) -> Result<(), Error> {

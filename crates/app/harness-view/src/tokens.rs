@@ -1,6 +1,6 @@
 //! Token use across the network over time, from harness's hourly sums: every agent's by agent or
 //! by model, or one agent's by conversation, the current hour read again as usage is recorded.
-use crate::Agents;
+use crate::{Agents, Screen};
 use harness::PageRequest;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
@@ -180,7 +180,8 @@ async fn load(
 impl Agents {
     pub(crate) fn read_tokens(&mut self, cx: &mut Context<Self>) {
         let now = self.now.get();
-        if now == 0 {
+        let unread = now == 0 || self.active_screen() != Screen::Stats;
+        if unread {
             return;
         }
         let (agent, range) = (self.tokens.agent, self.tokens.range);

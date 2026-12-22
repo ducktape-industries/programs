@@ -279,7 +279,10 @@ impl Chat {
             .map(|info| info.channel.id.as_str())
             .filter(|room| !chat::is_direct(room))
             .collect();
-        let place = channels.iter().position(|room| *room == id)?;
+        if chat::is_direct(id) {
+            return None;
+        }
+        let place = channels.partition_point(|room| *room < id);
         let (before, after) = channels.split_at(place);
         let next = after.iter().copied().find_map(at);
         let last = || before.iter().rev().copied().find_map(at);

@@ -246,38 +246,47 @@ impl Huddle {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        cx.follow::<Changes<huddle::Huddle>>((), |view, change, cx| match change {
-            Ok(change) => {
-                let listing = huddle::ask::PublicRooms {
-                    page: store::PageRequest::default(),
-                };
-                let refresh_entry = view.screen == Screen::Entry && touches(&change, &listing);
-                if refresh_entry {
-                    view.read_public(true, cx);
-                    view.read_active(cx);
+        let listing = huddle::ask::PublicRooms {
+            page: store::PageRequest::default(),
+        };
+        let ringing = huddle::ask::Ringing { account: 0 };
+        let knocks = huddle::ask::Knocks {
+            call: String::new(),
+        };
+        cx.follow_reads::<huddle::Huddle>(&[&listing, &ringing, &knocks], |view, change, cx| {
+            match change {
+                Ok(change) => {
+                    let listing = huddle::ask::PublicRooms {
+                        page: store::PageRequest::default(),
+                    };
+                    let refresh_entry = view.screen == Screen::Entry && touches(&change, &listing);
+                    if refresh_entry {
+                        view.read_public(true, cx);
+                        view.read_active(cx);
+                    }
+                    let Some(account) = view.session.account else {
+                        return;
+                    };
+                    let knocks_at = |id: &str| huddle::ask::Knocks {
+                        call: id.to_owned(),
+                    };
+                    let ringing = huddle::ask::Ringing { account };
+                    if touches(&change, &ringing) {
+                        view.read_calls(cx);
+                    }
+                    if let Some(call) = &view.call
+                        && touches(&change, &knocks_at(&call.id))
+                    {
+                        view.read_knocks(cx);
+                    }
+                    if let Some(door) = &view.door
+                        && touches(&change, &knocks_at(&door.id))
+                    {
+                        view.check_door(cx);
+                    }
                 }
-                let Some(account) = view.session.account else {
-                    return;
-                };
-                let knocks_at = |id: &str| huddle::ask::Knocks {
-                    call: id.to_owned(),
-                };
-                let ringing = huddle::ask::Ringing { account };
-                if touches(&change, &ringing) {
-                    view.read_calls(cx);
-                }
-                if let Some(call) = &view.call
-                    && touches(&change, &knocks_at(&call.id))
-                {
-                    view.read_knocks(cx);
-                }
-                if let Some(door) = &view.door
-                    && touches(&change, &knocks_at(&door.id))
-                {
-                    view.check_door(cx);
-                }
+                Err(refusal) => cx.log_refused("huddle's blocks", &refusal),
             }
-            Err(refusal) => cx.log_refused("huddle's blocks", &refusal),
         })
         .detach();
         cx.follow::<HostRoute>((), |_, route, cx| match route {
@@ -768,7 +777,9 @@ impl Huddle {
             self.call = None;
             self.lend = None;
             self.door = None;
-            self.ringing = Loadable::Idle;
+            self.ringing = Reread::default();
+            self.entry.rooms.clear();
+            self.entry.active.clear();
             self.invitable = Loadable::Idle;
             self.read_calls(cx);
         } else if self.session.connected && !prev.connected {
@@ -787,16 +798,23 @@ impl Huddle {
         let Some(account) = self.session.account else {
             return;
         };
-        let ringing = cx.host().query(huddle::ask::Ringing { account });
-        cx.land(ringing, |view, ringing, cx| {
-            if let Ok(calls) = &ringing {
-                let callers = calls.iter().map(|listed| listed.call.caller).collect();
-                view.ask_names(callers, cx);
-            }
-            view.ringing = ringing.into();
-            cx.notify();
-        })
-        .detach();
+        cx.reread_then(
+            self,
+            |view| &mut view.ringing,
+            |_, cx| cx.host().query(huddle::ask::Ringing { account }),
+            Self::read_calls,
+            Self::ringing_landed,
+        );
+    }
+
+    fn ringing_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refusal) = self.ringing.refused().or(self.ringing.failed()) {
+            cx.log_refused("the calls ringing you", refusal);
+        }
+        if let Some(calls) = self.ringing.ready() {
+            let callers = calls.iter().map(|listed| listed.call.caller).collect();
+            self.ask_names(callers, cx);
+        }
     }
 
     /// The calls ringing you, the one the room is in aside.

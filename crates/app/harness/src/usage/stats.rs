@@ -355,6 +355,16 @@ pub struct UsageStatRow {
     pub stat: UsageStat,
 }
 
+/// One sum to read: an agent's records under one facet, over the UTC hours that meet
+/// `[from, to)`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UsageSum {
+    pub agent: u64,
+    pub facet: UsageFacet,
+    pub from: u64,
+    pub to: u64,
+}
+
 /// A page of sums, and whether every record saved before the sums began is in them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct UsageStats {
@@ -479,6 +489,23 @@ fn facet_of(family: u8, (id, first, second): Named) -> Result<UsageFacet, Error>
         5 => UsageFacet::Conversation { conversation: id },
         _ => return Err(corrupt()),
     })
+}
+
+pub(crate) fn hour_key(agent: u64, facet: &UsageFacet, hour: u64) -> Vec<u8> {
+    let (family, name) = named(facet);
+    STATS.key(&(agent, (HOURLY, family.family()), hour, name))
+}
+
+pub(crate) fn hours_of(agent: u64) -> Vec<u8> {
+    STATS.key(&(agent, HOURLY))
+}
+
+pub(crate) fn hour_of(key: &[u8]) -> Option<(u64, UsageFacet, u64)> {
+    let (agent, (span, family), hour, name) = STATS.key_of(key).ok()?;
+    if span != HOURLY {
+        return None;
+    }
+    Some((agent, facet_of(family, name).ok()?, hour))
 }
 
 pub(crate) fn facets(record: &UsageRecord) -> Vec<UsageFacet> {
@@ -665,15 +692,13 @@ fn scan(
         .collect()
 }
 
-fn sums(
-    ctx: &QueryCtx,
-    agent: u64,
-    family: u8,
-    from: u64,
-    to: u64,
-) -> Result<BTreeMap<UsageFacet, UsageStat>, Error> {
+fn whole_hours(from: u64, to: u64) -> (u64, u64) {
+    (from / HOUR * HOUR, to.div_ceil(HOUR) * HOUR)
+}
+
+fn spans(from: u64, to: u64) -> Vec<(u8, u64, u64)> {
     let (days_from, days_to) = (from.div_ceil(DAY) * DAY, to / DAY * DAY);
-    let spans = if days_from < days_to {
+    if days_from < days_to {
         vec![
             (HOURLY, from, days_from),
             (DAILY, days_from, days_to),
@@ -681,9 +706,67 @@ fn sums(
         ]
     } else {
         vec![(HOURLY, from, to)]
-    };
+    }
+}
+
+fn sum(ctx: &QueryCtx, sum: &UsageSum) -> Result<UsageStat, Error> {
+    let (family, name) = named(&sum.facet);
+    let (first, end) = whole_hours(sum.from, sum.to);
+    let mut summed = UsageStat::default();
+    for (span, from, to) in spans(first, end) {
+        let of = (sum.agent, (span, family.family()));
+        let width = if span == DAILY { DAY } else { HOUR };
+        let last = STATS.key(&(of.0, of.1, to));
+        let mut at = from;
+        while at < to {
+            let next = STATS.key(&(of.0, of.1, at, name.clone()));
+            let found = STATS.scan(ctx, Range::new(next, Some(last.clone())).limit(1))?;
+            let Some(((_, _, start, found), stat)) = found.into_iter().next() else {
+                break;
+            };
+            let asked = start == at && found == name;
+            if asked {
+                summed.merge(&stat);
+            }
+            at = if start > at { start } else { at + width };
+        }
+    }
+    Ok(summed)
+}
+
+pub(crate) fn asked(
+    ctx: &QueryCtx,
+    sums: &[UsageSum],
+    page: &PageRequest,
+) -> Result<UsageStats, Error> {
+    if sums.iter().any(|sum| sum.from > sum.to) {
+        return Err(program::invalid("usage stats start after their end"));
+    }
+    let listing = page.listing(ctx, PageRequest::scope_of(&sums))?;
+    let rows = listing.slice(sums)?.try_map(|asked| {
+        let (start, _) = whole_hours(asked.from, asked.to);
+        let stat = sum(ctx, &asked)?;
+        Ok(UsageStatRow {
+            start,
+            facet: asked.facet,
+            stat,
+        })
+    })?;
+    Ok(UsageStats {
+        rows,
+        complete: complete(ctx)?,
+    })
+}
+
+fn sums(
+    ctx: &QueryCtx,
+    agent: u64,
+    family: u8,
+    from: u64,
+    to: u64,
+) -> Result<BTreeMap<UsageFacet, UsageStat>, Error> {
     let mut sums = BTreeMap::<UsageFacet, UsageStat>::new();
-    for (span, from, to) in spans {
+    for (span, from, to) in spans(from, to) {
         for (_, facet, stat) in scan(ctx, agent, span, family, from, to)? {
             sums.entry(facet).or_default().merge(&stat);
         }
@@ -705,7 +788,7 @@ pub(crate) fn read(
     }
     let listing = page.listing(ctx, PageRequest::scope_of(&(agent, from, to, facets, step)))?;
     let family = facets.family();
-    let (first, end) = (from / HOUR * HOUR, to.div_ceil(HOUR) * HOUR);
+    let (first, end) = whole_hours(from, to);
     let rows = match step {
         Some(step) => {
             let whole_hours = step >= HOUR && step % HOUR == 0;
@@ -779,7 +862,7 @@ pub(crate) fn by_agent(
         return Err(program::invalid("usage stats start after their end"));
     }
     let listing = page.listing(ctx, PageRequest::scope_of(&(from, to)))?;
-    let (first, end) = (from / HOUR * HOUR, to.div_ceil(HOUR) * HOUR);
+    let (first, end) = whole_hours(from, to);
     let mut next_agent = match listing.after() {
         None => Some(0),
         Some(after) => {

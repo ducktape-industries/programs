@@ -56,16 +56,18 @@ pub struct Under {
 // The slot a view keeps for the one policy it shows a page of.
 pub struct PolicyPage<V> {
     pub shows: Option<Shows>,
-    pub read: Loadable<Read>,
+    pub read: Reread<Read>,
     pub items: Option<Paged<Under, V>>,
+    sources: Option<Rc<[PolicyId]>>,
 }
 
 impl<V> Default for PolicyPage<V> {
     fn default() -> Self {
         PolicyPage {
             shows: None,
-            read: Loadable::Idle,
+            read: Reread::default(),
             items: None,
+            sources: None,
         }
     }
 }
@@ -112,33 +114,36 @@ where
     let Some(shows) = lens(view).shows.clone() else {
         return;
     };
-    let host = cx.host();
-    let work = read(host.clone(), shows);
-    let task = cx.land(work, move |view, landed, cx| {
-        let page = lens(view);
-        match landed {
-            Ok(read) => {
-                let same_sources = page
-                    .read
-                    .ready()
-                    .is_some_and(|held| held.sources == read.sources);
-                if !same_sources {
-                    let sources: Rc<[PolicyId]> = read.sources.clone().into();
-                    let ask = move |after| under(host.clone(), sources.clone(), after);
-                    let paged = Paged::new(ask, move |view: &mut V| lens(view).items.as_mut(), cx);
-                    page.items = Some(paged);
-                }
-                page.read = Loadable::Ready(read);
-            }
-            Err(refusal) => page.read = Loadable::Failed(refusal),
-        }
-        cx.notify();
-    });
+    cx.reread_then(
+        view,
+        move |view| &mut lens(view).read,
+        |_, cx| read(cx.host(), shows),
+        move |view, cx| reread(view, lens, cx),
+        move |view, cx| list_items(view, lens, cx),
+    );
+}
+
+fn list_items<V, L>(view: &mut V, lens: L, cx: &mut Context<V>)
+where
+    V: 'static,
+    L: Fn(&mut V) -> &mut PolicyPage<V> + Copy + 'static,
+{
     let page = lens(view);
-    page.read = match std::mem::take(&mut page.read) {
-        Loadable::Ready(held) | Loadable::Reloading(held, _) => Loadable::Reloading(held, task),
-        Loadable::Idle | Loadable::Loading(_) | Loadable::Failed(_) => Loadable::Loading(task),
+    let Some(read) = page.read.ready() else {
+        return;
     };
+    if page.sources.as_deref() == Some(read.sources.as_slice()) {
+        return;
+    }
+    let sources: Rc<[PolicyId]> = read.sources.clone().into();
+    page.sources = Some(sources.clone());
+    let host = cx.host();
+    let ask = move |after| under(host.clone(), sources.clone(), after);
+    page.items = Some(Paged::new(
+        ask,
+        move |view: &mut V| lens(view).items.as_mut(),
+        cx,
+    ));
     cx.notify();
 }
 
@@ -388,7 +393,7 @@ pub fn render<V: 'static>(
     theme: &Theme,
 ) -> Stateful<Div> {
     let column = div().id(format!("{id}/policy")).flex().flex_col();
-    let read = match &page.read {
+    let read = match &*page.read {
         Loadable::Ready(read) | Loadable::Reloading(read, _) => read,
         Loadable::Failed(refusal) => return column.child(quiet(design::sentence(refusal), theme)),
         Loadable::Idle | Loadable::Loading(_) => return column.child(quiet(READING, theme)),

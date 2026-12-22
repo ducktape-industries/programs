@@ -103,15 +103,10 @@ impl View for Conversation {
         self.follow_held(cx);
         self.check_deliveries(cx);
         self.learn_hosted(cx);
-        if self.session.connected {
-            self.load_kept(cx);
-        }
-        if self.names.is_idle() {
-            self.load_names(cx);
-        }
-        self.load_avatars(cx);
-        self.load_emojis(cx);
-        self.load_stored(cx);
+        self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        self.seed_names(cx);
+        self.begin_reads(cx);
+        self.follow_room(cx);
         if let Some(room) = &self.room {
             let id = room.id.clone();
             let threads: Vec<u64> = room.threads.keys().copied().collect();

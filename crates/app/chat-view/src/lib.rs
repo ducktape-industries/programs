@@ -91,14 +91,9 @@ impl View for Chat {
         })
         .detach();
         self.seat_inbox(window, cx);
-        if self.session.connected {
-            self.load_kept(cx);
-        }
-        self.load_names(cx);
-        self.load_stored(cx);
-        if self.channels.is_idle() {
-            self.load_channels(cx);
-        }
+        self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        self.seed_names(cx);
+        self.begin_reads(cx);
         if let Some(room) = &self.room {
             let (id, thread) = (room.id.clone(), room.thread);
             self.open(id.clone(), cx);

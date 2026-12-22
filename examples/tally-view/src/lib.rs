@@ -20,7 +20,7 @@ impl View for Counter {
         &[Capability::Host, Capability::Program, Capability::Op];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<Tally>>((), |view, change, cx| match change {
+        cx.follow_reads::<Tally>(&[&tally::ask::Total], |view, change, cx| match change {
             Ok(_) => view.reread(cx),
             Err(refusal) => cx.log_refused("the changes", &refusal),
         })

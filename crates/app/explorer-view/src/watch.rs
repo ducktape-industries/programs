@@ -31,7 +31,10 @@ impl Explorer {
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );
-        cx.follow::<Changes<Identity>>((), |view, head, cx| match head {
+        let accounts = identity::ask::List {
+            page: identity::PageRequest::every(),
+        };
+        cx.follow_reads::<Identity>(&[&accounts], |view, head, cx| match head {
             Ok(_) => view.read_accounts(cx),
             Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
@@ -52,7 +55,14 @@ impl Explorer {
         // a write to activity: the open account's listing asks its first
         // page again, read in place or telling it is behind
         // (`Explorer::reread_first`); the counts are read again
-        cx.follow::<Changes<Activity>>((), |view, head, cx| match head {
+        let used = activity::ask::Used {
+            page: activity::PageRequest::every(),
+        };
+        let acted = activity::ask::Acted {
+            account: 0,
+            page: activity::PageRequest::every(),
+        };
+        cx.follow_reads::<Activity>(&[&used, &acted], |view, head, cx| match head {
             Ok(_) => {
                 view.read_used(cx);
                 view.read_acted(cx);

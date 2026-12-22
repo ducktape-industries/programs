@@ -190,7 +190,7 @@ async fn send_archives(host: &Host, slot: &Slot, me: u64) -> Result<(), Error> {
 
 pub(crate) fn devices_moved(heard: crate::heard::Heard<'_>) -> bool {
     let packages = trimmed(conversations::tables::KEY_PACKAGES.key(&[0u8; 32]), 32);
-    heard.whole()
+    heard.talk_missed()
         || heard
             .talk_keys()
             .iter()

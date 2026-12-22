@@ -100,9 +100,16 @@ impl Parse for FieldPath {
     }
 }
 
-fn touched_by(variant: &Variant, own: &Path) -> syn::Result<(Tokens, Vec<(Ident, Ident)>)> {
+struct ReadBy {
+    touched_by: Tokens,
+    read_under: Tokens,
+    bound: Vec<(Ident, Ident)>,
+}
+
+fn read_by(variant: &Variant, own: &Path) -> syn::Result<ReadBy> {
     let attrs = &variant.attrs;
     let mut groups = Vec::new();
+    let mut under = Vec::new();
     for attr in attrs.iter().filter(|attr| attr.path().is_ident("reads")) {
         let group: ReadGroup = attr.parse_args()?;
         if group.tables.is_empty() {
@@ -111,6 +118,13 @@ fn touched_by(variant: &Variant, own: &Path) -> syn::Result<(Tokens, Vec<(Ident,
         }
         let program = group.program.as_ref().unwrap_or(own);
         let owns = group.tables.iter().map(|table| quote!(#table.owns(key)));
+        let prefixes = (group.tables.iter())
+            .map(|table| quote!(prefixes.extend(::program::Reads::read_under(&#table, program)?);));
+        under.push(quote! {
+            if program == <#program as ::program::Interface>::NAME {
+                #(#prefixes)*
+            }
+        });
         groups.push(quote! {
             (program == <#program as ::program::Interface>::NAME
                 && keys.iter().any(|key| #(#owns)||*))
@@ -136,11 +150,31 @@ fn touched_by(variant: &Variant, own: &Path) -> syn::Result<(Tokens, Vec<(Ident,
             }
         };
         groups.push(quote!((program == #held #(.#rest)*)));
+        under.push(quote! {
+            if program == #held #(.#rest)* {
+                return ::core::option::Option::None;
+            }
+        });
     }
     if groups.is_empty() {
-        return Ok((quote!(true), bound));
+        return Ok(ReadBy {
+            touched_by: quote!(true),
+            read_under: quote!(::core::option::Option::None),
+            bound,
+        });
     }
-    Ok((quote!(#(#groups)||*), bound))
+    Ok(ReadBy {
+        touched_by: quote!(#(#groups)||*),
+        read_under: quote! {
+            {
+                #[allow(unused_mut)]
+                let mut prefixes = ::std::vec::Vec::new();
+                #(#under)*
+                ::core::option::Option::Some(prefixes)
+            }
+        },
+        bound,
+    })
 }
 
 fn docs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {
@@ -166,15 +200,21 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
     let mut types = Vec::new();
     let mut impls = Vec::new();
     let mut touched = Vec::new();
+    let mut under = Vec::new();
     let typed = input.attrs.iter().any(|a| a.path().is_ident("answers"));
     let mut dispatch = Vec::new();
     let mut routes = String::new();
     let context = Ident::new("context", proc_macro2::Span::mixed_site());
     for variant in &data.variants {
         let name = &variant.ident;
-        let (touched_by, bound) = touched_by(variant, &program)?;
+        let ReadBy {
+            touched_by,
+            read_under,
+            bound,
+        } = read_by(variant, &program)?;
         let (fields, held): (Vec<Ident>, Vec<Ident>) = bound.into_iter().unzip();
         touched.push(quote!(#query::#name { #(#fields: #held,)* .. } => #touched_by));
+        under.push(quote!(#query::#name { #(#fields: #held,)* .. } => #read_under));
         let Some(attr) = ask_attr(&variant.attrs) else {
             if typed {
                 return Err(Error::new_spanned(
@@ -288,6 +328,15 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                     let ask::#name { #(#fields: #held,)* .. } = self;
                     #touched_by
                 }
+
+                #[allow(unused_variables)]
+                fn read_under(
+                    &self,
+                    program: &str,
+                ) -> ::core::option::Option<::std::vec::Vec<::std::vec::Vec<u8>>> {
+                    let ask::#name { #(#fields: #held,)* .. } = self;
+                    #read_under
+                }
             }
         });
     }
@@ -335,6 +384,16 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
             fn touched_by(&self, program: &str, keys: &[::std::vec::Vec<u8>]) -> bool {
                 match self {
                     #(#touched,)*
+                }
+            }
+
+            #[allow(unused_variables)]
+            fn read_under(
+                &self,
+                program: &str,
+            ) -> ::core::option::Option<::std::vec::Vec<::std::vec::Vec<u8>>> {
+                match self {
+                    #(#under,)*
                 }
             }
         }

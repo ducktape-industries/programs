@@ -3,7 +3,8 @@
 //! `notify.items_of` with the page each asked address belongs to. Where a page sits is the workspace's.
 use std::collections::BTreeMap;
 
-use pages::{PageId, Place};
+use pages::Place;
+use pages::tables::{PAGES, REMOVED};
 use view::Notifier;
 use view::methods::{
     AnswerItemsOf, AnswerList, AnswerTitles, Change, HostSession, ItemsOfAnswer, ListAsks, ListRow,
@@ -11,7 +12,8 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::{places, words};
+use crate::places::{self, Asked, Held};
+use crate::words;
 
 /// Pages' notifier: the session's account, the open list and title asks, each place held while an
 /// ask is open, and the list as last read.
@@ -20,8 +22,7 @@ pub struct PagesLists {
     account: Option<Option<u64>>,
     asks: ListAsks,
     title_asks: TitleAsks,
-    shared: Option<places::Held>,
-    home: Option<places::Held>,
+    places: Vec<Held>,
     rows: Option<Result<Vec<ListRow>, String>>,
 }
 
@@ -34,7 +35,8 @@ impl Notifier for PagesLists {
         cx.follow::<HostSession>((), |lists, session, cx| match session {
             Ok(session) if lists.account != Some(session.account) => {
                 lists.account = Some(session.account);
-                lists.moved(cx);
+                lists.rows = None;
+                lists.asked(cx);
             }
             Ok(_) => {}
             Err(refusal) => cx
@@ -75,9 +77,9 @@ impl Notifier for PagesLists {
                 .log(format!("Pages: the item asks refused: {refused}")),
         })
         .detach();
-        cx.follow::<Changes<pages::Pages>>((), |lists, change, cx| match change {
+        cx.follow_reads::<pages::Pages>(&[&PAGES, &REMOVED], |lists, change, cx| match change {
             Ok(Some(change)) => lists.written(&change, cx),
-            Ok(None) => lists.moved(cx),
+            Ok(None) => lists.read_places(Held::every, cx),
             Err(refused) => cx
                 .host()
                 .log(format!("Pages: pages' changes refused: {refused}")),
@@ -97,14 +99,8 @@ impl PagesLists {
         self.answer(cx);
     }
 
-    fn moved(&mut self, cx: &mut Context<Self>) {
-        self.let_go();
-        self.asked(cx);
-    }
-
     fn let_go(&mut self) {
-        self.shared = None;
-        self.home = None;
+        self.places.clear();
         self.rows = None;
     }
 
@@ -112,65 +108,49 @@ impl PagesLists {
         let Some(account) = self.account else {
             return;
         };
-        if self.shared.is_none() {
-            self.read_place(Place::Shared, cx);
-        }
-        let home_unread = account.filter(|_| self.home.is_none());
-        if let Some(me) = home_unread {
-            self.read_place(Place::Home(me), cx);
-        }
-    }
-
-    fn held_mut(&mut self, place: &Place) -> Option<&mut places::Held> {
-        let held = match place {
-            Place::Shared => self.shared.as_mut(),
-            Place::Home(_) => self.home.as_mut(),
-        };
-        held.filter(|held| held.place == *place)
-    }
-
-    fn read_place(&mut self, place: Place, cx: &mut Context<Self>) {
-        let held = Some(places::Held::new(place.clone()));
-        match place {
-            Place::Shared => self.shared = held,
-            Place::Home(_) => self.home = held,
-        }
-        let read = places::whole(cx.host(), place.clone());
-        cx.land(read, move |lists, read, cx| {
-            let Some(held) = lists.held_mut(&place) else {
-                return;
-            };
-            let next = held.whole(read);
-            lists.place_moved(cx);
-            if let Some(next) = next {
-                lists.read_spots(place, next, cx);
+        let wanted: Vec<Place> = std::iter::once(Place::Shared)
+            .chain(account.map(Place::Home))
+            .collect();
+        self.places.retain(|held| wanted.contains(&held.place));
+        for place in wanted {
+            if self.held_mut(&place).is_some() {
+                continue;
             }
-        })
-        .detach();
+            let mut held = Held::new(place.clone());
+            let asked = held.every();
+            self.places.push(held);
+            if let Some(asked) = asked {
+                self.read_place(place, asked, cx);
+            }
+        }
+    }
+
+    fn held_mut(&mut self, place: &Place) -> Option<&mut Held> {
+        self.places.iter_mut().find(|held| held.place == *place)
     }
 
     fn written(&mut self, change: &Change, cx: &mut Context<Self>) {
         let pages = pages::written::pages(&change.keys);
-        if pages.is_empty() {
-            return;
-        }
-        let held = [self.shared.as_ref(), self.home.as_ref()]
-            .into_iter()
-            .flatten();
-        let places: Vec<Place> = held.map(|held| held.place.clone()).collect();
-        for place in places {
-            let next = self.held_mut(&place).and_then(|held| held.heard(&pages));
-            if let Some(next) = next {
-                self.read_spots(place, next, cx);
-            }
+        if !pages.is_empty() {
+            self.read_places(|held| held.heard(&pages), cx);
         }
     }
 
-    fn read_spots(&mut self, place: Place, asked: Vec<PageId>, cx: &mut Context<Self>) {
-        let read = places::listed_of(cx.host(), place.clone(), asked.clone());
+    fn read_places(&mut self, next: impl Fn(&mut Held) -> Option<Asked>, cx: &mut Context<Self>) {
+        let held = self.places.iter_mut();
+        let asks: Vec<(Place, Asked)> = held
+            .filter_map(|held| Some((held.place.clone(), next(held)?)))
+            .collect();
+        for (place, asked) in asks {
+            self.read_place(place, asked, cx);
+        }
+    }
+
+    fn read_place(&mut self, place: Place, asked: Asked, cx: &mut Context<Self>) {
+        let read = places::read(cx.host(), place.clone(), asked.clone());
         cx.land(read, move |lists, read, cx| {
             if let Err(refused) = &read {
-                let refused = format!("Pages: the pages a block wrote refused: {refused}");
+                let refused = format!("Pages: a place's pages refused: {refused}");
                 cx.host().log(refused);
             }
             let Some(held) = lists.held_mut(&place) else {
@@ -181,7 +161,7 @@ impl PagesLists {
                 lists.place_moved(cx);
             }
             if let Some(next) = next {
-                lists.read_spots(place, next, cx);
+                lists.read_place(place, next, cx);
             }
         })
         .detach();
@@ -193,20 +173,18 @@ impl PagesLists {
     }
 
     fn rows_of(&self) -> Option<Result<Vec<ListRow>, String>> {
-        let shared = self.shared.as_ref()?.listed()?;
-        let home = match self.account {
-            Some(Some(_)) => self.home.as_ref()?.listed()?,
-            _ => Ok(&[][..]),
-        };
-        let (shared, home) = match (shared, home) {
-            (Ok(shared), Ok(home)) => (shared, home),
-            (Err(why), _) | (_, Err(why)) => return Some(Err(why.to_string())),
-        };
-        let rows = shared.iter().chain(home).map(|listed| ListRow {
-            item: listed.page.id.to_string(),
-            title: words::shown_title(&listed.title),
-        });
-        Some(Ok(rows.collect()))
+        self.account?;
+        let mut rows = Vec::new();
+        for held in &self.places {
+            match held.listed()? {
+                Ok(listed) => rows.extend(listed.iter().map(|listed| ListRow {
+                    item: listed.page.id.to_string(),
+                    title: words::shown_title(&listed.title),
+                })),
+                Err(why) => return Some(Err(why.to_string())),
+            }
+        }
+        Some(Ok(rows))
     }
 
     fn answer(&mut self, cx: &mut Context<Self>) {

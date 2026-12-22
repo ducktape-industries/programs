@@ -121,15 +121,13 @@ fn chat_section() -> Sectioned {
 }
 
 fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.borrow().clone())),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.borrow().clone())),
+            Asked::Chat(Query::Channels { .. }) => Answer::Channels(page(rooms.borrow().clone())),
+            query => chat_reply(query),
+        })
+    });
     cx.host().handle::<Ask<programs::Programs>>(|query| {
         Ok(match query {
             programs::Query::Program(name) => programs::Reply::Program {
@@ -233,28 +231,26 @@ fn a_cursor_reads_every_page_putting_each_next_where_it_says() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     serve(&cx, rooms.clone(), held);
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            let all = rooms.borrow();
-            let (items, next) = match query {
-                Asked::Chat(Query::Channels { page }) if page.after.is_none() => {
-                    (all[..1].to_vec(), Some(vec![0xab]))
-                }
-                Asked::Chat(Query::Channels { page }) => {
-                    assert_eq!(page.after, Some(vec![0xab]));
-                    (all[1..].to_vec(), None)
-                }
-                query => return Ok(chat_reply(query)),
-            };
-            let height = 1;
-            Ok(Answer::Rooms(::chat::PageResponse {
-                height,
-                items,
-                next,
-            }))
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        let all = rooms.borrow();
+        let (items, next) = match query {
+            Asked::Chat(Query::Channels { page }) if page.after.is_none() => {
+                (all[..1].to_vec(), Some(vec![0xab]))
+            }
+            Asked::Chat(Query::Channels { page }) => {
+                assert_eq!(page.after, Some(vec![0xab]));
+                (all[1..].to_vec(), None)
+            }
+            Asked::Chat(Query::Rooms { .. }) => return Ok(Answer::Rooms(page(all.clone()))),
+            query => return Ok(chat_reply(query)),
+        };
+        let height = 1;
+        Ok(Answer::Channels(::chat::PageResponse {
+            height,
+            items,
+            next,
+        }))
+    });
     let _view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -340,16 +336,13 @@ fn a_refused_question_names_the_program_asked() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     serve(&cx, rooms.clone(), held);
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| match query {
-            Asked::Chat(Query::Channels { page }) if page.limit == Some(99) => {
-                Err(view::host::malformed("no answer came back".into()))
-            }
-            Asked::Chat(Query::Channels { .. }) => Ok(Answer::Rooms(page(rooms.borrow().clone()))),
-            query => Ok(chat_reply(query)),
-        }),
-    );
+    answer_both(&cx.host(), move |query| match query {
+        Asked::Chat(Query::Channels { page }) if page.limit == Some(99) => {
+            Err(view::host::malformed("no answer came back".into()))
+        }
+        Asked::Chat(Query::Rooms { .. }) => Ok(Answer::Rooms(page(rooms.borrow().clone()))),
+        query => Ok(chat_reply(query)),
+    });
     let _view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -810,15 +803,13 @@ fn board(touch: bool, slots: &[&str]) -> (TestAppContext, Entity<Chat>) {
         ]
         .map(account),
     );
-    answer_both(
-        &cx.host(),
-        rooms_alone(move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.borrow().clone())),
-                query => chat_reply(query),
-            })
-        }),
-    );
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.borrow().clone())),
+            Asked::Chat(Query::Channels { .. }) => Answer::Channels(page(rooms.borrow().clone())),
+            query => chat_reply(query),
+        })
+    });
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let view = cx.open::<Chat>();
     match touch {

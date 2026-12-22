@@ -74,13 +74,15 @@ impl View for Inbox {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        cx.follow::<view::methods::Changes<::conversations::Conversations>>(
-            (),
-            |desk, change, cx| match change {
-                Ok(change) => desk.saved_heard(change.as_ref(), cx),
-                Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
-            },
-        )
+        let saved: &[&dyn program::Reads] = &[
+            &conversations::tables::SAVED,
+            &conversations::tables::MESSAGES,
+            &conversations::tables::REACTIONS,
+        ];
+        cx.follow_reads::<::conversations::Conversations>(saved, |desk, change, cx| match change {
+            Ok(change) => desk.saved_heard(change.as_ref(), cx),
+            Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
+        })
         .detach();
     }
 }
@@ -106,7 +108,11 @@ impl crate::Chat {
     pub(crate) fn seat_inbox(&mut self, window: &mut Window, cx: &mut Context<crate::Chat>) {
         let inbox = cx.new(|_| Inbox::default());
         inbox.update(cx, |inbox, cx| inbox.attach(window, cx));
-        cx.observe(&inbox, |_, _, cx| cx.notify()).detach();
+        cx.observe(&inbox, |chat, _, cx| {
+            chat.read_beside(cx);
+            cx.notify();
+        })
+        .detach();
         cx.subscribe(&inbox, |chat, _, moved, cx| {
             chat.inbox_open = false;
             if let Moved::Opened { room, seq } = moved {
@@ -124,6 +130,7 @@ impl crate::Chat {
             self.close_room();
         }
         self.inbox_open = true;
+        self.read_beside(cx);
         cx.notify();
     }
 
@@ -131,12 +138,13 @@ impl crate::Chat {
         let Some(inbox) = self.inbox.clone() else {
             return;
         };
-        let channels = self.channels.ready().map(Vec::as_slice).unwrap_or_default();
+        let listed = self.channels.ready().into_iter().flatten();
+        let channels: Vec<&ChannelInfo> = listed.chain(self.beside.rooms()).collect();
         let names = self.names.ready();
         let faces = self.faces.clone();
         let stored = &self.stored;
         inbox.update(cx, |inbox, cx| {
-            inbox.take_from_chat(channels, names, faces, stored, cx)
+            inbox.take_from_chat(&channels, names, faces, stored, cx)
         });
     }
 }
@@ -179,7 +187,7 @@ impl Inbox {
 
     pub(crate) fn take_from_chat(
         &mut self,
-        channels: &[ChannelInfo],
+        channels: &[&ChannelInfo],
         names: Option<&Names>,
         faces: Faces,
         stored: &conversations::view::Stored,
@@ -190,7 +198,8 @@ impl Inbox {
         }
         let named =
             |info: &ChannelInfo| self.rooms.get(&info.channel.id) == Some(&info.channel.name);
-        let rooms_moved = self.rooms.len() != channels.len() || !channels.iter().all(named);
+        let rooms_moved =
+            self.rooms.len() != channels.len() || !channels.iter().copied().all(named);
         if rooms_moved {
             let by_id =
                 (channels.iter()).map(|info| (info.channel.id.clone(), info.channel.name.clone()));

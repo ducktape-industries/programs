@@ -195,11 +195,11 @@ fn an_operation_shows_its_submission_then_a_refusal_reverts_it_with_the_reason()
 
 #[test]
 fn an_op_whose_block_lands_before_its_receipt_leaves_the_screen() {
-    use super::{Changes, block};
+    use super::{Changes, block, ref_key};
     let (mut cx, view) = change_screen_as("default", ChangeTab::Conversation, 9);
     let heads = cx.host().stream::<Changes<forge::Forge>>();
     cx.update(&view, |forge, _, cx| forge.merge(cx));
-    heads.send(block(200, Vec::new()));
+    heads.send(block(200, vec![ref_key()]));
     cx.run_until_parked();
     assert!(
         !cx.has_text("Merging this change"),

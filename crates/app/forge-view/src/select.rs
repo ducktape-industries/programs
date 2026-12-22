@@ -175,7 +175,7 @@ impl Forge {
     }
 
     pub(crate) fn stage(&self, query: &Query) -> Stage<'_> {
-        match self.data.get(query) {
+        match self.data.get(query).map(|slot| &**slot) {
             Some(Loadable::Ready(reply) | Loadable::Reloading(reply, _)) => Stage::Ready(reply),
             Some(Loadable::Failed(refusal)) => Stage::Failed(refusal),
             _ => Stage::Loading,
@@ -257,7 +257,8 @@ impl Forge {
             .nav
             .repo
             .as_ref()
-            .and_then(|repo| self.writers.get(repo));
+            .and_then(|repo| self.writers.get(repo))
+            .map(|slot| &**slot);
         match slot {
             Some(Loadable::Ready(list) | Loadable::Reloading(list, _)) => {
                 Stage::Ready(list.as_ref().unwrap_or(UNLISTED))
@@ -655,7 +656,7 @@ impl Forge {
 
     // The open change's conversation as its read stands.
     pub(crate) fn talk_rows(&self) -> Option<&Loadable<state::Conversation>> {
-        self.messages.get(&self.talk()?)
+        self.messages.get(&self.talk()?).map(|slot| &**slot)
     }
 
     pub(crate) fn review(&self) -> Option<&state::ReviewSession> {
@@ -852,7 +853,7 @@ impl Forge {
         }
         let into = Revision::Ref(head);
         let compares = self.data.iter().find_map(|(query, slot)| match query {
-            Query::Compares { into: asked, .. } if *asked == into => Some(slot),
+            Query::Compares { into: asked, .. } if *asked == into => Some(&**slot),
             _ => None,
         });
         let from = Revision::Ref(name.to_vec());
@@ -877,7 +878,7 @@ impl Forge {
             return false;
         };
         !matches!(
-            self.data.get(&query),
+            self.data.get(&query).map(|slot| &**slot),
             Some(Loadable::Ready(_) | Loadable::Reloading(..) | Loadable::Failed(_))
         )
     }

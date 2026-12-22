@@ -72,14 +72,18 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
-    pub(crate) roster: Reread<crate::queries::Accounts>,
+    pub(crate) roster: Reread<conversations::view::Accounts>,
     pub(crate) channels: Loadable<Vec<ChannelInfo>>,
+    #[serde(default)]
+    pub(crate) beside: crate::listed::Beside,
+    #[serde(skip)]
+    pub(crate) begun: crate::session::Begun,
     /// what the reader chose for each room's notices, read while the
     /// details are open; a room not named is at its default
     #[serde(skip)]
-    pub(crate) choices: Loadable<BTreeMap<String, crate::choices::Choice>>,
+    pub(crate) choices: Reread<BTreeMap<String, crate::choices::Choice>>,
     #[serde(skip)]
-    pub(crate) managed_choices: Loadable<Vec<(u64, crate::choices::Choice)>>,
+    pub(crate) managed_choices: Reread<Vec<(u64, crate::choices::Choice)>>,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
     pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,
@@ -120,10 +124,6 @@ pub struct Chat {
     // the rooms the reader has written in: the phone lists them as theirs
     #[serde(skip)]
     pub(crate) posted: BTreeSet<String>,
-    #[serde(skip)]
-    pub(crate) seated: Loadable<crate::joining::Seats>,
-    #[serde(skip)]
-    pub(crate) seated_asked: Vec<String>,
     // where the workspace files each room of the list, and each folder that holds one
     #[serde(skip)]
     pub(crate) filed: Live<crate::filed::Placings>,
@@ -168,12 +168,11 @@ pub struct Chat {
     /// the room last named to the host as the one shown (`host.showing`)
     #[serde(skip)]
     pub(crate) showing: Option<String>,
-    /// the channel list read again while the one on screen stays
+    // the rooms being read, the ones held shown meanwhile, and what moved since
     #[serde(skip)]
-    pub(crate) rereading_channels: Option<view::Task<()>>,
-    // what chat blocks moved of the channel list since that read (`notifier::Moved`)
+    pub(crate) reading_channels: Option<view::Task<()>>,
     #[serde(skip)]
-    pub(crate) moved_channels: crate::notifier::Moved,
+    pub(crate) moved_channels: crate::listed::Moved,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(default)]
@@ -200,7 +199,7 @@ pub struct Chat {
 pub struct Room {
     pub(crate) id: String,
     #[serde(skip)]
-    pub(crate) members: Loadable<Vec<MemberRow>>,
+    pub(crate) members: Reread<Vec<MemberRow>>,
     /// the thread open in the pane beside the room (the phone's thread page), by its root
     #[serde(default)]
     pub(crate) thread: Option<u64>,

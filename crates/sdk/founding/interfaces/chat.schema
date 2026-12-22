@@ -2322,6 +2322,11 @@
               80,
               "Fetched",
               "Op__Fetched"
+            ],
+            [
+              81,
+              "NoteOpened",
+              "Op__NoteOpened"
             ]
           ]
         }
@@ -2627,6 +2632,21 @@
               [
                 "peer",
                 "Option<Peer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NoteOpened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -3087,6 +3107,26 @@
       }
     ],
     [
+      "Option<Principal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Principal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Script>",
       {
         "enum": {
@@ -3287,6 +3327,29 @@
               [
                 "items",
                 "Vec<Profile>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Room>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Room>"
               ],
               [
                 "next",
@@ -3975,6 +4038,16 @@
               69,
               "Nameable",
               "Query__Nameable"
+            ],
+            [
+              70,
+              "Rooms",
+              "Query__Rooms"
+            ],
+            [
+              71,
+              "RoomsOf",
+              "Query__RoomsOf"
             ]
           ]
         }
@@ -4368,6 +4441,48 @@
       }
     ],
     [
+      "Query__Rooms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reader",
+                "Option<Principal>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ],
+              [
+                "heads",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RoomsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reader",
+                "Option<Principal>"
+              ],
+              [
+                "ids",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Seated",
       {
         "struct": {
@@ -4583,6 +4698,16 @@
               68,
               "Nameable",
               "Reply__Nameable"
+            ],
+            [
+              69,
+              "Rooms",
+              "Reply__Rooms"
+            ],
+            [
+              70,
+              "RoomsOf",
+              "Reply__RoomsOf"
             ]
           ]
         }
@@ -4841,6 +4966,30 @@
       }
     ],
     [
+      "Reply__Rooms",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Room>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RoomsOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Room>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Seated",
       {
         "struct": {
@@ -4916,6 +5065,33 @@
               [
                 "RegisterExisting",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "NoteOpened",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Room",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "info",
+                "ChannelInfo"
+              ],
+              [
+                "head",
+                "Option<u64>"
+              ],
+              [
+                "seated",
+                "bool"
               ]
             ]
           }
@@ -5312,6 +5488,14 @@
                 "ChannelRow"
               ],
               [
+                "open/",
+                "()"
+              ],
+              [
+                "open-noted",
+                "JoinWalk"
+              ],
+              [
                 "channel-meta/",
                 "BTreeMap<String, String>"
               ],
@@ -5694,6 +5878,19 @@
       {
         "sequence": {
           "elements": "Reaction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Room>",
+      {
+        "sequence": {
+          "elements": "Room",
           "length_range": {
             "end": 4294967295,
             "start": 0

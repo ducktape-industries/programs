@@ -6670,6 +6670,26 @@
       }
     ],
     [
+      "Option<FinalError>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "FinalError"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Gateway>",
       {
         "enum": {
@@ -8192,6 +8212,29 @@
       }
     ],
     [
+      "PageResponse<SessionRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<SessionRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<ThreadHour>",
       {
         "struct": {
@@ -9640,6 +9683,16 @@
               97,
               "MayStart",
               "Query__MayStart"
+            ],
+            [
+              98,
+              "SessionRows",
+              "Query__SessionRows"
+            ],
+            [
+              99,
+              "UsageSums",
+              "Query__UsageSums"
             ]
           ]
         }
@@ -10596,6 +10649,25 @@
       }
     ],
     [
+      "Query__SessionRows",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "SessionsOf"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Sessions",
       {
         "struct": {
@@ -10967,6 +11039,29 @@
               [
                 "step",
                 "Option<u64>"
+              ],
+              [
+                "spreads",
+                "Option<bool>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__UsageSums",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sums",
+                "Vec<UsageSum>"
               ],
               [
                 "spreads",
@@ -11782,6 +11877,11 @@
               82,
               "MayStart",
               "Reply__MayStart"
+            ],
+            [
+              83,
+              "SessionRows",
+              "Reply__SessionRows"
             ]
           ]
         }
@@ -12310,6 +12410,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<SealedAnswer>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SessionRows",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<SessionRow>"
             ]
           }
         }
@@ -13463,6 +13575,29 @@
       }
     ],
     [
+      "SessionRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "session",
+                "Session"
+              ],
+              [
+                "bound",
+                "bool"
+              ],
+              [
+                "error",
+                "Option<FinalError>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "SessionStatus",
       {
         "enum": {
@@ -13547,6 +13682,60 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SessionsOf",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Listed",
+              "SessionsOf__Listed"
+            ],
+            [
+              1,
+              "Named",
+              "SessionsOf__Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SessionsOf__Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "status",
+                "SessionStatus"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SessionsOf__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -16750,6 +16939,33 @@
       }
     ],
     [
+      "UsageSum",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "facet",
+                "UsageFacet"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "UsageTool",
       {
         "struct": {
@@ -17449,6 +17665,19 @@
       }
     ],
     [
+      "Vec<SessionRow>",
+      {
+        "sequence": {
+          "elements": "SessionRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Spoken>",
       {
         "sequence": {
@@ -17609,6 +17838,19 @@
       {
         "sequence": {
           "elements": "UsageStatRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageSum>",
+      {
+        "sequence": {
+          "elements": "UsageSum",
           "length_range": {
             "end": 4294967295,
             "start": 0

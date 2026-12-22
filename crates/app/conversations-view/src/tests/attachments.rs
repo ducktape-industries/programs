@@ -492,7 +492,7 @@ fn files_changed(cx: &mut TestAppContext, height: u64) {
         .stream::<Changes<files::Files>>()
         .send(Some(view::methods::Change {
             height,
-            keys: Vec::new(),
+            keys: vec![files::tables::HEAD.key()],
         }));
     cx.run_until_parked();
 }

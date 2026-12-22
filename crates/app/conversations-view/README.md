@@ -203,8 +203,16 @@ newer rows, names none.
 In the open conversation, rows more than two screenfuls from where the reader stands go as they
 scroll, and a room followed at its tail holds a window off its head however much lands. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
-keep no row. The network's names, pictures, agents' answer lists and custom emoji are read once
-a session.
+keep no row.
+
+The network's names, pictures, agents' answer lists and custom emoji are read once for a network,
+and after that only what a block wrote: an account written is read alone and put in its place
+(`conversations::view::Accounts`). A link that drops and comes back reads nothing again, since it
+is the same reader of the same network.
+
+What the view hears is what it shows (`watch.rs`): the open conversation's own rows, each quoted
+message's own row (`quoting.rs`), and the names and custom emoji. A message anywhere else reaches
+it not at all, so an open view costs the line what is written in its own conversation.
 
 The recent reactions (`emoji`, a list of texts) and the skin tone (`tone`, a number) follow the
 reader across the account's approved devices: the view keeps them in its program's personal

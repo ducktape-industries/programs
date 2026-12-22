@@ -33,6 +33,19 @@ pub(crate) fn binding(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<Place>, 
         .map(|bound| bound.place))
 }
 
+pub(crate) fn is_bound(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    if binding(ctx, row)?.is_some() {
+        return Ok(true);
+    }
+    for ((_, at), _) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
+        let bound = BOUND.get(ctx, &(row.agent, at))?;
+        if bound.is_some_and(|bound| bound.thread == row.id) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn adopted(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
     let mut newest: Option<ThreadRow> = None;
     for (_, key) in BY_AGENT.scan(ctx, BY_AGENT.prefix_of(&agent))? {

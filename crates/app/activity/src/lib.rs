@@ -66,12 +66,14 @@ pub struct Used {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Frames(PageResponse<Frame>))]
+    #[reads(rules::ACTED)]
     #[tool_query(description = "The frames an account acted in, newest first: height, position, time, signer, target program and whether it applied.", example = examples::acted)]
     Acted {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Used(PageResponse<Used>))]
+    #[reads(rules::USED)]
     #[tool_query(description = "How many frames each account sent each program, a page at a time.", example = examples::used)]
     Used { page: PageRequest } = 2,
     #[ask(Reply::Frames(PageResponse<Frame>))]

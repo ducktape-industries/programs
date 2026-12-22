@@ -778,6 +778,17 @@ pub struct Session {
     pub account: Option<u64>,
     pub endpoint: String,
 }
+
+impl Session {
+    /// Whether a reader that holds what it read as `held` begins again: another network, signer
+    /// or account, or the first link of this one. A link that drops and comes back begins nothing.
+    pub fn begins_after(&self, held: &Session) -> bool {
+        let same_reader = (&self.chain_id, &self.signer, self.account)
+            == (&held.chain_id, &held.signer, held.account);
+        !same_reader | (self.connected & !held.connected)
+    }
+}
+
 /// `recipient.call`'s request: one request of a notifier that runs for many accounts at once,
 /// asked in the name of one of the recipients `recipient.list` names. The host answers `kind`
 /// with `payload` as it answers that account's own notifier: its reader key signs the queries,
@@ -3459,6 +3470,12 @@ impl EndingAsks {
 
     pub fn is_empty(&self) -> bool {
         self.open.is_empty()
+    }
+
+    pub fn items(&self) -> std::collections::BTreeSet<String> {
+        (self.open.values())
+            .flat_map(|open| open.items.iter().cloned())
+            .collect()
     }
 
     pub fn answers(&mut self, has_ended: &dyn Fn(&str) -> bool) -> Vec<EndedAnswer> {

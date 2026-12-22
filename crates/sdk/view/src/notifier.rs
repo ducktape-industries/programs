@@ -9,7 +9,7 @@
 //! `export_view!` adds its two entries and its manifest to the view's one
 //! build, with no element tree, no layout and no input of its own. It is
 //! written as a view is, on the same
-//! [`Context`]: `cx.follow::<Changes<P>>` for what it watches,
+//! [`Context`]: `cx.follow_reads::<P>` for what it watches,
 //! `cx.host().query(..)` and `cx.land(..)` for what it reads,
 //! `store::get`/`store::set` for what it keeps, and `cx.host().notify::<NotifyPost>(..)`
 //! for what it posts.

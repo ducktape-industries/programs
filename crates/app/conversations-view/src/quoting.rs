@@ -1,8 +1,9 @@
 //! Message references retain no source text; previews are reader-scoped query results.
 use std::collections::BTreeMap;
 
-use crate::heard::Heard;
-use conversations::{Block, Mark, MsgRow, Span};
+use conversations::tables::{ACCESS, FOLLOWING, MESSAGES};
+use conversations::{Block, Conversations, Mark, MsgRow, Span};
+use program::Reads;
 use view::FontWeight;
 use view::prelude::*;
 
@@ -15,6 +16,7 @@ pub(crate) struct Quotes {
     generation: u64,
     pending: bool,
     refresh: bool,
+    feed: Option<Task<()>>,
 }
 
 pub(crate) const QUOTED_SOURCE: &str = "-quoted-source";
@@ -24,6 +26,7 @@ impl Quotes {
         self.invalidate();
         self.rows.clear();
         self.wanted.clear();
+        self.feed = None;
     }
 
     pub(crate) fn row(&self, source: &(String, u64)) -> Option<Option<&MsgRow>> {
@@ -157,17 +160,30 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn quotes_changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let ask = conversations::ask::Quotes {
-            sources: quoted(&self.quotes.wanted),
-            page: chat::PageRequest::first(1),
-        };
-        if heard.touches(&ask) {
-            self.quotes.refresh = true;
-            if !self.quotes.wanted.is_empty() {
-                self.read_quotes(cx);
-            }
+    /// The messages quoted here, and no other: each by its own row, and who may read it.
+    pub(crate) fn follow_quotes(&mut self, cx: &mut Context<Self>) {
+        if self.quotes.wanted.is_empty() {
+            self.quotes.feed = None;
+            return;
         }
+        let mut rows = Vec::new();
+        for (resource, seq) in quoted(&self.quotes.wanted) {
+            let key = self.stored.resource(&resource).key();
+            rows.extend([
+                ACCESS.under(&key),
+                FOLLOWING.under(&key),
+                MESSAGES.under(&(key, seq)),
+            ]);
+        }
+        let reads: Vec<&dyn Reads> = rows.iter().map(|under| under as &dyn Reads).collect();
+        let feed = cx.follow_reads::<Conversations>(&reads, |chat, change, cx| match change {
+            Ok(_) => {
+                chat.quotes.refresh = true;
+                chat.read_quotes(cx);
+            }
+            Err(refusal) => cx.log_refused("the quoted messages' live heads", &refusal),
+        });
+        self.quotes.feed = Some(feed);
     }
 
     pub(crate) fn quote_spans(&self) -> BTreeMap<(String, u64), Vec<Span>> {
@@ -226,7 +242,8 @@ impl Conversation {
             .collect();
         wanted.sort();
         wanted.dedup();
-        if wanted != self.quotes.wanted {
+        let others_wanted = wanted != self.quotes.wanted;
+        if others_wanted {
             self.quotes.clear();
             self.quotes.wanted = wanted.clone();
         }
@@ -245,6 +262,9 @@ impl Conversation {
                         crate::message::message_body(&row.blocks, names)
                     )
                 });
+        }
+        if others_wanted {
+            self.follow_quotes(cx);
         }
         let settled = wanted.is_empty()
             || self.quotes.pending
