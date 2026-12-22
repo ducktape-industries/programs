@@ -1190,7 +1190,9 @@ fn others_answer(cx: &TestAppContext, net: &Shared) {
     cx.host().handle::<Query<files::Files>>(move |query| {
         let net = shared.borrow();
         Ok(match query {
-            files::Query::Guarded { path } if !path.starts_with('/') => {
+            files::Query::Guarded { path } | files::Query::Stat { path, .. }
+                if !path.starts_with('/') =>
+            {
                 return Err(view::host::Error::new(
                     files::code::INVALID_INPUT,
                     format!("{path:?} is not absolute: a path starts with /"),

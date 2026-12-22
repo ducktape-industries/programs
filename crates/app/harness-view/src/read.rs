@@ -35,8 +35,12 @@ pub(crate) struct Roster {
     pub rooms: Rooms,
     // the newest head's time, in milliseconds: now, as the chain tells it
     pub now: u64,
-    pub files: HashMap<u64, Option<BlobId>>,
+    pub files: HashMap<u64, ConfigFile>,
 }
+
+/// What files answers of a configuration file's path: the file there, if one is, or its refusal of
+/// the path. Either is that one agent's own.
+pub(crate) type ConfigFile = Result<Option<BlobId>, Error>;
 
 // One account whose script calls harness, as the list draws it: harness's card of it
 // (`AgentCard`), with its name and its note from identity.
@@ -271,7 +275,7 @@ impl Moved {
 pub(crate) struct Landed {
     pub cards: Vec<(u64, Option<harness_contract::AgentCard>)>,
     pub accounts: Vec<identity_contract::Account>,
-    pub files: Vec<(u64, Option<BlobId>)>,
+    pub files: Vec<(u64, ConfigFile)>,
     pub configured: BTreeSet<u64>,
     pub sessions: Vec<SessionRow>,
     pub failing: Vec<(u64, Standing)>,
@@ -280,9 +284,10 @@ pub(crate) struct Landed {
 
 pub(crate) struct ConfigAt {
     pub agent: u64,
-    pub path: String,
+    // none for an agent kept outside harness, which has no such file
+    pub path: Option<String>,
     pub snapshot: Option<BlobId>,
-    pub file: Option<Option<BlobId>>,
+    pub file: Option<ConfigFile>,
 }
 
 pub(crate) type Configs = Vec<ConfigAt>;
@@ -328,12 +333,15 @@ pub(crate) async fn cards_of(
     }
     if files {
         for held in configs {
+            let Some(path) = held.path else {
+                continue;
+            };
             let was = match (held.file, held.snapshot) {
                 (Some(file), _) => file,
-                (None, Some(snapshot)) => config_file(&host, &held.path, Some(snapshot)).await?,
-                (None, None) => None,
+                (None, Some(snapshot)) => config_file(&host, &path, Some(snapshot)).await?,
+                (None, None) => Ok(None),
             };
-            let now = config_file(&host, &held.path, None).await?;
+            let now = config_file(&host, &path, None).await?;
             if now != was {
                 agents.insert(held.agent);
                 landed.configured.insert(held.agent);
@@ -393,26 +401,29 @@ pub(crate) async fn named(host: &Host, conversations: Vec<u64>) -> Result<Vec<Se
     .await
 }
 
-async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
+// files' own answers of a path; any other refusal is a read that did not reach it
+fn answered_by_files(refusal: &Error) -> bool {
+    use files_contract::code;
+    matches!(
+        refusal.code.as_str(),
+        code::INVALID_INPUT | code::NOT_FOUND | code::UNAUTHORIZED | code::CORRUPT
+    )
+}
+
+async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<ConfigFile, Error> {
     let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at,
     };
     let (_, entry) = match host.query(stat).await {
         Ok(stat) => stat,
-        Err(refusal) => {
-            let gone_at_the_snapshot =
-                at.is_some() && refusal.code == files_contract::code::NOT_FOUND;
-            if gone_at_the_snapshot {
-                return Ok(None);
-            }
-            return Err(refusal);
-        }
+        Err(refusal) if answered_by_files(&refusal) => return Ok(Err(refusal)),
+        Err(refusal) => return Err(refusal),
     };
-    Ok(entry.and_then(|entry| match entry.node {
+    Ok(Ok(entry.and_then(|entry| match entry.node {
         files_contract::Node::File { file, .. } => Some(file),
         files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => None,
-    }))
+    })))
 }
 
 fn snapshot_of(setup: &mut AgentSetup) -> Option<&mut BlobId> {
@@ -540,12 +551,16 @@ impl Roster {
             harness_contract::Configured::External
             | harness_contract::Configured::Unreadable { .. } => None,
         };
+        let path = |card: &Card| match &card.setup.configured {
+            harness_contract::Configured::External => None,
+            _ => Some(card.setup.path.clone()),
+        };
         (self.agents.iter())
             .map(|card| ConfigAt {
                 agent: card.setup.agent,
-                path: card.setup.path.clone(),
+                path: path(card),
                 snapshot: snapshot(card),
-                file: self.files.get(&card.setup.agent).copied(),
+                file: self.files.get(&card.setup.agent).cloned(),
             })
             .collect()
     }
@@ -1387,11 +1402,16 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
 
 pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Vec<u8>, String> {
     let said = |refusal: Error| design::sentence(&refusal);
-    let object = match config_file(host, path, at).await.map_err(said)? {
-        None if at.is_some() => config_file(host, path, None).await.map_err(said)?,
-        object => object,
-    };
-    let Some(object) = object else {
+    let mut found = config_file(host, path, at).await.map_err(said)?;
+    let gone_at_the_snapshot = at.is_some()
+        && match &found {
+            Ok(object) => object.is_none(),
+            Err(refusal) => refusal.code == files_contract::code::NOT_FOUND,
+        };
+    if gone_at_the_snapshot {
+        found = config_file(host, path, None).await.map_err(said)?;
+    }
+    let Some(object) = found.map_err(said)? else {
         return Err(format!("No file is at {path}."));
     };
     let bytes = view::pictures::read_blob(host, &object)

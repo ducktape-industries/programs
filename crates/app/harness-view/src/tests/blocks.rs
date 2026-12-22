@@ -304,6 +304,105 @@ fn a_configuration_file_that_moved_reads_the_setup_and_not_the_conversations() {
     assert!(!asked.iter().any(more), "{asked:?}");
 }
 
+const RELAY: u64 = 40;
+
+// Atlas runs outside harness, and the path Relay names is one files refuses
+fn two_with_no_file_to_read() -> Net {
+    let mut net = Net::default();
+    let atlas = net.setups.iter_mut().find(|setup| setup.agent == ATLAS);
+    let atlas = atlas.expect("the net holds Atlas");
+    atlas.configured = Configured::External;
+    atlas.path = String::new();
+    net.accounts.push(agent(RELAY, "Relay", EDDY, true));
+    net.setups.push(AgentSetup {
+        path: "relay.md".into(),
+        configured: Configured::Unreadable {
+            reason: "invalid_input: \"relay.md\" is not absolute: a path starts with /".into(),
+        },
+        ..setup(RELAY, "Relay", EDDY, Window::Tokens(200_000))
+    });
+    net
+}
+
+fn files_commits(cx: &TestAppContext) {
+    let head = Change {
+        height: 10,
+        keys: vec![files::tables::HEAD.key()],
+    };
+    (cx.host().stream::<Changes<files::Files>>()).send(Some(head));
+}
+
+fn stats_asked(cx: &TestAppContext) -> Vec<String> {
+    let asked = cx.host().requests::<Query<files::Files>>().into_iter();
+    asked
+        .filter_map(|query| match query {
+            files::Query::Stat { path, .. } => Some(path),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_agent_whose_file_is_refused_holds_back_no_other_card() {
+    let (mut cx, shared) = seated(two_with_no_file_to_read(), EDDY);
+    shared.borrow_mut().threads[0].closed = true;
+    files_commits(&cx);
+    send(&cx, &[Written::Thread(7), Written::Listed(SCOUT)]);
+    cx.run_until_parked();
+    assert!(cx.has_text("0 open · 2 closed"), "{:?}", cx.texts());
+    let stats = stats_asked(&cx);
+    assert!(stats.contains(&"relay.md".to_owned()), "{stats:?}");
+    assert!(!stats.contains(&String::new()), "{stats:?}");
+
+    let asked = block(&mut cx, &[Written::Heard(SCOUT)]);
+    assert!(asked.is_empty(), "{asked:?}");
+    assert_eq!(stats_asked(&cx), stats);
+
+    let before = harness_asked(&cx).len();
+    files_commits(&cx);
+    cx.run_until_parked();
+    let asked = harness_asked(&cx).split_off(before);
+    assert!(
+        asked.is_empty(),
+        "the same refusal moved nothing: {asked:?}"
+    );
+}
+
+#[test]
+fn an_agent_kept_outside_harness_is_known_when_its_conversation_moves() {
+    let (mut cx, _) = page_of_scout(two_with_no_file_to_read(), "conversations");
+    let asked = block(&mut cx, &[Written::Thread(9), Written::Tally(9)]);
+    assert_eq!(asked, [named(&[9])]);
+}
+
+#[test]
+fn configuration_files_that_could_not_be_asked_about_are_asked_again() {
+    let (mut cx, _) = page_of_scout(Net::default(), "conversations");
+    let away = std::rc::Rc::new(std::cell::Cell::new(true));
+    let link = away.clone();
+    cx.host()
+        .handle::<Query<files::Files>>(move |query| match (link.get(), query) {
+            (true, _) => Err(view::host::Error::new(
+                "unavailable",
+                "The node could not be reached",
+            )),
+            (false, files::Query::Stat { .. }) => Ok(files::Reply::Stat {
+                snapshot: Some(SNAPSHOT),
+                entry: None,
+            }),
+            (false, other) => panic!("unexpected query: {other:?}"),
+        });
+    files_commits(&cx);
+    cx.run_until_parked();
+    let refused = stats_asked(&cx).len();
+    away.set(false);
+    block(&mut cx, &[Written::Thread(7), Written::Tally(7)]);
+    let again = stats_asked(&cx).len();
+    assert!(again > refused);
+    block(&mut cx, &[Written::Thread(7), Written::Tally(7)]);
+    assert_eq!(stats_asked(&cx).len(), again, "what landed is let go");
+}
+
 fn record(event: u64, time: u64, kind: harness::UsageKind) -> harness::UsageRecord {
     harness::UsageRecord {
         event,
