@@ -722,7 +722,7 @@ fn a_shot_is_this_programs_under_the_id_it_runs_as_or_a_name_a_rename_moved_it_f
 fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed() {
     use abi::role::halo::Event;
     let began = |event: Event| {
-        let host = program::MockHost::default();
+        let host = program::MockHost::placed();
         let exec = host.exec(program::MockHost::env(contract::PROGRAM));
         let _step = program::awaiting::start::<crate::ModelHalo>(exec, &abi::encode(&event));
         host.take_calls().len()

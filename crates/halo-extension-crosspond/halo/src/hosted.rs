@@ -10,7 +10,7 @@ use abi::role::halo::{
     StreamId,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use crosspond_contract::{Coordinators, Op};
+use crosspond_contract::{Carriage, Coordinators, Op};
 use program::{Ctx, Error};
 
 use crate::LANE;
@@ -125,6 +125,22 @@ pub(crate) async fn coordinators(ctx: &Ctx) -> Result<Coordinators, Error> {
             "halo answered Coordinators with another reply",
         )),
     }
+}
+
+pub(crate) async fn holds(ctx: &Ctx, carriage: &Carriage) -> Result<bool, Error> {
+    use blob::contract::{Query, Reply};
+    let blobs = ctx.env().role(role::BLOBS)?.clone();
+    let query = Query::Held {
+        blob: carriage.blob,
+    };
+    let holding = match asked::<Query, Reply>(ctx, &blobs, &query).await? {
+        Reply::Held(holding) => holding,
+        other => return Err(program::unexpected_reply(&blobs, "Held", &other)),
+    };
+    Ok(holding.is_some_and(|holding| {
+        let header = blob::header(&holding.kind, carriage.len).len() as u64;
+        holding.len.checked_sub(header) == Some(carriage.len)
+    }))
 }
 
 pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {

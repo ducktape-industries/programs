@@ -12,6 +12,7 @@ crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 abi = { workspace = true }
+blob = { workspace = true }
 borsh = { workspace = true }
 crosspond = { path = "../../system/crosspond", features = ["light"] }
 program = { path = "../../sdk/program" }
@@ -24,3 +25,4 @@ protocol = { path = "../../sdk/protocol" }
 
 [dev-dependencies]
 founding = { path = "../../sdk/founding" }
+store = { path = "../../sdk/store" }

@@ -531,11 +531,10 @@ async fn wanted(ctx: &Ctx, link: LinkId, theirs: Option<&Taken>) -> Result<Wants
         let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
             continue;
         };
-        let elsewhere = carriage.link != link;
-        let brought = ctx
-            .blob_stat(carriage.blob)
-            .is_some_and(|blob| blob.len == carriage.len);
-        if elsewhere || brought {
+        if carriage.link != link {
+            continue;
+        }
+        if hosted::holds(ctx, &carriage).await? {
             continue;
         }
         let name = format!("carriage/{request}").into_bytes();

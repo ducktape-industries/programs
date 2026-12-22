@@ -16,6 +16,7 @@ use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
 mod discovery;
+mod fetched;
 
 const HOME: LinkId = 1;
 const FAR: LinkId = 5;
@@ -446,7 +447,7 @@ impl program::Awaiting for Speaks {
 
 #[test]
 fn a_placed_relay_asks_a_programs_answer_through_the_query_host_call_not_a_row_read() {
-    let host = program::MockHost::default();
+    let host = program::MockHost::placed();
     let exec = host.exec(program::MockHost::env("speaks"));
     let step = program::awaiting::start::<Speaks>(exec, &[]);
     assert!(matches!(step, program::awaiting::Step::Parked(_)));
@@ -463,7 +464,7 @@ fn a_placed_relay_asks_a_programs_answer_through_the_query_host_call_not_a_row_r
 
 #[test]
 fn a_head_run_holds_the_placements_heads_before_it_asks_anything_else() {
-    let host = program::MockHost::default();
+    let host = program::MockHost::placed();
     let exec = host.exec(program::MockHost::env("crosspond"));
     let head = abi::role::halo::Event::Head {
         since: 9,
@@ -480,7 +481,7 @@ fn a_head_run_holds_the_placements_heads_before_it_asks_anything_else() {
 fn a_cut_follow_ends_well_and_a_refused_one_is_answered_as_the_change_it_was_handed() {
     let id = 0;
     let began = |event: abi::role::halo::Event| {
-        let host = program::MockHost::default();
+        let host = program::MockHost::placed();
         let exec = host.exec(program::MockHost::env("crosspond"));
         let step = program::awaiting::start::<crate::CrosspondHalo>(exec, &abi::encode(&event));
         (step, host.take_calls().len())
@@ -529,7 +530,7 @@ impl program::Awaiting for Relays {
 
 #[test]
 fn a_links_relay_opens_nothing_while_an_earlier_run_still_holds_its_lock() {
-    let host = program::MockHost::default();
+    let host = program::MockHost::placed();
     let exec = host.exec(program::MockHost::env("relays"));
     let program::awaiting::Step::Parked(parked) = program::awaiting::start::<Relays>(exec, &[])
     else {
@@ -655,7 +656,7 @@ fn locked_first<P: program::Awaiting>(
     name: &str,
     lock: abi::role::halo::Lock,
 ) -> (program::MockHost, program::awaiting::Step) {
-    let host = program::MockHost::default();
+    let host = program::MockHost::placed();
     let exec = host.exec(program::MockHost::env(name));
     let program::awaiting::Step::Parked(parked) = program::awaiting::start::<P>(exec, &[]) else {
         panic!("a stream from a linked network takes its link's lock before it reads a byte");

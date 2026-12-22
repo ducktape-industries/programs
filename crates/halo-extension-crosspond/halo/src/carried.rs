@@ -105,8 +105,7 @@ pub(crate) async fn carry(ctx: &Ctx) -> Result<(), Error> {
         let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
             continue;
         };
-        let held = (ctx.blob_stat(carriage.blob)).is_some_and(|header| header.len == carriage.len);
-        if held {
+        if hosted::holds(ctx, &carriage).await? {
             hosted::land(ctx, &Op::Received { request }).await?;
         }
     }

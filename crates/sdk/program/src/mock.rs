@@ -70,6 +70,7 @@ pub struct MockState {
     pub work: Work,
     pub client: Option<String>,
     pub replayed: Option<abi::Root>,
+    pub placed: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -125,6 +126,12 @@ pub(crate) struct Written {
 }
 
 impl MockHost {
+    pub fn placed() -> MockHost {
+        let host = MockHost::default();
+        host.borrow_mut().placed = true;
+        host
+    }
+
     /// The roles as the suite's genesis binds them, for a native test's
     /// env: a sibling registered under `identity` answers the identity role.
     pub fn roles() -> Roles {
@@ -319,6 +326,13 @@ impl MockHost {
     }
 
     pub(crate) fn serve(&self, env: &Env, in_op: bool, op: HostOp) -> HostReply {
+        let refused_as_a_halo_refuses = self.borrow().placed && !served_to_a_placed_run(&op);
+        if refused_as_a_halo_refuses {
+            return HostReply::Refused(abi::Refusal::new(
+                code::UNSUPPORTED,
+                "a halo's host serves a placed run no such call",
+            ));
+        }
         if let HostOp::Resource { program, key } = op {
             let owners = self.borrow_mut().owners.remove(&program);
             return HostReply::Query(match owners {
@@ -609,6 +623,17 @@ impl MockHost {
     }
 }
 
+fn served_to_a_placed_run(op: &HostOp) -> bool {
+    matches!(
+        op,
+        HostOp::Output(_)
+            | HostOp::Query { .. }
+            | HostOp::Crypto(_)
+            | HostOp::BlobGet(_)
+            | HostOp::Await { .. }
+    )
+}
+
 impl MockState {
     fn hold_on(&mut self, program: &ProgramId, line: Vec<u8>, id: BlobId) {
         if let Some(old) = self
@@ -747,6 +772,27 @@ mod tests {
         let op = host.exec(MockHost::env("m"));
         assert_eq!(op.client().as_deref(), Some("ducktape-app/1"));
         assert_eq!(host.query(MockHost::env("m")).client(), None);
+    }
+
+    #[test]
+    fn a_placed_host_refuses_what_a_halos_host_serves_no_placed_run() {
+        let host = MockHost::placed();
+        let env = MockHost::env("m");
+        let id = blob_id(HashKind::Sha256, "part", b"x").unwrap();
+        let refused = |op: HostOp| match host.serve(&env, true, op) {
+            HostReply::Refused(refusal) => refusal.reason == code::UNSUPPORTED,
+            _ => false,
+        };
+        assert!(refused(HostOp::BlobStat(id)));
+        assert!(refused(HostOp::BlobRead {
+            id,
+            offset: 0,
+            len: 1
+        }));
+        assert!(refused(HostOp::Client));
+        assert!(refused(HostOp::Get(b"k".to_vec())));
+        assert!(!refused(HostOp::BlobGet(id)));
+        assert!(!refused(HostOp::Crypto(CryptoOp::Sha256(Vec::new()))));
     }
 
     #[test]

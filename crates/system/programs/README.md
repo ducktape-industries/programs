@@ -721,6 +721,15 @@ is asked with the `QUERY` host call, `ctx.call_raw(QUERY, QueryAsk { program, qu
 awaited; a program's `Query` sent through `ctx.query` there does not decode as a `Scan`, and the
 run is refused.
 
+A halo's host serves a placed run five host ops: `Query` (that row read), `BlobGet`
+(`ctx.blob_get`), `Crypto`, `Output` and `Await`, which every host call goes through. It refuses the
+rest: `ctx.blob_stat`, `ctx.blob_read`, `ctx.client`, `ctx.root` and reads and writes of the program's
+own state. The SDK panics where a refused read has no `Err` to answer with, so the run ends there, and
+so does every later run that reaches the same call. `ctx.blob_get` is refused as well while the node
+still fetches a blob the chain names. Ask blobs whether a blob is held (`Held`, through `QUERY`)
+before reading one that may not be here. The tests of placed code run over `MockHost::placed()`,
+which refuses what a halo's host refuses; `MockHost::default()` answers as the chain's does.
+
 A halo hands its placement a run for every new head without waiting for the last one to end;
 only a run that takes the `HOLD` host call makes the next head wait. Work that must not overlap
 itself, such as one conversation with a linked network's relay, takes the `LOCK` host call with a
