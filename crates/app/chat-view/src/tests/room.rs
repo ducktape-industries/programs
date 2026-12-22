@@ -397,3 +397,48 @@ fn a_thread_drag_starts_from_the_width_it_is_drawn_at_which_the_host_holds() {
     view.read(|chat| assert_eq!(chat.layout.thread, hold.moved(100.)));
     view.read(|chat| assert_eq!(chat.layout.thread, 604.));
 }
+
+#[test]
+fn a_message_in_another_room_draws_nothing_and_a_renamed_room_is_named_again() {
+    let (mut cx, view) = opened();
+    let mut review = review_room();
+    let id = review.channel.id.clone();
+    let lists = |cx: &TestAppContext, general: &'static str, review: ChannelInfo| {
+        answer_both(
+            &cx.host(),
+            rooms_alone(move |query| {
+                Ok(match query {
+                    Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
+                        channel("general", general, 3),
+                        channel("dm-7-8", "dm", 1),
+                        review.clone(),
+                    ])),
+                    query => chat_reply(query),
+                })
+            }),
+        );
+    };
+    let talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
+    let named = frame::given(&cx).rooms;
+    let renders = cx.renders();
+    for height in 5..8 {
+        review.head_seq = review.head_seq.map(|head| head + 1);
+        lists(&cx, "General", review.clone());
+        talk.send(block(height, posted(&id)));
+        cx.run_until_parked();
+        assert_eq!(cx.renders(), renders, "nothing shown moved");
+        let head = view.read(|chat| chat.info(&id).and_then(|info| info.head_seq));
+        assert_eq!(head, review.head_seq, "the list holds the new head");
+    }
+    assert_eq!(frame::given(&cx).rooms, named);
+    lists(&cx, "Everyone", review);
+    cx.host().stream::<Changes<::chat::Chat>>().send(None);
+    cx.run_until_parked();
+    assert!(cx.has_text("#Everyone"), "{:?}", cx.texts());
+    assert!(
+        frame::given(&cx).rooms > named,
+        "the room asks its names again"
+    );
+}

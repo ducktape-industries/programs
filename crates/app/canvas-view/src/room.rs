@@ -253,25 +253,31 @@ impl Room {
         self.known.as_ref().map(|known| &known.document)
     }
 
+    pub fn object(&self) -> Option<Option<BlobId>> {
+        self.known.as_ref().map(|known| known.object)
+    }
+
     fn found(&mut self, found: Found, commands: &mut Vec<Command>) {
-        let moved = match &self.known {
-            Some(known) => {
-                let diff = known.document.diff_to(&found.document);
-                if !diff.is_empty() {
-                    for socket in self.joined() {
-                        let patch = Outbound::Patch {
-                            server_clock: found.document.clock,
-                            diff: diff.clone(),
-                        };
-                        commands.push(Command::Send(socket, patch));
-                    }
+        if let Some(known) = self.known.as_mut()
+            && known.object == found.object
+        {
+            known.base = found.base;
+            return self.settle(commands);
+        }
+        if let Some(known) = &self.known {
+            let diff = known.document.diff_to(&found.document);
+            if !diff.is_empty() {
+                for socket in self.joined() {
+                    let patch = Outbound::Patch {
+                        server_clock: found.document.clock,
+                        diff: diff.clone(),
+                    };
+                    commands.push(Command::Send(socket, patch));
                 }
-                known.object != found.object
             }
-            None => true,
-        };
+        }
         if let Some(writing) = self.writing.as_mut() {
-            writing.overtaken |= moved;
+            writing.overtaken = true;
         }
         for socket in self.waiting() {
             let joined = Outbound::joined(&found.document);

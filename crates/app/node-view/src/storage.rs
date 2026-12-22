@@ -1,7 +1,7 @@
 //! The Storage section: each read is one observation of one node; growth and its forecast come
 //! only from two observations of the same node in this session.
 use view::methods::ChainStorage;
-use view::methods::storage::{NamespacePage, StorageAsk, StoragePage};
+use view::methods::storage::{Disk, NamespacePage, StorageAsk, StoragePage};
 use view::prelude::*;
 
 use crate::{Nodes, Read};
@@ -57,6 +57,13 @@ pub(crate) struct Storage {
     reading: Read,
 }
 
+#[derive(PartialEq)]
+enum Drawn {
+    Refused(Error),
+    Page(Option<Box<StoragePage>>, Option<NamespacePage>),
+    Disk(Option<Disk>),
+}
+
 impl Storage {
     pub(crate) fn observed(&mut self, page: StoragePage, ask: &StorageAsk) {
         let same_node = self
@@ -75,6 +82,14 @@ impl Storage {
             }
         }
         self.latest = Loadable::Ready(page);
+    }
+
+    fn drawn(&self, whole: bool) -> Drawn {
+        match (&self.latest, whole) {
+            (Loadable::Failed(refusal), true) => Drawn::Refused(refusal.clone()),
+            (latest, true) => Drawn::Page(latest.ready().cloned().map(Box::new), self.rows.clone()),
+            (latest, false) => Drawn::Disk(latest.ready().and_then(|page| page.disk.clone())),
+        }
     }
 
     pub(crate) fn growth(&self) -> Option<Growth> {
@@ -126,6 +141,7 @@ impl Nodes {
                 std::mem::replace(&mut view.storage.reading, Read::Idle),
                 Read::PendingAgain
             );
+            let before = view.storage.drawn(view.shows_this());
             let count_failed = match answer {
                 Ok(page) => {
                     view.storage.observed(page, &ask);
@@ -140,7 +156,9 @@ impl Nodes {
                 view.read_storage(false, cx);
             }
             view.storage.rows_wanted |= count_failed;
-            cx.notify();
+            if view.storage.drawn(view.shows_this()) != before {
+                cx.notify();
+            }
         })
         .detach();
     }

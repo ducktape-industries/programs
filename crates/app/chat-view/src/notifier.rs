@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use crate::ChannelInfo;
+use crate::listed::{same_room, same_rooms};
 use chat::PageRequest;
 use conversations::view::Names;
 use view::Notifier;
@@ -22,7 +23,7 @@ pub struct ChatNotices {
     names: Option<Rc<Names>>,
     accounts: Vec<identity::Account>,
     linked: BTreeMap<conversations::LinkId, String>,
-    rooms: Option<Rc<Vec<ChannelInfo>>>,
+    rooms: Option<Vec<ChannelInfo>>,
     moved: Moved,
     stored: conversations::view::Stored,
     reading_rooms: bool,
@@ -234,9 +235,10 @@ impl ChatNotices {
                 notices.reading_rooms = false;
                 match read {
                     Ok(read) => {
-                        let held = notices.rooms.as_deref().cloned();
-                        notices.rooms = Some(Rc::new(landed(held, read)));
-                        notices.lists_landed("the rooms", cx);
+                        let first = notices.rooms.is_none();
+                        let rooms = notices.rooms.get_or_insert_default();
+                        let moved = landed(rooms, read) || first;
+                        notices.rooms_landed(moved, cx);
                     }
                     Err(refusal) => {
                         notices.moved.put_back(moved);
@@ -360,30 +362,39 @@ pub(crate) async fn listed(
         .collect())
 }
 
-pub(crate) fn landed(held: Option<Vec<ChannelInfo>>, read: ListRead) -> Vec<ChannelInfo> {
+pub(crate) fn landed(list: &mut Vec<ChannelInfo>, read: ListRead) -> bool {
     let (rooms, heads) = match read {
-        ListRead::Every(every) => return every,
+        ListRead::Every(every) => {
+            let moved = !same_rooms(list, &every);
+            *list = every;
+            return moved;
+        }
         ListRead::Rooms(rooms, heads) => (rooms, heads),
     };
-    let mut list = held.unwrap_or_default();
+    let mut moved = false;
     for (room, head) in heads {
         if let Some(held) = list.iter_mut().find(|held| held.channel.id == room) {
-            held.head_seq = head;
+            moved |= held.head_seq.replace(head).is_none();
         }
     }
     for (room, info) in rooms {
         let at = list.iter().position(|held| held.channel.id == room);
         match (at, info) {
-            (Some(at), Some(info)) => list[at] = info,
+            (Some(at), Some(info)) => {
+                moved |= !same_room(&list[at], &info);
+                list[at] = info;
+            }
             (Some(at), None) => {
+                moved = true;
                 list.remove(at);
             }
             (None, Some(info)) => {
+                moved = true;
                 let after = list.iter().position(|held| held.channel.id > room);
                 list.insert(after.unwrap_or(list.len()), info);
             }
             (None, None) => {}
         }
     }
-    list
+    moved
 }

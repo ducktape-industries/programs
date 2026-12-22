@@ -1,12 +1,15 @@
 //! The reader's lists: what waits and what they answered, a row opening its request and Back
 //! returning, a link's card alone, and the lists read again as approvals moves.
 use approvals::{Answered, Approval, Query};
-use view::methods::{Changes, HostNavigate, HostReturn, HostRoute, Navigation, OpBulk};
+use view::methods::{
+    ChainHeads, Changes, Head, HostNavigate, HostReturn, HostRoute, Navigation, OpBulk,
+};
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
 
 use super::{
-    Book, EDDY, ORTHORY, answered, archive, asked, hosting, one, press, rename, shows, sign_in,
+    Book, EDDY, NOON, ORTHORY, answered, archive, asked, hosting, one, press, rename, shows,
+    sign_in,
 };
 use crate::Requests;
 
@@ -62,6 +65,26 @@ fn opened_alone_it_lists_the_requests_that_wait_for_the_reader() {
     assert!(cx.has_text("Asked by tech"));
     assert!(shows(&cx, "approval-waiting-count"));
     assert!(!shows(&cx, "approval"));
+}
+
+#[test]
+fn a_head_that_moves_no_shown_age_draws_nothing() {
+    const MINUTE: u64 = 60_000;
+    let mut cx = alone(&book());
+    let heads = cx.host().stream::<ChainHeads>();
+    let head = |time| Head {
+        time,
+        ..Head::default()
+    };
+    heads.send(head(NOON + 210 * MINUTE));
+    cx.run_until_parked();
+    let renders = cx.renders();
+    heads.send(head(NOON + 211 * MINUTE));
+    cx.run_until_parked();
+    assert_eq!(cx.renders(), renders);
+    heads.send(head(NOON + 270 * MINUTE));
+    cx.run_until_parked();
+    assert_eq!(cx.renders(), renders + 1);
 }
 
 #[test]

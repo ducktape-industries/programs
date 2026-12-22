@@ -204,3 +204,118 @@ fn a_block_that_moves_nothing_shown_redraws_nothing() {
         );
     }
 }
+
+#[test]
+fn answers_that_come_back_the_same_redraw_nothing() {
+    let mut general = at();
+    general.anchor.clear();
+    let talk = Talk::new();
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = general.root_key();
+    }
+    let (mut cx, _view, _talk) = open_on(talk, |_| {});
+    let route = conversations::link::path(&general, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.host().stream::<FramingGiven>().send(Framing {
+        layout: FrameLayout::Fill,
+        given: borsh::to_vec(&Given::default()).unwrap(),
+        hears: false,
+    });
+    cx.run_until_parked();
+    let asked = |cx: &TestAppContext| {
+        let mut asked = [0; 4];
+        for query in cx.host().requests::<Ask<conversations::Conversations>>() {
+            match query {
+                conversations::Query::Heads { .. } => asked[0] += 1,
+                conversations::Query::Access { .. } => asked[1] += 1,
+                conversations::Query::Switches { .. } => asked[2] += 1,
+                conversations::Query::Sealing { .. } => asked[3] += 1,
+                _ => {}
+            }
+        }
+        asked
+    };
+    for _ in 0..3 {
+        let (before, drawn) = (asked(&cx), cx.renders());
+        cx.host()
+            .stream::<view::methods::Changes<conversations::Conversations>>()
+            .send(None);
+        cx.run_until_parked();
+        let again = asked(&cx);
+        assert!(
+            before.iter().zip(&again).all(|(old, new)| new > old),
+            "a reopened link asks all four again: {before:?} then {again:?}"
+        );
+        assert_eq!(
+            cx.renders(),
+            drawn,
+            "answers that came back the same redrew the conversation"
+        );
+    }
+}
+
+#[test]
+fn a_new_message_builds_itself_and_the_row_that_gave_it_the_keyboards_place() {
+    let mut general = at();
+    general.anchor.clear();
+    let talk = Talk::new();
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = general.root_key();
+    }
+    let (mut cx, _view, talk) = open_on(talk, |_| {});
+    let route = conversations::link::path(&general, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    cx.memo_checks(false);
+    for seq in 4..7 {
+        talk.rows.borrow_mut().push(MsgRow {
+            root_key: general.root_key(),
+            ..row(seq, 8, &format!("message {seq}"))
+        });
+        cx.host()
+            .stream::<view::methods::Changes<conversations::Conversations>>()
+            .send(None);
+        cx.run_until_parked();
+        assert!(cx.has_text(&format!("message {seq}")), "{:?}", cx.texts());
+        assert_eq!(
+            cx.memos_lowered(),
+            [seq - 1, seq].map(|built| format!("chat-message-m{built}-drawn"))
+        );
+    }
+}
+
+#[test]
+fn a_message_written_to_the_open_room_is_drawn() {
+    use conversations::tables::{HEADS, MESSAGES, ROOTS};
+    let mut general = at();
+    general.anchor.clear();
+    let place = general.root_key();
+    let talk = Talk::new();
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.root_key = place.clone();
+    }
+    let (mut cx, _view, talk) = open_on(talk, |_| {});
+    let route = conversations::link::path(&general, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    for seq in 4..7u64 {
+        let said = format!("message {seq}");
+        assert!(!cx.has_text(&said));
+        talk.rows.borrow_mut().push(MsgRow {
+            root_key: place.clone(),
+            ..row(seq, 8, &said)
+        });
+        cx.host()
+            .stream::<view::methods::Changes<conversations::Conversations>>()
+            .send(Some(view::methods::Change {
+                height: 10 + seq,
+                keys: vec![
+                    MESSAGES.key(&(place.clone(), seq)),
+                    ROOTS.key(&(place.clone(), seq)),
+                    HEADS.key(&general.resource.key()),
+                ],
+            }));
+        cx.run_until_parked();
+        assert!(cx.has_text(&said), "{:?}", cx.texts());
+    }
+}

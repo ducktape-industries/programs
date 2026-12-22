@@ -1584,3 +1584,19 @@ fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
     assert!(barred.starts_with("chief can't answer here"), "{barred}");
     assert!(shows(&cx, "chief can't answer here"));
 }
+
+#[test]
+fn conversations_are_heard_only_while_a_call_stands() {
+    let mut cx = rigged();
+    let changes = cx.host().stream::<Changes<conversations::Conversations>>();
+    assert!(!changes.subscribed(), "no call has a thread to hear");
+    live(&mut cx);
+    assert!(changes.subscribed());
+    cx.simulate_click("hang-up");
+    cx.run_until_parked();
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Closed {
+        reason: "hung up".into(),
+    });
+    cx.run_until_parked();
+    assert!(!changes.subscribed());
+}

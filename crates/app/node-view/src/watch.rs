@@ -14,16 +14,23 @@ impl Nodes {
                         if view.generation != generation {
                             return;
                         }
-                        match answer {
+                        let said = match answer {
                             Ok(_) => {
-                                view.heads_error = None;
+                                let said = view.heads_error.take().is_some();
                                 view.read_status(cx);
                                 view.read_network(cx);
                                 view.follow(cx);
+                                said
                             }
-                            Err(refusal) => view.heads_error = Some(refusal),
+                            Err(refusal) => {
+                                let said = view.heads_error.as_ref() != Some(&refusal);
+                                view.heads_error = Some(refusal);
+                                said
+                            }
+                        };
+                        if said {
+                            cx.notify();
                         }
-                        cx.notify();
                     })
                     .is_err()
                 {

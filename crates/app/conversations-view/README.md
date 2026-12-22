@@ -151,8 +151,10 @@ What the two say to each other is `conversations::frame`, each in borsh:
 - `POST` (`PostAsk { at, message_id, blocks, in_timeline }`, answered `Posted::Taken` or
   `Posted::Refused`): a post the embedder sends, where `posts` is given or the place is sealed;
   the view refuses an edit in a sealed place itself.
-- `ROOMS` (`RoomsAsk { at }`, answered `NamedRooms { rooms }`): the rooms the embedder names, asked
-  again when `rooms` moves (`named.rs`). The composer offers them after `#`, each by its `group`,
+- `ROOMS` (`RoomsAsk { at }`, answered `NamedRooms { rooms }`): the rooms the embedder names, in
+  the order it offers them, asked again when `rooms` moves and when a person starts a `#`
+  (`named.rs`). An embedder moves `rooms` when a room's name, link, group or offer changes, or a
+  room comes or goes, and not for a new order alone: the `#` reads that. The composer offers them after `#`, each by its `group`,
   writing `[#name](link)`, and a message's `#word` that is one of their names alone links to it
   (`links::Rooms`).
 

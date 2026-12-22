@@ -652,6 +652,7 @@ impl Canvas {
             return;
         };
         self.handle(piece).accept(socket);
+        cx.notify();
         self.last_peer += 1;
         let at = self.last_peer;
         let peer = Peer {
@@ -681,7 +682,6 @@ impl Canvas {
             Err(_) => {
                 let said = Outbound::error("invalid_message", "The message did not parse.");
                 self.send(at, &said, cx);
-                cx.notify();
             }
         }
     }
@@ -702,7 +702,12 @@ impl Canvas {
     }
 
     fn step(&mut self, room: &str, input: Input, cx: &mut Context<Self>) {
-        let commands = self.rooms.entry(room.to_owned()).or_default().step(input);
+        let stepped = self.rooms.entry(room.to_owned()).or_default();
+        let object = stepped.object();
+        let commands = stepped.step(input);
+        if stepped.object() != object {
+            cx.notify();
+        }
         self.run(room, commands, cx);
         let quiet = self.rooms.get(room).is_some_and(Room::is_quiet);
         if quiet {
@@ -719,9 +724,10 @@ impl Canvas {
                 Command::Close(at) => {
                     if let Some(peer) = self.peers.remove(&at) {
                         self.handle(peer.piece).close(peer.socket);
+                        cx.notify();
                     }
                 }
-                Command::Show(at, document) => self.show(at, &document),
+                Command::Show(at, document) => self.show(at, &document, cx),
                 Command::Read => self.read(room, cx),
                 Command::Write {
                     write,
@@ -730,7 +736,6 @@ impl Canvas {
                 } => self.write(room, write, document, base, cx),
             }
         }
-        cx.notify();
     }
 
     fn send(&mut self, at: u32, message: &Outbound, cx: &mut Context<Self>) {
@@ -738,7 +743,10 @@ impl Canvas {
             return;
         };
         match message.text() {
-            Ok(text) => self.handle(peer.piece).send(peer.socket, text),
+            Ok(text) => {
+                self.handle(peer.piece).send(peer.socket, text);
+                cx.notify();
+            }
             Err(_) => cx.host().log(format!(
                 "Canvas: socket {}: a message did not encode",
                 peer.socket
@@ -746,7 +754,7 @@ impl Canvas {
         }
     }
 
-    fn show(&mut self, at: u32, document: &Document) {
+    fn show(&mut self, at: u32, document: &Document, cx: &mut Context<Self>) {
         let Some(socket) = self.peers.get(&at).map(|peer| peer.socket) else {
             return;
         };
@@ -755,6 +763,7 @@ impl Canvas {
         let focused =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.viewer.send(socket, Told::focus(focused).text());
+        cx.notify();
     }
 
     fn read(&mut self, room: &str, cx: &mut Context<Self>) {

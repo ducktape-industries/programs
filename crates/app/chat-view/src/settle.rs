@@ -1,7 +1,6 @@
 //! Chat's derived state kept in step with its inputs: each pass runs when an
 //! event moves an input it reads, and never because a frame is drawn.
 use crate::Chat;
-use std::future::Future;
 use view::prelude::*;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -15,6 +14,7 @@ impl Moved {
     pub(crate) const NAMES: Moved = Moved(1 << 3);
     pub(crate) const SESSION: Moved = Moved(1 << 4);
     pub(crate) const READS: Moved = Moved(1 << 5);
+    pub(crate) const HEADS: Moved = Moved(1 << 6);
     pub(crate) const ALL: Moved = Moved(u16::MAX);
 
     fn meets(self, inputs: Moved) -> bool {
@@ -62,7 +62,7 @@ impl Chat {
             self.take_entry(cx);
             self.settle_showing(cx);
         }
-        if at(M::CHANNELS | M::SESSION) {
+        if at(M::HEADS | M::CHANNELS | M::SESSION) {
             self.settle_dm_heads(cx);
         }
         if at(M::PLACE | M::CHANNELS | M::SESSION | M::READS) {
@@ -84,28 +84,5 @@ impl Chat {
         if at(M::SESSION) && !self.listening_asked {
             self.load_listening(cx);
         }
-    }
-}
-
-pub(crate) trait Settles {
-    fn land_moving<T: 'static>(
-        &mut self,
-        moved: Moved,
-        work: impl Future<Output = Result<T, Error>> + 'static,
-        land: impl FnOnce(&mut Chat, Result<T, Error>, &mut Context<Chat>) + 'static,
-    ) -> Task<()>;
-}
-
-impl Settles for Context<'_, Chat> {
-    fn land_moving<T: 'static>(
-        &mut self,
-        moved: Moved,
-        work: impl Future<Output = Result<T, Error>> + 'static,
-        land: impl FnOnce(&mut Chat, Result<T, Error>, &mut Context<Chat>) + 'static,
-    ) -> Task<()> {
-        self.land(work, move |chat, result, cx| {
-            land(chat, result, cx);
-            chat.settle(moved, cx);
-        })
     }
 }

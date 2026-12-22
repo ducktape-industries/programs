@@ -29,6 +29,10 @@ fn folder(id: u64, name: &str, position: u8) -> Folder {
 
 // The workspace: tf (1) files infra and lets-go; engineering (2) files ci and stands first.
 fn workspace(cx: &TestAppContext) {
+    workspace_named(cx, "tf");
+}
+
+fn workspace_named(cx: &TestAppContext, first: &'static str) {
     let filed = BTreeMap::from([
         ("@ducktape-industries/chat/infra".to_owned(), 1u64),
         ("@ducktape-industries/chat/lets-go".to_owned(), 1),
@@ -45,7 +49,7 @@ fn workspace(cx: &TestAppContext) {
                     .collect(),
             )),
             hierarchy::Query::Folder { folder: 1 } => {
-                Ok(hierarchy::Reply::Folder(Some(folder(1, "tf", 1))))
+                Ok(hierarchy::Reply::Folder(Some(folder(1, first, 1))))
             }
             hierarchy::Query::Folder { folder: 2 } => {
                 Ok(hierarchy::Reply::Folder(Some(folder(2, "engineering", 0))))
@@ -283,6 +287,20 @@ fn a_reopened_link_without_standings_replaces_the_projection_not_the_membership(
 }
 
 #[test]
+fn folders_read_again_as_they_were_name_no_room_again_and_a_renamed_one_does() {
+    let (mut cx, pane) = desk(&[]);
+    let changes = cx.host().stream::<Changes<Hierarchy>>();
+    let named = pane.read(|chat| chat.rooms_named);
+    changes.send(None);
+    cx.run_until_parked();
+    assert_eq!(pane.read(|chat| chat.rooms_named), named);
+    workspace_named(&cx, "takeoff");
+    changes.send(None);
+    cx.run_until_parked();
+    assert_eq!(pane.read(|chat| chat.rooms_named), named + 1);
+}
+
+#[test]
 fn a_room_sits_under_the_workspace_folder_filing_it_and_the_rest_below() {
     let (cx, pane) = desk(&[]);
     let lines = lined(&pane);
@@ -448,4 +466,35 @@ fn a_first_pass_that_fails_still_watches_the_settings_folder() {
         1,
         "identity refused the pass, and the folder is still watched for the next one: {watches:?} {logged:?}"
     );
+}
+
+#[test]
+fn a_message_in_a_listed_room_draws_nothing_until_its_notice_marks_the_room() {
+    let (mut cx, pane) = desk(&[]);
+    let mut listed = rooms();
+    for room in listed.iter_mut().filter(|room| room.channel.id == "infra") {
+        room.head_seq = Some(5);
+    }
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(listed.clone())),
+                query => chat_reply(query),
+            })
+        }),
+    );
+    let mark = "chat-sidebar-channel-infra-unread";
+    assert!(cx.find("chat-sidebar-channel-infra").is_some());
+    assert!(cx.find(mark).is_none());
+    let drawn = cx.renders();
+    cx.host()
+        .stream::<Changes<::conversations::Conversations>>()
+        .send(block(9, posted("infra")));
+    cx.run_until_parked();
+    let head = pane.read(|chat| chat.info("infra").and_then(|info| info.head_seq));
+    assert_eq!(head, Some(5), "the new message is held");
+    assert_eq!(cx.renders(), drawn, "nothing shown moved");
+    infra_unread(&mut cx);
+    assert!(cx.find(mark).is_some(), "its notice marks the room");
 }

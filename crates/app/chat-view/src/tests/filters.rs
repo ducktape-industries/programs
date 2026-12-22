@@ -105,7 +105,8 @@ fn a_picked_tag_the_meta_drops_goes_back_to_all() {
     let mut general = channel("general", "General", 3);
     general.meta.insert("filters".into(), "node".into());
     cx.update(&view, |chat, _, cx| {
-        chat.channels_arrived(vec![general, channel("dm-7-8", "dm", 1)], cx)
+        let rooms = vec![general, channel("dm-7-8", "dm", 1)];
+        chat.channels_arrived(crate::notifier::ListRead::Every(rooms), cx)
     });
     cx.run_until_parked();
     assert!(view.read(|chat| chat.filtered().is_none()));

@@ -80,6 +80,9 @@ impl Conversation {
     }
 
     fn framed_by(&mut self, framing: Framing, cx: &mut Context<Self>) {
+        if self.framing.as_ref() == Some(&framing) {
+            return;
+        }
         let given = conversations::frame::decode::<Given>(&framing.given).unwrap_or_default();
         self.framed = !framing.given.is_empty() || framing.hears;
         self.frame_layout = framing.layout;
@@ -99,6 +102,7 @@ impl Conversation {
         self.posts = given.posts;
         self.opens_latest = given.latest;
         self.hosted.given(given.rows);
+        self.framing = Some(framing);
         self.sighted(given.hidden, cx);
         self.tell_landing(cx);
         cx.notify();

@@ -2,7 +2,6 @@
 //! `notify.items_of`: the account's rooms in the program's order then its direct rooms newest first,
 //! flat or a level at a time, each asked room's title, which are archived, and each address's room.
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use chat::Principal;
 use view::methods::{
@@ -27,7 +26,7 @@ pub(super) struct Lists {
     ending_asks: EndingAsks,
     era: u64,
     seated: Option<BTreeSet<String>>,
-    seated_for: Option<Rc<Vec<ChannelInfo>>>,
+    seats_asked: bool,
     seating: bool,
     heads: DmHeads,
     failed: BTreeMap<&'static str, String>,
@@ -121,6 +120,18 @@ impl ChatNotices {
     pub(super) fn lists_landed(&mut self, what: &'static str, cx: &mut Context<Self>) {
         self.lists.failed.remove(what);
         self.lists_moved(cx);
+    }
+
+    pub(super) fn rooms_landed(&mut self, moved: bool, cx: &mut Context<Self>) {
+        let answers_again = self.lists.failed.remove("the rooms").is_some();
+        if moved {
+            self.lists.seats_asked = false;
+        }
+        if moved || answers_again {
+            self.lists_moved(cx);
+        } else if self.lists.asked() {
+            self.read_dm_heads(cx);
+        }
     }
 
     pub(super) fn lists_refused(
@@ -245,26 +256,25 @@ impl ChatNotices {
     }
 
     pub(super) fn seats_moved(&mut self, cx: &mut Context<Self>) {
-        self.lists.seated_for = None;
+        self.lists.seats_asked = false;
         if self.lists.asked() {
             self.read_seated(cx);
         }
     }
 
-    // The seats of the account among the rooms as they last landed, read again once they move.
+    // The seats of the account among the rooms, read again once a room or a seat moves.
     fn read_seated(&mut self, cx: &mut Context<Self>) {
-        let Some(rooms) = self.rooms.clone() else {
+        let Some(rooms) = &self.rooms else {
             return;
         };
-        let current = (self.lists.seated_for.as_ref()).is_some_and(|at| Rc::ptr_eq(at, &rooms));
-        if self.lists.seating || current {
+        if self.lists.seating || self.lists.seats_asked {
             return;
         }
         let Some(principal) = Principal::writer(self.session.account) else {
             return;
         };
         self.lists.seating = true;
-        self.lists.seated_for = Some(rooms.clone());
+        self.lists.seats_asked = true;
         let channel_ids: Vec<String> = (rooms.iter())
             .filter(|info| !chat::is_direct(&info.channel.id))
             .map(|info| info.channel.id.clone())
@@ -292,7 +302,7 @@ impl ChatNotices {
                         notices.lists_landed("the seats", cx);
                     }
                     Err(refused) => {
-                        notices.lists.seated_for = None;
+                        notices.lists.seats_asked = false;
                         notices.lists_refused("the seats", &refused, cx);
                     }
                 }
@@ -302,11 +312,12 @@ impl ChatNotices {
     }
 
     fn read_dm_heads(&mut self, cx: &mut Context<Self>) {
-        let (Some(me), Some(rooms)) = (self.session.account, self.rooms.clone()) else {
+        let (Some(me), Some(rooms)) = (self.session.account, &self.rooms) else {
             return;
         };
+        let moved = self.lists.heads.moved(me, rooms);
         let viewer: Vec<Principal> = Principal::writer(Some(me)).into_iter().collect();
-        for (id, seq) in self.lists.heads.moved(me, rooms.iter()) {
+        for (id, seq) in moved {
             let read = newest(cx.host(), id.clone(), seq, viewer.clone());
             let landing = id.clone();
             let task = cx.land(read, move |notices, time, cx| {

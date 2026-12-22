@@ -121,6 +121,18 @@ impl<T> Loadable<T> {
     }
 }
 
+impl<T: PartialEq> Loadable<T> {
+    pub fn arrived(&mut self, result: Result<T, Error>) -> bool {
+        let same = match (&*self, &result) {
+            (Self::Ready(shown) | Self::Reloading(shown, _), Ok(value)) => shown == value,
+            (Self::Failed(shown), Err(refusal)) => shown == refusal,
+            _ => false,
+        };
+        *self = Self::from(result);
+        !same
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum LoadableSnapshot<T> {
@@ -408,15 +420,8 @@ impl<V: 'static> Context<'_, V> {
         let task = self.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |view, cx| {
-                let slot = at(view);
-                match (slot.take(), result) {
-                    (Loadable::Reloading(shown, _), Ok(value)) if shown == value => {
-                        *slot = Loadable::Ready(shown)
-                    }
-                    (_, result) => {
-                        *slot = Loadable::from(result);
-                        cx.notify();
-                    }
+                if at(view).arrived(result) {
+                    cx.notify();
                 }
                 then(view, cx);
             });

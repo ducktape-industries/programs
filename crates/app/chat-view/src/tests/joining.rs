@@ -112,7 +112,7 @@ fn a_room_listed_since_the_seats_were_read_shows_no_join_until_its_seat_is_read(
     cx.update(&view, |chat, _, cx| {
         let mut rooms = chat.channels.ready().cloned().expect("the rooms are read");
         rooms.push(channel("launch", "Launch", 1));
-        chat.channels_landed(rooms, cx);
+        chat.channels_landed(crate::notifier::ListRead::Every(rooms), cx);
         chat.open("launch".into(), cx);
     });
     cx.run_until_parked();

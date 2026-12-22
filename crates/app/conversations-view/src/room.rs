@@ -1791,8 +1791,9 @@ impl Conversation {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
             };
-            room.access = read.into();
-            cx.notify();
+            if room.access.arrived(read) {
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -1824,8 +1825,9 @@ impl Conversation {
                     .map(chat::Principal::Account)
                     .collect()
             });
-            room.afar = seated.into();
-            cx.notify();
+            if room.afar.arrived(seated) {
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -1865,8 +1867,9 @@ impl Conversation {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
             };
-            room.switches = read.into();
-            cx.notify();
+            if room.switches.arrived(read) {
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -1922,8 +1925,9 @@ impl Conversation {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
             };
-            room.sealed = read.into();
-            cx.notify();
+            if room.sealed.arrived(read) {
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -1965,12 +1969,15 @@ impl Conversation {
 
     fn head_arrived(&mut self, head: Option<u64>, cx: &mut Context<Self>) {
         let fell_behind = self.window_fell_behind(head);
+        let moved = self.head != head;
         self.head = head;
         let landed_on_head = self.landed_on_head();
         if let Some(room) = self.room.as_mut().filter(|_| landed_on_head) {
             room.live();
         }
-        cx.notify();
+        if moved || landed_on_head || fell_behind {
+            cx.notify();
+        }
         if fell_behind {
             self.page_landed(Side::Newer, cx);
         }

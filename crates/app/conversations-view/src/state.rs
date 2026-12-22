@@ -120,6 +120,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) named: crate::named::Named,
     #[serde(skip)]
+    pub(crate) framing: Option<view::methods::Framing>,
+    #[serde(skip)]
     pub(crate) inline: bool,
     #[serde(default)]
     pub(crate) routed: Option<(String, u64)>,

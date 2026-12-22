@@ -403,6 +403,21 @@ fn the_rooms_its_embedder_names_are_asked_once_a_revision_and_offered_after_hash
     cx.host().stream::<FramingGiven>().send(given(2));
     cx.run_until_parked();
     assert_eq!(*asks.borrow(), 2, "a moved revision is asked again");
+    let renders = cx.renders();
+    cx.host().stream::<FramingGiven>().send(given(2));
+    cx.run_until_parked();
+    assert_eq!(cx.renders(), renders, "the same framing draws nothing");
+    let editor = format!("draft-{}/editor", place());
+    cx.simulate_input(&editor, "#");
+    cx.run_until_parked();
+    assert_eq!(*asks.borrow(), 3, "who posted last orders what `#` offers");
+    cx.simulate_input(&editor, "#g");
+    cx.run_until_parked();
+    assert_eq!(
+        *asks.borrow(),
+        3,
+        "asked as the menu opens, not at each letter"
+    );
 }
 
 #[test]

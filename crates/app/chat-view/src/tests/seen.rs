@@ -66,7 +66,8 @@ fn the_first_room_list_does_not_acknowledge_anything_or_choose_an_entry_for_anot
 fn late_device_positions_land_before_the_first_origin_without_moving_that_origin() {
     let (mut cx, view) = opened_with(|cx| cx.host().never::<StoreGet>());
     cx.update(&view, |chat, _, cx| {
-        chat.channels_landed(vec![channel("general", "General", 7)], cx);
+        let rooms = vec![channel("general", "General", 7)];
+        chat.channels_landed(crate::notifier::ListRead::Every(rooms), cx);
     });
     cx.run_until_parked();
     assert!(cx.host().requests::<StartReadDisplay>().is_empty());

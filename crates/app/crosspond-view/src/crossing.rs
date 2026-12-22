@@ -210,6 +210,19 @@ pub(crate) fn took(ms: u64) -> String {
     }
 }
 
+impl Crossing {
+    pub(crate) fn oldest(&self, now: Option<u64>) -> Option<String> {
+        let packet = self.owed.first()?;
+        let age = now.map_or_else(String::new, |now| {
+            format!(
+                ", sent {} before the tip",
+                took(now.saturating_sub(packet.sent))
+            )
+        });
+        Some(format!("oldest seq {}{age}", packet.seq))
+    }
+}
+
 fn holder_words(crossing: &Crossing) -> String {
     match (&crossing.holder, &crossing.holder_name) {
         (Some(Holder::Account(number)), Some(name)) => format!("{name} (account {number})"),
@@ -427,15 +440,7 @@ pub(crate) fn page(
             ),
         );
     }
-    let oldest = crossing.owed.first().map(|packet| {
-        let age = now.map_or_else(String::new, |now| {
-            format!(
-                ", sent {} before the tip",
-                took(now.saturating_sub(packet.sent))
-            )
-        });
-        format!("oldest seq {}{age}", packet.seq)
-    });
+    let oldest = crossing.oldest(now);
     let mut queue = block(theme).child(head(
         "Queue",
         match oldest {

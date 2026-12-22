@@ -736,6 +736,17 @@ times it called it, and at no other time but its first frame and a host that
 lost its tree. The view decides: nothing in the SDK notifies on its behalf
 for something only the view can judge.
 
+The rule: a block, a stream's item or an answer notifies only when something
+the view shows moved by it. An open view nobody touches does no work for a
+block that wrote elsewhere, or for a read that lands what is already there.
+What a view keeps but does not draw (a room's newest message, the chain's
+time under an age that reads the same) it stores without notifying, and it
+hands an embedded view the same `given` until what that view draws moves. The
+test host holds every view to it for a block: a head the view asks the host
+nothing for, that draws a frame which comes out `unchanged`, fails the test,
+and `conformance`'s `view_heads` fails a view that follows `ChainHeads`
+with no test sending it one.
+
 - `cx.follow::<D>(request, each)` subscribes to the host stream `D` and runs
   `each` per item, a refused item included, and does not notify: `each` calls
   `cx.notify()` when the item changed what the view shows. An item that only
@@ -797,9 +808,11 @@ for something only the view can judge.
   as the node does.
 - `cx.land(work, |view, answer, cx| ..)` hands the answer, the value or the
   refusal, to the closure and does nothing else; the closure notifies if it
-  moved anything. It is for a write, or a read that does more than fill a
-  slot: in gpui's words, `cx.spawn(async move |this, cx| { let answer =
-  work.await; this.update(cx, |view, cx| ..) })` in one line. `.detach()` the
+  moved anything: `if view.slot.arrived(answer) { cx.notify() }` lands it in a
+  `Loadable` and says whether the slot shows anything else for it. It is for
+  a write, or a read that does more than fill a slot: in gpui's words,
+  `cx.spawn(async move |this, cx| { let answer = work.await;
+  this.update(cx, |view, cx| ..) })` in one line. `.detach()` the
   task it returns, or keep it beside what it reads: a newer one stored in its
   place cancels the older.
 - A list the host scrolls renders when it needs rows it does not hold.

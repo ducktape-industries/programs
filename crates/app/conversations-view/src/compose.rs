@@ -128,9 +128,19 @@ impl Conversation {
             cx.notify();
             return self.attach(&target, files, cx);
         }
+        let drew = draft
+            .drawn_as
+            .as_ref()
+            .and_then(|drawn| drawn.typed.as_ref());
+        let drew_rooms = matches!(drew, Some(('#', _)));
         let changed = matches!(event, Event::Changed(_));
         let outcome = draft.handle(event, &key, &choices, window);
         if outcome != Outcome::Unchanged {
+            cx.notify();
+        }
+        let names_a_room = matches!(draft.typed(), Some(('#', _)));
+        if names_a_room && !drew_rooms {
+            self.named.ask_again();
             cx.notify();
         }
         let words = !draft.body().is_empty();

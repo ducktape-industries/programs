@@ -28,7 +28,7 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             owner: Principal::Account(7),
             archived: false,
         },
-        head_seq,
+        head_seq: Some(head_seq),
         meta: Default::default(),
     }
 }

@@ -46,8 +46,15 @@ impl View for Links {
         .detach();
         cx.follow::<ChainHeads>((), |links, head, cx| match head {
             Ok(head) => {
+                let oldest = |links: &Links| {
+                    let crossing = links.crossing.ready()?;
+                    crossing.oldest(links.tip_time)
+                };
+                let drawn = oldest(links);
                 links.tip_time = Some(head.time);
-                cx.notify();
+                if oldest(links) != drawn {
+                    cx.notify();
+                }
             }
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })

@@ -93,8 +93,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 `conversations::frame::Given`: the read entry, `fold`, the picked filter `tag`, the `notes`
 and `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
 `posts` when chat sends the room's posts (a DM or a sealed room), `whole` for a direct room,
-whose threads are read with it at its foot, and `rooms`, which moves when the channel list, where
-the workspace files a room or a folder's name lands (`Chat::rooms_moved`). It answers each ask the
+whose threads are read with it at its foot, and `rooms`, which moves when a listed room, where the
+workspace files it or its folder's name changes (`Chat::rooms_moved`), and not when a room is
+posted in: the frame asks for the order again when a person starts a `#`. It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room.
 - `LANDED` (told, never answered): the frame took the landing a route gave the room, so chat drops
@@ -218,11 +219,14 @@ message with no readable text (a sealed one) shows the sender and why it reached
 notifier keeps the names and rooms, read once and
 again as chat's and conversations' heads move, and from them answers the sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
-rooms (chat's `Seated`, read again as the rooms land and whenever a chat block writes a seat or the
-node feed reopens) in chat's order, then its direct rooms newest first, as one level with no folders, since
+rooms (chat's `Seated`, read again when a room is made, removed or changed, when a chat block writes a
+seat and when the node feed reopens) in chat's order, then its direct rooms newest first, as one level
+with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
 from the same rooms: an asked room whose channel row is archived, and each of its threads, is told
-ended once (`notify.ended`), so the sidebar lets its row go.
+ended once (`notify.ended`), so the sidebar lets its row go. A newer message in a room moves only where
+a direct room stands: `landed` puts what was read in the list in place, for the view and the notifier
+alike, and says whether a room moved in more than its newest message.
 
 The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
 listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the

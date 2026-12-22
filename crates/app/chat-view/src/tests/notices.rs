@@ -64,10 +64,8 @@ fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
     cx.update(&view, |chat, _, cx| {
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
-        chat.channels_landed(
-            vec![channel("general", "General", 3), channel("dm-7-8", "dm", 2)],
-            cx,
-        );
+        let rooms = vec![channel("general", "General", 3), channel("dm-7-8", "dm", 2)];
+        chat.channels_landed(crate::notifier::ListRead::Every(rooms), cx);
     });
     cx.run_until_parked();
     assert!(cx.host().requests::<NotifyPost>().is_empty());

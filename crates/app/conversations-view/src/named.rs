@@ -1,6 +1,6 @@
-//! The rooms its embedder names (chat's rooms): asked again each time the embedder moves
-//! `Given::rooms`, offered after `#` in the composer and linked where a message's `#word` is one
-//! room's name alone; an embedder that never moves it names none.
+//! The rooms its embedder names (chat's rooms): asked again when the embedder moves `Given::rooms`
+//! and when a person starts a `#`, offered after that `#` and linked where a message's `#word` is
+//! one room's name alone; an embedder that never moves it names none.
 use conversations::frame::{NamedRooms, ROOMS, RoomsAsk};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
@@ -17,6 +17,10 @@ pub(crate) struct Named {
 }
 
 impl Named {
+    pub(crate) fn ask_again(&mut self) {
+        self.asked_at = 0;
+    }
+
     /// Each room's name, by its link.
     pub(crate) fn links(&self) -> Vec<(String, String)> {
         (self.rooms.rooms.iter())
@@ -51,9 +55,12 @@ impl Conversation {
             }
             let named = answered
                 .ok()
-                .and_then(|body| conversations::frame::decode::<NamedRooms>(&body));
-            chat.named.rooms = named.unwrap_or_default();
-            cx.notify();
+                .and_then(|body| conversations::frame::decode::<NamedRooms>(&body))
+                .unwrap_or_default();
+            if chat.named.rooms != named {
+                chat.named.rooms = named;
+                cx.notify();
+            }
         })
         .detach();
     }

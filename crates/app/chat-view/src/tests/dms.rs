@@ -128,7 +128,7 @@ fn a_new_message_moves_its_room_to_the_top() {
     cx.run_until_parked();
     assert_eq!(asked_heads(&cx), read, "no direct room's head moved");
     let mut rooms = three_dms();
-    rooms[1].head_seq = 3;
+    rooms[1].head_seq = Some(3);
     answer(&cx, rooms, vec![(8, 1_000), (11, 900)]);
     changes_talk.send(block(6, posted(&dm_id(8))));
     cx.run_until_parked();
@@ -251,7 +251,7 @@ fn a_phone_lists_direct_messages_newest_first_and_a_new_message_moves_its_room_u
         .stream::<Changes<::conversations::Conversations>>();
     let read = asked_heads(&cx);
     let mut rooms = three_dms();
-    rooms[1].head_seq = 3;
+    rooms[1].head_seq = Some(3);
     answer(&cx, rooms, vec![(8, 1_000), (11, 900)]);
     changes_talk.send(block(6, posted(&dm_id(8))));
     cx.run_until_parked();

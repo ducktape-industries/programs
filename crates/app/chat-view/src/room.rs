@@ -2,11 +2,12 @@
 //! what the channel list says the reader has read. Its messages are conversations-view's.
 use crate::ChannelInfo;
 use crate::heard::Heard;
+use crate::notifier::{ListRead, landed};
 use chat::{PageRequest, Principal, ask};
 use view::prelude::*;
 
 use crate::queries;
-use crate::settle::{Moved, Settles};
+use crate::settle::Moved;
 use crate::{Chat, Room};
 
 impl Chat {
@@ -334,45 +335,42 @@ impl Chat {
             return;
         };
         let read = crate::notifier::read_list(cx.host(), moved.clone());
-        self.rereading_channels =
-            Some(
-                cx.land_moving(Moved::CHANNELS, read, move |chat, read, cx| {
-                    chat.rereading_channels = None;
-                    match read {
-                        Ok(read) => {
-                            let held = chat.channels.ready().cloned();
-                            chat.channels_landed(crate::notifier::landed(held, read), cx);
-                            chat.reread_moved(cx);
-                        }
-                        Err(refusal) => {
-                            chat.moved_channels.put_back(moved);
-                            cx.log_refused("the channel list", &refusal);
-                        }
-                    }
-                }),
-            );
+        self.rereading_channels = Some(cx.land(read, move |chat, read, cx| {
+            chat.rereading_channels = None;
+            match read {
+                Ok(read) => {
+                    chat.channels_landed(read, cx);
+                    chat.reread_moved(cx);
+                }
+                Err(refusal) => {
+                    chat.moved_channels.put_back(moved);
+                    cx.log_refused("the channel list", &refusal);
+                }
+            }
+        }));
     }
 
     // The rooms a block posted in, at its height: what `#` offers first.
     fn active_heard(&mut self, heard: Heard<'_>) {
         let Heard::Talk(change) = heard else { return };
-        for info in self.channels.ready().into_iter().flatten() {
-            let kept = self
-                .stored
-                .resource(&crate::place::resource(&info.channel.id));
-            let head = conversations::tables::HEADS.key(&kept.key());
-            if change.keys.contains(&head) {
-                self.active.insert(info.channel.id.clone(), change.height);
-            }
-        }
+        let heads = conversations::view::heads_written(&change.keys, &self.stored);
+        let rooms = (heads.iter()).filter_map(|room| chat::room_of(&room.key()));
+        self.active.extend(rooms.map(|room| (room, change.height)));
     }
 
-    pub(crate) fn channels_arrived(&mut self, channels: Vec<ChannelInfo>, cx: &mut Context<Self>) {
-        if self.channels.ready() != Some(&channels) {
-            self.channels = Loadable::Ready(channels);
-            self.rooms_moved(cx);
+    pub(crate) fn channels_arrived(&mut self, read: ListRead, cx: &mut Context<Self>) -> Moved {
+        let (mut rooms, first) = match self.channels.take() {
+            Loadable::Ready(rooms) | Loadable::Reloading(rooms, _) => (rooms, false),
+            _ => (Vec::new(), true),
+        };
+        let moved = landed(&mut rooms, read) || first;
+        self.channels = Loadable::Ready(rooms);
+        if !moved {
+            return Moved::HEADS;
         }
+        self.rooms_moved(cx);
         self.settle_filter(cx);
+        Moved::CHANNELS
     }
 
     /// The rows a search page reads: as many as the window stands tall, and one more.

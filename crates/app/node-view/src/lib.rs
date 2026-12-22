@@ -177,19 +177,17 @@ impl Nodes {
 
     fn status_landed(&mut self, answer: Result<NodeStatus, Error>, cx: &mut Context<Self>) {
         let pending = std::mem::replace(&mut self.asking.status, Read::Idle);
-        match answer {
-            Ok(status) => {
-                self.status = Loadable::Ready(status);
-                self.read_health(cx);
-                self.pick_here(cx);
-            }
-            Err(refusal) => self.status = Loadable::Failed(refusal),
+        if self.status.arrived(answer) {
+            cx.notify();
+        }
+        if self.status.ready().is_some() {
+            self.read_health(cx);
+            self.pick_here(cx);
         }
         match pending {
             Read::PendingAgain => self.read_status(cx),
             Read::Idle | Read::Pending => {}
         }
-        cx.notify();
     }
 
     pub(crate) fn read_network(&mut self, cx: &mut Context<Self>) {
@@ -207,21 +205,26 @@ impl Nodes {
                 return;
             }
             let pending = std::mem::replace(&mut view.asking.network, Read::Idle);
+            let unserved = |refusal: &Error| refusal.code == methods::refusal::UNKNOWN_REQUEST;
             match answer {
-                Ok(network) => view.network = Loadable::Ready(network),
-                Err(refusal) if refusal.code == methods::refusal::UNKNOWN_REQUEST => {
-                    if view.network.failed().is_none() {
+                Err(refusal) if !unserved(&refusal) => {
+                    cx.log_refused("the validators' votes", &refusal)
+                }
+                answer => {
+                    let refused = answer.as_ref().err().cloned();
+                    let unlogged = view.network.failed().is_none();
+                    if let Some(refusal) = refused.filter(|_| unlogged) {
                         cx.log_refused("the validators' votes", &refusal);
                     }
-                    view.network = Loadable::Failed(refusal);
+                    if view.network.arrived(answer) {
+                        cx.notify();
+                    }
                 }
-                Err(refusal) => cx.log_refused("the validators' votes", &refusal),
             }
             match pending {
                 Read::PendingAgain => view.read_network(cx),
                 Read::Idle | Read::Pending => {}
             }
-            cx.notify();
         })
         .detach();
     }
@@ -308,6 +311,15 @@ impl Nodes {
         self.status
             .ready()
             .is_some_and(|status| status.identity == node.key)
+    }
+
+    pub(crate) fn shows_a_member(&self) -> bool {
+        matches!(self.pick, Pick::Member(_))
+    }
+
+    pub(crate) fn shows_this(&self) -> bool {
+        let this = self.status.ready().map(|status| &status.identity);
+        matches!(&self.pick, Pick::Member(key) if Some(key) == this)
     }
 
     pub(crate) fn scheduled_ahead(&self) -> Option<Vec<&programs::Pending>> {

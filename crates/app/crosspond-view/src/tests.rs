@@ -137,3 +137,22 @@ fn on_a_phone_a_packet_that_leaves_the_queue_leaves_back_to_the_links() {
     assert!(has(&cx, "Links"));
     assert_eq!(cx.back_handler(), None);
 }
+
+#[test]
+fn a_head_that_moves_no_shown_age_draws_nothing() {
+    let mut cx = opened(1440., 900., std::rc::Rc::new(std::cell::Cell::new(7)));
+    let mut head = |past: u64| {
+        let before = cx.renders();
+        cx.host().stream::<ChainHeads>().send(Head {
+            height: TIP + past,
+            time: (TIP + past) * 1000,
+            ..Head::default()
+        });
+        cx.run_until_parked();
+        (cx.renders() - before, has(&cx, "sent 1 h 1 min before"))
+    };
+    for past in 1..=3 {
+        assert_eq!(head(past), (0, false));
+    }
+    assert_eq!(head(60), (1, true));
+}

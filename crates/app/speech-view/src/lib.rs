@@ -221,7 +221,6 @@ impl View for Voice {
         })
         .detach();
         self.hear_speech(cx);
-        self.hear_chat(cx);
         self.read_spent(cx);
     }
 }
@@ -1544,6 +1543,7 @@ impl Voice {
         self.words = None;
         self.work_standing = None;
         self.speech_again = None;
+        self.chat_feed = None;
         match (self.root, self.session.clone()) {
             (Some(_), _) => self.post_ending(&reason, cx),
             (None, Some(session)) => {

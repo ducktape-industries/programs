@@ -189,3 +189,25 @@ fn a_block_of_the_page_program_names_the_linked_block_anew() {
     cx.run_until_parked();
     assert!(cx.has_text("Ship the reply row"), "{:?}", cx.texts());
 }
+
+#[test]
+fn names_that_come_back_the_same_redraw_nothing() {
+    let (mut cx, _view, _) = open_on(with_an_activity_notice_linking(&comment_link("9")), |_| {});
+    assert!(cx.has_text("Ship the comment row"));
+    let asked = |cx: &TestAppContext| {
+        let mut asked = [0; 2];
+        for query in cx.host().requests::<Ask<::conversations::Conversations>>() {
+            match query {
+                conversations::Query::Label { .. } => asked[0] += 1,
+                conversations::Query::PlaceLabel { .. } => asked[1] += 1,
+                _ => {}
+            }
+        }
+        asked
+    };
+    let (before, drawn) = (asked(&cx), cx.renders());
+    super::titles::the_pages_program_wrote(&cx);
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), before.map(|asked| asked + 1));
+    assert_eq!(cx.renders(), drawn);
+}

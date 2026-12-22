@@ -27,7 +27,7 @@ struct Held<Asked, Named> {
     touched_while_reading: bool,
 }
 
-impl<Asked, Named> Held<Asked, Named> {
+impl<Asked, Named: PartialEq> Held<Asked, Named> {
     fn unread(asked: Asked) -> Self {
         Held {
             asked,
@@ -45,14 +45,21 @@ impl<Asked, Named> Held<Asked, Named> {
 
     fn landed(&mut self, answered: Option<Option<Named>>) -> bool {
         self.reading = None;
-        if let Some(named) = answered {
-            self.named = named;
-        }
+        let Some(named) = answered else {
+            return false;
+        };
+        let moved = self.named != named;
+        self.named = named;
+        moved
+    }
+
+    fn reads_again(&mut self) -> bool {
         std::mem::take(&mut self.touched_while_reading)
     }
 }
 
 /// What a place is called and the link its resource's program gives it there.
+#[derive(PartialEq)]
 pub(crate) struct PlaceName {
     /// The place's name.
     pub(crate) title: String,
@@ -106,9 +113,11 @@ impl Conversation {
                 return;
             };
             if held.landed(answered) {
+                cx.notify();
+            }
+            if held.reads_again() {
                 chat.read_title(key, cx);
             }
-            cx.notify();
         });
         held.reading = Some(read);
     }
@@ -160,9 +169,11 @@ impl Conversation {
                 return;
             };
             if held.landed(answered) {
+                cx.notify();
+            }
+            if held.reads_again() {
                 chat.ask_place_name(place, cx);
             }
-            cx.notify();
         });
         held.reading = Some(read);
     }

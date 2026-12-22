@@ -76,7 +76,7 @@ impl DmHeads {
     ) -> Vec<(String, u64)> {
         let heads: BTreeMap<&str, u64> = (rooms.into_iter())
             .filter(|info| direct_of_mine(mine, &info.channel.id))
-            .map(|info| (info.channel.id.as_str(), info.head_seq))
+            .map(|info| (info.channel.id.as_str(), info.head_seq.unwrap_or_default()))
             .collect();
         self.0.retain(|id, _| heads.contains_key(id.as_str()));
         let mut moved = Vec::new();

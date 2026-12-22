@@ -128,7 +128,7 @@ pub struct Draft {
 pub struct Drawn {
     commit_enabled: bool,
     words: bool,
-    typed: Option<(char, String)>,
+    pub(crate) typed: Option<(char, String)>,
     highlight: mention_view::Highlight,
     menu_dismissed: bool,
     looks_restyled: u64,

@@ -31,7 +31,7 @@ fn room(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             owner: Principal::Account(9),
             archived: false,
         },
-        head_seq,
+        head_seq: Some(head_seq),
         meta: Default::default(),
     }
 }
@@ -132,11 +132,21 @@ impl World {
         notifier.run_until_parked();
     }
 
+    fn seat(&self, notifier: &mut TestNotifier<ChatNotices>, room: &str) {
+        self.seats.borrow_mut().push(room.to_owned());
+        let seat = chat::tables::MEMBERS.key(&(room.to_owned(), Principal::Account(7)));
+        (notifier.host().stream::<Changes<chat::Chat>>()).send(Some(Change {
+            height: 2,
+            keys: vec![seat],
+        }));
+        notifier.run_until_parked();
+    }
+
     fn post(&self, notifier: &mut TestNotifier<ChatNotices>, rows: Vec<MsgRow>) {
         for row in rows {
             for info in self.rooms.borrow_mut().iter_mut() {
                 if info.channel.id == crate::place::of(&row) {
-                    info.head_seq = info.head_seq.max(row.seq);
+                    info.head_seq = info.head_seq.max(Some(row.seq));
                 }
             }
             let key = conversations::tables::HEADS.key(&row.root_key);
@@ -187,8 +197,7 @@ fn an_open_list_ask_is_answered_again_as_its_seats_move_until_it_closes() {
         (1, vec!["general".to_owned()])
     );
 
-    *world.seats.borrow_mut() = vec!["general".into(), "random".into()];
-    world.post(&mut notifier, vec![mention("random", 1)]);
+    world.seat(&mut notifier, "random");
     let told = answered(&notifier);
     assert_eq!(told.len(), 2, "{told:?}");
     assert_eq!(
@@ -212,13 +221,7 @@ fn a_seat_a_block_writes_alone_is_listed_without_a_post() {
     let asks = notifier.host().stream::<methods::WatchListAsks>();
     asks.send(methods::ListAsked::Open { ask: 1, limit: 10 });
     notifier.run_until_parked();
-    *world.seats.borrow_mut() = vec!["general".into(), "random".into()];
-    let seat = chat::tables::MEMBERS.key(&("random".to_owned(), Principal::Account(7)));
-    (notifier.host().stream::<Changes<chat::Chat>>()).send(Some(Change {
-        height: 2,
-        keys: vec![seat],
-    }));
-    notifier.run_until_parked();
+    world.seat(&mut notifier, "random");
     let told = answered(&notifier);
     let last = told.last().expect("answered");
     assert_eq!(
@@ -226,6 +229,29 @@ fn a_seat_a_block_writes_alone_is_listed_without_a_post() {
         vec!["general".to_owned(), "random".to_owned()],
         "{told:?}"
     );
+}
+
+#[test]
+fn a_message_in_a_room_asks_for_no_seat_and_answers_no_list_again() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 1), room("random", "Random", 0)];
+    *world.seats.borrow_mut() = vec!["general".into()];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let asks = notifier.host().stream::<methods::WatchListAsks>();
+    asks.send(methods::ListAsked::Open { ask: 1, limit: 10 });
+    notifier.run_until_parked();
+    let asked = |notifier: &TestNotifier<ChatNotices>| {
+        let chat = notifier.host().requests::<Ask<chat::Chat>>();
+        let seats = (chat.iter()).filter(|query| matches!(query, Query::Seated { .. }));
+        (seats.count(), answered(notifier).len())
+    };
+    let before = asked(&notifier);
+    assert_eq!(before, (1, 1));
+    for seq in 2..5 {
+        world.post(&mut notifier, vec![mention("general", seq)]);
+        assert_eq!(asked(&notifier), before, "message {seq}");
+    }
 }
 
 #[test]

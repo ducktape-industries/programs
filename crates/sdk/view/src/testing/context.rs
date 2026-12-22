@@ -272,11 +272,17 @@ impl TestAppContext {
         let mut owed = self.host.take_events();
         owed.extend(events);
         let driver = self.driver.as_mut().expect("open a view first");
+        let by_a_head = self.host.only_heads(&owed);
         let (renders, spent) = (driver.renders(), driver.spent());
         let ticked = std::time::Instant::now();
         let (frame, bytes, encode) = driver.tick(owed);
         let whole = ticked.elapsed();
         let rendered = driver.renders() > renders;
+        assert!(
+            !(by_a_head && rendered && frame.unchanged && frame.requests.is_empty()),
+            "a block moved nothing the view shows, and the view drew again: notify only when it \
+             does (README, \"When a view renders, and who decides\")"
+        );
         let now = driver.spent();
         self.dense = driver.app_mut().inner.dense.borrow().clone();
         self.ticks += 1;

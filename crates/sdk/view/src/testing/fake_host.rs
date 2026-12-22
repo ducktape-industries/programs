@@ -369,6 +369,16 @@ impl FakeHost {
     pub(crate) fn take_events(&self) -> Vec<Event> {
         std::mem::take(&mut self.0.borrow_mut().events)
     }
+    pub(super) fn only_heads(&self, events: &[Event]) -> bool {
+        let mut state = self.0.borrow_mut();
+        let heads = find(&mut state.streams, crate::methods::ChainHeads::KIND, None);
+        let ids = heads.map_or_else(Vec::new, |stream| stream.borrow().ids.clone());
+        let head = |event: &Event| match event {
+            Event::Response { id, result, .. } => result.is_ok() && ids.contains(id),
+            _ => false,
+        };
+        !events.is_empty() && events.iter().all(head)
+    }
     pub(super) fn owes_events(&self) -> bool {
         !self.0.borrow().events.is_empty()
     }

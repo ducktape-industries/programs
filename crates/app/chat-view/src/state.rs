@@ -134,6 +134,8 @@ pub struct Chat {
     // moves each time the rooms `#` names do: what the frame's `Given::rooms` says
     #[serde(skip)]
     pub(crate) rooms_named: u64,
+    #[serde(skip)]
+    pub(crate) grouped: crate::filed::Grouped,
     // the block height each room's newest message last moved at, as this
     // session heard it: what `#` offers first
     #[serde(skip)]

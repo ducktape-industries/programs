@@ -101,13 +101,14 @@ impl Chat {
         let mut listed = BTreeMap::new();
         let mut starts = Vec::new();
         for room in list {
+            let Some(head) = room.head_seq else { continue };
             let id = &room.channel.id;
             let first = places.listed.get(id).copied().unwrap_or_else(|| {
                 starts.push(ReadStart {
                     conversation: place_key(id),
-                    display_after: room.head_seq,
+                    display_after: head,
                 });
-                room.head_seq
+                head
             });
             listed.insert(id.clone(), first);
         }

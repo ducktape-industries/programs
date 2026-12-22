@@ -49,6 +49,9 @@ impl Chat {
             || self.session.endpoint != prev.endpoint
             || self.session.chain_id != prev.chain_id;
         let account_changed = self.session.account != prev.account;
+        if self.session.chain_id != prev.chain_id {
+            self.rooms_moved(cx);
+        }
         let reader_replaced = reader_changed || account_changed;
         if reader_replaced {
             self.frames.forget_stood();
@@ -298,7 +301,10 @@ impl Chat {
             self,
             channels(cx.host()),
             |chat| &mut chat.channels,
-            |chat, cx| chat.settle(crate::settle::Moved::CHANNELS, cx),
+            |chat, cx| {
+                chat.rooms_moved(cx);
+                chat.settle(crate::settle::Moved::CHANNELS, cx);
+            },
         );
         self.listening_asked = false;
         self.settle(crate::settle::Moved::SESSION, cx);

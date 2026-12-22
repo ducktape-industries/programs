@@ -71,16 +71,12 @@ impl Nodes {
                 Read::PendingAgain
             );
             let current = view.traffic.ask == ask;
-            if current {
-                view.traffic.page = match answer {
-                    Ok(page) => Loadable::Ready(page),
-                    Err(refusal) => Loadable::Failed(refusal),
-                };
+            if current && view.traffic.page.arrived(answer) && view.shows_a_member() {
+                cx.notify();
             }
             if again || !current {
                 view.read_traffic(cx);
             }
-            cx.notify();
         })
         .detach();
     }

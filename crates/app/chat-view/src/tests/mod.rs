@@ -65,7 +65,7 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             owner: Principal::Account(7),
             archived: false,
         },
-        head_seq,
+        head_seq: Some(head_seq),
         meta: Default::default(),
     }
 }
@@ -444,7 +444,7 @@ fn rooms_alone(
             let rooms = rooms_of(answer(every_room())?);
             let head = |resource: &conversations::Resource| {
                 let room = (rooms.iter()).find(|room| chat::room(&room.channel.id) == *resource)?;
-                (room.head_seq > 0).then_some(room.head_seq)
+                room.head_seq.filter(|head| *head > 0)
             };
             let heads = (resources.into_iter())
                 .filter_map(|resource| head(&resource).map(|head| (resource, head)))

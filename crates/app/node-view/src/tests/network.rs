@@ -161,3 +161,15 @@ fn a_closed_head_stream_explicitly_marks_live_updates_unavailable() {
     quiet_status_dots(&cx, cx.find("nodes-list").expect("the list"), &mut quiet);
     assert_eq!(quiet, [true; 4]);
 }
+
+#[test]
+fn a_head_whose_reads_land_what_is_shown_draws_nothing() {
+    let (mut cx, heads) = voting(THIS, seen(4200));
+    let renders = cx.renders();
+    for asked in 2..5 {
+        heads.send(head());
+        cx.run_until_parked();
+        assert_eq!(cx.host().requests::<ChainNetwork>().len(), asked);
+        assert_eq!(cx.renders(), renders);
+    }
+}
