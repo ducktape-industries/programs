@@ -291,6 +291,11 @@ impl TestAppContext {
         }
         self.host.accept(&frame, &host, self.tree.as_ref());
         assert_frame_accessible(self.tree.as_ref(), &frame.tooltip_responses);
+        super::assert_frame_repeats_paint(
+            self.tree.as_ref(),
+            &frame.tooltip_responses,
+            &self.styles,
+        );
         if let (Some((width, ladder)), Some(tree)) = (&self.fits, &self.tree) {
             super::assert_fits(tree, &self.styles, &self.dense, *width, ladder);
         }

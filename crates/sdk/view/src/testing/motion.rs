@@ -1,0 +1,229 @@
+//! A repeating motion stands for as long as what it tells of, so the host plays it in its scene
+//! and the pane never renders again for it (`view-wire`'s README). One that would lay the pane
+//! out again rests there, so a frame that asks for one fails here.
+
+use crate::wire::{Leg, Node, StyleId, Styles, TooltipResponse};
+use gpui::{DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
+
+pub(crate) fn assert_frame_repeats_paint(
+    root: Option<&Node>,
+    tooltips: &[TooltipResponse],
+    styles: &Styles,
+) {
+    let tooltips = tooltips
+        .iter()
+        .filter_map(|response| response.content.as_deref());
+    root.into_iter()
+        .chain(tooltips)
+        .for_each(|tree| assert_repeats_paint(tree, styles));
+}
+
+pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
+    let repeat = tree
+        .interactivity()
+        .and_then(|interactivity| interactivity.motion.as_ref())
+        .and_then(|motion| motion.repeat.as_ref());
+    if let Some(repeat) = repeat {
+        let key = tree.key().unwrap_or_default();
+        if let Err(why) = paints(tree.style(), repeat, styles) {
+            panic!("the host rests the repeating motion of \"{key}\": {why}");
+        }
+    }
+    for child in tree.children() {
+        assert_repeats_paint(child, styles);
+    }
+}
+
+fn paints(own: Option<StyleId>, repeat: &Leg, styles: &Styles) -> Result<(), &'static str> {
+    let style = |id: Option<StyleId>| id.and_then(|id| styles.get(id)).cloned();
+    let from = style(own).unwrap_or_default();
+    let mut to = from.clone();
+    to.refine(&style(repeat.pose.style).unwrap_or_default());
+    if painted_as(&to, &from) != from {
+        return Err("only opacity, a solid colour and a place change without a layout");
+    }
+    let colors = [
+        (solid(&from.background), solid(&to.background)),
+        (from.border_color, to.border_color),
+        (from.text.color, to.text.color),
+    ];
+    let unset = |from: Option<Hsla>| from.is_none_or(|from| from.a == 0.);
+    if from.background != to.background && solid(&to.background).is_none() {
+        return Err("a background changes between solid colours");
+    }
+    if colors
+        .into_iter()
+        .any(|(from, to)| from != to && unset(from))
+    {
+        return Err("a colour changes from one the node itself sets, not fully transparent");
+    }
+    let alike = |a: Hsla, b: Hsla| (a.h, a.s, a.l) == (b.h, b.s, b.l);
+    let own = colors
+        .into_iter()
+        .filter_map(|(from, to)| from.zip(to))
+        .collect::<Vec<_>>();
+    let mut changing = own.iter().filter(|(from, to)| from != to);
+    if changing.any(|one| {
+        own.iter()
+            .any(|other| alike(one.0, other.0) && one != other)
+    }) {
+        return Err("two of the node's own colours start alike and end apart");
+    }
+    let sides = [
+        (from.inset.left, to.inset.left, from.size.width),
+        (from.inset.top, to.inset.top, from.size.height),
+    ];
+    if sides
+        .into_iter()
+        .any(|(from, to, side)| from != to && !of_its_own_side(from, to, side))
+    {
+        return Err("a place changes by a fraction, on a node whose own side is one");
+    }
+    Ok(())
+}
+
+fn painted_as(to: &StyleRefinement, from: &StyleRefinement) -> StyleRefinement {
+    let mut to = to.clone();
+    to.opacity = from.opacity;
+    to.background = from.background.clone();
+    to.border_color = from.border_color;
+    to.text.color = from.text.color;
+    to.inset.left = from.inset.left;
+    to.inset.top = from.inset.top;
+    to
+}
+
+fn solid(fill: &Option<Fill>) -> Option<Hsla> {
+    match fill {
+        Some(Fill::Color(background)) => background.as_solid(),
+        None => None,
+    }
+}
+
+fn of_its_own_side(from: Option<Length>, to: Option<Length>, side: Option<Length>) -> bool {
+    let fraction = |length: Option<Length>| match length {
+        Some(Length::Definite(DefiniteLength::Fraction(share))) => Some(share),
+        _ => None,
+    };
+    let sided = fraction(side).is_some_and(|side| side > 0.);
+    sided && fraction(from).is_some() && fraction(to).is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::View;
+    use crate::motion::{Leg, Motion, Pose};
+    use crate::prelude::*;
+    use crate::testing::{TestAppContext, lower};
+    use serde::{Deserialize, Serialize};
+
+    fn held(build: impl FnOnce() -> AnyElement) {
+        let (tree, styles, _) = lower::<(), _>(|_| build());
+        assert_repeats_paint(&tree, &styles);
+    }
+
+    fn repeats(style: StyleRefinement) -> Motion {
+        Motion {
+            repeat: Some(Leg {
+                pose: Pose {
+                    style: Some(style),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn every_repeating_motion_of_the_design_paints() {
+        let theme = crate::Theme::light();
+        held(|| div().motion(crate::design::pulses()).into_any_element());
+        held(|| div().motion(crate::design::turns()).into_any_element());
+        held(|| crate::design::spinner("turning", "Loading", &theme).into_any_element());
+        held(|| crate::design::dots("dots", "Loading", &theme).into_any_element());
+        held(|| crate::design::dots_toned("dots", "Loading", theme.foreground).into_any_element());
+        held(|| crate::design::top_bar("bar", "Loading", &theme).into_any_element());
+        held(|| {
+            crate::design::breathing(div().id("working"), theme.foreground, &theme)
+                .into_any_element()
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "without a layout")]
+    fn a_repeat_that_lays_out_is_refused() {
+        let mut wide = StyleRefinement::default();
+        wide.size.width = Some(gpui::px(9.).into());
+        held(|| div().motion(repeats(wide)).into_any_element());
+    }
+
+    #[test]
+    #[should_panic(expected = "the node itself sets")]
+    fn a_colour_the_node_never_set_is_refused() {
+        let mut faint = StyleRefinement::default();
+        faint.text.color = Some(gpui::red());
+        held(|| div().motion(repeats(faint)).into_any_element());
+    }
+
+    #[test]
+    #[should_panic(expected = "start alike and end apart")]
+    fn a_colour_two_of_the_nodes_own_share_is_refused() {
+        let ground = StyleRefinement {
+            background: Some(gpui::blue().into()),
+            ..Default::default()
+        };
+        held(|| {
+            div()
+                .bg(gpui::red())
+                .text_color(gpui::red())
+                .motion(repeats(ground))
+                .into_any_element()
+        });
+    }
+
+    #[test]
+    fn a_repeat_from_an_opacity_of_nothing_paints() {
+        let whole = StyleRefinement {
+            opacity: Some(1.),
+            ..Default::default()
+        };
+        held(|| div().opacity(0.).motion(repeats(whole)).into_any_element());
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Tip;
+    impl View for Tip {
+        const NAME: &'static str = "Tip";
+    }
+    impl Render for Tip {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let mut wide = StyleRefinement::default();
+            wide.size.width = Some(gpui::px(9.).into());
+            div().child("said").motion(repeats(wide))
+        }
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Tipped;
+    impl View for Tipped {
+        const NAME: &'static str = "Tipped";
+    }
+    impl Render for Tipped {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .id("tipped")
+                .child("words")
+                .tooltip(|_, cx| cx.new(|_| Tip).into())
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "without a layout")]
+    fn a_tooltips_repeat_is_held_to_it_too() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Tipped>();
+        cx.simulate_hover("tipped", true);
+    }
+}

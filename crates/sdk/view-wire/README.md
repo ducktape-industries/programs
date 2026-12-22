@@ -16,8 +16,19 @@ linear when it names none. The host plays it with its toolkit's native animation
 never waits on it: the view's state is already the new one when the motion starts, and a node
 that leaves is drawn by the host as a ghost that takes no input and that the view never hears
 of. Every value of a style that has an in-between is interpolated, and one that has none
-switches at the end. `exit` and `layout` follow a node across frames by its id, so they play
-only for a node that has one. Under the system's Reduce Motion a host draws each leg's end at
+switches at the end. A `repeat` stands for as long as what it tells of, so it costs no render:
+a host plays it in its scene, over the pane it last drew, and never lays the pane out or draws
+it again for it. So a repeat's pose changes only what paints: opacity, a solid colour the node
+itself sets (its background, border or text), a scale, a turn, an offset, and a left or top in
+fractions of the parent on a node whose own side is one too. What moves is that colour, wherever
+the node and what it holds paint it: words that inherit it, and a child that sets the same one.
+So a colour the node leaves unset or fully transparent gives the host nothing to move, and two of
+the node's own colours that start alike must end alike. A repeat outside this, a gradient or a left
+or top in pixels among them (an offset says that), rests: the node is drawn still, in its own style.
+Every repeat goes round on one clock of the host's, so marks that repeat alike move together
+whenever each appeared, one that appears joins the round under way, and a repeat's delay is not a
+wait before its first round but how far behind that clock it stands. `exit` and `layout` follow a node across frames by its id,
+so they play only for a node that has one. Under the system's Reduce Motion a host draws each leg's end at
 once and a repeating node still. Every struct under `motion` is sparse: a host before level 88
 skips it and draws the node as it always did, and a trigger or curve a later build adds is
 skipped the same way.

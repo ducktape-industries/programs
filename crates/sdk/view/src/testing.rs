@@ -1,6 +1,7 @@
 //! A view's tests: [`TestAppContext`] drives one view as the app does, over
 //! a [`FakeHost`] that answers its requests by their shape, and holds every
-//! frame to the host's rules: its sanitizer, the accessibility audit, the
+//! frame to the host's rules: its sanitizer, the accessibility audit, a
+//! repeating motion the host can play without the view's pane, the
 //! per-frame request budget, and keys delivered only along the focus path.
 //! [`Relay`] links two or more of them as one node's live tracks, so what
 //! one view publishes the others hear.
@@ -484,6 +485,7 @@ pub fn assert_fits(
 mod context;
 mod fake_host;
 mod focus;
+mod motion;
 mod notifier;
 mod relay;
 #[cfg(feature = "scenario")]
@@ -504,6 +506,8 @@ pub fn applied(output: Vec<u8>) -> crate::methods::Submitted {
 #[cfg(feature = "rig")]
 pub(crate) use fake_host::WeakHost;
 pub use fake_host::{FakeHost, Standings, StreamSender};
+pub(crate) use motion::assert_frame_repeats_paint;
+pub use motion::assert_repeats_paint;
 pub use notifier::TestNotifier;
 pub use relay::Relay;
 #[cfg(feature = "scenario")]

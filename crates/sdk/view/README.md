@@ -1163,6 +1163,13 @@ a camera, microphone or remote piece its device or its track through
 The reader's offset is UTC until `simulate_offset(minutes)`.
 Every frame the view sends is held to `view_wire::audit`: a fault panics with
 its kind and key path, so each screen a test reaches is gated.
+And every repeating motion in it, a tooltip's too, is held to what the host
+plays without drawing the view again (`testing::assert_repeats_paint`; the
+rule is `view-wire`'s README, level 88): opacity, a solid colour the node
+itself sets (not fully transparent, and no two of its own that start alike
+and end apart), translate, scale, turn, or an inset in fractions of a side
+in fractions. A view asks for one and waits on nothing; one the host cannot
+play so stands still there and panics here.
 Views that talk live are tested together over `testing::Relay`
 (`src/testing/relay.rs`): `relay.link(&a).link(&b)`, one
 `TestAppContext` each, and it answers their `live.*` requests as one node
