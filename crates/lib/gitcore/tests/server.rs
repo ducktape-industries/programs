@@ -9,7 +9,10 @@ use gitcore::server::{
 };
 use gitcore::wire::pktline::{self, Pkt, Reader};
 use gitcore::wire::receive::{RefCommand, advertise_refs};
-use gitcore::{Error, Hash, Kind, Limits, MemoryObjects, Object, Objects, Oid, Tag, pack};
+use gitcore::{
+    Error, Hash, Kind, Limits, MemoryObjects, Object, Objects, Oid, Tag, WriteObjects, pack,
+};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 fn objects_of(pack_bytes: &[u8]) -> Vec<Object> {
@@ -123,6 +126,63 @@ fn admit_rejects_a_tree_pointing_at_a_missing_blob() {
         admit_pack(&mut store, &pack_bytes, Hash::Sha1, &Limits::generous()),
         Err(Error::MissingObject(missing))
     );
+}
+
+struct CountedAsks {
+    store: MemoryObjects,
+    asked: RefCell<Vec<Oid>>,
+}
+
+impl Objects for CountedAsks {
+    fn get(&self, id: &Oid) -> gitcore::Result<Option<Object>> {
+        self.store.get(id)
+    }
+
+    fn has(&self, id: &Oid) -> gitcore::Result<bool> {
+        self.asked.borrow_mut().push(*id);
+        self.store.has(id)
+    }
+}
+
+impl WriteObjects for CountedAsks {
+    fn keep(&mut self, id: Oid, object: Object) -> gitcore::Result<()> {
+        self.store.keep(id, object)
+    }
+}
+
+#[test]
+fn admit_asks_once_for_each_held_object_however_many_trees_name_it() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let mut held = [
+        blob(&mut store, b"unchanged\n"),
+        blob(&mut store, b"unchanged too\n"),
+    ];
+    held.sort();
+    let trees = (0..5u8).map(|version| {
+        let entry = |name: String, id: Oid| gitcore::TreeEntry {
+            mode: gitcore::Mode::Regular,
+            name: name.into_bytes(),
+            id,
+        };
+        let tree = gitcore::Tree {
+            entries: vec![
+                entry("a".into(), held[0]),
+                entry("b".into(), held[1]),
+                entry(format!("c{version}"), held[0]),
+            ],
+        };
+        Object::new(Kind::Tree, tree.serialize())
+    });
+    let pack_bytes = pack::write(trees.collect::<Vec<_>>(), Hash::Sha1).unwrap();
+    let mut store = CountedAsks {
+        store,
+        asked: RefCell::default(),
+    };
+    let stored = admit_pack(&mut store, &pack_bytes, Hash::Sha1, &Limits::generous()).unwrap();
+    assert_eq!(stored.len(), 5);
+    let mut asked = store.asked.into_inner();
+    asked.sort();
+    assert_eq!(asked, held);
 }
 
 fn command(old: Oid, new: Oid, name: &str) -> RefCommand {

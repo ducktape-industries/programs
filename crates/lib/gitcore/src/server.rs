@@ -26,7 +26,7 @@ pub fn admit_pack_with_boundaries<S: WriteObjects + ?Sized>(
     limits: &Limits,
 ) -> Result<Vec<Oid>> {
     let objects = pack::read(pack, hash, limits, |id| store.get(id))?;
-    let in_pack: BTreeSet<Oid> = objects.iter().map(|(id, _)| *id).collect();
+    let mut held: BTreeSet<Oid> = objects.iter().map(|(id, _)| *id).collect();
     for (id, object) in &objects {
         let right_hash = id.hash() == hash;
         if !right_hash {
@@ -36,8 +36,11 @@ pub fn admit_pack_with_boundaries<S: WriteObjects + ?Sized>(
             });
         }
         for referenced in references(object, hash)? {
-            let held = in_pack.contains(&referenced) || store.has(&referenced)?;
-            if held {
+            if held.contains(&referenced) {
+                continue;
+            }
+            if store.has(&referenced)? {
+                held.insert(referenced);
                 continue;
             }
             let named_shallow = shallow.contains(id);
