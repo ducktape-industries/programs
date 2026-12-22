@@ -126,6 +126,11 @@ impl Held {
         self.rows.ready().or(self.before_more.as_ref())
     }
 
+    fn ask_afresh(&mut self) {
+        self.before_more = self.shown().cloned();
+        self.rows = Live::default();
+    }
+
     fn holds(&self, address: &str) -> bool {
         (self.holds.ready().into_iter().flatten()).any(|(held, holds)| (held == address) & *holds)
     }
@@ -274,7 +279,7 @@ impl Sidebar {
     pub(crate) fn stand_level(&mut self, holder: Holder, limit: u32, cx: &mut Context<Self>) {
         let level = self.levels.entry(holder.clone()).or_default();
         if level.limit != limit {
-            level.before_more = level.shown().cloned();
+            level.ask_afresh();
             level.limit = limit;
         }
         let Some(ask) = self.level_ask(&holder) else {
@@ -313,8 +318,7 @@ impl Sidebar {
         let Some(level) = self.levels.get_mut(holder) else {
             return;
         };
-        level.before_more = level.shown().cloned();
-        level.rows = Live::default();
+        level.ask_afresh();
         let limit = level.limit;
         self.stand_level(holder.clone(), limit, cx);
     }
