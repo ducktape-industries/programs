@@ -289,7 +289,7 @@ fn a_listed_program_writes_for_any_account_it_sends_for() {
 }
 
 #[test]
-fn setting_a_list_in_a_commit_is_retired_and_a_pin_is_its_makers_to_drop() {
+fn setting_a_list_in_a_commit_is_retired() {
     let chain = chain();
     write(&chain, ADA, "/docs/a").unwrap();
     let retired = vec![Change::SetOwnership {

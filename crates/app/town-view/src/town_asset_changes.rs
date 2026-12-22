@@ -130,7 +130,7 @@ mod tests {
         ));
     }
     #[test]
-    fn malformed_unknown_and_reset_fail_open_but_pin_only_is_ignored() {
+    fn malformed_unknown_and_reset_fail_open_but_a_table_of_no_path_is_ignored() {
         for keys in [
             vec![b"head".to_vec()],
             vec![b"touched/bad".to_vec()],
@@ -145,7 +145,7 @@ mod tests {
         assert!(!files_affects(
             Some(&Change {
                 height: 1,
-                keys: vec![b"pin/some".to_vec()]
+                keys: vec![COUNT.key(), HISTORY.key(&1u64)]
             }),
             "/home/a/town/resident.json"
         ));
