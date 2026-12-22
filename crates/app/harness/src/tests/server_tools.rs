@@ -316,47 +316,57 @@ fn a_paused_turn_given_up_with_nothing_but_an_unanswered_use_is_left_out_as_a_no
 
 #[test]
 fn a_summary_never_ends_between_a_server_tools_use_and_its_result() {
-    let world = world();
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
     let chain = &world.chain;
     let config = Config {
         compact_at: Some(1000),
         ..searcher()
     };
     commit(chain, ADA, CONFIG, &md(&config));
-    world.opened("m1", "look it up", Some(WINDOW));
+    let thread = world.opened("m1", "look it up", Some(WINDOW));
     chain.at(3, 0);
-    let all = searched_and_fetched();
-    let blocks = all.as_array().unwrap();
-    let listing = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
-    model_says(chain, json!([listing, blocks[1]]), "tool_use");
+    said_on_one_account(chain, deferred_behind_two_calls(), "tool_use", 10);
     chain.at(4, 0);
-    let_call_run(chain, "toolu_l");
-    chain.at(5, 0);
-    let more = tool_use("toolu_m", "files_list", json!({ "path": "/shared" }));
-    model_says_after(chain, json!([blocks[2], more]), "tool_use", 2000);
-    chain.at(6, 0);
-    let_call_run(chain, "toolu_m");
-    let (request, _) = open_request(chain);
-    let sent = provider_body(chain, &request);
-    assert_eq!(sent["compaction"], json!({ "type": "summarize" }));
-    for message in sent["messages"].as_array().unwrap() {
-        let content = message["content"].as_array().unwrap();
-        let answered: Vec<&Value> = content
-            .iter()
-            .filter_map(|block| block.get("tool_use_id"))
-            .collect();
-        for block in content
-            .iter()
-            .filter(|block| block["type"] == "server_tool_use")
-        {
-            assert!(
-                answered.contains(&&block["id"]),
-                "{} has no result in its own message: {}",
-                block["id"],
-                sent["messages"]
-            );
-        }
-    }
+    both_calls_arrive(chain, 5);
+    let search = ["srvtoolu_deferred"];
+    let uses = |messages: &[Value]| server_blocks(messages, "server_tool_use", "id");
+    assert_eq!(
+        uses(&sent_messages(chain)),
+        search,
+        "the ask behind the calls' results carries the search for the API to run"
+    );
+    let found = json!({
+        "type": "web_search_tool_result",
+        "tool_use_id": "srvtoolu_deferred",
+        "content": [],
+    });
+    let more = tool_use("toolu_c", "files_list", json!({ "path": "/shared" }));
+    said_on_one_account(chain, json!([found, more]), "tool_use", 2000);
+    chain.at(8, 0);
+    let_call_run(chain, "toolu_c");
+    chain.at(10, 0);
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    let covered = sent_messages(chain);
+    assert!(
+        uses(&covered).is_empty(),
+        "the summary ends ahead of the turn whose search is answered after it: {covered:?}"
+    );
+    let asking = thread_row(chain, thread).asking;
+    let searched = deferred_turn_seq(chain, thread);
+    assert!(
+        matches!(asking, Asking::Compacting { through } if through < searched),
+        "{asking:?}"
+    );
+    summarized(chain, "Ada asked to look it up.");
+    let messages = sent_messages(chain);
+    assert_eq!(uses(&messages), search);
+    assert_eq!(
+        server_blocks(&messages, "web_search_tool_result", "tool_use_id"),
+        search,
+        "the turn after the summary carries the search with its result"
+    );
 }
 
 #[test]

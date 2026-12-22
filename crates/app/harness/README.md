@@ -832,8 +832,9 @@ fit or a summary lands. A failed summary's text names what the provider said of 
 retryable egress failure keeps the model-call retry path. Only an actual overflow
 retries a smaller settled prefix, and exhausting those prefixes reports a final error.
 A summary ends after an input, never between a tool call and its result, nor between a server tool's
-use and a result the API sends in a later turn; a read tool's result answers its call as any
-result does. A thread due to compact with nothing settled since its last summary says so
+use and a result the API sends in a later turn, however the results of the calls beside it came
+in: the cut reads which server tool uses a request keeps from `pairing`, which also writes the
+request. A read tool's result answers its call as any result does. A thread due to compact with nothing settled since its last summary says so
 once in a notice and compacts at the next settled input. Anthropic caches every
 breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
 conversation that ends a pass idle (no turn, open call, unseen or held input) that a wait, a

@@ -948,30 +948,35 @@ fn settled(
     through: u64,
 ) -> Result<std::collections::BTreeSet<u64>, Error> {
     let from = FRAMES.key(&(thread.id, thread.base));
-    let range = Range::new(from, Some(FRAMES.key(&(thread.id, through + 1))));
+    let whole = FRAMES.prefix_of(&thread.id);
+    let frames: Vec<Frame> = FRAMES
+        .scan(ctx, Range::new(from, whole.end))?
+        .into_iter()
+        .map(|(_, frame)| frame)
+        .collect();
+    let kept = crate::pairing::server_uses_kept(frames.clone());
     let mut open = std::collections::BTreeSet::new();
     let mut waiting = std::collections::BTreeSet::new();
     let mut settled = std::collections::BTreeSet::new();
-    for (_, frame) in FRAMES.scan(ctx, range)? {
+    for frame in frames.iter().take_while(|frame| frame.seq <= through) {
         match &frame.body {
             Body::Turn { said, .. } => {
-                waiting = crate::pairing::unanswered_server_uses(&frame)
-                    .into_iter()
-                    .collect();
+                let answered = crate::pairing::answered_server_uses(said);
+                waiting.retain(|id| !answered.contains(id));
+                let unanswered = crate::pairing::unanswered_server_uses(frame);
+                waiting.extend(unanswered.into_iter().filter(|id| kept.contains(id)));
                 open.extend(said.iter().filter_map(|said| match said {
                     Said::ToolUse { id, .. } => Some(id.clone()),
                     _ => None,
                 }));
             }
-            Body::Result { call, .. } | Body::Refused { call, .. } => {
+            Body::Result { call, .. }
+            | Body::Refused { call, .. }
+            | Body::Arrived { call, .. }
+            | Body::Read { call, .. } => {
                 open.remove(call);
             }
-            Body::Arrived { call, .. } | Body::Read { call, .. } => {
-                open.remove(call);
-                waiting.clear();
-            }
-            body if crate::pairing::only_tool_results(body) => {}
-            _ => waiting.clear(),
+            _ => {}
         }
         if open.len() + waiting.len() == 0 {
             settled.insert(frame.seq);
