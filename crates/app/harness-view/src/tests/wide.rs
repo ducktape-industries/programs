@@ -103,3 +103,15 @@ fn restored_home_and_linked_details_keep_their_destinations() {
         Some("Stats")
     );
 }
+
+#[test]
+fn a_dragged_window_builds_nothing_until_its_panes_stack() {
+    let mut cx = sized(TWELVE_HUNDRED);
+    let renders = cx.renders();
+    for width in 900..1200 {
+        cx.simulate_resize(width as f32, 900.);
+    }
+    assert_eq!(cx.renders(), renders, "the list stays beside the stats");
+    cx.simulate_resize(NARROW.0, NARROW.1);
+    assert_eq!(cx.renders(), renders + 1, "the list goes under them");
+}

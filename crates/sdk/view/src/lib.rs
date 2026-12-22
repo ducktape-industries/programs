@@ -11,9 +11,9 @@ pub use gpui::{
     ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, Modifiers,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Rems, Resource, Role,
-    ScrollEvent, ScrollEvent as ScrollWheelEvent, ScrollStrategy, SharedString, StrikethroughStyle,
-    StyleRefinement, Styled, Subscription, TextRun, TextStyle, Toggled, UnderlineStyle, hsla, px,
-    relative, rems, rgb,
+    ScrollEvent, ScrollEvent as ScrollWheelEvent, ScrollStrategy, SharedString, Size,
+    StrikethroughStyle, StyleRefinement, Styled, Subscription, TextRun, TextStyle, Toggled,
+    UnderlineStyle, hsla, px, relative, rems, rgb,
 };
 pub use view_derive::IntoElement;
 pub use view_wire as wire;
@@ -64,7 +64,9 @@ pub use primitives::{
 };
 pub use rich_text::{InteractiveText, StyledText};
 pub use view_element::{AnyView, ViewElement};
+mod measured;
 mod memo;
+pub use measured::{Fitted, fitted};
 pub use memo::{Memo, memo};
 pub use web::{Artifact, PageSocket, SocketEvent, Web, WebHandle, WebState, artifact, web};
 
@@ -91,13 +93,13 @@ pub mod prelude {
         MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MousePressureEvent,
         MouseUpEvent, ObjectFit, PageSocket, ParentElement, PinchEvent, Pixels, Playback, Pushed,
         Render, RenderOnce, Reread, Role, ScrollEvent, ScrollHandle, ScrollStrategy,
-        ScrollWheelEvent, SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled,
-        StyledImage, StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme,
-        Tint, TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState,
-        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div, embed,
-        export_notifier, export_view, hsla, img, keyed, list, memo, microphone, modal_overlay, px,
-        remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg,
-        uniform_list, video, web,
+        ScrollWheelEvent, SharedString, Size, SocketEvent, Standing, StatefulInteractiveElement,
+        Styled, StyledImage, StyledText, Subscription, Task, TextField, TextInputAction, Textarea,
+        Theme, Tint, TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle,
+        WebState, Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div,
+        embed, export_notifier, export_view, fitted, hsla, img, keyed, list, memo, microphone,
+        modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor,
+        sheet, svg, uniform_list, video, web,
     };
 }
 mod text;

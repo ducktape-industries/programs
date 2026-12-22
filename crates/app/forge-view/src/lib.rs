@@ -122,9 +122,7 @@ impl View for Forge {
 
 impl Render for Forge {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let viewport = window.viewport_size();
-        self.layout.width = viewport.width.into();
-        self.layout.height = viewport.height.into();
+        self.layout.narrow = cx.measure(|size| size.width < state::NARROW_BELOW);
         self.layout.rem = window.rem_size().into();
         self.settle_title(cx);
         self.settle_showing(cx);

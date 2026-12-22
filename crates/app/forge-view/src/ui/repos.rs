@@ -36,12 +36,12 @@ const BRANCHES_W: Rems = widths::NUMBER;
 const CHANGES_W: Rems = widths::NUMBER;
 const ACTIVITY_W: Rems = widths::LABEL;
 
-fn table_fits(layout: &crate::state::Layout) -> bool {
+fn table_width(layout: &crate::state::Layout) -> Pixels {
     let columns = [NAME_MIN_W, OWNER_W, BRANCHES_W, CHANGES_W, ACTIVITY_W]
         .into_iter()
         .fold(px(0.), |sum, width| sum + layout.pixels(width));
     let gutters = layout.pixels(design::space::BLOCK * 2.) + layout.pixels(design::space::MD * 4.);
-    layout.width >= f32::from(columns + gutters + design::size::SCROLLBAR)
+    columns + gutters + design::size::SCROLLBAR
 }
 
 fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
@@ -439,7 +439,8 @@ pub(crate) fn overview(
         .overflow_y_scroll()
         .flex()
         .flex_col();
-    let table = table_fits(&forge.layout);
+    let fits = table_width(&forge.layout);
+    let table = cx.measure(move |size| size.width >= fits);
     if table {
         list = list.child(table_header(theme, ladder));
     }

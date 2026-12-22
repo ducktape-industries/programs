@@ -82,7 +82,7 @@ pub(crate) fn render(
                 .min_h(px(0.))
                 .child(body),
         );
-    if forge.layout.narrow() {
+    if forge.layout.narrow {
         if forge.layout.dock_open {
             row = row.child(design::over(
                 id("forge-details-over"),

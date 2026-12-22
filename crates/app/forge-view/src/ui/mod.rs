@@ -46,13 +46,10 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
             .child(design::divider(
                 id("forge-rail-resize"),
                 "Resize the repository list",
-                forge.layout.tree_held(),
+                |forge: &Forge, _| forge.layout.tree_held(),
                 &theme,
                 cx,
-                |forge: &mut Forge, dx| {
-                    forge.layout.tree += dx;
-                    forge.layout.clamp();
-                },
+                |forge: &mut Forge, width| forge.layout.tree = width,
             ));
     }
     columns = columns.child(main(forge, cx, &theme, ladder));
@@ -118,7 +115,7 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .flex()
         .flex_col()
         .min_h(px(0.));
-    if forge.layout.narrow() && forge.nav().repo.is_some() {
+    if forge.layout.narrow && forge.nav().repo.is_some() {
         column = column.child(narrow_bar(forge, cx, theme, ladder));
     }
     if !forge.notice.is_empty() {

@@ -112,8 +112,6 @@ pub struct Requests {
     #[serde(skip)]
     reader: Option<u64>,
     #[serde(skip)]
-    width: f32,
-    #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
     request: Reread<Option<Shown>>,
@@ -439,7 +437,6 @@ impl Requests {
 
 impl Render for Requests {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.width = window.viewport_size().width.into();
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
         let linked = matches!(self.screen, Screen::Linked(_));

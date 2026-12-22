@@ -43,7 +43,7 @@ pub(crate) fn view(
         caption: message.as_ref().and_then(|card| card.caption.as_deref()),
         standing,
         unfolded: chat.opened(&id),
-        frame_h: px(chat.embed_cap()),
+        frame_h: crate::peek::embed_cap,
     };
     design::link_card(&id, card, ladder, theme, toggle, open).into_any_element()
 }

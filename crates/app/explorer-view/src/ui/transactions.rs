@@ -17,7 +17,7 @@ pub(super) fn transactions(
         Some(program) => (TxList::To(program.clone()), words::transactions_to(program)),
         None => (TxList::Window, "Transactions".into()),
     };
-    let matching = view.shown_count(&of);
+    let matching = view.shown_count(&of, cx);
     let reading = matches!(&of, TxList::To(_)) && !view.shown_ended(&of);
     let counted = match &of {
         TxList::To(_) => {

@@ -85,16 +85,19 @@ pub(super) fn network_glass(glyph: &'static str, line: String, waits: bool) -> S
         })
 }
 
-/// Your thumbnail in the compact room with others: your tile a third of
-/// the window wide, top right.
-pub(super) fn thumbnail(you: Stateful<Div>, width: f32) -> Stateful<Div> {
-    you.absolute()
+/// Your thumbnail over what fills the stage: your tile a `share` of the
+/// window wide, top right.
+pub(super) fn thumbnail(you: Stateful<Div>, share: f32) -> impl IntoElement {
+    let you = you
+        .absolute()
         .top(design::space::SM)
         .right(design::space::SM)
-        .w(px(width))
-        .h(px(width * 9. / 16.))
         .border_1()
-        .border_color(hsla(0., 0., 1., 0.25))
+        .border_color(hsla(0., 0., 1., 0.25));
+    fitted(you, move |size, style| {
+        let width = size.width * share;
+        style.w(width).h(width * (9. / 16.))
+    })
 }
 
 /// Invite in the room's bar: the people to ring, in a menu over it.

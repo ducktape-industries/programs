@@ -1,7 +1,7 @@
 //! Pages under a pointer: with no page open, the search and the Shared and Mine trees; else the
 //! open page with its state and actions, and beside it its history or its discussion (`blocks.rs`,
 //! `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
-use view::design::{self, space};
+use view::design::{self, SidePane, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
 
@@ -20,20 +20,23 @@ pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;
 
-fn side_most(view: &Pages) -> f32 {
-    (view.width - SIDE_W).max(SIDE_W)
+fn beside(view: &Pages) -> SidePane {
+    SidePane::after(SIDE_W, SIDE_W).wants(view.side_w)
 }
 
-pub(crate) fn side_w(view: &Pages) -> f32 {
-    view.side_w.clamp(SIDE_W, side_most(view))
-}
-
-pub(crate) fn pane_width(view: &Pages) -> f32 {
+pub(crate) fn measured<T: PartialEq + Clone + 'static>(
+    view: &Pages,
+    cx: &App,
+    of: impl Fn(f32) -> T + 'static,
+) -> T {
     let side = match view.side {
-        Side::None => 0.,
-        _ => side_w(view),
+        Side::None => None,
+        _ => Some(beside(view)),
     };
-    view.width - side
+    cx.measure(move |size| {
+        let side = side.map_or(0., |side| side.width(size.width));
+        of(f32::from(size.width) - side)
+    })
 }
 
 pub(crate) fn popup(slot: Div, anchor: Anchor, frame: impl IntoElement) -> AnyElement {
@@ -61,6 +64,8 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .min_w_0()
         .h_full()
         .child(body);
+    let page = contents::around(view, scroll.into_any_element(), cx, k);
+    let page = div().h_full().child(page);
     let main = div()
         .id("pages-main")
         .flex_1()
@@ -72,19 +77,14 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .children(removing(view, cx, k))
         .children(note(view, cx, k))
         .children(find::bar(view, cx, k))
-        .child(
-            div()
+        .child(match side(view, cx, k) {
+            Some((divider, aside)) => split(view, page, divider, aside, cx),
+            None => div()
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(div().flex_1().min_w_0().h_full().child(contents::around(
-                    view,
-                    scroll.into_any_element(),
-                    cx,
-                    k,
-                )))
-                .children(side(view, cx, k)),
-        );
+                .child(page.flex_1().min_w_0()),
+        });
     let menu = page_menu(view, cx, k);
     let close =
         cx.listener(|view: &mut Pages, _: &(), window, cx| view.close_page_menu(window, cx));
@@ -454,7 +454,23 @@ fn close_button(
     .into_any_element()
 }
 
-fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
+fn split(
+    view: &Pages,
+    page: Div,
+    divider: view::ResizeHandle,
+    aside: Stateful<Div>,
+    cx: Cx,
+) -> Div {
+    let side = beside(view);
+    let (page, aside) = match cx.measure(move |size| side.docks(size.width)) {
+        true => (side.rest(page), side.pane(aside)),
+        false => (page.flex_1().min_w_0(), aside.flex_none().w(px(SIDE_W))),
+    };
+    let panes = div().flex_1().min_h_0().flex();
+    panes.child(page).child(divider).child(aside)
+}
+
+fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<(view::ResizeHandle, Stateful<Div>)> {
     view.doc.as_ref()?;
     let panel = match view.side {
         Side::None => return None,
@@ -474,8 +490,6 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     };
     let aside = div()
         .id("pages-side")
-        .flex_none()
-        .w(px(side_w(view)))
         .h_full()
         .flex()
         .flex_col()
@@ -483,18 +497,10 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let divider = design::divider(
         "pages-side-resize",
         words::RESIZE_SIDE,
-        design::Held::after(side_w(view), SIDE_W, side_most(view)),
+        |view: &Pages, size| beside(view).held(size),
         &k.theme,
         cx,
-        |view: &mut Pages, dx| view.drag_side(dx),
+        |view: &mut Pages, width| view.side_w = width,
     );
-    Some(
-        div()
-            .flex_none()
-            .h_full()
-            .flex()
-            .child(divider)
-            .child(aside)
-            .into_any_element(),
-    )
+    Some((divider, aside))
 }

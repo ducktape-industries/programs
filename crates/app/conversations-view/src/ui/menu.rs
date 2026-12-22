@@ -87,7 +87,7 @@ pub fn floating(
         .occlude()
         .child(content);
     let (spot, placed) = match menu.keyed {
-        true => (chat.key_spot(menu.pane), AnchoredPositionMode::Local),
+        true => (crate::state::key_spot(cx), AnchoredPositionMode::Local),
         false => (at, AnchoredPositionMode::Window),
     };
     let popup = anchored()

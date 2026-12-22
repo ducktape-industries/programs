@@ -6,6 +6,11 @@ use view::prelude::*;
 use crate::queries::search_hits;
 use crate::{Chat, Hits, Search};
 
+fn screenful(cx: &App) -> usize {
+    let row = design::height::ROW as f32;
+    cx.measure(move |size| (f32::from(size.height) / row).ceil() as usize + 1)
+}
+
 impl Chat {
     pub(crate) fn search_submit(&mut self, cx: &mut Context<Self>) {
         let query = self.search.draft.text().trim().to_owned();
@@ -19,7 +24,7 @@ impl Chat {
     pub(crate) fn search_now(&mut self, cx: &mut Context<Self>) {
         let (text, viewer) = (self.search.query.clone(), self.viewer());
         let host = cx.host();
-        let screenful = self.screenful();
+        let screenful = screenful(cx);
         self.search.paging = None;
         // the bar drawn over the hits while this read runs goes even when it answers the same
         cx.load_then(
@@ -49,7 +54,7 @@ impl Chat {
             return;
         }
         let (text, viewer) = (self.search.query.clone(), self.viewer());
-        let screenful = self.screenful();
+        let screenful = screenful(cx);
         let more = search_hits(cx.host(), text, None, viewer, Some(after), screenful);
         self.search.paging = Some(cx.land(more, |chat, result, cx| {
             cx.notify();

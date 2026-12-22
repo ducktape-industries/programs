@@ -302,10 +302,8 @@ impl<V: View> Driver<V> {
                 } else {
                     crate::design::ROOT as f32
                 });
-                let viewport_moved = self.app.inner.viewport.replace(viewport) != viewport;
-                let rem_moved = self.app.inner.rem.replace(rem) != rem;
-                let layout_moved = viewport_moved || rem_moved;
-                if layout_moved {
+                self.app.inner.viewport.set(viewport);
+                if self.app.inner.rem.replace(rem) != rem {
                     self.app.inner.memos.borrow_mut().forget();
                     self.app.notify();
                 }
@@ -405,7 +403,30 @@ impl<V: View> Driver<V> {
         }
     }
 
+    fn resized(&mut self) -> Vec<wire::Patch> {
+        let inner = self.app.inner.clone();
+        let size = inner.viewport.get();
+        if !inner.measured.moves_to(size) {
+            return Vec::new();
+        }
+        let row = crate::design::size::ROW.to_pixels(inner.rem.get());
+        let stands =
+            inner.measured.answers_stand(size) && inner.uniform_lists.cover(size.height, row);
+        if !stands {
+            self.app.notify();
+        }
+        if inner.dirty.get() {
+            inner.memos.borrow_mut().resized(size);
+            return Vec::new();
+        }
+        match &mut self.last_root {
+            Some(root) => inner.measured.followed(size, &inner, root),
+            None => Vec::new(),
+        }
+    }
+
     fn frame(&mut self) -> wire::Frame {
+        let mut patches = self.resized();
         let render = self.app.inner.dirty.replace(false) || self.last_root.is_none();
         let mut root = render.then(|| self.render_root());
         let hits = std::mem::take(&mut self.app.inner.memos.borrow_mut().hits);
@@ -420,10 +441,9 @@ impl<V: View> Driver<V> {
         );
         self.busy |= self.app.inner.dirty.get() || executor::ready(&self.app.inner.tasks.borrow());
         let checks = self.app.inner.memo_checks.get();
-        let mut patches = Vec::new();
         let mut lost = false;
         let unchanged = match (&mut root, &mut self.last_root) {
-            (None, _) => true,
+            (None, _) => patches.is_empty(),
             (Some(root), Some(last)) => {
                 let started = Clock::now();
                 match hits.is_empty() {
@@ -511,6 +531,7 @@ impl<V: View> Driver<V> {
         slots::begin_frame(&self.app.inner.slots);
         self.app.inner.memos.borrow_mut().begin_frame();
         self.app.inner.uniform_lists.begin_frame();
+        self.app.inner.measured.open();
         let (entity, spent, older_host) = (&self.entity, &mut self.spent, &self.older_host);
         let draws_older_host = older_host.draws();
         let root = self.app.update(|app| {
@@ -546,6 +567,8 @@ impl<V: View> Driver<V> {
             root
         });
         slots::end_frame(&self.app.inner.slots);
+        let (measured, size) = (&self.app.inner.measured, self.app.inner.viewport.get());
+        measured.built(size, measured.close());
         self.app.inner.memos.borrow_mut().end_frame();
         self.app.inner.uniform_lists.end_frame();
         root

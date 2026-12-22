@@ -80,12 +80,14 @@ impl Conversation {
             .filter(|link| self.names_a_thing_here(link))
             .collect();
         let chain = self.session.chain_id.clone();
-        let limit = self.screenful() as u64;
-        self.linked
-            .owners
-            .show(&chain, asked.iter().cloned(), limit, cx, |chat| {
-                &mut chat.linked.owners
-            });
+        let one_read_for_every_link = asked.len() as u64;
+        self.linked.owners.show(
+            &chain,
+            asked.iter().cloned(),
+            one_read_for_every_link,
+            cx,
+            |chat| &mut chat.linked.owners,
+        );
         self.linked.asked = asked.into_iter().collect();
         self.stand_there(cx);
         self.read_waited_places(cx);
@@ -108,11 +110,15 @@ impl Conversation {
             .collect()
     }
 
-    fn thread_links_ask(&self, root: u64) -> Option<conversations_contract::ask::ThreadLinks> {
-        let room = self.room.as_ref()?;
-        let thread = room.threads.get(&root)?;
-        let sealed = self.sealed(&room.id);
-        let limit = thread.links.limit.unwrap_or(self.screenful() as u64);
+    fn thread_links_ask(
+        &mut self,
+        root: u64,
+        cx: &App,
+    ) -> Option<conversations_contract::ask::ThreadLinks> {
+        let sealed = self.sealed(&self.room.as_ref()?.id);
+        let room = self.room.as_mut()?;
+        let asked = &mut room.threads.get_mut(&root)?.links.limit;
+        let limit = *asked.get_or_insert_with(|| crate::room::screenful(cx) as u64);
         (!sealed).then(|| conversations_contract::ask::ThreadLinks {
             at: place::in_thread(&room.id, Some(root)),
             page: chat_contract::PageRequest::first(limit),
@@ -120,7 +126,7 @@ impl Conversation {
     }
 
     fn stand_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
-        let Some(asked) = self.thread_links_ask(root) else {
+        let Some(asked) = self.thread_links_ask(root, cx) else {
             return;
         };
         cx.live_then(
@@ -134,7 +140,7 @@ impl Conversation {
     }
 
     fn read_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
-        let Some(asked) = self.thread_links_ask(root) else {
+        let Some(asked) = self.thread_links_ask(root, cx) else {
             return;
         };
         cx.reread_then(
@@ -150,11 +156,10 @@ impl Conversation {
     }
 
     fn thread_links_landed(&mut self, root: u64, cx: &mut Context<Self>) {
-        let screenful = self.screenful() as u64;
         let links = &mut thread_of(self, root).links;
         let more = links.written.ready().is_some_and(|written| written.more);
         if more {
-            links.limit = Some(links.limit.unwrap_or(screenful).saturating_mul(2));
+            links.limit = links.limit.map(|limit| limit.saturating_mul(2));
             self.stand_thread_links(root, cx);
             self.read_unstood_thread_links(root, cx);
         }
@@ -166,16 +171,20 @@ impl Conversation {
         }
     }
 
-    fn there_ask(&self) -> Option<harness_contract::ask::StandingAt> {
-        let limit = self.linked.there_limit.unwrap_or(self.screenful() as u64);
-        (!self.linked.asked.is_empty()).then(|| harness_contract::ask::StandingAt {
+    fn there_ask(&mut self, cx: &App) -> Option<harness_contract::ask::StandingAt> {
+        if self.linked.asked.is_empty() {
+            return None;
+        }
+        let asked = &mut self.linked.there_limit;
+        let limit = *asked.get_or_insert_with(|| crate::room::screenful(cx) as u64);
+        Some(harness_contract::ask::StandingAt {
             links: self.linked.asked.clone(),
             page: harness_contract::PageRequest::first(limit),
         })
     }
 
     fn stand_there(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.there_ask() else {
+        let Some(asked) = self.there_ask(cx) else {
             self.linked.there = Live::default();
             self.linked.there_limit = None;
             return self.follow_linked_turns(cx);
@@ -197,7 +206,7 @@ impl Conversation {
     }
 
     fn read_there(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.there_ask() else {
+        let Some(asked) = self.there_ask(cx) else {
             return;
         };
         cx.reread_then(
@@ -217,11 +226,10 @@ impl Conversation {
     }
 
     fn there_landed(&mut self, cx: &mut Context<Self>) {
-        let screenful = self.screenful() as u64;
         let more = (self.linked.there.ready()).is_some_and(|there| there.said.more);
         if more {
-            let limit = self.linked.there_limit.unwrap_or(screenful);
-            self.linked.there_limit = Some(limit.saturating_mul(2));
+            let limit = self.linked.there_limit;
+            self.linked.there_limit = limit.map(|limit| limit.saturating_mul(2));
             self.stand_there(cx);
             if !self.linked.there.stands() {
                 self.read_there(cx);

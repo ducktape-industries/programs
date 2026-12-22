@@ -217,7 +217,7 @@ impl Element for UniformList {
         };
         let scroll = self.scroll.as_ref().map(|handle| &handle.0);
         lowering.opaque();
-        let viewport = lowering.window.viewport_size().height;
+        let viewport = lowering.viewport().height;
         let row = crate::design::size::ROW.to_pixels(lowering.window.rem_size());
         let (route, ranges) = lowering.app.inner.uniform_lists.route(
             &path,
@@ -285,6 +285,16 @@ struct UniformListRoute {
     seen: u64,
 }
 
+impl UniformListRoute {
+    fn shows(&self, viewport: Pixels, row: Pixels) -> (usize, Range<usize>) {
+        let item_height = self.item_height.unwrap_or(f32::from(row));
+        let rows = (f32::from(viewport) / item_height).ceil().max(1.) as usize;
+        let (start, end) = self.shown.as_ref().map_or((0, 0), |s| (s.start, s.end));
+        let start = start.min(self.count.saturating_sub(rows));
+        (rows, clamped(start..end.max(start + rows), self.count))
+    }
+}
+
 pub(crate) struct UniformLists {
     lists: RefCell<HashMap<Vec<wire::ElementIdWire>, UniformListRoute>>,
     next_route: Cell<u32>,
@@ -340,10 +350,7 @@ impl UniformLists {
         state.measure_index = measure_index;
         state.scroll = scroll.map(Rc::downgrade);
         let held = clamped(state.window.clone(), count);
-        let rows = viewport_row_count(viewport, state.item_height.unwrap_or(f32::from(row)));
-        let (start, end) = state.shown.as_ref().map_or((0, 0), |s| (s.start, s.end));
-        let start = start.min(count.saturating_sub(rows));
-        let shown = clamped(start..end.max(start + rows), count);
+        let (rows, shown) = state.shows(viewport, row);
         let target = match request {
             Some(request) => rows_after_scroll_request(request, &shown, rows, count),
             None => shown,
@@ -361,6 +368,13 @@ impl UniformLists {
             ranges.push(state.window.clone());
         }
         (state.route, ranges)
+    }
+
+    pub(crate) fn cover(&self, viewport: Pixels, row: Pixels) -> bool {
+        self.lists.borrow().values().all(|list| {
+            let (_, shown) = list.shows(viewport, row);
+            shown.is_empty() || holds(&list.window, &shown)
+        })
     }
 
     pub(crate) fn request_range(
@@ -387,7 +401,7 @@ impl UniformLists {
         }
         state.shown = Some(shown.clone());
         let held = clamped(state.window.clone(), state.count);
-        let holds = !held.is_empty() && held.start <= shown.start && shown.end <= held.end;
+        let holds = holds(&held, &shown);
         state.window = match holds {
             true => {
                 held.start.max(shown.start.saturating_sub(MARGIN_ROWS))
@@ -419,8 +433,8 @@ impl UniformLists {
     }
 }
 
-fn viewport_row_count(viewport: Pixels, item_height: f32) -> usize {
-    (f32::from(viewport) / item_height).ceil().max(1.) as usize
+fn holds(held: &Range<usize>, shown: &Range<usize>) -> bool {
+    !held.is_empty() && held.start <= shown.start && shown.end <= held.end
 }
 
 fn rows_after_scroll_request(
@@ -447,7 +461,7 @@ fn rows_after_scroll_request(
 }
 
 fn window(held: &Range<usize>, target: Range<usize>, count: usize) -> Range<usize> {
-    if !held.is_empty() && held.start <= target.start && target.end <= held.end {
+    if holds(held, &target) {
         return held.clone();
     }
     let band = target.start.saturating_sub(MARGIN_ROWS)..target.end.saturating_add(MARGIN_ROWS);

@@ -407,8 +407,6 @@ pub struct Files {
     #[serde(skip)]
     pub(crate) forms: u64,
     #[serde(skip)]
-    pub(crate) width: f32,
-    #[serde(skip)]
     pub(crate) list_width: Option<f32>,
     #[serde(skip)]
     pub(crate) picture_width: f32,
@@ -471,7 +469,6 @@ impl Default for Files {
             note: None,
             sheet: None,
             forms: 0,
-            width: 0.,
             list_width: None,
             picture_width: 0.,
             picture_zoom: picture_zoom(),

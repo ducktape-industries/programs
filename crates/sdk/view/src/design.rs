@@ -41,6 +41,7 @@ pub mod placeholder;
 mod progress;
 #[cfg(test)]
 mod progress_tests;
+mod side_pane;
 mod timeline;
 #[cfg(test)]
 mod web_tests;
@@ -69,6 +70,7 @@ pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, breathing, done_icon, dots, dots_after, dots_toned,
     spinner, spinner_after, spinner_toned, top_bar, unconfirmed, waiting,
 };
+pub use side_pane::SidePane;
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
 
@@ -143,8 +145,8 @@ pub mod space {
 /// How wide the body a view is laid out in is, for the one-pane question
 /// ([`width::COMPACT_BELOW`], [`width::WIDE_FROM`]): a Compact body shows
 /// one page of the view's [`Pages`] at a time; Medium and Wide dock panes,
-/// by the view's own [`docks`] arithmetic. Read once per render from the
-/// viewport (`design::width_class(window.viewport_size().width, window.rem_size())`)
+/// by the view's own [`docks`] arithmetic. Measured where a render needs it
+/// (`let rem = window.rem_size(); cx.measure(move |size| design::width_class(size.width, rem))`)
 /// and matched visibly, never a view-private threshold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidthClass {
@@ -3060,43 +3062,50 @@ pub fn network_badge(
 
 const STEP: f32 = 8.;
 
-/// The line between two panes, dragged to move it: `drag` takes the
-/// horizontal delta (and clamps the layout it moves). `label` names it
+/// The line between two panes, dragged to move it: `drag` takes the width
+/// the pane is let go at, within its least and its most. `label` names it
 /// ("Resize the room list"); focused, left and right move it by [`STEP`].
-/// `held` is the pane it sizes: the host draws it at the drag while the line
-/// is held and hands `drag` the whole move as it is let go.
+/// `held` is the pane it sizes, for a view laid out at that size: the host
+/// draws it at the drag while the line is held, and a resize that moves it
+/// alone draws nothing else.
 pub fn divider<V: 'static>(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    held: Held,
+    held: impl Fn(&V, gpui::Size<Pixels>) -> Held + 'static,
     theme: &Theme,
     cx: &mut crate::Context<V>,
     drag: impl Fn(&mut V, f32) + 'static,
 ) -> crate::ResizeHandle {
     let line = div().w(crate::px(1.)).h_full().bg(theme.border);
+    let held = std::rc::Rc::new(held);
+    let holds = held.clone();
     splitter(
         id,
         label,
         line,
         Across::Columns,
-        Some(held),
+        move |view, size| Some(holds(view, size)),
         theme,
         cx,
-        drag,
+        move |view, moved, size| {
+            let width = held(view, size).wire(Across::Columns).moved(moved);
+            drag(view, width);
+        },
     )
 }
 
 /// The line under a pane, dragged to make the pane shorter or taller:
-/// `drag` takes the vertical delta. `label` names it; focused, up and down
-/// move it by [`STEP`]. `held`, when the pane is the box beside the line,
-/// lets the host draw it at the drag as [`divider`]'s does.
+/// `drag` takes the vertical delta and the size the view is laid out in.
+/// `label` names it; focused, up and down move it by [`STEP`]. `held`, when
+/// the pane is the box beside the line, lets the host draw it at the drag as
+/// [`divider`]'s does.
 pub fn edge<V: 'static>(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    held: Option<Held>,
+    held: impl Fn(&V, gpui::Size<Pixels>) -> Option<Held> + 'static,
     theme: &Theme,
     cx: &mut crate::Context<V>,
-    drag: impl Fn(&mut V, f32) + 'static,
+    drag: impl Fn(&mut V, f32, gpui::Size<Pixels>) + 'static,
 ) -> crate::ResizeHandle {
     let line = div().w_full().h(crate::px(1.)).bg(theme.border);
     splitter(id, label, line, Across::Rows, held, theme, cx, drag)
@@ -3158,10 +3167,10 @@ fn splitter<V: 'static>(
     label: impl Into<SharedString>,
     line: Div,
     across: Across,
-    held: Option<Held>,
+    held: impl Fn(&V, gpui::Size<Pixels>) -> Option<Held> + 'static,
     theme: &Theme,
     cx: &mut crate::Context<V>,
-    drag: impl Fn(&mut V, f32) + 'static,
+    drag: impl Fn(&mut V, f32, gpui::Size<Pixels>) + 'static,
 ) -> crate::ResizeHandle {
     let (back, forth, orientation, cursor) = match across {
         Across::Columns => (
@@ -3185,7 +3194,7 @@ fn splitter<V: 'static>(
                 Across::Columns => delta.0,
                 Across::Rows => delta.1,
             };
-            drag(view, moved.into());
+            drag(view, moved.into(), cx.inner.viewport.get());
             cx.notify();
         }
     });
@@ -3199,15 +3208,16 @@ fn splitter<V: 'static>(
             key if key == forth => step,
             _ => return,
         };
-        drag(view, delta);
+        drag(view, delta, cx.inner.viewport.get());
         cx.notify();
     });
-    let handle = crate::resize_handle(id, line);
-    let handle = match held {
-        Some(held) => handle.holds(held.wire(across)),
-        None => handle,
-    };
-    handle
+    let view = cx.weak_entity();
+    crate::resize_handle(id, line)
+        .holds(move |size| {
+            let view = view.upgrade()?;
+            let view = view.value.borrow();
+            held(view.as_ref()?, size).map(|held| held.wire(across))
+        })
         .on_drag(dragged)
         .cursor(cursor)
         .role(Role::Splitter)
@@ -3330,15 +3340,16 @@ pub fn link(
 }
 
 /// A link as a card: what it links, its label if known, the line under it (how what it links stands,
-/// else a caption, else the link itself), whether its frame is unfolded in place and the most it grows to. Its chevron unfolds the
-/// frame; pressing its words opens the link in a pane.
+/// else a caption, else the link itself), whether its frame is unfolded in place and the most it
+/// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
+/// in a pane.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
     pub caption: Option<&'a str>,
     pub standing: Option<LinkStanding>,
     pub unfolded: bool,
-    pub frame_h: Pixels,
+    pub frame_h: fn(gpui::Size<Pixels>) -> Pixels,
 }
 
 /// How what a card links stands: the line under its title and the same in words.
@@ -3406,10 +3417,11 @@ pub fn link_card(
         ..crate::Given::default()
     };
     let frame = card.unfolded.then(|| {
-        crate::embed(id.to_owned(), card.link.to_owned())
+        let frame = crate::embed(id.to_owned(), card.link.to_owned())
             .given(given.to_bytes())
-            .w_full()
-            .max_h(card.frame_h)
+            .w_full();
+        let tallest = card.frame_h;
+        fitted(frame, move |size, style| style.max_h(tallest(size)))
     });
     div()
         .id(format!("{id}-card"))
@@ -4501,18 +4513,18 @@ mod tests {
                 .child(divider(
                     "panes-resize",
                     "Resize the list",
-                    Held::before(200., 100., 400.),
+                    |_, _| Held::before(200., 100., 400.),
                     &theme,
                     cx,
-                    |panes: &mut Self, dx| panes.moved.push(dx),
+                    |panes: &mut Self, width| panes.moved.push(width),
                 ))
                 .child(edge(
                     "panes-edge",
                     "Resize the pane",
-                    Some(Held::after(120., 0., 600.)),
+                    |_, _| Some(Held::after(120., 0., 600.)),
                     &theme,
                     cx,
-                    |panes: &mut Self, dy| panes.edged.push(dy),
+                    |panes: &mut Self, dy, _| panes.edged.push(dy),
                 ))
         }
     }
@@ -4533,7 +4545,8 @@ mod tests {
             cx.simulate_key_down("panes-resize", keystroke);
         }
         cx.simulate_drag("panes-resize", 5., 0.);
-        panes.read(|panes| assert_eq!(panes.moved, [-8., 8., -32., 32., 5.]));
+        cx.simulate_drag("panes-resize", 900., 0.);
+        panes.read(|panes| assert_eq!(panes.moved, [192., 208., 168., 232., 205., 400.]));
     }
 
     #[test]

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use view::prelude::*;
 
 use conversations_contract::view::Names;
-use view::design::Pages;
+use view::design::{Pages, SidePane};
 
 // Each account's picture by its card's blob (identity's), and the pictures
 // read so far: a face asks `of` for the one it draws.
@@ -455,41 +455,12 @@ pub enum DetailsSheet {
     Notices(Option<u64>),
 }
 
-/// Where the pane lies in the window, as layout last placed it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct PanePlace {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-impl From<&view::Bounds<view::Pixels>> for PanePlace {
-    fn from(bounds: &view::Bounds<view::Pixels>) -> Self {
-        Self {
-            x: bounds.origin.x.into(),
-            y: bounds.origin.y.into(),
-            width: bounds.size.width.into(),
-            height: bounds.size.height.into(),
-        }
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Copy)]
 pub struct Layout {
-    /// the pane's size, read from the window each render
-    #[serde(skip)]
-    pub(crate) viewport: (f32, f32),
-    #[serde(skip, default = "root_size")]
-    pub(crate) rem: f32,
     pub(crate) details: f32,
     pub(crate) thread: f32,
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
-    #[serde(default)]
-    pub(crate) pane: Option<PanePlace>,
-    #[serde(skip)]
-    pub(crate) tallest: f32,
     #[serde(skip)]
     pub(crate) touch: bool,
 }
@@ -497,13 +468,9 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            viewport: (0., 0.),
-            rem: root_size(),
             details: 320.,
             thread: 330.,
             press: (0., 0.),
-            pane: None,
-            tallest: 0.,
             touch: false,
         }
     }
@@ -512,72 +479,19 @@ impl Default for Layout {
 /// The details pane's width bounds.
 const DETAILS_W: (f32, f32) = (260., 520.);
 const THREAD_MIN_W: f32 = 280.;
-/// What a side pane leaves the room: its narrowest column and the dividers.
+/// What a side pane keeps for the room: its narrowest column and the divider.
 const ROOM_KEEPS_W: f32 = 320. + 20.;
 
-fn root_size() -> f32 {
-    view::design::ROOT as f32
-}
-
 impl Layout {
-    /// The panes' widths as this viewport allows them: the person's
-    /// settings clamped at read, never written back, so a narrow window
-    /// leaves no mark on a wide one after it (rule 12).
-    pub(crate) fn clamped(&self) -> Layout {
-        let details = self.details.clamp(DETAILS_W.0, self.details_most());
-        let thread = self.thread.clamp(THREAD_MIN_W, self.thread_most());
-        Layout {
-            details,
-            thread,
-            ..*self
-        }
+    pub(crate) fn details_pane(&self) -> SidePane {
+        let (least, most) = DETAILS_W;
+        SidePane::after(least, ROOM_KEEPS_W)
+            .at_most(most)
+            .wants(self.details)
     }
 
-    pub(crate) fn placed(&mut self, pane: PanePlace) -> bool {
-        let pane = PanePlace {
-            x: 0.,
-            y: 0.,
-            ..pane
-        };
-        let resized = self.pane != Some(pane);
-        self.tallest = self.tallest.max(pane.height);
-        self.pane = Some(pane);
-        resized
-    }
-
-    fn details_most(&self) -> f32 {
-        let (lo, hi) = DETAILS_W;
-        (self.viewport.0 - ROOM_KEEPS_W).clamp(lo, hi)
-    }
-
-    fn thread_most(&self) -> f32 {
-        (self.viewport.0 - ROOM_KEEPS_W).max(THREAD_MIN_W)
-    }
-
-    pub(crate) fn held_details(&self) -> view::design::Held {
-        let shown = self.clamped().details;
-        view::design::Held::after(shown, DETAILS_W.0, self.details_most())
-    }
-
-    pub(crate) fn held_thread(&self) -> view::design::Held {
-        let shown = self.clamped().thread;
-        view::design::Held::after(shown, THREAD_MIN_W, self.thread_most())
-    }
-
-    /// A drag's new width, from the width the pane is drawn at, kept inside
-    /// the pane's own bounds: what the viewport allows is settled at read
-    /// ([`Self::clamped`]).
-    pub(crate) fn drag_details(&mut self, dx: f32) {
-        self.details = (self.clamped().details - dx).clamp(DETAILS_W.0, DETAILS_W.1);
-    }
-    pub(crate) fn drag_thread(&mut self, dx: f32) {
-        self.thread = (self.clamped().thread - dx).max(THREAD_MIN_W);
-    }
-
-    /// Whether a side pane `side` wide fits beside the room's
-    /// narrowest; else it floats over the room.
-    pub(crate) fn docks(&self, side: f32) -> bool {
-        view::design::docks(self.viewport.0, ROOM_KEEPS_W, side)
+    pub(crate) fn thread_pane(&self) -> SidePane {
+        SidePane::after(THREAD_MIN_W, ROOM_KEEPS_W).wants(self.thread)
     }
 }
 

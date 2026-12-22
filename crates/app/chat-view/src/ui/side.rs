@@ -28,7 +28,6 @@ pub fn thread(
     });
     let pane = div()
         .id("chat-thread-pane")
-        .w(px(chat.layout.clamped().thread))
         .h_full()
         .flex()
         .flex_col()
@@ -77,9 +76,10 @@ pub fn thread(
     }
 }
 
-pub(super) fn thread_kept(chat: &Chat, docks: bool, cx: &mut Context<Chat>) -> Option<AnyElement> {
+pub(super) fn thread_kept(chat: &Chat, cx: &mut Context<Chat>) -> Option<AnyElement> {
     let pane = chat.thread_out_of_sight("chat-thread-pane", cx)?;
-    let kept = match docks {
+    let side = chat.layout.thread_pane();
+    let kept = match cx.measure(move |size| side.docks(size.width)) {
         true => pane,
         false => div().id("chat-side-over").child(pane),
     };
@@ -105,7 +105,6 @@ pub fn details(
     };
     let pane = div()
         .id("chat-details-pane")
-        .w(px(chat.layout.clamped().details))
         .h_full()
         .overflow_y_scroll()
         .flex()

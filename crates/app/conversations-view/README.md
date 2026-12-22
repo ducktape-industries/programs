@@ -52,7 +52,7 @@ frame under an earlier host, fills the box its embedder lays out and scrolls ins
 
 In a frame that fits what it holds (`FrameLayout::Fit`, from a host at wire level 74), the
 view's root stands at its content's height up to the body its host tells it
-(`Window::viewport_size`, the frame's most): a frame that stands at what it holds has no height
+(the size `fitted` hands a style, the frame's most): a frame that stands at what it holds has no height
 of its own to take a share of, so the root names that height itself. The closed overlays and the room
 form a column that can shrink all the way down to the list: the pane's list is as tall as its rows (`ListFit::Shrinks`)
 until the body is full, then shrinks and scrolls inside it, and the composer, with the close
@@ -290,7 +290,7 @@ anywhere else is never removed.
 
 The composer stands in the share of the pane a thread's replies leave: the replies open at most
 seven tenths of the viewport height the host tells the view, and the composer
-(`Conversation::composer_tallest`) at most the three tenths left. Its text and the files staged
+(`threads_open::composer_tallest`) at most the three tenths left. Its text and the files staged
 under it are one column that stands at most that share and scrolls inside it, so the messages
 above stay in sight however many files a draft holds: in a room, a thread below its message or
 alone, a frame, an edit and on a phone. The field and the files each keep their own height in

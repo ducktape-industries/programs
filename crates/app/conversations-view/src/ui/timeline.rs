@@ -414,12 +414,12 @@ fn rows(
         }),
     )
     .with_sizing_behavior(sizing)
-    .when_some(cap, |list, cap| list.max_h(cap))
     .when(fits, |list| list.flex_initial())
     .when(!fits, |list| list.flex_1())
     .min_h(px(0.))
     .w_full()
     .pb(inset);
+    let list = crate::threads_open::capped(list, cap);
     let grid = grid.flex().flex_col();
     let grid = match fits {
         true => grid.flex_initial(),

@@ -3,11 +3,12 @@ use crate::Element;
 
 use crate::element::wire_id;
 use crate::interactivity::EventListener;
+use crate::measured::Part;
 use crate::{
     AnyElement, App, ElementId, InteractiveElement, Interactivity, IntoElement, Lowering,
     ParentElement, StatefulInteractiveElement, Window, div, wire,
 };
-use gpui::{Bounds, CursorStyle, Hsla, Pixels, StyleRefinement, Styled};
+use gpui::{Bounds, CursorStyle, Hsla, Pixels, Size, StyleRefinement, Styled};
 
 /// Tells a view where layout put `child`: gpui hands an element its bounds
 /// in its prepaint and paint closures, which cannot cross to a view, so
@@ -81,13 +82,15 @@ pub struct ResizeHandle {
     cursor: Option<CursorStyle>,
 }
 
+type HoldAt = Box<dyn Fn(Size<Pixels>) -> Option<wire::ResizeHold>>;
+
 /// What a resize handle hears (each move while it is held, and its letting
 /// go) and the pane beside it the host holds while it is dragged.
 #[derive(Default)]
 struct Grip {
     drag: Option<EventListener<(Pixels, Pixels)>>,
     release: Option<EventListener<()>>,
-    hold: Option<wire::ResizeHold>,
+    hold: Option<HoldAt>,
 }
 
 pub fn resize_handle(id: impl Into<ElementId>, child: impl IntoElement) -> ResizeHandle {
@@ -120,8 +123,11 @@ impl ResizeHandle {
         self
     }
 
-    pub fn holds(mut self, hold: wire::ResizeHold) -> Self {
-        self.grip.hold = Some(hold);
+    pub fn holds(
+        mut self,
+        at: impl Fn(Size<Pixels>) -> Option<wire::ResizeHold> + 'static,
+    ) -> Self {
+        self.grip.hold = Some(Box::new(at));
         self
     }
 }
@@ -155,6 +161,11 @@ impl Element for ResizeHandle {
         let style = lowering.style(&self.interactivity.base_style);
         let interactivity = self.interactivity.into_wire(lowering);
         let grip = *self.grip;
+        let hold = grip.hold.and_then(|at| {
+            let hold = at(lowering.viewport());
+            lowering.follow(Box::new(move |size, _| Part::Hold(at(size))));
+            hold
+        });
         wire::Node::ResizeHandle {
             id: lowering.own_id(),
             on_press: None,
@@ -168,7 +179,7 @@ impl Element for ResizeHandle {
             content: Box::new(lowering.lower(self.child)),
             style,
             interactivity,
-            hold: grip.hold,
+            hold,
         }
     }
 }

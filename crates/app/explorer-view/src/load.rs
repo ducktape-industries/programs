@@ -14,6 +14,10 @@ use crate::{Explorer, WINDOW, decode, queries};
 const ACTED: usize = queries::PAGE as usize;
 const ROW_PAYLOAD: u32 = 4 << 10;
 
+fn rows_fit(cx: &App) -> usize {
+    cx.measure(|size| (size.height / crate::ui::ROW_H).ceil().max(1.) as usize)
+}
+
 impl Explorer {
     pub(crate) fn read_all(&mut self, cx: &mut Context<Self>) {
         self.shown.reads.clear();
@@ -518,14 +522,14 @@ impl Explorer {
         self.shown.of(list) && self.shown.ended()
     }
 
-    pub(crate) fn shown_count(&self, list: &TxList) -> usize {
+    pub(crate) fn shown_count(&self, list: &TxList, cx: &App) -> usize {
         match list {
             TxList::Block { count, .. } => *count,
             TxList::Window => self.chain.transactions(),
             TxList::To(_) => {
                 let more = match self.shown_ended(list) {
                     true => 0,
-                    false => self.rows_fit.max(1),
+                    false => rows_fit(cx),
                 };
                 self.shown_read(list) + more
             }
@@ -562,7 +566,7 @@ impl Explorer {
         if held_back {
             return;
         }
-        let Some(ask) = self.range_ask(&list, range) else {
+        let Some(ask) = self.range_ask(&list, range, cx) else {
             return;
         };
         if self.shown.reads.contains(&ask) {
@@ -582,7 +586,7 @@ impl Explorer {
         self.shown.wanted.iter().filter_map(span).collect()
     }
 
-    fn range_ask(&self, list: &TxList, range: Range<usize>) -> Option<TxRange> {
+    fn range_ask(&self, list: &TxList, range: Range<usize>, cx: &App) -> Option<TxRange> {
         if range.is_empty() {
             return None;
         }
@@ -596,7 +600,7 @@ impl Explorer {
                 before: self.shown.next.filter(|_| self.shown.read),
                 oldest: self.chain.bottom()?,
                 target: Some(program.clone()),
-                limit: u32::try_from(wanted.max(self.rows_fit)).unwrap_or(u32::MAX),
+                limit: u32::try_from(wanted.max(rows_fit(cx))).unwrap_or(u32::MAX),
             });
         }
         let held = range
@@ -629,7 +633,7 @@ impl Explorer {
         let Some(oldest) = self.chain.bottom() else {
             return;
         };
-        let limit = self.shown.seen.len().max(self.rows_fit).max(1);
+        let limit = self.shown.seen.len().max(rows_fit(cx));
         let ask = TxRange {
             before: None,
             oldest,

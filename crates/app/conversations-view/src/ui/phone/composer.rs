@@ -129,18 +129,7 @@ pub(super) fn band(
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .child(row(
             field_row(
-                draft,
-                &key,
-                label,
-                field,
-                chips,
-                chat.composer_tallest(),
-                tick,
-                attach,
-                send,
-                edits,
-                theme,
-                ladder,
+                draft, &key, label, field, chips, tick, attach, send, edits, theme, ladder,
             )
             .into_any_element(),
             cx,
@@ -352,7 +341,6 @@ fn field_row(
     label: &str,
     field: Textarea,
     chips: Option<Div>,
-    composer_tallest: Pixels,
     tick: Option<Stateful<Div>>,
     attach: Option<AnyElement>,
     send: Option<Click>,
@@ -392,7 +380,7 @@ fn field_row(
         let within = field_box(draft, key, label, border, theme)
             .flex_1()
             .min_w_0()
-            .child(text_and_files(key, composer_tallest, field, files));
+            .child(text_and_files(key, field, files));
         return div()
             .flex()
             .items_end()
@@ -425,7 +413,7 @@ fn field_row(
         .child(send);
     let files = chips.map(|chips| chips.px(design::space::LG).pb(design::space::XS));
     let card = field_box(draft, key, label, border, theme)
-        .child(text_and_files(key, composer_tallest, field, files))
+        .child(text_and_files(key, field, files))
         .child(actions);
     div()
         .px(design::space::LG)

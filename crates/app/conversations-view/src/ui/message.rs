@@ -56,7 +56,7 @@ pub(crate) struct Seen {
     specs: u64,
     quotes: Vec<Option<conversations_contract::MsgRow>>,
     links: Vec<Option<u64>>,
-    embeds: (bool, f32),
+    embeds: bool,
     labels: Vec<Option<String>>,
     cards: Vec<Option<crate::cards::MessageCard>>,
     linked: Vec<Option<working_view::Line>>,
@@ -149,7 +149,7 @@ impl Seen {
                 .into_iter()
                 .map(|link| chat.link_seen(link))
                 .collect(),
-            embeds: (chat.host_draws_embeds, chat.embed_cap()),
+            embeds: chat.host_draws_embeds,
             labels: crate::previews::bare_links(&message.blocks)
                 .into_iter()
                 .map(str::to_owned)

@@ -832,53 +832,58 @@ fn a_thread_the_conversation_asks_to_open_opens_below_and_a_write_reads_the_rows
     );
 }
 
+fn held(cx: &TestAppContext, line: &str) -> (f32, f32, f32) {
+    let hold = cx.hold(line).expect("the pane the line holds");
+    (hold.size, hold.min, hold.max)
+}
+
 #[test]
 fn the_list_beside_a_task_takes_the_width_it_is_dragged_to_within_its_bounds() {
     let side = view::design::width::SIDE as f32;
     let detail = view::design::width::DETAIL as f32;
-    assert_eq!(list_width(1., 1600.), side);
-    assert_eq!(list_width(5000., 1600.), 1600. - detail);
-    assert_eq!(
-        list_width(0., 1600.),
-        (1600. * ui::LIST_SHARE).clamp(side, 1600. - detail)
-    );
     let mut cx = hosted(false);
     let tasks = cx.open::<Tasks>();
     in_session(&mut cx, false);
     cx.host().stream::<HostRoute>().send("1111".into());
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    assert!(cx.find("tasks-list-resize").is_some());
-    let shown = list_width(0., 1600.);
-    cx.update(&tasks, |tasks, _, cx| {
-        tasks.drag_list(40.);
-        cx.notify();
-    });
-    cx.run_until_parked();
-    tasks.read(|tasks| assert_eq!(list_width(tasks.list_w, 1600.), shown + 40.));
-    let held = view::wire::ResizeHold {
-        side: view::wire::HoldSide::Before,
-        axis: view::wire::HoldAxis::Width,
-        size: shown + 40.,
-        min: side,
-        max: 1600. - detail,
-    };
-    assert_eq!(
-        crate::list_held(tasks.read(|tasks| tasks.list_w), 1600.),
-        view::design::Held::before(shown + 40., side, 1600. - detail)
-    );
-    cx.update(&tasks, |tasks, _, cx| {
-        tasks.drag_list(-5000.);
-        cx.notify();
-    });
-    cx.run_until_parked();
+    assert_eq!(held(&cx, "tasks-list-resize"), (560., side, 1600. - detail));
+    cx.simulate_drag("tasks-list-resize", 40., 0.);
+    tasks.read(|tasks| assert_eq!(tasks.list_w, 600.));
+    assert_eq!(held(&cx, "tasks-list-resize"), (600., side, 1600. - detail));
+    cx.simulate_drag("tasks-list-resize", 5000., 0.);
+    tasks.read(|tasks| assert_eq!(tasks.list_w, 1600. - detail));
+    cx.simulate_drag("tasks-list-resize", -5000., 0.);
     tasks.read(|tasks| {
         assert_eq!(
             tasks.list_w, side,
             "a drag past the edge stops at the least width"
         );
-        assert_eq!(list_width(tasks.list_w, 1600.), held.moved(-5000.));
     });
+}
+
+#[test]
+fn the_panes_keep_their_places_over_a_run_of_widths_with_nothing_drawn_again() {
+    let detail = view::design::width::DETAIL as f32;
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    let renders = cx.renders();
+    for width in 1400..1600 {
+        cx.simulate_resize(width as f32, 900.);
+    }
+    assert_eq!(cx.renders(), renders);
+    let (list, _, most) = held(&cx, "tasks-list-resize");
+    assert_eq!((list, most), (1599. * 0.35, 1599. - detail));
+    cx.simulate_resize(1200., 900.);
+    assert_eq!(
+        cx.renders(),
+        renders + 1,
+        "the list's axis has room for one label fewer"
+    );
+    cx.simulate_resize(1000., 900.);
+    assert!(cx.renders() > renders + 1, "the sessions no longer fit");
+    assert!(cx.find("task-sessions-resize").is_none());
 }
 
 #[test]
@@ -1360,21 +1365,17 @@ fn on_a_narrow_pane_the_sessions_start_folded_and_pinned_lie_over_the_conversati
 fn the_sessions_take_the_width_they_are_dragged_to_within_their_bounds() {
     let side = view::design::width::SIDE as f32;
     let detail = view::design::width::DETAIL as f32;
-    assert_eq!(sessions_width(0., 1040.), side);
-    assert_eq!(sessions_width(5000., 1040.), 1040. - detail);
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    let most = 1600. - 560. - detail;
+    assert_eq!(held(&cx, "task-sessions-resize"), (side, side, most));
+    cx.simulate_drag("task-sessions-resize", -40., 0.);
+    assert_eq!(held(&cx, "task-sessions-resize"), (side + 40., side, most));
+    cx.simulate_drag("task-sessions-resize", 5000., 0.);
     assert_eq!(
-        sessions_held(0., 1040.),
-        view::design::Held::after(side, side, 1040. - detail)
-    );
-    let mut tasks = Tasks {
-        pane_w: 1040.,
-        ..Tasks::default()
-    };
-    tasks.drag_sessions(-40.);
-    assert_eq!(sessions_width(tasks.sessions_w, 1040.), side + 40.);
-    tasks.drag_sessions(5000.);
-    assert_eq!(
-        tasks.sessions_w, side,
+        held(&cx, "task-sessions-resize"),
+        (side, side, most),
         "a drag past the edge stops at the least width"
     );
 }

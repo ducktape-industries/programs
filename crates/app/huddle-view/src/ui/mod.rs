@@ -28,6 +28,9 @@ const COLUMN: f32 = 272.;
 
 /// Below this the room is one tile with its controls over it.
 const COMPACT: (f32, f32) = (480., 320.);
+/// Your own face over the stage, and alone in the compact room.
+const THUMBNAIL_FACE: f32 = 24.;
+const COMPACT_FACE: f32 = 48.;
 
 /// The room's bar, under the stage.
 const BAR: view::Rems = design::rem(48.);
@@ -184,9 +187,8 @@ impl BarFit {
 }
 
 /// The room is one tile with its controls over it: below 480 by 320.
-fn compact(view: &Huddle) -> bool {
-    let (width, height) = view.viewport;
-    width < COMPACT.0 || height < COMPACT.1
+fn compact(cx: &App) -> bool {
+    cx.measure(|size| size.width < px(COMPACT.0) || size.height < px(COMPACT.1))
 }
 
 /// Into the room, the keys in it.
@@ -280,17 +282,10 @@ pub(crate) fn render(view: &mut Huddle, cx: &mut Context<Huddle>) -> AnyElement 
 // ---------- the device check ----------
 
 fn check(view: &mut Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
-    let (block, column) = (f(design::space::BLOCK), COLUMN);
-    // the picture's own shape, 16:9, as wide as the column leaves; a short
-    // wide window gives its height first
-    let (width, height) = view.viewport;
-    let mut w = (width - 3. * block - column).max(0.);
-    let mut h = w * 9. / 16.;
-    let room = (height - 2. * block).max(0.);
-    if h > room {
-        h = room;
-        w = h * 16. / 9.;
-    }
+    let picture = fitted(preview(view, cx, theme), |size, style| {
+        let (w, h) = picture_size(size.width.into(), size.height.into());
+        style.w(px(w)).h(px(h))
+    });
     div()
         .id("huddle-check")
         .size_full()
@@ -298,31 +293,31 @@ fn check(view: &mut Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful
         .items_start()
         .p(design::space::BLOCK)
         .gap(design::space::BLOCK)
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .child(preview(view, w, h, cx, theme)),
-        )
+        .child(div().flex_1().min_w(px(0.)).child(picture))
         .child(settings(view, cx, theme))
+}
+
+/// The picture's own shape, 16:9, as wide as the column leaves; a short
+/// wide window gives its height first.
+fn picture_size(width: f32, height: f32) -> (f32, f32) {
+    let block = f(design::space::BLOCK);
+    let w = (width - 3. * block - COLUMN).max(0.);
+    let h = w * 9. / 16.;
+    let room = (height - 2. * block).max(0.);
+    match h > room {
+        true => (room * 16. / 9., room),
+        false => (w, h),
+    }
 }
 
 /// Your picture, the mirror, mic and camera toggles over it, the chip that
 /// says it is you, and a card when the camera is off or in trouble.
-fn preview(
-    view: &Huddle,
-    w: f32,
-    h: f32,
-    cx: &mut Context<Huddle>,
-    theme: &Theme,
-) -> Stateful<Div> {
+fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let off = view.camera_off;
     let troubled = view.troubled(Device::Camera);
     let mut preview = div()
         .id("huddle-preview")
         .relative()
-        .w(px(w))
-        .h(px(h))
         .flex_none()
         .overflow_hidden()
         .bg(match off || troubled {
@@ -1005,7 +1000,7 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
 // ---------- the room ----------
 
 fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
-    let compact = compact(view);
+    let compact = compact(cx);
     let network = view.network();
     div()
         .id(ROOM)
@@ -1052,7 +1047,6 @@ fn stage(
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let (width, _) = view.viewport;
     let others = view
         .call
         .as_ref()
@@ -1073,23 +1067,24 @@ fn stage(
         // the strip first: Try again and the lines' close come after its
         // controls in the keys' order
         let main = others.first().copied();
+        let main_face = cx.measure(|size| people::face_in(size.width.into()));
         let stage = match (sharing::shown(view), main) {
             (Some(shared), _) => stage.child(shared).child(call::thumbnail(
-                tile(view, Shown::Thumbnail, width / 3., cx, theme),
-                width / 3.,
+                tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
+                1. / 3.,
             )),
             (None, _) if sharing::yours_shown(view) => {
                 stage.child(sharing::yours()).child(call::thumbnail(
-                    tile(view, Shown::Thumbnail, width / 3., cx, theme),
-                    width / 3.,
+                    tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
+                    1. / 3.,
                 ))
             }
-            (None, None) => stage.child(tile(view, Shown::Alone, width, cx, theme)),
+            (None, None) => stage.child(tile(view, Shown::Alone, COMPACT_FACE, cx, theme)),
             (None, Some(main)) => stage
-                .child(people::tile(view, main, width, cx, &design::POINTER, theme).size_full())
+                .child(people::tile(view, main, main_face, cx, &design::POINTER, theme).size_full())
                 .child(call::thumbnail(
-                    tile(view, Shown::Thumbnail, width / 3., cx, theme),
-                    width / 3.,
+                    tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
+                    1. / 3.,
                 ))
                 .children((others.len() > 1).then(|| {
                     people::more(others.len() - 1, &design::POINTER)
@@ -1111,42 +1106,38 @@ fn stage(
             });
     }
     if let Some(shared) = sharing::shown(view) {
-        let thumbnail = width / 5.;
         return stage
             .child(shared)
             .child(call::thumbnail(
-                tile(view, Shown::Thumbnail, thumbnail, cx, theme),
-                thumbnail,
+                tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
+                1. / 5.,
             ))
             .children(call::knocks(view, cx, theme));
     }
     if sharing::yours_shown(view) {
-        let thumbnail = width / 5.;
         return stage
             .child(sharing::yours())
             .child(call::thumbnail(
-                tile(view, Shown::Thumbnail, thumbnail, cx, theme),
-                thumbnail,
+                tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
+                1. / 5.,
             ))
             .children(call::knocks(view, cx, theme));
     }
-    let (grid_width, grid_height) = view.desk.grid.unwrap_or_default();
+    let Laid { cols, rows, face } = laid(view);
     // the knocks after the tiles: what comes later draws over them
     if others.is_empty() {
-        let alone = tile(view, Shown::Alone, grid_width, cx, theme);
+        let alone = tile(view, Shown::Alone, face, cx, theme);
         return stage
             .child(grid_at(cx))
             .child(alone)
             .children(call::knocks(view, cx, theme));
     }
     let shown = call::shown(others.len());
-    let (cols, rows) = call::grid(shown + 1, grid_width, grid_height);
-    let tile_width = call::cell(grid_width, cols);
     let mut tiles: Vec<Stateful<Div>> = others[..shown]
         .iter()
-        .map(|who| people::tile(view, *who, tile_width, cx, &design::POINTER, theme))
+        .map(|who| people::tile(view, *who, face, cx, &design::POINTER, theme))
         .collect();
-    tiles.push(tile(view, Shown::Grid, tile_width, cx, theme));
+    tiles.push(tile(view, Shown::Grid, face, cx, theme));
     let mut tiles = tiles.into_iter();
     let grid = div()
         .size_full()
@@ -1180,6 +1171,22 @@ fn stage(
         .children(call::knocks(view, cx, theme))
 }
 
+/// What the grid's tiles take from the size it is laid out at.
+#[derive(Clone, Copy, PartialEq)]
+struct Laid {
+    cols: usize,
+    rows: usize,
+    face: f32,
+}
+
+fn laid(view: &Huddle) -> Laid {
+    let others = (view.call.as_ref()).map_or(0, |call| call.order().len());
+    let (width, height) = view.desk.grid.unwrap_or_default();
+    let (cols, rows) = call::grid(call::shown(others) + 1, width, height);
+    let face = people::face_in(call::cell(width, cols));
+    Laid { cols, rows, face }
+}
+
 fn grid_at(cx: &mut Context<Huddle>) -> view::Sensor {
     sensor("huddle-grid-at", div().size_full())
         .absolute()
@@ -1190,9 +1197,9 @@ fn grid_at(cx: &mut Context<Huddle>) -> view::Sensor {
         .on_bounds(
             cx.listener(|view: &mut Huddle, bounds: &Bounds<Pixels>, _, cx| {
                 let laid_out = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                let moved = view.desk.grid != Some(laid_out);
-                if moved {
-                    view.desk.grid = Some(laid_out);
+                let was = laid(view);
+                view.desk.grid = Some(laid_out);
+                if laid(view) != was {
                     cx.notify();
                 }
             }),
@@ -1214,7 +1221,7 @@ enum Shown {
 fn tile(
     view: &Huddle,
     shown: Shown,
-    width: f32,
+    face: f32,
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -1241,14 +1248,7 @@ fn tile(
         tile = tile.child(mic_piece(view, cx).absolute().size(px(0.)));
     }
     if off {
-        let size = match (shown, width) {
-            (Shown::Thumbnail, _) => 24.,
-            (_, _) if compact(view) => 48.,
-            (_, w) if w >= 300. => 72.,
-            (_, w) if w >= 180. => 48.,
-            _ => 32.,
-        };
-        tile = tile.child(look::face(px(size), theme));
+        tile = tile.child(look::face(px(face), theme));
     }
     let tile = tile.when(speaking, |tile| tile.child(people::ring(theme)));
     match shown {
@@ -1283,7 +1283,7 @@ fn tile(
                         .child(room_chip(view, speaking)),
                 );
         }
-        Shown::Alone if compact(view) => return tile,
+        Shown::Alone if compact(cx) => return tile,
         Shown::Alone => {}
     }
     // the chip and the line share the tile's foot: the line centred
@@ -2015,7 +2015,7 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
         );
     // the ring would replace the shadow: the frame draws both
     let frame = design::focus_shown(frame, &theme, |style| style.shadow_lg());
-    let (at, side) = place(view, open.which);
+    let (at, side) = place(view, open.which, cx);
     anchored()
         .position_mode(AnchoredPositionMode::Window)
         .position(at)
@@ -2029,8 +2029,7 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
 /// split's left edge, a little above, in the room. Before layout told the
 /// opener's bounds, the layout's own geometry: under the column's first
 /// picker, or over the middle of the bar.
-fn place(view: &Huddle, which: Which) -> (Point<Pixels>, Anchor) {
-    let (width, height) = view.viewport;
+fn place(view: &Huddle, which: Which, cx: &App) -> (Point<Pixels>, Anchor) {
     match (view.screen, view.desk.anchor(which)) {
         (Screen::Entry | Screen::Check, Some(bounds)) => (bounds.bottom_left(), Anchor::TopLeft),
         (Screen::Room, Some(bounds)) => (
@@ -2042,7 +2041,7 @@ fn place(view: &Huddle, which: Which) -> (Point<Pixels>, Anchor) {
         ),
         (Screen::Entry | Screen::Check, None) => (
             Point {
-                x: px(width - COLUMN - f(design::space::BLOCK)),
+                x: cx.measure(|size| size.width - px(COLUMN + f(design::space::BLOCK))),
                 y: px(f(design::space::BLOCK
                     + FIELD_LABEL
                     + design::space::XXS
@@ -2051,10 +2050,10 @@ fn place(view: &Huddle, which: Which) -> (Point<Pixels>, Anchor) {
             Anchor::TopLeft,
         ),
         (Screen::Room, None) => (
-            Point {
-                x: px(width / 2.),
-                y: px(height - f(BAR)),
-            },
+            cx.measure(|size| Point {
+                x: size.width / 2.,
+                y: size.height - px(f(BAR)),
+            }),
             Anchor::BottomLeft,
         ),
     }

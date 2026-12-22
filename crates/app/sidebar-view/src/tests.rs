@@ -1333,6 +1333,15 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
         Some(view::px(36. + row).into()),
         "at least its head and one row"
     );
+
+    let renders = cx.renders();
+    cx.simulate_resize(340., 801.);
+    assert_eq!(
+        hold(&cx).map(|hold| hold.max),
+        Some(753.),
+        "a taller column has more to give Desk"
+    );
+    assert_eq!(cx.renders(), renders, "and nothing is built to say so");
 }
 
 #[test]

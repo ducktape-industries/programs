@@ -129,7 +129,7 @@ fn head(forge: &Forge, oid: &str, heads: &[usize], cx: &mut Context<Forge>) -> A
     };
     div()
         .id(id("forge-commit-head"))
-        .w(px(forge.layout.width))
+        .w(cx.measure(|size| size.width))
         .flex()
         .flex_col()
         .child(facts(&commit, ladder, &theme))

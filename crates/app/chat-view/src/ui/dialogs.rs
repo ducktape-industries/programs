@@ -2,6 +2,7 @@
 //! direct message goes to.
 
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::room_list::DmChoice;
 use crate::words;
@@ -11,6 +12,10 @@ use view::design::Ladder;
 pub(crate) const CARD_MAX_WIDTH: f32 = 480.;
 
 pub(crate) const INSET: Pixels = px(24.);
+
+pub(crate) fn within(card: Stateful<Div>) -> impl IntoElement {
+    fitted(card, |size, style| style.max_h(size.height - INSET * 2.))
+}
 pub(crate) const DM_PICK_FIELD: &str = "chat-dm-pick-search";
 pub(crate) const INVITE_FIELD: &str = "chat-create-invite";
 
@@ -288,12 +293,10 @@ pub fn dm_pick(
         .bg(theme.surface)
         .placeholder(words::SEARCH_PEOPLE)
         .on_submit(submit);
-    let tallest = chat.layout.viewport.1 - 2. * f32::from(INSET);
     let card = div()
         .id("chat-dm-pick-card")
         .w_full()
         .max_w(px(CARD_MAX_WIDTH))
-        .max_h(px(tallest))
         .flex()
         .flex_col()
         .gap_2()
@@ -316,7 +319,7 @@ pub fn dm_pick(
             theme,
             cancel,
         )));
-    Some(card.into_any_element())
+    Some(within(card).into_any_element())
 }
 
 fn choices_list(

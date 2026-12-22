@@ -367,7 +367,7 @@ pub(super) fn block(
         lead: forge
             .layout
             .pixels(GUTTER + if marked { MARKER } else { design::space::SM }),
-        window: px(forge.layout.width),
+        window: cx.measure(|size| size.width),
         wrapped,
         ladder: *ladder,
         theme: *theme,

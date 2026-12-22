@@ -60,12 +60,8 @@ impl View for Explorer {
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shown.wanted.clear();
-        self.width = window.viewport_size().width.into();
         self.rem = window.rem_size().into();
         self.touch = window.touch();
-        let tall: f32 = window.viewport_size().height.into();
-        let row: f32 = ui::ROW_H.into();
-        self.rows_fit = (tall / row).ceil() as usize;
         self.read_manifest(cx);
         self.read_latest(cx);
         if self.touch {

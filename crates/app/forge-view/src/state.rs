@@ -601,11 +601,9 @@ pub(crate) type Answer = Result<view::methods::Submitted, view::host::Error>;
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Layout {
-    /// the pane's size, read from the window each render
+    /// the side panes fold into toggles, measured each render
     #[serde(skip)]
-    pub width: f32,
-    #[serde(skip)]
-    pub height: f32,
+    pub narrow: bool,
     #[serde(skip, default = "root_size")]
     pub rem: f32,
     /// the repositories rail
@@ -619,8 +617,7 @@ pub(crate) struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            width: 0.,
-            height: 0.,
+            narrow: false,
             rem: root_size(),
             tree: 220.,
             files: 300.,
@@ -644,28 +641,20 @@ const TREE_MIN: f32 = 160.;
 const TREE_MAX: f32 = 480.;
 const FILES_MIN: f32 = 180.;
 const FILES_MAX: f32 = 640.;
-const NARROW_BELOW: f32 = 880.;
+pub(crate) const NARROW_BELOW: Pixels = px(880.);
 
 impl Layout {
-    /// A dragged pane keeps its neighbour usable.
-    pub fn clamp(&mut self) {
-        self.tree = self.tree.clamp(TREE_MIN, TREE_MAX);
-        self.files = self.files.clamp(FILES_MIN, FILES_MAX);
-    }
     pub fn tree_held(&self) -> view::design::Held {
         view::design::Held::before(self.tree, TREE_MIN, TREE_MAX)
     }
     pub fn files_held(&self) -> view::design::Held {
         view::design::Held::before(self.files, FILES_MIN, FILES_MAX)
     }
-    pub fn narrow(&self) -> bool {
-        self.width < NARROW_BELOW
-    }
     pub fn tree_visible(&self) -> bool {
-        !self.narrow() || self.tree_open
+        !self.narrow || self.tree_open
     }
     pub fn dock_visible(&self) -> bool {
-        !self.narrow() || self.dock_open
+        !self.narrow || self.dock_open
     }
 }
 

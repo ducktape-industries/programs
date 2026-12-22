@@ -134,7 +134,13 @@ impl Pages {
         let Some(place) = self.diagram_place(row) else {
             return;
         };
-        if self.diagrams.rooms.insert(place, room) != Some(room) {
+        let source = (self.doc.as_ref())
+            .and_then(|doc| doc.row(row))
+            .map(|row| row.field.text());
+        let drawn = |view: &Self| source.as_ref().map(|source| view.diagram(row, source));
+        let was = drawn(self);
+        self.diagrams.rooms.insert(place, room);
+        if drawn(self) != was {
             cx.notify();
         }
     }

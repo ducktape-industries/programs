@@ -401,12 +401,6 @@ impl Chat {
         Moved::CHANNELS
     }
 
-    /// The rows a search page reads: as many as the window stands tall, and one more.
-    pub(crate) fn screenful(&self) -> usize {
-        let row = design::height::ROW as f32;
-        (self.layout.viewport.1 / row).ceil() as usize + 1
-    }
-
     pub(crate) fn room_id(&self) -> String {
         self.room
             .as_ref()

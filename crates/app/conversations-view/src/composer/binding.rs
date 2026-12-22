@@ -9,7 +9,7 @@ use std::rc::Rc;
 use view::design::Ladder;
 use view::pictures::Picture;
 use view::prelude::*;
-use view::{Deferred, Div, MouseButton, Stateful, wire};
+use view::{Deferred, Div, Fitted, MouseButton, Stateful, wire};
 
 // What the composer hears: the host's text moved, a key it claimed went
 // down, or a control was pressed (`bold`, `italic`, `code`, `code-block`, `link`,
@@ -344,7 +344,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     choices: &[MentionChoice],
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
     shows: view::file_preview::Shows,
-    composer_tallest: Pixels,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -355,7 +354,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
     .min_h(design::size::CONTROL)
-    .max_h(composer_tallest)
     .py(design::space::XXS)
     .text_size(design::text::BODY)
     .line_height(line_filling_a_control);
@@ -482,9 +480,10 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
-    let within = text_and_files(key, composer_tallest, editor, chips)
-        .flex_1()
-        .min_w_0();
+    let editor = fitted(editor, |size, style| {
+        style.max_h(crate::threads_open::composer_tallest(size.height))
+    });
+    let within = text_and_files(key, editor, chips).flex_1().min_w_0();
     let field = div()
         .flex()
         .items_end()
@@ -582,18 +581,19 @@ pub(crate) fn field_box(
 
 pub(crate) fn text_and_files(
     key: &str,
-    composer_tallest: Pixels,
-    field: Textarea,
+    field: impl IntoElement<Element: Styled>,
     files: Option<Div>,
-) -> Stateful<Div> {
-    div()
+) -> Fitted<Stateful<Div>> {
+    let column = div()
         .id(ElementId::Name(format!("{key}/text").into()))
         .flex()
         .flex_col()
-        .max_h(composer_tallest)
         .overflow_y_scroll()
-        .child(field.flex_none())
-        .children(files.map(|files| files.flex_none()))
+        .child(field.into_element().flex_none())
+        .children(files.map(|files| files.flex_none()));
+    fitted(column, |size, style| {
+        style.max_h(crate::threads_open::composer_tallest(size.height))
+    })
 }
 
 // Files the host holds, dropped on the composer, to `handle`.

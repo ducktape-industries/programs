@@ -10,7 +10,6 @@ use view::prelude::Loadable;
 use crate::Files;
 use crate::state::{Folder, Guard, Opened, Reader, child_of, file_glyph, name_of, parent_of};
 use crate::tests::{PNG, file, founded_roots};
-use crate::ui::Layout;
 use crate::upload::{puts, sent, uploads};
 use crate::words;
 use crate::write::{Form, ListChoice, Write, built, files_of, write_list};
@@ -411,13 +410,6 @@ fn a_listed_file_is_known_by_its_name() {
     assert_eq!(file_glyph("archive.zip"), "file");
     assert_eq!(file_glyph(".png"), "file", "a dotfile has no extension");
     assert_eq!(file_glyph("README"), "file");
-}
-
-#[test]
-fn a_desktop_accounts_for_dividers_when_docking_its_panes() {
-    assert_eq!(Layout::of(479.), Layout::Narrow);
-    assert_eq!(Layout::of(980.), Layout::Narrow);
-    assert_eq!(Layout::of(981.), Layout::Split);
 }
 
 fn picked(name: &str, size: u64) -> Picked {

@@ -224,9 +224,6 @@ pub struct Huddle {
     pub(crate) recording_since: Option<u64>,
     #[serde(skip)]
     pub(crate) camera_since: u64,
-    /// The pane's size as the host lays the frame out.
-    #[serde(skip)]
-    pub(crate) viewport: (f32, f32),
     /// Where the pane is, as the host last said (`host.placement`).
     #[serde(skip)]
     pub(crate) placement: Placement,
@@ -1082,8 +1079,6 @@ pub(crate) fn twin<D: Listed>(devices: &[D], device: &D) -> Option<String> {
 
 impl Render for Huddle {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let size = window.viewport_size();
-        self.viewport = (size.width.into(), size.height.into());
         // one wasm, two designs, the model shared: a finger gets the
         // phone's screens, a pointer the desktop's
         if window.touch() {

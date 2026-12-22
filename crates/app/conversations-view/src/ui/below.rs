@@ -111,11 +111,11 @@ fn edge(
     design::edge(
         format!("chat-thread-below-{root}-edge"),
         words::RESIZE_THREAD,
-        None,
+        |_: &Conversation, _| None,
         theme,
         cx,
-        move |chat: &mut Conversation, dy| {
-            let pane = chat.room_height();
+        move |chat: &mut Conversation, dy, size| {
+            let pane = size.height.into();
             chat.threads_open.drag(&room, root, dy, pane);
         },
     )

@@ -19,8 +19,11 @@ pub(crate) struct ThreadsOpening {
 }
 
 impl ThreadsOpening {
-    pub(crate) fn tallest(&self, room: &str, root: u64, pane: f32) -> f32 {
-        at(&self.dragged_to, room, root).unwrap_or(pane * OPENS_AT_MOST_OF_THE_PANE)
+    pub(crate) fn tallest(&self, room: &str, root: u64) -> Tallest {
+        match at(&self.dragged_to, room, root) {
+            Some(dragged) => Tallest::Dragged(dragged),
+            None => Tallest::MostOfThePane,
+        }
     }
 
     pub(crate) fn drawn(&mut self, room: &str, root: u64, height: f32, replies_settled: bool) {
@@ -34,7 +37,9 @@ impl ThreadsOpening {
     pub(crate) fn drag(&mut self, room: &str, root: u64, dy: f32, pane: f32) {
         let from = match at(&self.dragged_to, room, root) {
             Some(dragged) => dragged,
-            None => at(&self.drawn_at, room, root).unwrap_or(self.tallest(room, root, pane)),
+            None => {
+                at(&self.drawn_at, room, root).unwrap_or(Tallest::MostOfThePane.of(px(pane)).into())
+            }
         };
         let to = (from + dy).clamp(0., pane.max(0.));
         (self.dragged_to.entry(room.to_owned()).or_default()).insert(root, to);
@@ -43,6 +48,35 @@ impl ThreadsOpening {
 
 fn at(heights: &BTreeMap<String, BTreeMap<u64, f32>>, room: &str, root: u64) -> Option<f32> {
     heights.get(room)?.get(&root).copied()
+}
+
+/// How tall a thread's replies stand at most: what the reader dragged, else a share of the pane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Tallest {
+    Dragged(f32),
+    MostOfThePane,
+}
+
+impl Tallest {
+    pub(crate) fn of(self, pane: Pixels) -> Pixels {
+        match self {
+            Tallest::Dragged(height) => px(height),
+            Tallest::MostOfThePane => pane * OPENS_AT_MOST_OF_THE_PANE,
+        }
+    }
+}
+
+pub(crate) fn capped(list: view::List, cap: Option<Tallest>) -> AnyElement {
+    match cap {
+        Some(cap) => {
+            fitted(list, move |size, style| style.max_h(cap.of(size.height))).into_any_element()
+        }
+        None => list.into_any_element(),
+    }
+}
+
+pub(crate) fn composer_tallest(pane: Pixels) -> Pixels {
+    pane * (1. - OPENS_AT_MOST_OF_THE_PANE)
 }
 
 pub(crate) struct Shade {
@@ -84,14 +118,7 @@ impl Conversation {
         let Some(room) = (self.room.as_ref()).filter(|_| self.boxed_below_its_message(root)) else {
             return in_its_frame;
         };
-        let tallest = self
-            .threads_open
-            .tallest(&room.id, root, self.room_height());
-        ListFit::Capped(px(tallest))
-    }
-
-    pub(crate) fn composer_tallest(&self) -> Pixels {
-        px(self.room_height() * (1. - OPENS_AT_MOST_OF_THE_PANE))
+        ListFit::Capped(self.threads_open.tallest(&room.id, root))
     }
 
     pub(crate) fn boxed_below_its_message(&self, root: u64) -> bool {
@@ -137,10 +164,14 @@ pub(crate) enum StripShows {
 mod tests {
     use super::*;
 
+    fn tallest(opening: &ThreadsOpening, room: &str, root: u64) -> f32 {
+        opening.tallest(room, root).of(px(1000.)).into()
+    }
+
     #[test]
     fn a_thread_opens_at_most_seven_tenths_of_the_pane() {
         let opening = ThreadsOpening::default();
-        assert_eq!(opening.tallest("a", 1, 1000.), 700.);
+        assert_eq!(tallest(&opening, "a", 1), 700.);
     }
 
     #[test]
@@ -148,9 +179,9 @@ mod tests {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 200., true);
         opening.drag("a", 1, -50., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 150.);
+        assert_eq!(tallest(&opening, "a", 1), 150.);
         opening.drag("a", 1, -30., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 120.);
+        assert_eq!(tallest(&opening, "a", 1), 120.);
     }
 
     #[test]
@@ -158,9 +189,9 @@ mod tests {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 600., true);
         opening.drag("a", 1, 900., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 1000.);
+        assert_eq!(tallest(&opening, "a", 1), 1000.);
         opening.drag("a", 1, -5000., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 0.);
+        assert_eq!(tallest(&opening, "a", 1), 0.);
     }
 
     #[test]
@@ -169,11 +200,11 @@ mod tests {
         opening.drawn("a", 1, 300., true);
         opening.drag("a", 1, 400., 1000.);
         opening.drawn("a", 1, 80., false);
-        assert_eq!(opening.tallest("a", 1, 1000.), 700.);
+        assert_eq!(tallest(&opening, "a", 1), 700.);
         opening.drawn("a", 1, 320., true);
-        assert_eq!(opening.tallest("a", 1, 1000.), 320.);
+        assert_eq!(tallest(&opening, "a", 1), 320.);
         opening.drag("a", 1, -20., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 300.);
+        assert_eq!(tallest(&opening, "a", 1), 300.);
     }
 
     #[test]
@@ -181,9 +212,9 @@ mod tests {
         let mut opening = ThreadsOpening::default();
         opening.drawn("a", 1, 700., true);
         opening.drag("a", 1, -100., 1000.);
-        assert_eq!(opening.tallest("a", 1, 1000.), 600.);
-        assert_eq!(opening.tallest("a", 2, 1000.), 700.);
-        assert_eq!(opening.tallest("b", 1, 1000.), 700.);
+        assert_eq!(tallest(&opening, "a", 1), 600.);
+        assert_eq!(tallest(&opening, "a", 2), 700.);
+        assert_eq!(tallest(&opening, "b", 1), 700.);
     }
 }
 
@@ -193,7 +224,7 @@ pub(crate) enum ListFit {
     /// It fills the box it is drawn in and scrolls inside it.
     Fill,
     /// It is as tall as its rows up to the cap, and scrolls past it.
-    Capped(Pixels),
+    Capped(Tallest),
     /// It is as tall as all its rows, and the page its frame flows in scrolls it.
     Whole,
     /// It is as tall as its rows until the frame that fits it is full, then shrinks and scrolls inside it.
@@ -205,7 +236,7 @@ impl ListFit {
         self != ListFit::Fill
     }
 
-    pub(crate) fn cap(self) -> Option<Pixels> {
+    pub(crate) fn cap(self) -> Option<Tallest> {
         match self {
             ListFit::Capped(cap) => Some(cap),
             ListFit::Fill | ListFit::Whole | ListFit::Shrinks => None,

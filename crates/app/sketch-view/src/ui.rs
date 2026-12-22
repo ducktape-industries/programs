@@ -150,8 +150,9 @@ impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.showing(cx);
         let t = *cx.global::<Theme>();
+        let rem = w.rem_size();
         let compact =
-            design::width_class(w.viewport_size().width, w.rem_size()) == WidthClass::Compact;
+            cx.measure(move |size| design::width_class(size.width, rem) == WidthClass::Compact);
         let k = Kit {
             t,
             l: design::ladder(w.touch()),

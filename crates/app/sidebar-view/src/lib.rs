@@ -144,6 +144,8 @@ pub struct Sidebar {
     #[serde(skip)]
     desk_drawn: DeskDrawn,
     #[serde(skip)]
+    desk_row: Pixels,
+    #[serde(skip)]
     involved: involved::Involved,
     #[serde(skip)]
     tidy: tidy::Tidy,
@@ -154,21 +156,6 @@ struct DeskDrawn {
     whole: Bounds<Pixels>,
     head: Bounds<Pixels>,
     modes: Bounds<Pixels>,
-}
-
-#[derive(Clone, Copy)]
-struct DeskRoom {
-    column: Pixels,
-    row: Pixels,
-}
-
-impl DeskRoom {
-    fn of(window: &Window) -> Self {
-        Self {
-            column: window.viewport_size().height,
-            row: design::POINTER.row.to_pixels(window.rem_size()),
-        }
-    }
 }
 
 struct DeskSpan {
@@ -1025,19 +1012,19 @@ impl Sidebar {
         }
     }
 
-    fn desk_span(&self, room: DeskRoom) -> DeskSpan {
+    fn desk_span(&self, column: Pixels) -> DeskSpan {
         let drawn = self.desk_drawn;
-        let most = f32::from(room.column - (drawn.modes.bottom() - drawn.whole.bottom()));
+        let most = f32::from(column - (drawn.modes.bottom() - drawn.whole.bottom()));
         let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));
         DeskSpan {
             from: from.min(most),
-            least: f32::from(drawn.head.bottom() - drawn.whole.top() + room.row),
+            least: f32::from(drawn.head.bottom() - drawn.whole.top() + self.desk_row),
             most,
         }
     }
 
-    fn size_desk(&mut self, room: DeskRoom, moved: f32, store: &Store) {
-        let span = self.desk_span(room);
+    fn size_desk(&mut self, column: Pixels, moved: f32, store: &Store) {
+        let span = self.desk_span(column);
         let height = (span.from + moved).min(span.most).max(span.least);
         self.desk_height = Some(height);
         shape::keep_desk_height(store, height);

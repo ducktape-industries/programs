@@ -31,7 +31,7 @@ impl Conversation {
             return;
         }
         let tag = self.tag.clone();
-        let (host, viewer, screenful) = (cx.host(), self.viewer(), self.screenful());
+        let (host, viewer, screenful) = (cx.host(), self.viewer(), crate::room::screenful(cx));
         let Some(room) = &mut self.room else { return };
         let place = room.id.clone();
         room.filter = tag.map(|tag| {

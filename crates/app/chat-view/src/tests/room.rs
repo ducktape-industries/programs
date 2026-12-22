@@ -3,19 +3,15 @@ use super::*;
 
 #[test]
 fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes() {
-    let (mut cx, view) = opened();
-    view.read(|chat| {
-        assert_eq!(chat.layout.viewport, view::testing::VIEWPORT);
-    });
+    let (mut cx, _view) = opened();
     let full = StyleRefinement::default().size_full();
     let renders = cx.renders();
     cx.simulate_resize(640., 480.);
     assert_eq!(
         cx.renders(),
-        renders + 1,
-        "one frame, laid out to the new size"
+        renders,
+        "a room alone takes nothing from the size"
     );
-    view.read(|chat| assert_eq!(chat.layout.viewport, (640., 480.)));
     assert!(cx.find("chat-sidebar-resize").is_none());
 
     cx.simulate_resize(1280., 800.);
@@ -29,7 +25,13 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
     ));
     assert!(cx.find("chat-side-over").is_none());
 
+    let renders = cx.renders();
+    for width in [1200., 1100., 900., 700., 640.] {
+        cx.simulate_resize(width, 800.);
+    }
+    assert_eq!(cx.renders(), renders, "the pane stays beside the room");
     cx.simulate_resize(560., 480.);
+    assert_eq!(cx.renders(), renders + 1, "the pane goes over the room");
     assert!(cx.find("chat-details-resize").is_none());
     let Some(wire::Node::Container(view::wire::ContainerNode { style, .. })) =
         cx.find("chat-side-over")
@@ -330,13 +332,10 @@ fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum(
     cx.simulate_resize(1920., 800.);
     super::frame::thread_beside(&mut cx, 1);
     let width = |cx: &TestAppContext| {
-        let Some(wire::Node::Container(node)) = cx.find("chat-thread-pane") else {
-            panic!("the thread pane must be visible");
-        };
-        cx.styles()[node.style].size.width
+        let hold = cx.hold("chat-thread-resize");
+        hold.expect("the thread divider holds its pane").size
     };
-    let expected = |width| StyleRefinement::default().w(view::px(width)).size.width;
-    assert_eq!(width(&cx), expected(330.));
+    assert_eq!(width(&cx), 330.);
     cx.simulate_drag("chat-thread-resize", -600., 0.);
     if let Some(out) = view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") {
         std::fs::write(
@@ -345,15 +344,15 @@ fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum(
         )
         .unwrap();
     }
-    assert_eq!(width(&cx), expected(930.));
+    assert_eq!(width(&cx), 930.);
     view.read(|chat| assert_eq!(chat.layout.thread, 930.));
     cx.simulate_resize(1044., 800.);
-    assert_eq!(width(&cx), expected(704.));
+    assert_eq!(width(&cx), 704.);
     view.read(|chat| assert_eq!(chat.layout.thread, 930.));
     cx.simulate_resize(1920., 800.);
-    assert_eq!(width(&cx), expected(930.));
+    assert_eq!(width(&cx), 930.);
     cx.simulate_drag("chat-thread-resize", 1000., 0.);
-    assert_eq!(width(&cx), expected(280.));
+    assert_eq!(width(&cx), 280.);
 }
 
 #[test]

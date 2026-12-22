@@ -26,9 +26,13 @@ impl Window {
     /// ([`Event::Viewport`](wire::Event::Viewport)). It is in hand on the
     /// first tick, moves ahead of the draw that shows a resize, and a
     /// replacement has it before its first tree, so a layout decided from
-    /// it is right in the first frame it draws.
+    /// it is right in the first frame it draws. A tree that reads it is
+    /// built again at every size: [`App::measure`](crate::App::measure) the
+    /// answer a layout is decided by instead.
     pub fn viewport_size(&self) -> Size<Pixels> {
-        self.app.viewport.get()
+        self.app
+            .measured
+            .answer(self.app.viewport.get(), |size| size)
     }
     pub fn rem_size(&self) -> Pixels {
         self.app.rem.get()

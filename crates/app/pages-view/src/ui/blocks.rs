@@ -42,8 +42,14 @@ pub(crate) fn column_w(view: &Pages) -> f32 {
     }
 }
 
-pub(crate) fn lane_shown(view: &Pages) -> bool {
-    super::pane_width(view) >= column_w(view) + 2. * LANE_ROOM
+fn page_w(view: &Pages, cx: &App) -> f32 {
+    let column = column_w(view);
+    super::measured(view, cx, move |pane| column.min(pane))
+}
+
+pub(crate) fn lane_fits(view: &Pages, cx: &App) -> bool {
+    let least = column_w(view) + 2. * LANE_ROOM;
+    super::measured(view, cx, move |pane| pane >= least)
 }
 
 pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
@@ -260,7 +266,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line = line.child(lead);
     }
     line = line.child(kept_words(view, row, cx, k));
-    match lane_shown(view) {
+    match view.lane_shown {
         true => line = line.children(lane(view, id, marks, cx, k)),
         false => {
             let drawn = section.and_then(|section| section_marks(view, id, section, k));
@@ -324,7 +330,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
     let working = working_marks(id, marks, k);
-    let under = (!lane_shown(view) & !working.is_empty()).then(|| {
+    let under = (!view.lane_shown & !working.is_empty()).then(|| {
         div()
             .id(ElementId::Name(format!("pages-row-{id}-working").into()))
             .pl(rem(24. * indent as f64))
@@ -396,7 +402,7 @@ fn live_editor(view: &Pages, id: u64, section: Option<&Section>) -> Option<u64> 
     (view.editor_of(id).filter(other)).filter(|by| !at_the_head(by))
 }
 
-fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder) -> RowSeen {
+fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &App) -> RowSeen {
     let id = row.id;
     let section = marks.sections.get(&id).cloned();
     let byline = marks.bylines.get(&id).cloned();
@@ -433,7 +439,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder) -> RowS
             Kind::Image { url } => loaded(view, url),
             _ => None,
         },
-        widths: drawn_widths(view, row, ladder),
+        widths: drawn_widths(view, row, ladder, cx),
         slid: slid_of(view, row.id),
         embed: embed_seen(view, row),
         diagram: diagram_seen(view, row),
@@ -459,11 +465,11 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
             .into_any_element();
     }
     let look = RowLook {
-        lane: lane_shown(view),
+        lane: view.lane_shown,
         wide: view.wide,
         touch: k.ladder.touch,
         rows: (rows.iter())
-            .map(|row| seen(view, row, marks, &k.ladder))
+            .map(|row| seen(view, row, marks, &k.ladder, cx))
             .collect(),
     };
     let ids: Vec<u64> = rows.iter().map(|row| row.id).collect();
@@ -674,7 +680,7 @@ fn band(view: &Pages, key: String, line: Stateful<Div>) -> Stateful<Div> {
         .group(BAND)
         .flex()
         .child(line.flex_1().min_w_0())
-        .when(lane_shown(view), |band| {
+        .when(view.lane_shown, |band| {
             band.mr(px(-lane_room))
                 .child(div().flex_none().w(px(lane_room)))
         })
@@ -837,7 +843,7 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         menu_open: view.menu.as_ref().is_some_and(|menu| menu.row == id),
         picture,
         found: view.found_on(row),
-        widths: drawn_widths(view, row, &k.ladder),
+        widths: drawn_widths(view, row, &k.ladder, cx),
         slid: slid_of(view, id),
         embed: embed_seen(view, row),
         diagram: diagram_seen(view, row),
@@ -872,7 +878,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
         caption: None,
         standing: None,
         unfolded: view.embed_open(row, link),
-        frame_h: px(EMBED_MAX_H),
+        frame_h: |_| px(EMBED_MAX_H),
     };
     let id = format!("pages-embed-{row}");
     div()
@@ -899,7 +905,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             .bg(theme.border)
             .into_any_element(),
         Kind::Table { .. } | Kind::SizedTable { .. } => table(view, row, cx, k),
-        Kind::Image { url } => picture(view, row, url, k),
+        Kind::Image { url } => picture(view, row, url, cx, k),
         Kind::Embed { link, .. } => embedded(view, row.id, link, cx, k),
         kind => {
             let area = field(view, row, cx, k);
@@ -1020,8 +1026,8 @@ fn paper_inset(ladder: &design::Ladder) -> view::Rems {
     }
 }
 
-fn table_room(view: &Pages, ladder: &design::Ladder) -> f32 {
-    let page = rem(f64::from(column_w(view).min(super::pane_width(view)))).0;
+fn table_room(view: &Pages, ladder: &design::Ladder, cx: &App) -> f32 {
+    let page = rem(f64::from(page_w(view, cx))).0;
     let borders = rem(f64::from(TABLE_BORDERS_PX)).0;
     page - 2. * paper_inset(ladder).0 - borders
 }
@@ -1030,7 +1036,7 @@ fn cell_insets() -> f32 {
     2. * space::SM.0
 }
 
-fn drawn_widths(view: &Pages, row: &Row, ladder: &design::Ladder) -> Vec<f32> {
+fn drawn_widths(view: &Pages, row: &Row, ladder: &design::Ladder, cx: &App) -> Vec<f32> {
     if !row.block.kind.is_table() {
         return Vec::new();
     }
@@ -1041,7 +1047,7 @@ fn drawn_widths(view: &Pages, row: &Row, ladder: &design::Ladder) -> Vec<f32> {
     match dragged {
         Some(sizing) => sizing.widths(),
         None => {
-            let room = table_room(view, ladder);
+            let room = table_room(view, ladder, cx);
             columns::widths(count, row.block.kind.kept_widths(), room, cell_insets())
         }
     }
@@ -1104,13 +1110,13 @@ fn column_edge(begun: Sizing, right: f32, inner: bool, cx: Cx, k: &Kit) -> AnyEl
 }
 
 fn table(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
-    let widths = drawn_widths(view, row, &k.ladder);
+    let widths = drawn_widths(view, row, &k.ladder, cx);
     let edges = column_edges(row.id, &widths, cx, k);
     table_line(view, row, 0, (&widths, edges), cx, k)
 }
 
-fn slide_room(view: &Pages, widths: &[f32], ladder: &design::Ladder) -> f32 {
-    (widths.iter().sum::<f32>() - table_room(view, ladder)).max(0.)
+fn slide_room(view: &Pages, widths: &[f32], ladder: &design::Ladder, cx: &App) -> f32 {
+    (widths.iter().sum::<f32>() - table_room(view, ladder, cx)).max(0.)
 }
 
 fn slid_of(view: &Pages, table: u64) -> f32 {
@@ -1128,7 +1134,7 @@ fn table_line(
     let id = row.id;
     let theme = k.theme;
     let last = line + 1 >= row.cells.len();
-    let most = slide_room(view, widths, &k.ladder);
+    let most = slide_room(view, widths, &k.ladder, cx);
     let slid = slid_of(view, id).min(most);
     let line_h = k.ladder.body.line.unwrap_or(k.ladder.body.size).0;
     let slide = cx.listener(
@@ -1240,7 +1246,7 @@ fn kept_table_line(
         cells: (row.cells.get(line).into_iter().flatten())
             .map(view::TextField::detached)
             .collect(),
-        widths: drawn_widths(view, row, &k.ladder),
+        widths: drawn_widths(view, row, &k.ladder, cx),
         found: (view.found_on(row).into_iter())
             .filter(|(place, _, _)| matches!(place, Place::Cell(_, at, _) if *at == line))
             .collect(),
@@ -1248,7 +1254,7 @@ fn kept_table_line(
         last: line + 1 >= row.cells.len(),
         selected: view.selected.contains(&id),
         count,
-        lane: lane_shown(view),
+        lane: view.lane_shown,
         offers: offers_comment(view, id, k),
         revealed: reveal_on(view, row, line),
     };
@@ -1275,7 +1281,7 @@ fn table_line_row(
     let id = row.id;
     let theme = k.theme;
     let indent = row.block.kind.indent() as usize;
-    let widths = drawn_widths(view, row, &k.ladder);
+    let widths = drawn_widths(view, row, &k.ladder, cx);
     let pressed = cx.listener(
         move |view: &mut Pages, event: &MouseDownEvent, window, cx| {
             view.pressed(Some(id), event.modifiers.shift, window, cx)
@@ -1293,7 +1299,7 @@ fn table_line_row(
     );
     let dividers = column_lines(&widths, k);
     let drawn = table_line(view, row, line, (&widths, dividers), cx, k);
-    let room = (!lane_shown(view))
+    let room = (!view.lane_shown)
         .then(|| comment_room(view, id, count, k))
         .flatten();
     let reveal = reveal_on(view, row, line).map(reveal_mark);
@@ -1340,7 +1346,7 @@ fn comment_room(view: &Pages, id: u64, count: usize, k: &Kit) -> Option<Div> {
     }
 }
 
-fn picture(view: &Pages, row: &Row, url: &str, k: &Kit) -> AnyElement {
+fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let alt = row.block.inline.text.clone();
     let words = match alt.is_empty() {
@@ -1360,8 +1366,10 @@ fn picture(view: &Pages, row: &Row, url: &str, k: &Kit) -> AnyElement {
     let Some(picture) = loaded(view, url) else {
         return quiet(words);
     };
-    let room = column_w(view).min(super::pane_width(view));
-    let (width, height) = view::picture::fit(picture.size, (room, f32::INFINITY));
+    let (column, size) = (column_w(view), picture.size);
+    let (width, height) = super::measured(view, cx, move |pane| {
+        view::picture::fit(size, (column.min(pane), f32::INFINITY))
+    });
     let fallback = words.clone();
     blob_img(picture.blobs)
         .id(ElementId::Name(format!("pages-image-{}", row.id).into()))
@@ -1975,8 +1983,8 @@ mod row_tests {
                 cx.notify();
             });
             cx.run_until_parked();
-            let room = cx.update(&pages, |view, _, _| {
-                crate::ui::blocks::table_room(view, &design::POINTER)
+            let room = cx.update(&pages, |view, _, cx| {
+                crate::ui::blocks::table_room(view, &design::POINTER, cx)
             }) * f32::from(cx.rem_size());
             let widths = |line: usize| -> Vec<f32> {
                 (0..3)
@@ -2024,8 +2032,8 @@ mod row_tests {
         });
         cx.run_until_parked();
         let rem = f32::from(cx.rem_size());
-        let room = cx.update(&pages, |view, _, _| {
-            crate::ui::blocks::table_room(view, &design::POINTER)
+        let room = cx.update(&pages, |view, _, cx| {
+            crate::ui::blocks::table_room(view, &design::POINTER, cx)
         }) * rem;
         let width = |cx: &TestAppContext, line: usize, column: usize| {
             let style = cx.style(&format!("pages-cell-6-{line}-{column}-box"));
@@ -2834,6 +2842,20 @@ mod row_tests {
             }
             _ => None,
         }
+    }
+
+    #[test]
+    fn a_page_beside_its_discussion_is_built_again_only_as_its_lane_comes_or_goes() {
+        let mut cx = discussed(1600., |view| view.side = crate::Side::Discussion);
+        let renders = cx.renders();
+        for width in 1300..1600 {
+            cx.simulate_resize(width as f32, 1000.);
+        }
+        assert_eq!(cx.renders(), renders);
+        let hold = cx.hold("pages-side-resize").expect("the line's hold");
+        assert_eq!(hold.max, 1599. - 340., "the page keeps its least");
+        cx.simulate_resize(1200., 1000.);
+        assert_eq!(cx.renders(), renders + 1, "no room for the lane");
     }
 
     fn embed_and_table(width: f32, touch: bool) -> TestAppContext {

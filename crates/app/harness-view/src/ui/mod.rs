@@ -26,18 +26,41 @@ use crate::{Agents, Picture, Screen, State};
 
 const LIST: f32 = 400.;
 
-pub(crate) fn docked(view: &Agents) -> bool {
-    let beside_the_list = matches!(view.active_screen(), Screen::Stats | Screen::Agent(_));
-    let keeps = LIST + f32::from(space::BLOCK.to_pixels(px(view.rem))) * 3.;
-    beside_the_list && design::docks(view.width, keeps, LIST)
+#[derive(Clone, Copy)]
+struct Panes {
+    beside_the_list: bool,
+    inset: Pixels,
 }
 
-pub(crate) fn side_width(view: &Agents) -> f32 {
-    let block = f32::from(space::BLOCK.to_pixels(px(view.rem)));
-    match docked(view) {
-        true => view.width - LIST - block * 3.,
-        false => view.width - block * 2.,
+impl Panes {
+    fn of(view: &Agents) -> Self {
+        Self {
+            beside_the_list: matches!(view.active_screen(), Screen::Stats | Screen::Agent(_)),
+            inset: space::BLOCK.to_pixels(px(view.rem)),
+        }
     }
+
+    fn docked(self, pane: Size<Pixels>) -> bool {
+        let keeps = LIST + f32::from(self.inset) * 3.;
+        self.beside_the_list && design::docks(pane.width.into(), keeps, LIST)
+    }
+
+    fn side(self, pane: Size<Pixels>) -> Pixels {
+        match self.docked(pane) {
+            true => pane.width - px(LIST) - self.inset * 3.,
+            false => pane.width - self.inset * 2.,
+        }
+    }
+}
+
+pub(crate) fn docked(view: &Agents, cx: &App) -> bool {
+    let panes = Panes::of(view);
+    cx.measure(move |pane| panes.docked(pane))
+}
+
+pub(crate) fn side_fits(view: &Agents, width: Pixels, cx: &App) -> bool {
+    let panes = Panes::of(view);
+    cx.measure(move |pane| panes.side(pane) >= width)
 }
 
 fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> AnyElement {
@@ -74,7 +97,7 @@ fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> Any
 pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
-    let docked = docked(view);
+    let docked = docked(view, cx);
     let active = view.active_screen();
     let panes = docked || active == Screen::Stats;
     let screen = match active {

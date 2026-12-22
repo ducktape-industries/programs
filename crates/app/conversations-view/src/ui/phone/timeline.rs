@@ -166,7 +166,7 @@ fn rows(
     let (theme, ladder) = (*theme, *ladder);
     let lead = usize::from(intro.is_some());
     let shared = crate::ui::message::Shared::of(chat);
-    gpui_list(
+    let list = gpui_list(
         shape.id(),
         state,
         cx.processor(move |chat, index: usize, _window, cx| {
@@ -270,11 +270,11 @@ fn rows(
         Pane::Thread(_) => list.pb(design::space::LG),
     })
     .with_sizing_behavior(sizing)
-    .when_some(cap, |list, cap| list.max_h(cap))
     .when(fits, |list| list.flex_initial())
     .when(!fits, |list| list.flex_1())
     .min_h(px(0.))
-    .w_full()
+    .w_full();
+    crate::threads_open::capped(list, cap)
 }
 
 fn marks(

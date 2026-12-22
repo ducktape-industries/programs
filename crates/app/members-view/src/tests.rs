@@ -857,9 +857,11 @@ fn the_docked_list_drags_within_its_bounds_and_leaves_the_detail_its_narrowest()
     cx.simulate_drag("members-list-resize", -900., 0.);
     assert!(list_is(&cx, 320.));
     cx.simulate_drag("members-list-resize", 200., 0.);
+    let renders = cx.renders();
     cx.simulate_resize(800., 640.);
-    assert!(cx.find("members-list-resize").is_some());
-    assert!(list_is(&cx, 360.));
+    let held = cx.hold("members-list-resize").expect("the list it holds");
+    assert_eq!((held.size, held.min, held.max), (360., 320., 360.));
+    assert_eq!(cx.renders(), renders, "the detail still stands beside it");
 }
 
 fn style(cx: &TestAppContext, key: &str) -> StyleRefinement {

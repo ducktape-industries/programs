@@ -12,7 +12,7 @@ use view::methods::{Call, NamedQuery, Pressed};
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, FontWeight, Point, Stateful};
 
-use crate::{Conversation, Pane, links, words};
+use crate::{Conversation, links, words};
 
 #[derive(Default)]
 pub(crate) struct Peek {
@@ -70,7 +70,7 @@ impl Conversation {
             return cx.notify();
         };
         let host = cx.host();
-        let lines = (self.screenful() / 3).max(1) as u64;
+        let lines = (crate::room::screenful(cx) / 3).max(1) as u64;
         let message = self.peeked_message(&link);
         let message_host = cx.host();
         let asked = link.clone();
@@ -146,10 +146,10 @@ impl Conversation {
             self.copy_text(peeking.link, "link", cx);
         }
     }
+}
 
-    pub(crate) fn embed_cap(&self) -> f32 {
-        self.room_height() / 3.
-    }
+pub(crate) fn embed_cap(size: Size<Pixels>) -> Pixels {
+    size.height / 3.
 }
 
 fn web_host(link: &str) -> &str {
@@ -205,7 +205,7 @@ pub(crate) fn over(
     let popover = chat.peek.open.as_ref().map(|peeking| {
         let ((x, y), placed) = match peeking.at {
             Some(at) => (at, AnchoredPositionMode::Window),
-            None => (chat.key_spot(Pane::Timeline), AnchoredPositionMode::Local),
+            None => (crate::state::key_spot(cx), AnchoredPositionMode::Local),
         };
         let card = card(chat, peeking, false, cx, theme, ladder)
             .w(design::widths::DETAIL)
@@ -219,7 +219,7 @@ pub(crate) fn over(
             .position_mode(placed)
             .snap_to_window_with_margin(Edges::all(design::space::SM))
             .anchor(Anchor::TopLeft)
-            .child(card)
+            .child(within(card))
     });
     modal_overlay("chat-peek-overlay", words::LINK_PREVIEW, screen, popover)
         .fit_base(chat.fits_frame())
@@ -237,7 +237,7 @@ pub(crate) fn sheet(
     let card = card(chat, peeking, true, cx, theme, ladder);
     let sheet = design::sheet("chat-peek-sheet", words::LINK_PREVIEW, ladder, theme)
         .on_dismiss(close(cx))
-        .child(div().pb(design::space::XL).child(card));
+        .child(div().pb(design::space::XL).child(within(card)));
     Some(sheet.into_any_element())
 }
 
@@ -303,10 +303,13 @@ fn card(
         .id("chat-peek")
         .flex()
         .flex_col()
-        .max_h(px(chat.embed_cap()))
         .child(head)
         .children(body)
         .child(verbs(touch, cx, theme, ladder))
+}
+
+fn within(card: Stateful<Div>) -> impl IntoElement {
+    fitted(card, |size, style| style.max_h(embed_cap(size)))
 }
 
 fn shown_body(
@@ -331,10 +334,10 @@ fn shown_body(
             Some(framed(code, theme))
         }
         PreviewBody::Page if !chat.host_draws_embeds => None,
-        PreviewBody::Page => Some(
-            div()
+        PreviewBody::Page => {
+            let page = div()
+                .id("chat-peek-page-frame")
                 .w_full()
-                .h(px(chat.embed_cap()))
                 .flex()
                 .flex_col()
                 .overflow_hidden()
@@ -345,9 +348,9 @@ fn shown_body(
                         .flex_1()
                         .min_h_0()
                         .w_full(),
-                )
-                .into_any_element(),
-        ),
+                );
+            Some(fitted(page, |size, style| style.h(embed_cap(size))).into_any_element())
+        }
     }
 }
 

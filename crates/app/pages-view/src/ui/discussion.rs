@@ -89,10 +89,10 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
     let resize = design::edge(
         id("-resize"),
         words::RESIZE_COMMENTS,
-        None,
+        |_: &Pages, _| None,
         &theme,
         cx,
-        |view: &mut Pages, dy| view.drag_comments(dy),
+        |view: &mut Pages, dy, _| view.drag_comments(dy),
     );
     Some(
         div()

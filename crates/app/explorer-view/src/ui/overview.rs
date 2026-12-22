@@ -4,13 +4,12 @@ use super::*;
 const PANEL_MIN_W: Pixels = px(320.);
 const TXS_MIN_W: Pixels = px(624.);
 
-fn side_by_side(view: &Explorer) -> bool {
-    let gutter = f32::from(design::size::SCROLLBAR);
-    view.width - gutter >= f32::from(PANEL_MIN_W + TXS_MIN_W)
+fn side_by_side(width: Pixels) -> bool {
+    width - design::size::SCROLLBAR >= PANEL_MIN_W + TXS_MIN_W
 }
 
 pub(super) fn overview(view: &Explorer, cx: Cx, theme: &Theme) -> AnyElement {
-    let side = side_by_side(view);
+    let side = cx.measure(|size| side_by_side(size.width));
     let latest = div()
         .id("explorer-latest")
         .flex()

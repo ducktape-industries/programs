@@ -47,6 +47,7 @@ pub(crate) struct AppState {
     pub memos: RefCell<crate::memo::Cache>,
     // Whether a kept memo is lowered again and held to what it kept.
     pub memo_checks: Cell<bool>,
+    pub measured: crate::measured::Measured,
     /// The ids each press [`design::dense`](crate::design::dense) marked is
     /// filed under, in the tree last lowered: the presses
     /// [`assert_fits`](crate::testing::assert_fits) lets stay under a
@@ -103,6 +104,7 @@ impl App {
                 uniform_lists: Default::default(),
                 memos: RefCell::default(),
                 memo_checks: Cell::new(cfg!(debug_assertions)),
+                measured: Default::default(),
                 dense: RefCell::default(),
                 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
                 root: Cell::new(None),
@@ -124,6 +126,12 @@ impl App {
     // What the view keeps on this device (`store`): `cx.store().get(key)`.
     pub fn store(&self) -> crate::store::Store {
         crate::store::Store(self.host())
+    }
+    pub fn measure<T: PartialEq + Clone + 'static>(
+        &self,
+        of: impl Fn(gpui::Size<gpui::Pixels>) -> T + 'static,
+    ) -> T {
+        self.inner.measured.answer(self.inner.viewport.get(), of)
     }
     pub fn spawn<R: 'static>(&self, f: impl AsyncFnOnce(&mut AsyncApp) -> R + 'static) -> Task<R> {
         let mut cx = AsyncApp {

@@ -580,6 +580,11 @@ fn width_is(cx: &TestAppContext, id: &str, width: f32) -> bool {
     cx.style(id).size.width == view::StyleRefinement::default().w(px(width)).size.width
 }
 
+fn list_held(cx: &TestAppContext) -> (f32, f32, f32) {
+    let held = cx.hold("files-list-resize").expect("the list it holds");
+    (held.size, held.min, held.max)
+}
+
 #[test]
 fn the_list_divider_resizes_and_keeps_the_detail_usable() {
     let net = seeded();
@@ -587,12 +592,23 @@ fn the_list_divider_resizes_and_keeps_the_detail_usable() {
     cx.simulate_click("files/place/home");
     cx.run_until_parked();
     assert!(cx.find("files-side-resize").is_none());
-    assert!(width_is(&cx, "files-list", 719.5));
+    assert_eq!(list_held(&cx), (720., 460., 919.));
     cx.simulate_drag("files-list-resize", 30., 0.);
-    assert!(width_is(&cx, "files-list", 749.5));
+    assert!(width_is(&cx, "files-list", 750.));
     cx.simulate_drag("files-list-resize", 1000., 0.);
     assert!(width_is(&cx, "files-list", 919.));
-    cx.simulate_resize(700., 900.);
+    let renders = cx.renders();
+    for width in 981..1440 {
+        cx.simulate_resize(width as f32, 900.);
+    }
+    cx.simulate_resize(981., 900.);
+    assert_eq!(list_held(&cx), (460., 460., 460.));
+    assert_eq!(
+        cx.renders(),
+        renders,
+        "the panes stand side by side at each"
+    );
+    cx.simulate_resize(980., 900.);
     assert!(cx.find("files-list-resize").is_none());
 }
 

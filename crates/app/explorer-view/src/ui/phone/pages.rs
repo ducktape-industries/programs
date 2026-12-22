@@ -171,7 +171,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
         ),
         None => (TxList::Window, "Transactions".to_owned()),
     };
-    let matching = view.shown_count(&of);
+    let matching = view.shown_count(&of, cx);
     let reading = matches!(&of, TxList::To(_)) && !view.shown_ended(&of);
     let count = match &of {
         TxList::To(_) => {

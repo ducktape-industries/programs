@@ -22,6 +22,14 @@ enum Reread {
     Span,
 }
 
+// The rows of the shortest height one pane shows: the body the host lays the view out in, which
+// no pane outgrows. Every read of rows is one; a list short of its pane reads the page before
+// (`listing::edged`).
+pub(crate) fn screenful(cx: &App) -> usize {
+    let row = design::height::ROW as f32;
+    cx.measure(move |size| (f32::from(size.height) / row).ceil() as usize + 1)
+}
+
 impl Conversation {
     pub(crate) fn message_focused(&self, pane: Pane, seq: u64) -> bool {
         self.room.as_ref().and_then(|room| room.focused) == Some((pane, seq))
@@ -33,10 +41,6 @@ impl Conversation {
             Some(title) => format!("Message {title}"),
             None => "Add a comment".to_owned(),
         }
-    }
-
-    pub(crate) fn room_height(&self) -> f32 {
-        self.layout.viewport.1
     }
 
     pub(crate) fn alone(&self) -> Option<u64> {
@@ -233,7 +237,7 @@ impl Conversation {
 
     pub(crate) fn jump_to_newest(&mut self, cx: &mut Context<Self>) {
         let viewer = self.viewer();
-        let screenful = self.screenful() as u64;
+        let screenful = screenful(cx) as u64;
         let Some(room) = self.room.as_ref() else {
             return;
         };
@@ -412,7 +416,7 @@ impl Conversation {
         let routed = matches!(landing, Landing::Routed(_));
         let link = routed || matches!(landing, Landing::Link(_));
         let viewer = self.viewer();
-        let first = self.screenful();
+        let first = screenful(cx);
         let same = self.room.as_ref().is_some_and(|room| room.id == id);
         let drawn = self.timeline_drawn.borrow().list.is_some();
         let read = (self.room.as_ref()).is_some_and(|room| room.messages.ready().is_some());
@@ -870,7 +874,7 @@ impl Conversation {
 
     pub(crate) fn reread_rows(&mut self, cx: &mut Context<Self>) {
         let viewer = self.viewer();
-        let screenful = self.screenful();
+        let screenful = screenful(cx);
         let Some(room) = &mut self.room else { return };
         let id = room.id.clone();
         if room.messages.is_idle() {
@@ -965,20 +969,12 @@ impl Conversation {
         }));
     }
 
-    // The rows of the shortest height one pane shows: the body the host lays the view out in,
-    // which no pane outgrows. Every read of rows is one; a list short of its pane reads the page
-    // before (`listing::edged`).
-    pub(crate) fn screenful(&self) -> usize {
-        let row = design::height::ROW as f32;
-        (self.room_height() / row).ceil() as usize + 1
-    }
-
     // What a block wrote of the open room, read again and nothing more: each
     // row it holds, in the room or its thread, that `written` names (a span
     // at a time), and the newest page when a root came past its newest row.
     // A read still out when the room is left is the kept room's to make.
     fn catch_up(&mut self, mut written: Written, cx: &mut Context<Self>) {
-        let first = self.screenful();
+        let first = screenful(cx);
         let viewer = self.viewer();
         let Some(room) = &mut self.room else { return };
         let wrote_here = written != Written::default();
@@ -1111,7 +1107,7 @@ impl Conversation {
 
     fn page_roots(&mut self, cx: &mut Context<Self>) {
         let viewer = self.viewer();
-        let page = self.screenful();
+        let page = screenful(cx);
         let Some(room) = &mut self.room else { return };
         let Some(oldest) = room
             .messages
@@ -1164,7 +1160,7 @@ impl Conversation {
 
     fn page_landed(&mut self, side: Side, cx: &mut Context<Self>) {
         let viewer = self.viewer();
-        let screenful = self.screenful();
+        let screenful = screenful(cx);
         let Some(room) = &mut self.room else { return };
         let Some(at) = edge(room, side) else { return };
         let busy = match side {
@@ -1242,7 +1238,7 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let at_foot = event.visible_range.end >= event.count;
-        let page = self.screenful();
+        let page = screenful(cx);
         let moved = self.drawn(pane).borrow().shown != event.visible_range;
         let was = std::mem::replace(
             &mut self.drawn(pane).borrow_mut().shown,

@@ -1349,3 +1349,15 @@ fn a_bar_whose_people_were_never_in_view_still_drops_its_words() {
     cx.run_until_parked();
     assert!(!cx.has_text("Leave"), "{:?}", cx.texts());
 }
+
+#[test]
+fn your_picture_in_the_check_follows_a_dragged_window_with_nothing_built() {
+    let (mut cx, ..) = opened();
+    let renders = cx.renders();
+    let size = |cx: &TestAppContext| cx.style("huddle-preview").size.clone();
+    let before = size(&cx);
+    cx.simulate_resize(900., 700.);
+    let after = size(&cx);
+    assert_ne!((before.width, before.height), (after.width, after.height));
+    assert_eq!(cx.renders(), renders);
+}

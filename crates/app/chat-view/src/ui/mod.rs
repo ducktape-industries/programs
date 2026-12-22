@@ -18,6 +18,7 @@ pub(crate) mod widget;
 
 pub(crate) use view::design::{badge, button, empty_state};
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::Chat;
 use crate::words;
@@ -28,11 +29,6 @@ use view::design::Ladder;
 pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
-    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        if chat.layout.placed(bounds.into()) {
-            cx.notify();
-        }
-    });
     let fits = chat.fits_content();
     let screen = div()
         .id("chat-root")
@@ -59,12 +55,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
             )
             .into_any_element()
         })
-        .child(
-            sensor("chat-pane", div().size_full())
-                .absolute()
-                .inset_0()
-                .on_bounds(placed),
-        )
         .children(crate::policies::sheet(chat, cx, ladder, &theme))
         .into_any_element();
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
@@ -157,69 +147,83 @@ fn connected(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let panes = div().id("chat-panes").relative().flex().size_full().child(
-        match (chat.inbox_open, &chat.inbox, &chat.room) {
-            (true, Some(inbox), _) => div()
+    let details = chat.details.is_some() && chat.room.is_some();
+    let thread = chat.thread_beside().is_some();
+    let side = match (details, thread, chat.widget_side_shown()) {
+        (true, _, _) | (false, false, true) => Some(chat.layout.details_pane()),
+        (false, true, _) => Some(chat.layout.thread_pane()),
+        (false, false, false) => None,
+    };
+    let docked = side.filter(|&side| cx.measure(move |size| side.docks(size.width)));
+    let main = |main: Stateful<Div>| match docked {
+        Some(side) => side.rest(main),
+        None => main,
+    };
+    let main = match (chat.inbox_open, &chat.inbox, &chat.room) {
+        (true, Some(inbox), _) => main(
+            div()
                 .id("chat-inbox")
                 .flex_1()
                 .min_w(px(0.))
                 .h_full()
-                .child(inbox.clone())
-                .into_any_element(),
-            (_, _, Some(open)) => room::render(chat, open, cx, theme, ladder).into_any_element(),
-            _ => sidebar::render(chat, cx, theme, ladder).into_any_element(),
-        },
-    );
+                .child(inbox.clone()),
+        ),
+        (_, _, Some(open)) => main(room::render(chat, open, cx, theme, ladder)),
+        _ => main(sidebar::render(chat, cx, theme, ladder)),
+    };
+    let panes = div()
+        .id("chat-panes")
+        .relative()
+        .flex()
+        .size_full()
+        .child(main);
     let room_drawn = chat.room.is_some() && !(chat.inbox_open && chat.inbox.is_some());
     let room_kept = match room_drawn {
         true => None,
         false => chat.room_out_of_sight("chat-room", cx),
     };
-    let panes = panes.children(room_kept);
-    let details = chat.details.is_some() && chat.room.is_some();
-    let thread = chat.thread_beside().is_some();
-    let layout = chat.layout.clamped();
     let thread_drawn = thread && !details;
     let thread_kept = match thread_drawn {
         true => None,
-        false => side::thread_kept(chat, layout.docks(layout.thread), cx),
+        false => side::thread_kept(chat, cx),
     };
-    let panes = panes.children(thread_kept);
-    let widget = chat.widget_side_shown();
-    let (pane, width) = match (details, thread, widget) {
-        (true, _, _) => (side::details(chat, cx, theme, ladder), layout.details),
-        (false, true, _) => (side::thread(chat, cx, theme, ladder), layout.thread),
-        (false, false, true) => (widget::side(chat, cx, theme, ladder), layout.details),
-        (false, false, false) => return panes,
-    };
-    if !layout.docks(width) {
-        return panes.child(design::over("chat-side-over", pane, theme));
+    let panes = panes.children(room_kept).children(thread_kept);
+    if side.is_none() {
+        return panes;
     }
+    let pane = match (details, thread) {
+        (true, _) => side::details(chat, cx, theme, ladder),
+        (false, true) => side::thread(chat, cx, theme, ladder),
+        (false, false) => widget::side(chat, cx, theme, ladder),
+    };
+    let Some(side) = docked else {
+        return panes.child(design::over("chat-side-over", pane, theme));
+    };
     let divider = match (details, thread) {
         (false, false) => design::divider(
             "chat-widget-resize",
             "Resize the widget",
-            chat.layout.held_details(),
+            |chat: &Chat, size| chat.layout.details_pane().held(size),
             theme,
             cx,
-            |chat, dx| chat.layout.drag_details(dx),
+            |chat: &mut Chat, width| chat.layout.details = width,
         ),
         (true, _) => design::divider(
             "chat-details-resize",
             "Resize channel details",
-            chat.layout.held_details(),
+            |chat: &Chat, size| chat.layout.details_pane().held(size),
             theme,
             cx,
-            |chat, dx| chat.layout.drag_details(dx),
+            |chat: &mut Chat, width| chat.layout.details = width,
         ),
         (false, true) => design::divider(
             "chat-thread-resize",
             "Resize the thread",
-            chat.layout.held_thread(),
+            |chat: &Chat, size| chat.layout.thread_pane().held(size),
             theme,
             cx,
-            |chat, dx| chat.layout.drag_thread(dx),
+            |chat: &mut Chat, width| chat.layout.thread = width,
         ),
     };
-    panes.child(divider).child(pane)
+    panes.child(divider).child(side.pane(pane))
 }

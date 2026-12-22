@@ -92,9 +92,6 @@ pub struct Members {
     /// the roster's re-read while the rows on screen stay
     #[serde(skip)]
     rereading_rows: Option<Task<()>>,
-    /// the pane's width, read from the window each render
-    #[serde(skip)]
-    width: f32,
     /// the device's pointer is a finger, read from the window each render:
     /// a phone's activity rows are titled by what each transaction did
     #[serde(skip)]
@@ -128,7 +125,6 @@ impl Default for Members {
             seen: Default::default(),
             rereading: None,
             rereading_rows: None,
-            width: 0.,
             touch: false,
             list: None,
             pictures: None,
@@ -496,9 +492,6 @@ impl View for Members {
 
 impl Render for Members {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // the pane's width, as the host lays the frame out: the detail
-        // docks or floats by it in the frame that shows it
-        self.width = window.viewport_size().width.into();
         // the pointer is in hand from the first tick, after `attach` read a
         // restored member's activity: a finger reads it again, titled
         // SDK gap: attach's window carries no pointer yet; the SDK builds it later

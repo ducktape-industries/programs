@@ -27,19 +27,16 @@ pub(crate) fn render(
     ladder: &Ladder,
 ) -> AnyElement {
     let mut columns = div().id(id("forge-code")).flex().flex_1().min_h(px(0.));
-    if !forge.layout.narrow() || forge.nav().blob.is_none() {
+    if !forge.layout.narrow || forge.nav().blob.is_none() {
         columns = columns
             .child(tree(forge, cx, theme, ladder))
             .child(design::divider(
                 id("forge-files-resize"),
                 "Resize the file tree",
-                forge.layout.files_held(),
+                |forge: &Forge, _| forge.layout.files_held(),
                 theme,
                 cx,
-                |forge: &mut Forge, dx| {
-                    forge.layout.files += dx;
-                    forge.layout.clamp();
-                },
+                |forge: &mut Forge, width| forge.layout.files = width,
             ));
     }
     columns

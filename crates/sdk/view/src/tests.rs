@@ -673,6 +673,7 @@ fn chained_spawns_finish_in_one_tick() {
 
 mod avatars;
 mod lifecycle;
+mod measured;
 mod memo;
 mod phone;
 mod pictures;
@@ -922,8 +923,9 @@ impl View for Rooted {
 }
 
 impl Render for Rooted {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let class = crate::design::width_class(window.viewport_size().width, window.rem_size());
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rem = window.rem_size();
+        let class = cx.measure(move |size| crate::design::width_class(size.width, rem));
         div()
             .child(format!("{class:?} at {}", f32::from(window.rem_size())))
             .child(

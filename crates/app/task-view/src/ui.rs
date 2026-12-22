@@ -5,13 +5,12 @@ use view::design::{Ladder, Nav, Page, Tone};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
 
+use crate::panes::Panes;
 use crate::read::status_word;
 use crate::river::{Axis, Period, axis};
 use crate::sections::ORDER;
 use crate::words::task_title;
-use crate::{Held, Row, Tasks, Word, detail, list_width};
-
-pub(crate) const LIST_SHARE: f32 = 0.35;
+use crate::{Held, Row, Tasks, Word, detail};
 
 pub(crate) fn tone(word: Word) -> Tone {
     match word {
@@ -111,21 +110,9 @@ fn reads_otherwise(view: &Tasks, across: f32, drawn: u64, later: u64) -> bool {
 }
 
 impl Tasks {
-    fn beside(&self) -> bool {
-        let side = design::width::SIDE as f32;
-        design::docks(self.width, design::width::DETAIL as f32, side)
-    }
-
-    fn list_drawn(&self) -> Option<f32> {
-        match (self.beside(), self.opened) {
-            (_, None) => Some(self.width),
-            (true, Some(_)) => Some(list_width(self.list_w, self.width)),
-            (false, Some(_)) => None,
-        }
-    }
-
     pub(crate) fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        let Some(across) = self.list_drawn() else {
+        let panes = Panes::of(self);
+        let Some(across) = cx.measure(move |size| panes.list_across(size.width)) else {
             self.now = Some(time);
             return;
         };
@@ -166,7 +153,6 @@ fn river_track(row: &Row, axis: &Axis, theme: &Theme) -> Div {
 fn axis_head(
     view: &Tasks,
     axis: &Axis,
-    list_drawn: f32,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
@@ -193,7 +179,8 @@ fn axis_head(
             let _ = entity.update(cx, |view, cx| view.pick_period(period, cx));
         },
     );
-    let across = axis.ticks(list_drawn, design::width::LABEL as f32);
+    let (panes, timed) = (Panes::of(view), *axis);
+    let across = cx.measure(move |size| panes.ticks(timed, size.width));
     let row = (div().id("ticks").flex().justify_between()).gap(design::space::SM);
     let ticks = row
         .w_full()
@@ -330,7 +317,6 @@ fn more_id(word: Word) -> &'static str {
 
 fn list(
     view: &mut Tasks,
-    list_drawn: f32,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
@@ -345,7 +331,7 @@ fn list(
         .p(design::space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
-        .child(axis_head(view, &axis, list_drawn, ladder, theme, cx));
+        .child(axis_head(view, &axis, ladder, theme, cx));
     let mut grid = (div().id("tasks-list").flex().flex_col().flex_1())
         .min_h(px(0.))
         .overflow_y_scroll()
@@ -379,13 +365,7 @@ fn list(
     grid
 }
 
-fn listing(
-    view: &mut Tasks,
-    list_drawn: f32,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Page {
+fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Page {
     let page = design::page("tasks-page", "Tasks", Nav::Child, ladder, theme);
     let total =
         (view.counts.ready()).map(|counts| counts.iter().map(|(_, count)| count).sum::<u64>());
@@ -408,7 +388,7 @@ fn listing(
             ladder,
             theme,
         )),
-        (None, _) => page.child(list(view, list_drawn, ladder, theme, cx)),
+        (None, _) => page.child(list(view, ladder, theme, cx)),
     }
 }
 
@@ -416,45 +396,36 @@ impl Render for Tasks {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
-        let viewport = window.viewport_size();
-        let width = f32::from(viewport.width);
-        self.width = width;
-        self.frame_h = f32::from(viewport.height) / 3.;
         self.settle(cx);
-        let beside = self.beside();
-        let list_w = list_width(self.list_w, width);
+        let panes = Panes::of(self);
+        let beside = cx.measure(move |size| panes.beside(size.width));
         let list_beside = beside && self.opened.is_some();
-        self.pane_w = match list_beside {
-            true => width - list_w,
-            false => width,
-        };
-        let list_pane = self.list_drawn().map(|list_drawn| {
+        let list_drawn = beside || self.opened.is_none();
+        let list_pane = list_drawn.then(|| {
             let pane = div().h_full().flex().flex_col();
             let pane = match list_beside {
-                true => pane.w(px(list_w)).flex_none(),
+                true => panes.list.pane(pane),
                 false => pane.flex_1().min_w(px(0.)),
             };
-            pane.child(listing(self, list_drawn, ladder, &theme, cx))
+            pane.child(listing(self, ladder, &theme, cx))
         });
         let list_edge = list_beside.then(|| {
             design::divider(
                 "tasks-list-resize",
                 "Resize the task list",
-                crate::list_held(self.list_w, width),
+                |view: &Tasks, size| Panes::of(view).list.held(size),
                 &theme,
                 cx,
-                |view: &mut Tasks, dx| view.drag_list(dx),
+                |view: &mut Tasks, width| view.list_w = width,
             )
         });
         let task_pane = self.opened.map(|id| {
             let page = detail::task_page(self, id, beside, ladder, &theme, cx);
-            div()
-                .h_full()
-                .flex_1()
-                .min_w(px(0.))
-                .flex()
-                .flex_col()
-                .child(page)
+            let pane = div().h_full().flex().flex_col().child(page);
+            match list_beside {
+                true => panes.list.rest(pane),
+                false => pane.flex_1().min_w(px(0.)),
+            }
         });
         let pushed = !beside && self.opened.is_some() && self.visits.pops(1);
         div()

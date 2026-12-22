@@ -39,12 +39,13 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
     cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
     cx.run_until_parked();
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
-    let tallest = view.read(|chat| {
+    let cap = view.read(|chat| {
         let room = (chat.room.as_ref()).map_or(String::new(), |room| room.id.clone());
-        chat.threads_open.tallest(&room, 2, chat.room_height())
+        chat.threads_open.tallest(&room, 2)
     });
+    let tallest = cap.of(px(600.));
     let fit = view.read(|chat| chat.list_fit(Pane::Thread(2)));
-    assert_eq!(fit, crate::threads_open::ListFit::Capped(px(tallest)));
+    assert_eq!(fit, crate::threads_open::ListFit::Capped(cap));
     let replies = list_in(cx.node("chat-thread-below-2")).expect("its replies list");
     assert!(
         matches!(
@@ -59,7 +60,7 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
     let style = &cx.styles()[replies.style().expect("the list's style")];
     assert_eq!(
         style.max_size.height,
-        Some(px(tallest).into()),
+        Some(tallest.into()),
         "and stops at the cap, where it scrolls"
     );
 }
@@ -199,12 +200,9 @@ pub(super) fn stage_pictures(cx: &mut TestAppContext, chat_view: &Entity<Convers
     assert!(cx.has_text("shot-11.png"), "{:?}", cx.texts());
 }
 
-pub(super) fn text_and_files_scroll_in_the_composers_share(
-    cx: &TestAppContext,
-    chat_view: &Entity<Conversation>,
-    key: &str,
-) {
-    let share = chat_view.read(|chat| chat.composer_tallest());
+pub(super) fn text_and_files_scroll_in_the_composers_share(cx: &TestAppContext, key: &str) {
+    let (_, pane) = cx.viewport();
+    let share = crate::threads_open::composer_tallest(px(pane));
     let column = cx.style(&format!("{key}/text"));
     assert_eq!(
         column.max_size.height,
@@ -239,21 +237,17 @@ fn a_reply_field_holding_many_pictures_stands_in_the_share_its_replies_leave() {
     cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
     cx.run_until_parked();
     let room = room_of(&view);
-    let (replies, composer, pane) = view.read(|chat| {
-        let replies = chat.threads_open.tallest(&room, 2, chat.room_height());
-        (
-            replies,
-            f32::from(chat.composer_tallest()),
-            chat.room_height(),
-        )
-    });
+    let pane = 600.;
+    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2));
+    let replies = f32::from(cap.of(px(pane)));
+    let composer = f32::from(crate::threads_open::composer_tallest(px(pane)));
     assert!(
         (replies + composer - pane).abs() < 0.5,
         "the replies and the reply field split the pane: {replies} + {composer} of {pane}"
     );
     let key = format!("draft-{room}/2");
     stage_pictures(&mut cx, &view, &key);
-    text_and_files_scroll_in_the_composers_share(&cx, &view, &key);
+    text_and_files_scroll_in_the_composers_share(&cx, &key);
 }
 
 #[test]
@@ -263,7 +257,30 @@ fn a_room_field_holding_many_pictures_stands_in_its_share_of_the_pane() {
     cx.run_until_parked();
     let key = format!("draft-{}", room_of(&view));
     stage_pictures(&mut cx, &view, &key);
-    text_and_files_scroll_in_the_composers_share(&cx, &view, &key);
+    text_and_files_scroll_in_the_composers_share(&cx, &key);
+}
+
+#[test]
+fn a_dragged_pane_caps_the_replies_at_its_new_height_with_nothing_built() {
+    let talk = Talk::new();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..row(4, 8, "the one reply")
+    });
+    let (mut cx, view) = a_whole_page(talk);
+    cx.simulate_resize(800., 600.);
+    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.run_until_parked();
+    let renders = cx.renders();
+    for step in 1..=100 {
+        cx.simulate_resize(800. + step as f32, 600. + step as f32);
+    }
+    assert_eq!(cx.renders(), renders);
+    let room = room_of(&view);
+    let cap = view.read(|chat| chat.threads_open.tallest(&room, 2));
+    let replies = list_in(cx.node("chat-thread-below-2")).expect("its replies list");
+    let style = &cx.styles()[replies.style().expect("the list's style")];
+    assert_eq!(style.max_size.height, Some(cap.of(px(700.)).into()));
 }
 
 #[test]

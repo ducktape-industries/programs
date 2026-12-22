@@ -120,7 +120,6 @@ impl Conversation {
 
     fn stand_rows(&mut self, cx: &mut Context<Self>) {
         let viewer = self.viewer();
-        let screenful = self.screenful();
         let relied = self.questions_answered;
         let Some(room) = &self.room else { return };
         let Some(rows) = room.messages.ready() else {
@@ -132,7 +131,7 @@ impl Conversation {
         let asked = match (room.landed, asked_before) {
             (false, Some(tail @ RowsAsked::Tail { .. })) => tail,
             (false, _) => RowsAsked::Tail {
-                limit: rows.len().max(screenful),
+                limit: rows.len().max(crate::room::screenful(cx)),
                 from: rows.first().map_or(0, |row| row.seq),
             },
             (true, _) => match (rows.first(), rows.last()) {
@@ -183,7 +182,7 @@ impl Conversation {
     fn tail_answered(&mut self, id: &str, page: PageResponse<MsgRow>, cx: &mut Context<Self>) {
         self.catch_ups_asked += 1;
         let asked = self.catch_ups_asked;
-        let screenful = self.screenful();
+        let screenful = crate::room::screenful(cx);
         let Some(room) = (self.room.as_mut()).filter(|room| room.id == id && !room.landed) else {
             return;
         };

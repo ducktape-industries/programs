@@ -147,11 +147,11 @@ pub(crate) fn pinned(
                 .child(shown.title().to_owned()),
         );
     let body = open.then(|| {
-        div()
+        let body = div()
             .id(key(Slot::Pinned, "body"))
-            .max_h(px(chat.layout.viewport.1 * 0.4))
             .overflow_y_scroll()
-            .child(body(chat, Slot::Pinned, cx, theme, ladder))
+            .child(body(chat, Slot::Pinned, cx, theme, ladder));
+        fitted(body, |size, style| style.max_h(size.height * 0.4))
     });
     Some(
         div()
@@ -201,7 +201,6 @@ pub(crate) fn side(
     let title = chat.widget(Slot::Side).map_or(words::WIDGET, Shown::title);
     div()
         .id(key(Slot::Side, "pane"))
-        .w(px(chat.layout.clamped().details))
         .h_full()
         .flex()
         .flex_col()

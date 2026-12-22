@@ -37,6 +37,10 @@ pub(super) fn screen(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
+    let picture = fitted(preview(view, cx, ladder, theme), |size, style| {
+        let insets = px(2. * super::super::f(design::space::BLOCK));
+        style.size((size.width - insets).max(px(0.)))
+    });
     // the view's one page: the host's capsule closes it, so it has no
     // Back of its own, and it draws no account avatar (none reaches the
     // view)
@@ -48,11 +52,7 @@ pub(super) fn screen(
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .child(
-                    div()
-                        .p(design::space::BLOCK)
-                        .child(preview(view, cx, ladder, theme)),
-                )
+                .child(div().p(design::space::BLOCK).child(picture))
                 .child(design::section_head(
                     "huddle-sound-head",
                     words::SOUND,
@@ -82,7 +82,6 @@ fn preview(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let side = px((view.viewport.0 - 2. * super::super::f(design::space::BLOCK)).max(0.));
     let off = view.camera_off;
     let card = parts::state_card(view, cx, ladder, theme);
     // the flip stands down while a card says what is wrong
@@ -94,7 +93,6 @@ fn preview(
         .id("huddle-preview")
         .relative()
         .flex_none()
-        .size(side)
         .overflow_hidden()
         .bg(match off || view.troubled(Device::Camera) {
             true => theme.surface_raised,

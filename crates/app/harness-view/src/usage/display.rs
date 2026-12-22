@@ -16,10 +16,10 @@ const PLOT_HEIGHT: f32 = 112.;
 const COLUMN_GAP: f32 = 2.;
 const WIDEST_TABLE_CELLS: f32 = 9.;
 
-fn compact(view: &Agents, ladder: &Ladder) -> bool {
+fn compact(view: &Agents, ladder: &Ladder, cx: &App) -> bool {
     let gap = f32::from(space::MD.to_pixels(px(view.rem)));
     let widest = NAME_AT_LEAST + (CELL + gap) * WIDEST_TABLE_CELLS;
-    ladder.touch || crate::ui::side_width(view) < widest
+    ladder.touch || !crate::ui::side_fits(view, px(widest), cx)
 }
 
 fn grown(part: Div, share: f32) -> Div {
@@ -991,7 +991,7 @@ fn table(
         .max()
         .unwrap_or(0);
     let now = roster.now;
-    let compact = compact(view, ladder);
+    let compact = compact(view, ladder, cx);
     let rows: Vec<_> = ranked
         .rows
         .iter()
@@ -1133,7 +1133,7 @@ pub(crate) fn metrics(
     let figure_gap = f32::from(space::LG.to_pixels(px(view.rem)));
     let figures_per_row = if ladder.touch {
         2
-    } else if crate::ui::side_width(view) >= (CELL + figure_gap) * 8. {
+    } else if crate::ui::side_fits(view, px((CELL + figure_gap) * 8.), cx) {
         8
     } else {
         4

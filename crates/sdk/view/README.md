@@ -154,8 +154,8 @@ Sizes are rems (`design::rem(px)`, the design tokens), resolved by the host
 at its window's root as gpui does. That root is `design::ROOT`, 13 px: the
 app's gpui-kit theme takes `design::type_scale::BODY` as its font size, and
 gpui-kit's `Root` makes it each window's rem size, so `design::rem(px)` draws
-at its px. Pixel math a view does itself, against
-`Window::viewport_size()`, converts its rems at that root,
+at its px. Pixel math a view does itself, against the size
+`cx.measure(|size| ..)` hands it, converts its rems at that root,
 `size.to_pixels(window.rem_size())`, never at a fixed root; `anchored()`'s
 `snap_to_window_with_margin` and `offset` take rems as they are and resolve
 them as the frame lowers. A `host.float` request is in px: convert its rems
@@ -383,11 +383,25 @@ refuses both `unknown_request`.
   `Textarea::new(id, &field, label)`, `modal_overlay(id, label, …)`, and
   `design`'s `segmented`, `picker`, `picker_list`, `icon_button`, `divider` and `edge` take the words
   assistive technology reads; the audit catches one given none.
-- `design::divider` takes the pane it sizes as a `Held` (`Held::before` or
-  `Held::after` the line: the size the pane is drawn at, its least and its most),
-  and `design::edge` an optional one: the host draws that pane at the drag while
-  the line is held and hands `drag` the whole move as it is let go
-  (`ResizeHandle::holds`, the wire's `hold`).
+- `design::SidePane` is a pane docked beside the rest of a view: what it wants
+  (`wants(px)`, `wants_share(of_the_whole)`), its least, its most, and what it
+  keeps for the rest, the line between them included. `pane(element)` and
+  `rest(element)` style the two, and the host's flex gives the pane what it
+  wants within them at every size, so a view asks only whether it docks:
+  `cx.measure(move |size| pane.docks(size.width))`.
+- `fitted(element, |size, style| style.max_h(size.height * 0.4))` gives an
+  element with an id a style worked out from the size the view is laid out in
+  (`src/measured.rs`): a new size moves that style on the host with nothing
+  rendered. It is for a length the layout cannot say, such as a share of the
+  whole pane deep inside boxes with no height of their own.
+- `design::divider` takes the pane it sizes as a `Held` for a view laid out at a
+  size (`|view, size| view.list().held(size)`, a `SidePane`'s own, or
+  `Held::before` or `Held::after` the line: the size the pane is drawn at, its
+  least and its most), and `design::edge` an optional one: the host draws that
+  pane at the drag while the line is held. `drag` hears the width the pane was let
+  go at from `divider`, the whole move and the size from `edge`. A new size moves
+  a hold on the host with nothing rendered (`ResizeHandle::holds`, the wire's
+  `hold`).
   A `ResizeHandle` is `Styled`: a view sizes the box its line sits in, where
   the handle's own listeners (the wheel) hear, as it sizes a `Div`.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
@@ -775,9 +789,9 @@ play).
 ## When a view renders, and who decides
 
 A view renders on the tick after it called `cx.notify()`, once however many
-times it called it, and at no other time but its first frame and a host that
-lost its tree. The view decides: nothing in the SDK notifies on its behalf
-for something only the view can judge.
+times it called it, and at no other time but its first frame, a host that
+lost its tree and a new size that moved what it measured. The view decides:
+nothing in the SDK notifies on its behalf for something only the view can judge.
 
 The rule: a block, a stream's item or an answer notifies only when something
 the view shows moved by it. An open view nobody touches does no work for a
@@ -790,6 +804,18 @@ nothing for, that draws a frame which comes out `unchanged`, fails the test,
 and `conformance`'s `view_heads` fails a view that follows `ChainHeads`
 with no test sending it one.
 
+- The size it is laid out in is measured where the render needs it:
+  `cx.measure(|size| ..)` answers for the size now, and the SDK keeps the
+  question with its answer (`src/measured.rs`). While a window or a pane is
+  dragged the host tells the view each size it passes; the questions are asked
+  again of each, and the view renders in the frame an answer moves in, at no
+  other. So measure what the layout is decided by, not the size:
+  `cx.measure(|size| size.width >= px(640.))` is one question a drag moves once,
+  `window.viewport_size()` is a question every pixel moves. What the host's
+  layout can say (`flex_1`, `min_w`, `max_h`, `relative(0.4)`) needs no measure.
+  Never keep a measured size in the view's state: a listener or a drag measures
+  again when it runs, where nothing is kept of it. A `uniform_list` holds rows
+  past its pane, so it renders only once a taller pane shows more than those.
 - `cx.follow::<D>(request, each)` subscribes to the host stream `D` and runs
   `each` per item, a refused item included, and does not notify: `each` calls
   `cx.notify()` when the item changed what the view shows. An item that only
@@ -987,8 +1013,11 @@ value, revision included. A child entity drawn
 `AnyView::from(entity).cached()` is kept while it, and every entity drawn
 inside it, has not notified (gpui's `cached`); its render must read only its
 own state and what it observes. Everything a subtree may read lowers every
-memo again: a global (the theme), the pane's size, the device, the reader's
-offset, a resync, and a frame sent whole. A memo holding a list is lowered
+memo again: a global (the theme), the text size, the device, the reader's
+offset, a resync, and a frame sent whole. What a build measures
+(`cx.measure`) needs no dep: a new size lowers the memos whose answers it moved
+and keeps the rest; an answer measured outside and used in `build` is a dep. A
+memo holding a list is lowered
 every frame (its rows are the list's state now); memos inside the list's
 rows are kept. Picture bytes and routes stay the host's and the kept
 subtree's. In a debug build every reuse is lowered again and held to what
@@ -1246,10 +1275,13 @@ view when what it took differs; `simulate_input` types into that text; a
 field drawn from a `TextField` made in `render` is a new generation every
 frame, and loses what is typed. The view opens in a pane the size the
 app gives a new window (`testing::VIEWPORT`; `simulate_resize` moves it,
-before or after the open), reads it as `Window::viewport_size()`, and its
+before or after the open), measures it with `cx.measure`, and reads its
 root as `Window::rem_size()` (13 until `simulate_rem_size(px)`), and a
 list's first frame holds the rows that fill it; `simulate_viewport(rows)`
-or `simulate_range(key, range)` then show it the rows the host shows.
+or `simulate_range(key, range)` then show it the rows the host shows. A
+view's resize test holds `cx.renders()` still over the widths of one layout and
+finds the next one in the frame it starts at (`src/tests/measured.rs`);
+`cx.hold(name)` is the hold a resize handle carries at the size now.
 A sensor hears nothing until `simulate_bounds(name, origin, size)` lays
 its child out, and then as the app tells it: the same bounds again are no
 event. A web piece hears its page through `simulate_web_state(name, state)`,

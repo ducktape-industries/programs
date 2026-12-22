@@ -36,6 +36,9 @@ pub trait Element: 'static + IntoElement {
     }
 
     #[doc(hidden)]
+    fn finish_style(_: &mut StyleRefinement, _: gpui::Pixels) {}
+
+    #[doc(hidden)]
     fn into_any(self) -> AnyElement {
         AnyElement(Box::new(self))
     }
@@ -288,6 +291,7 @@ impl<'a> Lowering<'a> {
                     open.push(key.clone());
                     open.extend(entry.within.iter().cloned());
                 }
+                self.app.inner.measured.again(&entry.reads);
                 let mut memos = self.app.inner.memos.borrow_mut();
                 for inner in &entry.within {
                     if let Some(kept) = memos.entries.get_mut(inner) {
@@ -319,9 +323,11 @@ impl<'a> Lowering<'a> {
         self.opaque.push(false);
         self.within.push(Vec::new());
         slots::begin_journal(self.slots());
+        self.app.inner.measured.open();
         let element = build(self.window, self.app);
         let mut node = self.lower_element(element);
         let journal = slots::end_journal(self.slots());
+        let reads = self.app.inner.measured.close();
         let opaque = self.opaque.pop().expect("its own mark");
         let within = self.within.pop().expect("its own memos");
         if let Some(open) = self.within.last_mut() {
@@ -343,6 +349,7 @@ impl<'a> Lowering<'a> {
                 dense,
                 seen: frame,
                 within,
+                reads,
             };
             self.app.inner.memos.borrow_mut().entries.insert(key, entry);
         }
@@ -425,6 +432,14 @@ impl<'a> Lowering<'a> {
         &self.authored_path
     }
 
+    pub(crate) fn viewport(&self) -> gpui::Size<gpui::Pixels> {
+        self.app.inner.viewport.get()
+    }
+
+    pub(crate) fn follow(&self, part: crate::measured::PartAt) {
+        self.app.inner.measured.follow(&self.authored_path, part);
+    }
+
     pub(crate) fn mark_dense(&self) {
         self.app
             .inner
@@ -490,7 +505,7 @@ impl Element for Div {
         } = *self;
         let id = interactivity.id.as_ref().map(|_| lowering.own_id());
         if id.is_some() {
-            reserve_vertical_scrollbar_gutter(&mut interactivity.base_style, lowering.rem_size());
+            Self::finish_style(&mut interactivity.base_style, lowering.rem_size());
         }
         let style = lowering.style(&interactivity.base_style);
         let wire_interactivity = interactivity.into_wire(lowering);
@@ -505,18 +520,19 @@ impl Element for Div {
             children,
         })
     }
-}
 
-fn reserve_vertical_scrollbar_gutter(style: &mut StyleRefinement, rem: gpui::Pixels) {
-    use gpui::DefiniteLength;
-    if style.overflow.y != Some(Overflow::Scroll) {
-        return;
-    }
-    let bar = crate::design::size::SCROLLBAR;
-    let right = &mut style.padding.right;
-    match right {
-        Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(rem) >= bar => {}
-        _ => *right = Some(bar.into()),
+    fn finish_style(style: &mut StyleRefinement, rem: gpui::Pixels) {
+        use gpui::DefiniteLength;
+        let scrolls_down = style.overflow.y == Some(Overflow::Scroll);
+        if !scrolls_down {
+            return;
+        }
+        let bar = crate::design::size::SCROLLBAR;
+        let right = &mut style.padding.right;
+        match right {
+            Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(rem) >= bar => {}
+            _ => *right = Some(bar.into()),
+        }
     }
 }
 
@@ -1069,7 +1085,7 @@ mod bar_gutter_tests {
         let bar = crate::design::size::SCROLLBAR;
         let mut inset = crate::div().id("s").overflow_y_scroll().p(px(8.));
         let mut style = inset.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.));
         assert_eq!(style.padding.right, Some(bar.into()));
         assert_eq!(
             style.padding.left,
@@ -1078,11 +1094,11 @@ mod bar_gutter_tests {
         );
         let mut wide = crate::div().id("s").overflow_y_scroll().pr(px(24.));
         let mut style = wide.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.));
         assert_eq!(style.padding.right, Some(px(24.).into()));
         let mut still = crate::div().p(px(8.));
         let mut style = still.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.));
         assert_eq!(
             style.padding.right,
             Some(px(8.).into()),
@@ -1095,10 +1111,10 @@ mod bar_gutter_tests {
         let bar = crate::design::size::SCROLLBAR;
         let mut rem = crate::div().id("s").overflow_y_scroll().pr(crate::Rems(1.));
         let mut style = rem.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.));
         assert_eq!(style.padding.right, Some(crate::Rems(1.).into()));
         let mut style = rem.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style, px(f32::from(bar) / 2.));
+        Div::finish_style(&mut style, px(f32::from(bar) / 2.));
         assert_eq!(
             style.padding.right,
             Some(bar.into()),

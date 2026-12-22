@@ -5,6 +5,7 @@ use std::any::Any;
 use std::collections::HashMap;
 
 use crate::element::{AnyElement, Element, IntoElement, Lowering};
+use crate::measured::Read;
 use crate::{App, Window, slots, wire};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -16,9 +17,9 @@ pub(crate) enum MemoId {
 pub(crate) type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
 
 // A subtree lowered once and kept: built and lowered again only when its
-// deps differ from the ones it was last lowered with, or when something
-// every subtree may read changed (the theme, the pane, the device, a
-// resync). Made by [`memo`] and [`Context::memo`](crate::Context::memo).
+// deps differ from the ones it was last lowered with, when an answer it
+// measured moved, or when something every subtree may read changed (the
+// theme, the text size, the device, a resync). Made by [`memo`] and [`Context::memo`](crate::Context::memo).
 pub struct Memo {
     pub(crate) id: MemoId,
     pub(crate) deps: Box<dyn Any>,
@@ -97,6 +98,7 @@ pub(crate) struct Entry {
     pub seen: u64,
     // the memos lowered or kept inside it, which stand while it is kept
     pub within: Vec<Key>,
+    pub reads: Vec<Read>,
 }
 
 pub(crate) struct Hit {
@@ -140,6 +142,11 @@ impl Cache {
     // Something any subtree may read changed: every one lowers again.
     pub fn forget(&mut self) {
         self.entries.clear();
+    }
+
+    pub fn resized(&mut self, size: gpui::Size<gpui::Pixels>) {
+        self.entries
+            .retain(|_, entry| entry.reads.iter().all(|read| read.stands(size)));
     }
 
     pub fn notified(&mut self, entity: u64) {
@@ -200,12 +207,27 @@ fn find(
     root: &wire::Node,
     targets: &HashMap<&[wire::ElementIdWire], usize>,
 ) -> HashMap<Vec<u32>, usize> {
+    found(root, targets, false)
+}
+
+pub(crate) fn find_all(
+    root: &wire::Node,
+    targets: &HashMap<&[wire::ElementIdWire], usize>,
+) -> HashMap<Vec<u32>, usize> {
+    found(root, targets, true)
+}
+
+fn found(
+    root: &wire::Node,
+    targets: &HashMap<&[wire::ElementIdWire], usize>,
+    inside: bool,
+) -> HashMap<Vec<u32>, usize> {
     fn walk(
         node: &wire::Node,
         row: Option<usize>,
         path: &mut Vec<wire::ElementIdWire>,
         at: &mut Vec<u32>,
-        targets: &HashMap<&[wire::ElementIdWire], usize>,
+        (targets, inside): (&HashMap<&[wire::ElementIdWire], usize>, bool),
         found: &mut HashMap<Vec<u32>, usize>,
     ) {
         let segment = wire::identity::segment(node.identity().cloned(), row);
@@ -214,8 +236,10 @@ fn find(
             path.push(segment);
             if let Some(&target) = targets.get(path.as_slice()) {
                 found.insert(at.clone(), target);
-                path.pop();
-                return;
+                if !inside {
+                    path.pop();
+                    return;
+                }
             }
         }
         for (index, child) in node.children().iter().enumerate() {
@@ -225,7 +249,7 @@ fn find(
                 wire::identity::row(node, index),
                 path,
                 at,
-                targets,
+                (targets, inside),
                 found,
             );
             at.pop();
@@ -241,7 +265,7 @@ fn find(
             None,
             &mut Vec::new(),
             &mut Vec::new(),
-            targets,
+            (targets, inside),
             &mut found,
         );
     }
@@ -265,7 +289,7 @@ fn check(hit: &Hit, kept: &wire::Node) {
     );
 }
 
-fn at_mut<'a>(mut node: &'a mut wire::Node, at: &[u32]) -> Option<&'a mut wire::Node> {
+pub(crate) fn at_mut<'a>(mut node: &'a mut wire::Node, at: &[u32]) -> Option<&'a mut wire::Node> {
     for index in at {
         node = node.children_mut().get_mut(*index as usize)?;
     }

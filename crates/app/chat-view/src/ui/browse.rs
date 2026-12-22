@@ -32,12 +32,10 @@ pub(crate) fn dialog(
         chat.browse = None;
         cx.notify();
     });
-    let tallest = chat.layout.viewport.1 - 2. * f32::from(super::dialogs::INSET);
     let card = div()
         .id("chat-browse-card")
         .w_full()
         .max_w(px(super::dialogs::CARD_MAX_WIDTH))
-        .max_h(px(tallest))
         .flex()
         .flex_col()
         .gap_2()
@@ -60,7 +58,7 @@ pub(crate) fn dialog(
             theme,
             close,
         )));
-    Some(card.into_any_element())
+    Some(super::dialogs::within(card).into_any_element())
 }
 
 pub(crate) fn list(

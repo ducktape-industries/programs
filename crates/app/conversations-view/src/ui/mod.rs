@@ -80,17 +80,16 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn in_its_frame(&self, screen: AnyElement) -> AnyElement {
-        if !self.fits_frame() {
-            return screen;
+    pub(crate) fn in_its_frame(&self, screen: AnyElement, touch: bool) -> AnyElement {
+        let frame = div().id("chat-frame");
+        match (self.fits_frame(), touch) {
+            (true, _) => {
+                let frame = frame.w_full().flex().flex_col().child(screen);
+                fitted(frame, |size, style| style.max_h(size.height)).into_any_element()
+            }
+            (false, false) => frame.size_full().child(screen).into_any_element(),
+            (false, true) => screen,
         }
-        div()
-            .w_full()
-            .max_h(px(self.room_height()))
-            .flex()
-            .flex_col()
-            .child(screen)
-            .into_any_element()
     }
 }
 

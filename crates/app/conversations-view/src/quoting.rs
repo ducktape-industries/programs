@@ -287,12 +287,12 @@ impl Conversation {
         let wanted = self.quotes.wanted.clone();
         let generation = self.quotes.generation;
         let host = cx.host();
-        let limit = self.screenful() as u64;
+        let one_read_for_every_quote = wanted.len() as u64;
         cx.land(
             async move {
                 host.query_all(move |after| conversations_contract::ask::Quotes {
                     sources: quoted(&wanted),
-                    page: chat_contract::PageRequest::resume(after, limit),
+                    page: chat_contract::PageRequest::resume(after, one_read_for_every_quote),
                 })
                 .await
             },

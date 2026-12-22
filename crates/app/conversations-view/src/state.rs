@@ -496,13 +496,8 @@ pub struct Thread {
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
 pub struct Layout {
-    /// the pane's size, read from the window each render
-    #[serde(skip)]
-    pub(crate) viewport: (f32, f32),
     #[serde(skip, default = "root_size")]
     pub(crate) rem: f32,
-    pub(crate) details: f32,
-    pub(crate) thread: f32,
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
     /// the room composer's height: the timeline's last rows scroll up from under it
@@ -513,21 +508,12 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            viewport: (0., 0.),
             rem: root_size(),
-            details: 320.,
-            thread: 330.,
             press: (0., 0.),
             composer: 0.,
         }
     }
 }
-
-/// The details pane's width bounds.
-const DETAILS_W: (f32, f32) = (260., 520.);
-const THREAD_MIN_W: f32 = 280.;
-/// What a side pane leaves the room: its narrowest column and the dividers.
-const ROOM_KEEPS_W: f32 = 320. + 20.;
 
 fn root_size() -> f32 {
     view::design::ROOT as f32
@@ -540,27 +526,6 @@ impl Layout {
 
     pub(crate) fn pressed(&self) -> Spot {
         Spot::Window(self.press)
-    }
-    /// The panes' widths as this viewport allows them: the person's
-    /// settings clamped at read, never written back, so a narrow window
-    /// leaves no mark on a wide one after it (rule 12).
-    pub(crate) fn clamped(&self) -> Layout {
-        let (w, _) = self.viewport;
-        let side = w - ROOM_KEEPS_W;
-        let (lo, hi) = DETAILS_W;
-        let details = self.details.clamp(lo, side.clamp(lo, hi));
-        let thread = self.thread.clamp(THREAD_MIN_W, side.max(THREAD_MIN_W));
-        Layout {
-            details,
-            thread,
-            ..*self
-        }
-    }
-
-    /// Whether a side pane `side` wide fits beside the room's
-    /// narrowest; else it floats over the room.
-    pub(crate) fn docks(&self, side: f32) -> bool {
-        view::design::docks(self.viewport.0, ROOM_KEEPS_W, side)
     }
 }
 
@@ -771,21 +736,10 @@ impl Conversation {
             .chain(threads.map(Pane::Thread))
             .collect()
     }
+}
 
-    pub(crate) fn key_spot(&self, pane: Pane) -> (f32, f32) {
-        let layout = self.layout.clamped();
-        let (width, _) = layout.viewport;
-        let side = match pane {
-            Pane::Thread(_) => 0.,
-            Pane::Timeline => 0.,
-        };
-        let side = if side > 0. && layout.docks(side) {
-            side
-        } else {
-            0.
-        };
-        (width - side - 16., 96.)
-    }
+pub(crate) fn key_spot(cx: &App) -> (f32, f32) {
+    (cx.measure(|size| f32::from(size.width) - 16.), 96.)
 }
 
 /// The reaction picker: what the search holds, the cell the arrows are on (its line of the

@@ -23,7 +23,7 @@ pub(crate) mod phone;
 const LIST: f32 = 400.;
 /// The list's width bounds when docked; the detail keeps its [`DETAIL_MIN`].
 const LIST_W: (f32, f32) = (320., 560.);
-const DETAIL_MIN: Pixels = px(440.);
+const DETAIL_MIN: f32 = 440.;
 const MARK: Pixels = px(6.);
 
 /// The desk's members, under a pointer: the list, and the chosen account
@@ -33,8 +33,8 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
     let ladder = &design::POINTER;
     // too narrow for the detail beside the list: the list takes the pane
     // and the chosen account floats over it
-    let list = list_width(view);
-    let docked = design::docks(view.width, list, DETAIL_MIN.into());
+    let list = beside(view);
+    let docked = cx.measure(move |size| list.docks(size.width));
     let screen = div()
         .id("members")
         .relative()
@@ -49,15 +49,12 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
             .child(design::divider(
                 "members-list-resize",
                 words::RESIZE_LIST,
-                list_held(view),
+                |view, size| beside(view).held(size),
                 &theme,
                 cx,
-                |view, dx| {
-                    view.list = Some(list_width(view) + dx);
-                    view.list = Some(list_width(view));
-                },
+                |view, width| view.list = Some(width),
             ))
-            .child(detail_pane(view, false, cx, &theme, ladder).flex_1()),
+            .child(list.rest(detail_pane(view, false, cx, &theme, ladder))),
         (false, true) => screen.child(design::over(
             "members-detail-over",
             detail_pane(view, true, cx, &theme, ladder),
@@ -67,22 +64,13 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
     }
 }
 
-/// The list's width: dragged or [`LIST`], within [`LIST_W`] and never
+/// The list docked: dragged or [`LIST`] wide, within [`LIST_W`] and never
 /// taking the detail's [`DETAIL_MIN`].
-fn list_bounds(view: &Members) -> (f32, f32) {
-    let (lo, hi) = LIST_W;
-    let room = view.width - f32::from(DETAIL_MIN);
-    (lo, room.clamp(lo, hi))
-}
-
-fn list_width(view: &Members) -> f32 {
-    let (least, most) = list_bounds(view);
-    view.list.unwrap_or(LIST).clamp(least, most)
-}
-
-fn list_held(view: &Members) -> design::Held {
-    let (least, most) = list_bounds(view);
-    design::Held::before(list_width(view), least, most)
+fn beside(view: &Members) -> design::SidePane {
+    let (least, most) = LIST_W;
+    design::SidePane::before(least, DETAIL_MIN)
+        .at_most(most)
+        .wants(view.list.unwrap_or(LIST))
 }
 
 /// The chosen account, scrolling on its own; `over` the list it carries
@@ -105,7 +93,7 @@ fn detail_pane(
 
 fn list_pane(
     view: &Members,
-    width: Option<f32>,
+    docked: Option<design::SidePane>,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
@@ -116,9 +104,9 @@ fn list_pane(
     };
     div()
         .id("members-list-pane")
-        // docked at its `width`, else the list alone takes the screen
-        .map(|pane| match width {
-            Some(list) => pane.w(px(list)).flex_shrink_0(),
+        // docked, else the list alone takes the screen
+        .map(|pane| match docked {
+            Some(list) => list.pane(pane),
             None => pane.flex_1().min_w(px(0.)),
         })
         .flex()

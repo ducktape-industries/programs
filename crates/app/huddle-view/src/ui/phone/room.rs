@@ -214,60 +214,46 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .children(mic_trouble)
         .children(network(view, ladder, theme));
     if let Some(shared) = sharing::shown(view) {
-        let (width, _) = view.viewport;
-        let thumbnail = width / 3.;
-        return stage.child(shared.flex_1().min_h_0()).child(
-            tile(view, false, cx, ladder, theme)
-                .absolute()
-                .top(design::space::LG)
-                .right(design::space::LG)
-                .w(px(thumbnail))
-                .h(px(thumbnail * 16. / 9.))
-                .border_1()
-                .border_color(hsla(0., 0., 1., 0.25)),
-        );
+        return stage
+            .child(shared.flex_1().min_h_0())
+            .child(thumbnail(tile(view, false, cx, ladder, theme)));
     }
     if sharing::yours_shown(view) {
-        let (width, _) = view.viewport;
-        let thumbnail = width / 3.;
-        return stage.child(sharing::yours()).child(
-            tile(view, false, cx, ladder, theme)
-                .absolute()
-                .top(design::space::LG)
-                .right(design::space::LG)
-                .w(px(thumbnail))
-                .h(px(thumbnail * 16. / 9.))
-                .border_1()
-                .border_color(hsla(0., 0., 1., 0.25)),
-        );
+        return stage
+            .child(sharing::yours())
+            .child(thumbnail(tile(view, false, cx, ladder, theme)));
     }
     let Some(main) = others.first().copied() else {
         return stage.child(tile(view, true, cx, ladder, theme));
     };
-    let (width, _) = view.viewport;
-    let thumbnail = width / 3.;
+    let face = cx.measure(|size| people::face_in(size.width.into()));
     stage
         .child(
-            people::tile(view, main, width, cx, ladder, theme)
+            people::tile(view, main, face, cx, ladder, theme)
                 .flex_1()
                 .min_h_0(),
         )
-        .child(
-            tile(view, false, cx, ladder, theme)
-                .absolute()
-                .top(design::space::LG)
-                .right(design::space::LG)
-                .w(px(thumbnail))
-                .h(px(thumbnail * 16. / 9.))
-                .border_1()
-                .border_color(hsla(0., 0., 1., 0.25)),
-        )
+        .child(thumbnail(tile(view, false, cx, ladder, theme)))
         .children((others.len() > 1).then(|| {
             people::more(others.len() - 1, ladder)
                 .absolute()
                 .left(design::space::LG)
                 .top(design::space::LG)
         }))
+}
+
+/// Your tile over whoever fills the stage: a third of the window wide.
+fn thumbnail(you: Stateful<Div>) -> impl IntoElement {
+    let you = you
+        .absolute()
+        .top(design::space::LG)
+        .right(design::space::LG)
+        .border_1()
+        .border_color(hsla(0., 0., 1., 0.25));
+    fitted(you, |size, style| {
+        let width = size.width / 3.;
+        style.w(width).h(width * (16. / 9.))
+    })
 }
 
 /// The room's line over the stage, in the warning tone: why the call's

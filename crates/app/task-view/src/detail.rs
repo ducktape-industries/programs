@@ -7,10 +7,11 @@ use view::design::{Ladder, LinkCard, Nav, Page};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::panes::{Panes, Placement};
 use crate::read::status_word;
 use crate::ui::{caption, reading_line, tone};
 use crate::words::task_title;
-use crate::{Head, Placement, Tasks, held};
+use crate::{Head, Tasks, held};
 
 fn section(title: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
     div()
@@ -74,7 +75,7 @@ fn title_row(
         }
     };
     let count = view.sessions.count();
-    let shown = view.placement() != Placement::Folded;
+    let shown = view.placement(cx) != Placement::Folded;
     let (glyph, said) = match shown {
         true => ("panel-right-close", "Hide the sessions"),
         false => ("panel-right-open", "Show the sessions"),
@@ -261,7 +262,6 @@ fn link_cards(
         .py(design::space::SM)
         .border_b_1()
         .border_color(theme.border);
-    let frame_h = px(view.frame_h);
     for (kind, members) in groups {
         let heading = match kind {
             Some(kind) => Some(kind),
@@ -272,7 +272,7 @@ fn link_cards(
             cards = cards.child(caption(heading.to_owned(), ladder, theme));
         }
         for (index, link) in members {
-            cards = cards.child(card(view, index, link, frame_h, ladder, theme, cx));
+            cards = cards.child(card(view, index, link, ladder, theme, cx));
         }
     }
     if links.more {
@@ -312,7 +312,6 @@ fn card(
     view: &Tasks,
     index: usize,
     link: &str,
-    frame_h: Pixels,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
@@ -334,6 +333,10 @@ fn card(
     design::link_card(&format!("link-{index}"), card, ladder, theme, toggle, open)
 }
 
+fn frame_h(size: Size<Pixels>) -> Pixels {
+    size.height / 3.
+}
+
 fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     let link = view.talk_link()?;
     let given = conversations_contract::frame::Given {
@@ -343,17 +346,14 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     };
     let asked = cx
         .listener(|view: &mut Tasks, asked: &view::FrameAsked, _, cx| view.frame_asked(asked, cx));
-    Some(
-        view::embed("task-talk-frame", link)
-            .body()
-            .given(conversations_contract::frame::encode(&given))
-            .on_ask(asked)
-            .shares_layer()
-            .flex_1()
-            .min_h(px(view.frame_h))
-            .w_full()
-            .into_any_element(),
-    )
+    let frame = view::embed("task-talk-frame", link)
+        .body()
+        .given(conversations_contract::frame::encode(&given))
+        .on_ask(asked)
+        .shares_layer()
+        .flex_1()
+        .w_full();
+    Some(fitted(frame, |size, style| style.min_h(frame_h(size))).into_any_element())
 }
 
 fn preamble(
@@ -425,28 +425,24 @@ pub(crate) fn task_page(
         true => Some(preamble(view, &task, ladder, theme, cx)),
         false => None,
     };
-    let placement = view.placement();
+    let placement = view.placement(cx);
     let sessions = match placement {
         Placement::Folded => None,
         Placement::Docked | Placement::Over => crate::sessions::section(view, ladder, theme, cx),
     };
-    let side_w = crate::sessions_width(view.sessions_w, view.pane_w);
+    let beside = Panes::of(view).sessions;
     let (docked, over) = match (placement, sessions) {
         (Placement::Docked, Some(side)) => {
             let edge = design::divider(
                 "task-sessions-resize",
                 "Resize the sessions",
-                crate::sessions_held(view.sessions_w, view.pane_w),
+                |view: &Tasks, size| Panes::of(view).sessions_held(size),
                 theme,
                 cx,
-                |view: &mut Tasks, dx| view.drag_sessions(dx),
+                |view: &mut Tasks, width| view.sessions_w = width,
             );
-            let pane = side
-                .id("task-sessions")
-                .flex_none()
-                .w(px(side_w))
-                .overflow_y_scroll();
-            (Some((edge, pane)), None)
+            let pane = side.id("task-sessions").overflow_y_scroll();
+            (Some((edge, beside.pane(pane))), None)
         }
         (Placement::Over, Some(side)) => {
             let pane = side
@@ -455,7 +451,8 @@ pub(crate) fn task_page(
                 .top_0()
                 .bottom_0()
                 .right_0()
-                .w(px(side_w.min(view.pane_w)))
+                .w(px(design::width::SIDE as f32))
+                .max_w_full()
                 .bg(theme.background)
                 .border_l_1()
                 .border_color(theme.border)
@@ -470,19 +467,17 @@ pub(crate) fn task_page(
         Some(frame) => frame,
         None => reading_line("task-talk-reading", theme).into_any_element(),
     };
+    let conversation = div().flex().flex_col().child(conversation);
+    let conversation = match edge.is_some() {
+        true => beside.rest(conversation),
+        false => conversation.flex_1().min_w(px(0.)),
+    };
     let body = div()
         .relative()
         .flex()
         .flex_1()
         .min_h_0()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w(px(0.))
-                .child(conversation),
-        )
+        .child(conversation)
         .children(edge)
         .children(docked)
         .children(over);

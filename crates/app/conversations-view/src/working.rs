@@ -35,19 +35,21 @@ pub(crate) fn same_page<T>(
 }
 
 impl Conversation {
-    fn working_rows(&self) -> u64 {
+    fn working_rows(&self, cx: &App) -> u64 {
         let line = self.layout.pixels(
             design::POINTER
                 .body
                 .line
                 .unwrap_or(design::POINTER.body.size),
         );
-        (self.layout.viewport.1 / line).ceil().max(1.) as u64
+        cx.measure(move |size| (f32::from(size.height) / line).ceil().max(1.) as u64)
     }
 
-    fn working_ask(&self) -> Option<harness_contract::ask::Marks> {
-        let room = self.room.as_ref()?;
-        let limit = room.working_limit.unwrap_or_else(|| self.working_rows());
+    fn working_ask(&mut self, cx: &App) -> Option<harness_contract::ask::Marks> {
+        let held = self.room.as_ref()?.working_limit;
+        let limit = held.unwrap_or_else(|| self.working_rows(cx));
+        let room = self.room.as_mut()?;
+        room.working_limit = Some(limit);
         Some(harness_contract::ask::Marks {
             at: crate::place::address(&room.id),
             page: PageRequest::first(limit),
@@ -55,7 +57,7 @@ impl Conversation {
     }
 
     pub(crate) fn stand_working(&mut self, cx: &mut Context<Self>) {
-        let Some(question) = self.working_ask() else {
+        let Some(question) = self.working_ask(cx) else {
             return;
         };
         cx.live_then(
@@ -69,7 +71,7 @@ impl Conversation {
     }
 
     pub(crate) fn read_working(&mut self, cx: &mut Context<Self>) {
-        let Some(question) = self.working_ask() else {
+        let Some(question) = self.working_ask(cx) else {
             return;
         };
         cx.reread_then(
@@ -179,8 +181,8 @@ pub(crate) fn draw_end(
             pressable(id, shown, cx, theme, ladder)
         })
         .collect();
-    let rows_per_page = chat.working_rows();
     let expand = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        let rows_per_page = chat.working_rows(cx);
         let Some(room) = &mut chat.room else { return };
         let limit = room.working_limit.unwrap_or(rows_per_page);
         room.working_limit = Some(limit.saturating_add(rows_per_page));

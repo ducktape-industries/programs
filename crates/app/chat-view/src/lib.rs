@@ -80,7 +80,7 @@ impl View for Chat {
     const TAKES: &'static [&'static str] = &["ducktape-industries/chat/room"];
 
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_viewport(window);
+        self.take_touch(window);
         self.room_menu = None;
         self.watch(cx);
         self.follow_huddle(cx);
@@ -111,8 +111,8 @@ impl View for Chat {
 
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.take_viewport(window) {
-            self.settle(settle::Moved::VIEWPORT, cx);
+        if self.take_touch(window) {
+            self.settle(settle::Moved::TOUCH, cx);
         }
         self.frames_stand();
         if window.touch() {
@@ -124,16 +124,9 @@ impl Render for Chat {
 }
 
 impl Chat {
-    fn take_viewport(&mut self, window: &Window) -> bool {
-        let size = window.viewport_size();
-        let viewport: (f32, f32) = (size.width.into(), size.height.into());
-        let rem: f32 = window.rem_size().into();
+    fn take_touch(&mut self, window: &Window) -> bool {
         let touch = window.touch();
-        let held = (self.layout.viewport, self.layout.rem, self.layout.touch);
-        self.layout.viewport = viewport;
-        self.layout.rem = rem;
-        self.layout.touch = touch;
-        held != (viewport, rem, touch)
+        std::mem::replace(&mut self.layout.touch, touch) != touch
     }
 }
 

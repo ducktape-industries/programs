@@ -1167,6 +1167,12 @@ impl TestAppContext {
         let handler = *handler;
         self.run(vec![Event::Drag { handler, dx, dy }]);
     }
+    pub fn hold(&self, name: &str) -> Option<view_wire::ResizeHold> {
+        match self.find(name) {
+            Some(Node::ResizeHandle { hold, .. }) => *hold,
+            _ => None,
+        }
+    }
     pub fn simulate_release(&mut self, name: &str) {
         let Node::ResizeHandle {
             on_release: Some(message),

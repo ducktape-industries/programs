@@ -21,9 +21,9 @@ pub(super) struct Cell {
     pub mine: bool,
 }
 
-fn fit(chat: &Conversation) -> Fit {
+fn fit(chat: &Conversation, cx: &App) -> Fit {
     let inset = chat.layout.pixels(design::space::BLOCK);
-    let room = chat.layout.viewport.0 - 2. * inset;
+    let room = cx.measure(move |size| f32::from(size.width) - 2. * inset);
     let fits = ((room / f32::from(CELL)).floor() as usize).max(2);
     let gap = px((room - fits as f32 * f32::from(CELL)) / (fits - 1) as f32);
     Fit {
@@ -50,7 +50,7 @@ pub(super) fn sheet(
         chat.close_menu();
         cx.notify();
     });
-    let fit = fit(chat);
+    let fit = fit(chat, cx);
     let sheet = Rc::new(parts::sheet(chat, fit.columns));
     let seq = menu.seq;
     let picker = div()

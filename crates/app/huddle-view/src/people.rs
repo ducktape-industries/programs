@@ -190,12 +190,21 @@ fn agent_button(id: &'static str, label: &'static str, theme: &Theme) -> Statefu
         .child(label)
 }
 
-/// `who`'s tile, `width` across: their picture covering it while their
-/// camera is up, else their face; a ring while they speak; their chip.
+/// How large a face stands in a tile `width` across.
+pub(crate) fn face_in(width: f32) -> f32 {
+    match width {
+        w if w >= 300. => 72.,
+        w if w >= 180. => 48.,
+        _ => 32.,
+    }
+}
+
+/// `who`'s tile: their picture covering it while their camera is up, else
+/// their `face`; a ring while they speak; their chip.
 pub(crate) fn tile(
     view: &Huddle,
     who: u64,
-    width: f32,
+    face: f32,
     cx: &mut Context<Huddle>,
     ladder: &Ladder,
     theme: &Theme,
@@ -211,11 +220,6 @@ pub(crate) fn tile(
         room: call.id.clone(),
         name: huddle_contract::camera_track(who),
     });
-    let face = match width {
-        w if w >= 300. => 72.,
-        w if w >= 180. => 48.,
-        _ => 32.,
-    };
     div()
         .id(SharedString::from(format!("huddle-tile-{who}")))
         .relative()

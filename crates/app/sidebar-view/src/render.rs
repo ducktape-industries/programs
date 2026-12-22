@@ -25,13 +25,14 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::POINTER;
+        self.desk_row = ladder.row.to_pixels(window.rem_size());
         let row = ladder.row_tall.to_pixels(window.rem_size());
-        let fits = (window.viewport_size().height / row).floor() as u32;
+        let fits = cx.measure(move |size| (size.height / row).floor() as u32);
         if fits != self.fits {
             self.fits = fits;
             self.refit(cx);
         }
-        let desk = self.desk(window, &ladder, &theme, cx);
+        let desk = self.desk(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let body = match self.mode {
             Mode::Workspace => {
@@ -181,13 +182,7 @@ impl Sidebar {
         (list, items)
     }
 
-    fn desk(
-        &self,
-        window: &Window,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    fn desk(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let rows = self.rows.shown();
         if rows.is_empty() {
             return Vec::new();
@@ -251,8 +246,7 @@ impl Sidebar {
         let desk = desk.child(list.children(children));
         vec![
             desk.into_any_element(),
-            self.desk_edge(crate::DeskRoom::of(window), theme, cx)
-                .into_any_element(),
+            self.desk_edge(theme, cx).into_any_element(),
         ]
     }
 
@@ -273,24 +267,19 @@ impl Sidebar {
             .on_bounds(heard)
     }
 
-    fn desk_edge(
-        &self,
-        room: crate::DeskRoom,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> ResizeHandle {
-        let held = (self.desk_height).map(|_| {
-            let span = self.desk_span(room);
-            design::Held::before(span.from, span.least, span.most)
-        });
+    fn desk_edge(&self, theme: &Theme, cx: &mut Context<Self>) -> ResizeHandle {
         let store = cx.store();
         design::edge(
             "sidebar-desk-edge",
             "Resize Desk",
-            held,
+            |view: &Sidebar, size| {
+                let span = view.desk_span(size.height);
+                let held = design::Held::before(span.from, span.least, span.most);
+                view.desk_height.map(|_| held)
+            },
             theme,
             cx,
-            move |view, moved| view.size_desk(room, moved, &store),
+            move |view: &mut Sidebar, moved, size| view.size_desk(size.height, moved, &store),
         )
         .flex_none()
         .flex()

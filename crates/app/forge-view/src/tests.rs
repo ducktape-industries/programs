@@ -1931,7 +1931,7 @@ fn the_narrow_window_folds_the_rail_and_the_dock_into_toggles() {
     let (mut cx, view) = opened("default");
     cx.simulate_resize(720., 600.);
     cx.run_until_parked();
-    view.read(|forge| assert!(forge.layout.narrow()));
+    view.read(|forge| assert!(forge.layout.narrow));
     assert!(cx.find("forge-toggle-rail").is_some());
     assert!(cx.find("forge-rail").is_none(), "the rail folds away");
     cx.simulate_click("forge-toggle-rail");

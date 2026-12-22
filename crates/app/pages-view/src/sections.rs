@@ -124,11 +124,9 @@ impl Contents {
         self.floating == Floating::Peek
     }
 
-    pub(crate) fn heard_slot(&mut self, slot: Slot) {
+    pub(crate) fn heard_slot(&mut self, slot: Slot) -> bool {
         let rail_gone = slot != Slot::Rail;
-        if rail_gone {
-            self.pointer_left_rail();
-        }
+        rail_gone && self.pointer_left_rail()
     }
 
     fn in_view(&self, block: BlockId, heads: &BTreeMap<BlockId, usize>) -> bool {

@@ -119,12 +119,14 @@ impl Conversation {
             }
         }
         let chain_id = self.session.chain_id.clone();
-        let limit = self.screenful() as u64;
-        self.previews
-            .labels
-            .show(&chain_id, labelled, limit, cx, |chat: &mut Conversation| {
-                &mut chat.previews.labels
-            });
+        let one_read_for_every_link = labelled.len() as u64;
+        self.previews.labels.show(
+            &chain_id,
+            labelled,
+            one_read_for_every_link,
+            cx,
+            |chat: &mut Conversation| &mut chat.previews.labels,
+        );
         self.settle_link_reads(shown_links, cx);
         self.settle_linked(embedded, cx);
     }

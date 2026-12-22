@@ -21,7 +21,7 @@ pub(crate) fn screen(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    let docked = design::docks(view.width, LIST, PANE_KEEPS);
+    let docked = cx.measure(|size| design::docks(size.width.into(), LIST, PANE_KEEPS));
     if !docked {
         return match view.screen {
             Screen::Lists => lists::page(view, false, ladder, theme, cx).into_any_element(),

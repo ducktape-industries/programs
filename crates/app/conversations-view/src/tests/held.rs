@@ -103,8 +103,8 @@ fn a_room_followed_at_its_tail_holds_a_window_however_much_lands() {
     let (mut cx, view, _) = open_on(Talk::new(), |_| {});
     cx.simulate_resize(800., 440.);
     cx.run_until_parked();
+    let page = cx.update(&view, |_, _, cx| crate::room::screenful(cx));
     cx.update(&view, |chat, _, cx| {
-        let page = chat.screenful();
         chat.catch_ups_asked += 1;
         let asked = chat.catch_ups_asked;
         let room = chat.room.as_mut().expect("the room is open");
@@ -117,7 +117,7 @@ fn a_room_followed_at_its_tail_holds_a_window_however_much_lands() {
         let room = chat.room.as_ref().expect("the room is open");
         let rows = held(room);
         assert_eq!(rows.last(), Some(&400), "the newest row is held");
-        let window = 2 * chat.screenful() + 1;
+        let window = 2 * page + 1;
         assert!(
             rows.len() <= window,
             "{} rows held, more than {window}",

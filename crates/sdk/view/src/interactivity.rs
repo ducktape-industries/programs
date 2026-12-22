@@ -533,6 +533,10 @@ impl<E: Element> Element for Stateful<E> {
         self.element.defers()
     }
 
+    fn finish_style(style: &mut StyleRefinement, rem: gpui::Pixels) {
+        E::finish_style(style, rem);
+    }
+
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         Element::lower(Box::new(self.element), lowering)
     }

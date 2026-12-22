@@ -32,11 +32,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
             cx.notify();
         })
     });
-    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        if chat.layout.placed(bounds.into()) {
-            cx.notify();
-        }
-    });
     let screen = div()
         .id("chat-root")
         .relative()
@@ -51,12 +46,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         .child(screen(chat, page, cx, &theme, ladder))
         .children(covered(chat, page, cx, &theme, ladder))
         .children(sheet)
-        .child(
-            sensor("chat-pane", div().size_full())
-                .absolute()
-                .inset_0()
-                .on_bounds(placed),
-        )
         .into_any_element();
     let fits = matches!(page, Page::Room) && chat.inline;
     div()

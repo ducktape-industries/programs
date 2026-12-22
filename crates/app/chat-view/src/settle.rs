@@ -8,7 +8,7 @@ pub(crate) struct Moved(u16);
 
 impl Moved {
     pub(crate) const NONE: Moved = Moved(0);
-    pub(crate) const VIEWPORT: Moved = Moved(1);
+    pub(crate) const TOUCH: Moved = Moved(1);
     pub(crate) const PLACE: Moved = Moved(1 << 1);
     pub(crate) const CHANNELS: Moved = Moved(1 << 2);
     pub(crate) const NAMES: Moved = Moved(1 << 3);
@@ -59,7 +59,7 @@ impl Chat {
         if at(M::CHANNELS) {
             self.list_reads(cx);
         }
-        if at(M::PLACE | M::CHANNELS | M::VIEWPORT | M::SESSION | M::READS) {
+        if at(M::PLACE | M::CHANNELS | M::TOUCH | M::SESSION | M::READS) {
             self.take_entry(cx);
             self.settle_showing(cx);
         }

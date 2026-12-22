@@ -9,9 +9,11 @@ use view::{Div, HoverListenerMode, MouseMoveEvent, Rems, Stateful};
 use crate::sections::{Entry, Slot, contents, reading};
 use crate::{Cx, Kit, Pages, words};
 
-pub(crate) fn shown(view: &Pages) -> bool {
-    let spare = super::pane_width(view) - super::blocks::column_w(view);
-    spare / 2. >= design::width::SIDE as f32
+pub(crate) fn shown(view: &Pages, cx: &App) -> bool {
+    let column = super::blocks::column_w(view);
+    super::measured(view, cx, move |pane| {
+        (pane - column) / 2. >= design::width::SIDE as f32
+    })
 }
 
 pub(crate) fn around(view: &Pages, scroll: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
@@ -46,7 +48,7 @@ fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
         let laid = doc.laid();
         reading(&entries, &view.contents, doc.page.id, &laid.heads)
     });
-    let slot = match (entries.is_empty(), shown(view)) {
+    let slot = match (entries.is_empty(), shown(view, cx)) {
         (true, _) => Slot::Empty,
         (false, true) => Slot::Docked,
         (false, false) => Slot::Rail,
@@ -57,8 +59,9 @@ fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
         Slot::Rail => edge(view, entries, read, cx, k),
     };
     let heard = cx.listener(move |view: &mut Pages, _: &Bounds<Pixels>, _, cx| {
-        view.contents.heard_slot(slot);
-        cx.notify();
+        if view.contents.heard_slot(slot) {
+            cx.notify();
+        }
     });
     let beside = sensor(at(slot), beside)
         .absolute()

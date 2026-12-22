@@ -90,7 +90,7 @@ impl View for Conversation {
     /// and again after a snapshot, whose in-flight work it parks.
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // in hand from the first tick: a room read before any frame is sized by it
-        self.take_viewport(window);
+        self.layout.rem = window.rem_size().into();
 
         for draft in self.drafts.values_mut() {
             draft.adopt_in_flight();
@@ -129,8 +129,7 @@ impl View for Conversation {
 
 impl Render for Conversation {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // the panes clamp to it before the frame that shows them
-        self.take_viewport(window);
+        self.layout.rem = window.rem_size().into();
         self.find_fresh();
         self.retire_indexed();
         self.seat_drafts(cx);
@@ -163,16 +162,7 @@ impl Render for Conversation {
         } else {
             ui::render(self, cx).into_any_element()
         };
-        self.in_its_frame(screen)
-    }
-}
-
-impl Conversation {
-    // The pane's size, as the host lays the frame out.
-    fn take_viewport(&mut self, window: &Window) {
-        let size = window.viewport_size();
-        self.layout.viewport = (size.width.into(), size.height.into());
-        self.layout.rem = window.rem_size().into();
+        self.in_its_frame(screen, window.touch())
     }
 }
 

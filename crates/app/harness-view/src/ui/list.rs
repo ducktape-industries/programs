@@ -27,7 +27,7 @@ pub(super) fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let layout = match super::docked(view) {
+    let layout = match super::docked(view, cx) {
         true => Layout::Docked(view.screen.agent()),
         false => Layout::Wide(view.me),
     };

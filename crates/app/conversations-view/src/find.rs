@@ -206,7 +206,7 @@ impl Conversation {
     }
 
     fn find_further(&mut self, cx: &mut Context<Self>) {
-        let (viewer, screenful) = (self.viewer(), self.screenful());
+        let (viewer, screenful) = (self.viewer(), crate::room::screenful(cx));
         let Some(room) = self.room.as_ref().map(|room| room.id.clone()) else {
             return;
         };

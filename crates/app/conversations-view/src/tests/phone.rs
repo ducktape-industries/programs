@@ -83,5 +83,5 @@ fn a_thread_framed_alone_on_a_phone_keeps_its_text_and_files_in_the_composers_sh
     let (mut cx, view) = a_thread_framed_alone_on_a_phone();
     let key = format!("draft-{}/2", super::threads::room_of(&view));
     super::threads::stage_pictures(&mut cx, &view, &key);
-    super::threads::text_and_files_scroll_in_the_composers_share(&cx, &view, &key);
+    super::threads::text_and_files_scroll_in_the_composers_share(&cx, &key);
 }

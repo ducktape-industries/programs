@@ -28,38 +28,21 @@ const BAR_H: Pixels = px(44.);
 const ROW_H: Pixels = px(40.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Layout {
+enum Layout {
     Narrow,
     Split,
 }
 
-const DIVIDER_W: f32 = 1.;
 const LIST_KEEPS: f32 = 460.;
 const DETAIL_KEEPS: f32 = 520.;
+const DIVIDER_W: f32 = 1.;
 
-impl Layout {
-    pub(crate) fn of(width: f32) -> Layout {
-        match design::docks(width, LIST_KEEPS + DIVIDER_W, DETAIL_KEEPS) {
-            true => Layout::Split,
-            false => Layout::Narrow,
-        }
+fn list_pane(view: &Files) -> design::SidePane {
+    let pane = design::SidePane::before(LIST_KEEPS, DETAIL_KEEPS + DIVIDER_W);
+    match view.list_width {
+        Some(width) => pane.wants(width),
+        None => pane.wants_share(0.5),
     }
-}
-
-fn list_bounds(view: &Files) -> (f32, f32) {
-    let available = view.width - DIVIDER_W;
-    (LIST_KEEPS, (available - DETAIL_KEEPS).max(LIST_KEEPS))
-}
-
-fn list_width(view: &Files) -> f32 {
-    let (least, most) = list_bounds(view);
-    let available = view.width - DIVIDER_W;
-    view.list_width.unwrap_or(available / 2.).clamp(least, most)
-}
-
-fn list_held(view: &Files) -> design::Held {
-    let (least, most) = list_bounds(view);
-    design::Held::before(list_width(view), least, most)
 }
 
 pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
@@ -67,7 +50,11 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
         theme: *cx.global::<Theme>(),
         ladder: design::POINTER,
     };
-    let layout = Layout::of(view.width);
+    let list = list_pane(view);
+    let layout = match cx.measure(move |size| list.docks(size.width)) {
+        true => Layout::Split,
+        false => Layout::Narrow,
+    };
     let files = div()
         .id("files")
         .size_full()
@@ -136,23 +123,16 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         .flex_1()
         .min_h(px(0.))
         .flex()
-        .child(
-            scrolled("files-list", list)
-                .flex_none()
-                .w(px(list_width(view))),
-        )
+        .child(list_pane(view).pane(scrolled("files-list", list)))
         .child(design::divider(
             "files-list-resize",
             words::RESIZE_LIST,
-            list_held(view),
+            |view, size| list_pane(view).held(size),
             &k.theme,
             cx,
-            |view, dx| {
-                view.list_width = Some(list_width(view) + dx);
-                view.list_width = Some(list_width(view));
-            },
+            |view, width| view.list_width = Some(width),
         ))
-        .child(scrolled("files-detail", detail).min_w(px(DETAIL_KEEPS)))
+        .child(list_pane(view).rest(scrolled("files-detail", detail)))
         .into_any_element()
 }
 

@@ -310,8 +310,6 @@ pub struct Explorer {
     #[serde(skip)]
     pub(crate) shown: Shown,
     #[serde(skip)]
-    pub(crate) rows_fit: usize,
-    #[serde(skip)]
     pub(crate) pulling: bool,
     /// the newest height `chain.heads` announced; the status moves to it
     /// when the page that reaches it lands (`pull`), not before
@@ -320,9 +318,6 @@ pub struct Explorer {
     /// the status read again while the one on screen stays
     #[serde(skip)]
     pub(crate) rereading_status: Option<Task<()>>,
-    /// the pane's width, read from the window each render
-    #[serde(skip)]
-    pub(crate) width: f32,
     #[serde(skip)]
     pub(crate) rem: f32,
     /// the device's pointer is a finger, read from the window each render:

@@ -17,7 +17,7 @@ pub fn render(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement {
+) -> Stateful<Div> {
     div()
         .id("chat-sidebar")
         .flex()

@@ -337,7 +337,6 @@ pub fn composer(
         &choices,
         &|file| chat.shown_picture(file),
         chat.shows.unwrap_or_default(),
-        chat.composer_tallest(),
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

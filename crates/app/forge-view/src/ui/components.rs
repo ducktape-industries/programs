@@ -419,13 +419,15 @@ pub(crate) fn menu(
         Menu::Head => forge.branches().len(),
     };
     let (_, y) = forge.menu_at;
-    let height = forge.layout.height;
-    let room = |space: f32| ((space - chrome) / ROW).floor().max(1.) as usize;
-    let below = room(height - y - design::spacing::SM as f32);
-    let fits = match below >= MENU_MIN_ROWS {
-        true => below,
-        false => room(height - 2. * design::spacing::SM as f32),
-    };
+    let fits = cx.measure(move |size| {
+        let height = f32::from(size.height);
+        let room = |space: f32| ((space - chrome) / ROW).floor().max(1.) as usize;
+        let below = room(height - y - design::spacing::SM as f32);
+        match below >= MENU_MIN_ROWS {
+            true => below,
+            false => room(height - 2. * design::spacing::SM as f32),
+        }
+    });
     let shown = MENU_ROWS.min(fits).min(total.max(1));
     let body: AnyElement = match forge.refs() {
         None => waiting(words::READING_REFS, theme),
@@ -444,7 +446,6 @@ pub(crate) fn menu(
     };
     let frame = div()
         .id(id(format!("{key}-frame")))
-        .w(MENU_W.min(px(forge.layout.width - 2. * design::spacing::SM as f32)))
         .flex()
         .flex_col()
         .border_1()
@@ -462,6 +463,9 @@ pub(crate) fn menu(
                 .flex_col()
                 .child(body),
         );
+    let frame = fitted(frame, |size, style| {
+        style.w(MENU_W.min(size.width - px(2. * design::spacing::SM as f32)))
+    });
     let (x, y) = forge.menu_at;
     anchored()
         .position_mode(AnchoredPositionMode::Window)
